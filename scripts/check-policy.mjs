@@ -16,7 +16,10 @@
  *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its wrapper that runs main's
  *    gate from a fresh checkout of main, its code and tests) is removed;
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
- *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
+ *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
+ *    and every untracked file outside build output and other checkouts (see walk());
+ *  - root is a git checkout but git cannot list its tracked files (git missing, a refused or broken
+ *    repository): the scan would otherwise skip tracked files under build-output names (fails closed).
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  */
@@ -35,29 +38,68 @@ const POLICY = "docs/policy/OPERATING-POLICY.md";
 const PRINCIPLE = "docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md";
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
 
-/** True when the repository at root tracks at least one file under `dir` (false when root is not a git checkout). */
-function tracksFilesUnder(dir) {
-  try {
-    return execFileSync("git", ["-C", root, "ls-files", "-z", "--", rel(dir)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).length > 0;
-  } catch {
-    return false;
+const posix = (p) => rel(p).split(sep).join("/");
+
+/** Whether root is, or sits inside, a git checkout: it or one of its ancestors has a .git entry. */
+function inCheckout() {
+  for (let dir = root; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return true;
+    if (dirname(dir) === dir) return false;
   }
 }
 
-function walk(dir, out = []) {
+/**
+ * The files the repository at root tracks (its index), as root-relative "/" paths, and every directory that
+ * holds one; null when root is not a git checkout (a plain copy, as the tests make). `-z` and no pathspec: a
+ * name is never quoted or read as pathspec magic (a directory named ":foo" is not the pattern "foo").
+ * Fails closed: in a checkout, git that cannot list the index (git missing, a refused repository such as
+ * "dubious ownership", a broken index) is an error, not "no checkout", because the walk would then skip
+ * tracked files under build-output names again (GF-0043).
+ */
+function trackedTree() {
+  let listing;
+  try {
+    listing = execFileSync("git", ["-C", root, "ls-files", "-z", "--cached"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 256 * 1024 * 1024,
+    });
+  } catch (error) {
+    if (inCheckout()) {
+      const detail = String(error?.stderr ?? "").trim() || error?.message || String(error);
+      errors.push(`cannot list tracked files (git ls-files failed in a git checkout): ${detail}`);
+    }
+    return null;
+  }
+  const files = new Set(listing.split("\0").filter(Boolean));
+  const dirs = new Set();
+  for (const file of files) {
+    for (let i = file.indexOf("/"); i !== -1; i = file.indexOf("/", i + 1)) dirs.add(file.slice(0, i));
+  }
+  return { files, dirs };
+}
+const tracked = trackedTree();
+
+/**
+ * Every file of the tree that the checks read. Untracked build output and other checkouts are left out:
+ * node_modules/, .git/, dist/, coverage/ and out/ at any depth, the agents' git worktrees under
+ * .claude/worktrees/ (git-ignored), and any directory with its own .git entry (a nested checkout; a worktree's
+ * .git is a file). Such a directory is left out only when the repository tracks nothing in it: one that holds
+ * tracked files is read in tracked-only mode, so every tracked file is scanned wherever it sits and a .git
+ * entry or a directory name cannot hide it from the secret scan and the link checks (GF-0043), while the
+ * untracked contents next to it (an installed node_modules, a nested checkout's own files) stay out.
+ */
+function walk(dir, out = [], trackedOnly = false) {
   for (const name of readdirSync(dir)) {
-    if (SKIP_DIRS.has(name)) continue;
     const full = join(dir, name);
-    // A nested checkout — the agents' git worktrees under .claude/worktrees/ (git-ignored), or any directory
-    // with its own .git (a worktree's .git is a file) — is another copy of the tree, checked in its own
-    // checkout: never read as this repository's files. A directory with a .git entry is skipped only when
-    // this repository tracks nothing in it, so a .git placed next to tracked files cannot hide them from the
-    // secret scan and the link checks (GF-0043).
+    const path = posix(full);
     if (statSync(full).isDirectory()) {
-      if (rel(full).split(sep).join("/") === ".claude/worktrees") continue;
-      if (existsSync(join(full, ".git")) && !tracksFilesUnder(full)) continue;
-      walk(full, out);
-    } else out.push(full);
+      const holdsTracked = tracked?.dirs.has(path) ?? false;
+      if (trackedOnly && !holdsTracked) continue;
+      const excluded = SKIP_DIRS.has(name) || path === ".claude/worktrees" || existsSync(join(full, ".git"));
+      if (excluded && !holdsTracked) continue;
+      walk(full, out, trackedOnly || excluded);
+    } else if (!trackedOnly || tracked?.files.has(path)) out.push(full);
   }
   return out;
 }
