@@ -5,27 +5,55 @@
       "Bash(git push --force*)",
       "Bash(git push * --force*)",
       "Bash(git push -f *)",
+      "Bash(git push -fu *)",
+      "Bash(git push -uf *)",
       "Bash(git push * -f)",
       "Bash(git push * -f *)",
       "Bash(git push * +*)",
       "Bash(git push --mirror*)",
       "Bash(git push * --mirror*)",
+      "Bash(git push --delete *)",
+      "Bash(git push -d *)",
       "Bash(git push * --delete *)",
       "Bash(git push * -d *)",
-      "Bash(git push * :*)",
       "Bash(git push * main)",
+      "Bash(git push * main *)",
       "Bash(git push * *:main)",
-      "Bash(git push * main:*)",
+      "Bash(git push * *:refs/heads/main)",
+      "Bash(git push * refs/heads/main)",
       "Bash(git reset --hard*)",
+      "Bash(git reset * --hard*)",
       "Bash(git branch -D *)",
+      "Bash(git branch --delete --force *)",
       "Bash(git filter-repo*)",
       "Bash(git filter-branch*)",
+      "Bash(git clean -f *)",
+      "Bash(git clean -fd*)",
+      "Bash(git clean -df*)",
       "Bash(git clean -fdx*)",
+      "Bash(git clean -xdf*)",
+      "Bash(git clean -xfd*)",
+      "Bash(git clean -dfx*)",
       "Bash(gh pr merge*)",
       "Bash(gh api *pulls/*/merge*)",
       "Bash(gh repo delete*)",
       "mcp__github__merge_pull_request",
       "mcp__github__delete_repository"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/guard-git.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking git command against NEXORA-OP-1"
+          }
+        ]
+      }
     ]
   }
 }

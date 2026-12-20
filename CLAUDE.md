@@ -14,6 +14,7 @@ development lifecycle proceeds autonomously.
 | — | [docs/standards/DEVELOPMENT-STANDARDS.md](docs/standards/DEVELOPMENT-STANDARDS.md) | Engineering standards |
 | — | [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) | Architecture and ADRs |
 | — | [docs/integrations/MICROSOFT-365.md](docs/integrations/MICROSOFT-365.md) | "Nexora documents" folder (client document templates) |
+| — | [docs/quality/GRAPHIFY-LEDGER.md](docs/quality/GRAPHIFY-LEDGER.md) | Graphify findings history (ledger) and triage |
 | — | [docs/STATUS.md](docs/STATUS.md) | Current project status |
 
 ## Always-on rules (summary of NEXORA-OP-1 — the policy file wins on any conflict)
@@ -26,6 +27,8 @@ development lifecycle proceeds autonomously.
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
 - **Before every push:** right branch, only intended changes, no secrets or sensitive data.
+- **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (review of the current head)
+  and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11, `npm run graphify:triage`).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
   End PR reports with a status from NEXORA-OP-1 §7.
 
@@ -36,6 +39,7 @@ npm run verify          # lint + typecheck + tests + policy integrity + build (r
 npm run nexora -- plan examples/briefs/pl-bakery-website.yaml   # brief → project plan (markdown)
 npm run nexora -- workflows                                    # adaptive workflow catalog
 npm run nexora -- documents                                    # Microsoft 365 client-document registry
+npm run graphify:triage -- /tmp/review.json [--update]         # Graphify review vs findings ledger
 ```
 
 ## Repository conventions

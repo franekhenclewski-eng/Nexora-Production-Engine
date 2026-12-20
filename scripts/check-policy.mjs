@@ -10,6 +10,8 @@
  *  - an agent/Skill lacks valid frontmatter (Skill name must equal its directory);
  *  - the Microsoft 365 registry is malformed;
  *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
+ *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
+ *  - the compatibility-verification rule or the Graphify findings ledger is removed (NEXORA-OP-1 §11);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
  *
@@ -127,16 +129,42 @@ const REQUIRED_DENY = [
   "Bash(git push --force*)",
   "Bash(git push * --force*)",
   "Bash(git push -f *)",
-  "Bash(git push * main)",
-  "Bash(git push * *:main)",
+  "Bash(git push -fu *)",
+  "Bash(git push -uf *)",
+  "Bash(git push * -f)",
+  "Bash(git push * -f *)",
+  "Bash(git push * +*)",
+  "Bash(git push --mirror*)",
+  "Bash(git push * --mirror*)",
+  "Bash(git push --delete *)",
+  "Bash(git push -d *)",
   "Bash(git push * --delete *)",
+  "Bash(git push * -d *)",
+  "Bash(git push * main)",
+  "Bash(git push * main *)",
+  "Bash(git push * *:main)",
+  "Bash(git push * *:refs/heads/main)",
+  "Bash(git push * refs/heads/main)",
   "Bash(git reset --hard*)",
+  "Bash(git reset * --hard*)",
   "Bash(git branch -D *)",
+  "Bash(git branch --delete --force *)",
   "Bash(git filter-repo*)",
   "Bash(git filter-branch*)",
+  "Bash(git clean -f *)",
+  "Bash(git clean -fd*)",
+  "Bash(git clean -df*)",
+  "Bash(git clean -fdx*)",
+  "Bash(git clean -xdf*)",
+  "Bash(git clean -xfd*)",
+  "Bash(git clean -dfx*)",
   "Bash(gh pr merge*)",
   "Bash(gh api *pulls/*/merge*)",
+  "Bash(gh repo delete*)",
+  "mcp__github__merge_pull_request",
+  "mcp__github__delete_repository",
 ];
+const GUARD_HOOK = "scripts/hooks/guard-git.mjs";
 if (!existsSync(join(root, SETTINGS))) errors.push(`missing ${SETTINGS} (guard-rail deny rules)`);
 else {
   try {
@@ -144,12 +172,41 @@ else {
     const deny = new Set(settings.permissions?.deny ?? []);
     for (const rule of REQUIRED_DENY) if (!deny.has(rule)) errors.push(`${SETTINGS}: missing deny rule ${rule}`);
     if (settings.permissions?.defaultMode === "bypassPermissions") errors.push(`${SETTINGS}: must not set bypassPermissions`);
+    // Glob rules cannot express refspec deletions or pushes that reach main without naming it:
+    // the PreToolUse guard hook covers those and must stay registered for Bash.
+    const hookCommands = (settings.hooks?.PreToolUse ?? [])
+      .filter((h) => h.matcher === "Bash")
+      .flatMap((h) => h.hooks ?? [])
+      .map((h) => h.command ?? "");
+    if (!hookCommands.some((c) => c.includes(GUARD_HOOK))) errors.push(`${SETTINGS}: PreToolUse Bash hook ${GUARD_HOOK} must be registered`);
+    if (!existsSync(join(root, GUARD_HOOK))) errors.push(`missing ${GUARD_HOOK}`);
   } catch (e) {
     errors.push(`${SETTINGS}: ${e.message}`);
   }
 }
 
-// 9. Secret patterns, in every text file whatever its extension (binary files are skipped).
+// 9. Compatibility verification (NEXORA-OP-1 §11): the rule and its Graphify findings ledger stay in place.
+//    The ledger's content is validated by tests/graphify-ledger.test.ts (zod schema, evidence paths).
+const LEDGER = "docs/quality/graphify-ledger.json";
+if (existsSync(join(root, POLICY)) && !/^## 11\. Mandatory compatibility verification/m.test(read(POLICY))) {
+  errors.push(`${POLICY} must keep §11 (mandatory GitHub and Graphify compatibility verification)`);
+}
+if (!existsSync(join(root, LEDGER))) errors.push(`missing ${LEDGER} (Graphify findings ledger, NEXORA-OP-1 §11)`);
+else {
+  try {
+    const ledger = JSON.parse(read(LEDGER));
+    if (ledger.version !== 1 || !Array.isArray(ledger.entries)) errors.push(`${LEDGER}: expected { version: 1, entries: [...] }`);
+  } catch (e) {
+    errors.push(`${LEDGER}: ${e.message}`);
+  }
+}
+for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
+  if (existsSync(join(root, file)) && !read(file).includes("graphify:triage")) {
+    errors.push(`${file} must describe the Graphify ledger triage (npm run graphify:triage, NEXORA-OP-1 §11)`);
+  }
+}
+
+// 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
 const secretRes = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,

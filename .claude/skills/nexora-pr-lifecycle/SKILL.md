@@ -13,5 +13,9 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
 4. Create/update the PR with `gh api repos/{owner}/{repo}/pulls` using `.github/pull_request_template.md`.
 5. Subscribe to PR activity when the environment supports it; otherwise poll check-runs at sensible intervals.
 6. On failures: root cause → fix → regression test → push → re-check (PR-LIFECYCLE §5).
-7. Graphify: if available, check `review_status` / `graphify_pr_changes` / `graphify_impact` for the PR.
-8. Report with NEXORA-OP-1 §8 fields and one §7 status. Do not merge.
+7. Compatibility (NEXORA-OP-1 §11), after every push: GitHub — workflow runs, required checks, mergeability; Graphify —
+   `review_status` for the **current** head SHA (older head = stale). Fix every error, then re-check.
+8. Graphify ledger (docs/quality/GRAPHIFY-LEDGER.md): save the review JSON outside the repo, run
+   `npm run graphify:triage -- <file>`; fix new findings, re-verify evidence of recurring resolved ones instead of
+   re-working them; `--update` to record; commit ledger changes with the fixes.
+9. Report with NEXORA-OP-1 §8 fields (Graphify: new / fixed / known-recurring `GF-` ids) and one §7 status. Do not merge.

@@ -7,6 +7,7 @@
 | Applies to | Every NEXORA development phase, task, continuation, branch and repository, and every production project managed by NEXORA.     |
 | Policy ID | `NEXORA-OP-1` (cite as `NEXORA-OP-1 §<section>`)                                                                                 |
 | Adopted   | 2026-12-19                                                                                                                       |
+| Amended   | 2026-12-20 — §11 (GitHub and Graphify compatibility, Graphify findings ledger) added on the user's explicit instruction           |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -168,3 +169,29 @@ Take work as far as it can **safely and legitimately** go without unnecessary in
 supervise routine operations. Reserve user intervention for decisions involving money, security, irreversible
 operations, production commitments, sensitive data or fundamental product direction. The goal is verified,
 maintainable, production-oriented software — while preserving the user's control over consequential decisions.
+
+## 11. Mandatory compatibility verification — GitHub and Graphify
+
+After **every push** to a pull-request branch, and before reporting any PR status, verify that the change is
+compatible with **GitHub** and with **Graphify**. Verification is part of the task, not an optional follow-up.
+
+1. **GitHub.** All workflow runs for the head SHA; every required status check of the repository's rulesets and
+   branch protection (by name, as GitHub reports it); mergeability and, where required, being up to date with
+   the base branch; review comments and reviews.
+2. **Graphify.** The review for the **current** head SHA (a review of an older head is stale and proves nothing
+   about the current one), its verdict, gate, blocking and advisory findings.
+3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening
+   checks, skipping tests or bypassing protections). An error that cannot be fixed within this policy (billing,
+   permissions, external outage) follows the §5 critical-blocker protocol and is reported as such.
+4. **Graphify findings ledger.** Every Graphify finding is recorded in
+   [`docs/quality/graphify-ledger.json`](../quality/graphify-ledger.json) (format and procedure:
+   [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md)). Before acting on a review, triage it against
+   the ledger (`npm run graphify:triage`):
+   - a **new** finding is investigated and either fixed with a regression test or recorded as a false positive
+     with a technical justification;
+   - a **known, already resolved** finding that Graphify keeps reporting is not re-worked: its recorded evidence
+     is re-verified (the listed tests are run); if the evidence holds, it is reported as *known recurring* with a
+     reference to its ledger entry; if the evidence fails, the entry is reopened and fixed;
+   - the ledger never hides a finding: it cannot mark anything resolved without evidence, cannot accept a risk
+     on the user's behalf (only the user can — `user-decision:` evidence), and does not lift Graphify findings
+     that block until they are fixed or the user decides.

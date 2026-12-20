@@ -24,6 +24,7 @@
     "test:watch": "vitest",
     "check:policy": "node scripts/check-policy.mjs",
     "nexora": "tsx src/cli.ts",
+    "graphify:triage": "tsx src/quality/graphify-triage-cli.ts",
     "verify": "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run build"
   },
   "dependencies": {

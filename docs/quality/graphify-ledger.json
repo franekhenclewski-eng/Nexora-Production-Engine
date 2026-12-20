@@ -1,0 +1,465 @@
+{
+  "version": 1,
+  "repository": "franekhenclewski-eng/Nexora-Production-Engine",
+  "entries": [
+    {
+      "id": "GF-0001",
+      "title": "Agent or Skill files saved with CRLF line endings fail the frontmatter check with a false 'missing frontmatter' error",
+      "aliases": [],
+      "graphifyKeys": [
+        "65ab43b3f4db36c0320fc92b2ca1e54a4f5f26cd5143f8e601fdca887527fb38"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734898"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "fm",
+      "category": "bug",
+      "severity": "medium",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "check-policy normalizes CRLF to LF before parsing frontmatter.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › accepts CRLF frontmatter and rejects a projects/ folder with client data"
+      ]
+    },
+    {
+      "id": "GF-0002",
+      "title": "A quoted name in Agent or Skill frontmatter fails the name check even when it matches the file or directory",
+      "aliases": [],
+      "graphifyKeys": [
+        "f83ce0403b31413e34902ed447d5035269b4e41c4e16bb74e6da1bfa8db9aad8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734910"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "name",
+      "category": "bug",
+      "severity": "medium",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Frontmatter names are unquoted (single or double quotes) before comparison.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › quoted agent/Skill names in frontmatter are accepted when they match"
+      ]
+    },
+    {
+      "id": "GF-0003",
+      "title": "A feature mentioning an app store or store locator is tagged as e-commerce and payments",
+      "aliases": [],
+      "graphifyKeys": [
+        "6e1adfa903aae0287444ed4f1c091176e0fd1c3fa3094ddfbf97a0606d104825"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734911"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": "CAPABILITY_KEYWORDS",
+      "category": "bug",
+      "severity": "medium",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "\"store\" alone no longer implies e-commerce; store locator maps to maps only, app store links to nothing.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › feature %j is not misread (capabilities %j)"
+      ]
+    },
+    {
+      "id": "GF-0004",
+      "title": "Features like \"order tracking\" or \"package tracking\" are classified as analytics",
+      "aliases": [],
+      "graphifyKeys": [
+        "7a354799980b994f0b0cde0f8e2311e64cd5f49d0bb8fa316f0e06b96c8efd85"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734912"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": "CAPABILITY_KEYWORDS",
+      "category": "bug",
+      "severity": "medium",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Bare \"tracking\" no longer implies analytics; order/package tracking is custom work.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › feature %j is not misread (capabilities %j)",
+        "test:tests/regressions-classification.test.ts › Order tracking for customers"
+      ]
+    },
+    {
+      "id": "GF-0005",
+      "title": "\"Store locations\" or \"contact location\" wording is tagged as maps",
+      "aliases": [],
+      "graphifyKeys": [
+        "444aba072b17dc1cf013e0b9659b75498532ac92f9e78645f0895152dd8fbc3d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734917"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": "CAPABILITY_KEYWORDS",
+      "category": "bug",
+      "severity": "medium",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "\"location*\" alone no longer implies maps; only an explicit map/locator does.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › Location of our office in the footer"
+      ]
+    },
+    {
+      "id": "GF-0006",
+      "title": "`nexora workflows` orders workflows by longest dependency chain, not by the count of same-phase workflows the doc comment describes",
+      "aliases": [],
+      "graphifyKeys": [
+        "7b6e9a0ba67c147576a859df6f78a5c7e3907f974c4a4ac02b3a48ae1cecf6e6"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734921"
+      ],
+      "file": "src/cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "commit:c0d0c4a",
+        "doc:src/cli.ts › by the length of the longest"
+      ],
+      "resolution": "Intended behaviour confirmed (ordering by the longest same-phase dependency chain guarantees dependencies come first); the doc comment that disagreed was corrected."
+    },
+    {
+      "id": "GF-0007",
+      "title": "Multilingual rationale names the wrong i18n library when a preferred framework overrides the base stack",
+      "aliases": [],
+      "graphifyKeys": [
+        "80f59b6b89031d7e73188e818f569188a278ca86b629cf97a3d15907559c6b8e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734922"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › the multilingual rationale names the i18n library of the final (overridden) framework"
+      ],
+      "resolution": "The multilingual rationale is built after preferredStack is applied, so the i18n library follows the final framework."
+    },
+    {
+      "id": "GF-0008",
+      "title": "Notes that say a migration or redesign is not planned still classify an existing-site project as modernization",
+      "aliases": [],
+      "graphifyKeys": [
+        "2d2a72c4f419a4a50918318562302b0626a6f09dbfd2a7157f58cf42f0ef5a10"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734925"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › a negated modernization note (%j) does not make the project a modernization"
+      ],
+      "resolution": "Negated statements are stripped before the modernization check (EN/PL)."
+    },
+    {
+      "id": "GF-0009",
+      "title": "A lone carriage return splits Markdown table rows",
+      "aliases": [],
+      "graphifyKeys": [
+        "0bfc3b9e8c6362fa6d9cb2ae2547a220d7be0f552353da46bd59a394436df2ba"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734928"
+      ],
+      "file": "src/report/markdown.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › a lone carriage return cannot split a table row"
+      ],
+      "resolution": "Table cells and inline text flatten every line terminator (CR, LF, CRLF, U+2028, U+2029)."
+    },
+    {
+      "id": "GF-0010",
+      "title": "Stack selection returns undefined for an unrecognised budget tier or project type at runtime",
+      "aliases": [],
+      "graphifyKeys": [
+        "de562437eac645ef17efe5ddc1d56c464df4d70542849e3b390ee31ef4aea5c8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734932"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › buildPlan rejects unvalidated runtime input instead of returning undefined stack fields"
+      ],
+      "resolution": "buildPlan re-validates its input with the brief schema and throws a descriptive error; non-blocking gaps must carry an assumption at compile time."
+    },
+    {
+      "id": "GF-0011",
+      "title": "A blank `description:` in a Skill or agent's frontmatter passes when another line follows it",
+      "aliases": [],
+      "graphifyKeys": [
+        "7c3f7d95c1740ce1992b8d12c6c6dfe70a838a19c7f528deaa8205619013a274"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926601"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0012",
+      "title": "A non-payment tool named in constraints.mustUse is treated as the payment provider and downgrades the blocking payment gap",
+      "aliases": [],
+      "graphifyKeys": [
+        "882a270f600a9da15f4127d9b9c9266a94393605a2f9b57506b2b5745b24f7bf"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926607"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0013",
+      "title": "A non-booking tool in constraints.mustUse is assumed to be the booking system",
+      "aliases": [],
+      "graphifyKeys": [
+        "cd7b507ff5d0959ae8b1247ece23e12d74296d008ca2b19407070a5072f9e987"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926611"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0014",
+      "title": "Booking role phrases that mention card or other payment methods no longer count as naming a booking provider",
+      "aliases": [],
+      "graphifyKeys": [
+        "0282da541d319954ed2bfbea043eb1afa2814e0a5554a7a152ee844ce3abac64"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926614"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0015",
+      "title": "A 'no'/'nie' in one sentence can erase a redesign request in the next sentence, so the project is misclassified",
+      "aliases": [],
+      "graphifyKeys": [
+        "005d8983e63bdc9b1280a4899a1134efe93a02d0f5050e8eb01d379dae724df1"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926615"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0016",
+      "title": "Negated 'no existing website' wording still counts as an existing site, so new builds are reported as modernization",
+      "aliases": [],
+      "graphifyKeys": [
+        "939da673833d1263b99a9fd168401b1484462c47f973455135b5e02d1ddb9142"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926620"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0017",
+      "title": "Writing to a hard link can erase the input brief",
+      "aliases": [],
+      "graphifyKeys": [
+        "bbdfb6670d072777fea0c634363ece6afcacd505e14276676054aaee877f911d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926623"
+      ],
+      "file": "src/cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0018",
+      "title": "Encoded spaces make valid Markdown links fail the policy check",
+      "aliases": [],
+      "graphifyKeys": [
+        "709ba8ea9921019225c0b8bf15d8519ad4373343e973365cb13a7b2741227128"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926626"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0019",
+      "title": "`assumed` is set to true even when no second locale is added, so an unchanged locale list is reported as inferred",
+      "aliases": [],
+      "graphifyKeys": [
+        "483e9b65fafa3adb3464f8ac85840641fae689e8be0b69220ebb21d17022b803"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926629"
+      ],
+      "file": "src/analysis/locale.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "status": "open",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    }
+  ]
+}
