@@ -38,9 +38,10 @@ jobs:
       #      the lockfile, and needs no node_modules (scripts/check-policy.mjs uses node: built-ins only);
       #   2. the install with --ignore-scripts, so no dependency's preinstall/install/postinstall script runs.
       #      --ignore-scripts does NOT stop npm from running a git or packed directory dependency's prepare script
-      #      (npm prepares such a source whatever ignore-scripts says), which could plant a bin after step 1; so
-      #      step 1 also refuses every lockfile package that is not a registry tarball with an integrity (or a
-      #      bundled package, a link or a local package folder), and this install runs no dependency code;
+      #      (npm prepares such a source whatever ignore-scripts says), nor a link target's (a file:<dir> or
+      #      workspace folder), which could plant a bin after step 1; so step 1 also refuses every lockfile package
+      #      that is not a registry tarball with an integrity or part of its parent's bundle (links and local
+      #      package folders included), and this install runs no dependency's script;
       #   3. the check again, now also over the installed node_modules/.bin, before any npm run or other step
       #      that runs dependency code.
       # No dependency needs its install script here: esbuild's (used by tsx and vite) only checks and copies the

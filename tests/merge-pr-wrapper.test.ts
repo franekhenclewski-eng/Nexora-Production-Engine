@@ -1014,6 +1014,18 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ],
     ["with a defaults block that moves the run steps", (t) => t.replace("jobs:\n", "defaults:\n  run:\n    working-directory: elsewhere\n\njobs:\n"), "sets defaults at line "],
     ["with NODE_OPTIONS set for the job", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    env:\n      NODE_OPTIONS: --import ./x.mjs\n"), "sets NODE_OPTIONS at line "],
+    // Round-3 probe: a flow mapping or a quoted key got past a line-start match of the names.
+    ["with NODE_OPTIONS in a workflow-level flow mapping", (t) => t.replace("jobs:\n", 'env: { NODE_OPTIONS: "--require ./x.cjs" }\n\njobs:\n'), "sets NODE_OPTIONS at line "],
+    ["with NODE_OPTIONS as a quoted key", (t) => t.replace("jobs:\n", 'env:\n  "NODE_OPTIONS": "--require ./x.cjs"\n\njobs:\n'), "sets NODE_OPTIONS at line "],
+    ["with PATH set for the job", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    env:\n      PATH: ./bin:/usr/bin:/bin\n"), "sets PATH at line "],
+    // Spellings no name match sees (an escaped key) fail closed: only allowed plain keys at both levels.
+    ["with an escaped NODE_OPTIONS key in workflow env", (t) => t.replace("jobs:\n", 'env:\n  "NODE\\u005fOPTIONS": "--require ./x.cjs"\n\njobs:\n'), "the workflow sets env at line "],
+    ["with a quoted env key at the workflow level", (t) => t.replace("jobs:\n", '"env":\n  X: "1"\n\njobs:\n'), "the workflow has a line that is not a plain key in block layout at line "],
+    ["with a job-level env", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    env:\n      X: '1'\n"), "the verify job sets env at line "],
+    ["with the job run in a container", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    container: node:22\n"), "the verify job sets container at line "],
+    ["with a job-level condition", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    if: false\n"), "the verify job sets if at line "],
+    ["with a flow-mapped job key", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    { env: { X: '1' } }\n"), "the verify job has a line that is not a plain key in block layout at line "],
+    ["with a repeated job key", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    runs-on: self-hosted\n"), "the verify job repeats runs-on at line "],
     ["with the verify job renamed", (t) => t.replace("\n  verify:\n", "\n  build:\n"), "no jobs → verify → steps sequence (block layout) was found"],
   ])("refuses a ci.yml that runs the policy check %s", (_label, edit, problem) => {
     const result = editCi(edit);
@@ -1060,8 +1072,13 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["no resolved (npm fetches it by its version, any spec)", "node_modules/dep", { version: "git+file:///tmp/dep" }, SOURCE],
     ["a bundled package whose version is a spec", "node_modules/a/node_modules/dep", { version: "git+file:///tmp/dep", inBundle: true }, "is bundled with a version"],
     ["a registry tarball without an integrity", "node_modules/dep", { version: "1.0.0", resolved: REGISTRY }, "has no valid integrity"],
-    ["a link to a git URL", "node_modules/dep", { link: true, resolved: "git+file:///tmp/dep" }, "is a link whose resolved"],
-    ["a local package folder with a resolved source", "packages/dep", { version: "1.0.0", resolved: "git+file:///tmp/dep" }, "is a local package folder with a resolved source"],
+    ["a link to a git URL", "node_modules/dep", { link: true, resolved: "git+file:///tmp/dep" }, 'is a link to "git+file:///tmp/dep"'],
+    // npm ci runs a link target's prepare script too (round-3 probe: file:pkgs/evil-local planted .bin/sh).
+    ["a link to a local folder (file:<dir>)", "node_modules/local", { link: true, resolved: "pkgs/local" }, 'is a link to "pkgs/local", whose target\'s prepare script npm ci runs'],
+    ["a link without a resolved path", "node_modules/local", { link: true }, "is a link to null"],
+    ["a link target (local package folder)", "pkgs/local", { version: "1.0.0" }, "is a local package folder (a link target or a workspace)"],
+    ["a workspace folder", "packages/app", { name: "app", version: "0.0.0" }, "is a local package folder (a link target or a workspace)"],
+    ["a local package folder with a resolved source", "packages/dep", { version: "1.0.0", resolved: "git+file:///tmp/dep" }, "is a local package folder (a link target or a workspace)"],
     ["an entry that is not an object", "node_modules/dep", "git+file:///tmp/dep" as unknown as Record<string, unknown>, "is not an object"],
   ])("refuses a lockfile package from %s (its prepare script would run despite --ignore-scripts)", (_label, key, entry, expected) => {
     const problem = expected === SOURCE ? `resolves to ${JSON.stringify(entry.resolved ?? null)}, ${SOURCE}` : expected;
@@ -1071,20 +1088,50 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       const result = policy(root);
       expect(result.status).toBe(1);
       expect(result.output).toContain(`${file}: ${JSON.stringify(key)} ${problem}`);
-      expect(result.output).toContain("npm ci runs a git or directory dependency's prepare script even with --ignore-scripts");
+      expect(result.output).toContain("npm ci runs a git, directory or link target's prepare script even with --ignore-scripts");
     }
   });
 
-  it("accepts registry tarballs, bundled packages, links and local package folders", () => {
+  it("accepts registry tarballs and bundled packages", () => {
     const root = copy();
     withPackages(root, "package-lock.json", {
       "node_modules/@s/dep": { version: "1.0.0", resolved: "https://registry.npmjs.org/@s/dep/-/dep-1.0.0.tgz", integrity: `${INTEGRITY} sha1-BBBB` },
       "node_modules/@s/dep/node_modules/inner": { version: "2.0.0-rc.1", inBundle: true },
-      "node_modules/local": { link: true, resolved: "packages/local" },
-      "packages/local": { version: "0.0.0" },
     });
     expect(policy(root)).toMatchObject({ status: 0 });
   });
+
+  // The premise, with the real npm: offline, a file:<dir> dependency (locked as a link) whose target's prepare
+  // script records that it ran, under npm ci --ignore-scripts, with install-links false (a symlink) and true.
+  it.each([["false"], ["true"]])("npm ci --ignore-scripts runs a link target's prepare script (install-links=%s), and check:policy refuses its lockfile entries", (installLinks) => {
+    const base = mkdtempSync(join(tmpdir(), "nexora-linkdep-"));
+    try {
+      const app = join(base, "app");
+      const target = join(app, "pkgs/local");
+      const marker = join(base, "prepare-ran.txt");
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, "package.json"), JSON.stringify({ name: "local", version: "1.0.0", scripts: { prepare: "node prep.cjs" } }));
+      writeFileSync(join(target, "prep.cjs"), 'require("node:fs").appendFileSync(process.env.NEXORA_PREPARE_MARKER, "prepare ran\\n");\n');
+      const spec = "file:pkgs/local";
+      const packages = { "node_modules/local": { resolved: "pkgs/local", link: true }, "pkgs/local": { version: "1.0.0" } };
+      writeFileSync(join(app, "package.json"), JSON.stringify({ name: "app", version: "1.0.0", dependencies: { local: spec } }));
+      writeFileSync(join(app, "package-lock.json"), JSON.stringify({ name: "app", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "app", version: "1.0.0", dependencies: { local: spec } }, ...packages } }));
+      const env: NodeJS.ProcessEnv = { ...process.env, NEXORA_PREPARE_MARKER: marker, npm_config_offline: "true", npm_config_update_notifier: "false", npm_config_cache: join(base, "cache"), npm_config_install_links: installLinks };
+      const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: app, env, encoding: "utf8", timeout: 60000 });
+      expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+      expect(existsSync(join(app, "node_modules/local/package.json"))).toBe(true);
+      expect(readFileSync(marker, "utf8")).toContain("prepare ran");
+
+      const root = copy();
+      withPackages(root, "package-lock.json", packages);
+      const result = policy(root);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('package-lock.json: "node_modules/local" is a link to "pkgs/local"');
+      expect(result.output).toContain('package-lock.json: "pkgs/local" is a local package folder');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }, 90000);
 
   // The premise, with the real npm: offline, a git+file dependency whose prepare script records that it ran.
   it("npm ci --ignore-scripts runs a git dependency's prepare script, and check:policy refuses its lockfile entry", () => {

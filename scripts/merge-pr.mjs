@@ -45,9 +45,10 @@
  * therefore runs it with the runner's node before any npm command, installs with `npm ci --ignore-scripts` and
  * runs it again before any `npm run` (check:policy refuses a ci.yml in another order; docs/quality/GUARD-RAILS.md).
  * --ignore-scripts does not stop npm from running a git or packed directory dependency's `prepare` script (npm
- * prepares such a source whatever ignore-scripts says), in CI's install and in step 3 above alike, so check:policy
- * also refuses every lockfile package that is not a registry tarball with an integrity, a bundled package, a link
- * or a local package folder: with such a lockfile neither install runs dependency code.
+ * prepares such a source whatever ignore-scripts says), nor a link target's (a file:<dir> dependency or a
+ * workspace folder), in CI's install and in step 3 above alike, so check:policy also refuses every lockfile
+ * package that is not a registry tarball with an integrity or part of its parent's bundle, links and local
+ * package folders included: with such a lockfile neither install runs a dependency's script.
  * main's gate refuses a lockfile change that changes which package provides one of them (SHADOWABLE_BINS in
  * src/github/merge-readiness.ts). Started directly
  * (`node scripts/merge-pr.mjs <n> ...` from a shell whose PATH has no node_modules/.bin), no shell and no npm

@@ -450,16 +450,21 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `node_modules`), then installs with `npm ci --ignore-scripts`, then runs
   `node scripts/check-policy.mjs` again over the installed `node_modules/.bin`, and only then `npm run` and every
   other step. `--ignore-scripts` keeps npm from running dependencies' `preinstall`, `install` and `postinstall`
-  scripts, but not a git dependency's (or a packed directory dependency's) `prepare` script: npm prepares such a
-  source whatever `ignore-scripts` says, so it could plant a bin between the two checks. The first check therefore
-  also refuses every lockfile package that does not come from a registry tarball
-  (`https://registry.npmjs.org/<name>/-/<file>.tgz` with an `integrity`), a parent's bundle (`inBundle`, a plain
-  version), a link whose target is a path, or a local package folder: git URLs, `github:` and other host
-  shorthands, `file:` directories, tarballs on other hosts and entries without `resolved` (npm would fetch them
-  by their `version`) are refused, so the install runs no dependency code. `check:policy` refuses a `ci.yml` that
-  does not keep this order, that gives those three steps
-  anything but a name (an `if:`, `continue-on-error`, `env`, a `shell`) or that sets `defaults`, `NODE_OPTIONS`,
-  `NODE_PATH` or `BASH_ENV`. A local `npm run verify` proves nothing about such a bin. `main`'s gate
+  scripts, but not a git dependency's (or a packed directory dependency's) `prepare` script, nor a link target's
+  (a `file:<dir>` dependency locked as a link, a workspace folder; with `install-links` false or true): npm
+  prepares such a source whatever `ignore-scripts` says, so it could plant a bin between the two checks. The first
+  check therefore refuses every lockfile package that does not come from a registry tarball
+  (`https://registry.npmjs.org/<name>/-/<file>.tgz` with an `integrity`) or a parent's bundle (`inBundle`, a plain
+  version): git URLs, `github:` and other host shorthands, `file:` directories, links (`link: true`) and local
+  package folders (link targets, workspaces), tarballs on other hosts and entries without `resolved` (npm would
+  fetch them by their `version`) are refused, so the install runs no dependency's script. `check:policy` refuses
+  a `ci.yml` that does not keep this order or that gives those three steps anything but a name (an `if:`,
+  `continue-on-error`, `env`, a `shell`). It also fails closed on settings that apply to every step: the workflow's
+  top level may hold only `name`, `run-name`, `on`, `permissions`, `concurrency` and `jobs`, and the verify job only
+  `name`, `runs-on`, `timeout-minutes`, `permissions` and `steps`, each a plain, unrepeated key in block layout (so
+  no workflow- or job-level `env`, `defaults`, `container`, `if`, whatever its spelling), and `defaults`,
+  `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV` and `PATH` may not appear as a key anywhere in the file, plain, quoted or
+  in a flow mapping. A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
   or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
   `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local
