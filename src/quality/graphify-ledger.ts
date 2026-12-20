@@ -625,10 +625,17 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
       ` · blocking: ${review.blockingCount ?? "unknown (the input carries no Graphify gate)"}`,
     "",
   ];
+  // triage() classified each finding against the ledger as it was before --update; an entry this update
+  // reopened is open now, so the counts and the Kind column show it as known-open (reopened), as the gate does.
+  const isReopened = (t: TriagedFinding) => t.match !== undefined && reopened.has(t.match.entry.id);
+  const kindOf = (t: TriagedFinding): TriageKind => (isReopened(t) ? "known-open" : t.kind);
   const counts: Record<TriageKind, number> = { new: 0, "possible-match": 0, "known-open": 0, "recurring-resolved": 0 };
-  for (const t of result.findings) counts[t.kind]++;
+  for (const t of result.findings) counts[kindOf(t)]++;
+  const reopenedCount = result.findings.filter(isReopened).length;
   lines.push(
-    `New: ${counts.new} · possible match (treat as new): ${counts["possible-match"]} · known open: ${counts["known-open"]} · known recurring (resolved): ${counts["recurring-resolved"]}`,
+    `New: ${counts.new} · possible match (treat as new): ${counts["possible-match"]} · known open: ${counts["known-open"]}` +
+      (reopenedCount > 0 ? ` (reopened by this update: ${reopenedCount})` : "") +
+      ` · known recurring (resolved): ${counts["recurring-resolved"]}`,
     "",
   );
   if (result.findings.length > 0) {
@@ -642,7 +649,7 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
           : "—";
       const now = e && reopened.get(e.id);
       const status = now ? `open (reopened from ${e.status}, blocking)` : (e?.status ?? "—");
-      lines.push(`| ${t.kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now ? REOPENED_ACTION : ACTION[t.kind]} |`);
+      lines.push(`| ${now ? `${kindOf(t)} (reopened)` : t.kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now ? REOPENED_ACTION : ACTION[t.kind]} |`);
     }
     lines.push("");
   }

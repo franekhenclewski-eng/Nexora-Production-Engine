@@ -632,7 +632,10 @@ describe("graphify-triage CLI", () => {
     const dry = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B], cwd);
     expect(dry.output).toContain("GF-0001 is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it");
     const wet = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-21"], cwd);
-    expect(wet.output).toMatch(/\| recurring-resolved \| GF-0001 [^|]*\| open \(reopened from false-positive, blocking\) \|[^\n]*reopened as blocking/);
+    expect(wet.output).toMatch(/\| known-open \(reopened\) \| GF-0001 [^|]*\| open \(reopened from false-positive, blocking\) \|[^\n]*reopened as blocking/);
+    // The summary counts the reopened entry as open, not as a resolved recurrence.
+    expect(wet.output).toContain("known open: 1 (reopened by this update: 1) · known recurring (resolved): 0");
+    expect(wet.output).not.toContain("| recurring-resolved |");
     expect(wet.output).not.toContain("do not rework if they pass");
     expect(wet.output).toContain("Reopened by this update");
     expect(wet.output).toMatch(/- GF-0001: src\/analysis\/gaps\.ts — A non-payment tool[^\n]*Reason: a review gated it as blocking/);
@@ -644,6 +647,7 @@ describe("graphify-triage CLI", () => {
     // Recording the same review again reopens nothing and reports no reopen.
     const again = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-21"], cwd);
     expect(again.output).not.toContain("Reopened by this update");
+    expect(again.output).toContain("known open: 1 · known recurring (resolved): 0");
     expect(parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8"))).entries[0]!.notes).toBe(saved.notes);
   });
 
