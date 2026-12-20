@@ -1112,20 +1112,30 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(unnamed.output).toContain("§2.5 must name the gated command npm run merge-pr");
   });
 
+  // The script as package.json spells it: the wrapper started by the node that runs npm.
+  const MERGE_PR_JSON = JSON.stringify('"$npm_node_execpath" scripts/merge-pr.mjs');
+
   it("fails when the merge-pr script is missing or changed", () => {
     const changed = runPolicyAfter((root) => {
       const path = join(root, "package.json");
-      writeFileSync(path, readFileSync(path, "utf8").replace('"node scripts/merge-pr.mjs"', '"node scripts/merge-pr.mjs --no-gate"'));
+      writeFileSync(path, readFileSync(path, "utf8").replace(MERGE_PR_JSON, MERGE_PR_JSON.replace(".mjs", ".mjs --no-gate")));
     });
     expect(changed.status).toBe(1);
-    expect(changed.output).toContain('"merge-pr" must be exactly "node scripts/merge-pr.mjs"');
-    // The old value ran the gate from the local tree and its node_modules: no longer accepted.
+    expect(changed.output).toContain(`"merge-pr" must be exactly ${MERGE_PR_JSON}`);
+    // The old values ran the gate from the local tree and its node_modules, or the wrapper with a `node` from
+    // PATH (where `npm run` puts the local node_modules/.bin first): no longer accepted.
     const local = runPolicyAfter((root) => {
       const path = join(root, "package.json");
-      writeFileSync(path, readFileSync(path, "utf8").replace('"node scripts/merge-pr.mjs"', '"tsx src/github/merge-pr-cli.ts"'));
+      writeFileSync(path, readFileSync(path, "utf8").replace(MERGE_PR_JSON, '"tsx src/github/merge-pr-cli.ts"'));
     });
     expect(local.status).toBe(1);
-    expect(local.output).toContain('"merge-pr" must be exactly "node scripts/merge-pr.mjs"');
+    expect(local.output).toContain(`"merge-pr" must be exactly ${MERGE_PR_JSON}`);
+    const pathNode = runPolicyAfter((root) => {
+      const path = join(root, "package.json");
+      writeFileSync(path, readFileSync(path, "utf8").replace(MERGE_PR_JSON, '"node scripts/merge-pr.mjs"'));
+    });
+    expect(pathNode.status).toBe(1);
+    expect(pathNode.output).toContain(`"merge-pr" must be exactly ${MERGE_PR_JSON}`);
     const missing = runPolicyAfter((root) => {
       const path = join(root, "package.json");
       const pkg = JSON.parse(readFileSync(path, "utf8"));

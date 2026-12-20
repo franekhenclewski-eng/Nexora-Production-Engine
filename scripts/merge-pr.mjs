@@ -25,6 +25,15 @@
  * The wrapper's own process is not covered: `npm run` turns a local .npmrc `node-options` into its
  * NODE_OPTIONS before this file runs (see docs/quality/GUARD-RAILS.md).
  *
+ * Executables: `npm run` puts the local node_modules/.bin (and npm's node-gyp-bin) first on PATH, and a
+ * dependency can link a bin named git, gh, npm or node there. So no step looks a program up on that PATH:
+ * every child gets the trusted PATH (trustedPathDirs: the caller's PATH without relative entries, entries with
+ * a node_modules component and entries inside the local checkout), git and npm are resolved to absolute paths
+ * on it, npm's JavaScript entry runs with this process's node (process.execPath, not its `env node` shebang),
+ * the gate runs with process.execPath, and the gh and git that main's gate starts by name are found on the
+ * trusted PATH. The package.json script starts this file with the node that runs npm
+ * (`"$npm_node_execpath"`), not a `node` from PATH.
+ *
  * Exit code: the CLI's own 0, 1, 2 or 3 (0 merged or ready with --dry-run, 1 not ready, 2 usage or API
  * error, 3 retryable); 2 when steps 1-3 fail, when the CLI is killed by a signal or exits with any other
  * code. The temporary directory is removed in every case (finally; SIGINT, SIGTERM and SIGHUP are forwarded
@@ -36,10 +45,10 @@
 import { spawn } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants as fsConstants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const MAIN_REF = "refs/heads/main";
 export const CLI_PATH = "src/github/merge-pr-cli.ts";
@@ -268,6 +277,109 @@ export function requireSuccess(what, result) {
   throw new SetupError(`${what} ${how}`);
 }
 
+/** The local checkout this file belongs to (the parent of scripts/). */
+export const LOCAL_CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** The name of the PATH variable in `env` (on Windows it may be spelled in any case). */
+export function pathKey(env, platform = process.platform) {
+  if (platform !== "win32") return "PATH";
+  return Object.keys(env).find((name) => name.toUpperCase() === "PATH") ?? "Path";
+}
+
+/** The real path of `path`, or its resolved form when it does not exist. */
+function realOrResolved(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * Whether the absolute `path` cannot be trusted to hold the programs the gated merge runs: it has a
+ * node_modules component (a package's bins, npm's node-gyp-bin) or lies in (or is) one of `roots` (the local
+ * checkout). A root of `/` makes every path untrusted.
+ */
+export function isUntrustedLocation(path, roots) {
+  return path.split(/[\\/]+/).some((part) => part.toLowerCase() === "node_modules") || isInside(path, roots);
+}
+
+/** Whether the absolute `path` is one of `roots` or lies in one. */
+export function isInside(path, roots) {
+  return roots.some((root) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep));
+}
+
+/**
+ * The local checkout's directories, as given and as real paths: the current directory and the checkout this
+ * file belongs to.
+ */
+export function localRoots(cwd, checkout = LOCAL_CHECKOUT, real = realOrResolved) {
+  return [...new Set([cwd, checkout].flatMap((dir) => [resolve(dir), real(dir)]))];
+}
+
+/**
+ * The trusted directories of a PATH value, in order and without duplicates: absolute entries only (an empty
+ * or relative entry means the current directory), none in an untrusted location, as given or as a real path.
+ */
+export function trustedPathDirs(pathValue, roots, real = realOrResolved) {
+  const out = [];
+  for (const entry of String(pathValue ?? "").split(delimiter)) {
+    if (entry === "" || !isAbsolute(entry)) continue;
+    const dir = resolve(entry);
+    if (isUntrustedLocation(dir, roots) || isUntrustedLocation(real(dir), roots)) continue;
+    if (!out.includes(dir)) out.push(dir);
+  }
+  return out;
+}
+
+function isExecutableFile(path) {
+  try {
+    if (!statSync(path).isFile()) return false;
+    if (process.platform !== "win32") accessSync(path, fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The first executable file `name` in `dirs` whose real path is not in the local checkout (`roots`); undefined
+ * when there is none. The real path may have a node_modules component: a globally installed npm links its bin
+ * into the prefix's lib/node_modules, and `dirs` (trustedPathDirs) already leaves out every node_modules
+ * directory on PATH. On Windows the PATHEXT extensions are tried as well.
+ */
+export function findExecutable(name, dirs, roots, { isExecutable = isExecutableFile, real = realOrResolved, extensions = [""] } = {}) {
+  for (const dir of dirs) {
+    for (const extension of extensions) {
+      const candidate = join(dir, name + extension);
+      if (isExecutable(candidate) && !isInside(real(candidate), roots)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The programs the wrapper runs and the environment every child gets: `env` with PATH reduced to its trusted
+ * directories (the gate's gh and git are looked up there), git's absolute path, and npm as a command line
+ * (its JavaScript entry run by `execPath`, so its `env node` shebang does not search PATH; otherwise npm's
+ * absolute path). Throws SetupError when git or npm is not on the trusted PATH.
+ */
+export function trustedTools(env, roots, { execPath = process.execPath, platform = process.platform, isExecutable, real = realOrResolved } = {}) {
+  const key = pathKey(env, platform);
+  const dirs = trustedPathDirs(env[key], roots, real);
+  const extensions = platform === "win32" ? ["", ...String(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)] : [""];
+  const find = (name) => {
+    const found = findExecutable(name, dirs, roots, { isExecutable, real, extensions });
+    if (!found) throw new SetupError(`${name} was not found on PATH outside node_modules directories and the local checkout`);
+    return found;
+  };
+  const git = find("git");
+  const npmPath = find("npm");
+  const npmEntry = real(npmPath);
+  const npm = /\.[cm]?js$/i.test(npmEntry) ? { command: execPath, args: [npmEntry] } : { command: npmPath, args: [] };
+  return { git, npm, env: { ...env, [key]: dirs.join(delimiter) } };
+}
+
 /**
  * Children started by this process, the temporary directories it still holds and the first forwarded signal;
  * used by the default dependencies.
@@ -311,18 +423,18 @@ function spawnChild(command, args, { cwd, env, capture = false, stdin = "ignore"
 }
 
 /**
- * `git cat-file --batch` for `requests` (an array of { oid, type }) in the repository `repo`, replace refs off;
- * resolves with each object's bytes, checked against its id (parseBatch).
+ * `git cat-file --batch` (`tools.git`, `tools.env`) for `requests` (an array of { oid, type }) in the
+ * repository `repo`, replace refs off; resolves with each object's bytes, checked against its id (parseBatch).
  */
-function catFileBatch(repo, requests) {
+function catFileBatch(tools, repo, requests) {
   return new Promise((resolvePromise, reject) => {
     if (live.signal) {
       reject(new SetupError(`interrupted by ${live.signal}`));
       return;
     }
-    const child = spawn("git", [...CAT_FILE_ARGS], {
+    const child = spawn(tools.git, [...CAT_FILE_ARGS], {
       cwd: repo,
-      env: objectReadEnv(process.env),
+      env: objectReadEnv(tools.env),
       shell: false,
       windowsHide: true,
       stdio: ["pipe", "pipe", "inherit"],
@@ -350,8 +462,8 @@ function catFileBatch(repo, requests) {
 }
 
 /** Writes exactly main's commit `sha` from the repository `repo` into `dir` (writeCommitTree over cat-file). */
-function extractTree(repo, sha, dir) {
-  return writeCommitTree(sha, dir, (requests) => catFileBatch(repo, requests));
+function extractTree(tools, repo, sha, dir) {
+  return writeCommitTree(sha, dir, (requests) => catFileBatch(tools, repo, requests));
 }
 
 export const defaultDeps = {
@@ -368,33 +480,37 @@ export const defaultDeps = {
     rmSync(dir, { recursive: true, force: true });
     live.dirs.delete(dir);
   },
-  git: (repo, args, capture = false) => spawnChild("git", args, { cwd: repo, capture, stdout: process.stderr }),
+  tools: (env, repo) => trustedTools(env, localRoots(repo)),
+  git: (tools, repo, args, capture = false) => spawnChild(tools.git, args, { cwd: repo, env: tools.env, capture, stdout: process.stderr }),
   extract: extractTree,
   // npm's own output goes to stderr: stdout carries only the gate's report.
-  install: (dir, env) => spawnChild("npm", NPM_CI_ARGS, { cwd: dir, env, stdout: process.stderr }),
+  install: (tools, dir, env) => spawnChild(tools.npm.command, [...tools.npm.args, ...NPM_CI_ARGS], { cwd: dir, env, stdout: process.stderr }),
   tsxEntry: (dir) => tsxEntry(dir),
   runGate: (command, args, options) => spawnChild(command, args, options),
 };
 
 /**
  * Prepares main's gate in a fresh temporary checkout and runs it with `argv`; returns the exit code.
+ * Every child runs a program resolved on the trusted PATH and gets that PATH (deps.tools).
  * The temporary directory is removed whatever happens.
  */
 export async function runWrapper(argv, deps = defaultDeps) {
   const repo = deps.cwd();
   let dir;
   try {
+    let tools;
     let sha;
     let gitDir;
     let entry;
     try {
-      requireSuccess("git fetch origin main", await deps.git(repo, [...FETCH_ARGS]));
-      sha = parseObjectId(requireSuccess("git rev-parse FETCH_HEAD", await deps.git(repo, [...RESOLVE_ARGS], true)).stdout, "main's fetched commit");
-      gitDir = requireSuccess("git rev-parse --absolute-git-dir", await deps.git(repo, [...GIT_DIR_ARGS], true)).stdout.trim();
+      tools = deps.tools(deps.env(), repo);
+      requireSuccess("git fetch origin main", await deps.git(tools, repo, [...FETCH_ARGS]));
+      sha = parseObjectId(requireSuccess("git rev-parse FETCH_HEAD", await deps.git(tools, repo, [...RESOLVE_ARGS], true)).stdout, "main's fetched commit");
+      gitDir = requireSuccess("git rev-parse --absolute-git-dir", await deps.git(tools, repo, [...GIT_DIR_ARGS], true)).stdout.trim();
       if (gitDir === "") throw new SetupError("git rev-parse --absolute-git-dir printed nothing");
       dir = deps.mkdtemp();
-      await deps.extract(repo, sha, dir);
-      requireSuccess("npm ci", await deps.install(dir, installEnv(deps.env())));
+      await deps.extract(tools, repo, sha, dir);
+      requireSuccess("npm ci", await deps.install(tools, dir, installEnv(tools.env)));
       entry = deps.tsxEntry(dir);
     } catch (error) {
       deps.log(`merge-pr: could not prepare main's gate from a fresh checkout: ${messageOf(error)}`);
@@ -403,7 +519,7 @@ export async function runWrapper(argv, deps = defaultDeps) {
     deps.log(`merge-pr: running main's gate (${sha}) from a fresh checkout of main`);
     let result;
     try {
-      result = await deps.runGate(deps.execPath, gateArgs(entry, argv), { cwd: dir, env: gateEnv(deps.env(), gitDir) });
+      result = await deps.runGate(deps.execPath, gateArgs(entry, argv), { cwd: dir, env: gateEnv(tools.env, gitDir) });
     } catch (error) {
       deps.log(`merge-pr: could not run main's gate: ${messageOf(error)}`);
       return SETUP_FAILED;

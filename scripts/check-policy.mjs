@@ -294,8 +294,10 @@ if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) 
 // 9c. Gated merge (NEXORA-OP-1 §2.5): the agent merges only through `npm run merge-pr`, whose conditions are
 //     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped. The script runs the
 //     wrapper scripts/merge-pr.mjs, which runs main's gate (src/github/merge-pr-cli.ts) from a fresh checkout of
-//     refs/heads/main with main's lockfile, not the local tree and its node_modules.
-const MERGE_PR_SCRIPT = "node scripts/merge-pr.mjs";
+//     refs/heads/main with main's lockfile, not the local tree and its node_modules. It starts the wrapper
+//     with the node that runs npm ($npm_node_execpath), not a `node` from PATH, where `npm run` puts the local
+//     node_modules/.bin first.
+const MERGE_PR_SCRIPT = '"$npm_node_execpath" scripts/merge-pr.mjs';
 const MERGE_PR_WRAPPER = "scripts/merge-pr.mjs";
 if (existsSync(join(root, POLICY))) {
   const s25 = read(POLICY).match(/^### 2\.5 Merging into `main`[\s\S]*?(?=^#{2,3} |(?![\s\S]))/m)?.[0];
@@ -304,7 +306,7 @@ if (existsSync(join(root, POLICY))) {
 }
 try {
   const scripts = JSON.parse(read("package.json")).scripts ?? {};
-  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly "${MERGE_PR_SCRIPT}" (NEXORA-OP-1 §2.5)`);
+  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly ${JSON.stringify(MERGE_PR_SCRIPT)} (NEXORA-OP-1 §2.5)`);
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }

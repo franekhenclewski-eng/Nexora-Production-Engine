@@ -80,8 +80,10 @@ with the review workflow (review dimensions, adversarial verification), fix ever
 the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDGER.md#independent-reviews))
 (NEXORA-OP-1 §2.5, §11).
 
-1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from an up-to-date checkout
-   whose gate files equal `main`'s (gate-integrity). A queued or running Graphify review of the head does not hold the
+1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from a checkout that is up to date
+   with `main`: the gate itself always runs from a fresh checkout of `main` (`main`'s files and lockfile), and what
+   still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`, the `merge-pr` script and the local git
+   and npm configuration ([GUARD-RAILS.md](../quality/GUARD-RAILS.md#known-limitations)). A queued or running Graphify review of the head does not hold the
    merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger at the head
    records an independent review of the changes since (for this PR, from that commit, through the head or through an
    ancestor that comes after that commit and after which only the ledger changed); without one, `graphify-reviewed` refuses with exit 1 and names both

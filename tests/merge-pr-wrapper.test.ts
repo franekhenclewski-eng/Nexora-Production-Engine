@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -20,6 +20,11 @@ interface ObjectRequest {
   oid: string;
   type: string;
 }
+interface Tools {
+  git: string;
+  npm: { command: string; args: string[] };
+  env: NodeJS.ProcessEnv;
+}
 interface Deps {
   cwd(): string;
   env(): NodeJS.ProcessEnv;
@@ -27,9 +32,10 @@ interface Deps {
   log(line: string): void;
   mkdtemp(): string;
   remove(dir: string): void;
-  git(repo: string, args: string[], capture?: boolean): Promise<ChildResult>;
-  extract(repo: string, sha: string, dir: string): Promise<void>;
-  install(dir: string, env: NodeJS.ProcessEnv): Promise<ChildResult>;
+  tools(env: NodeJS.ProcessEnv, repo: string): Tools;
+  git(tools: Tools, repo: string, args: string[], capture?: boolean): Promise<ChildResult>;
+  extract(tools: Tools, repo: string, sha: string, dir: string): Promise<void>;
+  install(tools: Tools, dir: string, env: NodeJS.ProcessEnv): Promise<ChildResult>;
   tsxEntry(dir: string): string;
   runGate(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): Promise<ChildResult>;
 }
@@ -56,6 +62,14 @@ interface WrapperModule {
   tsxEntry(dir: string, read?: (path: string) => string): string;
   exitCodeOf(result: ChildResult): { code: number; note?: string };
   requireSuccess(what: string, result: ChildResult): ChildResult;
+  LOCAL_CHECKOUT: string;
+  pathKey(env: NodeJS.ProcessEnv, platform?: string): string;
+  isUntrustedLocation(path: string, roots: readonly string[]): boolean;
+  isInside(path: string, roots: readonly string[]): boolean;
+  localRoots(cwd: string, checkout?: string): string[];
+  trustedPathDirs(pathValue: string | undefined, roots: readonly string[]): string[];
+  findExecutable(name: string, dirs: readonly string[], roots: readonly string[], options?: { isExecutable?: (path: string) => boolean; extensions?: string[] }): string | undefined;
+  trustedTools(env: NodeJS.ProcessEnv, roots: readonly string[], options?: { execPath?: string; platform?: string }): Tools;
   runWrapper(argv: readonly string[], deps: Deps): Promise<number>;
 }
 
@@ -68,7 +82,8 @@ const SHA1 = "b".repeat(40);
 describe("merge-pr wrapper: pure parts", () => {
   it("is what npm run merge-pr runs", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
-    expect(pkg.scripts["merge-pr"]).toBe("node scripts/merge-pr.mjs");
+    // The node that runs npm, not a `node` from PATH (npm run puts the local node_modules/.bin first there).
+    expect(pkg.scripts["merge-pr"]).toBe('"$npm_node_execpath" scripts/merge-pr.mjs');
   });
 
   it("fetches the fully qualified main and installs main's lockfile without scripts", () => {
@@ -271,6 +286,116 @@ describe("merge-pr wrapper: main's tree from raw, verified objects", () => {
       rmSync(target, { recursive: true, force: true });
     }
   });
+
+  it("creates files exclusively: a symlink and a file of the same name never write outside the checkout", async () => {
+    // The case the exclusive create ('wx') guards: without it the file's bytes go through the symlink that the
+    // first entry created, to a path outside the temporary checkout.
+    const outside = mkdtempSync(join(tmpdir(), "nexora-wrapper-dup-"));
+    const victim = join(outside, "victim");
+    const link = obj("blob", victim);
+    const payload = obj("blob", "WRITTEN THROUGH THE SYMLINK\n");
+    const root = tree([["120000", "a", link.oid], ["100644", "a", payload.oid]]);
+    const head = commit(root.oid);
+    const store = new Map([link, payload, root, head].map((o) => [o.oid, o]));
+    const dir = mkdtempSync(join(tmpdir(), "nexora-wrapper-tree-"));
+    try {
+      await expect(wrapper.writeCommitTree(head.oid, dir, reader(store))).rejects.toThrow(/EEXIST/);
+      expect(existsSync(victim)).toBe(false);
+      expect(readdirSync(outside)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("merge-pr wrapper: trusted executables, not the local node_modules/.bin", () => {
+  let base: string;
+  beforeAll(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-wrapper-path-")));
+  });
+  afterAll(() => rmSync(base, { recursive: true, force: true }));
+  const program = (path: string, text = "#!/bin/sh\nexit 97\n"): string => {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, text);
+    chmodSync(path, 0o755);
+    return path;
+  };
+
+  it("names PATH as the platform spells it", () => {
+    expect(wrapper.pathKey({ Path: "x" }, "linux")).toBe("PATH");
+    expect(wrapper.pathKey({ Path: "x" }, "win32")).toBe("Path");
+    expect(wrapper.pathKey({}, "win32")).toBe("Path");
+  });
+
+  it("treats node_modules directories and the local checkout as untrusted, by path component", () => {
+    const roots = ["/w/checkout"];
+    for (const path of ["/w/checkout", "/w/checkout/bin", "/x/node_modules/.bin", "/opt/npm/node_modules/@npmcli/run-script/lib/node-gyp-bin", "/x/Node_Modules/.bin"]) {
+      expect(wrapper.isUntrustedLocation(path, roots), path).toBe(true);
+    }
+    for (const path of ["/w/checkout2/bin", "/usr/bin", "/x/node_modules_extra/bin"]) expect(wrapper.isUntrustedLocation(path, roots), path).toBe(false);
+    expect(wrapper.isUntrustedLocation("/usr/bin", ["/"])).toBe(true);
+    expect(wrapper.isInside("/x/node_modules/npm/bin/npm-cli.js", roots)).toBe(false);
+    expect(wrapper.isInside("/w/checkout/node_modules/.bin/git", roots)).toBe(true);
+    expect(wrapper.localRoots(join(base, "missing"), join(base, "missing"))).toEqual([join(base, "missing")]);
+  });
+
+  it("keeps only absolute PATH entries outside node_modules and the local checkout, symlinks resolved", () => {
+    const checkout = join(base, "checkout-a");
+    const sys = join(base, "sys-a");
+    const elsewhere = join(base, "elsewhere", "node_modules", ".bin");
+    for (const dir of [join(checkout, "node_modules", ".bin"), join(checkout, "bin"), sys, elsewhere]) mkdirSync(dir, { recursive: true });
+    symlinkSync(elsewhere, join(base, "alias-a"));
+    symlinkSync(join(checkout, "bin"), join(base, "alias-b"));
+    const path = ["", ".", "node_modules/.bin", join(checkout, "node_modules", ".bin"), elsewhere, join(base, "alias-a"), join(base, "alias-b"), join(checkout, "bin"), checkout, sys, `${sys}/`, sys].join(delimiter);
+    expect(wrapper.trustedPathDirs(path, wrapper.localRoots(checkout, checkout))).toEqual([sys]);
+    expect(wrapper.trustedPathDirs(undefined, [])).toEqual([]);
+  });
+
+  it("finds the first executable whose real path is not in the local checkout", () => {
+    const roots = [join(base, "checkout-b")];
+    const none = join(base, "none-b");
+    const plain = join(base, "plain-b");
+    const sys = join(base, "sys-b");
+    mkdirSync(none, { recursive: true });
+    mkdirSync(join(plain, "git"), { recursive: true }); // a directory, not a program
+    // A link in a trusted directory to a program in the checkout's node_modules/.bin.
+    program(join(base, "checkout-b", "node_modules", ".bin", "git"));
+    mkdirSync(join(base, "linked-b"));
+    symlinkSync(join(base, "checkout-b", "node_modules", ".bin", "git"), join(base, "linked-b", "git"));
+    writeFileSync(join(none, "git"), "not executable");
+    program(join(sys, "git"));
+    expect(wrapper.findExecutable("git", [none, plain, join(base, "linked-b"), sys], roots)).toBe(join(sys, "git"));
+    expect(wrapper.findExecutable("gh", [none, plain, sys], roots)).toBeUndefined();
+    expect(wrapper.findExecutable("git", [sys], roots, { isExecutable: (path) => path.endsWith(".EXE"), extensions: ["", ".EXE"] })).toBe(join(sys, "git.EXE"));
+  });
+
+  it("resolves git and npm on the trusted PATH, runs npm's JavaScript entry with this node, and gives every child that PATH", () => {
+    const checkout = join(base, "checkout-c");
+    const sys = join(base, "sys-c");
+    const lib = join(base, "lib-c", "node_modules", "npm", "bin", "npm-cli.js");
+    for (const dir of [join(checkout, "node_modules", ".bin"), join(checkout, "bin")]) {
+      for (const name of ["git", "gh", "npm", "node"]) program(join(dir, name));
+    }
+    program(join(sys, "git"));
+    // As a global install lays it out: the bin links into the prefix's lib/node_modules.
+    program(lib, "#!/usr/bin/env node\n");
+    symlinkSync(lib, join(sys, "npm"));
+    const env = { PATH: [join(checkout, "node_modules", ".bin"), join(checkout, "bin"), sys].join(delimiter), HOME: "/h" };
+    const tools = wrapper.trustedTools(env, wrapper.localRoots(checkout, checkout), { execPath: "/opt/node/bin/node", platform: "linux" });
+    expect(tools).toEqual({ git: join(sys, "git"), npm: { command: "/opt/node/bin/node", args: [lib] }, env: { PATH: sys, HOME: "/h" } });
+    expect(env.PATH.startsWith(join(checkout, "node_modules", ".bin"))).toBe(true);
+    // An npm that is not a JavaScript file runs as found, on the trusted PATH.
+    const other = join(base, "sys-d");
+    program(join(other, "git"));
+    program(join(other, "npm"));
+    expect(wrapper.trustedTools({ PATH: other }, [checkout], { platform: "linux" }).npm).toEqual({ command: join(other, "npm"), args: [] });
+    // Nothing trusted to run: refused before anything starts.
+    expect(() => wrapper.trustedTools({ PATH: join(checkout, "node_modules", ".bin") }, [checkout], { platform: "linux" })).toThrow(/git was not found on PATH outside node_modules/);
+    expect(() => wrapper.trustedTools({ PATH: join(base, "sys-c-git-only") }, [checkout], { platform: "linux" })).toThrow(wrapper.SetupError);
+    program(join(base, "sys-e", "git"));
+    expect(() => wrapper.trustedTools({ PATH: join(base, "sys-e") }, [checkout], { platform: "linux" })).toThrow(/npm was not found on PATH/);
+  });
 });
 
 describe("merge-pr wrapper: flow with fake steps (no network)", () => {
@@ -291,23 +416,27 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
         calls.push(`remove ${dir}`);
         removed.push(dir);
       },
-      git: (repo, args) => {
-        calls.push(`git ${args.join(" ")} @${repo}`);
+      tools: (env, repo) => {
+        calls.push(`tools PATH=${String(env.PATH)} @${repo}`);
+        return { git: "/trusted/git", npm: { command: "/node", args: ["/trusted/npm-cli.js"] }, env: { ...env, PATH: "/trusted" } };
+      },
+      git: (tools, repo, args) => {
+        calls.push(`git ${tools.git} ${args.join(" ")} @${repo}`);
         if (args[0] === "rev-parse" && args.includes("FETCH_HEAD^{commit}")) return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\n` });
         if (args[0] === "rev-parse") return Promise.resolve({ status: 0, signal: null, stdout: "/repo/.git\n" });
         return Promise.resolve({ status: 0, signal: null, stdout: "" });
       },
-      extract: (repo, sha, dir) => {
-        calls.push(`extract ${sha} ${dir} @${repo}`);
+      extract: (tools, repo, sha, dir) => {
+        calls.push(`extract ${tools.git} ${sha} ${dir} @${repo}`);
         return Promise.resolve();
       },
-      install: (dir, env) => {
-        calls.push(`install ${dir} NODE_OPTIONS=${String(env.NODE_OPTIONS)} PATH=${String(env.PATH)}`);
+      install: (tools, dir, env) => {
+        calls.push(`install ${tools.npm.command} ${tools.npm.args.join(" ")} ${dir} NODE_OPTIONS=${String(env.NODE_OPTIONS)} PATH=${String(env.PATH)}`);
         return Promise.resolve({ status: 0, signal: null });
       },
       tsxEntry: (dir) => `${dir}/node_modules/tsx/dist/cli.mjs`,
       runGate: (command, args, options) => {
-        calls.push(`gate ${command} ${JSON.stringify(args)} cwd=${options.cwd} GIT_DIR=${String(options.env.GIT_DIR)} GIT_WORK_TREE=${String(options.env.GIT_WORK_TREE)} NODE_OPTIONS=${String(options.env.NODE_OPTIONS)}`);
+        calls.push(`gate ${command} ${JSON.stringify(args)} cwd=${options.cwd} GIT_DIR=${String(options.env.GIT_DIR)} GIT_WORK_TREE=${String(options.env.GIT_WORK_TREE)} NODE_OPTIONS=${String(options.env.NODE_OPTIONS)} PATH=${String(options.env.PATH)}`);
         return Promise.resolve({ status: Number(args[2] ?? 0), signal: null });
       },
       ...over,
@@ -315,19 +444,32 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
     return { deps, calls, logs, removed };
   }
 
-  it("fetches, extracts exactly the fetched commit, installs, runs main's gate there and removes the directory", async () => {
+  it("resolves trusted tools first, fetches, extracts exactly the fetched commit, installs, runs main's gate there and removes the directory", async () => {
     const { deps, calls } = fakeDeps();
     expect(await wrapper.runWrapper(["3", "--dry-run"], deps)).toBe(3);
+    // Every step runs the trusted git or npm and every child gets the trusted PATH.
     expect(calls).toEqual([
-      "git fetch --no-tags --quiet origin refs/heads/main @/repo",
-      "git rev-parse --verify --end-of-options FETCH_HEAD^{commit} @/repo",
-      "git rev-parse --absolute-git-dir @/repo",
+      "tools PATH=/bin @/repo",
+      "git /trusted/git fetch --no-tags --quiet origin refs/heads/main @/repo",
+      "git /trusted/git rev-parse --verify --end-of-options FETCH_HEAD^{commit} @/repo",
+      "git /trusted/git rev-parse --absolute-git-dir @/repo",
       "mkdtemp",
-      `extract ${SHA256} /tmp/nexora-merge-pr-x @/repo`,
-      "install /tmp/nexora-merge-pr-x NODE_OPTIONS=undefined PATH=/bin",
-      `gate /node ["/tmp/nexora-merge-pr-x/node_modules/tsx/dist/cli.mjs","src/github/merge-pr-cli.ts","3","--dry-run"] cwd=/tmp/nexora-merge-pr-x GIT_DIR=/repo/.git GIT_WORK_TREE=undefined NODE_OPTIONS=undefined`,
+      `extract /trusted/git ${SHA256} /tmp/nexora-merge-pr-x @/repo`,
+      "install /node /trusted/npm-cli.js /tmp/nexora-merge-pr-x NODE_OPTIONS=undefined PATH=/trusted",
+      `gate /node ["/tmp/nexora-merge-pr-x/node_modules/tsx/dist/cli.mjs","src/github/merge-pr-cli.ts","3","--dry-run"] cwd=/tmp/nexora-merge-pr-x GIT_DIR=/repo/.git GIT_WORK_TREE=undefined NODE_OPTIONS=undefined PATH=/trusted`,
       "remove /tmp/nexora-merge-pr-x",
     ]);
+  });
+
+  it("exits 2 before fetching when git or npm is not on the trusted PATH", async () => {
+    const { deps, calls, logs } = fakeDeps({
+      tools: () => {
+        throw new wrapper.SetupError("git was not found on PATH outside node_modules directories and the local checkout");
+      },
+    });
+    expect(await wrapper.runWrapper(["0"], deps)).toBe(2);
+    expect(calls).toEqual([]);
+    expect(logs.join("\n")).toContain("could not prepare main's gate from a fresh checkout: git was not found on PATH");
   });
 
   it.each([0, 1, 2, 3])("returns the gate's exit code %i", async (code) => {
@@ -338,10 +480,10 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
 
   it("exits 2 without a temporary directory when the fetch fails", async () => {
     const { deps, calls, logs } = fakeDeps({
-      git: (_repo, args) => Promise.resolve({ status: args[0] === "fetch" ? 128 : 0, signal: null, stdout: "" }),
+      git: (_tools, _repo, args) => Promise.resolve({ status: args[0] === "fetch" ? 128 : 0, signal: null, stdout: "" }),
     });
     expect(await wrapper.runWrapper(["1"], deps)).toBe(2);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(["tools PATH=/bin @/repo"]);
     expect(logs.join("\n")).toContain("could not prepare main's gate from a fresh checkout: git fetch origin main exited with code 128");
   });
 
@@ -428,7 +570,7 @@ const files = {
   link: existsSync("docs-link") ? readlinkSync("docs-link") : null,
   sub: existsSync("vendor/sub") && statSync("vendor/sub").isDirectory(),
 };
-writeFileSync(process.env.FAKE_RECORD as string, JSON.stringify({ marker: "${marker}", argv, cwd: process.cwd(), origin, files }));
+writeFileSync(process.env.FAKE_RECORD as string, JSON.stringify({ marker: "${marker}", argv, cwd: process.cwd(), origin, files, path: process.env.PATH ?? null }));
 if (argv[0] === "sleep") setTimeout(() => process.exit(0), 60000);
 else process.exit(Number(argv[0]));
 `;
@@ -517,6 +659,7 @@ await import(pathToFileURL(file).href);
     cwd: string;
     origin: string;
     files: Record<string, unknown>;
+    path: string | null;
   }
   // Main's files exactly as committed: LF endings, every file present, the executable bit, the symlink, the
   // gitlink directory and the original blob (not a replacement).
@@ -592,6 +735,68 @@ await import(pathToFileURL(file).href);
     const loaded = readFileSync(loads, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; cwd: string });
     // Only the wrapper's own process (started here with that NODE_OPTIONS) loaded it: not npm ci, not the gate.
     expect(loaded.map((entry) => entry.argv[1])).toEqual([WRAPPER]);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  // A checkout whose node_modules/.bin (put first on PATH by `npm run`) and own bin/ directory hold a git, gh,
+  // npm and node that record every call: none of them may run, for the wrapper, npm ci or main's gate.
+  function plantedCheckout(name: string): { checkout: string; planted: string; path: string } {
+    const checkout = join(base, name);
+    git(base, "clone", "-q", remote, checkout);
+    const planted = join(base, `${name}-planted.log`);
+    const dirs = [join(checkout, "node_modules", ".bin"), join(checkout, "bin")];
+    for (const dir of dirs) {
+      mkdirSync(dir, { recursive: true });
+      for (const tool of ["git", "gh", "npm", "node"]) {
+        writeFileSync(join(dir, tool), `#!/bin/sh\necho "$0 $*" >> '${planted}'\nexit 97\n`);
+        chmodSync(join(dir, tool), 0o755);
+      }
+    }
+    return { checkout, planted, path: [...dirs, process.env.PATH ?? ""].join(delimiter) };
+  }
+  const assertTrustedPath = (seen: Seen, checkout: string): void => {
+    for (const dir of (seen.path ?? "").split(delimiter)) {
+      expect(dir.split("/"), dir).not.toContain("node_modules");
+      expect(dir.startsWith(checkout), dir).toBe(false);
+    }
+  };
+
+  it("never runs a git, gh, npm or node from the local node_modules/.bin or the checkout, even first on PATH", () => {
+    const { tmp, record } = fresh("planted-direct");
+    const { checkout, planted, path } = plantedCheckout("local-planted-direct");
+    const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: checkout, env: { ...envFor(tmp, record), PATH: path }, encoding: "utf8", timeout: 60000 });
+    expect(existsSync(planted) ? readFileSync(planted, "utf8") : "").toBe("");
+    expect(result.status, result.stderr).toBe(1);
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
+    expect(seen.marker).toBe("main-v2");
+    expect(seen.origin).toBe(remote);
+    assertTrustedPath(seen, checkout);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("npm run merge-pr starts the wrapper with the node that runs npm, not the local node_modules/.bin/node", () => {
+    const { tmp, record } = fresh("planted-npm-run");
+    const { checkout, planted, path } = plantedCheckout("local-planted-npm-run");
+    // The checkout carries this repository's merge-pr script and wrapper, as a checkout of main does.
+    const script = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts["merge-pr"];
+    const pkgPath = join(checkout, "package.json");
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts?: Record<string, string> };
+    writeFileSync(pkgPath, JSON.stringify({ ...pkg, scripts: { "merge-pr": script } }));
+    mkdirSync(join(checkout, "scripts"));
+    writeFileSync(join(checkout, "scripts/merge-pr.mjs"), readFileSync(WRAPPER));
+    // The npm the user runs: found on the trusted PATH, as a shell outside the checkout would find it.
+    const npm = wrapper.trustedTools(process.env, wrapper.localRoots(ROOT, ROOT)).npm;
+    const result = spawnSync(npm.command, [...npm.args, "run", "--silent", "merge-pr", "--", "1", "--dry-run"], {
+      cwd: checkout,
+      env: { ...envFor(tmp, record), PATH: path },
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    expect(existsSync(planted) ? readFileSync(planted, "utf8") : "").toBe("");
+    expect(result.status, result.stderr).toBe(1);
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
+    expect(seen.marker).toBe("main-v2");
+    assertTrustedPath(seen, checkout);
     expect(checkouts(tmp)).toEqual([]);
   });
 

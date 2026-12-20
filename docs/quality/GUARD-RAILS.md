@@ -338,7 +338,14 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   runs `main`'s gate with `main`'s tsx, so neither the local tree's files nor the local `node_modules` are the code
   that judges and merges; the directory is removed afterwards. `npm ci` and the gate get the caller's environment
   without the variables that load code or change module resolution (`NODE_OPTIONS`, `NODE_PATH`,
-  `TSX_TSCONFIG_PATH`, `ESBUILD_BINARY_PATH`, npm's `node-options`). The tree is written
+  `TSX_TSCONFIG_PATH`, `ESBUILD_BINARY_PATH`, npm's `node-options`). No program is looked up on the PATH that
+  `npm run` builds, whose first entries are the local `node_modules/.bin` (where any dependency can link a bin
+  named `git`, `gh`, `npm` or `node`) and npm's `node-gyp-bin`: the `merge-pr` script starts the wrapper with the
+  node that runs npm (`"$npm_node_execpath"`, not a `node` from PATH); the wrapper resolves `git` and `npm` to
+  absolute paths on the caller's PATH without relative entries, entries with a `node_modules` component and
+  entries in the local checkout, runs npm's JavaScript entry with its own node, runs the gate with its own node
+  and gives every child (git, `npm ci`, the gate and the `gh` and `git` the gate starts) that reduced PATH; it
+  stops before fetching when `git` or `npm` is not on it. The tree is written
   by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
   fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
   `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a
@@ -347,7 +354,8 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   even uncommitted, `.npmrc` `node-options` into `NODE_OPTIONS` before the wrapper starts, so that code runs in the
   wrapper's own process; only its children are cleaned), `git` with the repository's `origin` URL (which `main` is
   fetched from) and local git configuration, `npm` with the user's npm configuration (packages are checked against
-  the lockfile's integrity hashes), `node` and `gh`. The wrapper does not stop a local change to any of these;
+  the lockfile's integrity hashes), the `node` that runs npm, and the `git`, `npm` and `gh` found on the reduced
+  PATH (the user's own directories outside the checkout). The wrapper does not stop a local change to any of these;
   it gives no more than a local edit of the wrapper itself would.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
