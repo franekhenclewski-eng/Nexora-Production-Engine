@@ -24,8 +24,9 @@ export const EXIT_BLOCKED = 2;
 export const USAGE = `NEXORA — autonomous website production engine
 
 Usage:
-  nexora plan <brief.yaml|brief.json> [--format md|json] [--out <file>]
+  nexora plan <brief.yaml|brief.json> [--format md|json] [--out <file>] [--today YYYY-MM-DD]
       Analyse a brief and print the project plan (default: Markdown to stdout).
+      The deadline is checked against --today (default: the current date, UTC).
       Exit code 0 when ready, 2 when blocked (the plan is still printed), 1 on errors.
   nexora validate <brief>
       Validate a brief. Exit code 0 when valid, 1 when invalid (errors on stderr).
@@ -57,6 +58,7 @@ export function summarizeCondition(cond: WorkflowCondition | undefined): string 
   if (cond.projectTypes) parts.push(`type in [${cond.projectTypes.join(", ")}]`);
   if (cond.anyCapability) parts.push(`any of [${cond.anyCapability.join(", ")}]`);
   if (cond.allCapabilities) parts.push(`all of [${cond.allCapabilities.join(", ")}]`);
+  if (cond.noneOfCapabilities) parts.push(`none of [${cond.noneOfCapabilities.join(", ")}]`);
   if (cond.existingSite !== undefined) parts.push(cond.existingSite ? "existing site" : "no existing site");
   if (cond.customFeatures !== undefined) parts.push(cond.customFeatures ? "custom features" : "no custom features");
   if (cond.multiLocale !== undefined) parts.push(cond.multiLocale ? "multiple locales" : "single locale");
@@ -81,7 +83,7 @@ function runPlan(args: string[], io: CliIo): number {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { format: { type: "string", default: "md" }, out: { type: "string" } },
+    options: { format: { type: "string", default: "md" }, out: { type: "string" }, today: { type: "string" } },
   });
   const [briefPath, ...extra] = positionals;
   if (briefPath === undefined || extra.length > 0) {
@@ -101,7 +103,8 @@ function runPlan(args: string[], io: CliIo): number {
     io.stderr(`Invalid brief:\n${withNewline(loaded.pretty)}`);
     return EXIT_ERROR;
   }
-  const plan = buildPlan(loaded.brief);
+  // The planning date makes the deadline check reproducible: buildPlan itself never reads the clock.
+  const plan = buildPlan(loaded.brief, { today: values.today ?? new Date().toISOString().slice(0, 10) });
   const output = values.format === "json" ? `${JSON.stringify(plan, null, 2)}\n` : renderPlanMarkdown(plan);
   if (values.out !== undefined) {
     writeFileSync(values.out, output, "utf8");

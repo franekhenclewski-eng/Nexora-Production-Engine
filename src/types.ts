@@ -50,10 +50,16 @@ export interface NormalizedFeature {
    */
   standardPage: boolean;
   /**
-   * True when neither a canonical capability nor a standard page matched — needs a bespoke
-   * (custom) workflow.
+   * True when neither a canonical capability nor a standard page matched and the feature is not
+   * excluded — needs a bespoke (custom) workflow.
    */
   custom: boolean;
+  /**
+   * Present (and true) only when all of the feature's capability wording is negated ("No user
+   * accounts", "Bez newslettera") and nothing else remains: no capabilities, `standardPage` and
+   * `custom` false, so no workflow builds it.
+   */
+  excluded?: true;
 }
 
 export interface Classification {
@@ -100,6 +106,12 @@ export interface StackRecommendation {
   alternatives: string[];
   /** True when constraints.preferredStack overrode the rule-based choice. */
   overridden: boolean;
+  /**
+   * Choices fixed by the brief rather than by the rules: platforms required by constraints.mustUse
+   * and current platforms of a migration that are not recommended again. Each note is also a
+   * rationale line and a plan assumption.
+   */
+  constraintNotes: string[];
 }
 
 export type DependencyKind = "account" | "access" | "credential" | "decision" | "content";
@@ -136,6 +148,8 @@ export interface WorkflowCondition {
   projectTypes?: ProjectType[];
   anyCapability?: Capability[];
   allCapabilities?: Capability[];
+  /** None of these capabilities may be present (e.g. payments without a shop). */
+  noneOfCapabilities?: Capability[];
   existingSite?: boolean;
   customFeatures?: boolean;
   multiLocale?: boolean;

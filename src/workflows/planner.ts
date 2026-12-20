@@ -29,7 +29,9 @@ const CUSTOM_FEATURE_NOTE =
  *    no standard page matched). Standard pages get no workflow of their own: they are listed in a
  *    configure note of core-development, which builds them.
  * 4. Order the result topologically by `dependsOn`; ties are broken by phase (WORKFLOW_PHASES order)
- *    and then by catalog order, with generated workflows placed right after core-development.
+ *    and then by catalog order, with generated workflows placed right after core-development (before
+ *    the same-phase integrations such as cms-, commerce- or forms-and-integrations); without
+ *    core-development they follow the catalog workflows.
  *
  * Dependencies on workflows that were not selected are dropped. Throws on a dependency cycle
  * (a catalog that passed validateCatalog never has one).
@@ -47,10 +49,11 @@ export function planWorkflows(
   if (core) addStandardPages(core, features);
   const generated = generateCustomFeatureWorkflows(features, selectedIds);
 
-  // Sequence used for tie-breaking: catalog order, generated workflows right after core-development.
-  const coreIndex = planned.findIndex((wf) => wf.id === CORE_DEVELOPMENT_ID);
-  const insertAt = coreIndex === -1 ? planned.length : coreIndex + 1;
-  const sequence = [...planned.slice(0, insertAt), ...generated, ...planned.slice(insertAt)];
+  // Sequence used for tie-breaking. With core-development selected, generated workflows go first:
+  // they depend on core-development, so they still follow it, but now precede the same-phase
+  // integrations (cms-/commerce-integration sort before core-development by file name, so a
+  // position right after core in catalog order would not keep them behind). Without it they go last.
+  const sequence = selectedIds.has(CORE_DEVELOPMENT_ID) ? [...generated, ...planned] : [...planned, ...generated];
 
   return topologicalOrder(sequence);
 }

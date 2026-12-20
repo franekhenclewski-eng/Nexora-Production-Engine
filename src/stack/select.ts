@@ -1,3 +1,4 @@
+import { containsTerm } from "../analysis/features.js";
 import { isDynamicProfile } from "../analysis/profile.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, ProjectProfile, StackRecommendation } from "../types.js";
@@ -28,7 +29,124 @@ const SERVERLESS_HOSTING =
 const NEXT = "Next.js (App Router)";
 
 /** Mutable working copy of the recommendation while rules are applied. */
-type Draft = Omit<StackRecommendation, "testing"> & { testing: string[] };
+type Draft = Omit<StackRecommendation, "testing" | "constraintNotes"> & {
+  testing: string[];
+  constraintNotes: string[];
+};
+
+/**
+ * Stack layer a known platform belongs to: a CMS, a hosted site builder (which would replace the
+ * framework and hosting), a commerce platform or a site framework.
+ */
+export type PlatformLayer = "cms" | "builder" | "commerce" | "framework";
+
+export interface KnownPlatform {
+  /** Keyword (normalized notation, see containsTerm). */
+  term: string;
+  name: string;
+  layer: PlatformLayer;
+}
+
+/** Platforms recognised in constraints.mustUse and, for migrations, as the current platform. */
+export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
+  { term: "woocommerce", name: "WooCommerce", layer: "commerce" },
+  { term: "shopify", name: "Shopify", layer: "commerce" },
+  { term: "prestashop", name: "PrestaShop", layer: "commerce" },
+  { term: "magento", name: "Magento", layer: "commerce" },
+  { term: "adobe commerce", name: "Magento", layer: "commerce" },
+  { term: "bigcommerce", name: "BigCommerce", layer: "commerce" },
+  { term: "shoper", name: "Shoper", layer: "commerce" },
+  { term: "idosell", name: "IdoSell", layer: "commerce" },
+  { term: "medusa", name: "Medusa", layer: "commerce" },
+  { term: "saleor", name: "Saleor", layer: "commerce" },
+  { term: "wordpress", name: "WordPress", layer: "cms" },
+  { term: "drupal", name: "Drupal", layer: "cms" },
+  { term: "joomla", name: "Joomla", layer: "cms" },
+  { term: "sanity", name: "Sanity", layer: "cms" },
+  { term: "contentful", name: "Contentful", layer: "cms" },
+  { term: "strapi", name: "Strapi", layer: "cms" },
+  { term: "payload", name: "Payload CMS", layer: "cms" },
+  { term: "storyblok", name: "Storyblok", layer: "cms" },
+  { term: "decap", name: "Decap CMS", layer: "cms" },
+  { term: "keystatic", name: "Keystatic", layer: "cms" },
+  { term: "wix", name: "Wix", layer: "builder" },
+  { term: "squarespace", name: "Squarespace", layer: "builder" },
+  { term: "webflow", name: "Webflow", layer: "builder" },
+  // Not a bare "next": "Courier with next-day delivery" does not require Next.js.
+  { term: "next.js", name: "Next.js", layer: "framework" },
+  { term: "nextjs", name: "Next.js", layer: "framework" },
+  { term: "next js", name: "Next.js", layer: "framework" },
+  { term: "nuxt", name: "Nuxt", layer: "framework" },
+  { term: "astro", name: "Astro", layer: "framework" },
+  { term: "sveltekit", name: "SvelteKit", layer: "framework" },
+  { term: "gatsby", name: "Gatsby", layer: "framework" },
+  { term: "eleventy", name: "Eleventy", layer: "framework" },
+  { term: "11ty", name: "Eleventy", layer: "framework" },
+  { term: "laravel", name: "Laravel", layer: "framework" },
+  { term: "django", name: "Django", layer: "framework" },
+];
+
+/** Known platforms named in the texts, in KNOWN_PLATFORMS order, without duplicates. */
+function platformsIn(texts: readonly string[]): KnownPlatform[] {
+  const found = new Map<string, KnownPlatform>();
+  for (const platform of KNOWN_PLATFORMS) {
+    if (!found.has(platform.name) && texts.some((text) => containsTerm(text, [platform.term]))) {
+      found.set(platform.name, platform);
+    }
+  }
+  return [...found.values()];
+}
+
+/** Known platforms the client requires (constraints.mustUse). */
+export function mustUsePlatforms(brief: ProjectBrief): KnownPlatform[] {
+  return platformsIn(brief.constraints?.mustUse ?? []);
+}
+
+/**
+ * Current platforms of a site being migrated or modernized: known commerce platforms, CMSs and site
+ * builders named in the purpose, notes, industry or features, unless constraints.mustUse requires
+ * them (then they are kept, not replaced). Empty when there is no existing site.
+ */
+export function migrationSourcePlatforms(
+  brief: ProjectBrief,
+  profile: Pick<ProjectProfile, "type" | "hasExistingSite">,
+): KnownPlatform[] {
+  if (!profile.hasExistingSite && profile.type !== "modernization") return [];
+  const required = new Set(mustUsePlatforms(brief).map((platform) => platform.name));
+  const texts = [brief.project.purpose, brief.notes ?? "", brief.business?.industry ?? "", ...brief.features];
+  return platformsIn(texts).filter((platform) => platform.layer !== "framework" && !required.has(platform.name));
+}
+
+/** A commerce option: `name` is its KNOWN_PLATFORMS name, `label` the stack.data wording. */
+interface CommerceOption {
+  name: string;
+  label: string;
+}
+
+/** Managed and self-hosted commerce options, in preference order (first is the default). */
+const MANAGED_COMMERCE: readonly [CommerceOption, ...CommerceOption[]] = [
+  { name: "Shopify", label: "Shopify Storefront API (managed)" },
+  { name: "BigCommerce", label: "BigCommerce (managed, headless API)" },
+];
+const SELF_HOSTED_COMMERCE: readonly [CommerceOption, ...CommerceOption[]] = [
+  { name: "Medusa", label: "Medusa (open-source, self-hosted)" },
+  { name: "Saleor", label: "Saleor (open-source, self-hosted)" },
+];
+
+function firstAllowed(
+  options: readonly [CommerceOption, ...CommerceOption[]],
+  excluded: ReadonlySet<string>,
+): CommerceOption {
+  return options.find((option) => !excluded.has(option.name)) ?? options[0];
+}
+
+/**
+ * Example managed commerce platform for the commerce-platform account: Shopify, or BigCommerce when
+ * the client is migrating away from Shopify.
+ */
+export function managedCommerceExample(excluded: ReadonlySet<string> = new Set()): string {
+  return firstAllowed(MANAGED_COMMERCE, excluded).name;
+}
 
 function has(profile: ProjectProfile, capability: Capability): boolean {
   return profile.capabilities.includes(capability);
@@ -60,25 +178,29 @@ function contentSiteStack(profile: ProjectProfile): Draft {
       "Eleventy for a minimal, template-only site",
     ],
     overridden: false,
+    constraintNotes: [],
   };
 }
 
 /**
  * Commerce data layer phrasing depends on budget: low budgets get a managed hosted platform to
- * minimise operations, high budgets get a headless setup for flexibility.
+ * minimise operations, high budgets get a headless setup for flexibility. Platforms the client is
+ * migrating away from (`excluded`) are replaced by the next option.
  */
-function commerceData(budgetTier: ProjectProfile["budgetTier"]): string {
+function commerceData(budgetTier: ProjectProfile["budgetTier"], excluded: ReadonlySet<string>): string {
+  const managed = firstAllowed(MANAGED_COMMERCE, excluded).label;
+  const selfHosted = firstAllowed(SELF_HOSTED_COMMERCE, excluded).label;
   switch (budgetTier) {
     case "low":
-      return "Commerce platform: Shopify Storefront API (managed) — managed hosted platform recommended to minimise ops; Medusa (open-source, self-hosted) as alternative";
+      return `Commerce platform: ${managed} — managed hosted platform recommended to minimise ops; ${selfHosted} as alternative`;
     case "high":
-      return "Commerce platform: Medusa (open-source, self-hosted) or Shopify Storefront API (managed) — headless architecture for flexibility";
+      return `Commerce platform: ${selfHosted} or ${managed} — headless architecture for flexibility`;
     case "medium":
-      return "Commerce platform: Shopify Storefront API (managed) or Medusa (open-source, self-hosted)";
+      return `Commerce platform: ${managed} or ${selfHosted}`;
   }
 }
 
-function commerceStack(profile: ProjectProfile): Draft {
+function commerceStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
   const rationale = [
     "Next.js (App Router): server rendering + incremental revalidation suits product catalogues and cart/checkout flows.",
     profile.budgetTier === "low"
@@ -95,14 +217,15 @@ function commerceStack(profile: ProjectProfile): Draft {
     styling: "Tailwind CSS",
     cms,
     hosting: "Vercel / Netlify (serverless) or Node hosting for Medusa",
-    data: commerceData(profile.budgetTier),
+    data: commerceData(profile.budgetTier, excluded),
     testing: [...DEFAULT_TESTING],
     rationale,
     alternatives: [
-      "Hosted Shopify theme (no custom frontend) for the lowest cost and fastest launch",
-      "WooCommerce if the client already operates WordPress",
+      ...(excluded.has("Shopify") ? [] : ["Hosted Shopify theme (no custom frontend) for the lowest cost and fastest launch"]),
+      ...(excluded.has("WooCommerce") ? [] : ["WooCommerce if the client already operates WordPress"]),
     ],
     overridden: false,
+    constraintNotes: [],
   };
 }
 
@@ -128,6 +251,7 @@ function webAppStack(profile: ProjectProfile): Draft {
       "Self-hosted PostgreSQL in a container when data residency requires it",
     ],
     overridden: false,
+    constraintNotes: [],
   };
 }
 
@@ -149,9 +273,9 @@ function serverContentStack(profile: ProjectProfile): Draft {
  * isDynamicProfile predicate as the hosting gap and the `dynamic` workflow condition), so a
  * content type with accounts or payments never gets a static-only stack.
  */
-function baseStack(profile: ProjectProfile): Draft {
+function baseStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
   let draft: Draft;
-  if (profile.type === "e-commerce" || has(profile, "e-commerce")) draft = commerceStack(profile);
+  if (profile.type === "e-commerce" || has(profile, "e-commerce")) draft = commerceStack(profile, excluded);
   else if (profile.type === "web-application" || has(profile, "user-accounts")) draft = webAppStack(profile);
   else if (isDynamicProfile(profile)) draft = serverContentStack(profile);
   else draft = contentSiteStack(profile);
@@ -170,9 +294,78 @@ function i18nLibrary(framework: string): string {
   return `${framework}'s i18n routing (confirmed in the architecture workflow)`;
 }
 
+/** True when a stack layer value already names the platform. */
+function names(value: string | null, platform: KnownPlatform): boolean {
+  return value !== null && value.toLowerCase().includes(platform.name.toLowerCase());
+}
+
+/**
+ * Apply platforms required by constraints.mustUse. A hard requirement is never silently
+ * contradicted: the CMS or commerce layer is set to the required platform, a required framework
+ * replaces the rule-based one (unless constraints.preferredStack names a framework), and a hosted
+ * site builder is recorded without switching the framework, as whether the site is built in it is
+ * an architecture decision. Each applied requirement is listed in constraintNotes.
+ */
+function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
+  for (const platform of mustUsePlatforms(brief)) {
+    switch (platform.layer) {
+      case "cms":
+        if (names(draft.cms, platform)) break;
+        if (draft.cms !== null) draft.alternatives.unshift(`${draft.cms} (rule-based recommendation)`);
+        draft.constraintNotes.push(
+          `${platform.name} is required by constraints.mustUse and replaces the rule-based CMS (${draft.cms ?? "none"}); headless use or a theme is decided in the architecture workflow.`,
+        );
+        draft.cms = `${platform.name} (required by constraints.mustUse; headless or theme decided in the architecture workflow)`;
+        break;
+      case "builder":
+        if (names(draft.cms, platform)) break;
+        draft.cms = `${platform.name} (hosted site builder required by constraints.mustUse)`;
+        draft.constraintNotes.push(
+          `${platform.name} (a hosted site builder) is required by constraints.mustUse: whether the site is built in it, replacing ${draft.framework} and the hosting, or only its content is reused is decided in the architecture workflow.`,
+        );
+        break;
+      case "commerce":
+        // The rule-based data layer may name the platform as one option ("Shopify ... or Medusa"):
+        // a requirement still replaces the choice.
+        if (draft.data !== null && draft.data.startsWith("Commerce platform:")) {
+          draft.alternatives.unshift(`${draft.data.replace(/^Commerce platform: /, "")} (rule-based recommendation)`);
+          draft.data = `Commerce platform: ${platform.name} (required by constraints.mustUse)`;
+          draft.constraintNotes.push(
+            `${platform.name} is required by constraints.mustUse and replaces the rule-based commerce platform.`,
+          );
+        } else {
+          draft.constraintNotes.push(
+            `${platform.name} is required by constraints.mustUse, but no feature sells online: its role is confirmed in the architecture workflow.`,
+          );
+        }
+        break;
+      case "framework":
+        if (brief.constraints?.preferredStack !== undefined || names(draft.framework, platform)) break;
+        draft.alternatives.unshift(`${draft.framework} (rule-based recommendation)`);
+        draft.constraintNotes.push(
+          `${platform.name} is required by constraints.mustUse and replaces the rule-based framework (${draft.framework}); compatibility with the remaining stack is validated in the architecture workflow.`,
+        );
+        draft.framework = platform.name;
+        break;
+    }
+  }
+}
+
 /** Select the recommended stack for a project. Pure and deterministic. */
 export function selectStack(brief: ProjectBrief, profile: ProjectProfile): StackRecommendation {
-  const draft = baseStack(profile);
+  const sources = migrationSourcePlatforms(brief, profile);
+  const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
+  const draft = baseStack(profile, excluded);
+  const commerce = draft.data !== null && draft.data.startsWith("Commerce platform:");
+  for (const platform of sources) {
+    if (platform.layer === "commerce" && commerce) {
+      draft.constraintNotes.push(
+        `${platform.name} is the current platform named in the brief: it is the data-migration source and is not recommended again; if the client wants to stay on it, the audit revisits the platform choice.`,
+      );
+    }
+  }
+  applyMustUsePlatforms(draft, brief);
+  draft.rationale.push(...draft.constraintNotes);
 
   const preferred = brief.constraints?.preferredStack;
   if (preferred !== undefined) {

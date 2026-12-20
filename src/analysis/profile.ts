@@ -11,16 +11,22 @@ import { collectCapabilities } from "./features.js";
  * An e-commerce project always has the e-commerce and payments capabilities, even when its feature
  * list does not spell out "shop" or "checkout" (e.g. type given explicitly with "Product pages"):
  * the commerce workflow, payment-provider decision and commerce accounts depend on them.
+ *
+ * `required` adds capabilities the brief requires outside its features — buildPlan passes those of
+ * constraints.mustUse (a payment provider such as Stripe means payments, a booking engine means
+ * booking, a required CMS means cms; see mustUseCapabilities), so a required provider or platform is
+ * never dropped from the plan.
  */
 export function buildProfile(
   brief: ProjectBrief,
   classification: Classification,
   features: NormalizedFeature[],
   locales: string[],
+  required: readonly Capability[] = [],
 ): ProjectProfile {
   return {
     type: classification.type,
-    capabilities: profileCapabilities(classification, features),
+    capabilities: profileCapabilities(classification, features, required),
     hasExistingSite: classification.hasExistingSite,
     hasCustomFeatures: features.some((feature) => feature.custom),
     locales: [...locales],
@@ -46,8 +52,12 @@ export function isDynamicProfile(profile: Pick<ProjectProfile, "type" | "capabil
   );
 }
 
-function profileCapabilities(classification: Classification, features: NormalizedFeature[]): Capability[] {
-  const capabilities = new Set(collectCapabilities(features));
+function profileCapabilities(
+  classification: Classification,
+  features: NormalizedFeature[],
+  required: readonly Capability[],
+): Capability[] {
+  const capabilities = new Set([...collectCapabilities(features), ...required]);
   if (classification.type === "e-commerce") {
     capabilities.add("e-commerce");
     capabilities.add("payments");

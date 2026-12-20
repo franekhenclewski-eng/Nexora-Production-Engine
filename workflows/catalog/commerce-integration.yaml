@@ -3,9 +3,9 @@ name: Commerce integration
 phase: development
 description: >-
   Integrates product catalog, cart, checkout and order handling with the selected commerce
-  platform, including payment providers when required.
+  platform, including the payment provider. Payments without a shop use payments-integration.
 appliesWhen:
-  anyCapability: [e-commerce, payments]
+  anyCapability: [e-commerce]
 dependsOn:
   - core-development
 steps:

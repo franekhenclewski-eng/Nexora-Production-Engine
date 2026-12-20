@@ -71,9 +71,11 @@ function expectConsistentPlan(plan: ProjectPlan): void {
   for (const page of standardPages) expect(coreNotes).toContain(`"${page.source}"`);
   // Privacy: the DPA document is listed exactly when the legal-documents dependency is.
   expect(docIds(plan).includes("data-processing-agreement")).toBe(depIds(plan).includes("legal-documents"));
-  // Commerce capabilities always bring the commerce workflow.
-  if (plan.profile.capabilities.includes("e-commerce") || plan.profile.capabilities.includes("payments")) {
+  // A shop always brings the commerce workflow; payments without a shop bring the payments workflow.
+  if (plan.profile.capabilities.includes("e-commerce")) {
     expect(planned).toContain("commerce-integration");
+  } else if (plan.profile.capabilities.includes("payments")) {
+    expect(planned).toContain("payments-integration");
   }
 }
 

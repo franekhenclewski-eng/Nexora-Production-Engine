@@ -1,0 +1,38 @@
+id: payments-integration
+name: Payments integration
+phase: development
+description: >-
+  Integrates online payments without a shop (donations, deposits, vouchers, plan checkout) with the
+  client's payment provider: hosted checkout, webhooks, receipts and refunds. Shops use
+  commerce-integration instead.
+appliesWhen:
+  anyCapability: [payments]
+  noneOfCapabilities: [e-commerce]
+dependsOn:
+  - core-development
+steps:
+  - Integrate the payment provider's hosted checkout (checkout session) in sandbox mode
+  - Handle provider webhooks (payment succeeded, failed, refunded) with signature verification and idempotent processing
+  - Send payment receipts or confirmations by e-mail and record payments for reconciliation
+  - Implement refund and cancellation handling
+  - Publish the payment terms required at checkout (prices, refund and withdrawal policy)
+  - Test success, failure and cancellation paths in sandbox; live keys are provided by the client only
+outputs:
+  - Working checkout, webhook handling and receipts
+  - Payment configuration documentation
+validation:
+  - "playwright e2e"
+  - sandbox payment succeeds end-to-end and its webhook is processed once
+  - webhook signature verification rejects forged events
+agents:
+  - nexora-implementer
+  - nexora-qa-validator
+skills:
+  - nexora-pr-lifecycle
+adaptation:
+  configure:
+    - when:
+        anyCapability: [booking]
+      note: >-
+        Payments are tied to bookings (deposit or prepayment): use the booking system's payment
+        integration where it has one, and keep the booking and payment status in sync.

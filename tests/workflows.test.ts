@@ -18,6 +18,7 @@ const EXPECTED_IDS = [
   "content-production",
   "core-development",
   "commerce-integration",
+  "payments-integration",
   "cms-integration",
   "forms-and-integrations",
   "responsive-implementation",
@@ -182,7 +183,11 @@ describe("bundled catalog", () => {
 
   it("assigns the expected phases and applicability conditions", () => {
     expect(byId.get("site-audit")?.appliesWhen).toEqual({ existingSite: true });
-    expect(byId.get("commerce-integration")?.appliesWhen).toEqual({ anyCapability: ["e-commerce", "payments"] });
+    expect(byId.get("commerce-integration")?.appliesWhen).toEqual({ anyCapability: ["e-commerce"] });
+    expect(byId.get("payments-integration")?.appliesWhen).toEqual({
+      anyCapability: ["payments"],
+      noneOfCapabilities: ["e-commerce"],
+    });
     expect(byId.get("cms-integration")?.appliesWhen).toEqual({ anyCapability: ["cms", "blog"] });
     expect(byId.get("quality-assurance")?.phase).toBe("testing");
     expect(byId.get("maintenance-plan")?.phase).toBe("maintenance");
@@ -361,11 +366,14 @@ describe("planWorkflows with the bundled catalog", () => {
     expect(withSite.indexOf("site-audit")).toBeLessThan(withSite.indexOf("architecture-and-stack"));
   });
 
-  it("includes commerce-integration only for e-commerce or payments capabilities", () => {
+  it("includes commerce-integration for e-commerce and payments-integration for payments without a shop", () => {
     expect(ids(profile({ type: "e-commerce" }))).not.toContain("commerce-integration");
     expect(ids(profile({ capabilities: ["e-commerce"] }))).toContain("commerce-integration");
-    expect(ids(profile({ capabilities: ["payments"] }))).toContain("commerce-integration");
+    expect(ids(profile({ capabilities: ["payments"] }))).not.toContain("commerce-integration");
+    expect(ids(profile({ capabilities: ["payments"] }))).toContain("payments-integration");
+    expect(ids(profile({ capabilities: ["e-commerce", "payments"] }))).not.toContain("payments-integration");
     expect(ids(profile({ capabilities: ["blog"] }))).not.toContain("commerce-integration");
+    expect(ids(profile({ capabilities: ["blog"] }))).not.toContain("payments-integration");
   });
 
   it("selects capability-driven development workflows", () => {
@@ -481,7 +489,8 @@ describe("planWorkflows with the bundled catalog", () => {
     }
     const phases = first.map((wf) => WORKFLOW_PHASES.indexOf(wf.phase));
     expect(phases).toEqual([...phases].sort((a, b) => a - b));
-    expect(first).toHaveLength(EXPECTED_IDS.length + 1);
+    // Every catalog workflow except payments-integration (a shop uses commerce-integration) + 1 generated.
+    expect(first).toHaveLength(EXPECTED_IDS.length);
   });
 
   it("does not mutate the catalog", () => {

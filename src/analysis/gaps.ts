@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, GapSeverity, ProjectProfile, RequirementGap } from "../types.js";
 import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
+import { migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
 import { isDynamicProfile } from "./profile.js";
 
 /**
@@ -67,6 +68,114 @@ export const BOOKING_PROVIDER_TERMS = [
   "thefork",
   "resy",
 ] as const;
+
+/**
+ * Providers that, named in constraints.mustUse, mean the website itself takes payments or bookings
+ * even when no feature says so (see mustUseCapabilities). Calendars and OTA listings are left out:
+ * using Google Calendar or Booking.com does not put a booking engine on the website.
+ */
+const BOOKING_PROVIDERS_IMPLYING_BOOKING = BOOKING_PROVIDER_TERMS.filter(
+  (term) => term !== "google calendar" && term !== "booking com",
+);
+
+/**
+ * Capabilities a constraints.mustUse entry requires although no feature names them: a known payment
+ * provider (e.g. "Stripe") means payments, a known booking engine (e.g. "Calendly") means booking,
+ * and a required CMS or site builder (e.g. "WordPress") means cms. Role or method words alone
+ * ("Payments via Acme", "BLIK") do not imply a capability. Injected into the profile by buildPlan
+ * so the provider or platform is never dropped from the plan.
+ */
+export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
+  const mustUse = brief.constraints?.mustUse ?? [];
+  const capabilities: Capability[] = [];
+  if (mustUse.some((entry) => containsTerm(entry, PAYMENT_PROVIDER_TERMS))) capabilities.push("payments");
+  if (mustUse.some((entry) => containsTerm(entry, BOOKING_PROVIDERS_IMPLYING_BOOKING))) capabilities.push("booking");
+  if (mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
+    capabilities.push("cms");
+  }
+  return capabilities;
+}
+
+/** What is booked online decides which kind of booking system fits (see bookingContext). */
+export type BookingKind = "rooms" | "tables" | "appointments";
+
+/** Accommodation booking (phrases, not a bare "room"; see NON_ACCOMMODATION_ROOM_TERMS). */
+const ROOM_BOOKING_TERMS = [
+  "room booking*",
+  "room reservation*",
+  "book a room",
+  "guest room*",
+  "hotel*",
+  "hostel*",
+  "guest house*",
+  "guesthouse*",
+  "apartment rental*",
+  "holiday rental*",
+  "vacation rental*",
+  "accommodation*",
+  "lodging",
+  // No "hospitality": the industry also covers restaurants, so it must not decide room booking.
+  "nocleg*",
+  "rezerwacja pokoi",
+  "rezerwacje pokoi",
+  "rezerwacji pokoi",
+  "apartament*",
+  "pensjonat*",
+  "zakwaterowan*",
+] as const;
+
+/** Rooms booked by the hour, not for a stay: their booking is an appointment, not accommodation. */
+const NON_ACCOMMODATION_ROOM_TERMS = [
+  "escape room*",
+  "meeting room*",
+  "conference room*",
+  "rehearsal room*",
+  "study room*",
+  "pokoj zagadek",
+  "pokoje zagadek",
+] as const;
+
+/** Restaurant table booking. */
+const TABLE_BOOKING_TERMS = [
+  "table booking*",
+  "table reservation*",
+  "book a table",
+  "reserve a table",
+  "stolik*",
+  "restaurant*",
+  "restauracj*",
+  "gastronomi*",
+  "bistro*",
+] as const;
+
+const BOOKING_EXAMPLES: Readonly<Record<BookingKind, readonly string[]>> = {
+  rooms: ["Profitroom", "Hotres", "Cloudbeds"],
+  tables: ["TheFork", "OpenTable"],
+  appointments: ["Calendly", "Booksy", "Cal.com"],
+};
+
+/**
+ * Kind of online booking and example providers of the right tool class: hotel room inventory needs a
+ * booking engine with a channel manager, restaurant tables a reservation system, everything else an
+ * appointment scheduler. The booking features decide first, then the industry, then the purpose.
+ * Shared by the booking-provider gap and dependency so their examples agree.
+ */
+export function bookingContext(brief: ProjectBrief): { kind: BookingKind; examples: readonly string[] } {
+  const bookingFeatures = normalizeFeatures(brief.features)
+    .filter((feature) => feature.capabilities.includes("booking"))
+    .map((feature) => feature.source)
+    .join("\n");
+  for (const text of [bookingFeatures, brief.business?.industry ?? "", brief.project.purpose]) {
+    const kind: BookingKind | undefined =
+      containsTerm(text, ROOM_BOOKING_TERMS) && !containsTerm(text, NON_ACCOMMODATION_ROOM_TERMS)
+        ? "rooms"
+      : containsTerm(text, TABLE_BOOKING_TERMS)
+        ? "tables"
+        : undefined;
+    if (kind !== undefined) return { kind, examples: BOOKING_EXAMPLES[kind] };
+  }
+  return { kind: "appointments", examples: BOOKING_EXAMPLES.appointments };
+}
 
 /**
  * Words that make a constraints.mustUse entry name the provider for a capability even when the
@@ -207,7 +316,9 @@ const NON_PROVIDER_TOOL_TERMS = [
   "payload",
   "decap",
   "keystatic",
-  "next*",
+  "next.js",
+  "nextjs",
+  "next js",
   "astro",
   "react",
   "vue*",
@@ -295,7 +406,10 @@ const HEALTH_TERMS = [
   "medical",
   "medicine",
   "clinic*",
-  "hospital*",
+  // Whole words only: the stem "hospital*" would also match "hospitality" (hotels).
+  "hospital",
+  "hospitalization",
+  "hospitalisation",
   "dental*",
   "dentist*",
   "patient*",
@@ -313,6 +427,82 @@ const HEALTH_TERMS = [
   "terapi*",
 ] as const;
 
+/** Options of {@link analyzeGaps}. */
+export interface AnalyzeGapsOptions {
+  /**
+   * Reference date (ISO YYYY-MM-DD) the deadline is checked against. Without it no
+   * deadline-feasibility gap is produced, so the analysis stays deterministic.
+   */
+  today?: string;
+}
+
+/** Shortest lead time (days) NEXORA plans a website launch in; a closer deadline is flagged. */
+export const MIN_LEAD_TIME_DAYS = 28;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Days from `today` to `deadline` (both ISO YYYY-MM-DD, compared as UTC calendar dates). */
+function daysUntil(deadline: string, today: string): number {
+  return Math.round((Date.parse(`${deadline}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS);
+}
+
+/**
+ * Important gap when the deadline is not after the reference date or is closer than the minimum
+ * lead time; the date is re-agreed at intake rather than silently accepted.
+ */
+function deadlineFeasibilityGap(deadline: string, today: string): RequirementGap | undefined {
+  const days = daysUntil(deadline, today);
+  if (days >= MIN_LEAD_TIME_DAYS) return undefined;
+  if (days <= 0) {
+    return {
+      id: "deadline-feasibility",
+      field: "constraints.deadline",
+      severity: "important",
+      question: `The deadline ${deadline} is not after the planning date ${today}: what is the actual launch date?`,
+      assumption: `The deadline ${deadline} has already passed and is treated as outdated: a new launch date is agreed with the client at intake, and the plan follows a standard timeline until then.`,
+    };
+  }
+  return {
+    id: "deadline-feasibility",
+    field: "constraints.deadline",
+    severity: "important",
+    question: `The deadline ${deadline} is only ${days} day${days === 1 ? "" : "s"} after the planning date ${today} (minimum lead time ${MIN_LEAD_TIME_DAYS} days): is the date fixed, and which features can follow after launch?`,
+    assumption: `The deadline ${deadline} is too close for the planned scope: NEXORA proposes a phased launch (a minimum site by the deadline, the remaining features afterwards) and re-agrees the date with the client at intake.`,
+  };
+}
+
+/** Capabilities that come from the brief's features alone (without mustUse or type inference). */
+function featureCapabilities(brief: ProjectBrief, profile: ProjectProfile): Capability[] {
+  const fromFeatures = new Set(normalizeFeatures(brief.features).flatMap((feature) => feature.capabilities));
+  // An e-commerce project always takes payments (see buildProfile), so that is not mustUse-only either.
+  if (profile.type === "e-commerce" || fromFeatures.has("e-commerce")) fromFeatures.add("payments");
+  return [...fromFeatures];
+}
+
+/** Booking-provider assumption naming the right tool class (see bookingContext). */
+function bookingProviderAssumption(brief: ProjectBrief): string {
+  const { kind } = bookingContext(brief);
+  const provider =
+    kind === "rooms"
+      ? "An external hotel booking engine with a channel manager is integrated"
+      : kind === "tables"
+        ? "An external table reservation system is embedded"
+        : "An external scheduling provider is embedded";
+  return `${provider}; the provider is chosen during architecture.`;
+}
+
+/** Booking-provider question with examples of the right tool class (see bookingContext). */
+function bookingProviderQuestion(brief: ProjectBrief): string {
+  const { kind, examples } = bookingContext(brief);
+  const system =
+    kind === "rooms"
+      ? "a hotel booking engine / channel manager"
+      : kind === "tables"
+        ? "a table reservation system"
+        : "a booking/scheduling system";
+  return `Do you already use ${system} (e.g. ${examples.join(", ")})?`;
+}
+
 const SEVERITY_RANK: Record<GapSeverity, number> = { blocking: 0, important: 1, optional: 2 };
 
 /** Measurable signals per capability, used to derive KPIs from the primary outcome. */
@@ -325,9 +515,19 @@ const KPI_SIGNALS: Partial<Record<Capability, string>> = {
   "file-downloads": "downloads",
 };
 
+/**
+ * KPI for payments without a shop or bookings (donations, vouchers, plan checkout). A shop always
+ * has payments too and its orders KPI already measures them; payments with bookings are deposits
+ * counted by the bookings KPI.
+ */
+const PAYMENTS_KPI = "completed online payments/donations (count and value)";
+
 function deriveKpis(brief: ProjectBrief, profile: ProjectProfile): string {
+  const paymentsMeasuredElsewhere = profile.capabilities.some((capability) => capability === "e-commerce" || capability === "booking");
   const signals = profile.capabilities
-    .map((capability) => KPI_SIGNALS[capability])
+    .map((capability) =>
+      capability === "payments" && !paymentsMeasuredElsewhere ? PAYMENTS_KPI : KPI_SIGNALS[capability],
+    )
     .filter((signal): signal is string => signal !== undefined);
   const measured = signals.length > 0 ? signals.join(", ") : "goal conversions (key call-to-action clicks)";
   return (
@@ -339,8 +539,12 @@ function deriveKpis(brief: ProjectBrief, profile: ProjectProfile): string {
 /** Product-catalog assumption: the stated product count when the brief gives one, else ~100. */
 function productCatalogAssumption(brief: ProjectBrief, classification: Classification): string {
   const count = statedProductCount(brief);
+  const current = migrationSourcePlatforms(brief, { type: classification.type, hasExistingSite: classification.hasExistingSite })
+    .filter((platform) => platform.layer === "commerce")
+    .map((platform) => platform.name);
+  const store = current.length > 0 ? `existing store (${current.join(", ")})` : "existing store";
   const source = classification.hasExistingSite
-    ? "imported from the existing store during migration and managed in the commerce platform's admin panel"
+    ? `imported from the ${store} during migration and managed in the commerce platform's admin panel`
     : "entered and managed in the commerce platform's admin panel";
   return count !== undefined
     ? `About ${count} products (as stated in the brief), ${source}${count > 500 ? "; bulk import (CSV/API) is planned rather than manual entry" : ""}.`
@@ -356,6 +560,7 @@ export function analyzeGaps(
   brief: ProjectBrief,
   profile: ProjectProfile,
   classification: Classification,
+  options: AnalyzeGapsOptions = {},
 ): RequirementGap[] {
   const gaps: RequirementGap[] = [];
   const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
@@ -401,7 +606,8 @@ export function analyzeGaps(
     });
   }
 
-  if (!brief.constraints?.deadline) {
+  const deadline = brief.constraints?.deadline;
+  if (!deadline) {
     gaps.push({
       id: "deadline",
       field: "constraints.deadline",
@@ -409,6 +615,9 @@ export function analyzeGaps(
       question: "Is there a fixed launch date or deadline?",
       assumption: "No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
     });
+  } else if (options.today !== undefined) {
+    const feasibility = deadlineFeasibilityGap(deadline, options.today);
+    if (feasibility) gaps.push(feasibility);
   }
 
   const assets = brief.assets;
@@ -450,6 +659,21 @@ export function analyzeGaps(
     });
   }
 
+  // A payment provider required by constraints.mustUse adds the payments capability even when no
+  // feature takes payments (mustUseCapabilities); whether the website itself takes them is confirmed.
+  const mustUseProviders = namedProviders(brief, "payments");
+  if (has("payments") && mustUseProviders.length > 0 && !featureCapabilities(brief, profile).includes("payments")) {
+    const providers = mustUseProviders;
+    const list = providers.map((entry) => `"${entry}"`).join(", ");
+    gaps.push({
+      id: "payments-scope",
+      field: "constraints.mustUse",
+      severity: "important",
+      question: `${list} is required (constraints.mustUse) but no feature takes payments: does the website itself take payments (e.g. plan checkout), or does billing happen elsewhere (e.g. inside the product)?`,
+      assumption: `The website takes payments through ${providers.join("; ")} (e.g. a checkout for plans or orders); if billing happens elsewhere, the payments integration is dropped at intake.`,
+    });
+  }
+
   const unrecognized = unrecognizedMustUse(brief);
   if (has("payments") && namedProviders(brief, "payments").length === 0) {
     const question =
@@ -484,11 +708,11 @@ export function analyzeGaps(
       id: "booking-provider",
       field: "constraints.mustUse",
       severity: "important",
-      question: "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?",
+      question: bookingProviderQuestion(brief),
       assumption:
         unrecognized.length > 0
           ? `The booking/scheduling system is the one named in constraints.mustUse (${unrecognized.join("; ")}), embedded or integrated.`
-          : "An external scheduling provider is embedded; the provider is chosen during architecture.",
+          : bookingProviderAssumption(brief),
     });
   }
 

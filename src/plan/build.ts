@@ -1,6 +1,6 @@
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import { analyzeGaps, mustUseCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
@@ -26,6 +26,19 @@ export interface BuildPlanOptions {
   catalog?: WorkflowDefinition[];
   /** Client-document registry; defaults to integrations/microsoft365/nexora-documents.json. */
   registry?: DocumentsRegistry;
+  /**
+   * Planning date (ISO YYYY-MM-DD) the deadline is checked against (deadline-feasibility gap). The
+   * CLI passes today's date; without it the deadline is not checked, so the plan depends on its
+   * inputs alone. Throws when it is not a valid calendar date.
+   */
+  today?: string;
+}
+
+/** True for a valid calendar date in ISO YYYY-MM-DD form. */
+function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
 /**
@@ -33,7 +46,8 @@ export interface BuildPlanOptions {
  * features → capabilities → classification → locales → profile → gaps → stack →
  * external dependencies → adaptive workflow plan → client documents.
  *
- * Deterministic: the same brief, catalog and registry always produce the same plan.
+ * Deterministic: the same brief, catalog, registry and planning date (`today`) always produce the
+ * same plan.
  *
  * The brief is re-validated at runtime because buildPlan is public API: JavaScript callers can pass
  * unvalidated data (e.g. an unknown project type), which must fail loudly instead of producing a
@@ -42,16 +56,19 @@ export interface BuildPlanOptions {
 export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): ProjectPlan {
   const validated = validateBrief(input);
   if (!validated.ok) throw new Error(`Invalid project brief:\n${validated.pretty}`);
+  if (options.today !== undefined && !isIsoDate(options.today)) {
+    throw new Error(`Invalid planning date "${options.today}": expected an ISO date (YYYY-MM-DD).`);
+  }
   const brief = validated.brief;
   const features = normalizeFeatures(brief.features);
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities);
-  const profile = buildProfile(brief, classification, features, locales);
-  const gaps = analyzeGaps(brief, profile, classification);
+  const profile = buildProfile(brief, classification, features, locales, mustUseCapabilities(brief));
+  const gaps = analyzeGaps(brief, profile, classification, { today: options.today });
   const stack = selectStack(brief, profile);
   const dependencies = detectDependencies(brief, profile, stack);
-  const workflows = planWorkflows(options.catalog ?? loadCatalog(), profile, features);
+  const workflows = filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile);
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,
@@ -83,11 +100,29 @@ const PERSONAL_DATA_DOCUMENTS: readonly string[] = ["data-processing-agreement"]
  * project, but a site without any personal-data capability has nothing to put in it.
  */
 function filterByProfile(documents: ClientDocumentTemplate[], profile: ProjectProfile): ClientDocumentTemplate[] {
-  const personalData = PERSONAL_DATA_CAPABILITIES.some((capability) => profile.capabilities.includes(capability));
-  return personalData ? documents : documents.filter((doc) => !PERSONAL_DATA_DOCUMENTS.includes(doc.id));
+  return processesPersonalData(profile) ? documents : documents.filter((doc) => !PERSONAL_DATA_DOCUMENTS.includes(doc.id));
 }
 
-/** Gap assumptions as "<gap id>: <assumption>", plus a note when the stack was user-overridden. */
+function processesPersonalData(profile: ProjectProfile): boolean {
+  return PERSONAL_DATA_CAPABILITIES.some((capability) => profile.capabilities.includes(capability));
+}
+
+/**
+ * Apply the same personal-data rule to each planned workflow's client documents, so a workflow
+ * (e.g. project-intake) never lists the DPA that the plan's client-documents table leaves out.
+ */
+function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectProfile): PlannedWorkflow[] {
+  if (processesPersonalData(profile)) return workflows;
+  return workflows.map((workflow) => ({
+    ...workflow,
+    clientDocuments: workflow.clientDocuments.filter((id) => !PERSONAL_DATA_DOCUMENTS.includes(id)),
+  }));
+}
+
+/**
+ * Gap assumptions as "<gap id>: <assumption>", plus a note when the stack was user-overridden and
+ * one per stack choice fixed by the brief (constraints.mustUse, migration source platform).
+ */
 function collectAssumptions(gaps: RequirementGap[], stack: StackRecommendation): string[] {
   const assumptions = gaps
     .filter((gap): gap is RequirementGap & { assumption: string } => gap.assumption !== undefined)
@@ -98,6 +133,7 @@ function collectAssumptions(gaps: RequirementGap[], stack: StackRecommendation):
         "NEXORA assumes it is a firm client requirement.",
     );
   }
+  assumptions.push(...stack.constraintNotes.map((note) => `stack: ${note}`));
   return assumptions;
 }
 

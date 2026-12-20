@@ -9,7 +9,8 @@ import type { ProjectProfile, WorkflowCondition } from "../types.js";
  * - `multiLocale` compares against "more than one locale".
  * - `dynamic` compares against isDynamicProfile (the same predicate stack selection and the
  *   hosting gap use).
- * - List keys use membership: `anyCapability` needs at least one, `allCapabilities` needs all.
+ * - List keys use membership: `anyCapability` needs at least one, `allCapabilities` needs all,
+ *   `noneOfCapabilities` needs none of them.
  */
 export function matchesCondition(cond: WorkflowCondition | undefined, profile: ProjectProfile): boolean {
   if (cond === undefined) return true;
@@ -20,6 +21,12 @@ export function matchesCondition(cond: WorkflowCondition | undefined, profile: P
   if (
     cond.allCapabilities !== undefined &&
     !cond.allCapabilities.every((c) => profile.capabilities.includes(c))
+  ) {
+    return false;
+  }
+  if (
+    cond.noneOfCapabilities !== undefined &&
+    cond.noneOfCapabilities.some((c) => profile.capabilities.includes(c))
   ) {
     return false;
   }

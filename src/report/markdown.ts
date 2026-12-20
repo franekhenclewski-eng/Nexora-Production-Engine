@@ -64,8 +64,9 @@ function bullets(items: string[], empty: string): string[] {
   return items.length > 0 ? items.map((item) => `- ${inline(item)}`) : [`_${empty}_`];
 }
 
-/** How a feature is delivered: catalog workflows (capabilities), a standard page, or custom. */
+/** How a feature is delivered: catalog workflows (capabilities), a standard page, custom, or not at all. */
 function featureHandling(feature: NormalizedFeature): string {
+  if (feature.excluded) return "excluded (negated in the brief)";
   if (feature.custom) return "**custom** (bespoke workflow)";
   if (feature.standardPage) return "standard page (core-development)";
   return "catalog workflows";

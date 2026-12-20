@@ -18,6 +18,7 @@ export const WorkflowConditionSchema = z.strictObject({
   projectTypes: z.array(z.enum(PROJECT_TYPES)).min(1).optional(),
   anyCapability: z.array(z.enum(CAPABILITIES)).min(1).optional(),
   allCapabilities: z.array(z.enum(CAPABILITIES)).min(1).optional(),
+  noneOfCapabilities: z.array(z.enum(CAPABILITIES)).min(1).optional(),
   existingSite: z.boolean().optional(),
   customFeatures: z.boolean().optional(),
   multiLocale: z.boolean().optional(),

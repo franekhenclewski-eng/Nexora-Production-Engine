@@ -1,5 +1,6 @@
-import { namedProviders, PERSONAL_DATA_CAPABILITIES, unrecognizedMustUse } from "../analysis/gaps.js";
+import { bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, unrecognizedMustUse } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
+import { managedCommerceExample, migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
 import type {
   Capability,
   ExternalDependency,
@@ -25,6 +26,7 @@ export const DEPENDENCY_WORKFLOW_ORDER = [
   "content-production",
   "core-development",
   "commerce-integration",
+  "payments-integration",
   "cms-integration",
   "forms-and-integrations",
   "seo-accessibility",
@@ -48,6 +50,22 @@ const POLICY_LEGAL = "NEXORA-OP-1 §4.4";
 const POLICY_SECRETS = "NEXORA-OP-1 §6";
 
 type Dependency = ExternalDependency & { neededBy: DependencyWorkflowId };
+
+const DEFAULT_DATABASE = "PostgreSQL (Supabase / Neon free tier)";
+
+/** Booking dependency text with a tool of the right class (see bookingContext in analysis/gaps). */
+function bookingDependencyReason(brief: ProjectBrief): string {
+  const { kind, examples } = bookingContext(brief);
+  const list = examples.join(" / ");
+  switch (kind) {
+    case "rooms":
+      return `Online room booking needs a hotel booking engine with a channel manager (e.g. ${list}) connected to the property's room inventory.`;
+    case "tables":
+      return `Online table reservations need a restaurant reservation system (e.g. ${list}) connected to the restaurant's table plan.`;
+    case "appointments":
+      return "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.";
+  }
+}
 
 function has(profile: ProjectProfile, capability: Capability): boolean {
   return profile.capabilities.includes(capability);
@@ -105,6 +123,11 @@ export function detectDependencies(
     policyRef: POLICY_FINANCIAL,
   });
 
+  // Shops are served by a commerce platform (customer accounts included); payments without a shop
+  // are integrated by the payments-integration workflow.
+  const commerce = profile.type === "e-commerce" || has(profile, "e-commerce");
+  const sources = migrationSourcePlatforms(brief, profile);
+
   // --- Existing website (audit / migration) ----------------------------------------------------
   if (profile.hasExistingSite) {
     const url = brief.business?.existingWebsite;
@@ -123,7 +146,7 @@ export function detectDependencies(
       kind: "content",
       title: "Export of existing content",
       reason:
-        "Content, media and URL inventory of the current site for migration and redirect mapping (public pages can be crawled; full export needs site access).",
+        `Content, media and URL inventory of the current site${sources.length > 0 ? ` (current platform: ${sources.map((platform) => platform.name).join(", ")})` : ""} for migration and redirect mapping (public pages can be crawled; full export needs site access).`,
       cost: "free",
       requiresUser: false,
       neededBy: "content-production",
@@ -211,7 +234,7 @@ export function detectDependencies(
           ? `Online booking uses the scheduling service named in the brief (${named.join("; ")}), connected to the client's calendar; the client grants NEXORA integration access.`
           : candidates.length > 0
             ? `Online booking presumably uses the system named in constraints.mustUse (${candidates.join("; ")}); the client confirms it and grants NEXORA integration access.`
-            : "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
+            : bookingDependencyReason(brief),
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -219,11 +242,15 @@ export function detectDependencies(
     });
   }
   if (has(profile, "user-accounts")) {
+    // In a shop, stack.data is the commerce platform (which provides customer accounts), not a
+    // database: the auth provider and database cover only accounts beyond it (e.g. a member area).
     add({
       id: "auth-provider",
       kind: "account",
       title: "Authentication provider",
-      reason: "User accounts need an auth provider (Auth.js with OAuth apps, or Supabase Auth).",
+      reason: commerce
+        ? "Customer accounts come with the commerce platform; accounts beyond them (e.g. a member area) need an auth provider (Auth.js with OAuth apps, or Supabase Auth)."
+        : "User accounts need an auth provider (Auth.js with OAuth apps, or Supabase Auth).",
       cost: "freemium",
       requiresUser: true,
       neededBy: "core-development",
@@ -233,7 +260,9 @@ export function detectDependencies(
       id: "database",
       kind: "account",
       title: "Managed database",
-      reason: `User data needs a database: ${stack.data ?? "PostgreSQL (Supabase / Neon free tier)"}.`,
+      reason: commerce
+        ? `Account data beyond the commerce platform's customer records needs a database: ${DEFAULT_DATABASE}.`
+        : `User data needs a database: ${stack.data ?? DEFAULT_DATABASE}.`,
       cost: "freemium",
       requiresUser: true,
       neededBy: "core-development",
@@ -266,17 +295,22 @@ export function detectDependencies(
       policyRef: POLICY_FINANCIAL,
     });
   }
-  if (profile.type === "e-commerce" || has(profile, "e-commerce")) {
+  if (commerce) {
     // Low/medium budgets use a managed subscription platform (paid); high budgets go headless with
-    // open-source Medusa (licence-free, infrastructure on freemium tiers).
+    // open-source Medusa (licence-free, infrastructure on freemium tiers). A platform required by
+    // constraints.mustUse is named instead, and the platform the client migrates away from never is.
     const paid = profile.budgetTier !== "high";
+    const required = mustUsePlatforms(brief).find((platform) => platform.layer === "commerce");
+    const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
     add({
       id: "commerce-platform-account",
       kind: "account",
       title: "Commerce platform account",
-      reason: paid
-        ? "Managed commerce platform subscription (e.g. Shopify) in the client's name."
-        : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
+      reason: required
+        ? `${required.name} account (required by constraints.mustUse) in the client's name.`
+        : paid
+          ? `Managed commerce platform subscription (e.g. ${managedCommerceExample(excluded)}) in the client's name.`
+          : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
       cost: paid ? "paid" : "freemium",
       requiresUser: true,
       neededBy: "commerce-integration",
@@ -298,7 +332,7 @@ export function detectDependencies(
             : "Online payments need a merchant account (e.g. Stripe / PayU / Przelewy24) verified in the client's legal name; transaction fees apply.",
       cost: "paid",
       requiresUser: true,
-      neededBy: "commerce-integration",
+      neededBy: commerce ? "commerce-integration" : "payments-integration",
       policyRef: POLICY_FINANCIAL,
     });
   }
