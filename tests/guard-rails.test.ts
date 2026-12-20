@@ -2726,6 +2726,142 @@ describe("guard-git: GUARD2 round 3 verification repairs", () => {
   });
 });
 
+describe("guard-git: round 2 final verification repairs (GUARD3)", () => {
+  const DENIED = /^NEXORA-OP-1 §3: /;
+
+  // Defect 1: only bash is sure to have the `time` keyword. sh (dash here) runs /usr/bin/time, and so does
+  // bash in POSIX mode when the next word starts with "-": a builtin under it does not change this shell.
+  it.each([
+    `sh -c 'B=main; time unset B; git push origin "\${B:-claude/feature}"'`,
+    `dash -c 'B=main; time unset B; git push origin "\${B:-claude/feature}"'`,
+    "F=--force; sh -c 'F=--force; time unset F; git push $F origin claude/feature'",
+    `bash --posix -c 'B=main\ntime -p unset B\ngit push origin "\${B:-claude/feature}"'`,
+    `set -o posix\nB=main\ntime -p unset B\ngit push origin "\${B:-claude/feature}"`,
+    `set -o posix; B=main; time -p unset B; git push origin "\${B:-claude/feature}"`,
+    `sh -c 'B=main; time ! unset B; git push origin "\${B:-claude/feature}"'`,
+    `bash --posix -c 'B=main; time -p ! unset B; git push origin "\${B:-claude/feature}"'`,
+    `sh -c 'B=main; time time unset B; git push origin "\${B:-claude/feature}"'`,
+    `su -c 'B=main; time unset B; git push origin "\${B:-claude/feature}"'`,
+  ])("denies a builtin under a time that may be the program: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  // dash (and bash in POSIX mode before -p) gives the program the compound command's words up to the first
+  // `;` or newline and runs what follows in this shell: `time { unset B; git push …` pushes with B unchanged.
+  it.each([
+    `sh -c 'B=main\ntime { unset B; git push origin "\${B:-claude/feature}"\n}'`,
+    `bash --posix -c 'B=main\ntime -p { unset B; git push origin "\${B:-claude/feature}"\n}'`,
+    `sh -c 'B=main\ntime if unset B; git push origin "\${B:-claude/feature}"\nthen :; fi'`,
+    `sh -c 'B=main\ntime ! { unset B; git push origin "\${B:-claude/feature}"\n}'`,
+    "sh -c 'time { npm test; }'",
+  ])("denies time before a compound command where time may be the program: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/time keyword/);
+  });
+
+  it.each([
+    "sh -c 'time npm test'",
+    "sh -c 'time -p npm test'",
+    "set -o posix; time -p npm test",
+    `bash -c 'B=main; time unset B; git push origin "\${B:-claude/feature}"'`,
+    `bash --posix -c 'B=main; time unset B; git push origin "\${B:-claude/feature}"'`,
+    `bash -c 'B=main; time -p ! unset B; git push origin "\${B:-claude/feature}"'`,
+    "time { npm test; }",
+    "time -p { npm test; }",
+    "bash -c 'time { npm test; }'",
+    "bash --posix -c 'time { npm test; }'",
+    "time ( npm test )",
+    `B=main; time ! { unset B; }; git push origin "\${B:-claude/feature}"`,
+    "time ! { npm test; }; git push origin claude/feature",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  it.each([`sh -c 'B=x; time B=main; git push origin "$B"'`, "sh -c 'time git push --force origin claude/feature'"])("still denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  // Defect 2: env and sudo take any operand holding "=" as an assignment, whatever the characters before
+  // it: a BASH_FUNC_ operand with a run-time part is denied also when the function name is not an identifier.
+  it.each([
+    'E=$(true); env "BASH_FUNC_a-b$E%%=() { git push origin main; }" bash -c a-b',
+    'E=$(true); env "BASH_FUNC_a.b$E%%=() { git push origin main; }" bash -c a.b',
+    'E=$(true); env -i "BASH_FUNC_a-b$E%%=() { git push origin main; }" bash -c a-b',
+    'E=$(true); sudo "BASH_FUNC_a-b$E%%=() { git push origin main; }" bash -c a-b',
+    'E=$(true); env "./a-b$E" bash -c f',
+    'E=$(true); env "BASH_F$E" bash -c f',
+  ])("denies a run-time env / sudo operand that may pass a shell function: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(["env FOO=bar npm test", 'env "FOO=$X" npm test', 'E=$(true); env "./a-b$E" echo hi', "sudo -u app npm test"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 3: attached and separate option values of read, mapfile, printf and getopts name the variable
+  // they assign (read -aA, printf -vB); a run-time word there may name any variable.
+  it.each([
+    "B=x; printf -vB '%.2sin' ma-; git push origin \"$B\"",
+    'A=x; read -aA <<< main; git push origin "$A"',
+    "X=$(printf printf); B=x; \"$X\" -vB '%.2sin' ma-; git push origin \"$B\"",
+    "X=$(printf printf); B=x; \"$X\" -vB '\\x6d\\x61\\x69\\x6e'; git push origin \"$B\"",
+    'X=$(printf read); A=x; "$X" -raA < f; git push origin "$A"',
+    'B=x; read -t 5 -a B <<< main; git push origin "$B"',
+    'B=x; read -raB <<< main; git push origin "$B"',
+    'B=x; N=$(cat n); read "$N" <<< main; git push origin "$B"',
+    'B=x; O=$(cat o); read "$O" <<< main; git push origin "$B"',
+    'B=x; P=$(cat p); read -p $P <<< main; git push origin "$B"',
+    'B=x; O=$(cat o); printf "$O" main; git push origin "$B"',
+    'B=x; printf -v"$N" main; git push origin "$B"',
+    'B=x; E=$(cat e); let "$E"; git push origin "$B"',
+    'B=x; mapfile -t -O 0 B < f; git push origin "$B"',
+    'B=x; getopts ab B; git push origin "$B"',
+  ])("denies a variable assigned through an option value or a run-time name: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each([
+    "printf -v B '%s' x; echo \"$B\"",
+    "read -r line < f",
+    'read -r -p "Name: " name; echo "$name"',
+    "B=claude/feature; printf -v X '%s' y; git push origin \"$B\"",
+    'B=claude/feature; read -r line < f; git push origin "$B"',
+    'B=claude/feature; while read -r line; do echo "$line"; done < f; git push origin "$B"',
+    'B=claude/feature; printf -- -vB main; git push origin "$B"',
+    "B=claude/feature; printf '%s\\n' \"$X\"; git push origin \"$B\"",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 4: NAME[subscript]=value and NAME[subscript]+=value are array element assignments, not command
+  // names with a file-name pattern; the subscript is still checked, and so is BASH_CMDS.
+  it.each([
+    'A[0]=x; echo "${A[0]}"',
+    "arr[1]=foo",
+    'declare -a A; A[2]=y; echo "${A[@]}"',
+    "m[key]=v; echo ok",
+    "A[0]+=x",
+    "X=1 A[0]=x echo hi",
+    'A["k"]=v; echo ok',
+    'for i in 1 2; do A[$i]=x; done; echo "${A[@]}"',
+    'B=; A[${B:=1}]=x; git push origin "claude/$B"',
+  ])("allows the array element assignment %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  it.each([
+    "BASH_CMDS[ls]=/usr/bin/git; ls push origin main",
+    'B=; A[${B:=main}]=x; git push origin "$B"',
+    "x='b[$(git push --force origin claude/x)]'; a[x]=1",
+    "a[$(git push --force origin claude/x)]=1",
+    "A[0]=x git push origin main",
+    'A=main; A[1]=x; git push origin "$A"',
+    "alias g='git push origin main'\nA[0]=x g",
+    "/usr/bin/gi? push origin main",
+  ])("still denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+});
+
 describe("guard-git: positional parameters follow set --, shift and function arguments; mapfile -C runs its callback", () => {
   it.each([
     `bash -c 'set -- main; git push origin "$1"' _ claude/x`,

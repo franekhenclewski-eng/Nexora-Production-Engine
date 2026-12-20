@@ -305,6 +305,8 @@ class Parser {
     let cur = null;
     // The name of a function whose body (the next compound command) is being read: NAME() / function NAME.
     let fnName = null;
+    // `time` (and `-p`) read before the next compound command: { dashed } (see evalNode).
+    let timed = null;
     // `at`: where the command starts in the source (its first word or redirection), for node.raw.
     const ensure = (at = this.i) => {
       if (!cur) fnName = null;
@@ -313,6 +315,8 @@ class Parser {
     const defines = (node) => {
       if (fnName !== null) node.defines = fnName;
       fnName = null;
+      if (timed) node.timed = timed;
+      timed = null;
       return node;
     };
     const finish = (op) => {
@@ -397,14 +401,27 @@ class Parser {
         continue;
       }
       if (kw === "time") {
-        // `time` before a compound command (time { …; }, time for …); `time cmd` is the wrapper below.
+        // `time` before a compound command (time { …; }, time for …, time ! { …; }); `time cmd` is the wrapper
+        // below, and so is `time ! cmd` (evalCommand reads the `!`: where `time` may be the program, `!` is its
+        // argument).
         let j = this.i + 4;
         while (src[j] === " " || src[j] === "\t") j++;
-        if (src.startsWith("-p", j) && /[ \t]/.test(src[j + 2] ?? "")) for (j += 2; src[j] === " " || src[j] === "\t"; ) j++;
+        const dashed = src.startsWith("-p", j) && /[ \t]/.test(src[j + 2] ?? "");
+        if (dashed) for (j += 2; src[j] === " " || src[j] === "\t"; ) j++;
         const save = this.i;
         this.i = j;
-        const following = src[j] === "(" ? "(" : this.keyword();
-        if (following && following !== "time" && following !== "function" && !CLOSERS.has(following)) continue;
+        let following = src[j] === "(" ? "(" : this.keyword();
+        if (following === "!") {
+          this.i = j + 1;
+          this.skipBlanks();
+          const after = src[this.i] === "(" ? "(" : this.keyword();
+          if (!after || after === "time" || after === "function" || after === "!" || CLOSERS.has(after)) following = null;
+          this.i = j;
+        }
+        if (following && following !== "time" && following !== "function" && !CLOSERS.has(following)) {
+          timed = { dashed };
+          continue;
+        }
         this.i = save;
       } else if (kw === "function") {
         // function NAME [()] compound-command: the body is checked here and again at each call (node.defines).
@@ -1257,6 +1274,12 @@ function evalNode(node, ctx, piped, unconditional = false) {
   // Substitutions in the words of a pipeline element read that element's standard input.
   const outer = piped ? { stdin: null, piped } : (ctx.input ?? { stdin: null, piped: null });
   if (node.type !== "cmd") {
+    // `time { …; }`, `time if …`: where `time` may be the program (sh / dash, or bash in POSIX mode before
+    // `-p`), its compound command is words for the program up to the first `;` or newline, and the commands
+    // after them run in this shell, in a state the keyword reading does not describe (dash runs `time {
+    // unset B; git push origin "$B"` as the program `time` and then the push, with B unchanged).
+    if (node.timed && (ctx.foreign || (node.timed.dashed && posixMode(ctx))))
+      throw new Deny("`time` before a compound command in a shell that may not have the time keyword (sh, dash, bash in POSIX mode with time -p) runs the time program instead, and what follows cannot be checked");
     if (!node.defines) return evalCompound(node, ctx, outer, piped);
     // bash calls command_not_found_handle by itself for every command it cannot find, which the guard
     // cannot tell apart from one it can: a line that defines it is not checked.
@@ -1335,7 +1358,6 @@ function evalCommand(node, ctx, piped, unconditional, outer) {
   for (const e of expanded) for (const v of [...e.variants, ...(e.assignVariants ?? [])]) if (v.some((f) => HASH_TABLE_WORD.test(f.text))) throw new Deny(HASH_TABLE);
   const { stdin, piped: pipedIn } = withInput(ctx, outer, () => commandInput(node, ctx, piped));
   piped = pipedIn;
-  let k = 0;
   // `time` is the shell keyword (which runs its command in this shell, as if `time` were not there) only as
   // the unquoted first word, with no prefix assignment or redirection before it; `\time`, "time", `X=1
   // time`, `>f time` and `command time` run the program. The keyword takes one unquoted -p and then --:
@@ -1344,6 +1366,13 @@ function evalCommand(node, ctx, piped, unconditional, outer) {
   // cmd a prefix assignment. After the keyword (and its -p / --) the shell reads a pipeline again, so an
   // unquoted `time` or `!` there is the keyword once more: `time time B=main`, `time -p -- time B=main` and
   // `time time ! B=main` assign B in this shell too.
+  // Only bash is sure to have the keyword: a script that sh (dash here, which has none), another shell, su
+  // -c, a git alias … runs may read `time` as the program, and so does bash in POSIX mode when the next
+  // word starts with "-" (`time -p unset B` runs /usr/bin/time). Where `time` may be either, the command
+  // is read both ways (`starts`: the word each reading's command begins at) and the state after it is the
+  // union of the readings: `sh -c 'time unset B'` may leave B as it was.
+  const starts = [];
+  let k = 0;
   if (node.words[0]?.raw === "time" && node.words[0].start === node.start) {
     for (;;) {
       const w = node.words[k]?.raw;
@@ -1352,26 +1381,47 @@ function evalCommand(node, ctx, piped, unconditional, outer) {
         continue;
       }
       if (w !== "time") break;
+      if (ctx.foreign || (posixMode(ctx) && node.words[k + 1]?.raw?.startsWith("-"))) starts.push(k);
       k++;
       if (node.words[k]?.raw === "-p") k++;
       if (node.words[k]?.raw === "--") k++;
     }
   }
-  const assigns = [];
-  while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
-  let rest = expanded.slice(k);
-  // set -k: an assignment-shaped argument anywhere (git push origin HEAD GIT_DIR=…) goes to the environment.
-  if (ctx.keyword && rest.slice(1).some((e) => e.assign)) throw new Deny(KEYWORD_OPTION);
-  // export A=$X, local A=$X …: assignments, not split (an ordinary command's A=$X argument is split).
-  if (isDeclaration(rest)) rest = rest.map((e) => (e.assign ? { ...e, variants: e.assignVariants } : e));
-  if (rest.every((e) => e.variants.every((v) => v.length === 0))) {
-    for (const a of assigns) setVar(ctx.vars, a.name, a.value, false, a.refSafe, unconditional, a.blankless);
-    return;
+  starts.push(k);
+  const run = (first, unconditional) => {
+    let k = first;
+    const assigns = [];
+    while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
+    // A[x]=value: the subscript is evaluated as arithmetic (x's value too, which may hold $(…)).
+    for (const a of assigns) if (a.subscript) checkSubscripts([a.subscript], scanCc(ctx), true);
+    let rest = expanded.slice(k);
+    // set -k: an assignment-shaped argument anywhere (git push origin HEAD GIT_DIR=…) goes to the environment.
+    if (ctx.keyword && rest.slice(1).some((e) => e.assign)) throw new Deny(KEYWORD_OPTION);
+    // export A=$X, local A=$X …: assignments, not split (an ordinary command's A=$X argument is split).
+    if (isDeclaration(rest)) rest = rest.map((e) => (e.assign ? { ...e, variants: e.assignVariants } : e));
+    if (rest.every((e) => e.variants.every((v) => v.length === 0))) {
+      for (const a of assigns) setVar(ctx.vars, a.name, a.value, false, a.refSafe, unconditional, a.blankless);
+      return;
+    }
+    const vars = new Map(ctx.vars);
+    for (const a of assigns) vars.set(a.name, { value: a.value, exported: true });
+    analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op, unconditional });
+    persistPrefixAssignments(rest, assigns, ctx);
+  };
+  if (starts.length === 1) return run(k, unconditional);
+  const start = saveState(ctx);
+  const outcomes = [];
+  ctx.conditional = (ctx.conditional ?? 0) + 1;
+  try {
+    for (const s of starts) {
+      restoreState(ctx, start);
+      run(s, false);
+      outcomes.push(saveState(ctx));
+    }
+  } finally {
+    ctx.conditional--;
   }
-  const vars = new Map(ctx.vars);
-  for (const a of assigns) vars.set(a.name, { value: a.value, exported: true });
-  analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op, unconditional });
-  persistPrefixAssignments(rest, assigns, ctx);
+  restoreState(ctx, joinStates(ctx, outcomes));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1409,7 +1459,7 @@ function defineAlias(ctx, name, value) {
 function aliasExpansions(node, ctx) {
   if (ctx.aliases.size === 0 || node.raw == null || node.start == null) return [];
   let k = 0;
-  while (k < node.words.length && node.words[k].segs[0]?.k === "lit" && !node.words[k].segs[0].q && ASSIGNMENT_WORD.test(node.words[k].segs[0].v)) k++;
+  while (k < node.words.length && ((node.words[k].segs[0]?.k === "lit" && !node.words[k].segs[0].q && ASSIGNMENT_WORD.test(node.words[k].segs[0].v)) || elementAssignment(node.words[k].segs))) k++;
   const nameAt = (i, chosen) => {
     const w = node.words[i];
     // Only an unquoted word without escapes or expansions is looked up (its source text is its value).
@@ -2381,9 +2431,34 @@ function braceExpand(s) {
  * `redirect` (a redirection target, which the shell does not let become several words) a run-time
  * expansion is not split.
  */
+/**
+ * NAME[subscript]=value / NAME[subscript]+=value (an array element assignment, which the shell reads as an
+ * assignment word, not as a command name with a file-name pattern): { name, seg, end } where segs[seg]
+ * holds the closing `]` at index `end` (the `=` or `+=` follows it there), or null. NAME is unquoted literal
+ * text; the subscript may hold quotes and expansions, and its brackets nest (counted in unquoted literal
+ * text, as the shell skips quoted parts and expansions when it looks for the closing bracket).
+ */
+function elementAssignment(segs) {
+  const first = segs[0];
+  if (!first || first.k !== "lit" || first.q) return null;
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)\[/.exec(first.v);
+  if (!m) return null;
+  let depth = 0;
+  for (let j = 0; j < segs.length; j++) {
+    const seg = segs[j];
+    if (seg.k !== "lit" || seg.q) continue;
+    for (let p = j === 0 ? m[1].length : 0; p < seg.v.length; p++) {
+      if (seg.v[p] === "[") depth++;
+      else if (seg.v[p] === "]" && --depth === 0) return /^\+?=/.test(seg.v.slice(p + 1)) ? { name: m[1], seg: j, end: p } : null;
+    }
+  }
+  return null;
+}
+
 function expandWord(word, ctx, { redirect = false } = {}) {
   const first = word.segs[0];
-  const m = first && first.k === "lit" && !first.q ? /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(first.v) : null;
+  const element = elementAssignment(word.segs);
+  const m = element ?? (first && first.k === "lit" && !first.q ? /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(first.v) : null);
   let s = "";
   let quoted = false;
   for (const seg of word.segs) {
@@ -2454,6 +2529,13 @@ function expandWord(word, ctx, { redirect = false } = {}) {
   if (!m) return expanded;
   // As an assignment: the same segments read again, without splitting (their checks ran above).
   const a = word.segs.map((seg) => segText(seg, ctx, true, true)).join("");
+  if (element) {
+    // A[i]=value changes one element: $A (element 0) may change, so A's value is no longer known. The
+    // subscript (A[x]: x's value is evaluated as arithmetic, A[$(…)]) is checked by evalCommand.
+    const subscript = word.segs.slice(0, element.seg).map((seg) => segText(seg, ctx, true, true)).join("") + word.segs[element.seg].v.slice(0, element.end + 1);
+    const assignVariants = altExpand(a).map((t) => [{ text: t, unknown: t.includes(UNK) }]);
+    return { ...expanded, assign: { name: element.name, value: UNKNOWN, refSafe: false, blankless: false, subscript }, assignVariants };
+  }
   const value = a.slice(m[0].length);
   const unknown = value.includes(UNK) || MARKERS.test(value);
   const assignVariants = altExpand(a).map((t) => [{ text: t, unknown: t.includes(UNK) }]);
@@ -2681,7 +2763,7 @@ function analyze(fields, cc) {
   if (name === "gh") return analyzeGh(fields, cc);
   // A command that names a repository's HEAD file (cp x .git/HEAD, sed -i … .git/HEAD) may switch its branch.
   if (fields.some((f) => mayBeHeadFile(f, cc.cwds, false))) cc.ctx.heads.any.add(UNKNOWN);
-  if (VAR_WRITERS.has(name) || (name === "printf" && fields.some((f) => !f.unknown && /^-v/.test(f.text)))) forgetVariables(fields, cc);
+  if (VAR_WRITERS.has(name) || name === "printf") forgetVariables(name, fields, cc);
   if (name === "cd" || name === "pushd") return changeDirectory(fields, cc);
   if (name === "popd") {
     cc.ctx.cwds = union(cc.ctx.cwds, [UNKNOWN]);
@@ -2869,8 +2951,9 @@ function runtimeCommandName(fields, cc) {
   };
   const plain = { ...cc, external: false, runtimeName: true };
   // The builtins that assign or declare variables matter only when an argument can name one ("$X" -n 5
-  // notes.txt is not a nameref declaration of anything).
-  const namesVariable = args.some((f) => /^[A-Za-z_][A-Za-z0-9_]*(?:\[|\+?=|$)/.test(f.text));
+  // notes.txt is not a nameref declaration of anything): NAME, NAME=…, NAME[…], an option with an attached
+  // name (-vNAME for printf, -aNAME for read) or a word computed at run time (which may be either).
+  const namesVariable = args.some((f) => f.unknown || f.pattern || /^[A-Za-z_][A-Za-z0-9_]*(?:\[|\+?=|$)/.test(f.text) || /^-[A-Za-z]*[va]/.test(f.text));
   for (const name of RUNTIME_NAME_READINGS) {
     if (!namesVariable && VARIABLE_READINGS.has(name)) continue;
     reading(() => analyze([fieldOf(name), ...args], plain));
@@ -2976,13 +3059,77 @@ function checkNameArguments(name, fields, cc) {
 
 // Commands that assign the variables named in their arguments from input read at run time.
 const VAR_WRITERS = new Set(["read", "mapfile", "readarray", "getopts", "let"]);
+// Their options: the letters that take a value (attached, -aNAME, or the next word) and, among them, the
+// ones whose value names the variable assigned (read -a NAME, printf -v NAME); `operands`: the operands
+// that name variables (every one, the first, the second, none); `also`: the variables always assigned.
+const VAR_WRITER_OPTIONS = {
+  read: { values: "adinNptu", names: "a", operands: "all", also: ["REPLY"] },
+  mapfile: { values: "dnOsuCc", names: "", operands: "first", also: ["MAPFILE"] },
+  readarray: { values: "dnOsuCc", names: "", operands: "first", also: ["MAPFILE"] },
+  printf: { values: "v", names: "v", operands: "none", also: [] },
+  getopts: { values: "", names: "", operands: "second", also: ["OPTARG", "OPTIND"] },
+};
 
-/** read X, mapfile A, printf -v X, let X=…: the named variables now hold values known only at run time. */
-function forgetVariables(fields, cc) {
-  for (const f of fields.slice(1)) {
-    const m = f.unknown ? null : /^([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?(?:[-+*/%^|&]?=.*)?$/.exec(f.text);
-    if (m) cc.ctx.vars.set(m[1], { value: UNKNOWN, exported: cc.ctx.vars.get(m[1])?.exported ?? false });
+/**
+ * read X, read -a A / -aA, mapfile A, getopts OPTS X, printf -v X / -vX, let X=…: the named variables now
+ * hold values known only at run time. The options are parsed as the builtin parses them (a value attached
+ * to its letter or in the next word; the options end at `--` or the first operand). A variable name known
+ * only at run time (read "$N", printf -v"$N", an option word computed at run time that may be -vNAME or
+ * -aNAME, a pattern, an unquoted run-time value that may be several words) may name any variable: every
+ * variable becomes a run-time value, HOME and IFS included. So does a let expression with a run-time part
+ * (let "$E": the expression is evaluated after expansion, and it may assign any variable).
+ */
+function forgetVariables(name, fields, cc) {
+  const { ctx } = cc;
+  const forget = (n) => ctx.vars.set(n, { value: UNKNOWN, exported: ctx.vars.get(n)?.exported ?? false });
+  const forgetAll = () => {
+    for (const n of new Set([...ctx.vars.keys(), "HOME", "IFS"])) forget(n);
+  };
+  const runtime = (f) => f.unknown || f.pattern || f.glob;
+  // NAME or NAME[subscript]; anything else is not a variable name (an error that assigns nothing).
+  const named = (f) => {
+    if (!f) return;
+    if (runtime(f)) return forgetAll();
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)(?:\[.*\])?$/s.exec(f.text);
+    if (m) forget(m[1]);
+  };
+  const args = fields.slice(1);
+  if (name === "let") {
+    for (const f of args) {
+      if (runtime(f)) return forgetAll();
+      for (const m of f.text.matchAll(/([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)\s*(?:\+\+|--)/g)) forget(m[1] ?? m[2] ?? m[3]);
+    }
+    return;
   }
+  const spec = VAR_WRITER_OPTIONS[name];
+  for (const n of spec.also) forget(n);
+  let k = 0;
+  for (; k < args.length; k++) {
+    const f = args[k];
+    if (runtime(f)) {
+      // printf "$B" with B=$(git branch --show-current): a ref name never starts with "-", so it is the format.
+      if (name === "printf" && f.unknown && f.refSafe && !f.pattern && !f.glob) return;
+      return forgetAll();
+    }
+    if (f.text === "--") {
+      k++;
+      break;
+    }
+    if (!/^-./.test(f.text)) break;
+    for (let j = 1; j < f.text.length; j++) {
+      if (!spec.values.includes(f.text[j])) continue;
+      const attached = f.text.slice(j + 1);
+      const value = attached ? fieldOf(attached) : args[++k];
+      if (spec.names.includes(f.text[j])) named(value);
+      // read -p $P B: an unquoted run-time value may be several words (P='x -a B').
+      else if (!attached && value && mayBeWords(value)) return forgetAll();
+      break;
+    }
+  }
+  const operands = args.slice(k);
+  if (spec.operands === "all") operands.forEach(named);
+  else if (spec.operands === "first") named(operands[0]);
+  else if (spec.operands === "second") named(operands[1]);
 }
 
 /**
@@ -3261,7 +3408,7 @@ function nestedCtx(cc, positional) {
  * Fail closed: a script whose text is computed at run time is denied whatever its visible part says,
  * because static analysis cannot see what it will contain.
  */
-function runScript(field, cc, { sameShell = false, positional, fill = true, posix = false, keyword = false } = {}) {
+function runScript(field, cc, { sameShell = false, positional, fill = true, posix = false, keyword = false, bash = false } = {}) {
   if (!field) {
     if (cc.appended) throw new Deny("a shell script supplied at run time (xargs, find -exec, parallel) cannot be checked");
     return;
@@ -3282,6 +3429,9 @@ function runScript(field, cc, { sameShell = false, positional, fill = true, posi
     // sh / dash, bash --posix …: the new shell runs in POSIX mode (it keeps the mode of this one too).
     if (posix) nested.posix = true;
     if (keyword) nested.keyword = true;
+    // Only a script bash runs (bash -c, bash script) is sure to have bash's keywords (time): sh -c, su -c, a
+    // git alias, xargs / find -exec … may run it in another shell (evalCommand reads `time` both ways there).
+    nested.foreign = !bash;
     // bash -c '…' & (or in a pipeline): the shell may still be running when the commands after it run.
     if (cc.op === "&" || cc.op === "|") return inAsync(nested, () => evaluate(nodes, nested));
     return evaluate(nodes, nested);
@@ -3376,7 +3526,8 @@ function runShell(fields, cc) {
   let interactive = false;
   const startup = [];
   // Every shell but bash runs special builtins the POSIX way (sh is dash here, or bash in POSIX mode).
-  let posix = !["bash", "rbash"].includes(fields[0].text.replace(/^.*\//, ""));
+  const bash = ["bash", "rbash"].includes(fields[0].text.replace(/^.*\//, ""));
+  let posix = !bash;
   let keyword = false;
   // SHELLOPTS in its environment sets the new shell's options (posix, keyword …).
   const shellopts = cc.vars.get("SHELLOPTS");
@@ -3396,7 +3547,7 @@ function runShell(fields, cc) {
       i++;
       break;
     }
-    if (t.startsWith("--command=")) return runScript(fieldOf(t.slice("--command=".length)), cc, { positional: [fields[0].text], posix, keyword });
+    if (t.startsWith("--command=")) return runScript(fieldOf(t.slice("--command=".length)), cc, { positional: [fields[0].text], posix, keyword, bash });
     if (t === "--command") {
       dashC = true;
       i++;
@@ -3438,7 +3589,7 @@ function runShell(fields, cc) {
     // bash -c 'script' $0 $1 …: the script sees the literal arguments as positional parameters.
     const positional = fields.slice(i + 1).map((f) => f.text);
     if (positional.length === 0) positional.push(fields[0].text);
-    return runScript(fields[i], cc, { positional, posix, keyword });
+    return runScript(fields[i], cc, { positional, posix, keyword, bash });
   }
   const file = readsStdin ? undefined : fields[i];
   if (file) {
@@ -3563,15 +3714,21 @@ function runSudo(fields, cc) {
 /**
  * An operand of env or sudo before the command: { name, value } for an assignment NAME=value (name null
  * when NAME is not a shell variable name; value UNKNOWN when computed at run time), null for the
- * command, { maybe: true } for a run-time operand without a literal "=" ("$X", "A$X"), which may be
- * either. Both pass any NAME=value to the command, also one whose name is not a shell variable name:
- * BASH_FUNC_NAME%%=() { …; } passes a shell function to a bash the command runs (also with a run-time
- * part: "BASH_FUNC_f%%=() { …; }$E"), which is denied.
+ * command, { maybe: true } for a run-time operand without a literal "=" before its first run-time part
+ * ("$X", "A$X", "./a-b$X"), which may be either: env and sudo take any operand holding "=" as an
+ * assignment, and the run-time part may hold one, whatever characters the literal text has. Both pass
+ * any NAME=value to the command, also one whose name is not a shell variable name: BASH_FUNC_NAME%%=() {
+ * …; } passes a shell function to a bash the command runs (also with a run-time part, and whatever the
+ * function's name: "BASH_FUNC_f%%=() { …; }$E", "BASH_FUNC_a-b$E%%=…"), which is denied.
  */
 function envOperand(f) {
   const lit = f.unknown ? f.text.slice(0, f.text.indexOf(UNK)) : f.text;
   const eq = lit.indexOf("=");
-  if (eq < 0) return f.unknown && /^(?:[A-Za-z_][A-Za-z0-9_%]*)?$/.test(lit) ? { maybe: true } : null;
+  if (eq < 0) {
+    if (!f.unknown) return null;
+    if (/^BASH_FUNC_/.test(lit)) throw new Deny("a shell function passed in the environment (env BASH_FUNC_NAME%%=…) cannot be checked");
+    return { maybe: true };
+  }
   const name = lit.slice(0, eq);
   if (/^BASH_FUNC_/.test(name)) throw new Deny("a shell function passed in the environment (env BASH_FUNC_NAME%%=…) cannot be checked");
   return { name: /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : null, value: f.unknown ? UNKNOWN : f.text.slice(eq + 1) };
