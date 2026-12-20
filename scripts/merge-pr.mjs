@@ -13,10 +13,17 @@
  *      from the commit down. Not `git archive`: that applies the local repository's attributes and
  *      configuration (.git/info/attributes, filter drivers, core.autocrlf, export-ignore), untracked state
  *      that would change or drop main's files. No .git, no local file;
- *   3. `npm ci --ignore-scripts --no-audit --no-fund` there (main's package-lock.json);
+ *   3. `npm ci --include=dev --ignore-scripts --no-audit --no-fund` there (main's package-lock.json; tsx is a
+ *      devDependency, and `--include=dev` wins over NODE_ENV=production or an `omit=dev` in the npm config);
  *   4. main's tsx (the `bin` of node_modules/tsx) on src/github/merge-pr-cli.ts with the arguments passed
  *      through unchanged, cwd = that directory, GIT_DIR = this repository's git dir (the CLI reads the
  *      origin URL from it, the only repository context it uses).
+ *
+ * Steps 3 and 4 get the caller's environment without the variables that load code into node or change how
+ * modules and the TypeScript config resolve (CODE_LOADING_ENV: NODE_OPTIONS, NODE_PATH, TSX_TSCONFIG_PATH,
+ * ESBUILD_BINARY_PATH, npm's node-options), so they cannot inject local code into main's gate or its install.
+ * The wrapper's own process is not covered: `npm run` turns a local .npmrc `node-options` into its
+ * NODE_OPTIONS before this file runs (see docs/quality/GUARD-RAILS.md).
  *
  * Exit code: the CLI's own 0, 1, 2 or 3 (0 merged or ready with --dry-run, 1 not ready, 2 usage or API
  * error, 3 retryable); 2 when steps 1-3 fail, when the CLI is killed by a signal or exits with any other
@@ -36,7 +43,8 @@ import { pathToFileURL } from "node:url";
 
 export const MAIN_REF = "refs/heads/main";
 export const CLI_PATH = "src/github/merge-pr-cli.ts";
-export const NPM_CI_ARGS = Object.freeze(["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
+/** `--include=dev`: main's tsx is a devDependency, and the flag wins over NODE_ENV=production and omit=dev. */
+export const NPM_CI_ARGS = Object.freeze(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
 export const FETCH_ARGS = Object.freeze(["fetch", "--no-tags", "--quiet", "origin", MAIN_REF]);
 export const RESOLVE_ARGS = Object.freeze(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
 /** Reads raw objects by id from stdin: no filters, no textconv, no end-of-line conversion, no attributes. */
@@ -185,9 +193,36 @@ export function gateArgs(tsxEntry, argv) {
   return [tsxEntry, CLI_PATH, ...argv];
 }
 
-/** The environment of the gate: the caller's, with GIT_DIR pointing at this repository's git dir. */
+/**
+ * Environment variables that load code into a node process or change how its modules or its TypeScript config
+ * resolve: node's preload options and module path, tsx's tsconfig, esbuild's binary, and npm's `node-options`
+ * (npm reads `npm_config_*` in any case, with `-` or `_`). Kept out of npm ci and main's gate.
+ */
+export const CODE_LOADING_ENV = Object.freeze(["NODE_OPTIONS", "NODE_PATH", "TSX_TSCONFIG_PATH", "ESBUILD_BINARY_PATH", "npm_config_node_options"]);
+
+const envKey = (name) => name.toLowerCase().replace(/-/g, "_");
+const CODE_LOADING_KEYS = new Set(CODE_LOADING_ENV.map(envKey));
+
+/** The caller's environment without CODE_LOADING_ENV (compared case-insensitively, `-` as `_`); a new object. */
+export function childEnv(env) {
+  const out = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (!CODE_LOADING_KEYS.has(envKey(name))) out[name] = value;
+  }
+  return out;
+}
+
+/** The environment of `npm ci` in the fresh checkout: the caller's without the code-loading variables. */
+export function installEnv(env) {
+  return childEnv(env);
+}
+
+/**
+ * The environment of the gate: the caller's without the code-loading variables, with GIT_DIR pointing at this
+ * repository's git dir and no GIT_WORK_TREE.
+ */
 export function gateEnv(env, gitDir) {
-  const out = { ...env, GIT_DIR: gitDir };
+  const out = { ...childEnv(env), GIT_DIR: gitDir };
   delete out.GIT_WORK_TREE;
   return out;
 }
@@ -336,7 +371,7 @@ export const defaultDeps = {
   git: (repo, args, capture = false) => spawnChild("git", args, { cwd: repo, capture, stdout: process.stderr }),
   extract: extractTree,
   // npm's own output goes to stderr: stdout carries only the gate's report.
-  install: (dir) => spawnChild("npm", NPM_CI_ARGS, { cwd: dir, stdout: process.stderr }),
+  install: (dir, env) => spawnChild("npm", NPM_CI_ARGS, { cwd: dir, env, stdout: process.stderr }),
   tsxEntry: (dir) => tsxEntry(dir),
   runGate: (command, args, options) => spawnChild(command, args, options),
 };
@@ -359,7 +394,7 @@ export async function runWrapper(argv, deps = defaultDeps) {
       if (gitDir === "") throw new SetupError("git rev-parse --absolute-git-dir printed nothing");
       dir = deps.mkdtemp();
       await deps.extract(repo, sha, dir);
-      requireSuccess("npm ci", await deps.install(dir));
+      requireSuccess("npm ci", await deps.install(dir, installEnv(deps.env())));
       entry = deps.tsxEntry(dir);
     } catch (error) {
       deps.log(`merge-pr: could not prepare main's gate from a fresh checkout: ${messageOf(error)}`);

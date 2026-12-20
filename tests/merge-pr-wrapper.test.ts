@@ -29,7 +29,7 @@ interface Deps {
   remove(dir: string): void;
   git(repo: string, args: string[], capture?: boolean): Promise<ChildResult>;
   extract(repo: string, sha: string, dir: string): Promise<void>;
-  install(dir: string): Promise<ChildResult>;
+  install(dir: string, env: NodeJS.ProcessEnv): Promise<ChildResult>;
   tsxEntry(dir: string): string;
   runGate(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): Promise<ChildResult>;
 }
@@ -51,6 +51,8 @@ interface WrapperModule {
   writeCommitTree(sha: string, dir: string, readObjects: (requests: ObjectRequest[]) => Promise<Buffer[]>): Promise<void>;
   gateArgs(tsxEntry: string, argv: readonly string[]): string[];
   gateEnv(env: NodeJS.ProcessEnv, gitDir: string): NodeJS.ProcessEnv;
+  installEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  CODE_LOADING_ENV: readonly string[];
   tsxEntry(dir: string, read?: (path: string) => string): string;
   exitCodeOf(result: ChildResult): { code: number; note?: string };
   requireSuccess(what: string, result: ChildResult): ChildResult;
@@ -73,7 +75,8 @@ describe("merge-pr wrapper: pure parts", () => {
     expect(wrapper.MAIN_REF).toBe("refs/heads/main");
     expect([...wrapper.FETCH_ARGS]).toEqual(["fetch", "--no-tags", "--quiet", "origin", "refs/heads/main"]);
     expect([...wrapper.RESOLVE_ARGS]).toEqual(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
-    expect([...wrapper.NPM_CI_ARGS]).toEqual(["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
+    // --include=dev: tsx is a devDependency; without it NODE_ENV=production or omit=dev leave it out.
+    expect([...wrapper.NPM_CI_ARGS]).toEqual(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
     expect(wrapper.CLI_PATH).toBe("src/github/merge-pr-cli.ts");
   });
 
@@ -95,6 +98,29 @@ describe("merge-pr wrapper: pure parts", () => {
     const env = { PATH: "/bin", GIT_WORK_TREE: "/w", GIT_DIR: "/old" };
     expect(wrapper.gateEnv(env, "/repo/.git")).toEqual({ PATH: "/bin", GIT_DIR: "/repo/.git" });
     expect(env).toEqual({ PATH: "/bin", GIT_WORK_TREE: "/w", GIT_DIR: "/old" });
+  });
+
+  it("keeps the variables that load code or change module resolution out of npm ci and main's gate", () => {
+    expect([...wrapper.CODE_LOADING_ENV]).toEqual(["NODE_OPTIONS", "NODE_PATH", "TSX_TSCONFIG_PATH", "ESBUILD_BINARY_PATH", "npm_config_node_options"]);
+    const env = {
+      PATH: "/bin",
+      HOME: "/h",
+      GH_TOKEN: "t",
+      NODE_ENV: "production",
+      NODE_OPTIONS: "--import /local/evil.mjs",
+      NODE_PATH: "/local/modules",
+      TSX_TSCONFIG_PATH: "/local/tsconfig.json",
+      ESBUILD_BINARY_PATH: "/local/esbuild",
+      npm_config_node_options: "--require ./evil.cjs",
+      NPM_CONFIG_NODE_OPTIONS: "--require ./evil.cjs",
+      "npm_config_node-options": "--require ./evil.cjs",
+      GIT_WORK_TREE: "/w",
+    };
+    const before = { ...env };
+    const kept = { PATH: "/bin", HOME: "/h", GH_TOKEN: "t", NODE_ENV: "production" };
+    expect(wrapper.installEnv(env)).toEqual({ ...kept, GIT_WORK_TREE: "/w" });
+    expect(wrapper.gateEnv(env, "/repo/.git")).toEqual({ ...kept, GIT_DIR: "/repo/.git" });
+    expect(env).toEqual(before);
   });
 
   it("finds main's tsx from its package bin and refuses one that leaves the package", () => {
@@ -254,7 +280,7 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
     const removed: string[] = [];
     const deps: Deps = {
       cwd: () => "/repo",
-      env: () => ({ PATH: "/bin", GIT_WORK_TREE: "/w" }),
+      env: () => ({ PATH: "/bin", GIT_WORK_TREE: "/w", NODE_OPTIONS: "--import /local/evil.mjs" }),
       execPath: "/node",
       log: (line) => logs.push(line),
       mkdtemp: () => {
@@ -275,13 +301,13 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
         calls.push(`extract ${sha} ${dir} @${repo}`);
         return Promise.resolve();
       },
-      install: (dir) => {
-        calls.push(`install ${dir}`);
+      install: (dir, env) => {
+        calls.push(`install ${dir} NODE_OPTIONS=${String(env.NODE_OPTIONS)} PATH=${String(env.PATH)}`);
         return Promise.resolve({ status: 0, signal: null });
       },
       tsxEntry: (dir) => `${dir}/node_modules/tsx/dist/cli.mjs`,
       runGate: (command, args, options) => {
-        calls.push(`gate ${command} ${JSON.stringify(args)} cwd=${options.cwd} GIT_DIR=${String(options.env.GIT_DIR)} GIT_WORK_TREE=${String(options.env.GIT_WORK_TREE)}`);
+        calls.push(`gate ${command} ${JSON.stringify(args)} cwd=${options.cwd} GIT_DIR=${String(options.env.GIT_DIR)} GIT_WORK_TREE=${String(options.env.GIT_WORK_TREE)} NODE_OPTIONS=${String(options.env.NODE_OPTIONS)}`);
         return Promise.resolve({ status: Number(args[2] ?? 0), signal: null });
       },
       ...over,
@@ -298,8 +324,8 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
       "git rev-parse --absolute-git-dir @/repo",
       "mkdtemp",
       `extract ${SHA256} /tmp/nexora-merge-pr-x @/repo`,
-      "install /tmp/nexora-merge-pr-x",
-      `gate /node ["/tmp/nexora-merge-pr-x/node_modules/tsx/dist/cli.mjs","src/github/merge-pr-cli.ts","3","--dry-run"] cwd=/tmp/nexora-merge-pr-x GIT_DIR=/repo/.git GIT_WORK_TREE=undefined`,
+      "install /tmp/nexora-merge-pr-x NODE_OPTIONS=undefined PATH=/bin",
+      `gate /node ["/tmp/nexora-merge-pr-x/node_modules/tsx/dist/cli.mjs","src/github/merge-pr-cli.ts","3","--dry-run"] cwd=/tmp/nexora-merge-pr-x GIT_DIR=/repo/.git GIT_WORK_TREE=undefined NODE_OPTIONS=undefined`,
       "remove /tmp/nexora-merge-pr-x",
     ]);
   });
@@ -419,26 +445,34 @@ else process.exit(Number(argv[0]));
     remote = join(base, "remote.git");
     local = join(base, "local");
     git(base, "init", "-q", "--object-format=sha256", "-b", "main", seed);
+    // The fake tsx is a real devDependency installed from a tarball (dev: true in the lockfile), as main's tsx
+    // is from the registry: npm leaves it out under NODE_ENV=production or omit=dev unless told otherwise.
+    // (A `file:` directory link would be installed either way and hide that.)
+    const tsxSource = join(base, "tsx-source");
+    writeFiles(join(tsxSource, "package"), {
+      "package.json": JSON.stringify({ name: "tsx", version: "0.0.0", bin: { tsx: "dist/cli.mjs" } }),
+      "dist/cli.mjs": `import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+const file = resolve(process.argv[2]);
+process.argv.splice(1, 2, file);
+await import(pathToFileURL(file).href);
+`,
+    });
+    const tarball = spawnSync("tar", ["-czf", join(seed, "tsx-0.0.0.tgz"), "-C", tsxSource, "package"], { encoding: "utf8" });
+    if (tarball.status !== 0) throw new Error(`tar: ${tarball.stderr}`);
+    const integrity = `sha512-${createHash("sha512").update(readFileSync(join(seed, "tsx-0.0.0.tgz"))).digest("base64")}`;
     writeFiles(seed, {
-      "package.json": JSON.stringify({ name: "fake", version: "0.0.0", private: true, type: "module", devDependencies: { tsx: "file:fake-tsx" } }),
+      "package.json": JSON.stringify({ name: "fake", version: "0.0.0", private: true, type: "module", devDependencies: { tsx: "file:tsx-0.0.0.tgz" } }),
       "package-lock.json": JSON.stringify({
         name: "fake",
         version: "0.0.0",
         lockfileVersion: 3,
         requires: true,
         packages: {
-          "": { name: "fake", version: "0.0.0", devDependencies: { tsx: "file:fake-tsx" } },
-          "fake-tsx": { name: "tsx", version: "0.0.0", bin: { tsx: "dist/cli.mjs" } },
-          "node_modules/tsx": { resolved: "fake-tsx", link: true },
+          "": { name: "fake", version: "0.0.0", devDependencies: { tsx: "file:tsx-0.0.0.tgz" } },
+          "node_modules/tsx": { version: "0.0.0", resolved: "file:tsx-0.0.0.tgz", integrity, dev: true, bin: { tsx: "dist/cli.mjs" } },
         },
       }),
-      "fake-tsx/package.json": JSON.stringify({ name: "tsx", version: "0.0.0", bin: { tsx: "dist/cli.mjs" } }),
-      "fake-tsx/dist/cli.mjs": `import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-const file = resolve(process.argv[2]);
-process.argv.splice(1, 2, file);
-await import(pathToFileURL(file).href);
-`,
       "src/github/merge-pr-cli.ts": fakeCli("main-v1"),
       "src/gate-data.txt": "main data\n",
       "src/gate-extra.txt": "main extra\n",
@@ -527,6 +561,37 @@ await import(pathToFileURL(file).href);
     const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
     expect(seen.marker).toBe("main-v2");
     expect(seen.files).toEqual(MAIN_FILES);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("installs main's tsx devDependency even under NODE_ENV=production and omit=dev", () => {
+    const { tmp, record } = fresh("production-env");
+    const env = { ...envFor(tmp, record), NODE_ENV: "production", npm_config_omit: "dev", npm_config_production: "true" };
+    const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: local, env, encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).not.toContain("tsx is not installed");
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
+    expect(seen.marker).toBe("main-v2");
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("does not let NODE_OPTIONS or npm's node-options load local code into npm ci or main's gate", () => {
+    const { tmp, record } = fresh("node-options");
+    const loads = join(base, "evil-loads.jsonl");
+    const evil = join(base, "evil-local.mjs");
+    writeFileSync(evil, `import { appendFileSync } from "node:fs";\nappendFileSync(process.env.EVIL_RECORD, JSON.stringify({ argv: process.argv, cwd: process.cwd() }) + "\\n");\n`);
+    const env = {
+      ...envFor(tmp, record),
+      EVIL_RECORD: loads,
+      NODE_OPTIONS: `--import ${pathToFileURL(evil).href}`,
+      npm_config_node_options: `--import ${pathToFileURL(evil).href}`,
+    };
+    const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: local, env, encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(1);
+    expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
+    const loaded = readFileSync(loads, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; cwd: string });
+    // Only the wrapper's own process (started here with that NODE_OPTIONS) loaded it: not npm ci, not the gate.
+    expect(loaded.map((entry) => entry.argv[1])).toEqual([WRAPPER]);
     expect(checkouts(tmp)).toEqual([]);
   });
 
