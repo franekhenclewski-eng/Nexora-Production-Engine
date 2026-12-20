@@ -17,6 +17,15 @@
  *    gate from a fresh checkout of main, its code and tests) is removed;
  *  - a lockfile package declares, or the local node_modules/.bin holds, a bin named sh, bash, node, npm, npx,
  *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
+ *  - a lockfile package comes from anything but a registry tarball with an integrity or its parent's bundle
+ *    (a link, a local package folder or workspace, a git or directory source): npm ci runs a git, directory or
+ *    link target's prepare script even with --ignore-scripts, so it could plant such a bin between CI's two
+ *    policy checks;
+ *  - ci.yml's top level or its verify job has a key other than a few plain, allowed ones (no env, defaults,
+ *    container or condition), or names defaults, NODE_OPTIONS, NODE_PATH, BASH_ENV or PATH as a key anywhere;
+ *  - CI's verify job does not run this check with plain node before anything that could run such a bin: right
+ *    after actions/checkout and actions/setup-node, then `npm ci --ignore-scripts`, then this check again, before
+ *    any other step (a bin that has run can hide itself, so only a check before it counts);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
  *    and every untracked file outside build output and other checkouts (see walk());
@@ -24,6 +33,7 @@
  *    repository): the scan would otherwise skip tracked files under build-output names (fails closed).
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
+ * Node built-ins only (node:...): CI runs it before anything is installed.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -311,6 +321,187 @@ else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW
 if (existsSync(join(root, CI_WORKFLOW)) && !/^[ \t]*(?:-[ \t]+)?run:[ \t]*node[ \t]+scripts\/check-policy\.mjs[ \t]*$/m.test(read(CI_WORKFLOW))) {
   errors.push(`${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs", not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place (NEXORA-OP-1 §2.5)`);
 }
+// Where it runs matters as much: a planted bin that has run (npm ci runs dependencies' install scripts with that
+// sh, npm run starts every script with it) can delete itself and its lockfile entry, and a later check passes.
+// So the verify job must run, in this order: only actions/checkout and actions/setup-node; the check; the install
+// `npm ci --ignore-scripts` (no preinstall/install/postinstall script runs; a git, directory or link target's
+// prepare script would, which section 9e refuses in the lockfile); the check again (now over the installed
+// node_modules/.bin); only then anything else. See ciVerifySteps for how the workflow is read (no YAML package: this script runs
+// before anything is installed).
+if (existsSync(join(root, CI_WORKFLOW))) {
+  for (const problem of ciPolicyOrderProblems(read(CI_WORKFLOW))) {
+    errors.push(`${CI_WORKFLOW}: ${problem} — the verify job must start with actions/checkout and actions/setup-node, then "run: node scripts/check-policy.mjs", "run: npm ci --ignore-scripts" and "run: node scripts/check-policy.mjs" again before any other step, because a dependency bin that has run in an earlier step can hide itself (NEXORA-OP-1 §2.5)`);
+  }
+}
+
+/**
+ * The steps of the `verify` job of a GitHub Actions workflow in block layout, read line by line, in order:
+ * { line, keys: Map(key → value), unknown }. A value is the inline text after `key:` plus any more-indented
+ * continuation lines (joined with "\n"); a line this reader does not understand (a quoted or repeated key, a
+ * flow-style or otherwise unexpected layout) marks the step unknown. null when there is no `jobs:` → `verify:`
+ * → `steps:` sequence in block layout. Unknown structure fails the order check below, so it fails closed.
+ */
+function ciVerifySteps(text) {
+  const lines = text.split("\n");
+  const indentOf = (l) => /^ */.exec(l)[0].length;
+  const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
+  const isKey = (l, key) => new RegExp(`^\\s*${key}:[ \\t]*(?:#.*)?$`).test(l);
+  /** Index of the direct child `key:` of the block whose content lines run from `from` to `to` (exclusive). */
+  const childKey = (from, to, key) => {
+    let indent = -1;
+    for (let i = from; i < to; i++) {
+      if (!isContent(lines[i])) continue;
+      if (indent === -1) indent = indentOf(lines[i]);
+      if (indentOf(lines[i]) < indent) return -1;
+      if (indentOf(lines[i]) === indent && isKey(lines[i], key)) return i;
+    }
+    return -1;
+  };
+  /** End (exclusive) of the block under the key line at `at`: the next content line not indented past it. */
+  const blockEnd = (at) => {
+    for (let i = at + 1; i < lines.length; i++) if (isContent(lines[i]) && indentOf(lines[i]) <= indentOf(lines[at])) return i;
+    return lines.length;
+  };
+  const jobsAt = lines.findIndex((l) => /^jobs:[ \t]*(?:#.*)?$/.test(l));
+  if (jobsAt === -1) return null;
+  const verifyAt = childKey(jobsAt + 1, blockEnd(jobsAt), "verify");
+  if (verifyAt === -1) return null;
+  const jobEnd = blockEnd(verifyAt);
+  const stepsAt = childKey(verifyAt + 1, jobEnd, "steps");
+  if (stepsAt === -1) return null;
+  // The sequence may sit at the indentation of `steps:` itself, so its end is read from the item indentation.
+  let itemIndent = -1;
+  const steps = [];
+  let step = null;
+  let keyIndent = -1;
+  let lastKey = null;
+  for (let i = stepsAt + 1; i < jobEnd; i++) {
+    const l = lines[i];
+    if (!isContent(l)) continue;
+    const indent = indentOf(l);
+    if (itemIndent === -1) {
+      if (indent < indentOf(lines[stepsAt]) || !/^\s*-(?:[ \t]|$)/.test(l)) return null;
+      itemIndent = indent;
+    }
+    if (indent < itemIndent || (indent === itemIndent && !/^\s*-(?:[ \t]|$)/.test(l))) break;
+    let body = l;
+    if (indent === itemIndent) {
+      step = { line: i + 1, keys: new Map(), unknown: false };
+      steps.push(step);
+      const item = /^(\s*-[ \t]+)(\S.*)$/.exec(l);
+      if (!item) {
+        step.unknown = true; // "-" alone, its mapping on the next lines: not the layout this file uses
+        keyIndent = -1;
+        continue;
+      }
+      keyIndent = item[1].length;
+      body = " ".repeat(keyIndent) + item[2];
+    }
+    if (step === null || step.unknown) continue;
+    if (indentOf(body) === keyIndent) {
+      const kv = /^\s*([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(body);
+      if (!kv || step.keys.has(kv[1])) {
+        step.unknown = true;
+        continue;
+      }
+      lastKey = kv[1];
+      step.keys.set(lastKey, kv[2] ?? "");
+    } else if (indentOf(body) > keyIndent && lastKey !== null) {
+      step.keys.set(lastKey, `${step.keys.get(lastKey)}\n${body.trim()}`);
+    } else step.unknown = true;
+  }
+  return steps;
+}
+
+/**
+ * What in ci.yml's top level or its verify job's own keys is not a plain, allowed, unrepeated key in block
+ * layout ([] when nothing). Workflow- and job-level `env`, `defaults`, `container`, `if`, `needs`, `strategy`
+ * and `continue-on-error` apply to (or skip) every step, the policy check steps included.
+ */
+function ciLayoutProblems(text) {
+  // The keys allowed at the top of ci.yml and directly in its verify job: none changes how its steps run.
+  const CI_WORKFLOW_KEYS = ["name", "run-name", "on", "permissions", "concurrency", "jobs"];
+  const CI_VERIFY_JOB_KEYS = ["name", "runs-on", "timeout-minutes", "permissions", "steps"];
+  const lines = text.split("\n");
+  const indentOf = (l) => /^ */.exec(l)[0].length;
+  const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
+  const plainKey = (l) => /^ *([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]|$)/.exec(l)?.[1];
+  const problems = [];
+  /** Checks the content lines at `indent` in [from, to): each a plain key from `allowed`, none repeated. */
+  const checkKeys = (from, to, indent, allowed, where) => {
+    const seen = new Set();
+    let last = null;
+    for (let i = from; i < to; i++) {
+      const l = lines[i];
+      if (!isContent(l) || indentOf(l) > indent) continue;
+      // The steps sequence may sit at the indentation of `steps:` itself (ciVerifySteps reads it).
+      if (last === "steps" && indentOf(l) === indent && /^ *-(?:[ \t]|$)/.test(l)) continue;
+      const key = plainKey(l);
+      last = key ?? null;
+      if (indentOf(l) < indent || /^\s*\t/.test(l) || key === undefined) problems.push(`${where} has a line that is not a plain key in block layout at line ${i + 1}`);
+      else if (!allowed.includes(key)) problems.push(`${where} sets ${key} at line ${i + 1}, which is not one of ${allowed.join(", ")}`);
+      else if (seen.has(key)) problems.push(`${where} repeats ${key} at line ${i + 1}`);
+      else seen.add(key);
+    }
+  };
+  checkKeys(0, lines.length, 0, CI_WORKFLOW_KEYS, "the workflow");
+  const jobsAt = lines.findIndex((l) => /^jobs:[ \t]*(?:#.*)?$/.test(l));
+  if (jobsAt === -1) return problems;
+  const end = (at) => {
+    for (let i = at + 1; i < lines.length; i++) if (isContent(lines[i]) && indentOf(lines[i]) <= indentOf(lines[at])) return i;
+    return lines.length;
+  };
+  const jobsEnd = end(jobsAt);
+  const first = (from, to) => {
+    for (let i = from; i < to; i++) if (isContent(lines[i])) return i;
+    return -1;
+  };
+  const firstJob = first(jobsAt + 1, jobsEnd);
+  if (firstJob === -1) return problems;
+  const jobIndent = indentOf(lines[firstJob]);
+  const verifyAt = lines.findIndex((l, i) => i > jobsAt && i < jobsEnd && indentOf(l) === jobIndent && /^ *verify:[ \t]*(?:#.*)?$/.test(l));
+  if (verifyAt === -1) return problems;
+  const verifyEnd = end(verifyAt);
+  const firstKey = first(verifyAt + 1, verifyEnd);
+  if (firstKey !== -1) checkKeys(verifyAt + 1, verifyEnd, indentOf(lines[firstKey]), CI_VERIFY_JOB_KEYS, "the verify job");
+  return problems;
+}
+
+/** What keeps ci.yml from running the policy check before anything can run a planted bin ([] when nothing). */
+function ciPolicyOrderProblems(text) {
+  const problems = [];
+  // Settings that change how every run step runs (its shell, its directory, code node loads, which node runs)
+  // would change the check steps too. Named anywhere, in any key spelling this line reader can see: a plain or
+  // quoted key, in a block or a flow mapping ({ NODE_OPTIONS: … }).
+  for (const [i, l] of text.split("\n").entries()) {
+    for (const m of l.matchAll(/(?:^|[\s{,"'])(defaults|NODE_OPTIONS|NODE_PATH|BASH_ENV|PATH)["']?[ \t]*:/g)) {
+      problems.push(`sets ${m[1]} at line ${i + 1}, which changes how the policy check steps run`);
+    }
+  }
+  // And fail closed on every other spelling (an escaped key, a merge key, a key this reader cannot see): the
+  // workflow and the verify job may have only the keys below, each a plain key in block layout, so neither can
+  // set env, defaults, a container, a condition or anything else that applies to the check steps.
+  problems.push(...ciLayoutProblems(text));
+  const steps = ciVerifySteps(text);
+  if (steps === null) return [...problems, "no jobs → verify → steps sequence (block layout) was found"];
+  const only = (step, allowed) => !step.unknown && [...step.keys.keys()].every((k) => allowed.includes(k));
+  const isSetup = (step) =>
+    only(step, ["name", "uses", "with"]) && /^actions\/(?:checkout|setup-node)@[A-Za-z0-9._-]+$/.test(step.keys.get("uses") ?? "");
+  const isRun = (step, re) => only(step, ["name", "run"]) && re.test(step.keys.get("run") ?? "");
+  let k = 0;
+  while (k < steps.length && isSetup(steps[k])) k++;
+  const required = [
+    [/^node scripts\/check-policy\.mjs$/, "the first step after actions/checkout and actions/setup-node is not \"run: node scripts/check-policy.mjs\" (with only a name)"],
+    [/^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/, "the step after the first policy check is not the install \"run: npm ci --ignore-scripts\" (with only a name)"],
+    [/^node scripts\/check-policy\.mjs$/, "the step after the install is not the second \"run: node scripts/check-policy.mjs\" (with only a name)"],
+  ];
+  for (const [re, problem] of required) {
+    const step = steps[k];
+    if (!step || !isRun(step, re)) return [...problems, step ? `${problem}: found the step at line ${step.line}` : `${problem}: the job has no such step`];
+    k++;
+  }
+  return problems;
+}
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
   if (!existsSync(join(root, file))) {
     errors.push(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);
@@ -396,6 +587,37 @@ const lockfileBinNames = (key, entry) => {
     : [];
   return [...new Set(raw.map(linkedBinName))].filter(Boolean);
 };
+// 9e. Where each package comes from (NEXORA-OP-1 §2.5). `--ignore-scripts` does not keep npm ci from running
+//     code: npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
+//     hosted repository) and a directory dependency that is packed rather than linked (file:<dir>, install-links)
+//     by running its prepare script, whatever ignore-scripts says; and npm ci runs a link target's prepare script
+//     (a local package folder linked by file:<dir> or a workspace; npm 10 logs "run <pkg> prepare <folder>", with
+//     install-links false or true) too. In CI that runs between the first and the second policy check, so a bin
+//     it plants (node_modules/.bin/sh) runs every later npm script and can hide itself first. So every lockfile
+//     package must come from where npm runs none of its scripts at install time: an installed package (a key
+//     with a node_modules/ segment) whose `resolved` is a registry tarball
+//     https://registry.npmjs.org/<name>/-/<file>.tgz with an `integrity`, or that is bundled in its parent's
+//     tarball (`inBundle`, no `resolved`, a plain version). Anything else is refused, so it fails closed: a link
+//     (`link: true`), a local package folder (a key other than "" with no node_modules/ segment: a link target
+//     or a workspace) and an entry with no `resolved` (npm would fetch it by its `version`, which can be any spec).
+const REGISTRY_TARBALL = /^https:\/\/registry\.npmjs\.org\/(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-]*\/-\/[\w.~-]+\.tgz$/;
+const INTEGRITY = /^sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2}(?: sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2})*$/;
+const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** Why npm could run a lockfile package's code at install time even with --ignore-scripts (null when it cannot). */
+function lockfileSourceProblem(key, entry) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return "is not an object";
+  const { resolved } = entry;
+  const shown = JSON.stringify(resolved ?? null);
+  // npm ci runs a link target's prepare script even with --ignore-scripts: neither end of a link may be installed.
+  if (entry.link === true) return `is a link to ${shown}, whose target's prepare script npm ci runs`;
+  if (!/(?:^|\/)node_modules\//.test(key)) return "is a local package folder (a link target or a workspace), whose prepare script npm ci runs";
+  if (resolved === undefined && entry.inBundle === true) {
+    return typeof entry.version === "string" && PLAIN_VERSION.test(entry.version) ? null : `is bundled with a version ${JSON.stringify(entry.version ?? null)} that is not a plain version`;
+  }
+  if (typeof resolved !== "string" || !REGISTRY_TARBALL.test(resolved)) return `resolves to ${shown}, not a registry tarball`;
+  if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `has no valid integrity for ${shown}`;
+  return null;
+}
 for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
   if (!existsSync(join(root, lockfile))) continue;
   let packages;
@@ -412,6 +634,11 @@ for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
   for (const [key, entry] of Object.entries(packages)) {
     for (const name of lockfileBinNames(key, entry).filter(reservedBin)) {
       errors.push(`${lockfile}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}, which npm links into node_modules/.bin, first on every npm script's PATH, in place of that tool (NEXORA-OP-1 §2.5)`);
+    }
+    if (key === "") continue;
+    const problem = lockfileSourceProblem(key, entry);
+    if (problem) {
+      errors.push(`${lockfile}: ${JSON.stringify(key)} ${problem}: only registry tarballs (https://registry.npmjs.org/…/-/….tgz with an integrity) and bundled packages may be installed, because npm ci runs a git, directory or link target's prepare script even with --ignore-scripts, before CI's second policy check (NEXORA-OP-1 §2.5)`);
     }
   }
 }

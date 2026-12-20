@@ -38,9 +38,19 @@
  * it finds first on that PATH (or with npm's `script-shell` setting), so a bin named `sh` in the local
  * node_modules/.bin runs instead of this file, and nothing here can stop it. check:policy refuses a lockfile
  * whose packages declare a bin npm links as sh, bash, node, npm, npx, git or gh, and a local node_modules/.bin
- * that holds one, but only when it runs with plain node as CI runs it (`node scripts/check-policy.mjs`): through
- * `npm run`, a planted sh or node runs in its place. main's gate refuses a lockfile change that changes which
- * package provides one of them (SHADOWABLE_BINS in src/github/merge-readiness.ts). Started directly
+ * that holds one, but only when it runs with plain node (`node scripts/check-policy.mjs`), not through `npm run`,
+ * where a planted sh or node runs in its place, and only when it runs before any step that could run such a bin:
+ * a bin installed by an earlier step that runs scripts (npm ci without --ignore-scripts runs install scripts
+ * with it, npm run starts every script with it) can hide itself, so a later check passes. CI's verify job
+ * therefore runs it with the runner's node before any npm command, installs with `npm ci --ignore-scripts` and
+ * runs it again before any `npm run` (check:policy refuses a ci.yml in another order; docs/quality/GUARD-RAILS.md).
+ * --ignore-scripts does not stop npm from running a git or packed directory dependency's `prepare` script (npm
+ * prepares such a source whatever ignore-scripts says), nor a link target's (a file:<dir> dependency or a
+ * workspace folder), in CI's install and in step 3 above alike, so check:policy also refuses every lockfile
+ * package that is not a registry tarball with an integrity or part of its parent's bundle, links and local
+ * package folders included: with such a lockfile neither install runs a dependency's script.
+ * main's gate refuses a lockfile change that changes which package provides one of them (SHADOWABLE_BINS in
+ * src/github/merge-readiness.ts). Started directly
  * (`node scripts/merge-pr.mjs <n> ...` from a shell whose PATH has no node_modules/.bin), no shell and no npm
  * run before this file (docs/quality/GUARD-RAILS.md).
  *
