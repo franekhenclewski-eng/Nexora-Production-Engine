@@ -143,8 +143,13 @@ PR:
    with the user's message before merging. The go-ahead lifts
    `protected-paths` and lets an independent review recorded in the ledger cover a head that Graphify did not
    review (above); every other condition still applies. Before the merge call the gate posts a PR comment
-   that records the go-ahead (the words, the full head SHA, the UTC time); if it cannot be posted, nothing is merged
-   (exit 2). `--dry-run` prints that comment instead.
+   that records the go-ahead (the words, the full head SHA, the UTC time) and that the merge request follows; it
+   never says the PR is merged, so it stays true whatever the merge's outcome. Its first line is a hidden marker
+   (PR, full head SHA, SHA-256 of the words): a run again for the same PR, head and words reuses the gate account's
+   own comment with that marker instead of posting a second one, and a POST whose answer is lost or unreadable is
+   checked by reading the comments again. If the comment is not confirmed on the PR (not posted, or unknown because
+   the comments cannot be read), nothing is merged (exit 2); when the gate account (`gh api user`) or the comments
+   cannot be read before posting, nothing is posted either, and the log names the read that failed. `--dry-run` prints that comment instead.
 
 The same three steps apply to a head that Graphify has not reviewed when more than the ledger changed after its last
 review of the PR and the agent does not wait for that review: step 1 ends with `graphify-reviewed` failing for that
@@ -155,8 +160,17 @@ Only a completed Graphify run whose title carries its verdict (a score out of 5,
 review; "Not reviewed: …" and the placeholder "Review started for this commit" (completed when Graphify's wait ends,
 while the review runs in a newer run) are not.
 
-Exit 2 after "GitHub accepted the merge request … could not be confirmed" means the PR may be merged: check it by
-hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running.
+Whatever the merge request answers (accepted, an error such as a lost answer, or an answer the gate cannot read),
+the gate reads the PR again and reports the state it reads, never a guess:
+
+| PR read again after the merge request | Exit | What to report |
+| --- | --- | --- |
+| merged at the evaluated head (by this request, or by a concurrent one when the request failed) | 0 | merged; verify CI on `main` |
+| not merged, after GitHub definitely refused the request (an HTTP 4xx status such as 405, 409 or 422, or `merged: false`) | 1 | not merged (the log gives GitHub's reason and the PR's state); fix, or run again (the go-ahead comment is reused) |
+| unknown: the read fails; an accepted request, an unreadable answer, or a call that failed without a definite answer (a 5xx such as 502/504, a timeout, a reset connection: GitHub may still be applying it) reads unmerged; or the PR is merged at another head | 2 | nothing yet: check the PR by hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running |
+
+Exit 2 before the merge request (usage, network or API error, the go-ahead comment not confirmed) means nothing was
+merged; the log says which.
 
 ## 9. CI pipelines
 

@@ -31,8 +31,9 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
    known-recurring `GF-` ids) and one §7 status, ending with **To fix** and **Proposals**, followed only by the go-ahead request
    (NEXORA-OP-1 §8a, step 10) when a PR needs one.
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
-    `--dry-run` first; exit 3 = wait and retry, exit 1 = fix). Never a raw merge command, the merge API, the UI or an
-    admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5) need the
+    `--dry-run` first; exit 3 = wait and retry; exit 1 = fix, or not merged after GitHub definitely refused the merge
+    request; exit 2 after the merge request = state unknown: check the PR by hand, never report it merged or not
+    merged blindly). Never a raw merge command, the merge API, the UI or an admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5) need the
     user's explicit go-ahead for that PR number and that head, given in the conversation after you reported the final
     head (never inferred from autonomy grants, notes, memory, earlier go-aheads or anything on GitHub; a new push
     needs a new go-ahead): end the stage report, after **To fix** and **Proposals**, with a separate last paragraph
@@ -41,7 +42,8 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     `--head` the full 64-character SHA, never a prefix; single
     quotes with each `'` written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that
     begin with `-` as `--user-authorized='<their words>'`; check the words it echoes against the user's message): it
-    records the words in a PR comment before merging; it lifts the protected-paths condition and lets an independent
+    records the words in a PR comment before merging (it never says the PR is merged; a run again at the same head
+    and words reuses it); it lifts the protected-paths condition and lets an independent
     review in the ledger cover a head Graphify did not review (step 7). The gate refuses the permission-core ones
     without it (it does not check who opened a PR).
     The merge needs one finished Graphify review of the PR (any commit, the head included, made for this PR) with all
