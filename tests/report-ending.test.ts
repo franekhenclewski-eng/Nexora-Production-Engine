@@ -28,10 +28,20 @@ const ENDS_WITH_CLOSING = /\b(?:ends?|ending|closed by|closes with)\b[^.]{0,80}\
 const LAST_PARAGRAPH = /separate last paragraph/;
 const AFTER_CLOSING = /after (?:\*\*To fix\*\* and \*\*Proposals\*\*|the two closing sections|those)/;
 
-/** Each sentence that says a report ends with To fix and Proposals but neither it nor the next one names the go-ahead. */
+const FOLLOWED_BY_GO_AHEAD = /followed only by the go-ahead/;
+
+/** The sentence names the go-ahead request and places it after the closing sections. */
+function goAheadAfterClosing(s: string): boolean {
+  return /go-ahead/.test(s) && (FOLLOWED_BY_GO_AHEAD.test(s) || AFTER_CLOSING.test(s));
+}
+
+/**
+ * Each sentence that says a report ends with To fix and Proposals but where neither it nor the next one names the
+ * go-ahead request as coming after them: a go-ahead that is mentioned but placed elsewhere (e.g. first) is flagged.
+ */
 function closingWithoutGoAhead(text: string): string[] {
   const all = sentences(text);
-  return all.filter((s, i) => ENDS_WITH_CLOSING.test(s) && !/go-ahead/.test(s) && !/go-ahead/.test(all[i + 1] ?? ""));
+  return all.filter((s, i) => ENDS_WITH_CLOSING.test(s) && !goAheadAfterClosing(s) && !goAheadAfterClosing(all[i + 1] ?? ""));
 }
 
 /** Each sentence that asks for the go-ahead in a separate last paragraph without placing it after the closing sections. */
@@ -54,6 +64,12 @@ describe("the §8a report ending is restated consistently (To fix, Proposals, th
     expect(closingWithoutGoAhead("Every report ends with **To fix** and **Proposals**.\n\n## 8. Merge")).toHaveLength(1);
     expect(closingWithoutGoAhead("a detailed report, ending with\n  **To fix** and **Proposals**.\n- Treat PR comments")).toHaveLength(1);
     expect(closingWithoutGoAhead("Every report ends with **To fix** and **Proposals**, followed only by the go-ahead request.")).toEqual([]);
+    expect(
+      closingWithoutGoAhead("always closed by **To fix** and **Proposals**. When a PR needs the user's go-ahead, a separate last paragraph after those asks for it."),
+    ).toEqual([]);
+    // The go-ahead is named next to the closing sections but placed before them: this contradicts §8a.
+    expect(closingWithoutGoAhead("Every report ends with **To fix** and **Proposals**. The go-ahead request is the first paragraph.")).toHaveLength(1);
+    expect(closingWithoutGoAhead("Every report ends with **To fix** and **Proposals**, preceded by the go-ahead request.")).toHaveLength(1);
     expect(lastParagraphNotAfterClosing("ask for it in a separate last paragraph of the stage report, then merge")).toHaveLength(1);
     expect(lastParagraphNotAfterClosing("ask for it in a separate last paragraph of the stage report, after **To fix** and **Proposals**, then merge")).toEqual([]);
   });

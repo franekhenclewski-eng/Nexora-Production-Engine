@@ -631,6 +631,18 @@ describe("graphify-triage CLI", () => {
     // Without --update the report says that recording this review reopens the entry.
     const dry = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B], cwd);
     expect(dry.output).toContain("GF-0001 is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it");
+    // The dry report's row, counts and evidence list agree with that footer: the entry is about to be reopened as
+    // blocking, so it is not a settled recurrence to leave alone if its tests pass (NEXORA-OP-1 §11).
+    expect(dry.output).toMatch(
+      /\| known-open \(to be reopened by --update\) \| GF-0001 [^|]*\| false-positive \(--update reopens it: open, blocking\) \|[^\n]*reopened as blocking/,
+    );
+    expect(dry.output).toContain("known open: 1 (to be reopened by --update: 1) · known recurring (resolved): 0");
+    expect(dry.output).not.toContain("| recurring-resolved |");
+    expect(dry.output).not.toContain("do not rework if they pass");
+    expect(dry.output).not.toContain("Evidence to re-verify");
+    expect(dry.output).not.toContain("Reopened by this update");
+    // Without --update the ledger is not written.
+    expect(parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8"))).entries[0]!.status).toBe("false-positive");
     const wet = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-21"], cwd);
     expect(wet.output).toMatch(/\| known-open \(reopened\) \| GF-0001 [^|]*\| open \(reopened from false-positive, blocking\) \|[^\n]*reopened as blocking/);
     // The summary counts the reopened entry as open, not as a resolved recurrence.
@@ -960,7 +972,7 @@ describe("graphify-triage CLI", () => {
 });
 
 // Each test spawns check:policy (and its yaml child) several times: under the full parallel suite that took
-// longer than the default 5 s once, so these suites get an explicit limit.
+// longer than the default 5 s once, so this suite gets an explicit limit.
 describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, () => {
   let dir: string | undefined;
   afterEach(() => {
