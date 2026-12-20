@@ -1300,13 +1300,19 @@
       "category": "unknown",
       "severity": "risk",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "registerTrap now registers a trap set in a background, pipeline or other asynchronous subshell for the check in that process's final state before the duplicate-text return (deduplicated per process and text), so a trap the subshell inherited from its parent with the same text is still checked after the line's later commands.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a parent trap and a background subshell that cds",
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies the trap text inherited from an enclosing subshell",
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a nested background subshell",
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a pipeline member"
+      ]
     },
     {
       "id": "GF-0049",

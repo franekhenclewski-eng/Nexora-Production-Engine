@@ -3150,3 +3150,114 @@ describe("check:policy guard-rail section", () => {
     expect(output).toContain("must not set bypassPermissions");
   });
 });
+
+// GF-0048 (Graphify, registerTrap): a background or pipeline subshell that sets a trap whose text its parent
+// (or an enclosing subshell) already holds must still have that trap checked in its own final state, after
+// the later commands of the line. Before the fix the duplicate-text return skipped the async registration.
+describe("guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state", () => {
+  const T = "trap 'git push origin HEAD' EXIT";
+  const other = () => repoOn("claude/other");
+  it.each<[string, () => string]>([
+    ["a parent trap and a background subshell that cds", () => `${T}; (${T}; cd ${other()}; sleep 2) & git -C ${other()} checkout main`],
+    ["the trap text inherited from an enclosing subshell", () => `(${T}; (${T}; cd ${other()}; sleep 2) & ); git -C ${other()} checkout main`],
+    ["a nested background subshell", () => `(${T}; (${T}; cd ${other()}; sleep 2) & wait) & git -C ${other()} checkout main`],
+    ["a pipeline member", () => `${T}; (${T}; cd ${other()}; sleep 2) | cat; git -C ${other()} checkout main`],
+  ])("GF-0048 denies %s", (_label, make) => {
+    expect(decideInProcess(make(), repoOn("claude/feature"))).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    "trap 'rm -f x' EXIT; for d in a b c; do (cd $d; trap 'rm -f x' EXIT; npm test) & done; wait; git push origin claude/x",
+    "trap 'rm -f x' EXIT; (for i in $(seq 1 40); do (trap 'rm -f x' EXIT; cd d$i; sleep 1) & done) & git push origin claude/x",
+    "trap 'rm -f x' EXIT; (trap 'rm -f x' EXIT; trap 'rm -f x' EXIT; npm test) & git status; git push origin claude/x; wait",
+  ])("GF-0048 allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+// Round-3 final check, defect 2: an array subscript is arithmetic, so an assignment in it (A[IFS=1]=x,
+// A[IFS++]=x, or in a value it names: i='IFS=1'; A[i]=x) changes IFS unseen, which turns main1 into main
+// and x1--force into x --force. Element subscripts that assign are denied; run-time arithmetic makes IFS,
+// HOME and CDPATH run-time values.
+describe("guard-git: GUARD4 arithmetic assignments in array subscripts", () => {
+  it.each([
+    "B=main1; A[IFS=1]=x; git push origin $B",
+    "F=x1--force; A[IFS=1]=x; git push origin claude/$F",
+    "B=main1; A[IFS+=1]=x; git push origin $B",
+    "B=main1; A[IFS++]=x; git push origin $B",
+    "B=main1; A[++IFS]=x; git push origin $B",
+    "B=main1; i='IFS=1'; A[i]=x; git push origin $B",
+    "B=main1; i='IFS=1'; A[$i]=x; git push origin $B",
+    "B=main1; declare A[IFS=1]=x; git push origin $B",
+    "B=main1; printf -v 'A[IFS=1]' x; git push origin $B",
+    "B=main1; read 'A[IFS=1]' <<< x; git push origin $B",
+    "B=main1; unset 'A[IFS=1]'; git push origin $B",
+    "B=main1; let 'A[IFS=1]=2'; git push origin $B",
+    "X=reset1--hard; i='IFS=1'; (( i )); git $X",
+    "X=reset1--hard; i='IFS=1'; : $(( i )); git $X",
+    "X=reset1--hard; [[ -v A[IFS=1] ]]; git $X",
+  ])("GUARD4 denies the subscript assignment in %s", (command) => {
+    expect(hookDecision(command)).toMatch(/assigns a variable/);
+  });
+
+  it.each([
+    "X=reset1--hard; : $((IFS=1)); git $X",
+    "X=reset1--hard; : ${A[IFS=1]}; git $X",
+    "X=reset1--hard; i=$(echo IFS=1); A[$i]=x; git $X",
+    "X=reset1--hard; i=$(echo IFS=1); (( $i )); git $X",
+    "X=reset1--hard; i=$(echo IFS=1); : $(( $i )); git $X",
+  ])("GUARD4 makes IFS a run-time value after %s", (command) => {
+    expect(hookDecision(command)).toMatch(/computed at run time/);
+  });
+
+  it.each([
+    'A[0]=x; echo "${A[0]}"',
+    'for i in 1 2; do A[$i]=x; done; echo "${A[@]}"',
+    "A[i+1]=x",
+    "A[i==1]=x",
+    "i=0; for f in a b; do A[$i]=$f; i=$((i+1)); done; echo ok",
+    'declare -A M; M[key]=v; M["a b"]=c; echo ok',
+    'BR=$(git branch --show-current); declare -A M; while read -r k v; do M[$k]=$v; done < f.txt; git push origin "$BR"',
+    'BR=$(git branch --show-current); n=$(git rev-list --count origin/main..HEAD); if (( n > 0 )); then git push origin "$BR"; fi',
+    "n=0; echo $((n+1)); (( n++ )); echo $n",
+    'echo "${BASH_ALIASES[g]}"',
+  ])("GUARD4 allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+// Round-3 final check, defect 3: BASH_CMDS / BASH_ALIASES as a for / select loop variable (which assigns
+// element 0), a {NAME} redirection variable or an arithmetic assignment target is an assignment to the
+// command or alias table.
+describe("guard-git: GUARD4 the command and alias tables named as other assignment targets", () => {
+  it.each([
+    ["for BASH_CMDS in /usr/bin/git; do :; done; 0 push origin main", /command table/],
+    ["shopt -s expand_aliases; for BASH_ALIASES in 'git push origin main'; do :; done\n0", /BASH_ALIASES/],
+    ["select BASH_CMDS in /usr/bin/git; do break; done <<< 1; 0 push origin main", /command table/],
+    ["exec {BASH_CMDS}<f; echo hi", /command table/],
+    ["(( BASH_CMDS[ls]=1 )); ls", /command table/],
+  ])("GUARD4 denies the table loop or redirection variable in %s", (command, reason) => {
+    expect(hookDecision(command)).toMatch(reason);
+  });
+});
+
+// Round-3 final check, defect 4: getopts takes no options, so a run-time optstring names no variable, and
+// the variable a {NAME}< redirection assigns holds a descriptor number (read -u $fd stays one word).
+describe("guard-git: GUARD4 run-time words that cannot name a variable", () => {
+  it.each([
+    'getopts "$OPTSPEC" opt',
+    'while getopts "$OPTSPEC" opt; do echo "$opt"; done',
+    'getopts -- "$S" opt',
+    'exec {fd}<file.txt; read -r -u $fd line; echo "$line"',
+    'exec {fd}<f; read -r -u "$fd" line; exec {fd}<&-; echo ok',
+  ])("GUARD4 allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  it.each(['read "$O" x', 'getopts "$S" opt "$@"', "B=main; getopts ab B; git push origin $B", "fd=$(cat f); read -r -u $fd line"])(
+    "GUARD4 still denies %s",
+    (command) => {
+      expect(hookDecision(command)).not.toBeNull();
+    },
+  );
+});

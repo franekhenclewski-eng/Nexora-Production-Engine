@@ -228,7 +228,10 @@ are removed.
   `HOME` and `IFS` included, a run-time value. A run-time word that cannot start with `-` ends the options:
   `printf "Total: $n\n"` and `printf "Built at $(date)\n"` (a literal start) and `printf "$B"` with a
   ref-printing `B` are the format, and a number (`$!`, `$?`, `$((…))`, or a variable assigned only one, such as
-  `pid=$!`) is never an option that names a variable (`wait $!`, `wait "$pid"` are allowed). `printf`'s only
+  `pid=$!`) is never an option that names a variable (`wait $!`, `wait "$pid"` are allowed). `getopts` takes no
+  options, so a run-time optstring names no variable (`getopts "$OPTSPEC" opt` is allowed; since that word may be
+  `--`, the word after the next one counts as a name too, so `getopts "$S" opt "$@"` is denied). A `{NAME}<file` /
+  `{NAME}>&-` redirection assigns `NAME` a descriptor number, so `exec {fd}<f; read -u $fd line` is allowed. `printf`'s only
   option is `-v NAME` / `-vNAME`, and a name (or `NAME[subscript]`) ends in a name character or `]`, so a format
   whose literal end no name can end in (`printf "${GREEN}ok${RESET}\n"`) is the format too.
   `env "NAME=$x"` assigns a run-time value; an `env` option computed at run time (it may be `-S`) is denied, and
@@ -265,7 +268,9 @@ are removed.
   running when the next commands run (`( … ) &`, `( … ) | …`, `coproc`, `<(…)`/`>(…)`, `bash -c '…' &`) fires
   when that process ends, so it is also checked after every later command of the line, in that process's
   state: `(f) & git checkout main`, `coproc f; git checkout main` and `bash -c f & git checkout main` are
-  denied.
+  denied. This holds also when the parent (or an enclosing subshell) already set the same action, which the
+  subshell inherits: `T; (T; cd B) & git -C B checkout main` with `T` = `trap 'git push origin HEAD' EXIT` is
+  denied (GF-0048).
   A command that runs in the background (`cmd &`, and every command of an and-or list that ends in `&`:
   `a && b &`), in a pipeline (whose commands run at the same time), a coprocess or a process substitution may
   run its commands, and fire the traps it sets, after any later command of the line. It is checked where it
@@ -315,7 +320,18 @@ are removed.
   …` as a file called `A0=/usr/bin/git`), and it is denied as a command name with a file-name pattern.
   Such subscripts, also in
   the known value of a variable named there (followed from variable to variable), are scanned like shell text
-  the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied.
+  the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied. An array subscript in an
+  assignment target or a variable name (`A[x]=v`, `declare A[x]=v`, `printf -v 'A[x]'`, `read 'A[x]'`, `unset
+  'A[x]'`, `[[ -v A[x] ]]`, `let 'A[x]=…'`) that assigns a variable (`=`, `+=` and the other `op=`, `++`, `--`;
+  `<=` and `>=` count too) is denied, since bash evaluates it as arithmetic: `A[IFS=1]=x`, `A[IFS++]=x` and
+  `A[++IFS]=x` would make `IFS` a digit and split `main1` into `main`. So is any arithmetic (also `(( ))`,
+  `$(( ))`, `${A[i]}`, `[[ x -eq y ]]`) that names a variable whose known value assigns (`i='IFS=1'; A[i]=x`,
+  `i='IFS=1'; (( i ))`), and arithmetic that names `BASH_CMDS` or `BASH_ALIASES` and assigns (`(( BASH_CMDS[ls]=1
+  ))`). The variables that the literal text of `$(( ))` and `${A[…]}` assigns (`$(( IFS=1 ))`) become run-time
+  values, as for `(( ))`. An element subscript, `(( ))` or `$(( ))` with a part known only at run time (`M[$k]=v`
+  with `k` read at run time, `(( $E ))`) may assign a number to any variable: `IFS`, `HOME` and `CDPATH` then
+  become run-time values (`A[0]=x`, `A[$i]=x` with a known `i`, `A[i+1]=x`, `M[key]=v` and
+  `while read -r k v; do M[$k]=$v; done < f` stay allowed).
 - **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, the
   compound commands above, function bodies (both `f() { …; }` and `function f { …; }`), `bash -c`, `eval`,
   `su -c`/`-lc` (every `-c`/`--command` script, also one after the user, and `su USER -- -c '…'`, all as a
@@ -470,6 +486,36 @@ not piped into a shell, `grep` patterns, `node -e "console.log('… git push --f
 "$BRANCH"`, `git checkout -b claude/x && git push -u origin HEAD`, `cd "$(git rev-parse --show-toplevel)" && git
 push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm test'`, `npx tsx src/cli.ts …`,
 `gh api` reads, pull request and comment writes, and npm/npx/node scripts that do not shell out to git.
+
+## Frozen after PR #2 (user decision 2026-12-20)
+
+The user decided on 2026-12-20 to freeze the hook (`scripts/hooks/guard-git.mjs`) after PR #2: for `main`, the
+GitHub ruleset (layer 3) is the real boundary, and the hook is the convenience layer in front of it. From then on
+the hook is changed only for:
+
+- **regressions that deny honest commands**, and
+- **bypasses of a rule the GitHub ruleset does not enforce**: raw merge commands (`gh pr merge`, the merge APIs and
+  mutations, the MCP merge tool), destructive local git operations (`git reset --hard`, `git clean -f`, `git branch
+  -D`, history rewrites) and deleting data. (A force-push to a branch other than `main` is not covered by the
+  ruleset either.)
+
+Other shell-variant findings, such as one more spelling that reaches a push to `main` or a force-push of `main`,
+which the ruleset rejects anyway, are not fixed in the hook. They are recorded as known limitations, here and in
+the findings ledger with status `user-accepted` and `user-decision:` evidence. The last round before the freeze
+(GUARD4) closed GF-0048 (a background trap with the same text as its parent's) and the round-3 final check's
+defects: arithmetic assignments in array subscripts, the command and alias tables as loop or redirection
+variables, and the over-denial of `getopts "$OPTSPEC"` and `read -u $fd`.
+
+Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
+does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
+
+- Arithmetic with values known only at run time is followed only as far as `IFS`, `HOME` and `CDPATH` (see
+  "Array subscripts with run-time values"): a run-time `BASH_CMDS[name]=number`, the integer attribute
+  (`declare -i n; n=$x`) and `${A[$k]}` with a run-time `k` are not followed.
+- Trap actions, background jobs, aliases and functions are over-approximated (stricter than the shell), and
+  `trap - EXIT` does not remove an action.
+- The intended over-denials listed at the end of this file stay: write such commands with literal values, run a
+  script file, or ask the user.
 
 ## Known limitations
 
@@ -658,9 +704,11 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
   and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`). An arithmetic command or
   expansion with a run-time part (`(( $E ))`, `$(( $E ))`, `for (( $E; ; ))`) may assign a number to any
-  variable, which the guard does not follow (only the names written in its literal text become run-time values);
-  `let` with a run-time part makes every variable a run-time value. A number is never `main` or an option such as
-  `--force`, so only a variable that is then used as a number is affected.
+  variable: the guard then makes only `IFS`, `HOME` and `CDPATH` run-time values (and the names its literal text
+  assigns); `let` with a run-time part makes every variable a run-time value. A number is never `main` or an
+  option such as `--force`, so only a variable that is then used as a number is affected (one exception: a
+  run-time assignment to `BASH_CMDS[name]` makes `name` run a file whose name is that number, which the guard
+  does not see). `${A[$k]}` with a run-time `k` (a read, not an assignment) does not make `IFS` a run-time value.
 - **Prompt strings are checked by value, not by use.** `PS4` is checked wherever the line gives it a value,
   whether or not tracing is ever on (`PS4='+$(date) '` is denied even without `set -x`), and a `PS4` that may
   hold different values (assigned only on one branch: `[ -n "$CI" ] && PS4='+ '`) counts as a run-time value
@@ -682,7 +730,9 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   push origin main'`, `BASH_ALIASES[g]+=…`, `BASH_ALIASES=(…)`, `BASH_ALIASES+=(…)`, `declare BASH_ALIASES[g]=…`,
   `${BASH_ALIASES[g]:=…}`, `printf -v 'BASH_ALIASES[g]' …`, `read 'BASH_ALIASES[g]'`: the alias it defines is not
   followed (the `alias` builtin is). A variable-writing builtin whose variable name is computed at run time (it
-  may name an element of either table) is denied as well. The
+  may name an element of either table) is denied as well, and so is either table as a `for`/`select` loop
+  variable (`for BASH_CMDS in /usr/bin/git`), as a `{NAME}` redirection variable, or as the target of an
+  arithmetic assignment (`(( BASH_CMDS[ls]=1 ))`). The
   other builtins that change what a command name runs are not modelled: `enable -f`/`-n` (loading or disabling
   builtins), and `shopt`/`set` options
   other than `allexport`, `posix` and `keyword` (for example `expand_aliases` off, which makes the guard's alias
@@ -741,7 +791,10 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   cmd`), `printf "$FMT" …`, `wait "$PID"` with a `PID` not assigned a number in the line, `read "$NAME"` and
   `printf -v "$NAME"` (the format may be `-vNAME`, and a run-time name may be an element of `BASH_CMDS` or
   `BASH_ALIASES`), a push of a variable after `let "$E"` (it may assign any variable), a push of `$A` after an
-  element assignment `A[1]=x` or `declare A[1]=x` (the whole array becomes a run-time value), `sh -c 'A[0]=x'`
+  element assignment `A[1]=x` or `declare A[1]=x` (the whole array becomes a run-time value), an array subscript
+  that assigns (`A[i++]=x`, `A[n+=1]=x`; write the assignment as its own command), an unquoted run-time
+  expansion after a run-time element subscript or arithmetic (`M[$k]=v` or `(( $n ))` with `k`, `n` read at
+  run time, then `git push origin $B`: `IFS` is then a run-time value), `getopts "$S" opt "$@"`, `sh -c 'A[0]=x'`
   (an element assignment in a script another shell may run), a push of a variable bound by `for f in src/*` (a
   pattern makes the loop variable a run-time value), a push of a
   variable that was made readonly and then unset, an
