@@ -17,6 +17,7 @@
 | Amended   | 2026-12-20 — §2.5/§7/§11: Graphify does not review a merged PR, so nothing is left for "after the merge": when the commit Graphify last reviewed is not the head, the changes since are covered **before** the merge — by Graphify's own review of the head or by an independent review recorded in the ledger (`independentReviews`), which the gate checks (narrowed by the GF-0047 amendment below: a record alone no longer suffices) — on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§3/§7/§8a: the agent merges a permission-core PR, or one it did not create, only with `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<the user's words>'` (single-quoted, verbatim; `--head` the full 64-character SHA, never a prefix) after the user's explicit go-ahead for that PR and that head, given in the conversation (never inferred; a new push needs a new go-ahead; the gate records the words in a PR comment), and a stage report that needs it ends by asking for it; the list of authorized PR numbers removed; only a Graphify run that carries its verdict counts as a review — on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§7/§11 (GF-0047): an `independentReviews` record is written by the PR itself, so on its own it never lets a head merge. The head counts as reviewed through Graphify's review of an older commit only when that commit is an ancestor of the head and the ledger is the only path that differs between their trees; otherwise the gate waits while Graphify's run on the head is queued or in progress and then refuses, and a record covering the changes counts only with the user's explicit go-ahead for that PR and head (`--user-authorized`), and only once that run is no longer queued or in progress — on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5 step 4 (GF-0052, GF-0053): the gate's PR comment records the user's go-ahead (the words, the full head SHA, the UTC time) and that the merge request follows, and never states that the PR is merged; a run again for the same PR, head and words reuses it instead of posting a second one; nothing is merged unless the comment is confirmed on the PR — made in PR #2, which changes the permission core and so takes effect only when the user merges it |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -215,8 +216,7 @@ account), so the go-ahead lives in the conversation and the gate records it on t
    conversation, quoting the words, with the full head SHA and the UTC time, and that the merge request follows; it
    never states that the PR is merged (the PR's own state shows that), and a run again for the same PR, head and
    words reuses it instead of posting a second one. If the comment is not confirmed on the PR, nothing is merged.
-   `--dry-run` prints the comment instead of posting it. After the merge request the gate reads the PR again and
-   reports the state it reads: merged (exit 0), not merged (exit 1) or unknown (exit 2: check the PR by hand).
+   `--dry-run` prints the comment instead of posting it.
 
 The user may also merge such a PR themselves.
 
