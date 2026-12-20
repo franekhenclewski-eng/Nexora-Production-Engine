@@ -932,10 +932,102 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     const ci = join(root, ".github/workflows/ci.yml");
     const text = readFileSync(ci, "utf8");
     expect(text).toContain(from);
-    writeFileSync(ci, text.replace(from, to));
+    writeFileSync(ci, text.replaceAll(from, to));
     const result = policy(root);
     expect(result.status).toBe(1);
     expect(result.output).toContain('.github/workflows/ci.yml must run the policy check as its own step "run: node scripts/check-policy.mjs"');
+  });
+
+  // A planted bin that has already run (npm ci runs install scripts with the first sh on npm's PATH, npm run
+  // starts every script with it) can delete itself and its lockfile entry, so a later check passes: the check
+  // must run before the install, the install must not run scripts, and the check must run again before any
+  // other step (round 2: the policy step ran after npm ci, lint, typecheck and tests).
+  const FIRST_CHECKS =
+    "      - name: Policy integrity\n        run: node scripts/check-policy.mjs\n\n" +
+    "      - name: Install\n        run: npm ci --ignore-scripts\n\n" +
+    "      - name: Policy integrity (installed node_modules/.bin)\n        run: node scripts/check-policy.mjs\n\n";
+  const SECOND_CHECK = "      - name: Policy integrity (installed node_modules/.bin)\n        run: node scripts/check-policy.mjs\n\n";
+  const TESTS_STEP = "      - name: Unit and integration tests\n        run: npm test\n\n";
+  const ORDER = ".github/workflows/ci.yml: ";
+  const ORDER_REASON = "because a dependency bin that has run in an earlier step can hide itself";
+  const editCi = (edit: (text: string) => string): { status: number | null; output: string } => {
+    const root = copy();
+    const ci = join(root, ".github/workflows/ci.yml");
+    const text = readFileSync(ci, "utf8");
+    const edited = edit(text);
+    expect(edited).not.toBe(text);
+    writeFileSync(ci, edited);
+    return policy(root);
+  };
+
+  it("keeps this repository's ci.yml order: check, npm ci --ignore-scripts, check, then the rest", () => {
+    const text = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(text).toContain(FIRST_CHECKS);
+    expect(text.indexOf(FIRST_CHECKS)).toBeLessThan(text.search(/run: npm (?:run|test)\b/));
+    // The first check runs before npm ci: it can load node: built-ins only.
+    const source = readFileSync(join(ROOT, "scripts/check-policy.mjs"), "utf8");
+    const specifiers = [...source.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']/gm)].map((m) => m[1] ?? m[2]);
+    expect(specifiers.length).toBeGreaterThan(0);
+    for (const specifier of specifiers) expect(specifier).toMatch(/^node:/);
+    expect(source).not.toMatch(/\brequire\s*\(/);
+  });
+
+  it.each<[string, (text: string) => string, string]>([
+    [
+      "after npm ci, lint, typecheck and tests (round 2's layout)",
+      (t) => t.replace(FIRST_CHECKS, "      - name: Install\n        run: npm ci\n\n").replace(TESTS_STEP, `${TESTS_STEP}      - name: Policy integrity\n        run: node scripts/check-policy.mjs\n\n`),
+      "the first step after actions/checkout and actions/setup-node is not",
+    ],
+    ["with an install that runs install scripts", (t) => t.replace("run: npm ci --ignore-scripts", "run: npm ci"), "the step after the first policy check is not the install"],
+    ["with npm install in place of npm ci --ignore-scripts", (t) => t.replace("run: npm ci --ignore-scripts", "run: npm install --ignore-scripts"), "the step after the first policy check is not the install"],
+    ["with the install's flag switched off", (t) => t.replace("run: npm ci --ignore-scripts", "run: npm ci --ignore-scripts --ignore-scripts=false"), "the step after the first policy check is not the install"],
+    ["without the check after the install", (t) => t.replace(SECOND_CHECK, ""), "the step after the install is not the second"],
+    [
+      "with npm rebuild between the install and the second check",
+      (t) => t.replace(SECOND_CHECK, `      - name: Rebuild esbuild\n        run: npm rebuild esbuild\n\n${SECOND_CHECK}`),
+      "the step after the install is not the second",
+    ],
+    [
+      "with an npm run step before the first check",
+      (t) => t.replace(FIRST_CHECKS, `      - name: Lint\n        run: npm run lint\n\n${FIRST_CHECKS}`),
+      "the first step after actions/checkout and actions/setup-node is not",
+    ],
+    [
+      "with another action before the first check",
+      (t) => t.replace(FIRST_CHECKS, `      - uses: some/setup-action@v1\n\n${FIRST_CHECKS}`),
+      "the first step after actions/checkout and actions/setup-node is not",
+    ],
+    [
+      "with the first check skipped by a condition",
+      (t) => t.replace("      - name: Policy integrity\n        run:", "      - name: Policy integrity\n        if: false\n        run:"),
+      "the first step after actions/checkout and actions/setup-node is not",
+    ],
+    [
+      "with the second check allowed to fail",
+      (t) => t.replace(SECOND_CHECK, SECOND_CHECK.replace("        run:", "        continue-on-error: true\n        run:")),
+      "the step after the install is not the second",
+    ],
+    [
+      "with a block-scalar run that also runs npm",
+      (t) => t.replace("      - name: Policy integrity\n        run: node scripts/check-policy.mjs", "      - name: Policy integrity\n        run: |\n          npm run lint\n          node scripts/check-policy.mjs"),
+      "the first step after actions/checkout and actions/setup-node is not",
+    ],
+    ["with a defaults block that moves the run steps", (t) => t.replace("jobs:\n", "defaults:\n  run:\n    working-directory: elsewhere\n\njobs:\n"), "sets defaults at line "],
+    ["with NODE_OPTIONS set for the job", (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    env:\n      NODE_OPTIONS: --import ./x.mjs\n"), "sets NODE_OPTIONS at line "],
+    ["with the verify job renamed", (t) => t.replace("\n  verify:\n", "\n  build:\n"), "no jobs → verify → steps sequence (block layout) was found"],
+  ])("refuses a ci.yml that runs the policy check %s", (_label, edit, problem) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(ORDER + problem);
+    expect(result.output).toContain(ORDER_REASON);
+  });
+
+  it("reads the steps sequence at the indentation of steps: too (still the same order, accepted)", () => {
+    const result = editCi((t) => {
+      const [head, tail] = t.split("    steps:\n");
+      return `${head}    steps:\n${tail!.replace(/^ {2}(?=\s)/gm, "")}`;
+    });
+    expect(result).toMatchObject({ status: 0 });
   });
 
   it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {

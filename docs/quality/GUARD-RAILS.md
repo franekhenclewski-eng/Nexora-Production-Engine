@@ -441,9 +441,17 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   (`package-lock.json`, `npm-shrinkwrap.json`) in which any package declares a bin linked as `sh`, `bash`, `node`,
   `npm`, `npx`, `git` or `gh`, and a local `node_modules/.bin` that holds one. It can only refuse them when it is
   not started through `npm run`: `npm run check:policy` (and `npm run verify`) is itself started by the first
-  `sh` on npm's PATH and runs `node` from it, so a planted `sh` or `node` runs in its place and can exit 0. CI's
-  Policy integrity step therefore runs `node scripts/check-policy.mjs` with the runner's node, and `check:policy`
-  refuses a `ci.yml` that does not; a local `npm run verify` proves nothing about such a bin. `main`'s gate
+  `sh` on npm's PATH and runs `node` from it, so a planted `sh` or `node` runs in its place and can exit 0. Nor
+  does a check count that runs after such a bin could run: a bin installed by an earlier step that runs scripts
+  (`npm ci` without `--ignore-scripts` starts dependencies' install scripts with that `sh`, and `npm run` starts
+  every script with it) can hide itself, deleting itself and its lockfile entry, so a later check passes. Only a
+  check before any such step counts. CI's verify job therefore starts, right after actions/checkout and
+  actions/setup-node, with `node scripts/check-policy.mjs` run by the runner's node (the lockfile check needs no
+  `node_modules`), then installs with `npm ci --ignore-scripts` (no install script runs), then runs
+  `node scripts/check-policy.mjs` again over the installed `node_modules/.bin`, and only then `npm run` and every
+  other step. `check:policy` refuses a `ci.yml` that does not keep this order, that gives those three steps
+  anything but a name (an `if:`, `continue-on-error`, `env`, a `shell`) or that sets `defaults`, `NODE_OPTIONS`,
+  `NODE_PATH` or `BASH_ENV`. A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
   or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
   `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local

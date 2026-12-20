@@ -17,6 +17,9 @@
  *    gate from a fresh checkout of main, its code and tests) is removed;
  *  - a lockfile package declares, or the local node_modules/.bin holds, a bin named sh, bash, node, npm, npx,
  *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
+ *  - CI's verify job does not run this check with plain node before anything that could run such a bin: right
+ *    after actions/checkout and actions/setup-node, then `npm ci --ignore-scripts`, then this check again, before
+ *    any other step (a bin that has run can hide itself, so only a check before it counts);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
  *    and every untracked file outside build output and other checkouts (see walk());
@@ -24,6 +27,7 @@
  *    repository): the scan would otherwise skip tracked files under build-output names (fails closed).
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
+ * Node built-ins only (node:...): CI runs it before anything is installed.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -310,6 +314,125 @@ else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW
 // would run in place of the check that refuses it (section 9c) and exit 0 (NEXORA-OP-1 §2.5).
 if (existsSync(join(root, CI_WORKFLOW)) && !/^[ \t]*(?:-[ \t]+)?run:[ \t]*node[ \t]+scripts\/check-policy\.mjs[ \t]*$/m.test(read(CI_WORKFLOW))) {
   errors.push(`${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs", not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place (NEXORA-OP-1 §2.5)`);
+}
+// Where it runs matters as much: a planted bin that has run (npm ci runs dependencies' install scripts with that
+// sh, npm run starts every script with it) can delete itself and its lockfile entry, and a later check passes.
+// So the verify job must run, in this order: only actions/checkout and actions/setup-node; the check; the install
+// `npm ci --ignore-scripts` (no install script runs); the check again (now over the installed node_modules/.bin);
+// only then anything else. See ciVerifySteps for how the workflow is read (no YAML package: this script runs
+// before anything is installed).
+if (existsSync(join(root, CI_WORKFLOW))) {
+  for (const problem of ciPolicyOrderProblems(read(CI_WORKFLOW))) {
+    errors.push(`${CI_WORKFLOW}: ${problem} — the verify job must start with actions/checkout and actions/setup-node, then "run: node scripts/check-policy.mjs", "run: npm ci --ignore-scripts" and "run: node scripts/check-policy.mjs" again before any other step, because a dependency bin that has run in an earlier step can hide itself (NEXORA-OP-1 §2.5)`);
+  }
+}
+
+/**
+ * The steps of the `verify` job of a GitHub Actions workflow in block layout, read line by line, in order:
+ * { line, keys: Map(key → value), unknown }. A value is the inline text after `key:` plus any more-indented
+ * continuation lines (joined with "\n"); a line this reader does not understand (a quoted or repeated key, a
+ * flow-style or otherwise unexpected layout) marks the step unknown. null when there is no `jobs:` → `verify:`
+ * → `steps:` sequence in block layout. Unknown structure fails the order check below, so it fails closed.
+ */
+function ciVerifySteps(text) {
+  const lines = text.split("\n");
+  const indentOf = (l) => /^ */.exec(l)[0].length;
+  const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
+  const isKey = (l, key) => new RegExp(`^\\s*${key}:[ \\t]*(?:#.*)?$`).test(l);
+  /** Index of the direct child `key:` of the block whose content lines run from `from` to `to` (exclusive). */
+  const childKey = (from, to, key) => {
+    let indent = -1;
+    for (let i = from; i < to; i++) {
+      if (!isContent(lines[i])) continue;
+      if (indent === -1) indent = indentOf(lines[i]);
+      if (indentOf(lines[i]) < indent) return -1;
+      if (indentOf(lines[i]) === indent && isKey(lines[i], key)) return i;
+    }
+    return -1;
+  };
+  /** End (exclusive) of the block under the key line at `at`: the next content line not indented past it. */
+  const blockEnd = (at) => {
+    for (let i = at + 1; i < lines.length; i++) if (isContent(lines[i]) && indentOf(lines[i]) <= indentOf(lines[at])) return i;
+    return lines.length;
+  };
+  const jobsAt = lines.findIndex((l) => /^jobs:[ \t]*(?:#.*)?$/.test(l));
+  if (jobsAt === -1) return null;
+  const verifyAt = childKey(jobsAt + 1, blockEnd(jobsAt), "verify");
+  if (verifyAt === -1) return null;
+  const jobEnd = blockEnd(verifyAt);
+  const stepsAt = childKey(verifyAt + 1, jobEnd, "steps");
+  if (stepsAt === -1) return null;
+  // The sequence may sit at the indentation of `steps:` itself, so its end is read from the item indentation.
+  let itemIndent = -1;
+  const steps = [];
+  let step = null;
+  let keyIndent = -1;
+  let lastKey = null;
+  for (let i = stepsAt + 1; i < jobEnd; i++) {
+    const l = lines[i];
+    if (!isContent(l)) continue;
+    const indent = indentOf(l);
+    if (itemIndent === -1) {
+      if (indent < indentOf(lines[stepsAt]) || !/^\s*-(?:[ \t]|$)/.test(l)) return null;
+      itemIndent = indent;
+    }
+    if (indent < itemIndent || (indent === itemIndent && !/^\s*-(?:[ \t]|$)/.test(l))) break;
+    let body = l;
+    if (indent === itemIndent) {
+      step = { line: i + 1, keys: new Map(), unknown: false };
+      steps.push(step);
+      const item = /^(\s*-[ \t]+)(\S.*)$/.exec(l);
+      if (!item) {
+        step.unknown = true; // "-" alone, its mapping on the next lines: not the layout this file uses
+        keyIndent = -1;
+        continue;
+      }
+      keyIndent = item[1].length;
+      body = " ".repeat(keyIndent) + item[2];
+    }
+    if (step === null || step.unknown) continue;
+    if (indentOf(body) === keyIndent) {
+      const kv = /^\s*([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(body);
+      if (!kv || step.keys.has(kv[1])) {
+        step.unknown = true;
+        continue;
+      }
+      lastKey = kv[1];
+      step.keys.set(lastKey, kv[2] ?? "");
+    } else if (indentOf(body) > keyIndent && lastKey !== null) {
+      step.keys.set(lastKey, `${step.keys.get(lastKey)}\n${body.trim()}`);
+    } else step.unknown = true;
+  }
+  return steps;
+}
+
+/** What keeps ci.yml from running the policy check before anything can run a planted bin ([] when nothing). */
+function ciPolicyOrderProblems(text) {
+  const problems = [];
+  // Settings that change how every run step runs (its shell, its directory, code node loads) would change the
+  // check steps too.
+  for (const [i, l] of text.split("\n").entries()) {
+    if (/^\s*(?:defaults|NODE_OPTIONS|NODE_PATH|BASH_ENV):/.test(l)) problems.push(`sets ${l.trim().split(":")[0]} at line ${i + 1}, which changes how the policy check steps run`);
+  }
+  const steps = ciVerifySteps(text);
+  if (steps === null) return [...problems, "no jobs → verify → steps sequence (block layout) was found"];
+  const only = (step, allowed) => !step.unknown && [...step.keys.keys()].every((k) => allowed.includes(k));
+  const isSetup = (step) =>
+    only(step, ["name", "uses", "with"]) && /^actions\/(?:checkout|setup-node)@[A-Za-z0-9._-]+$/.test(step.keys.get("uses") ?? "");
+  const isRun = (step, re) => only(step, ["name", "run"]) && re.test(step.keys.get("run") ?? "");
+  let k = 0;
+  while (k < steps.length && isSetup(steps[k])) k++;
+  const required = [
+    [/^node scripts\/check-policy\.mjs$/, "the first step after actions/checkout and actions/setup-node is not \"run: node scripts/check-policy.mjs\" (with only a name)"],
+    [/^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/, "the step after the first policy check is not the install \"run: npm ci --ignore-scripts\" (with only a name)"],
+    [/^node scripts\/check-policy\.mjs$/, "the step after the install is not the second \"run: node scripts/check-policy.mjs\" (with only a name)"],
+  ];
+  for (const [re, problem] of required) {
+    const step = steps[k];
+    if (!step || !isRun(step, re)) return [...problems, step ? `${problem}: found the step at line ${step.line}` : `${problem}: the job has no such step`];
+    k++;
+  }
+  return problems;
 }
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
   if (!existsSync(join(root, file))) {

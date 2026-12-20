@@ -29,8 +29,26 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      # The policy check refuses a dependency bin named sh, bash, node, npm, npx, git or gh (NEXORA-OP-1 §2.5):
+      # npm starts every script, lifecycle scripts included, with the first sh on a PATH that begins with
+      # node_modules/.bin. Such a bin can hide itself (delete itself and its lockfile entry) once it has run, so
+      # only a check that runs before any step that can run it counts. Hence, in this order (check:policy refuses
+      # any other):
+      #   1. the check with the runner's node (setup-node's, not through npm run) before any npm command: it reads
+      #      the lockfile, and needs no node_modules (scripts/check-policy.mjs uses node: built-ins only);
+      #   2. the install with --ignore-scripts, so no dependency's install script (and no sh) runs;
+      #   3. the check again, now also over the installed node_modules/.bin, before any npm run or other step
+      #      that runs dependency code.
+      # No dependency needs its install script here: esbuild's (used by tsx and vite) only checks and copies the
+      # platform binary, which its JS API finds in @esbuild/linux-x64 without it, and fsevents is macOS-only.
+      - name: Policy integrity
+        run: node scripts/check-policy.mjs
+
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Policy integrity (installed node_modules/.bin)
+        run: node scripts/check-policy.mjs
 
       - name: Lint
         run: npm run lint
@@ -40,11 +58,6 @@ jobs:
 
       - name: Unit and integration tests
         run: npm test
-
-      - name: Policy integrity
-        # Not `npm run check:policy`: npm run puts node_modules/.bin first on PATH, where a dependency's bin named
-        # sh or node would run in place of the check that refuses it (NEXORA-OP-1 §2.5). This is setup-node's node.
-        run: node scripts/check-policy.mjs
 
       - name: Graphify ledger evidence (NEXORA-OP-1 §11)
         run: npm run check:ledger
