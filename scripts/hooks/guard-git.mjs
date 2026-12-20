@@ -487,7 +487,7 @@ class Parser {
       if ((c === "<" || c === ">") && next === "(") {
         const target = ensure();
         if (target.type !== "cmd" || target.closed) throw new ParseError("unexpected word after a compound command");
-        target.words.push(this.readProcessSubstitution());
+        target.words.push(this.readWord());
         continue;
       }
       if (c === "<" || c === ">") {
@@ -516,12 +516,6 @@ class Parser {
     return this.src[j] === ")";
   }
 
-  readProcessSubstitution() {
-    this.i += 2;
-    const body = this.parseList(")");
-    return { segs: [{ k: "sub", body, q: true, proc: true }], raw: "<(…)" };
-  }
-
   parseRedirect(cur) {
     const op = REDIRECT_OPS.find((o) => this.src.startsWith(o, this.i));
     this.i += op.length;
@@ -537,8 +531,7 @@ class Parser {
       this.pending.push({ doc, delim, dash: op === "<<-" });
       return;
     }
-    const c = this.src[this.i];
-    const word = (c === "<" || c === ">") && this.src[this.i + 1] === "(" ? this.readProcessSubstitution() : this.readWord();
+    const word = this.readWord();
     if (!word.raw) throw new ParseError("missing redirection target");
     cur.redirs.push({ op, word });
   }
@@ -574,6 +567,14 @@ class Parser {
     };
     for (;;) {
       const c = src[this.i];
+      // <(…) / >(…) is a process substitution wherever it stands in a word (x=<(…), a<(…)b): the word
+      // holds the name of a file (/dev/fd/N) its command writes or reads at run time.
+      if ((c === "<" || c === ">") && src[this.i + 1] === "(") {
+        flush();
+        this.i += 2;
+        segs.push({ k: "sub", body: this.parseList(")"), q: true, proc: true });
+        continue;
+      }
       if (c === undefined || WORD_END.includes(c)) break;
       if (c === UNK) {
         flush();
@@ -589,15 +590,17 @@ class Parser {
         flush();
         const end = src.indexOf("'", this.i + 1);
         if (end < 0) throw new ParseError("unterminated single quote");
-        segs.push(...quotedText(src.slice(this.i + 1, end)));
+        segs.push(...emptyQuoted(quotedText(src.slice(this.i + 1, end))));
         this.i = end + 1;
       } else if (c === '"') {
         flush();
         this.i++;
-        segs.push(...this.readDq('"'));
+        segs.push(...emptyQuoted(this.readDq('"')));
       } else if (c === "$") {
         flush();
-        segs.push(...this.readDollar(false));
+        const quotes = src[this.i + 1] === "'" || src[this.i + 1] === '"';
+        const read = this.readDollar(false);
+        segs.push(...(quotes ? emptyQuoted(read) : read));
       } else if (c === "`") {
         flush();
         segs.push(this.readBacktick(false));
@@ -800,6 +803,14 @@ function altWord(text, quoted) {
     segs.push(...w.segs);
   }
   return segs;
+}
+
+/**
+ * The segments of a quoted string ('…', "…", $'…', $"…"); an empty one ('' or "") is kept as an empty quoted
+ * segment, so the word it stands in (`git -C '' push`, `mapfile -d '' -C …`) is still one (empty) word.
+ */
+function emptyQuoted(segs) {
+  return segs.length > 0 ? segs : [{ k: "lit", v: "", q: true }];
 }
 
 function quotedText(text) {
@@ -1278,23 +1289,31 @@ function evalNode(node, ctx, piped, unconditional = false) {
 }
 
 /** A simple command: expands its words, then checks it (analyzeVariants). */
+// BASH_CMDS is bash's table of command names and the files they run (like `hash -p FILE NAME`): an assignment
+// to it (BASH_CMDS[ls]=/usr/bin/git, BASH_CMDS=(…), declare -A BASH_CMDS=…, read -a BASH_CMDS) makes a
+// harmless-looking command name run git. (A nameref to it needs declare -n, which is denied.)
+const HASH_TABLE_WORD = /^BASH_CMDS(?:\[|\+?=)/;
+const HASH_TABLE = "changing the shell's command table (hash -p, an assignment to BASH_CMDS) makes a command name run another program and cannot be checked";
+
 function evalCommand(node, ctx, piped, unconditional, outer) {
   const expanded = withInput(ctx, outer, () => node.words.map((w) => expandWord(w, ctx)));
+  for (const e of expanded) for (const v of [...e.variants, ...(e.assignVariants ?? [])]) if (v.some((f) => HASH_TABLE_WORD.test(f.text))) throw new Deny(HASH_TABLE);
   const { stdin, piped: pipedIn } = withInput(ctx, outer, () => commandInput(node, ctx, piped));
   piped = pipedIn;
   let k = 0;
+  // `time` is the shell keyword (which runs its command in this shell, as if `time` were not there) only as
+  // the unquoted first word, with no prefix assignment or redirection before it; `\time`, "time", `X=1
+  // time`, `>f time` and `command time` run the program. The keyword takes one unquoted -p and then --:
+  // `time "-p" cmd` and `time -p -p cmd` run the command -p. The keyword's words are dropped here, so what
+  // follows is read like a command of its own: `time B=main` assigns B in this shell, `time B=x cmd` gives
+  // cmd a prefix assignment.
+  if (node.words[0]?.raw === "time" && node.words[0].start === node.start) {
+    k = 1;
+    if (node.words[k]?.raw === "-p") k++;
+    if (node.words[k]?.raw === "--") k++;
+  }
   const assigns = [];
   while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
-  // `time` is the shell keyword (which runs a builtin in this shell) only as the unquoted first word, with
-  // no prefix assignment or redirection before it; `\time`, "time", `X=1 time`, `>f time` and `command
-  // time` run the program. The keyword takes one unquoted -p and then --: `time "-p" cmd` and `time -p -p
-  // cmd` run the command -p. timeKeyword is the number of fields those options take.
-  if (k === 0 && node.words[0]?.raw === "time" && node.words[0].start === node.start) {
-    let j = 1;
-    if (node.words[j]?.raw === "-p") j++;
-    if (node.words[j]?.raw === "--") j++;
-    for (const v of expanded[0].variants) if (v[0]) v[0].timeKeyword = j - 1;
-  }
   let rest = expanded.slice(k);
   // set -k: an assignment-shaped argument anywhere (git push origin HEAD GIT_DIR=…) goes to the environment.
   if (ctx.keyword && rest.slice(1).some((e) => e.assign)) throw new Deny(KEYWORD_OPTION);
@@ -2201,6 +2220,7 @@ function segText(seg, ctx, noSplit, pure = false) {
 function assignDefault(seg, value, ctx) {
   const name = seg.name;
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return;
+  if (name === "BASH_CMDS") throw new Deny(HASH_TABLE);
   const old = ctx.vars.get(name);
   // bash sets IFS itself (an inherited value is ignored): never unset unless the line unsets it.
   if (name === "IFS" && !old) return;
@@ -2227,6 +2247,7 @@ function assignTarget(target, ctx) {
     if (!name.includes("[")) return assignDefault({ name, colon: target.colon, word: target.word }, lookupVar(ctx, name), ctx);
     name = name.slice(0, name.indexOf("["));
   }
+  if (name === "BASH_CMDS") throw new Deny(HASH_TABLE);
   const entry = { value: UNKNOWN, exported: ctx.vars.get(name)?.exported ?? false, refSafe: false };
   if (mayBeReadonly(ctx, name)) maybeSet(ctx.vars, name, entry);
   else ctx.vars.set(name, entry);
@@ -2357,10 +2378,25 @@ function expandWord(word, ctx, { redirect = false } = {}) {
         // to file names that are options (a file called --force), or to several words.
         const glob = piece.startsWith(GLOB) || (piece.startsWith("-") && piece.includes(GLOB));
         // A pattern whose file name may be main (ma[i]n, ma?n, *) names a file called main when one
-        // exists: its value is only known at run time. `pattern`: the word holds a wildcard at all.
+        // exists: its value is only known at run time. `pattern`: the word holds a wildcard at all, and
+        // `globText` is the word with each wildcard as a run-time part. Where a word names what runs (a
+        // command name, a git or gh subcommand, a gh api method, endpoint or option) any wildcard makes it a
+        // run-time value: a file called push turns `git pus[h]` into `git push`.
         const wild = piece.includes(GLOB) ? globPattern(piece) : null;
         const p = wild?.mayBeProtected ? wild.text : piece.replaceAll(GLOB, "");
-        if (p || (pieces.length === 1 && quoted)) fields.push({ text: p, unknown: p.includes(UNK), proc, split, refSafe, toplevel, glob, pattern: !!wild });
+        if (p || (pieces.length === 1 && quoted))
+          fields.push({
+            text: p,
+            unknown: p.includes(UNK),
+            proc,
+            split,
+            refSafe,
+            toplevel,
+            glob,
+            pattern: !!wild,
+            // `starOnly`: the last path component is only `*` (`*`, `src/*`), the everyday "every file" form.
+            ...(wild ? { globText: wild.text, starOnly: /^(?:\uE009\*)+$/.test(piece.slice(piece.lastIndexOf("/") + 1)) } : {}),
+          });
       }
       if (fields.length > MAX_FIELDS) throw new Deny("the command expands to too many words to be checked");
     }
@@ -2407,7 +2443,7 @@ function isDeclaration(rest) {
 // Shell builtins that change the shell's own state (variables, directory); a program cannot run them.
 const SHELL_STATE_BUILTINS = new Set(["unset", "cd", "pushd", "popd", "export", "declare", "typeset", "local", "readonly"]);
 // Wrappers that are shell builtins or keywords and so can run a builtin in this shell.
-const IN_SHELL_WRAPPERS = new Set(["command", "builtin", "time"]);
+const IN_SHELL_WRAPPERS = new Set(["command", "builtin"]);
 const RESERVED = new Set(["{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "coproc"]);
 const NOT_A_COMMAND = new Set(["for", "select", "case", "[[", "(("]);
 const SHELLS = new Set(["sh", "bash", "rbash", "zsh", "dash", "ksh", "mksh", "ash", "fish", "yash", "tcsh", "csh"]);
@@ -2570,9 +2606,7 @@ function analyze(fields, cc) {
     analyzeGh([fieldOf("gh"), ...fields.slice(1)], cc, { speculative: true });
     // It may be a wrapper ("$X" git push …, with X=nohup or env): re-analyse from every later word that
     // can run a command, as for an unknown command below.
-    fields.forEach((f, k) => {
-      if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), { ...cc, external: true });
-    });
+    reanalyzeLater(fields, cc);
     // It may be a builtin that runs its arguments as a script or changes this shell (eval, sh -c, cd …).
     runtimeCommandName(fields, cc);
     // It may also name any function defined so far ("$F"): each may run here, or none.
@@ -2641,11 +2675,9 @@ function analyze(fields, cc) {
     const { i, opts } = parseOptions(fields, 1, spec);
     if (opts.some((o) => spec.stop?.includes(o.name))) return;
     // Only `command`, `builtin` and the `time` keyword run a shell builtin in this shell; the other
-    // wrappers (nohup, exec, nice, timeout …) are programs that cannot run one. The keyword takes only one
-    // unquoted -p (and --), counted in evalCommand: with any other option word (time -f x cmd, time "-p"
-    // cmd) that word is run as the command.
-    const keyword = name !== "time" || (head.timeKeyword !== undefined && i === 1 + head.timeKeyword);
-    const external = cc.external || head.text.includes("/") || !IN_SHELL_WRAPPERS.has(name) || !keyword;
+    // wrappers (nohup, exec, nice, timeout …) are programs that cannot run one. evalCommand drops the
+    // keyword's words, so a `time` here is the program (\time, "time", X=1 time, command time).
+    const external = cc.external || head.text.includes("/") || !IN_SHELL_WRAPPERS.has(name);
     // timeout DURATION, taskset MASK …: an unquoted run-time value there may be several words (or none).
     for (const f of fields.slice(i, i + (spec.positionals ?? 0))) checkSplitValue(f);
     return analyze(fields.slice(i + (spec.positionals ?? 0)), external ? { ...cc, external: true } : cc);
@@ -2655,6 +2687,13 @@ function analyze(fields, cc) {
   else if (isInterpreter(name)) {
     scriptMayCallExported(cc);
     return runInterpreter(name, fields, cc);
+  }
+  // hash -p FILE NAME: NAME runs FILE from now on (hash -p /usr/bin/git ls; ls push …). An operand computed
+  // at run time may be -p.
+  if (["export", "declare", "typeset", "local", "readonly", "read", "mapfile", "readarray", "printf", "getopts", "let"].includes(name) && fields.some((f) => !f.unknown && f.text === "BASH_CMDS")) throw new Deny(HASH_TABLE);
+  if (name === "hash") {
+    const end = fields.findIndex((f, k) => k > 0 && !f.unknown && f.text === "--");
+    if (fields.slice(1, end < 0 ? undefined : end).some((f) => f.unknown || /^-[A-Za-z]*p/.test(f.text))) throw new Deny(HASH_TABLE);
   }
   if (NON_EXECUTING.has(name)) return;
   if (name === "set") setOptions(fields, cc.ctx);
@@ -2674,9 +2713,35 @@ function analyze(fields, cc) {
   if (isSpecial(head.text)) for (const f of fields.slice(1)) checkSplitValue(f);
   // An unknown command may be a wrapper the guard does not model (unshare -r, strace -f, docker exec
   // c, …): re-analyse the command line from every later word that can run a command.
+  reanalyzeLater(fields, cc);
+}
+
+/**
+ * Re-analyses a command line the guard has no parser for (strace -f …, docker exec c …, "$X" …) from every
+ * later word that can run a command. A word with a file-name pattern (gi[t], g?t, *) may expand to such a
+ * name when a file of that name exists: it is re-analysed as each of them it may match (not after a
+ * program that never runs its arguments, such as `ls *` or `rm -rf dist/*`).
+ */
+function reanalyzeLater(fields, cc) {
+  const runsNothing = !fields[0].unknown && NO_SCRIPTS.has(fields[0].text.replace(/^.*\//, ""));
   fields.forEach((f, k) => {
-    if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), { ...cc, external: true });
+    if (k === 0) return;
+    if (f.pattern) {
+      if (!runsNothing) for (const name of patternReadings(f)) analyze([fieldOf(name), ...fields.slice(k + 1)], { ...cc, external: true });
+    } else if (!f.unknown && isSpecial(f.text)) analyze(fields.slice(k), { ...cc, external: true });
   });
+}
+
+/**
+ * The command names re-analysis follows (and dashed git binaries) that a word with a pattern may expand to.
+ * A last component of only `*` (`tar czf x.tgz *`, `eslint src/*`) is not read as one: that form names every
+ * file, and reading it as each command name would deny the everyday commands that use it (a known limit).
+ */
+function patternReadings(f) {
+  if (f.starOnly) return [];
+  const last = f.globText.replace(/^.*\//, "");
+  const re = new RegExp(`^${last.split(UNK).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\S]*")}$`);
+  return [...SPECIAL, ...[...RISKY_GIT].map((n) => `git-${n}`)].filter((n) => re.test(n));
 }
 
 // What a quoted command name computed at run time ("$X") is read as, besides git, gh, a wrapper and a
@@ -2943,6 +3008,8 @@ const mayBeNone = (a) => a.unknown && a.split && !a.refSafe;
 /** … or for several words (also a glob pattern, which may expand to options: a file called -b). */
 const mayBeWords = (a) => mayBeNone(a) || !!a.glob;
 
+const PATTERN_OPERAND =
+  "an unquoted file-name pattern (* ? […]) used as an option value or an operand before the command may expand to several words, which shifts the command that runs; it cannot be checked (quote it)";
 const SPLIT_OPERAND =
   "an unquoted run-time expansion ($X, $(…)) used as an option value or an operand before the command may be several words or none, which shifts the command that runs; it cannot be checked (quote it)";
 
@@ -2953,6 +3020,9 @@ const SPLIT_OPERAND =
  */
 function checkSplitValue(field) {
   if (field && mayBeNone(field)) throw new Deny(SPLIT_OPERAND);
+  // A file-name pattern there may expand to several words too (`git -C pu* status` with a directory pu0
+  // and a file push runs `git -C pu0 push status`).
+  if (field?.pattern) throw new Deny(PATTERN_OPERAND);
   return field;
 }
 
@@ -3175,10 +3245,34 @@ function runSource(fields, cc) {
   mayCallFunctions(hiddenCalls(cc.ctx, false), cc);
 }
 
+const STARTUP_SCRIPT =
+  "a shell startup file (BASH_ENV, ENV, --rcfile, --init-file) computed at run time, or given as a process substitution or standard input, runs a script that cannot be checked";
+
+/**
+ * A startup file the new shell runs before its own script: like a script file, its contents are not on the
+ * command line, so it is allowed only as a fixed path that the line has not written; computed at run
+ * time, a process substitution (BASH_ENV=<(…)) or standard input (/dev/stdin) it is denied.
+ */
+function checkStartupFile(field, cc) {
+  if (!field || (!field.unknown && field.text === "")) return;
+  if (field.unknown || field.proc || STDIN_PATH.test(field.text)) throw new Deny(STARTUP_SCRIPT);
+  if (writtenEarlier(cc, field)) throw new Deny(WRITTEN_SCRIPT);
+  scriptMayCallExported(cc);
+}
+
+/** The value of a startup variable (BASH_ENV, ENV) the line sets, as a field; null when it does not set it. */
+function startupVariable(name, cc) {
+  const v = cc.vars.get(name);
+  if (!v || v.unset) return null;
+  return v.value === UNKNOWN ? fieldOf(UNK) : fieldOf(v.value);
+}
+
 function runShell(fields, cc) {
   let i = 1;
   let dashC = false;
   let readsStdin = false;
+  let interactive = false;
+  const startup = [];
   // Every shell but bash runs special builtins the POSIX way (sh is dash here, or bash in POSIX mode).
   let posix = !["bash", "rbash"].includes(fields[0].text.replace(/^.*\//, ""));
   let keyword = false;
@@ -3207,7 +3301,7 @@ function runShell(fields, cc) {
       continue;
     }
     if (t.startsWith("--")) {
-      if (["--rcfile", "--init-file", "--init-command"].includes(t)) checkSplitValue(fields[++i]);
+      if (["--rcfile", "--init-file", "--init-command"].includes(t)) startup.push(checkSplitValue(fields[++i]) ?? fieldOf(""));
       if (t === "--posix") posix = true;
       i++;
       continue;
@@ -3217,6 +3311,7 @@ function runShell(fields, cc) {
       for (const ch of t.slice(1)) {
         if (ch === "c") dashC = true;
         else if (ch === "s") readsStdin = true;
+        else if (ch === "i") interactive = true;
         else if (ch === "a" && t.startsWith("-")) cc.ctx.exports.all = true; // allexport
         else if (ch === "k" && t.startsWith("-")) keyword = true;
         else if (ch === "o" || ch === "O") {
@@ -3231,6 +3326,12 @@ function runShell(fields, cc) {
     }
     break;
   }
+  // Startup files: BASH_ENV (read by a non-interactive bash), ENV (an interactive sh, or bash in POSIX mode)
+  // and --rcfile/--init-file (an interactive bash). A variable set anywhere in the line counts, exported or
+  // not: the hook does not see whether the environment already exports it.
+  for (const f of startup) if (interactive) checkStartupFile(f, cc);
+  checkStartupFile(startupVariable("BASH_ENV", cc), cc);
+  if (interactive) checkStartupFile(startupVariable("ENV", cc), cc);
   if (dashC) {
     // bash -c 'script' $0 $1 …: the script sees the literal arguments as positional parameters.
     const positional = fields.slice(i + 1).map((f) => f.text);
@@ -3841,9 +3942,10 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
   let i = 1;
   for (; i < fields.length; i++) {
     const f = fields[i];
-    if (f.unknown) {
+    // A wildcard (git pus[h], git --git-di? …) expands to the names of files that may exist: run time.
+    if (f.unknown || f.pattern) {
       if (speculative) return;
-      throw new Deny("a git subcommand or global option computed at run time cannot be checked");
+      throw new Deny("a git subcommand or global option computed at run time (or holding a file-name pattern) cannot be checked");
     }
     const t = f.text;
     if (!t.startsWith("-")) break;
@@ -3873,9 +3975,9 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
     if (cc.appended && !speculative) throw new Deny("a git command whose subcommand xargs or find supplies at run time cannot be checked");
     return;
   }
-  if (sub.unknown || (cc.replace != null && sub.text.includes(cc.replace))) {
+  if (sub.unknown || sub.pattern || (cc.replace != null && sub.text.includes(cc.replace))) {
     if (speculative) return;
-    throw new Deny("a git subcommand computed at run time cannot be checked");
+    throw new Deny("a git subcommand computed at run time (or holding a file-name pattern) cannot be checked");
   }
   const args = fields.slice(i + 1);
   const name = sub.text;
@@ -4563,6 +4665,9 @@ const PR_CLOSE_VALUES = new Set(["-c", "--comment", "-R", "--repo"]);
  * is as dangerous as gh api -i$X), but a run-time subcommand alone is not denied (it is rarely gh).
  */
 function analyzeGh(fields, cc, { speculative = false } = {}) {
+  // A word with a wildcard (gh pr merg[e], gh api -X DELET? …) may expand to any matching file name: every
+  // wildcard is read as a run-time part, so the command words, method and endpoint it is in are unknown.
+  fields = fields.map((f) => (f.globText !== undefined ? { ...f, text: f.globText, unknown: true } : f));
   const t = fields.map((f) => f.text);
   const positional = [];
   for (let k = 1; k < t.length; k++) {
@@ -4628,6 +4733,8 @@ function analyzeGh(fields, cc, { speculative = false } = {}) {
     else if (/^--(?:raw-)?field=/.test(x)) params.push(x.slice(x.indexOf("=") + 1));
     else if (/^-[fF]./.test(x)) params.push(x.slice(2));
     if (x === "--input" || x.startsWith("--input=")) body = true;
+    // A long option whose name is computed at run time (--metho[d], --meth$X) may be --method.
+    if (cc && x.startsWith("--") && x.split("=")[0].includes(UNK)) throw new Deny("a gh api option computed at run time (or holding a file-name pattern) could be --method DELETE and cannot be checked");
     if (API_VALUES.has(x)) k++;
     else if (!x.startsWith("-")) endpoints.push(x);
   }
@@ -4655,6 +4762,10 @@ function analyzeGh(fields, cc, { speculative = false } = {}) {
   const methods =
     method === undefined ? [params.length > 0 || body ? "POST" : "GET"] : method.includes(UNK) ? ["POST", "PATCH", "PUT", "DELETE"] : [method.toUpperCase()];
   if (methods.every((m) => m === "GET" || m === "HEAD")) return;
+  // A segment partly computed at run time (rep?s/o/r, graphq[l], rep${X}s/o/r) may complete any route: the
+  // values tried below only stand for whole segments.
+  if (cc && route.split("/").some((seg) => seg.includes(UNK) && seg !== UNK && seg.replaceAll(UNK, "") !== ""))
+    throw new Deny("a gh api write to an endpoint with a segment partly computed at run time (or holding a file-name pattern) cannot be checked");
   // A percent-escape that never decodes cleanly (…/pulls/1/%6, nesting deeper than the decoder follows)
   // leaves the route GitHub will see unknown.
   if (malformed) throw new Deny("a gh api write to an endpoint with a malformed or too deeply nested percent-escape cannot be checked");

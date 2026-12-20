@@ -2453,6 +2453,145 @@ describe("guard-git: round 2 repairs (GUARD2 round 1 verification)", () => {
   );
 });
 
+describe("guard-git: GUARD2 round 2 verification repairs", () => {
+  // Defect 1: a wildcard in a git or gh subcommand, a global option, a gh api method, endpoint or option
+  // name expands to a file name at run time (with a file called push, `git pus[h]` is `git push`).
+  it.each([
+    "git pus[h] origin main",
+    "git pus? origin claude/x",
+    "git rese[t] --hard",
+    "git clea[n] -fdx",
+    "git branc[h] -D x",
+    "git update-re[f] -d refs/heads/main",
+    "git filter-branc[h] --all",
+    "git -c x=y pus? origin main",
+    "git -[C] x push origin main",
+    "gh pr merg[e] 1",
+    "gh pr merg? 1",
+    "gh pr merg* 1",
+    "gh p[r] merge 1",
+    "gh repo delet? o/r --yes",
+    "gh api -X PUT repos/o/r/pulls/1/merg[e]",
+    "gh api -X DELET? repos/o/r",
+    "gh api -X DELETE rep?s/o/r",
+    "gh api graphq[l] -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+    "gh api --metho[d] DELETE repos/o/r",
+    'gh api -X DELETE "rep${X}s/o/r"',
+    // A pattern before the command it shifts (git -C pu* status with a directory pu0 and a file push), or
+    // after a command runner the hook has no parser for, which may expand to git.
+    "git -C pu* status",
+    "nice -n 1* git status",
+    "strace -f gi[t] push origin main",
+    "docker exec c gi? push origin main",
+  ])("denies a wildcard where it names what runs: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "git add src/*.ts",
+    "git diff -- src/*.ts",
+    "git log -- '*.ts'",
+    "ls *.md",
+    "ls *",
+    "rm -rf dist/*",
+    "cp src/* dst/",
+    "tar czf x.tgz *",
+    "zip -r out.zip * .github/*",
+    "eslint src/* tests/*",
+    "chmod +x scripts/*.sh",
+    "npx vitest run tests/*.test.ts",
+    "gh pr view 1",
+    "gh release upload v1 dist/*",
+    "gh api repos/o/r/contents/docs/*",
+    "gh api repos/o/r/pulls",
+  ])("allows a wildcard in an ordinary operand: %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 2: the `time` keyword runs its command in this shell, assignments included.
+  it.each([
+    'B=x; time B=main; git push origin "$B"',
+    'B=x; time -p B=main; git push origin "$B"',
+    'B=x; time -- B=main; git push origin "$B"',
+    'B=x; time B=main C=1; git push origin "$B"',
+    "F=; time F=--force; git push $F origin claude/x",
+  ])("denies an assignment after the time keyword: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each(["time npm test", "time -p git status", 'B=main; time B=claude/x git status; git push origin claude/feature', 'time "B=main"; git push origin claude/feature'])(
+    "allows %s",
+    (command) => {
+      expect(hookDecision(command)).toBeNull();
+    },
+  );
+
+  // Defect 3: '' and "" are one empty word (git -C '' is the current directory), so option values keep
+  // their place.
+  it.each([
+    "git -C '' push origin main",
+    'git -C "" reset --hard',
+    "git -C '' push --force origin claude/x",
+    "git -C $'' push origin main",
+    "E=; git -C ''$E push origin main",
+    "mapfile -d '' -C 'git push origin main' -c 1 A < /dev/null",
+    "mapfile -t -d '' -C 'git push origin main' -c 1 A < /dev/null",
+  ])("denies an empty quoted argument that shifts option parsing: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each(["mapfile -d '' files < <(git ls-files -z)", "git commit -m ''", 'git commit -m ""', "echo '' \"\""])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 4: startup files (BASH_ENV, ENV, --rcfile, --init-file) run before the shell's script; a process
+  // substitution is part of the word it stands in (BASH_ENV=<(…)).
+  it.each([
+    "BASH_ENV=<(echo 'git push origin main') bash -c true",
+    "BASH_ENV=/dev/stdin bash -c true <<< 'git push origin main'",
+    "export BASH_ENV=<(echo 'git push origin main'); bash -c true",
+    "BASH_ENV=$X bash -c true",
+    "bash --rcfile <(echo 'git push origin main') -i -c true",
+    "bash --init-file <(echo 'git push origin main') -i",
+    "ENV=<(echo 'git push origin main') sh -i -c true",
+    "echo 'git push origin main' > s.sh; BASH_ENV=./s.sh bash -c true",
+  ])("denies a startup file that cannot be checked: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "bash -c 'npm test'",
+    "BASH_ENV= bash -c 'npm test'",
+    "BASH_ENV=./env.sh bash -c 'npm test'",
+    "ENV=prod bash -c 'npm test'",
+    "ENV=$STAGE bash -c 'npm test'",
+    "diff <(git show HEAD:a) a",
+    "paste a<(echo x) b",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 5: BASH_CMDS is bash's command table (like hash -p).
+  it.each([
+    "BASH_CMDS=([ls]=/usr/bin/git); ls push origin main",
+    "declare -A BASH_CMDS=([ls]=/usr/bin/git); ls push origin main",
+    ": ${BASH_CMDS[ls]:=/usr/bin/git}; ls push origin main",
+    "read -a BASH_CMDS < f; ls push origin main",
+    "hash -p /usr/bin/git ls; ls push origin main",
+  ])("denies a change to the command table: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // Denied before too (the subscript reads as a wildcard in the command name), now as a command-table change.
+  it("still denies BASH_CMDS[ls]=/usr/bin/git; ls push origin main", () => {
+    expect(hookDecision("BASH_CMDS[ls]=/usr/bin/git; ls push origin main")).toMatch(/command table/);
+  });
+
+  it.each(["hash -r", "hash", "hash git", 'echo "$BASH_CMDS"', "grep -r BASH_CMDS docs"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
 describe("guard-git: positional parameters follow set --, shift and function arguments; mapfile -C runs its callback", () => {
   it.each([
     `bash -c 'set -- main; git push origin "$1"' _ claude/x`,
