@@ -520,8 +520,14 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
       head: HEAD,
       compare: { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: T }, files: [{ filename: LEDGER_PATH, status: "modified" }], ...over },
     });
-    const viaT = (compare: RangeCompare | undefined, overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
-      earlierInput({ ledger: throughT, reviewCompares: compare === undefined ? [] : [compare], ...overrides });
+    /** R...T: Graphify's reviewed commit R (EARLIER) is an ancestor of T, so the reviewed range R..T runs forward. */
+    const forwardOf = (over: Partial<Extract<RangeCompare, { compare: unknown }>["compare"]> = {}): RangeCompare => ({
+      base: EARLIER,
+      head: T,
+      compare: { status: "ahead", ahead_by: 2, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }], ...over },
+    });
+    const viaT = (compare: RangeCompare | undefined, overrides: Partial<MergeReadinessInput> = {}, forward: RangeCompare | null = forwardOf()): MergeReadinessInput =>
+      earlierInput({ ledger: throughT, reviewCompares: [compare, forward].filter((c): c is RangeCompare => c !== undefined && c !== null), ...overrides });
     const refusal = (input: MergeReadinessInput): string => {
       const result = evaluateMergeReadiness(input);
       expect(failing(input)).toEqual(["graphify-reviewed"]);
@@ -569,6 +575,24 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
         expect(refusal(viaT(compareOf(over))), JSON.stringify(over)).toMatch(/is not an ancestor of the head/);
     });
 
+    it("refuses a record whose T does not come after Graphify's reviewed commit R (the range R..T must run forward)", () => {
+      // T is R's parent (or beside R): the head equals T plus the ledger, so it undoes R's changes, which nobody reviewed.
+      for (const over of [
+        { status: "behind", ahead_by: 0, behind_by: 1, merge_base_commit: { sha: T } },
+        { status: "diverged", ahead_by: 1, behind_by: 1, merge_base_commit: { sha: OLDEST } },
+        { status: "identical", ahead_by: 0 },
+        { merge_base_commit: { sha: OLDEST } },
+      ])
+        expect(refusal(viaT(compareOf(), {}, forwardOf(over))), JSON.stringify(over)).toMatch(/e{7} is not an ancestor of b{7}, so the recorded range does not run forward/);
+    });
+
+    it("refuses when R was not compared with T, or that comparison failed (fail closed)", () => {
+      expect(refusal(viaT(compareOf(), {}, null))).toMatch(/e{7} was not compared with b{7}/);
+      expect(refusal(viaT(compareOf(), {}, { base: EARLIER, head: T, error: "HTTP 502: Bad Gateway" }))).toMatch(/comparing e{7} with b{7} failed \(HTTP 502: Bad Gateway\)/);
+      // A comparison of R with another commit does not count.
+      expect(refusal(viaT(compareOf(), {}, { ...forwardOf(), head: OLD_HEAD } as RangeCompare))).toMatch(/e{7} was not compared with b{7}/);
+    });
+
     it("refuses when the comparison failed or was not made (fail closed)", () => {
       expect(refusal(viaT({ base: T, head: HEAD, error: "HTTP 502: Bad Gateway" }))).toMatch(/comparing b{7} with the head failed \(HTTP 502: Bad Gateway\)/);
       expect(refusal(viaT(undefined))).toMatch(/was not compared with the head/);
@@ -591,7 +615,7 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
 
     it("uses any matching record that covers the head (one of several)", () => {
       const both = ledger(false, [independentReview({ reviewedThrough: OLD_HEAD }), independentReview({ reviewedThrough: T })]);
-      const input = viaT(compareOf(), { ledger: both, reviewCompares: [{ base: OLD_HEAD, head: HEAD, error: "HTTP 404" }, compareOf()] });
+      const input = viaT(compareOf(), { ledger: both, reviewCompares: [{ base: OLD_HEAD, head: HEAD, error: "HTTP 404" }, compareOf(), forwardOf()] });
       expect(failing(input)).toEqual([]);
     });
   });
@@ -1539,8 +1563,9 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         if (endpoint.endsWith("rules/branches/main")) return JSON.stringify(RULES);
         if (endpoint.includes("/contents/docs/quality/graphify-ledger.json?ref=")) return JSON.stringify(options.ledger ?? ledger());
         const compared = new RegExp(`^repos/${REPO}/compare/([0-9a-f]{64})\\.\\.\\.([0-9a-f]{64})$`).exec(endpoint);
-        if (compared?.[1] !== undefined && options.compares !== undefined && Object.hasOwn(options.compares, compared[1])) {
-          const answer = options.compares[compared[1]];
+        const compareKey = compared?.[1] !== undefined && options.compares !== undefined ? [`${compared[1]}...${compared[2] ?? ""}`, compared[1]].find((k) => Object.hasOwn(options.compares ?? {}, k)) : undefined;
+        if (compareKey !== undefined && options.compares !== undefined) {
+          const answer = options.compares[compareKey];
           if (answer === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
           return JSON.stringify(answer);
         }
@@ -1692,6 +1717,9 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
     const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
     const onlyLedger = { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: T }, files: [{ filename: LEDGER_PATH, status: "modified" }] };
+    /** compare/EARLIER...T: R is an ancestor of T (keyed "R...T"; a key of T alone answers T...head). */
+    const forwardKey = `${EARLIER}...${T}`;
+    const forward = { status: "ahead", ahead_by: 2, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }] };
     const olderReviewed = (extra: { ledger?: Ledger; compares?: Record<string, unknown> }): Fake =>
       fake({
         checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
@@ -1711,12 +1739,25 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(out).toContain(`record an independent review of ${EARLIER.slice(0, 7)}..${HEAD.slice(0, 7)} in the ledger's independentReviews`);
     });
 
-    it("merges with a record through an ancestor T after which only the ledger changed, reading compare/T...head", () => {
-      const f = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger } });
+    it("merges with a record through an ancestor T after which only the ledger changed, reading compare/T...head and compare/R...T", () => {
+      const f = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: forward } });
       expect(runMergePr([String(N)], f.io)).toBe(0);
       expect(puts(f)).toHaveLength(1);
       // Read once for the evaluation and once more for the re-check right before merging.
       expect(f.calls.filter((c) => c[c.length - 1] === `repos/${REPO}/compare/${T}...${HEAD}`)).toHaveLength(2);
+      expect(f.calls.filter((c) => c[c.length - 1] === `repos/${REPO}/compare/${EARLIER}...${T}`)).toHaveLength(2);
+    });
+
+    it("refuses (exit 1, no merge) a record whose T comes before the reviewed commit R, or when comparing R with T fails", () => {
+      const behind = { status: "behind", ahead_by: 0, behind_by: 1, merge_base_commit: { sha: T }, files: [] };
+      const backwards = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: behind } });
+      expect(runMergePr([String(N)], backwards.io)).toBe(1);
+      expect(puts(backwards)).toEqual([]);
+      expect(backwards.output.join("\n")).toMatch(/is not an ancestor of b{7}, so the recorded range does not run forward/);
+      const failed = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: "error" } });
+      expect(runMergePr([String(N)], failed.io)).toBe(1);
+      expect(puts(failed)).toEqual([]);
+      expect(failed.output.join("\n")).toMatch(/with b{7} failed/);
     });
 
     it("refuses (exit 1) when another file changed after T, or the comparison fails", () => {

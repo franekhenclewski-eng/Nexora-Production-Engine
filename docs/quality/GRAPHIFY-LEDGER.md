@@ -91,7 +91,7 @@ top-level `independentReviews` array (absent means none):
 | --- | --- |
 | `pr` | The PR number |
 | `graphifyReviewedCommit` | R: the commit Graphify's counted review of the PR was made of (full 64-hex SHA; `merge-pr` names it) |
-| `reviewedThrough` | T: the last commit the independent review covered (full 64-hex SHA; it reviewed R..T, so T ≠ R) |
+| `reviewedThrough` | T: the last commit the independent review covered (full 64-hex SHA; it reviewed R..T, so T comes after R: R is an ancestor of T, which the gate checks) |
 | `reviewedAt` | `YYYY-MM-DD` or an ISO 8601 date-time with a time zone |
 | `reviewer` | How the review was done (the review workflow, its dimensions, the adversarial verification) |
 | `scope` | What it covered (the range, the files or areas) |
@@ -106,8 +106,10 @@ Procedure:
    nothing is left; T is then the last commit (the fixes are inside R..T).
 2. Add the record (verdict `clean`) and commit it on its own: after T, nothing but this ledger may change. Push.
 3. `npm run merge-pr -- <n> --dry-run`: the gate reads the ledger at the head and accepts the record when it is for
-   this PR and from R, and T is the head or an ancestor of the head with only this ledger changed after T
-   (`compare/T...H`). Any other change after T, a failed comparison or no record refuses (exit 1); then review the
+   this PR and from R, and T is the head, or an ancestor of the head with only this ledger changed after T
+   (`compare/T...H`) and R an ancestor of T (`compare/R...T`: R..T must run forward from R, never back to a commit
+   before it). Any other change after T, a T that does not come after R, a failed comparison or no record refuses
+   (exit 1); then review the
    new changes and record a new T, or wait for Graphify's review of the head.
 4. If Graphify's review of the head arrives before the merge, it is the head's review: triage it as above.
 

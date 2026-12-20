@@ -15,8 +15,9 @@
  * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
  * `merged: true`. When the Graphify review that counts is of an older commit R (the head H has no completed
  * review of its own), it also compares, for every independent review the ledger at the head records for
- * this PR from R, the review's last commit T with H (`compare/T...H`): the merge then needs a record that
- * reaches H, or a T that is an ancestor of H with only the ledger changed after it (NEXORA-OP-1 §11).
+ * this PR from R, the review's last commit T with H (`compare/T...H`) and R with T (`compare/R...T`): the
+ * merge then needs a record that reaches H, or a T that is an ancestor of H with only the ledger changed
+ * after it and that R is an ancestor of (NEXORA-OP-1 §11).
  * Graphify does not review a merged PR, so nothing about the head is left for after the merge.
  *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
@@ -327,19 +328,23 @@ function graphifyHistory(io: MergePrIo, repo: string, number: number, head: stri
 /**
  * For each independent review that the ledger (at the head) records for this PR from one of the PR's older
  * commits read for Graphify's review (`history`), and that ends before the head: its last commit T compared
- * with the head (`compare/T...H`). Read only when an older commit's review may count (the history is read
- * only then). A failed read is returned as `error`, and the evaluation then refuses: fail closed.
+ * with the head (`compare/T...H`), and its Graphify-reviewed commit R compared with T (`compare/R...T`, so
+ * that the reviewed range runs forward). Read only when an older commit's review may count (the history is
+ * read only then). A failed read is returned as `error`, and the evaluation then refuses: fail closed.
  */
 function independentReviewCompares(io: MergePrIo, repo: string, number: number, head: string, history: CommitRuns[], ledger: Ledger): RangeCompare[] {
   const older = new Set(history.map((c) => c.sha));
-  const bases = [
-    ...new Set(ledger.independentReviews.filter((r) => r.pr === number && older.has(r.graphifyReviewedCommit) && r.reviewedThrough !== head).map((r) => r.reviewedThrough)),
-  ];
-  return bases.map((base): RangeCompare => {
+  const records = ledger.independentReviews.filter((r) => r.pr === number && older.has(r.graphifyReviewedCommit) && r.reviewedThrough !== head);
+  const pairs = new Map<string, { base: string; head: string }>();
+  for (const r of records) {
+    pairs.set(`${r.reviewedThrough}...${head}`, { base: r.reviewedThrough, head });
+    pairs.set(`${r.graphifyReviewedCommit}...${r.reviewedThrough}`, { base: r.graphifyReviewedCommit, head: r.reviewedThrough });
+  }
+  return [...pairs.values()].map(({ base, head: to }): RangeCompare => {
     try {
-      return { base, head, compare: apiJson(io, CompareSchema, `repos/${repo}/compare/${base}...${head}`) };
+      return { base, head: to, compare: apiJson(io, CompareSchema, `repos/${repo}/compare/${base}...${to}`) };
     } catch (error) {
-      return { base, head, error: describeError(error) };
+      return { base, head: to, error: describeError(error) };
     }
   });
 }

@@ -1138,3 +1138,33 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     },
   );
 });
+
+describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §11)", () => {
+  const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+
+  it("docs/STATUS.md gives the ledger's real number of findings", () => {
+    const ledger = parseLedger(JSON.parse(read(DEFAULT_LEDGER)));
+    const stated = /Ledger at (\d+) findings/.exec(read("docs/STATUS.md"));
+    expect(stated?.[1]).toBeDefined();
+    expect(Number(stated?.[1])).toBe(ledger.entries.length);
+  });
+
+  it("no governing document says one finished Graphify review of the PR is enough on its own to merge", () => {
+    const docs = [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+    ];
+    for (const doc of docs) expect(read(doc), doc).not.toMatch(/review of the PR is enough/i);
+    // The CI-signals row names how the changes after an older commit's review are covered before the merge.
+    const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
+    expect(row).toBeDefined();
+    expect(row).toMatch(/every finding resolved/);
+    expect(row).toMatch(/independent review in the ledger/);
+  });
+});

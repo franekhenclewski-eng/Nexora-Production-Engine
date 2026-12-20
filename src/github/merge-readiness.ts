@@ -391,8 +391,9 @@ export interface CommitRuns {
 export const LEDGER_PATH = "docs/quality/graphify-ledger.json";
 
 /**
- * `GET repos/{r}/compare/{T}...{H}` (only the fields read): whether T is an ancestor of H (status "ahead",
- * behind_by 0, merge base T) and which files changed between them (GitHub lists up to 300).
+ * `GET repos/{r}/compare/{A}...{B}` (only the fields read): whether A is an ancestor of B (status "ahead",
+ * behind_by 0, merge base A) and which files changed between them (GitHub lists up to 300). The gate reads
+ * T...H (an independent review's last commit T with the head H) and R...T (Graphify's reviewed commit R with T).
  */
 export const CompareSchema = z.object({
   status: z.string(),
@@ -402,7 +403,10 @@ export const CompareSchema = z.object({
   files: z.array(ChangedFileSchema).optional(),
 });
 export type Compare = z.infer<typeof CompareSchema>;
-/** The comparison of an independent review's last commit (`base`, T) with the head (`head`, H), or why it failed. */
+/**
+ * A comparison `base`...`head`, or why it failed: an independent review's last commit T with the head H
+ * (T...H), or Graphify's reviewed commit R with T (R...T, so that the reviewed range R..T runs forward).
+ */
 export type RangeCompare = { base: string; head: string; compare: Compare } | { base: string; head: string; error: string };
 
 /** One entry of `GET repos/{r}/rules/branches/main` (the rules active on the branch). */
@@ -456,7 +460,8 @@ export interface MergeReadinessInput {
   ledger: Ledger;
   /**
    * For each independent review in the ledger for this PR whose last commit T is not the head: T compared with
-   * the head (needed only when Graphify's counted review is of an older commit; a missing one refuses).
+   * the head (T...H) and Graphify's reviewed commit R compared with T (R...T); needed only when Graphify's
+   * counted review is of an older commit; a missing one refuses.
    */
   reviewCompares?: RangeCompare[] | undefined;
   /** The time of the evaluation (Graphify's settle period is measured against it). */
@@ -616,7 +621,10 @@ export function graphifyOfHead(
  * its own. It needs a record for this PR with graphifyReviewedCommit R (verdict clean, by the schema) and
  * reviewedThrough T, where T is H, or T is an ancestor of H (GitHub's compare T...H: status "ahead",
  * behind_by 0, merge base T) and the only file changed between T and H is the ledger itself (recording the
- * review changes the head; nothing else may change after T). A missing or failed comparison refuses.
+ * review changes the head; nothing else may change after T), and R is an ancestor of T (compare R...T: status
+ * "ahead", behind_by 0, merge base R), so that the reviewed range R..T is a real forward range: a record whose
+ * T comes before R (or beside it) would leave R..H, e.g. a revert of R's changes, reviewed by nobody.
+ * (When T is H, R is a commit of the PR and so an ancestor of H.) A missing or failed comparison refuses.
  */
 export function independentReviewCovers(
   pr: number,
@@ -661,6 +669,22 @@ export function independentReviewCovers(
     if (files.length !== 1 || others.length > 0) {
       const listed = (others.length ? others : files).map((f) => f.filename);
       problems.push(`${range}: after ${short(through)} ${files.length === 0 ? "no file is listed as changed" : `files other than the ledger changed (${listed.slice(0, 5).join(", ")}${listed.length > 5 ? ", …" : ""})`}`);
+      continue;
+    }
+    const forward = compares.find((x) => x.base === reviewed && x.head === through);
+    if (forward === undefined) {
+      problems.push(`${range}: ${short(reviewed)} was not compared with ${short(through)}`);
+      continue;
+    }
+    if ("error" in forward) {
+      problems.push(`${range}: comparing ${short(reviewed)} with ${short(through)} failed (${forward.error})`);
+      continue;
+    }
+    const f = forward.compare;
+    if (f.status !== "ahead" || f.behind_by !== 0 || f.ahead_by === 0 || f.merge_base_commit.sha !== reviewed) {
+      problems.push(
+        `${range}: ${short(reviewed)} is not an ancestor of ${short(through)}, so the recorded range does not run forward from Graphify's review (compare status ${f.status}, ahead ${f.ahead_by}, behind ${f.behind_by})`,
+      );
       continue;
     }
     return { ok: true, detail: `reviewed ${range} (${record.reviewedAt}, ${record.findings} finding(s) resolved); only ${LEDGER_PATH} changed after ${short(through)}` };

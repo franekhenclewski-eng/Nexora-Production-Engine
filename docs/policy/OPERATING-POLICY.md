@@ -102,8 +102,9 @@ when every gate condition holds:
   have the changes R..T reviewed independently by the agent's review workflow (review dimensions and adversarial
   verification), fix every defect it finds within R..T, and record the review in the ledger's `independentReviews`
   (format: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md)) for this PR, from R, with verdict
-  `clean`. The gate reads the ledger at the head and accepts the record when T is H, or when T is an ancestor of H
-  and the only file changed after T is the ledger itself (recording the review changes the head); a missing record,
+  `clean`. The gate reads the ledger at the head and accepts the record when T is H, or when T is an ancestor of H,
+  the only file changed after T is the ledger itself (recording the review changes the head) and R is an ancestor of
+  T (the reviewed range R..T runs forward, so no change after R is left unreviewed); a missing record,
   or a comparison that fails, refuses (exit 1) and names both ways forward. Once
   Graphify has completed a review of the head — clean or with findings, made for this PR or for another — an older
   review never stands in for it (fail closed): during the 5 minutes after it completes the merge waits (retryable,
@@ -331,7 +332,7 @@ compatible with **GitHub** and with **Graphify**. Verification is part of the ta
    adversarial verification of every candidate defect), with every defect it found fixed inside R..T, recorded in
    the ledger's `independentReviews` (PR, R, T, date, reviewer, scope, number of findings, resolution, verdict
    `clean`). T is the head, or an ancestor of the head after which only the ledger changed (the commit that records
-   the review). The gate (`npm run merge-pr`) checks the record and refuses without it.
+   the review) and that comes after R (R is an ancestor of T). The gate (`npm run merge-pr`) checks the record and refuses without it.
    While (a) or (b) is not done, the PR stays `VALIDATION IN PROGRESS` and the report names R, H and the way chosen;
    the GitHub checks of the head are verified before merging either way.
 3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening

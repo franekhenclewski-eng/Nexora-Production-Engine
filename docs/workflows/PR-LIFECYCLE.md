@@ -31,7 +31,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 | --- | --- |
 | CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
-| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR is enough — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
+| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR with every finding resolved, and, when it is of an older commit, the changes since covered by Graphify's review of the head or by an independent review in the ledger — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
@@ -84,7 +84,7 @@ the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDG
    whose gate files equal `main`'s (gate-integrity). A queued or running Graphify review of the head does not hold the
    merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger at the head
    records an independent review of the changes since (for this PR, from that commit, through the head or through an
-   ancestor after which only the ledger changed); without one, `graphify-reviewed` refuses with exit 1 and names both
+   ancestor that comes after that commit and after which only the ledger changed); without one, `graphify-reviewed` refuses with exit 1 and names both
    ways forward. A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
    mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
