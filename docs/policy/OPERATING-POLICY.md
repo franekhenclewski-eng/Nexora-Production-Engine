@@ -17,6 +17,7 @@
 | Amended   | 2026-12-20 — §2.5/§7/§11: Graphify does not review a merged PR, so nothing is left for "after the merge": when the commit Graphify last reviewed is not the head, the changes since are covered **before** the merge — by Graphify's own review of the head or by an independent review recorded in the ledger (`independentReviews`), which the gate checks (narrowed by the GF-0047 amendment below: a record alone no longer suffices) — on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§3/§7/§8a: the agent merges a permission-core PR, or one it did not create, only with `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<the user's words>'` (single-quoted, verbatim; `--head` the full 64-character SHA, never a prefix) after the user's explicit go-ahead for that PR and that head, given in the conversation (never inferred; a new push needs a new go-ahead; the gate records the words in a PR comment), and a stage report that needs it ends by asking for it; the list of authorized PR numbers removed; only a Graphify run that carries its verdict counts as a review — on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§7/§11 (GF-0047): an `independentReviews` record is written by the PR itself, so on its own it never lets a head merge. The head counts as reviewed through Graphify's review of an older commit only when that commit is an ancestor of the head and the ledger is the only path that differs between their trees; otherwise the gate waits while Graphify's run on the head is queued or in progress and then refuses, and a record covering the changes counts only with the user's explicit go-ahead for that PR and head (`--user-authorized`), and only once that run is no longer queued or in progress — on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.3/§8a/§11: one concrete topic per PR, a review of the whole PR diff before pushing, the guard hook frozen after PR #2, and a one-sentence PR-split statement when a new topic starts, on the user's explicit instruction |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -71,6 +72,24 @@ of the PR, unless the agent waits for that review).
 
 Authorized without approval: create, publish, describe, update PRs; push corrective commits; reply to and
 resolve review comments; re-run validation; update verification reports.
+
+**One concrete topic per PR** (user decision, 2026-12-20). The topic itself is the limit of a PR: there is no fixed
+size limit (no line count). Work that spans several topics is split into separate PRs; a fix found during review of
+a PR stays in that PR only when it belongs to its topic.
+
+**A review of the whole diff before pushing** (user decision, 2026-12-20). Before every push, the changes since the
+last reviewed state are reviewed independently, and before the push meant to be a PR's final head, the whole diff
+`main...head` is — along the dimensions Graphify reviews (bugs, risks, untrue messages and reports, documents that
+contradict the code, tests that do not test their claim), with adversarial verification of every finding — not
+only the list of fixes being made. Confirmed defects are fixed before the push, or recorded with the reason they
+remain.
+
+**The guard hook is frozen after PR #2** (user decision, 2026-12-20). The GitHub ruleset is the boundary that binds
+`main`; the hook (`scripts/hooks/guard-git.mjs`) is defence in depth. After PR #2 the hook is changed only for a
+regression that denies honest commands, or for a bypass of a rule the ruleset does not enforce (raw merge commands,
+destructive local git operations, deleting data). Other shell-variant findings are recorded as known limitations in
+[`docs/quality/GUARD-RAILS.md`](../quality/GUARD-RAILS.md) and in the ledger as `user-accepted`, with this decision as
+`user-decision:` evidence (§11).
 
 ### 2.4 CI/CD and GitHub workflow maintenance
 
@@ -341,6 +360,8 @@ it, or its head is to be merged without Graphify's review of it although more th
 last review of the PR), the stage report ends — after the two closing sections — with a separate last paragraph that asks for it,
 naming the PR number, its head commit (the full SHA) and, in one sentence, what the PR changes. A new push makes
 that request stale: the next report asks again for the new head.
+When work on a new topic starts, the report says in one sentence whether that topic gets its own PR (§2.3), so the
+user sees the split at once and can correct it (user decision, 2026-12-20).
 A stage that ends in a push or a PR also gives the §8 fields and one §7 status. Stage reports do not pause the
 work: autonomous work continues (§1) unless a §4 decision is needed. The final report of a task summarises every
 stage.

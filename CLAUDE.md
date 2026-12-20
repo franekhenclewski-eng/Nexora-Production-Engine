@@ -44,7 +44,13 @@ development lifecycle proceeds autonomously.
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
-- **Before every push:** right branch, only intended changes, no secrets or sensitive data.
+- **Before every push:** right branch, only intended changes, no secrets or sensitive data. Review the changes since the
+  last reviewed state, and before a PR's final push the whole `main...head` diff, the way Graphify does, with adversarial
+  verification (NEXORA-OP-1 §2.3).
+- **One concrete topic per PR** (no size limit; the topic is the limit). When a new topic starts, say in the report in one
+  sentence whether it gets its own PR (NEXORA-OP-1 §2.3, §8a).
+- **Guard hook frozen after PR #2:** change it only for regressions or bypasses the GitHub ruleset does not stop; record
+  other variants as known limitations (NEXORA-OP-1 §2.3).
 - **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current
   head once it arrives) and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11,
   `npm run graphify:triage`). A merge needs one finished Graphify review of the PR (made for this PR) with every
