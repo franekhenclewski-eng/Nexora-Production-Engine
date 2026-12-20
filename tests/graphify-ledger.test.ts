@@ -1078,7 +1078,7 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     },
   );
 
-  it.each(['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"archive"'])(
+  it.each(['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"cat-file"'])(
     "fails when the merge-pr wrapper stops naming %s (it must run main's gate from a fresh checkout of main)",
     (needle) => {
       const { status, output } = runPolicyAfter((root) => {

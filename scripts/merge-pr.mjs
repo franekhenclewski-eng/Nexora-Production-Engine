@@ -8,8 +8,11 @@
  *
  *   1. `git fetch --no-tags origin refs/heads/main` (fully qualified: a tag named `main` cannot stand in) and
  *      the full id of the fetched commit (FETCH_HEAD);
- *   2. a new temporary directory (mkdtemp under the OS temp dir) holding exactly that commit's tree
- *      (`git archive <id>` piped into `tar -x`; no .git, no local file);
+ *   2. a new temporary directory (mkdtemp under the OS temp dir) holding exactly that commit's tree, written
+ *      by this file from raw objects (`git cat-file --batch`, replace refs off), each checked against its id
+ *      from the commit down. Not `git archive`: that applies the local repository's attributes and
+ *      configuration (.git/info/attributes, filter drivers, core.autocrlf, export-ignore), untracked state
+ *      that would change or drop main's files. No .git, no local file;
  *   3. `npm ci --ignore-scripts --no-audit --no-fund` there (main's package-lock.json);
  *   4. main's tsx (the `bin` of node_modules/tsx) on src/github/merge-pr-cli.ts with the arguments passed
  *      through unchanged, cwd = that directory, GIT_DIR = this repository's git dir (the CLI reads the
@@ -24,7 +27,9 @@
  * process is started with an argument array, never through a shell.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,6 +39,8 @@ export const CLI_PATH = "src/github/merge-pr-cli.ts";
 export const NPM_CI_ARGS = Object.freeze(["ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
 export const FETCH_ARGS = Object.freeze(["fetch", "--no-tags", "--quiet", "origin", MAIN_REF]);
 export const RESOLVE_ARGS = Object.freeze(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
+/** Reads raw objects by id from stdin: no filters, no textconv, no end-of-line conversion, no attributes. */
+export const CAT_FILE_ARGS = Object.freeze(["cat-file", "--batch"]);
 export const GIT_DIR_ARGS = Object.freeze(["rev-parse", "--absolute-git-dir"]);
 /** The CLI's documented exit codes, propagated unchanged. */
 export const CLI_EXIT_CODES = Object.freeze([0, 1, 2, 3]);
@@ -53,14 +60,124 @@ export function parseObjectId(text, what) {
   return id;
 }
 
-/** `git archive` of exactly `sha` as a tar stream. */
-export function archiveArgs(sha) {
-  return ["archive", "--format=tar", parseObjectId(sha, "archive")];
+/**
+ * The environment of `git cat-file`: the caller's with replace refs (refs/replace/*, local state that would
+ * substitute other objects for main's) switched off. Raw objects are never filtered, smudged or converted, so
+ * no attribute or configuration of the local repository changes what is read; the hashes are checked anyway.
+ */
+export function objectReadEnv(env) {
+  return { ...env, GIT_NO_REPLACE_OBJECTS: "1" };
 }
 
-/** `tar` extracting a tar stream from stdin into `dir`. */
-export function tarArgs(dir) {
-  return ["-x", "-f", "-", "-C", dir];
+/** The hash algorithm of a full object id: SHA-256 for 64 hex digits, SHA-1 for 40. */
+export function hashAlgorithmOf(oid) {
+  return parseObjectId(oid, "object").length === 64 ? "sha256" : "sha1";
+}
+
+/** The id git gives an object of `type` with the bytes `data`, with `oid`'s hash algorithm. */
+export function objectIdOf(type, data, oid) {
+  return createHash(hashAlgorithmOf(oid)).update(`${type} ${data.length}\0`).update(data).digest("hex");
+}
+
+/**
+ * Parses the output of `git cat-file --batch` for `oids` (in order): each `<oid> <type> <size>\n<bytes>\n`.
+ * Throws SetupError for a missing object, an object of another type than requested, a malformed record, or
+ * bytes whose hash is not the requested id (a tampered or replaced object in the local object store).
+ */
+export function parseBatch(buffer, requests) {
+  const out = [];
+  let pos = 0;
+  for (const { oid, type } of requests) {
+    const nl = buffer.indexOf(0x0a, pos);
+    if (nl < 0) throw new SetupError(`git cat-file: truncated output before ${oid}`);
+    const header = buffer.toString("utf8", pos, nl).split(" ");
+    if (header[0] !== oid) throw new SetupError(`git cat-file: expected ${oid}, got ${JSON.stringify(header.join(" "))}`);
+    if (header[1] === "missing" || header.length !== 3) throw new SetupError(`main's object ${oid} is missing from the local repository`);
+    if (header[1] !== type) throw new SetupError(`main's object ${oid} is a ${header[1]}, expected a ${type}`);
+    if (!/^(?:0|[1-9][0-9]*)$/.test(header[2])) throw new SetupError(`git cat-file: bad size for ${oid}`);
+    const size = Number(header[2]);
+    const end = nl + 1 + size;
+    if (end >= buffer.length || buffer[end] !== 0x0a) throw new SetupError(`git cat-file: truncated object ${oid}`);
+    const data = buffer.subarray(nl + 1, end);
+    if (objectIdOf(type, data, oid) !== oid) throw new SetupError(`main's object ${oid} does not match its id in the local repository`);
+    out.push(data);
+    pos = end + 1;
+  }
+  if (pos !== buffer.length) throw new SetupError("git cat-file: unexpected trailing output");
+  return out;
+}
+
+/** The root tree id of a commit object (its first line, `tree <id>`). */
+export function commitTree(data, oid) {
+  const match = /^tree ([0-9a-f]+)\n/.exec(data.toString("utf8", 0, Math.min(data.length, 200)));
+  if (!match || match[1].length !== oid.length) throw new SetupError(`main's commit ${oid} has no tree line`);
+  return match[1];
+}
+
+/** The entry kinds of a tree, by git mode; any other mode is refused. */
+export const TREE_MODES = Object.freeze({ 40000: "tree", 100644: "file", 100755: "executable", 120000: "symlink", 160000: "gitlink" });
+
+/**
+ * Parses a tree object: repeated `<mode> <name>\0<raw id>`. Names must be one plain path component
+ * (not empty, `.`, `..` or `.git` in any case, no `/` or `\`, valid UTF-8), as git itself requires to check one out.
+ */
+export function parseTree(data, oid) {
+  const idBytes = oid.length / 2;
+  const entries = [];
+  let pos = 0;
+  while (pos < data.length) {
+    const sp = data.indexOf(0x20, pos);
+    const nul = sp < 0 ? -1 : data.indexOf(0x00, sp + 1);
+    if (sp < 0 || nul < 0 || nul + 1 + idBytes > data.length) throw new SetupError(`main's tree ${oid} is malformed`);
+    const mode = data.toString("latin1", pos, sp);
+    const raw = data.subarray(sp + 1, nul);
+    const name = raw.toString("utf8");
+    const kind = Object.hasOwn(TREE_MODES, mode) ? TREE_MODES[mode] : undefined;
+    if (!kind) throw new SetupError(`main's tree ${oid} has an entry with the unsupported mode ${JSON.stringify(mode)}`);
+    if (!Buffer.from(name, "utf8").equals(raw) || name === "" || name === "." || name === ".." || name.toLowerCase() === ".git" || /[/\\]/.test(name)) {
+      throw new SetupError(`main's tree ${oid} has an entry with the unsafe name ${JSON.stringify(name)}`);
+    }
+    entries.push({ kind, name, oid: data.toString("hex", nul + 1, nul + 1 + idBytes) });
+    pos = nul + 1 + idBytes;
+  }
+  return entries;
+}
+
+/**
+ * Writes exactly the tree of commit `sha` into the empty directory `dir`, reading raw objects with
+ * `readObjects(requests)` (an array of { oid, type } -> their verified bytes, in order) one tree level at a
+ * time. Every object is checked against its id, from the commit down, so the files written are main's bytes:
+ * no filter, smudge, end-of-line conversion, export-ignore or export-subst, and no local object stands in.
+ * Files are created exclusively (never through an existing path); a gitlink becomes an empty directory.
+ */
+export async function writeCommitTree(sha, dir, readObjects) {
+  parseObjectId(sha, "main's commit");
+  const [commit] = await readObjects([{ oid: sha, type: "commit" }]);
+  let level = [{ oid: commitTree(commit, sha), type: "tree", path: dir }];
+  while (level.length > 0) {
+    const objects = await readObjects(level.map(({ oid, type }) => ({ oid, type })));
+    const next = [];
+    level.forEach((item, i) => {
+      const data = objects[i];
+      if (item.type === "blob") {
+        if (item.kind === "symlink") symlinkSync(data.toString("utf8"), item.path);
+        else writeFileSync(item.path, data, { flag: "wx", mode: item.kind === "executable" ? 0o755 : 0o644 });
+        return;
+      }
+      for (const entry of parseTree(data, item.oid)) {
+        const path = join(item.path, entry.name);
+        if (entry.kind === "tree") {
+          mkdirSync(path);
+          next.push({ oid: entry.oid, type: "tree", path });
+        } else if (entry.kind === "gitlink") {
+          mkdirSync(path);
+        } else {
+          next.push({ oid: entry.oid, type: "blob", kind: entry.kind, path });
+        }
+      }
+    });
+    level = next;
+  }
 }
 
 /** The node arguments that run main's gate: tsx's cli entry, the CLI file, then the user's arguments unchanged. */
@@ -158,25 +275,48 @@ function spawnChild(command, args, { cwd, env, capture = false, stdin = "ignore"
   });
 }
 
-/** `git archive <sha> | tar -x -C <dir>`, both started with argument arrays. */
-async function extractTree(repo, sha, dir) {
-  if (live.signal) throw new SetupError(`interrupted by ${live.signal}`);
-  const git = spawn("git", archiveArgs(sha), { cwd: repo, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
-  live.children.add(git);
-  const gitDone = new Promise((resolvePromise, reject) => {
-    git.on("error", (error) => reject(new SetupError(`git archive: ${messageOf(error)}`)));
-    git.on("close", (status, signal) => {
-      live.children.delete(git);
-      resolvePromise({ status, signal });
+/**
+ * `git cat-file --batch` for `requests` (an array of { oid, type }) in the repository `repo`, replace refs off;
+ * resolves with each object's bytes, checked against its id (parseBatch).
+ */
+function catFileBatch(repo, requests) {
+  return new Promise((resolvePromise, reject) => {
+    if (live.signal) {
+      reject(new SetupError(`interrupted by ${live.signal}`));
+      return;
+    }
+    const child = spawn("git", [...CAT_FILE_ARGS], {
+      cwd: repo,
+      env: objectReadEnv(process.env),
+      shell: false,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "inherit"],
     });
+    live.children.add(child);
+    const chunks = [];
+    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    // A git that exits early closes its stdin; the exit status below reports the failure.
+    child.stdin.on("error", () => {});
+    child.on("error", (error) => {
+      live.children.delete(child);
+      reject(new SetupError(`git cat-file: ${messageOf(error)}`));
+    });
+    child.on("close", (status, signal) => {
+      live.children.delete(child);
+      try {
+        requireSuccess("git cat-file", { status, signal });
+        resolvePromise(parseBatch(Buffer.concat(chunks), requests));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    child.stdin.end(requests.map(({ oid }) => `${parseObjectId(oid, "object")}\n`).join(""));
   });
-  const tarDone = spawnChild("tar", tarArgs(dir), { stdin: git.stdout, stdout: "ignore" });
-  // tar holds its own copy of the pipe now. Closing this process's copy lets git's "close" fire and lets git
-  // fail (EPIPE) instead of blocking when tar stops reading.
-  git.stdout.destroy();
-  const [g, t] = await Promise.all([gitDone, tarDone]);
-  requireSuccess("git archive", g);
-  requireSuccess("tar", t);
+}
+
+/** Writes exactly main's commit `sha` from the repository `repo` into `dir` (writeCommitTree over cat-file). */
+function extractTree(repo, sha, dir) {
+  return writeCommitTree(sha, dir, (requests) => catFileBatch(repo, requests));
 }
 
 export const defaultDeps = {

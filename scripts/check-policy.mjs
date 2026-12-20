@@ -313,7 +313,7 @@ for (const file of [MERGE_PR_WRAPPER, "src/github/merge-readiness.ts", "src/gith
 }
 if (existsSync(join(root, MERGE_PR_WRAPPER))) {
   const wrapper = read(MERGE_PR_WRAPPER);
-  for (const needle of ['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"archive"']) {
+  for (const needle of ['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"cat-file"']) {
     if (!wrapper.includes(needle)) {
       errors.push(`${MERGE_PR_WRAPPER} must run main's gate from a fresh checkout of main (it no longer names ${needle}, NEXORA-OP-1 §2.5)`);
     }
