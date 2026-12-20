@@ -3,6 +3,7 @@
  * The gated merge (NEXORA-OP-1 §2.5): the only way the agent merges a pull request into `main`.
  *
  *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
+ *   npm run merge-pr -- <pr-number> --head <full-sha> --user-authorized '<their words, verbatim>' [--method …] [--dry-run]
  *
  * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
  * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
@@ -20,6 +21,16 @@
  * after it and that R is an ancestor of (NEXORA-OP-1 §11).
  * Graphify does not review a merged PR, so nothing about the head is left for after the merge.
  *
+ * A PR that changes the permission core is refused ("protected-paths") unless the user gave an explicit go-ahead
+ * for this PR and this head in the conversation: `--user-authorized '<their words>'`, verbatim (single quotes keep
+ * them as typed: USER_AUTHORIZATION_QUOTING), one line, at most 500 characters, and only with `--head` set to the
+ * full head SHA (64 hex characters; a prefix could match a commit pushed after the go-ahead)
+ * (NEXORA-OP-1 §2.5). Every run echoes the words as received, to be compared with the user's message. It lifts
+ * protected-paths only; every other
+ * condition, gate-integrity included, still holds. GitHub cannot tell the agent from the user, so before the merge
+ * call the CLI records the go-ahead in a comment on the PR (the words, the full head SHA, the UTC time); if the
+ * comment cannot be posted, nothing is merged (exit 2). `--dry-run` prints the comment instead.
+ *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
  *
@@ -31,7 +42,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { z } from "zod";
+import { z } from "zod";
 import { parseLedger, type Ledger } from "../quality/graphify-ledger.js";
 import {
   BranchRuleSchema,
@@ -58,6 +69,8 @@ import {
   isClaudeFile,
   isGraphifyRun,
   renderConditions,
+  USER_AUTHORIZATION_QUOTING,
+  userAuthorizationProblem,
   type BranchRule,
   type ChangedFile,
   type CheckRun,
@@ -75,7 +88,7 @@ import {
   type ReviewComment,
 } from "./merge-readiness.js";
 
-export const USAGE = "usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]";
+export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized \'<the user\'\\\'\'s words>\' (needs --head with the full head SHA; single quotes, each \' written \'\\\'\', or --user-authorized=<words> when they begin with -)]';
 export const MERGE_METHODS = ["merge", "squash"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 /** The ledger path in the repository; it is read from the PR's head commit. */
@@ -90,7 +103,12 @@ export interface MergePrArgs {
   head?: string;
   method: MergeMethod;
   dryRun: boolean;
+  /** The user's explicit go-ahead for this PR and head, quoted verbatim (`--user-authorized`; needs `--head`). */
+  userAuthorized?: string;
 }
+
+/** A full head commit id (the repository's object format is SHA-256): what `--head` must be with `--user-authorized`. */
+export const FULL_HEAD_SHA = /^[0-9a-f]{64}$/;
 
 /** Parses the CLI arguments; throws UsageError on anything unexpected. */
 export function parseArgs(argv: readonly string[]): MergePrArgs {
@@ -98,6 +116,7 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
   let head: string | undefined;
   let method: MergeMethod | undefined;
   let dryRun = false;
+  let userAuthorized: string | undefined;
   const valueOf = (flag: string, k: number): [string, number] => {
     const arg = argv[k] ?? "";
     if (arg.startsWith(`${flag}=`)) return [arg.slice(flag.length + 1), k];
@@ -119,6 +138,13 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
       if (!(MERGE_METHODS as readonly string[]).includes(value)) throw new UsageError(`--method must be merge or squash, got "${value}"\n${USAGE}`);
       method = value as MergeMethod;
       k = next;
+    } else if (arg === "--user-authorized" || arg.startsWith("--user-authorized=")) {
+      if (userAuthorized !== undefined) throw new UsageError(`--user-authorized given twice\n${USAGE}`);
+      const [value, next] = valueOf("--user-authorized", k);
+      const problem = userAuthorizationProblem(value);
+      if (problem !== null) throw new UsageError(`--user-authorized must quote the user's go-ahead verbatim, but ${problem}\n${USAGE}`);
+      userAuthorized = value;
+      k = next;
     } else if (arg === "--dry-run") {
       dryRun = true;
     } else if (arg.startsWith("-")) {
@@ -130,7 +156,12 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
     }
   }
   if (pr === undefined) throw new UsageError(`missing PR number\n${USAGE}`);
-  return { pr, ...(head !== undefined ? { head } : {}), method: method ?? "merge", dryRun };
+  if (userAuthorized !== undefined && head === undefined)
+    throw new UsageError(`--user-authorized needs --head: the user's go-ahead is for one head, the one reported to them\n${USAGE}`);
+  // A short --head is a prefix that a later commit could share: the go-ahead binds to the full object id.
+  if (userAuthorized !== undefined && head !== undefined && !FULL_HEAD_SHA.test(head))
+    throw new UsageError(`--user-authorized needs the full head SHA (64 hex characters) in --head, got "${head}": the user's go-ahead is for that one head\n${USAGE}`);
+  return { pr, ...(head !== undefined ? { head } : {}), method: method ?? "merge", dryRun, ...(userAuthorized !== undefined ? { userAuthorized } : {}) };
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -384,9 +415,37 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   return { pr, checkRuns, headGraphifyRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, headTree: tree, rules, ledger, reviewCompares };
 }
 
-function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
-  return evaluateMergeReadiness({ ...g, expectedHead, now: io.now() });
+function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined, userAuthorization: string | undefined): MergeReadiness {
+  return evaluateMergeReadiness({ ...g, expectedHead, userAuthorization, now: io.now() });
 }
+
+/** The footer of every comment the agent posts on GitHub. */
+export const COMMENT_FOOTER = "---\n_Generated by [Claude Code](https://claude.ai/code)_";
+
+/**
+ * The PR comment that records the user's go-ahead (NEXORA-OP-1 §2.5): the words verbatim in a code block (no
+ * Markdown is rendered and no @-mention notifies anyone), the full head SHA and the UTC time.
+ */
+export function goAheadComment(pr: number, head: string, words: string, at: Date): string {
+  const longest = Math.max(0, ...[...words.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return [
+    `PR #${pr} is merged into \`main\` on the user's explicit go-ahead, given in the conversation (NEXORA-OP-1 §2.5), through the gated \`npm run merge-pr\`; this comment is posted right before the merge request.`,
+    "",
+    `- Head: \`${head}\``,
+    `- Time (UTC): ${at.toISOString().replace(/\.\d{3}Z$/, "Z")}`,
+    "",
+    "The user's words, quoted verbatim:",
+    "",
+    `${fence}text`,
+    words,
+    fence,
+    "",
+    COMMENT_FOOTER,
+  ].join("\n");
+}
+
+const IssueCommentSchema = z.object({ id: z.number().int(), html_url: z.string() });
 
 /** Runs the gated merge; returns the exit code. */
 export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): number {
@@ -400,26 +459,50 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
   try {
     const repo = repoFromRemoteUrl(io.originUrl());
     io.log(`merge-pr: ${repo} PR #${args.pr} (method ${args.method}${args.dryRun ? ", dry run" : ""})`);
+    // The words as the shell delivered them: a misquoted go-ahead ($, backticks, \ in double quotes) shows here.
+    if (args.userAuthorized !== undefined)
+      io.log(`the user's go-ahead as received (it must be their message, word for word; ${USER_AUTHORIZATION_QUOTING}):\n  ${args.userAuthorized}`);
     const first = gather(io, repo, args.pr);
-    const result = evaluate(io, first, args.head);
+    const result = evaluate(io, first, args.head, args.userAuthorized);
     io.log(renderConditions(result));
     if (!result.ready) {
       io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
       return result.retryable ? 3 : 1;
     }
     if (args.dryRun) {
+      if (args.userAuthorized !== undefined) {
+        io.log("the comment that would be posted on the PR before merging:");
+        io.log(goAheadComment(args.pr, first.pr.head.sha, args.userAuthorized, io.now()));
+      }
       io.log("ready (dry run, nothing merged)");
       return 0;
     }
     // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
     const sha = first.pr.head.sha;
-    const second = evaluate(io, gather(io, repo, args.pr), sha);
+    const second = evaluate(io, gather(io, repo, args.pr), sha, args.userAuthorized);
     if (!second.ready) {
       io.log("re-check before merging failed:");
       io.log(renderConditions(second));
       return second.retryable ? 3 : 1;
     }
-    io.gh(["api", "-X", "PUT", `repos/${repo}/pulls/${args.pr}/merge`, "-f", `sha=${sha}`, "-f", `merge_method=${args.method}`]);
+    if (args.userAuthorized !== undefined) {
+      // Record the go-ahead on the PR before merging; without the record, nothing is merged.
+      const body = goAheadComment(args.pr, sha, args.userAuthorized, io.now());
+      try {
+        const posted = IssueCommentSchema.parse(JSON.parse(io.gh(["api", "-X", "POST", `repos/${repo}/issues/${args.pr}/comments`, "-f", `body=${body}`])));
+        io.log(`recorded the user's go-ahead on PR #${args.pr}: ${posted.html_url}`);
+      } catch (error) {
+        io.log(`merge-pr: recording the user's go-ahead on PR #${args.pr} failed, so nothing was merged (${describeError(error)})`);
+        return 2;
+      }
+    }
+    try {
+      io.gh(["api", "-X", "PUT", `repos/${repo}/pulls/${args.pr}/merge`, "-f", `sha=${sha}`, "-f", `merge_method=${args.method}`]);
+    } catch (error) {
+      if (args.userAuthorized !== undefined)
+        io.log(`merge-pr: the go-ahead comment is on PR #${args.pr}, but the merge request failed: the PR is not merged by this run; say so on the PR and to the user`);
+      throw error;
+    }
     let after: PullRequest;
     try {
       after = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${args.pr}`);

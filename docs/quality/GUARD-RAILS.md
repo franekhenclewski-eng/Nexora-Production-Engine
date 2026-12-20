@@ -57,17 +57,23 @@ the GraphQL merge mutations, the MCP merge tool) and the other §3 operations.
 ## The gated merge (NEXORA-OP-1 §2.5)
 
 On the user's instruction of 2026-12-20 the agent merges its own ready pull requests into `main` itself, through one
-command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`
+command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized '<their words>']`
 ([`src/github/merge-pr-cli.ts`](../../src/github/merge-pr-cli.ts), conditions in
 [`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
 [`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
 `main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
 judged by a gate it weakened) and the PR changes nothing in the permission core — the full list, with the rules for `package.json`, `package-lock.json`, nested `package.json` files, non-ordinary file modes (symbolic links, submodules) and the YAML/JSON permission-key check for `.claude/` files, is in [NEXORA-OP-1 §2.5](../policy/OPERATING-POLICY.md) and is enforced by `PROTECTED_PATHS` and the checks next to it in `merge-readiness.ts`. Those
-need the user's go-ahead (PR #1 is the one authorized exception); other dependencies, other workflows, agents,
-Skills, docs and code are ordinary changes;
+need the user's explicit go-ahead for that PR and that head, given in the conversation after the agent reported the
+final head and passed as `--head <full head SHA> --user-authorized '<their words>'` (the full 64-character SHA —
+the gate refuses the go-ahead with a prefix, which a later commit could share; the words verbatim: in single quotes, each `'`
+written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
+`--user-authorized='<their words>'`; every run echoes the words as received; it lifts only this
+condition, and the gate records the words, the full head SHA and the UTC time in a PR comment before the merge call,
+merging nothing if the comment cannot be posted); other dependencies, other workflows, agents, Skills, docs and code
+are ordinary changes;
 `main`'s server rules are in place; every check on the head has completed (except the Graphify app's own run, which
 is not a required check and may still be queued or in progress), every Verify run (from the app the ruleset pins)
-succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from another app — reviewed the PR at least once, under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes), real review made for this PR, with its inline findings read when it reports any; an older commit's review stands in only while the head has no completed review, and a completed review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
+succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from another app — reviewed the PR at least once, under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes), real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when it reports any; an older commit's review stands in only while the head has no completed review, and a completed review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
 counted is not the head's, it needs an independent review of the changes since in the ledger's `independentReviews`
 (for this PR, through the head, or through an ancestor that comes after the reviewed commit and after which only the
 ledger changed, checked with GitHub's compare), because Graphify does not review a merged PR (§11). It re-reads

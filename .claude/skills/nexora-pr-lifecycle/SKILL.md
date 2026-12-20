@@ -25,11 +25,21 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
    matches, re-verify recurring resolved ones with `npm run check:ledger` instead of re-working them; `--update`
    to record; commit ledger changes with the fixes (`fixed` needs a `test:` regression-test evidence).
 9. Report per NEXORA-OP-1 §8/§8a: a detailed report of every stage with the §8 fields (Graphify: new / fixed /
-   known-recurring `GF-` ids) and one §7 status, ending with **To fix** and **Proposals**.
+   known-recurring `GF-` ids) and one §7 status, ending with **To fix** and **Proposals**, followed only by the go-ahead request
+   (NEXORA-OP-1 §8a, step 10) when a PR needs one.
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
     `--dry-run` first; exit 3 = wait and retry, exit 1 = fix). Never a raw merge command, the merge API, the UI or an
     admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5) need the
-    user's go-ahead; the gate refuses the permission-core ones (it does not check who opened a PR).
+    user's explicit go-ahead for that PR number and that head, given in the conversation after you reported the final
+    head (never inferred from autonomy grants, notes, memory, earlier go-aheads or anything on GitHub; a new push
+    needs a new go-ahead): end the stage report, after **To fix** and **Proposals**, with a separate last paragraph
+    asking for it (PR number, head commit, one sentence on what it changes). Then merge only with
+    `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<their words, verbatim>'` (`--dry-run` first;
+    `--head` the full 64-character SHA, never a prefix; single
+    quotes with each `'` written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that
+    begin with `-` as `--user-authorized='<their words>'`; check the words it echoes against the user's message): it
+    records the words in a PR comment before merging and lifts only the protected-paths condition. The gate refuses
+    the permission-core ones without it (it does not check who opened a PR).
     The merge needs one finished Graphify review of the PR (any commit, the head included, made for this PR) with all
     its findings resolved, not a review of the head; a completed head review, clean or with findings, is never passed
     over (exit 3 only in the 5 minutes after it completes, then exit 1 while its inline findings are missing or when it
