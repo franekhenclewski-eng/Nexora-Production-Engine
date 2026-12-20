@@ -21,8 +21,11 @@ development lifecycle proceeds autonomously.
 
 - **Autonomous by default.** Do not ask approval for ordinary, reversible engineering or GitHub operations
   (branch, commit, push feature branches, open/update PRs, fix CI, answer reviews). Document assumptions and continue.
-- **Never without explicit authorization:** force-push, history rewrite, merge into `main`, deleting important
-  branches/data, destructive cleanup, weakening required checks.
+- **Never without explicit authorization:** force-push, history rewrite, merge into `main` except through the gated
+  `npm run merge-pr` (NEXORA-OP-1 §2.5), deleting important branches/data, destructive cleanup, weakening required checks.
+- **Merging:** the agent merges its own ready PRs into `main` itself, only with `npm run merge-pr -- <n>` after the §11
+  verification of the head; never raw merge commands, the UI or an admin bypass (NEXORA-OP-1 §2.5). PRs not created
+  by the agent, or changing §2.5/§3/guard rails, still need the user's go-ahead (the gate refuses protected paths).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
@@ -32,7 +35,8 @@ development lifecycle proceeds autonomously.
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
   End PR reports with a status from NEXORA-OP-1 §7.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,
-  configuration change or blocker ends with a short report to the user (outcome, changes, evidence, gaps, next stage).
+  configuration change or blocker ends with a detailed report to the user (outcome, changes and reasons, evidence,
+  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task.
 
 ## Commands
 
@@ -42,6 +46,7 @@ npm run nexora -- plan examples/briefs/pl-bakery-website.yaml   # brief → proj
 npm run nexora -- workflows                                    # adaptive workflow catalog
 npm run nexora -- documents                                    # Microsoft 365 client-document registry
 npm run graphify:triage -- /tmp/review.json [--update]         # Graphify review vs findings ledger
+npm run merge-pr -- <n> [--head <sha>] [--dry-run]             # gated merge of PR <n> into main (NEXORA-OP-1 §2.5)
 ```
 
 ## Repository conventions

@@ -763,6 +763,23 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(claude.output).toContain("CLAUDE.md must keep the stage-report rule");
   });
 
+  it("fails when reports stop being detailed or lose their closing To fix / Proposals sections", () => {
+    for (const needle of ["**detailed**", "**To fix**", "**Proposals**"]) {
+      const policy = runPolicyAfter((root) => {
+        const path = join(root, "docs/policy/OPERATING-POLICY.md");
+        writeFileSync(path, readFileSync(path, "utf8").replace(needle, "removed"));
+      });
+      expect(policy.status).toBe(1);
+      expect(policy.output).toContain(`§8a must require ${needle}`);
+    }
+    const claude = runPolicyAfter((root) => {
+      const path = join(root, "CLAUDE.md");
+      writeFileSync(path, readFileSync(path, "utf8").replace("**Proposals**", "proposals"));
+    });
+    expect(claude.status).toBe(1);
+    expect(claude.output).toContain('CLAUDE.md must keep the closing "To fix" and "Proposals"');
+  });
+
   it("fails when verify or CI stop running the evidence check", () => {
     const pkg = runPolicyAfter((root) => {
       const path = join(root, "package.json");
@@ -777,4 +794,45 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(ci.status).toBe(1);
     expect(ci.output).toContain("ci.yml must run npm run check:ledger");
   });
+
+  it("fails when §2.5 (the gated merge) is removed or stops naming npm run merge-pr", () => {
+    const removed = runPolicyAfter((root) => {
+      const path = join(root, "docs/policy/OPERATING-POLICY.md");
+      writeFileSync(path, readFileSync(path, "utf8").replace("### 2.5 Merging into `main`", "### 2.5 Removed"));
+    });
+    expect(removed.status).toBe(1);
+    expect(removed.output).toContain("must keep §2.5");
+    const unnamed = runPolicyAfter((root) => {
+      const path = join(root, "docs/policy/OPERATING-POLICY.md");
+      writeFileSync(path, readFileSync(path, "utf8").replaceAll("npm run merge-pr", "the merge script"));
+    });
+    expect(unnamed.status).toBe(1);
+    expect(unnamed.output).toContain("§2.5 must name the gated command npm run merge-pr");
+  });
+
+  it("fails when the merge-pr script is missing or changed", () => {
+    const changed = runPolicyAfter((root) => {
+      const path = join(root, "package.json");
+      writeFileSync(path, readFileSync(path, "utf8").replace('"tsx src/github/merge-pr-cli.ts"', '"tsx src/github/merge-pr-cli.ts --no-gate"'));
+    });
+    expect(changed.status).toBe(1);
+    expect(changed.output).toContain('"merge-pr" must be exactly "tsx src/github/merge-pr-cli.ts"');
+    const missing = runPolicyAfter((root) => {
+      const path = join(root, "package.json");
+      const pkg = JSON.parse(readFileSync(path, "utf8"));
+      delete pkg.scripts["merge-pr"];
+      writeFileSync(path, JSON.stringify(pkg, null, 2));
+    });
+    expect(missing.status).toBe(1);
+    expect(missing.output).toContain('"merge-pr" must be exactly');
+  });
+
+  it.each(["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts"])(
+    "fails when the gated-merge file %s is removed",
+    (file) => {
+      const { status, output } = runPolicyAfter((root) => rmSync(join(root, file)));
+      expect(status).toBe(1);
+      expect(output).toContain(`missing ${file} (gated merge, NEXORA-OP-1 §2.5)`);
+    },
+  );
 });

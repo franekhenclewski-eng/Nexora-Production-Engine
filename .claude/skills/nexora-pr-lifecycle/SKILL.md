@@ -1,6 +1,6 @@
 ---
 name: nexora-pr-lifecycle
-description: Publish and drive a NEXORA pull request to a justified final status — preparation checklist, creation via gh api, CI and Graphify validation, failure fixing loop, review handling, status report. Use when work on a branch is ready to publish or a PR needs follow-up.
+description: Publish and drive a NEXORA pull request to a justified final status — preparation checklist, creation via gh api, CI and Graphify validation, failure fixing loop, review handling, status report, gated merge (npm run merge-pr). Use when work on a branch is ready to publish or a PR needs follow-up.
 ---
 
 # NEXORA PR lifecycle
@@ -19,4 +19,8 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
    `npm run graphify:triage -- <file>` (current head only; none yet = pending); fix new findings and possible
    matches, re-verify recurring resolved ones with `npm run check:ledger` instead of re-working them; `--update`
    to record; commit ledger changes with the fixes (`fixed` needs a `test:` regression-test evidence).
-9. Report with NEXORA-OP-1 §8 fields (Graphify: new / fixed / known-recurring `GF-` ids) and one §7 status. Do not merge.
+9. Report with NEXORA-OP-1 §8 fields (Graphify: new / fixed / known-recurring `GF-` ids) and one §7 status.
+10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
+    `--dry-run` first; exit 3 = wait and retry, exit 1 = fix). Never a raw merge command, the merge API, the UI or an
+    admin bypass. PRs the agent did not create or that touch §2.5/§3/the guard rails need the user's go-ahead.
+    Afterwards verify CI on `main` for the merge commit and report `MERGED — VERIFIED`.

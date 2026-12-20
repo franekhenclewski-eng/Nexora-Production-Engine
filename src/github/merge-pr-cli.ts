@@ -1,0 +1,296 @@
+#!/usr/bin/env node
+/**
+ * The gated merge (NEXORA-OP-1 §2.5): the only way the agent merges a pull request into `main`.
+ *
+ *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
+ *
+ * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
+ * and changed files, the rules active on `main`, main's copy of the gate files and the Graphify
+ * findings ledger as of the head commit, and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
+ * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
+ * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
+ * `merged: true`.
+ *
+ * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
+ * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
+ *
+ * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready; 3 not ready only for reasons that
+ * clear by waiting (checks running, Graphify queued, mergeability being computed); 2 usage, network
+ * or API error.
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import type { z } from "zod";
+import { parseLedger, type Ledger } from "../quality/graphify-ledger.js";
+import {
+  BranchRuleSchema,
+  ChangedFileSchema,
+  CheckRunsPageSchema,
+  CombinedStatusPageSchema,
+  GATE_FILES,
+  PullRequestSchema,
+  ReviewCommentSchema,
+  ReviewSchema,
+  evaluateMergeReadiness,
+  renderConditions,
+  type BranchRule,
+  type ChangedFile,
+  type CheckRun,
+  type CommitStatus,
+  type GateFile,
+  type MergeReadiness,
+  type PullRequest,
+  type Review,
+  type ReviewComment,
+} from "./merge-readiness.js";
+
+export const USAGE = "usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]";
+export const MERGE_METHODS = ["merge", "squash"] as const;
+export type MergeMethod = (typeof MERGE_METHODS)[number];
+/** The ledger path in the repository; it is read from the PR's head commit. */
+export const LEDGER_PATH = "docs/quality/graphify-ledger.json";
+const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
+
+export class UsageError extends Error {}
+
+export interface MergePrArgs {
+  pr: number;
+  head?: string;
+  method: MergeMethod;
+  dryRun: boolean;
+}
+
+/** Parses the CLI arguments; throws UsageError on anything unexpected. */
+export function parseArgs(argv: readonly string[]): MergePrArgs {
+  let pr: number | undefined;
+  let head: string | undefined;
+  let method: MergeMethod | undefined;
+  let dryRun = false;
+  const valueOf = (flag: string, k: number): [string, number] => {
+    const arg = argv[k] ?? "";
+    if (arg.startsWith(`${flag}=`)) return [arg.slice(flag.length + 1), k];
+    const next = argv[k + 1];
+    if (next === undefined || next.startsWith("-")) throw new UsageError(`${flag} needs a value\n${USAGE}`);
+    return [next, k + 1];
+  };
+  for (let k = 0; k < argv.length; k++) {
+    const arg = argv[k] ?? "";
+    if (arg === "--head" || arg.startsWith("--head=")) {
+      if (head !== undefined) throw new UsageError(`--head given twice\n${USAGE}`);
+      const [value, next] = valueOf("--head", k);
+      if (!/^[0-9a-fA-F]{7,64}$/.test(value)) throw new UsageError(`--head must be 7-64 hex characters, got "${value}"\n${USAGE}`);
+      head = value.toLowerCase();
+      k = next;
+    } else if (arg === "--method" || arg.startsWith("--method=")) {
+      if (method !== undefined) throw new UsageError(`--method given twice\n${USAGE}`);
+      const [value, next] = valueOf("--method", k);
+      if (!(MERGE_METHODS as readonly string[]).includes(value)) throw new UsageError(`--method must be merge or squash, got "${value}"\n${USAGE}`);
+      method = value as MergeMethod;
+      k = next;
+    } else if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg.startsWith("-")) {
+      throw new UsageError(`unknown option ${arg}\n${USAGE}`);
+    } else {
+      if (pr !== undefined) throw new UsageError(`unexpected argument ${arg}\n${USAGE}`);
+      if (!/^[1-9][0-9]*$/.test(arg) || !Number.isSafeInteger(Number(arg))) throw new UsageError(`the PR number must be a positive integer, got "${arg}"\n${USAGE}`);
+      pr = Number(arg);
+    }
+  }
+  if (pr === undefined) throw new UsageError(`missing PR number\n${USAGE}`);
+  return { pr, ...(head !== undefined ? { head } : {}), method: method ?? "merge", dryRun };
+}
+
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/**
+ * owner/name from the origin URL: https://github.com/o/r(.git), git@github.com:o/r.git or a proxy
+ * URL whose path ends in /o/r. Throws when the result is not a plain owner/name.
+ */
+export function repoFromRemoteUrl(url: string): string {
+  const trimmed = url.trim();
+  const path = /^[^/@\s]+@[^:/\s]+:(.+)$/.exec(trimmed)?.[1] ?? (() => {
+    try {
+      return new URL(trimmed).pathname;
+    } catch {
+      return "";
+    }
+  })();
+  const parts = path.replace(/\.git\/?$/, "").replace(/\/+$/, "").split("/").filter(Boolean);
+  const repo = parts.slice(-2).join("/");
+  if (parts.length < 2 || !REPO.test(repo) || repo.split("/").some((p) => p === "." || p === "..")) {
+    throw new Error(`cannot derive owner/name from the origin URL ${JSON.stringify(trimmed)}`);
+  }
+  return repo;
+}
+
+/** What the CLI needs from the outside world; tests pass fakes. */
+export interface MergePrIo {
+  /** Runs `gh <args>` and returns its stdout; throws on failure. */
+  gh(args: string[]): string;
+  /** `git remote get-url origin`. */
+  originUrl(): string;
+  /** Reads a gate file (repository-relative path) as this run has it. */
+  readLocal(path: string): string;
+  /** The current time. */
+  now(): Date;
+  log(line: string): void;
+}
+
+export const defaultIo: MergePrIo = {
+  gh: (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }),
+  originUrl: () => execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+  // This file is src/github/merge-pr-cli.ts: the repository root is two levels up.
+  readLocal: (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"),
+  now: () => new Date(),
+  log: (line) => process.stdout.write(`${line}\n`),
+};
+
+/** True when a failed `gh api` call was GitHub answering 404 (not a network or other API error). */
+function isNotFound(error: unknown): boolean {
+  const text = `${error instanceof Error ? error.message : String(error)} ${typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "") : ""}`;
+  return /\bHTTP 404\b|\bNot Found\b/.test(text);
+}
+
+function apiJson<T>(io: MergePrIo, schema: z.ZodType<T>, endpoint: string, extra: string[] = []): T {
+  const raw = io.gh(["api", ...extra, endpoint]);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`GET ${endpoint}: the response is not JSON`);
+  }
+  const result = schema.safeParse(parsed);
+  if (!result.success) throw new Error(`GET ${endpoint}: unexpected response (${result.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")})`);
+  return result.data;
+}
+
+/** Pages explicitly (no --paginate) until a page holds fewer than PAGE_SIZE items. */
+function paged<T>(io: MergePrIo, endpoint: string, page: (n: number) => T[]): T[] {
+  const all: T[] = [];
+  for (let n = 1; n <= MAX_PAGES; n++) {
+    const items = page(n);
+    all.push(...items);
+    if (items.length < PAGE_SIZE) return all;
+  }
+  throw new Error(`${endpoint}: more than ${MAX_PAGES * PAGE_SIZE} items`);
+}
+
+interface Gathered {
+  pr: PullRequest;
+  checkRuns: CheckRun[];
+  statuses: CommitStatus[];
+  reviews: Review[];
+  reviewComments: ReviewComment[];
+  changedFiles: ChangedFile[];
+  gateFiles: GateFile[];
+  rules: BranchRule[];
+  ledger: Ledger;
+}
+
+/** Each gate file as this run has it and as main has it (null when main has no such file). */
+function gateFiles(io: MergePrIo, repo: string): GateFile[] {
+  return GATE_FILES.map((path) => {
+    let main: string | null;
+    try {
+      main = io.gh(["api", "-H", "Accept: application/vnd.github.raw+json", `repos/${repo}/contents/${path}?ref=main`]);
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+      main = null;
+    }
+    return { path, local: io.readLocal(path), main };
+  });
+}
+
+function gather(io: MergePrIo, repo: string, number: number): Gathered {
+  const pr = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${number}`);
+  const head = pr.head.sha;
+  const checkRuns = paged(io, "check-runs", (n) => apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${head}/check-runs?per_page=${PAGE_SIZE}&page=${n}`).check_runs);
+  const statuses = paged(io, "status", (n) => apiJson(io, CombinedStatusPageSchema, `repos/${repo}/commits/${head}/status?per_page=${PAGE_SIZE}&page=${n}`).statuses);
+  // Reviews before their comments: a review that is seen has its inline comments in the later read.
+  const reviews = paged(io, "reviews", (n) => apiJson(io, ReviewSchema.array(), `repos/${repo}/pulls/${number}/reviews?per_page=${PAGE_SIZE}&page=${n}`));
+  const reviewComments = paged(io, "comments", (n) => apiJson(io, ReviewCommentSchema.array(), `repos/${repo}/pulls/${number}/comments?per_page=${PAGE_SIZE}&page=${n}`));
+  const changedFiles = paged(io, "files", (n) => apiJson(io, ChangedFileSchema.array(), `repos/${repo}/pulls/${number}/files?per_page=${PAGE_SIZE}&page=${n}`));
+  const rules = apiJson(io, BranchRuleSchema.array(), `repos/${repo}/rules/branches/main`);
+  // The ledger as of the head commit: that is the ledger the merge brings into main.
+  const ledgerEndpoint = `repos/${repo}/contents/${LEDGER_PATH}?ref=${head}`;
+  const ledgerText = io.gh(["api", "-H", "Accept: application/vnd.github.raw+json", ledgerEndpoint]);
+  let ledger: Ledger;
+  try {
+    ledger = parseLedger(JSON.parse(ledgerText));
+  } catch (error) {
+    throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+  return { pr, checkRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo), rules, ledger };
+}
+
+function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
+  return evaluateMergeReadiness({ ...g, expectedHead, now: io.now() });
+}
+
+/** Runs the gated merge; returns the exit code. */
+export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): number {
+  let args: MergePrArgs;
+  try {
+    args = parseArgs(argv);
+  } catch (error) {
+    io.log(`merge-pr: ${error instanceof Error ? error.message : String(error)}`);
+    return 2;
+  }
+  try {
+    const repo = repoFromRemoteUrl(io.originUrl());
+    io.log(`merge-pr: ${repo} PR #${args.pr} (method ${args.method}${args.dryRun ? ", dry run" : ""})`);
+    const first = gather(io, repo, args.pr);
+    const result = evaluate(io, first, args.head);
+    io.log(renderConditions(result));
+    if (!result.ready) {
+      io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
+      return result.retryable ? 3 : 1;
+    }
+    if (args.dryRun) {
+      io.log("ready (dry run, nothing merged)");
+      return 0;
+    }
+    // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
+    const sha = first.pr.head.sha;
+    const second = evaluate(io, gather(io, repo, args.pr), sha);
+    if (!second.ready) {
+      io.log("re-check before merging failed:");
+      io.log(renderConditions(second));
+      return second.retryable ? 3 : 1;
+    }
+    io.gh(["api", "-X", "PUT", `repos/${repo}/pulls/${args.pr}/merge`, "-f", `sha=${sha}`, "-f", `merge_method=${args.method}`]);
+    let after: PullRequest;
+    try {
+      after = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${args.pr}`);
+    } catch (error) {
+      // The merge request went through; only the confirmation failed. Say so: the PR may well be merged.
+      io.log(
+        `merge-pr: GitHub accepted the merge request for ${sha}, but reading PR #${args.pr} afterwards failed, so "merged" could not be confirmed (${error instanceof Error ? error.message : String(error)}). Check PR #${args.pr} by hand before reporting it merged or running again.`,
+      );
+      return 2;
+    }
+    if (!after.merged) throw new Error(`GitHub accepted the merge request but PR #${args.pr} is not merged`);
+    io.log(`merged PR #${args.pr} at ${sha} into main; merge commit ${after.merge_commit_sha ?? "(not reported)"}`);
+    io.log("next: verify CI on main for the merge commit and report the stage (NEXORA-OP-1 §2.5, §8a)");
+    return 0;
+  } catch (error) {
+    const stderr = typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "").trim() : "";
+    io.log(`merge-pr: ${error instanceof Error ? error.message : String(error)}${stderr ? `\n${stderr}` : ""}`);
+    return 2;
+  }
+}
+
+function invokedDirectly(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) process.exitCode = runMergePr(process.argv.slice(2));

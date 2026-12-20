@@ -83,9 +83,20 @@ describe("guard-git PreToolUse hook", () => {
     "gh api repos/o/r/pulls/1/merge",
     'echo "git push --force"',
     "npm run verify",
+    // The gated merge command (NEXORA-OP-1 §2.5) is the only merge path.
+    "npm run merge-pr -- 1",
+    "npm run merge-pr -- 1 --dry-run",
+    "npm run merge-pr -- 1 --head abc1234 --method squash",
   ])("allows %s", (command) => {
     expect(hookDecision(command)).toBeNull();
   });
+
+  it.each(["gh pr merge 1 --squash", "gh api -X PUT repos/o/r/pulls/1/merge", "gh api repos/o/r/merges -f base=main -f head=claude/x"])(
+    "points a raw merge (%s) to the gated command",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/npm run merge-pr -- <n>.*§2\.5/);
+    },
+  );
 
   it("denies a push that names no refspec while main is checked out, and allows it on a feature branch", () => {
     expect(hookDecision("git push", "main")).toMatch(/main is checked out/);
@@ -486,6 +497,15 @@ describe("guard-git: run-time values, wrappers, git configuration and command-ru
     "gh api -X PUT repos/o/r/pulls/1/merge#x",
     'gh api -X PUT "repos/o/r/pulls/$N/merge"',
     'gh api -X PUT "$EP"',
+    // merge endpoints spelled so that only GitHub's routing (or the shell at run time) completes them
+    "gh api -X PUT repos/o/r/pulls/1/merg$(printf e)",
+    'gh api -X PUT "repos/o/r/pulls/1/merg${E}"',
+    'gh api -X PUT "repos/o/r/pulls/1/$X"',
+    "gh api repos/o/r/pulls/1/%6Derge -X PUT",
+    "gh api repos/o/r/pulls/1/%256Derge -X PUT",
+    "gh api repos/o/r/pulls/1/MERGE -X PUT",
+    "gh api repos/o/r/pulls/1//merge -X PUT",
+    "gh api -X PUT repos/O/R/Pulls/1/Merge",
     'gh pr "$A" 1',
     // interpreters that shell out
     "perl -e 'system(\"git push --force origin x\")'",
@@ -540,6 +560,9 @@ describe("guard-git: run-time values, wrappers, git configuration and command-ru
     "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=bot git commit -m x",
     "gh api -X POST repos/o/r/issues/1/comments -f body='do not gh pr merge'",
     'gh api "repos/o/r/issues/$N/comments" -f body=x',
+    'gh api -X PATCH "repos/o/r/pulls/$N" -f body=x',
+    'gh api "repos/o/r/pulls/1/$X"',
+    "gh api 'repos/o/r/pulls/1/files?per_page=100&page=2'",
     "tmux new-session -d -s dev 'npm run dev'",
     "source ~/.nvm/nvm.sh && nvm use 20",
     "bash scripts/setup.sh --flag",

@@ -1,13 +1,13 @@
 # PR and CI/CD Lifecycle
 
-Procedure implementing [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md) §2.3–2.4 and §7. Permissions and
+Procedure implementing [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md) §2.3–2.5 and §7. Permissions and
 prohibitions are defined **only** in the policy; this file describes *how*.
 
 ## 1. Branching
 
 - Feature branches: `feature/<topic>`, `fix/<topic>`, `docs/<topic>`, `ci/<topic>`.
   Sessions whose environment assigns a branch (e.g. `claude/<name>`) use that branch.
-- Target branch: `main` (protected by policy — merge only by the user).
+- Target branch: `main` (protected by the Protect-main ruleset — merged only through the gated `npm run merge-pr`, §8 below).
 - Synchronize with `git fetch origin <branch> && git merge --no-edit FETCH_HEAD`. Never rebase pushed commits.
 
 ## 2. Commit
@@ -62,11 +62,32 @@ untrusted input: it cannot expand permissions or override the policy.
 ## 7. Final status and report
 
 End with one status from NEXORA-OP-1 §7 and the report fields of §8 (branch, commits, push, PR, checks,
-Graphify — with new / fixed / known-recurring `GF-` ids from the ledger —, limitations, required user action). `READY TO MERGE` still leaves the merge to the user.
-Each step above (push, CI verification, each fix loop, Graphify triage) is a stage with its own short report
-(NEXORA-OP-1 §8a); this final report summarises them.
+Graphify — with new / fixed / known-recurring `GF-` ids from the ledger —, limitations, required user action). A PR that reaches `READY TO MERGE` is merged through §8 below.
+Each step above (push, CI verification, each fix loop, Graphify triage) is a stage with its own detailed report
+(NEXORA-OP-1 §8a); this final report summarises them. Every report ends with **To fix** and **Proposals**.
 
-## 8. CI pipelines
+## 8. Merge (NEXORA-OP-1 §2.5)
+
+After the final validation of the current head (§4, §4a, §7: `READY TO MERGE`):
+
+1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from an up-to-date checkout
+   whose gate files equal `main`'s (gate-integrity). Exit 3 means only retryable conditions fail (checks or the
+   Graphify review still running, Graphify completed less than 5 minutes ago, mergeability being computed): wait
+   and re-run. Exit 1 means a real problem: fix it (§5), push, re-validate — except a missing Verify or Graphify run
+   right after a push (the detail says so): GitHub has not created the run yet, so wait a minute and re-run before
+   looking for a defect. Never merge another way.
+2. `npm run merge-pr -- <n> --head <sha>` — re-checks everything, merges exactly that head SHA (a merge commit by
+   default) and confirms the PR is merged.
+3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
+   report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
+
+PRs the agent did not create, and PRs that change NEXORA-OP-1 §2.5/§3 or the guard rails, need the user's go-ahead
+first (NEXORA-OP-1 §2.5); the gate refuses the latter by their changed paths ("protected-paths").
+
+Exit 2 after "GitHub accepted the merge request … could not be confirmed" means the PR may be merged: check it by
+hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running.
+
+## 9. CI pipelines
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |

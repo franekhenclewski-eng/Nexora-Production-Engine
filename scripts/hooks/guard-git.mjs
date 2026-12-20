@@ -38,6 +38,8 @@ import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROTECTED = new Set(["main"]);
+/** Why a raw merge is denied: merges go only through the gated command (NEXORA-OP-1 §2.5). */
+const GATED_MERGE = "merge through the gated command `npm run merge-pr -- <n>` (NEXORA-OP-1 §2.5); raw merge commands skip its conditions";
 /** A value (directory, branch, variable) that is only known at run time. */
 const UNKNOWN = Symbol("unknown");
 /** Marks the part of a word whose value is only known at run time (private-use code point). */
@@ -2483,7 +2485,7 @@ function analyzeGh(fields, cc) {
   if (cc && (group?.includes(UNK) || (group !== "api" && action?.includes(UNK)))) throw new Deny("a gh command computed at run time cannot be checked");
   if (cc?.appended && (positional.length < 2 || group === "api" || group === "alias"))
     throw new Deny("a gh command whose arguments xargs or find supplies at run time cannot be checked");
-  if (group === "pr" && action === "merge") throw new Deny("merging a pull request needs the user's explicit authorization");
+  if (group === "pr" && action === "merge") throw new Deny(`merging a pull request with gh pr merge is not allowed: ${GATED_MERGE}`);
   if (group === "repo" && action === "delete") throw new Deny("deleting a repository needs the user's explicit authorization");
   if (group === "alias" && action === "set" && positional[3] !== undefined && cc) {
     const expansion = fields.find((f) => f.text === positional[3]);
@@ -2524,7 +2526,11 @@ function analyzeGh(fields, cc) {
   if (endpoint === undefined) return;
   if (endpoint === "graphql" || endpoint.includes(UNK)) {
     const mutation = params.find((x) => GRAPHQL_DENY.test(x));
-    if (mutation) throw new Deny(`the GraphQL mutation ${GRAPHQL_DENY.exec(mutation)[0]} needs the user's explicit authorization`);
+    if (mutation) {
+      const name = GRAPHQL_DENY.exec(mutation)[0];
+      if (/merge|enqueue/i.test(name)) throw new Deny(`the GraphQL mutation ${name} is not allowed: ${GATED_MERGE}`);
+      throw new Deny(`the GraphQL mutation ${name} needs the user's explicit authorization`);
+    }
   }
   // gh sends GET unless parameters or a body are given (then POST) or -X/--method says otherwise.
   const methods =
@@ -2548,13 +2554,16 @@ function analyzeGh(fields, cc) {
   // The endpoint is matched without host, query string or fragment (pulls/1/merge?x=1 is still a merge);
   // gh's {branch} placeholder is the current branch. A run-time part is tried with values that would
   // complete a prohibited endpoint (…/pulls/$N/merge, repos/o/r/git/refs/heads/$B, "$ENDPOINT").
-  let path = endpoint
+  let path = normalizeApiPath(endpoint)
     .replace(/^https?:\/\/[^/]+\//, "")
     .replace(/^\/+/, "")
     .replace(/^api\/v3\//, "")
     .replace(/[?#].*$/, "")
     .replace(/\/+$/, "")
     .replaceAll("{branch}", UNK);
+  // A run-time part in a segment after pulls/<n>/ (…/pulls/1/merg$(printf e), …/pulls/1/$X) can
+  // complete the merge endpoint, which no candidate value below would reproduce.
+  if (cc && /(?:^|\/)pulls\/[^/]+\/[^/]*\uE000/.test(path)) throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint: ${GATED_MERGE}`);
   if (path.includes(UNK) && !cc) path = path.replaceAll(UNK, "x");
   const paths = path.includes(UNK) ? API_CANDIDATES.map((c) => path.replaceAll(UNK, c).replace(/\/+$/, "")) : [path];
   for (const m of methods) {
@@ -2563,7 +2572,23 @@ function analyzeGh(fields, cc) {
       if (reason) throw new Deny(reason);
     }
   }
-  if (t.some((x) => /pulls\/[^/\s?#]+\/merge(?:[/?#]|$)/.test(x))) throw new Deny("merging a pull request needs the user's explicit authorization");
+  if (t.some((x) => /pulls\/[^/\s?#]+\/merge(?:[/?#]|$)/.test(normalizeApiPath(x)))) throw new Deny(`merging a pull request through the API is not allowed: ${GATED_MERGE}`);
+}
+
+/**
+ * A gh api endpoint as GitHub routes it: percent-escapes decoded (repeatedly, so %256D is m too),
+ * lower case (routes and owner/name match case-insensitively) and repeated slashes collapsed, so
+ * …/pulls/1/%6Derge, …/pulls/1/MERGE and …/pulls/1//merge all read as …/pulls/1/merge.
+ */
+function normalizeApiPath(endpoint) {
+  let s = endpoint;
+  for (let k = 0; k < 5; k++) {
+    const next = s.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    if (next === s) break;
+    s = next;
+  }
+  const scheme = /^https?:\/\//i.exec(s)?.[0] ?? "";
+  return scheme + s.slice(scheme.length).toLowerCase().replace(/\/{2,}/g, "/");
 }
 
 const GRAPHQL_DENY =
@@ -2604,7 +2629,7 @@ function apiDanger(method, path, fields, unknownFields) {
   if (!m) return null;
   const rest = m[1] ?? "";
   if (rest === "") return method === "DELETE" ? "deleting a repository needs the user's explicit authorization" : null;
-  if (/^pulls\/[^/]+\/merge$/.test(rest)) return "merging a pull request needs the user's explicit authorization";
+  if (/^pulls\/[^/]+\/merge$/.test(rest)) return `merging a pull request through the API is not allowed: ${GATED_MERGE}`;
   if (/^git\/refs(\/|$)/.test(rest)) {
     if (method === "DELETE") return "deleting a branch or tag through the API needs explicit authorization";
     const force = field("force");
@@ -2613,7 +2638,7 @@ function apiDanger(method, path, fields, unknownFields) {
     if (ref.includes(UNK) || /^(refs\/)?heads\/main$/.test(ref)) return "updating main through the API needs the user's explicit authorization (merge through a pull request)";
     return null;
   }
-  if (rest === "merges" && mayBe(field("base"), /^(refs\/heads\/)?main$/)) return "merging into main through the API needs the user's explicit authorization";
+  if (rest === "merges" && mayBe(field("base"), /^(refs\/heads\/)?main$/)) return `merging into main through the API is not allowed: ${GATED_MERGE}`;
   if (/^branches\/main(\/|$)/.test(rest)) return "changing main's branch settings (protection, rename) needs the user's explicit authorization";
   if (/^rulesets(\/|$)/.test(rest)) return "changing or deleting rulesets needs the user's explicit authorization";
   return null;

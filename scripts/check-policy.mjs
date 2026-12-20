@@ -12,6 +12,7 @@
  *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed (NEXORA-OP-1 §11);
+ *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its code and tests) is removed;
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
  *
@@ -249,8 +250,39 @@ for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-
 if (existsSync(join(root, POLICY)) && !/^### 8a\. A report after every stage/m.test(read(POLICY))) {
   errors.push(`${POLICY} must keep §8a (a report after every stage)`);
 }
+// Every report is detailed and closes with "To fix" and "Proposals" (user's instruction, 2026-12-20).
+if (existsSync(join(root, POLICY))) {
+  const s8a = (read(POLICY).split(/^### 8a\./m)[1] ?? "").split(/^## /m)[0];
+  for (const needle of ["**detailed**", "**To fix**", "**Proposals**"]) {
+    if (!s8a.includes(needle)) errors.push(`${POLICY} §8a must require ${needle} in every report`);
+  }
+}
+if (existsSync(join(root, "CLAUDE.md"))) {
+  const claude = read("CLAUDE.md");
+  if (!claude.includes("**To fix**") || !claude.includes("**Proposals**")) {
+    errors.push(`CLAUDE.md must keep the closing "To fix" and "Proposals" sections of every report (NEXORA-OP-1 §8a)`);
+  }
+}
 if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) {
   errors.push(`CLAUDE.md must keep the stage-report rule (NEXORA-OP-1 §8a)`);
+}
+
+// 9c. Gated merge (NEXORA-OP-1 §2.5): the agent merges only through `npm run merge-pr`, whose conditions are
+//     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped.
+const MERGE_PR_SCRIPT = "tsx src/github/merge-pr-cli.ts";
+if (existsSync(join(root, POLICY))) {
+  const s25 = read(POLICY).match(/^### 2\.5 Merging into `main`[\s\S]*?(?=^#{2,3} |(?![\s\S]))/m)?.[0];
+  if (!s25) errors.push(`${POLICY} must keep §2.5 (### 2.5 Merging into \`main\`, the gated merge)`);
+  else if (!s25.includes("npm run merge-pr")) errors.push(`${POLICY} §2.5 must name the gated command npm run merge-pr`);
+}
+try {
+  const scripts = JSON.parse(read("package.json")).scripts ?? {};
+  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly "${MERGE_PR_SCRIPT}" (NEXORA-OP-1 §2.5)`);
+} catch (e) {
+  errors.push(`package.json: ${e.message}`);
+}
+for (const file of ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts"]) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file} (gated merge, NEXORA-OP-1 §2.5)`);
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).

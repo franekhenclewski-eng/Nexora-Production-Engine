@@ -2,8 +2,9 @@
 
 This page explains how the repository keeps an agent from running the Git and GitHub operations that
 [NEXORA-OP-1](../policy/OPERATING-POLICY.md) §3 forbids without the user's explicit authorization: force-push,
-history rewrites, deleting remote branches, merging into `main`, destructive cleanup and weakening required checks.
-The policy is the rule. This page describes the machinery that backs it up, and where that machinery stops.
+history rewrites, deleting remote branches, merging into `main` other than through the gated merge (§2.5),
+destructive cleanup and weakening required checks. The policy is the rule. This page describes the machinery that
+backs it up, and where that machinery stops.
 
 ## Threat model
 
@@ -27,8 +28,9 @@ a pull request, and that includes the GitHub credentials this agent's sessions u
   GraphQL API) and deleting `main`, for this account as for everyone else.
 - What remains open to an admin is the pull-request route: merging a PR into `main` without meeting the rules
   (e.g. before the required check passes), and editing or deleting the ruleset itself, which admin rights allow.
-  Both stay prohibited for the agent by NEXORA-OP-1 §3, and the hook denies PR merges and ruleset writes through
-  `gh api` (see below).
+  Both stay prohibited for the agent by NEXORA-OP-1 §3. The hook denies raw PR merges and ruleset writes through
+  `gh api` (see below); the agent merges only through the gated `npm run merge-pr` (next section), which refuses
+  the mergeable state `blocked` — the state in which only the admin bypass could merge.
 
 Changing the bypass actor is a security boundary, so it is the **user's decision** under NEXORA-OP-1 §4. The agent
 does not change rulesets.
@@ -49,8 +51,29 @@ unregistered, or if `bypassPermissions` is set. [tests/guard-rails.test.ts](../.
 runs the hook end to end, the same way Claude Code does: JSON on stdin, in real temporary repositories.
 
 Layer 3 does not stop someone with merge rights from merging a pull request whose checks are green, and it does not
-stop an admin at all. Under NEXORA-OP-1 that decision belongs to the user. Layers 1 and 2 keep the agent from
-running `gh pr merge`, the merge APIs and the other §3 operations without the user's explicit authorization.
+stop an admin at all. Layers 1 and 2 keep the agent from running raw merge commands (`gh pr merge`, the merge APIs,
+the GraphQL merge mutations, the MCP merge tool) and the other §3 operations.
+
+## The gated merge (NEXORA-OP-1 §2.5)
+
+On the user's instruction of 2026-12-20 the agent merges its own ready pull requests into `main` itself, through one
+command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`
+([`src/github/merge-pr-cli.ts`](../../src/github/merge-pr-cli.ts), conditions in
+[`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
+[`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
+`main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
+judged by a gate it weakened) and the PR changes no protected path (the policy, `.claude/`, the hook, `check:policy`,
+CI workflows, the gate, `package.json` — those need the user's go-ahead; PR #1 is the one authorized exception);
+`main`'s server rules are in place; every check on the head has completed, every Verify run (from the app the
+ruleset pins) succeeded and none failed; Graphify — its own app, not a same-named check run — reviewed the head: the
+run completed at least 5 minutes ago (Graphify posts its findings seconds after it completes the run), it is a real
+review (not "Not reviewed: a newer commit was pushed"), and its inline-findings review of the head exists when it
+reports findings; every finding is resolved in the ledger; and GitHub reports the PR `clean` (or `unstable` only
+because of a neutral Graphify review). It re-reads
+everything right before merging and asks GitHub to merge exactly the evaluated head SHA. It has no admin or bypass
+option. Raw merge commands stay denied by layers 1 and 2, so the gate's conditions cannot be skipped; the hook's
+deny message points to the gated command. `npm run check:policy` fails if the gate, its tests, its npm script or §2.5
+are removed.
 
 ## What the hook checks
 
@@ -59,7 +82,8 @@ running `gh pr merge`, the merge APIs and the other §3 operations without the u
   `--all`/`--prune`, pattern refspecs, pushes to `main`, `git reset --hard`, `git clean -f` (and `git clean`
   when `clean.requireForce` is disabled on the command line or in its environment, or when that configuration
   is computed at run time; writing `clean.requireForce=false` with `git config` is denied too), `git branch -D`,
-  `filter-branch`/`filter-repo`, `update-ref -d`, `gh pr merge`, `gh pr close --delete-branch`, `gh repo delete`.
+  `filter-branch`/`filter-repo`, `update-ref -d`, `gh pr merge` (merges go through `npm run merge-pr`, which the hook allows),
+  `gh pr close --delete-branch`, `gh repo delete`.
 - **GitHub API writes (`gh api`).** The method is read from `-X`/`--method` in any spelling (`-XDELETE`,
   `--method=PATCH`); `-f`/`-F`/`--field`/`--input` without a method mean POST, as gh does. Denied: deleting the
   repository (`DELETE repos/{o}/{r}`); deleting any ref (`DELETE …/git/refs/…`); updating or creating a ref with
@@ -171,7 +195,15 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
 
 - **The server-side ruleset binds this account except through a pull request.** See the threat model: the admin
   bypass is `pull_request`, so an admin can still merge a PR into `main` without meeting the rules or edit the
-  ruleset. For those two, the policy and layers 1–2 are the only barrier for the agent's own GitHub credentials.
+  ruleset. For those two, the policy, layers 1–2 and the gated merge (which never merges a `blocked` PR) are the
+  only barrier for the agent's own GitHub credentials.
+- **The gated merge calls the merge API itself.** `npm run merge-pr` runs `gh api` from a program, which the hook
+  does not inspect (like every npm script, see below). Its safety rests on its own conditions and tests, on
+  `check:policy` keeping it in place, on its gate-integrity condition (the gate that runs must be `main`'s), and on
+  GitHub's own refusal when the head moved. The hook normalizes `gh api` endpoints (percent-escapes, case, repeated
+  slashes) and denies a non-GET pull-request endpoint with a run-time part after `pulls/<n>/`, so spellings such as
+  `…/pulls/1/MERGE` or `…/pulls/1/merg$(printf e)` do not reach the merge API around the gate; a run-time pull
+  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
   targets and Git hooks. In particular a program or script run earlier in the same command line may itself
