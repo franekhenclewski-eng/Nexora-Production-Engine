@@ -97,6 +97,31 @@ class Escalate extends Error {}
 
 const WORD_END = " \t\r\n;&|()<>";
 const REDIRECT_OPS = ["&>>", "&>", "<<<", "<<-", "<<", "<>", "<&", ">>", ">&", ">|", "<", ">"];
+// A word the shell reads as an assignment (NAME=…, NAME+=…, NAME[…]=…), by its source text.
+const ASSIGNMENT_RAW = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
+const SPLIT_SUBSCRIPT =
+  "an array subscript with a blank or one of < > | & ; ( ) in an assignment (A[IFS <<= 1]=x, A[ IFS=1 ]=x) is evaluated as arithmetic that may assign a variable, which cannot be checked";
+
+/**
+ * True when a word starts with NAME[ (unquoted) and its `[` is not closed by an unquoted `]` within the word:
+ * the shell, reading an assignment, would have gone on past the character that ended the word.
+ */
+function openSubscript(segs) {
+  const first = segs[0];
+  if (!first || first.k !== "lit" || first.q) return false;
+  const m = /^[A-Za-z_][A-Za-z0-9_]*\[/.exec(first.v);
+  if (!m) return false;
+  let depth = 0;
+  for (let j = 0; j < segs.length; j++) {
+    const seg = segs[j];
+    if (seg.k !== "lit" || seg.q) continue;
+    for (let p = j === 0 ? m[0].length - 1 : 0; p < seg.v.length; p++) {
+      if (seg.v[p] === "[") depth++;
+      else if (seg.v[p] === "]" && --depth === 0) return false;
+    }
+  }
+  return true;
+}
 // Reserved words, recognised only in command position (bash: unquoted, followed by a blank or operator).
 const KEYWORD = /(if|then|elif|else|fi|do|done|case|esac|while|until|for|select|function|time|\{|\}|!|\[\[)(?=[ \t\r\n;&|()<>]|$)/y;
 // Words that close a compound command's list; they cannot start a command of their own.
@@ -513,6 +538,11 @@ class Parser {
       }
       const start = this.i;
       const word = this.readWord();
+      // NAME[… as the command word or after assignment words: bash reads the word up to the matching `]` as one
+      // assignment word, blanks and < > | & ; ( ) included (A[IFS <<= 1]=x, A[ IFS=1 ]=x), and evaluates the
+      // subscript as arithmetic. The word would end here at such a character: denied (fail closed).
+      if (openSubscript(word.segs) && (!cur || (cur.type === "cmd" && !cur.closed && cur.words.every((w) => ASSIGNMENT_RAW.test(w.raw)))))
+        throw new Deny(SPLIT_SUBSCRIPT);
       if (/^\d+$/.test(src.slice(start, this.i)) && (src[this.i] === "<" || src[this.i] === ">") && src[this.i + 1] !== "(") {
         this.parseRedirect(ensure(start)); // file-descriptor prefix such as 2>&1
         continue;
@@ -941,7 +971,7 @@ function trapSignature({ action, ctx }) {
  */
 function maybeSet(vars, name, entry) {
   const old = vars.get(name);
-  if (old && old.value === entry.value && !!old.unset === !!entry.unset) return;
+  if (old && old.value === entry.value && !!old.unset === !!entry.unset && old.numericOr === entry.numericOr) return;
   vars.set(name, { value: UNKNOWN, exported: !!(old?.exported || entry.exported), refSafe: false });
 }
 
@@ -2013,9 +2043,16 @@ function checkElementSubscript(text, cc) {
  * assign any variable, though only a number. A number in IFS, HOME or CDPATH changes how later words split
  * and where ~ and cd lead: those become run-time values. A number elsewhere (B=5, then git push origin $B)
  * names nothing the guard protects, so other variables keep their values (GUARD-RAILS.md, known limitations).
+ * IFS keeps `numericOr`, the characters it held before when they are known: it is then either those or a
+ * number's (digits and -), so a known value with none of them is still not split (splitValue).
  */
 function forgetArithRuntime(ctx) {
-  for (const n of ["IFS", "HOME", "CDPATH"]) ctx.vars.set(n, { value: UNKNOWN, exported: ctx.vars.get(n)?.exported ?? false });
+  const old = ctx.vars.get("IFS");
+  const before = !old || old.unset ? DEFAULT_IFS : old.value === UNKNOWN ? old.numericOr : old.value;
+  for (const n of ["HOME", "CDPATH"]) ctx.vars.set(n, { value: UNKNOWN, exported: ctx.vars.get(n)?.exported ?? false });
+  const ifs = { value: UNKNOWN, exported: old?.exported ?? false };
+  if (typeof before === "string" && !before.includes(UNK) && !MARKERS.test(before)) ifs.numericOr = before;
+  ctx.vars.set("IFS", ifs);
 }
 
 /** Variables an arithmetic expression's literal text assigns (NAME=, NAME op=, ++NAME, NAME--) become run-time values. */
@@ -2060,7 +2097,14 @@ const subsetOf = (a, b) => {
 function sameVar(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.value === b.value && !!a.unset === !!b.unset && !!a.exported === !!b.exported && !!a.refSafe === !!b.refSafe && !!a.blankless === !!b.blankless;
+  return (
+    a.value === b.value &&
+    !!a.unset === !!b.unset &&
+    !!a.exported === !!b.exported &&
+    !!a.refSafe === !!b.refSafe &&
+    !!a.blankless === !!b.blankless &&
+    a.numericOr === b.numericOr
+  );
 }
 
 /** True when branch state `a` adds nothing to `b` (a repository `b` has not switched is on its original branch). */
@@ -2079,7 +2123,7 @@ function joinStates(ctx, states) {
     const entries = states.map((s) => s.vars.get(name));
     const first = entries[0];
     if (entries.every((e) => e === first)) vars.set(name, first);
-    else if (entries.every((e) => e && e.value === first.value && !!e.unset === !!first.unset))
+    else if (entries.every((e) => e && e.value === first.value && !!e.unset === !!first.unset && e.numericOr === first.numericOr))
       vars.set(name, { ...first, exported: entries.some((e) => e.exported), refSafe: entries.every((e) => e.refSafe), blankless: entries.every((e) => e.blankless) });
     else vars.set(name, { value: UNKNOWN, exported: entries.some((e) => e?.exported), refSafe: false });
   }
@@ -2242,7 +2286,13 @@ function ifsOf(ctx) {
  */
 function splitValue(value, ctx) {
   const ifs = ifsOf(ctx);
-  if (ifs === UNKNOWN) return value === "" ? "" : MAY_SPLIT;
+  if (ifs === UNKNOWN) {
+    // After run-time arithmetic IFS is its earlier value or a number (forgetArithRuntime): a value holding
+    // none of those characters is not split either way.
+    const before = ctx.vars.get("IFS")?.numericOr;
+    if (before !== undefined && ![...value].some((c) => /[0-9-]/.test(c) || before.includes(c))) return markGlob(value);
+    return value === "" ? "" : MAY_SPLIT;
+  }
   // Pathname expansion follows splitting: a wildcard in the value (X='?-hard') is a pattern, as in literal text.
   const marked = markGlob(value);
   if (ifs === "") return marked;

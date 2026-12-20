@@ -3261,3 +3261,65 @@ describe("guard-git: GUARD4 run-time words that cannot name a variable", () => {
     },
   );
 });
+
+// GUARD4 repair, defect 1: bash reads a leading NAME[… word up to its matching `]` as one assignment word,
+// blanks and < > | & ; ( ) included, and evaluates the subscript as arithmetic (A[IFS<<=1]=x makes IFS a
+// digit). The parser would end the word at that character, so such a word is denied in command position.
+describe("guard-git: GUARD4 an element subscript with a blank or a shell operator character", () => {
+  it.each([
+    "X=reset0--hard; A[IFS<<=1]=x; git $X",
+    "X=reset1--hard; A[IFS|=1]=x; git $X",
+    "X=reset0--hard; A[IFS>>=1]=x; git $X",
+    "X=reset0--hard; A[IFS&=1]=x; git $X",
+    "F=x0--force; A[IFS<<=1]=x; git push origin claude/$F",
+    "F=x1--force; A[IFS|=1]=x; git push origin claude/$F",
+    "F=x1--force; A[IFS = 1]=x; git push origin claude/$F",
+    "F=x1--force; A[ IFS=1 ]=x; git push origin claude/$F",
+    "B=main0; A[IFS<<=1]=x; git push origin $B",
+    "Y=1 A[ IFS=1 ]=x; echo",
+    ">f A[ IFS=1 ]=x; echo",
+    "A[(IFS=1)]=x; echo",
+  ])("GUARD4 denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/blank or one of < > \| & ; \( \)/);
+  });
+
+  it.each(["A[0]=x; A[i+1]=x; M[key]=v; echo ok", 'declare -A M; M["a b"]=c; echo ok', "echo A[ b ]", "[ -f x ] && echo ok"])(
+    "GUARD4 allows %s",
+    (command) => {
+      expect(hookDecision(command)).toBeNull();
+    },
+  );
+});
+
+// GUARD4 repair, defect 2: run-time arithmetic may assign IFS a number only, so IFS is then its earlier
+// value or digits and `-`: a known value with none of those characters still stays one word.
+describe("guard-git: GUARD4 run-time arithmetic and a later unquoted known value", () => {
+  it.each([
+    "BR=claude/feature; n=$(wc -l < f); if (( n > 0 )); then git push origin $BR; fi",
+    "BR=claude/feature; n=$(wc -l < f); echo $(( n + 1 )); git push origin $BR",
+    "BR=claude/feature; A[${#A[@]}]=x; git push origin $BR",
+    "BR=claude/feature; read -r k v < f.txt; M[$k]=$v; git push origin $BR",
+    "BR=claude/feature; n=$(cat f); (( n )); (( n )); git push origin $BR",
+  ])("GUARD4 allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  it.each([
+    // Still denied (GUARD-RAILS.md, intended over-denials): a value with a digit or `-`, or a blank of the
+    // earlier IFS, may split; a loop or a branch that may leave another run-time IFS makes IFS run-time.
+    "BR=claude/feature-2; n=$(wc -l < f); if (( n > 0 )); then git push origin $BR; fi",
+    "B='a b'; n=$(cat f); (( n )); git push origin claude/$B",
+    "BR=claude/feature; while read -r k v; do M[$k]=$v; done < f.txt; git push origin $BR",
+    "BR=claude/feature; n=$(cat f); if true; then (( n )); else IFS=$(cat g); fi; git push origin $BR",
+    "X=reset1--hard; i=$(echo IFS=1); (( $i )); git $X",
+  ])("GUARD4 still denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/computed at run time/);
+  });
+
+  it.each(["declare -A seen; seen[--force]=1", "declare -A M; M[a=b]=c", "declare -A M; M[--]=c"])(
+    "GUARD4 denies the associative key %s (an intended over-denial)",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/assigns a variable/);
+    },
+  );
+});
