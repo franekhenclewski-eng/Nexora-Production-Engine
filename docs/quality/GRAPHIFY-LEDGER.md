@@ -68,6 +68,9 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
    - **recurring-resolved** — recorded as fixed / false positive / user-accepted. `npm run check:ledger`
      re-runs its evidence. If it holds, do not re-work it: report it as *known recurring (GF-nnnn)* and answer the
      Graphify comment with the entry and evidence. If it fails, set the entry back to `open` and fix it.
+     An entry closed as `false-positive` without `user-decision:` evidence that a review Graphify gates as
+     blocking reports is not left alone: step 3 reopens it, and this report already shows it as
+     *known-open (to be reopened by --update)* — fix it, or get the user's decision (NEXORA-OP-1 §11).
 3. Record the review: `npm run graphify:triage -- /tmp/review.json --update` (a comment list records every
    reviewed commit, oldest first). Unmatched findings become `open` entries; known ones get the head SHA, the date,
    any new key and source. The tool changes one status only: an entry closed as `false-positive` without

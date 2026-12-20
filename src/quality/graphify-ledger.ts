@@ -116,8 +116,11 @@ const isoDateOrDateTime = z.union([isoDate, z.iso.datetime({ offset: true })]);
  * Graphify reviewed `graphifyReviewedCommit` (R) but not the head, and does not review a PR once it is merged,
  * so before the merge the changes R..T were reviewed by the agent's review workflow (review dimensions and
  * adversarial verification) and every defect found was fixed. `reviewedThrough` (T) is the last commit the
- * review covered; the gate accepts it for the head H when T is H, or when T is an ancestor of H and only the
- * ledger itself changed after T (recording the review changes the head). The PR writes the ledger itself, so the
+ * review covered. The gate (independentReviewCovers in src/github/merge-readiness.ts; docs/quality/GRAPHIFY-LEDGER.md)
+ * accepts it for the head H only when all of these hold: R is the PR's latest commit with a Graphify review, and R
+ * is an ancestor of T (compared R...T when T is not H; a commit of the PR is an ancestor of H); T is H, or T is an ancestor of H and only the ledger itself changed after T
+ * (recording the review changes the head); and Graphify's run on H is no longer queued or in progress (a pending
+ * run is waited for, not replaced by the record). The PR writes the ledger itself, so the
  * gate consults a record only on the user's explicit go-ahead for the PR and its head (`--user-authorized`): a
  * record alone never lets a head merge (GF-0047, NEXORA-OP-1 §2.5).
  */
@@ -630,13 +633,21 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
   // triage() classified each finding against the ledger as it was before --update; an entry this update
   // reopened is open now, so the counts and the Kind column show it as known-open (reopened), as the gate does.
   const isReopened = (t: TriagedFinding) => t.match !== undefined && reopened.has(t.match.entry.id);
-  const kindOf = (t: TriagedFinding): TriageKind => (isReopened(t) ? "known-open" : t.kind);
+  // An entry dismissed without user-decision: evidence that a review Graphify gates as blocking reports is one
+  // that recording this review reopens (recordReview, GF-0045). Without --update it has not been reopened yet;
+  // the report still shows it as it will be (open, blocking), not as a settled recurrence (NEXORA-OP-1 §11).
+  const gatedBlocking = review.blockingCount !== null && review.blockingCount > 0;
+  const willReopen = (t: TriagedFinding) =>
+    gatedBlocking && t.match !== undefined && !reopened.has(t.match.entry.id) && dismissedWithoutUser(t.match.entry);
+  const kindOf = (t: TriagedFinding): TriageKind => (isReopened(t) || willReopen(t) ? "known-open" : t.kind);
   const counts: Record<TriageKind, number> = { new: 0, "possible-match": 0, "known-open": 0, "recurring-resolved": 0 };
   for (const t of result.findings) counts[kindOf(t)]++;
   const reopenedCount = result.findings.filter(isReopened).length;
+  const willReopenCount = result.findings.filter(willReopen).length;
   lines.push(
     `New: ${counts.new} · possible match (treat as new): ${counts["possible-match"]} · known open: ${counts["known-open"]}` +
       (reopenedCount > 0 ? ` (reopened by this update: ${reopenedCount})` : "") +
+      (willReopenCount > 0 ? ` (to be reopened by --update: ${willReopenCount})` : "") +
       ` · known recurring (resolved): ${counts["recurring-resolved"]}`,
     "",
   );
@@ -650,8 +661,14 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
           ? `resembles ${t.possible.entry.id} (${t.possible.similarity.toFixed(2)})`
           : "—";
       const now = e && reopened.get(e.id);
-      const status = now ? `open (reopened from ${e.status}, blocking)` : (e?.status ?? "—");
-      lines.push(`| ${now ? `${kindOf(t)} (reopened)` : t.kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now ? REOPENED_ACTION : ACTION[t.kind]} |`);
+      const pending = e !== undefined && willReopen(t);
+      const status = now
+        ? `open (reopened from ${e.status}, blocking)`
+        : pending
+          ? `${e.status} (--update reopens it: open, blocking)`
+          : (e?.status ?? "—");
+      const kind = now ? `${kindOf(t)} (reopened)` : pending ? `${kindOf(t)} (to be reopened by --update)` : t.kind;
+      lines.push(`| ${kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now || pending ? REOPENED_ACTION : ACTION[t.kind]} |`);
     }
     lines.push("");
   }
@@ -660,7 +677,7 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
     for (const e of reopened.values()) lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Reason: ${REOPEN_REASON}.`);
     lines.push("");
   }
-  const resolved = result.findings.filter((t) => t.kind === "recurring-resolved" && t.match && !reopened.has(t.match.entry.id));
+  const resolved = result.findings.filter((t) => t.match !== undefined && kindOf(t) === "recurring-resolved");
   if (resolved.length > 0) {
     lines.push("Evidence to re-verify:");
     for (const t of resolved) {
