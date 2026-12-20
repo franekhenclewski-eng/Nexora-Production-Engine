@@ -130,6 +130,73 @@ describe("ledger schema", () => {
   });
 });
 
+describe("ledger schema: independent reviews of what Graphify did not review before a merge (NEXORA-OP-1 §11)", () => {
+  const record = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    pr: 2,
+    graphifyReviewedCommit: HEAD_A,
+    reviewedThrough: HEAD_B,
+    reviewedAt: "2026-12-20",
+    reviewer: "agent review workflow: review dimensions and adversarial verification",
+    scope: "every file changed between the two commits",
+    findings: 1,
+    resolution: "the one defect is fixed in the range",
+    verdict: "clean",
+    ...overrides,
+  });
+  const withReviews = (independentReviews: unknown) => parseLedger({ version: 1, repository: "r", entries: [], independentReviews });
+
+  it("is optional (absent means none) and keeps the records it is given", () => {
+    expect(parseLedger({ version: 1, repository: "r", entries: [] }).independentReviews).toEqual([]);
+    expect(withReviews([record()]).independentReviews).toEqual([record()]);
+    expect(withReviews([record({ reviewedAt: "2026-12-20T10:15:00Z", findings: 0 })]).independentReviews).toHaveLength(1);
+    expect(withReviews([record({ reviewedAt: "2026-12-20T10:15:00+01:00" })]).independentReviews).toHaveLength(1);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["a PR number that is not a positive integer", { pr: 0 }],
+    ["a fractional PR number", { pr: 1.5 }],
+    ["an abbreviated Graphify-reviewed commit", { graphifyReviewedCommit: "a".repeat(7) }],
+    ["a 40-hex commit (this repository's ids are SHA-256)", { reviewedThrough: "b".repeat(40) }],
+    ["an upper-case commit", { reviewedThrough: "B".repeat(64) }],
+    ["an impossible date", { reviewedAt: "2026-02-31" }],
+    ["a date-time without a time zone", { reviewedAt: "2026-12-20T10:15:00" }],
+    ["an empty reviewer", { reviewer: " " }],
+    ["an empty scope", { scope: "" }],
+    ["a negative finding count", { findings: -1 }],
+    ["an empty resolution", { resolution: "" }],
+    ["a verdict other than clean", { verdict: "issues" }],
+    ["an unknown key", { extra: true }],
+    ["an empty range (reviewedThrough is the Graphify-reviewed commit)", { reviewedThrough: HEAD_A }],
+  ])("rejects %s", (_label, overrides) => {
+    expect(() => withReviews([record(overrides)])).toThrow();
+  });
+
+  it("rejects a record missing a field, and a list that is not an array", () => {
+    for (const key of ["pr", "graphifyReviewedCommit", "reviewedThrough", "reviewedAt", "reviewer", "scope", "findings", "resolution", "verdict"]) {
+      const { [key]: _omitted, ...rest } = record();
+      expect(() => withReviews([rest]), key).toThrow();
+    }
+    expect(() => withReviews({})).toThrow();
+  });
+
+  it("is kept when a review is recorded (npm run graphify:triage -- --update)", () => {
+    const ledger = withReviews([record()]);
+    expect(recordReview(ledger, review([finding()]), "2026-12-20").independentReviews).toEqual([record()]);
+  });
+
+  it("is validated by check:ledger (the ledger schema) in the CLI", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "nexora-ledger-ir-"));
+    try {
+      writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [], independentReviews: [record({ verdict: "issues" })] }));
+      expect(() => run(["--check-evidence", "--ledger", "ledger.json"], cwd)).toThrow(/verdict/);
+      writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [], independentReviews: [record()] }));
+      expect(run(["--check-evidence", "--ledger", "ledger.json"], cwd).ok).toBe(true);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("review input", () => {
   const status = (extra: Record<string, unknown>) => ({
     review: { head_sha: HEAD_A, status: "completed", findings_total: 22, blocking_count: 0, top_findings: [finding()], ...extra },

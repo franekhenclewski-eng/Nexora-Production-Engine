@@ -38,9 +38,10 @@ development lifecycle proceeds autonomously.
 - **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current
   head once it arrives) and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11,
   `npm run graphify:triage`). A merge needs one finished Graphify review of the PR (made for this PR) with every
-  finding resolved, not a review of every head; a queued or running review of the final head is triaged after the
-  merge and fixed in a follow-up PR, but a completed head review (clean or with findings) is never passed over for an
-  older one and its findings are resolved first (§2.5, §11).
+  finding resolved; a completed head review (clean or with findings) is never passed over for an older one. Graphify
+  does not review a merged PR, so when the commit it last reviewed is not the head, the changes since are covered
+  **before** the merge: wait for Graphify's review of the head, or record an independent review of those changes in
+  the ledger (`independentReviews`), which the gate checks (§2.5, §11).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
   End PR reports with a status from NEXORA-OP-1 §7.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,

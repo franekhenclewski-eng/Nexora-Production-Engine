@@ -14,6 +14,7 @@
 | Amended   | 2026-12-20 — §8a extended: every report is detailed and ends with "To fix" and "Proposals", on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5 protected paths narrowed to the permission core (what defines the agent's permissions, the checks that bind it, the code the gate runs and what decides how that code is loaded), on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§7/§11: a merge needs one completed Graphify review of the PR, made for this PR, with all findings resolved; a queued or running review of the head is not awaited and the final head is triaged after the merge, but a finished head review that reports findings is not passed over, on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5/§7/§11: Graphify does not review a merged PR, so nothing is left for "after the merge": when the commit Graphify last reviewed is not the head, the changes since are covered **before** the merge — by Graphify's own review of the head or by an independent review recorded in the ledger (`independentReviews`), which the gate checks — on the user's explicit instruction |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -92,10 +93,18 @@ when every gate condition holds:
   commit of the PR (the newest one with a finished review counts) its run completed with success or neutral at least
   5 minutes ago (its findings are posted after the run), and when it reports findings its inline-findings review of
   that commit exists. Only a review made for **this** PR counts, on the head as on any older commit: a commit it
-  shares with another PR, reviewed only while Graphify reviewed that other PR, does not. The review of the head
-  itself need not be finished: each push restarts Graphify's 30-minute wait and every re-review can raise new items,
-  so requiring it for every head may never converge. An older review stands in for the head's only while the head
-  has no completed review at all (no Graphify run, a queued or in-progress one, or one titled "Not reviewed"). Once
+  shares with another PR, reviewed only while Graphify reviewed that other PR, does not. An older review (of commit
+  R) counts only while the head (H) has no completed review at all (no Graphify run, a queued or in-progress one, or
+  one titled "Not reviewed"), and then **the changes R..H must be covered before the merge**: Graphify does **not**
+  review a merged PR (it completes a pending run as "Not reviewed: the pull request was merged first", with no
+  review), so a head merged without its own review never gets one. Either (a) wait for Graphify's own review of
+  the head (about 30 minutes after the last push; it is then the head's review and the rules below apply), or (b)
+  have the changes R..T reviewed independently by the agent's review workflow (review dimensions and adversarial
+  verification), fix every defect it finds within R..T, and record the review in the ledger's `independentReviews`
+  (format: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md)) for this PR, from R, with verdict
+  `clean`. The gate reads the ledger at the head and accepts the record when T is H, or when T is an ancestor of H
+  and the only file changed after T is the ledger itself (recording the review changes the head); a missing record,
+  or a comparison that fails, refuses (exit 1) and names both ways forward. Once
   Graphify has completed a review of the head — clean or with findings, made for this PR or for another — an older
   review never stands in for it (fail closed): during the 5 minutes after it completes the merge waits (retryable,
   exit 3); after that, a head review that reports findings while its inline-findings review of the head is missing
@@ -109,15 +118,16 @@ when every gate condition holds:
 
 Never: an admin bypass of the rules (mergeable state "blocked" means do **not** merge) · raw merge commands, the
 GitHub UI or the MCP merge tool · merging with pending or failed checks (the one exception: the Graphify app's own
-run on the head may still be queued or in progress — it is not a required check, and its review is triaged after
-the merge) or with open Graphify findings · force-pushing or rewriting history. A failing condition is fixed and the command re-run; a retryable one (checks or Graphify
+run on the head may still be queued or in progress — it is not a required check — but only when the changes since
+Graphify's last review are covered by an independent review recorded in the ledger, above; there is no review
+"after the merge") or with open Graphify findings · force-pushing or rewriting history. A failing condition is fixed and the command re-run; a retryable one (checks or Graphify
 still running, exit code 3) is waited for; an external blocker follows §5.
 
 After the merge: verify CI on `main` for the merge commit, report the stage (§8a) with status `MERGED — VERIFIED`
-(§7), and keep the feature branch (deleting branches still needs authorization, §3). When the review that counted
-was not the head's (the command then prints "Graphify review of <sha> pending: triage it after merge"), triage the
-Graphify review of the final head against the ledger as soon as it arrives and fix its valid findings in a
-follow-up PR (§11).
+(§7), and keep the feature branch (deleting branches still needs authorization, §3). Nothing about the PR's
+Graphify review is left for after the merge: Graphify does not review a merged PR, so every change in it was
+covered before the merge (by Graphify's review of the head or by the independent review in the ledger), and the
+report names which (§11).
 
 Ordinary changes — dependencies, other workflows, agents, Skills, documentation, code and tests — are merged by
 the agent through the gate. Still with the user's explicit go-ahead: merging a PR the agent did not create, or one
@@ -230,7 +240,7 @@ Every PR report ends with exactly one status:
 | `READY FOR REVIEW` | Implementation complete; validation not yet fully observed. |
 | `VALIDATION IN PROGRESS` | Checks are running. |
 | `CHANGES REQUESTED — ACTIONABLE` | Valid findings exist and are being fixed. |
-| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, while the head's own review may still be pending, i.e. queued or in progress (§2.5, §11); the agent merges it through §2.5. |
+| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, and the changes after the reviewed commit, when it is not the head, covered by an independent review recorded in the ledger (the head's own review may then still be queued or in progress) (§2.5, §11); the agent merges it through §2.5. |
 | `MERGED — VERIFIED` | Merged through §2.5; CI on the merge commit in `main` verified. |
 | `BLOCKED — EXTERNAL OR CRITICAL DEPENDENCY` | Cannot proceed; §5 protocol applied. |
 | `READY WITH DOCUMENTED LIMITATIONS` | Ready, with checks that could not run listed explicitly. |
@@ -303,20 +313,27 @@ compatible with **GitHub** and with **Graphify**. Verification is part of the ta
    branch protection (by name, as GitHub reports it); mergeability and, where required, being up to date with
    the base branch; review comments and reviews.
 2. **Graphify.** The review for the **current** head SHA, its verdict, gate, blocking and advisory findings, once
-   it exists (a review of an older commit proves nothing about the changes after it — which is why the final head's
-   review is still triaged after the merge). Until a finished review of the PR exists, Graphify is reported as
-   pending (`VALIDATION IN PROGRESS`), never as passed. Once one exists with every finding resolved, a review of the
-   head that is still pending (queued or in progress) does not by itself keep the PR in `VALIDATION IN PROGRESS`:
-   the report names the reviewed commit and states the head's review as pending (it is triaged after the merge,
-   below). A head review that has completed is not pending: when it reports findings, they are triaged and resolved
-   before the merge. Graphify exposes only part of its findings
-   (inline PR comments and top findings); the unexposed remainder is reported as a limitation.
+   it exists (a review of an older commit proves nothing about the changes after it). Until a finished review of
+   the PR exists, Graphify is reported as pending (`VALIDATION IN PROGRESS`), never as passed. A head review that
+   has completed is not pending: when it reports findings, they are triaged and resolved before the merge.
+   Graphify exposes only part of its findings (inline PR comments and top findings); the unexposed remainder is
+   reported as a limitation.
    **Before a merge** (§2.5) Graphify must have reviewed the PR **at least once** (a finished review of any of its
-   commits, made for this PR) with every finding it posted on the PR resolved in the ledger; the review of the final
-   head does not have to exist yet, but once it has completed with findings an older review does not replace it —
-   the GitHub checks of the head are still verified before merging. **After the merge** the
-   review of the final head is triaged against the ledger as soon as it arrives, and its valid findings are fixed in
-   a follow-up PR; until then the merged PR's Graphify status for that head is reported as pending.
+   commits, made for this PR) with every finding it posted on the PR resolved in the ledger, and once the review of
+   the head has completed an older review does not replace it. **Graphify does not review a merged PR**: a run still
+   waiting when the PR is merged completes as "Not reviewed: the pull request was merged first", with no review, so
+   a head merged without its own review never gets one and nothing can be triaged "after the merge". Therefore,
+   when the commit Graphify last reviewed (R) is not the head (H), the changes R..H are covered **before** the
+   merge, in one of two ways:
+   (a) wait for Graphify's own review of the head (about 30 minutes after the last push) — it is then the head's
+   review, and its findings are triaged and resolved like any other; or
+   (b) an **independent review** of the changes R..T by the agent's review workflow (review dimensions and
+   adversarial verification of every candidate defect), with every defect it found fixed inside R..T, recorded in
+   the ledger's `independentReviews` (PR, R, T, date, reviewer, scope, number of findings, resolution, verdict
+   `clean`). T is the head, or an ancestor of the head after which only the ledger changed (the commit that records
+   the review). The gate (`npm run merge-pr`) checks the record and refuses without it.
+   While (a) or (b) is not done, the PR stays `VALIDATION IN PROGRESS` and the report names R, H and the way chosen;
+   the GitHub checks of the head are verified before merging either way.
 3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening
    checks, skipping tests or bypassing protections). An error that cannot be fixed within this policy (billing,
    permissions, external outage) follows the §5 critical-blocker protocol and is reported as such.
