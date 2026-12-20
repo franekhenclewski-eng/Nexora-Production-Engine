@@ -30,9 +30,10 @@
  * file runs, no step looks a program up on that PATH: every child gets the trusted PATH (trustedPathDirs: the
  * caller's PATH without relative entries, entries with a node_modules component and entries inside the local
  * checkout), git and npm are resolved to absolute paths on it, npm's JavaScript entry runs with this process's
- * node (process.execPath, not its `env node` shebang), the gate runs with process.execPath, and the gh and git
- * that main's gate starts by name are found on the trusted PATH. The package.json script names the node that
- * runs npm (`"$npm_node_execpath"`), not a `node` from PATH.
+ * node (process.execPath, not its `env node` shebang; on Windows the npm-cli.js beside npm's npm.cmd or sh
+ * shim, because Node does not start a .cmd without a shell and this file never uses one: npmCommand), the gate
+ * runs with process.execPath, and the gh and git that main's gate starts by name are found on the trusted PATH.
+ * The package.json script names the node that runs npm (`"$npm_node_execpath"`), not a `node` from PATH.
  *
  * Before this file runs, the local node_modules still decides: `npm run` starts the script line with the `sh`
  * it finds first on that PATH (or with npm's `script-shell` setting), so a bin named `sh` in the local
@@ -366,7 +367,8 @@ function isExecutableFile(path) {
  * The first executable file `name` in `dirs` whose real path is not in the local checkout (`roots`); undefined
  * when there is none. The real path may have a node_modules component: a globally installed npm links its bin
  * into the prefix's lib/node_modules, and `dirs` (trustedPathDirs) already leaves out every node_modules
- * directory on PATH. On Windows the PATHEXT extensions are tried as well.
+ * directory on PATH. Each name in `extensions` is tried in order in each directory (trustedTools passes PATHEXT's on
+ * Windows, and only the empty one elsewhere).
  */
 export function findExecutable(name, dirs, roots, { isExecutable = isExecutableFile, real = realOrResolved, extensions = [""] } = {}) {
   for (const dir of dirs) {
@@ -378,25 +380,61 @@ export function findExecutable(name, dirs, roots, { isExecutable = isExecutableF
   return undefined;
 }
 
+function isFileAt(path) {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Extensions Windows (CreateProcess, libuv) starts without a shell: Node refuses .bat/.cmd then (CVE-2024-27980). */
+const WINDOWS_PROGRAM = /\.(?:exe|com)$/i;
+
+/**
+ * How to start the npm found at `npmPath` without a shell, as { command, args }:
+ *  - its real path is a JavaScript file (a global install links its bin to lib/node_modules/npm/bin/npm-cli.js):
+ *    that file run by `execPath`, so its `env node` shebang does not search PATH;
+ *  - otherwise, off Windows or for a Windows .exe/.com (Volta's npm.exe): `npmPath` itself;
+ *  - on Windows, a shim (npm.cmd, npm.bat, npm.ps1, or the extensionless sh script the Node installer and
+ *    `npm i -g npm` put beside them): Node 22 refuses to start a .cmd/.bat with shell:false (spawn EINVAL), libuv
+ *    cannot start the sh script (ENOENT), and a shell would reparse the arguments. So the JavaScript entry the shim
+ *    itself runs, node_modules/npm/bin/npm-cli.js beside the shim (the Node installer's directory and an npm prefix
+ *    lay it out so), is run by `execPath`: it must be a file whose real path is not in the local checkout (`roots`).
+ *    When there is none, SetupError with a clear message: the wrapper never falls back to a shell.
+ * Unlike npm.cmd in the Node installer's directory, this does not switch to a newer npm installed in the global
+ * prefix (npm-prefix.js): it runs the npm that was found on the trusted PATH.
+ */
+export function npmCommand(npmPath, roots, { execPath = process.execPath, platform = process.platform, real = realOrResolved, isFile = isFileAt } = {}) {
+  const entry = real(npmPath);
+  if (/\.[cm]?js$/i.test(entry)) return { command: execPath, args: [entry] };
+  if (platform !== "win32" || WINDOWS_PROGRAM.test(entry)) return { command: npmPath, args: [] };
+  const cli = join(dirname(npmPath), "node_modules", "npm", "bin", "npm-cli.js");
+  if (isFile(cli) && !isInside(real(cli), roots)) return { command: execPath, args: [real(cli)] };
+  throw new SetupError(
+    `npm (${npmPath}) is a Windows shim that Node cannot start without a shell (spawn EINVAL or ENOENT), and ${cli}, the JavaScript entry it runs, was not found outside the local checkout: the gated merge does not start npm through a shell`,
+  );
+}
+
 /**
  * The programs the wrapper runs and the environment every child gets: `env` with PATH reduced to its trusted
  * directories (the gate's gh and git are looked up there), git's absolute path, and npm as a command line
- * (its JavaScript entry run by `execPath`, so its `env node` shebang does not search PATH; otherwise npm's
- * absolute path). Throws SetupError when git or npm is not on the trusted PATH.
+ * (npmCommand: its JavaScript entry run by `execPath` where there is one, so no shebang or shim searches PATH and
+ * no shell starts; otherwise npm's absolute path). On Windows only PATHEXT's extensions are tried, in its order
+ * (not the bare name first: that is npm's extensionless sh script), and git only as a .exe or .com, the programs
+ * Node starts without a shell. Throws SetupError when git or npm is not on the trusted PATH or cannot be started.
  */
-export function trustedTools(env, roots, { execPath = process.execPath, platform = process.platform, isExecutable, real = realOrResolved } = {}) {
+export function trustedTools(env, roots, { execPath = process.execPath, platform = process.platform, isExecutable, isFile, real = realOrResolved } = {}) {
   const key = pathKey(env, platform);
   const dirs = trustedPathDirs(env[key], roots, real);
-  const extensions = platform === "win32" ? ["", ...String(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)] : [""];
-  const find = (name) => {
+  const pathext = String(env[Object.keys(env).find((name) => name.toUpperCase() === "PATHEXT") ?? "PATHEXT"] ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  const find = (name, extensions) => {
     const found = findExecutable(name, dirs, roots, { isExecutable, real, extensions });
     if (!found) throw new SetupError(`${name} was not found on PATH outside node_modules directories and the local checkout`);
     return found;
   };
-  const git = find("git");
-  const npmPath = find("npm");
-  const npmEntry = real(npmPath);
-  const npm = /\.[cm]?js$/i.test(npmEntry) ? { command: execPath, args: [npmEntry] } : { command: npmPath, args: [] };
+  const git = find("git", platform === "win32" ? pathext.filter((ext) => WINDOWS_PROGRAM.test(ext)) : [""]);
+  const npm = npmCommand(find("npm", platform === "win32" ? pathext : [""]), roots, { execPath, platform, real, isFile });
   return { git, npm, env: { ...env, [key]: dirs.join(delimiter) } };
 }
 

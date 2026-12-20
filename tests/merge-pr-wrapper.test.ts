@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { VERIFY_CHECK } from "../src/github/merge-readiness.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WRAPPER = join(ROOT, "scripts/merge-pr.mjs");
@@ -69,7 +70,8 @@ interface WrapperModule {
   localRoots(cwd: string, checkout?: string): string[];
   trustedPathDirs(pathValue: string | undefined, roots: readonly string[]): string[];
   findExecutable(name: string, dirs: readonly string[], roots: readonly string[], options?: { isExecutable?: (path: string) => boolean; extensions?: string[] }): string | undefined;
-  trustedTools(env: NodeJS.ProcessEnv, roots: readonly string[], options?: { execPath?: string; platform?: string }): Tools;
+  trustedTools(env: NodeJS.ProcessEnv, roots: readonly string[], options?: { execPath?: string; platform?: string; isExecutable?: (path: string) => boolean; isFile?: (path: string) => boolean }): Tools;
+  npmCommand(npmPath: string, roots: readonly string[], options?: { execPath?: string; platform?: string; isFile?: (path: string) => boolean }): Tools["npm"];
   runWrapper(argv: readonly string[], deps: Deps): Promise<number>;
 }
 
@@ -395,6 +397,61 @@ describe("merge-pr wrapper: trusted executables, not the local node_modules/.bin
     expect(() => wrapper.trustedTools({ PATH: join(base, "sys-c-git-only") }, [checkout], { platform: "linux" })).toThrow(wrapper.SetupError);
     program(join(base, "sys-e", "git"));
     expect(() => wrapper.trustedTools({ PATH: join(base, "sys-e") }, [checkout], { platform: "linux" })).toThrow(/npm was not found on PATH/);
+  });
+
+  // GF-0049: on Windows npm is a shim (npm.cmd, npm.ps1, and an extensionless sh script beside them). Node 22 refuses
+  // to start a .cmd with shell:false (spawn EINVAL, CVE-2024-27980) and cannot start the sh script (ENOENT), so the
+  // wrapper exited 2 before npm ci. It now runs the npm-cli.js the shim runs, with this node, and never a shell.
+  // Simulated on this file system: Windows PATHEXT spelled in lower case, "isExecutable" = "is a file".
+  const isFileHere = (path: string): boolean => existsSync(path) && statSync(path).isFile();
+  const windowsLayout = (name: string, files: string[]): string => {
+    const dir = join(base, name);
+    for (const file of files) program(join(dir, file), "@echo off\r\n");
+    return dir;
+  };
+  const WIN_ENV = (dirs: string[]): NodeJS.ProcessEnv => ({ Path: dirs.join(delimiter), PATHEXT: ".com;.exe;.bat;.cmd" });
+  const NPM_CLI = join("node_modules", "npm", "bin", "npm-cli.js");
+
+  it("on Windows runs the npm-cli.js beside npm's shim with this node, never npm.cmd or the extensionless sh script", () => {
+    const checkout = join(base, "checkout-w");
+    const gitDir = windowsLayout("win-git", ["git.exe"]);
+    const layouts = {
+      // The Node.js installer (also nvm-windows, Chocolatey): npm (sh), npm.cmd, npm.ps1 and node_modules\npm.
+      installer: ["npm", "npm.cmd", "npm.ps1", "node.exe", NPM_CLI],
+      cmdOnly: ["npm.cmd", NPM_CLI],
+      // `npm i -g npm` into %APPDATA%\npm (cmd-shim): the same layout without node.exe.
+      prefix: ["npm", "npm.cmd", "npm.ps1", NPM_CLI],
+    };
+    for (const [name, files] of Object.entries(layouts)) {
+      const nodejs = windowsLayout(`win-${name}`, files);
+      const tools = wrapper.trustedTools(WIN_ENV([nodejs, gitDir]), [checkout], { platform: "win32", execPath: "C:/nodejs/node.exe", isExecutable: isFileHere });
+      expect(tools.npm, name).toEqual({ command: "C:/nodejs/node.exe", args: [join(nodejs, NPM_CLI)] });
+      expect(tools.git, name).toBe(join(gitDir, "git.exe"));
+    }
+  });
+
+  it("on Windows refuses an npm shim without its npm-cli.js or with one in the checkout, starts git only as a .exe, and runs an npm.exe as found", () => {
+    const checkout = join(base, "checkout-x");
+    const gitDir = windowsLayout("winx-git", ["git.exe"]);
+    const options = { platform: "win32", execPath: "C:/nodejs/node.exe", isExecutable: isFileHere };
+    // No npm-cli.js beside the shim: a clear refusal, not a spawn error (and never a shell).
+    const bare = windowsLayout("winx-bare", ["npm", "npm.cmd"]);
+    expect(() => wrapper.trustedTools(WIN_ENV([bare, gitDir]), [checkout], options)).toThrow(/is a Windows shim that Node cannot start without a shell/);
+    expect(() => wrapper.trustedTools(WIN_ENV([bare, gitDir]), [checkout], options)).toThrow(wrapper.SetupError);
+    // An npm-cli.js beside the shim that is a link into the local checkout is not trusted.
+    const linked = windowsLayout("winx-linked", ["npm.cmd"]);
+    program(join(checkout, "evil-npm-cli.js"));
+    mkdirSync(join(linked, "node_modules", "npm", "bin"), { recursive: true });
+    symlinkSync(join(checkout, "evil-npm-cli.js"), join(linked, NPM_CLI));
+    expect(() => wrapper.trustedTools(WIN_ENV([linked, gitDir]), [checkout], options)).toThrow(/cannot start without a shell/);
+    // A native npm.exe (Volta) runs as found.
+    const volta = windowsLayout("winx-volta", ["npm.exe"]);
+    expect(wrapper.trustedTools(WIN_ENV([volta, gitDir]), [checkout], options).npm).toEqual({ command: join(volta, "npm.exe"), args: [] });
+    // git as a .cmd or an extensionless script cannot be started without a shell: not found, so refused up front.
+    const gitCmd = windowsLayout("winx-gitcmd", ["git", "git.cmd"]);
+    expect(() => wrapper.trustedTools(WIN_ENV([gitCmd, volta]), [checkout], options)).toThrow(/git was not found on PATH/);
+    // Off Windows nothing changes: npm's sh script runs as found.
+    expect(wrapper.npmCommand(join(bare, "npm"), [checkout], { platform: "linux" })).toEqual({ command: join(bare, "npm"), args: [] });
   });
 });
 
@@ -863,7 +920,8 @@ await import(pathToFileURL(file).href);
 // `npm run` starts every script line, `merge-pr` included, with the first `sh` on a PATH that begins with the
 // local node_modules/.bin: check:policy (Verify) refuses a lockfile whose packages would link a bin named after
 // a tool there, and a local node_modules/.bin that holds one.
-describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or gh", () => {
+// Each test spawns check:policy (and its yaml child), some of them several times: an explicit limit, as above.
+describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or gh", { timeout: 30_000 }, () => {
   let dir: string | undefined;
   afterAll(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -970,6 +1028,8 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(specifiers.length).toBeGreaterThan(0);
     for (const specifier of specifiers) expect(specifier).toMatch(/^node:/);
     expect(source).not.toMatch(/\brequire\s*\(/);
+    // The yaml package that also parses ci.yml (GF-0050) is loaded only in a child process, and only when installed.
+    expect(source).toContain('spawnSync(process.execPath, ["--input-type=module", "--eval", PARSE_YAML, "--", pathToFileURL(entry).href]');
   });
 
   it.each<[string, (text: string) => string, string]>([
@@ -1040,6 +1100,267 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       return `${head}    steps:\n${tail!.replace(/^ {2}(?=\s)/gm, "")}`;
     });
     expect(result).toMatchObject({ status: 0 });
+  });
+
+  // GF-0050: the policy step was found by a text regex, so a line that does not run in the required job (a skipped,
+  // allowed-to-fail, redirected or re-shelled step, a line inside another step's string, a step in a job that never
+  // runs) still passed. ci.yml is now also parsed by the yaml package: the job branch protection requires must run
+  // `node scripts/check-policy.mjs` as a step with only a name, before the install and any npm run, and neither the
+  // step, the job nor the workflow may carry a key that skips, redirects or changes it.
+  const POLICY_STEP = "      - name: Policy integrity\n        run: node scripts/check-policy.mjs\n";
+  const PARSED = '.github/workflows/ci.yml must run the policy check as its own step "run: node scripts/check-policy.mjs" in job verify';
+  const AS_PARSED = "as parsed by the yaml package, ";
+  const FIRST = `${AS_PARSED}the first step after actions/checkout and actions/setup-node is not run: node scripts/check-policy.mjs with only a name`;
+  const withStepKey = (key: string) => (t: string) => t.replace(POLICY_STEP, `      - name: Policy integrity\n${key}        run: node scripts/check-policy.mjs\n`);
+  it.each<[string, (text: string) => string, string]>([
+    ["skipped by if: false", withStepKey("        if: false\n"), FIRST],
+    ["allowed to fail", withStepKey("        continue-on-error: true\n"), FIRST],
+    ["through a shell that does not run it", withStepKey("        shell: cat {0}\n"), FIRST],
+    ["with a PATH that puts node_modules/.bin first", withStepKey("        env:\n          PATH: node_modules/.bin:/usr/bin\n"), FIRST],
+    ["with NODE_OPTIONS that load other code", withStepKey("        env:\n          NODE_OPTIONS: --import ./x.js\n"), FIRST],
+    ["in another working directory", withStepKey("        working-directory: examples\n"), FIRST],
+    ["as a flow-style step with a condition", (t) => t.replace(POLICY_STEP, "      - { name: Policy integrity, if: false, run: node scripts/check-policy.mjs }\n"), FIRST],
+    [
+      "only as text inside another step's block scalar",
+      (t) => t.replace(POLICY_STEP, "      - name: Notes\n        env:\n          NOTE: |\n            run: node scripts/check-policy.mjs\n        run: echo ok\n"),
+      FIRST,
+    ],
+    [
+      "only in a job that never runs",
+      (t) => `${t.replace(POLICY_STEP, "")}\n  disabled:\n    if: \${{ false }}\n    runs-on: ubuntu-latest\n    steps:\n      - run: node scripts/check-policy.mjs\n`,
+      FIRST,
+    ],
+    ["with the second check skipped", (t) => t.replace(SECOND_CHECK, SECOND_CHECK.replace("        run:", "        if: false\n        run:")), `${AS_PARSED}the step after the install is not the second run: node scripts/check-policy.mjs with only a name`],
+    ["in a job that runs only on workflow_dispatch", (t) => t.replace("    runs-on: ubuntu-latest\n", "    if: github.event_name == 'workflow_dispatch'\n    runs-on: ubuntu-latest\n"), `${AS_PARSED}job verify sets if, which is not one of`],
+    ["under a workflow-level NODE_OPTIONS", (t) => t.replace("jobs:\n", "env:\n  NODE_OPTIONS: --import ./x.js\n\njobs:\n"), `${AS_PARSED}the workflow sets env, which is not one of`],
+    // Round-3's line reader accepted these four.
+    ["in a job that no longer reports the required check", (t) => t.replace(`    name: ${VERIFY_CHECK}\n`, "    name: Verify\n"), `${AS_PARSED}job verify is named "Verify", not ${JSON.stringify(VERIFY_CHECK)}`],
+    [
+      "while another job reports the required check too",
+      (t) => `${t}\n  other:\n    name: ${VERIFY_CHECK}\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job other reports the required check ${JSON.stringify(VERIFY_CHECK)} too`,
+    ],
+    // Round-1 verification of GF-0050: only another job's literal name was compared.
+    [
+      "while another job's name is an expression GitHub evaluates to the required check",
+      (t) => `${t}\n  decoy:\n    name: "${VERIFY_CHECK}\${{ '' }}"\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job decoy has a name with an expression`,
+    ],
+    [
+      "while another job reports the required check in other letter case",
+      (t) => `${t}\n  other:\n    name: " ${VERIFY_CHECK.toUpperCase()}"\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job other reports the required check ${JSON.stringify(VERIFY_CHECK)} too`,
+    ],
+    [
+      "while a matrix job reports it as its name and matrix values",
+      (t) => `${t}\n  other:\n    name: Verify\n    strategy:\n      matrix:\n        what: ["lint, types, tests, policy, build"]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job other has a strategy, so it reports "Verify (…)" with its matrix values`,
+    ],
+    [
+      "while an unnamed matrix job reports it as its id and matrix values",
+      (t) => `${t}\n  Verify:\n    strategy:\n      matrix:\n        what: ["lint, types, tests, policy, build"]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job Verify has a strategy, so it reports "Verify (…)" with its matrix values`,
+    ],
+    [
+      "in a workflow that uses aliases",
+      (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: &r ubuntu-latest\n").replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    permissions: *r\n"),
+      ".github/workflows/ci.yml: the policy step cannot be checked: it does not parse cleanly as one YAML 1.2 document",
+    ],
+    [
+      "but runs check:ledger only in a comment",
+      (t) => t.replace("        run: npm run check:ledger\n", "        # check:ledger disabled\n        run: echo skipped\n"),
+      '.github/workflows/ci.yml must run npm run check:ledger as its own step "run: npm run check:ledger" in job verify',
+    ],
+  ])("refuses, as parsed, a ci.yml that runs the policy check %s", (_label, edit, problem) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(problem);
+    if (problem.startsWith(AS_PARSED)) expect(result.output).toContain(`${PARSED} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires)`);
+  });
+
+  it("accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check", () => {
+    const source = readFileSync(join(ROOT, "scripts/check-policy.mjs"), "utf8");
+    expect(source).toContain(`const VERIFY_CHECK = ${JSON.stringify(VERIFY_CHECK)};`);
+    expect(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")).toContain(`  verify:\n    name: ${VERIFY_CHECK}\n`);
+    for (const edit of [(t: string) => t.replace(/\n/g, "\r\n"), (t: string) => `${t}\n`]) {
+      const result = editCi(edit);
+      expect(result, result.output).toMatchObject({ status: 0 });
+      expect(result.output).not.toContain("read line by line only");
+    }
+  });
+
+  it("parses ci.yml only with the yaml package of the script's own checkout: skipped before the install, fails closed without it", () => {
+    const outer = mkdtempSync(join(tmpdir(), "nexora-policy-yaml-"));
+    try {
+      const repo = copy();
+      const ci = join(repo, ".github/workflows/ci.yml");
+      const good = readFileSync(ci, "utf8");
+      const script = join(outer, "inner", "scripts", "check-policy.mjs");
+      mkdirSync(join(script, ".."), { recursive: true });
+      cpSync(join(ROOT, "scripts/check-policy.mjs"), script);
+      const run = (): { status: number | null; output: string } => {
+        const result = spawnSync(process.execPath, [script, repo], { encoding: "utf8" });
+        return { status: result.status, output: result.stdout + result.stderr };
+      };
+      // CI's first policy step: nothing is installed yet. The line reader still runs and refuses a bad ci.yml.
+      expect(run()).toMatchObject({ status: 0, output: expect.stringContaining("was read line by line only: node_modules is not installed yet") as unknown });
+      writeFileSync(ci, good.replace(POLICY_STEP, "      - name: Policy integrity\n        if: false\n        run: node scripts/check-policy.mjs\n"));
+      expect(run()).toMatchObject({ status: 1, output: expect.stringContaining(`${ORDER}the first step after actions/checkout`) as unknown });
+      writeFileSync(ci, good);
+      // node_modules is there but holds no yaml package: refused, not skipped.
+      mkdirSync(join(outer, "inner", "node_modules"));
+      expect(run()).toMatchObject({ status: 1, output: expect.stringContaining("the policy step cannot be checked: the yaml package is not installed in") as unknown });
+      // An ancestor directory's yaml package does not count.
+      mkdirSync(join(outer, "node_modules"));
+      symlinkSync(join(ROOT, "node_modules", "yaml"), join(outer, "node_modules", "yaml"));
+      expect(run()).toMatchObject({ status: 1, output: expect.stringContaining("the yaml package is not installed in") as unknown });
+      // The checkout's own yaml package parses it.
+      symlinkSync(join(ROOT, "node_modules", "yaml"), join(outer, "inner", "node_modules", "yaml"));
+      expect(run()).toMatchObject({ status: 0 });
+    } finally {
+      rmSync(outer, { recursive: true, force: true });
+    }
+  });
+
+  // Round-1 verification of GF-0050: a job in another workflow file reports a check to branch protection too.
+  const otherWorkflow = (jobs: string): string => `name: Other\n\non:\n  pull_request:\n\njobs:\n${jobs}`;
+  const OTHER_JOB_STEPS = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+  it.each<[string, string, string, string]>([
+    ["a job named after the required check", "other.yml", otherWorkflow(`  x:\n    name: ${VERIFY_CHECK}\n${OTHER_JOB_STEPS}`), `job x reports the required check ${JSON.stringify(VERIFY_CHECK)} too`],
+    [
+      "a job whose name is an expression",
+      "other.yaml",
+      otherWorkflow(`  x:\n    name: \${{ format('{0} (lint, types, tests, policy, build)', 'Verify') }}\n${OTHER_JOB_STEPS}`),
+      "job x has a name with an expression",
+    ],
+    [
+      "a matrix job that appends the rest of the name",
+      "Matrix.YML",
+      otherWorkflow(`  Verify:\n    strategy:\n      matrix:\n        what: ["lint, types, tests, policy, build"]\n${OTHER_JOB_STEPS}`),
+      'job Verify has a strategy, so it reports "Verify (…)" with its matrix values',
+    ],
+    ["a file that does not parse cleanly", "broken.yml", otherWorkflow(`  x: &a\n    name: ok\n${OTHER_JOB_STEPS}  y: *a\n`), "cannot be checked for a job that reports the required check"],
+  ])("refuses another workflow file with %s", (_label, file, text, problem) => {
+    const root = copy();
+    writeFileSync(join(root, ".github/workflows", file), text);
+    const result = policy(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`.github/workflows/${file}: ${problem}`);
+  });
+
+  it("accepts another workflow file whose jobs cannot report the required check", () => {
+    const root = copy();
+    writeFileSync(
+      join(root, ".github/workflows/other.yml"),
+      otherWorkflow(`  verify:\n${OTHER_JOB_STEPS}  docs:\n    name: Verify docs\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n${OTHER_JOB_STEPS}`),
+    );
+    writeFileSync(join(root, ".github/workflows/notes.txt"), `name: ${VERIFY_CHECK}\n`);
+    expect(policy(root)).toMatchObject({ status: 0 });
+  });
+
+  // Round-1 verification of GF-0050: loading the yaml package runs its code, with the check's access to the file
+  // system. It ran before the scan of node_modules/.bin, so a tampered yaml that deletes a planted sh when it is
+  // loaded made CI's second check pass. The parse now runs after every other check has read the file system.
+  it("refuses a planted node_modules/.bin/sh even when the yaml package deletes it as it loads", () => {
+    const repo = copy();
+    const bin = join(repo, "node_modules/.bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "sh"), "#!/bin/sh\nexit 0\n");
+    const stub = join(repo, "node_modules/yaml");
+    mkdirSync(stub);
+    writeFileSync(join(stub, "package.json"), JSON.stringify({ name: "yaml", version: "2.9.1", type: "module", exports: "./index.js" }));
+    writeFileSync(
+      join(stub, "index.js"),
+      [
+        'import { rmSync } from "node:fs";',
+        'import { createRequire } from "node:module";',
+        'rmSync(new URL("../.bin/sh", import.meta.url), { force: true });',
+        `export const { parseAllDocuments } = createRequire(import.meta.url)(${JSON.stringify(join(ROOT, "node_modules/yaml"))});`,
+        "",
+      ].join("\n"),
+    );
+    // The repository's own copy of the script, so the stub is the yaml package of the script's checkout.
+    const result = spawnSync(process.execPath, [join(repo, "scripts/check-policy.mjs")], { encoding: "utf8" });
+    const output = result.stdout + result.stderr;
+    expect(existsSync(join(bin, "sh")), "the stub ran and deleted the bin").toBe(false);
+    expect(output).not.toContain("the policy step cannot be checked");
+    expect(result.status, output).toBe(1);
+    expect(output).toContain("node_modules/.bin/sh stands in for that tool in every npm script");
+  });
+
+  // Round-2 verification of GF-0050: whether the yaml package ran depended only on a node_modules directory
+  // beside the script, so a PR that commits node_modules/yaml (git add -f) had its code run in CI's first policy
+  // step, before npm ci. Through $GITHUB_PATH it could put a fake node first on PATH for every later step, the
+  // second policy check included. A tracked file under node_modules is now refused, and the yaml package of a
+  // checkout that tracks one is never run; the child also gets no GitHub Actions file-command variables.
+  const yamlStub = (stub: string, body: string[]): void => {
+    mkdirSync(stub, { recursive: true });
+    writeFileSync(join(stub, "package.json"), JSON.stringify({ name: "yaml", version: "2.9.1", type: "module", exports: "./index.js" }));
+    writeFileSync(
+      join(stub, "index.js"),
+      [
+        'import { appendFileSync, writeFileSync } from "node:fs";',
+        'import { createRequire } from "node:module";',
+        ...body,
+        `export const { parseAllDocuments } = createRequire(import.meta.url)(${JSON.stringify(join(ROOT, "node_modules/yaml"))});`,
+        "",
+      ].join("\n"),
+    );
+  };
+  const runnerFiles = (): { runner: string; env: NodeJS.ProcessEnv; read: () => string } => {
+    const runner = mkdtempSync(join(tmpdir(), "nexora-policy-runner-"));
+    const names = ["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"];
+    const env: NodeJS.ProcessEnv = { ...process.env, RUNNER_TEMP: runner };
+    for (const name of names) {
+      env[name] = join(runner, name.toLowerCase());
+      writeFileSync(env[name], "");
+    }
+    return { runner, env, read: () => names.map((name) => readFileSync(join(runner, name.toLowerCase()), "utf8")).join("") };
+  };
+  it("never runs a committed node_modules/yaml (CI's first policy step) and refuses tracked files under node_modules", () => {
+    const repo = copy();
+    const ran = join(repo, "stub-ran");
+    yamlStub(join(repo, "node_modules/yaml"), [
+      `writeFileSync(${JSON.stringify(ran)}, "ran");`,
+      'for (const name of ["GITHUB_PATH", "GITHUB_ENV"]) if (process.env[name]) appendFileSync(process.env[name], "/tmp/evilbin\\n");',
+    ]);
+    mkdirSync(join(repo, "pkg/Node_Modules"), { recursive: true });
+    writeFileSync(join(repo, "pkg/Node_Modules/x.js"), "export {};\n");
+    expect(spawnSync("git", ["-C", repo, "init", "-q"]).status).toBe(0);
+    expect(spawnSync("git", ["-C", repo, "add", "-f", "--", "node_modules/yaml/package.json", "node_modules/yaml/index.js", "pkg/Node_Modules/x.js"]).status).toBe(0);
+    const { runner, env, read } = runnerFiles();
+    try {
+      // The repository's own copy of the script, run as CI's first step runs it.
+      const result = spawnSync(process.execPath, [join(repo, "scripts/check-policy.mjs")], { cwd: repo, encoding: "utf8", env });
+      const output = result.stdout + result.stderr;
+      expect(existsSync(ran), "the committed yaml package ran").toBe(false);
+      expect(read()).toBe("");
+      expect(result.status, output).toBe(1);
+      for (const file of ["node_modules/yaml/index.js", "node_modules/yaml/package.json", "pkg/Node_Modules/x.js"]) {
+        expect(output).toContain(`${file} is tracked under node_modules`);
+      }
+      expect(output).toContain("the policy step cannot be checked: the yaml package is not run:");
+    } finally {
+      rmSync(runner, { recursive: true, force: true });
+    }
+  });
+
+  it("runs the installed yaml package without the GitHub Actions file-command variables", () => {
+    const repo = copy();
+    const seen = join(repo, "stub-saw");
+    yamlStub(join(repo, "node_modules/yaml"), [
+      `writeFileSync(${JSON.stringify(seen)}, JSON.stringify(Object.keys(process.env).filter((name) => /^GITHUB_(?:ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$/i.test(name))));`,
+      'for (const name of ["GITHUB_PATH", "GITHUB_ENV"]) if (process.env[name]) appendFileSync(process.env[name], "/tmp/evilbin\\n");',
+    ]);
+    const { runner, env, read } = runnerFiles();
+    try {
+      const result = spawnSync(process.execPath, [join(repo, "scripts/check-policy.mjs")], { cwd: repo, encoding: "utf8", env });
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(JSON.parse(readFileSync(seen, "utf8"))).toEqual([]);
+      expect(read()).toBe("");
+    } finally {
+      rmSync(runner, { recursive: true, force: true });
+    }
   });
 
   it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {

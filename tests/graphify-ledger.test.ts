@@ -959,7 +959,9 @@ describe("graphify-triage CLI", () => {
   });
 });
 
-describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
+// Each test spawns check:policy (and its yaml child) several times: under the full parallel suite that took
+// longer than the default 5 s once, so these suites get an explicit limit.
+describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, () => {
   let dir: string | undefined;
   afterEach(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -1070,7 +1072,12 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(noGit.output).toMatch(cannotList);
     // A plain copy that is not a checkout is not an error: there is no index to list.
     const plain = runPolicyAfter(() => undefined, { ...process.env, PATH: "" });
-    expect(plain.status, plain.output).toBe(0);
+    expect(plain.output).not.toMatch(cannotList);
+    // The script's own checkout is one, though, and without git whether it commits its node_modules (the yaml
+    // package that parses ci.yml) is unknown: that package is not run, and the check fails closed (GF-0050).
+    expect(plain.status, plain.output).toBe(1);
+    expect(plain.output).toMatch(/the yaml package is not run: git cannot list the tracked files of .*, so its node_modules may be committed code/);
+    expect(plain.output.match(/✖/g)).toHaveLength(1);
   });
 
   it("fails when §11 is removed from the policy", () => {

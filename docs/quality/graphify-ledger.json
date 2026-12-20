@@ -1323,13 +1323,17 @@
       "category": "unknown",
       "severity": "bug",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "scripts/merge-pr.mjs (npmCommand) no longer spawns npm's Windows shim: on win32 it tries only PATHEXT's extensions, takes git only as a .exe or .com, and runs the node_modules/npm/bin/npm-cli.js beside npm.cmd or the extensionless sh script with this process's node (real path outside the local checkout), never a shell; without that file it stops with a clear SetupError before fetching instead of a spawn EINVAL/ENOENT. A native npm.exe runs as found; Linux is unchanged.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › on Windows runs the npm-cli.js beside npm's shim with this node, never npm.cmd or the extensionless sh script",
+        "test:tests/merge-pr-wrapper.test.ts › on Windows refuses an npm shim without its npm-cli.js or with one in the checkout, starts git only as a .exe, and runs an npm.exe as found"
+      ]
     },
     {
       "id": "GF-0050",
@@ -1346,13 +1350,29 @@
       "category": "unknown",
       "severity": "risk",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "scripts/check-policy.mjs replaces the text regex with a parse of ci.yml by the yaml package (in a child process without the GitHub Actions file-command variables, from the script's own node_modules; skipped when there is no node_modules, fails closed when node_modules lacks it and never runs it from a checkout that tracks a file under node_modules, which check:policy also refuses, so CI's first, pre-install step runs node built-ins only): the job verify must report the required check, keep only allowed workflow and job keys, start with checkout/setup-node, then the policy step, npm ci --ignore-scripts and the policy step again, each with only a name and a run, and run npm run check:ledger as a step; aliases, merge keys, directives and duplicate keys are refused. No other job in ci.yml or in any other workflow file may report or be able to report the required check (by its name or id in any letter case, by a name with a ${{ }} expression, or by a matrix that appends \" (<values>)\"). Because loading the yaml package runs its code, the parse runs last, after the node_modules/.bin scan, the lockfile checks, the secret scan and the line reading, so a tampered yaml can no longer hide a planted sh. The round-3 line reader still runs as well.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check skipped by if: false",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check only as text inside another step's block scalar",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check only in a job that never runs",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check in a job that no longer reports the required check",
+        "test:tests/merge-pr-wrapper.test.ts › accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check",
+        "test:tests/merge-pr-wrapper.test.ts › parses ci.yml only with the yaml package of the script's own checkout: skipped before the install, fails closed without it",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check while another job's name is an expression GitHub evaluates to the required check",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check while a matrix job reports it as its name and matrix values",
+        "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a job named after the required check",
+        "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a job whose name is an expression",
+        "test:tests/merge-pr-wrapper.test.ts › accepts another workflow file whose jobs cannot report the required check",
+        "test:tests/merge-pr-wrapper.test.ts › refuses a planted node_modules/.bin/sh even when the yaml package deletes it as it loads",
+        "test:tests/merge-pr-wrapper.test.ts › never runs a committed node_modules/yaml (CI's first policy step) and refuses tracked files under node_modules",
+        "test:tests/merge-pr-wrapper.test.ts › runs the installed yaml package without the GitHub Actions file-command variables"
+      ]
     },
     {
       "id": "GF-0051",
