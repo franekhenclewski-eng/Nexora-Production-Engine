@@ -31,7 +31,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 | --- | --- |
 | CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
-| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR is enough — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
+| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR with every finding resolved, and, when it is of an older commit, the changes since covered by Graphify's review of the head or by an independent review in the ledger — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
@@ -71,15 +71,21 @@ Each step above (push, CI verification, each fix loop, Graphify triage) is a sta
 After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) and at least one finished
 Graphify review of the PR (made for this PR — on the head as on an older commit, a commit shared with another PR,
 reviewed only for that PR, does not count) whose findings — on every commit of the PR — are resolved in the ledger
-(§4a). The review of the head itself need not be finished: each push restarts Graphify's 30-minute wait, so waiting
-for every head may never converge. Once Graphify has completed a review of the head, though — clean or with
-findings, made for this PR or for another — an older review never stands in for it: its findings are triaged and
-resolved before the merge (NEXORA-OP-1 §2.5, §11).
+(§4a). Once Graphify has completed a review of the head — clean or with findings, made for this PR or for
+another — an older review never stands in for it: its findings are triaged and resolved before the merge. When the
+review that counts is of an older commit R and the head H has none of its own yet, the changes R..H are covered
+**before** the merge, because Graphify does not review a merged PR ("Not reviewed: the pull request was merged
+first"): either wait for Graphify's review of H (about 30 minutes after the last push), or review R..H independently
+with the review workflow (review dimensions, adversarial verification), fix every defect it finds, and record it in
+the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDGER.md#independent-reviews))
+(NEXORA-OP-1 §2.5, §11).
 
 1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from an up-to-date checkout
    whose gate files equal `main`'s (gate-integrity). A queued or running Graphify review of the head does not hold the
-   merge when an earlier commit's review counts (`graphify-reviewed` names that commit); a completed one does, clean
-   or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
+   merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger at the head
+   records an independent review of the changes since (for this PR, from that commit, through the head or through an
+   ancestor that comes after that commit and after which only the ledger changed); without one, `graphify-reviewed` refuses with exit 1 and names both
+   ways forward. A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
    mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
@@ -92,9 +98,9 @@ resolved before the merge (NEXORA-OP-1 §2.5, §11).
    default) and confirms the PR is merged.
 3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
    report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
-4. If the command printed "Graphify review of <sha> pending: triage it after merge", report Graphify for that head as
-   pending; when its review arrives, triage it against the ledger (§4a, `--head <sha>`) and fix its valid findings in
-   a follow-up PR (NEXORA-OP-1 §11).
+4. Nothing about Graphify is left for after the merge: Graphify does not review a merged PR. The report states
+   which review covered the head — Graphify's own, or the independent review recorded in the ledger (with its range)
+   (NEXORA-OP-1 §11).
 
 PRs the agent did not create, and PRs that change the permission core (`docs/policy/`, `.claude/settings*.json` in
 any directory, `scripts/hooks/`, `scripts/check-policy.mjs`, `.github/workflows/ci.yml`, the gate and what decides

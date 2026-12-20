@@ -8,7 +8,7 @@
  * The gate never proceeds on mergeable state "blocked": that is exactly the state in which only an
  * administrator's bypass of the ruleset could merge.
  */
-import { isScalar, parseDocument, visit } from "yaml";
+import { isCollection, isPair, isScalar, parseDocument } from "yaml";
 import { z } from "zod";
 import type { Ledger } from "../quality/graphify-ledger.js";
 
@@ -156,6 +156,8 @@ export const PERMISSION_KEYS: ReadonlySet<string> = new Set(["allowedtools", "pe
 export function foldKey(key: string): string {
   return key.normalize("NFKC").toUpperCase().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
+/** Why a .claude/ file whose nesting overflows the parser could not be checked (it is then refused). */
+const TOO_DEEP = "its nesting is too deep to check";
 /** YAML frontmatter: a first line `---` and the next line `---` (or `...`). */
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
@@ -164,6 +166,8 @@ const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \
  * refused: fail closed). Three checks: PERMISSION_FRONTMATTER_KEY over the whole text; the YAML frontmatter
  * (a file that starts with `---`) parsed with `yaml`, every key decoded; a `.json` file parsed, every key.
  * A frontmatter or JSON that does not parse, an unclosed frontmatter and a non-scalar YAML key are refused.
+ * The keys are walked with an explicit stack (any depth the parser accepts is checked); nesting too deep for the
+ * parser itself (a RangeError, or `yaml`'s RESOURCE_EXHAUSTION) is refused as "its nesting is too deep to check".
  */
 export function claudeFilePermissionKeys(path: string, text: string): { ok: true; keys: string[] } | { ok: false; reason: string } {
   const keys = new Set<string>();
@@ -178,34 +182,50 @@ export function claudeFilePermissionKeys(path: string, text: string): { ok: true
     let value: unknown;
     try {
       value = JSON.parse(text);
-    } catch {
-      return fail("it is not valid JSON");
+    } catch (error) {
+      return fail(error instanceof RangeError ? TOO_DEEP : "it is not valid JSON");
     }
-    const walk = (v: unknown): void => {
-      if (Array.isArray(v)) v.forEach(walk);
+    // An explicit stack, not recursion: a deeply nested value must not overflow the gate's call stack.
+    const stack: unknown[] = [value];
+    while (stack.length > 0) {
+      const v = stack.pop();
+      if (Array.isArray(v)) for (const inner of v) stack.push(inner);
       else if (v !== null && typeof v === "object")
         for (const [k, inner] of Object.entries(v)) {
           check(k);
-          walk(inner);
+          stack.push(inner);
         }
-    };
-    walk(value);
+    }
   } else if (/^\uFEFF?---/.test(text)) {
     const front = FRONTMATTER.exec(text);
     if (front === null) return fail("its frontmatter is not closed");
     // uniqueKeys: false: the duplicate-key check is quadratic in the number of keys (a large frontmatter would
     // stall the gate), and the walk below reads every key, duplicates included.
-    const doc = parseDocument(front[1] ?? "", { prettyErrors: false, uniqueKeys: false });
+    let doc: ReturnType<typeof parseDocument>;
+    try {
+      doc = parseDocument(front[1] ?? "", { prettyErrors: false, uniqueKeys: false });
+    } catch (error) {
+      if (error instanceof RangeError) return fail(TOO_DEEP);
+      throw error;
+    }
+    // `yaml` reports its own stack overflow on deep nesting as RESOURCE_EXHAUSTION.
+    if (doc.errors.some((e) => e.code === "RESOURCE_EXHAUSTION")) return fail(TOO_DEEP);
     if (doc.errors.length > 0) return fail(`its frontmatter is not valid YAML (${doc.errors[0]?.message.split("\n")[0] ?? "parse error"})`);
     let complexKey = false;
-    visit(doc, {
-      Pair(_, pair) {
-        const key: unknown = pair.key;
-        if (key === null) return;
+    // An explicit stack over the nodes (yaml's `visit` recurses): every pair's key, at any depth.
+    const nodes: unknown[] = [doc.contents];
+    while (nodes.length > 0) {
+      const node = nodes.pop();
+      if (isPair(node)) {
+        const key: unknown = node.key;
         if (isScalar(key)) check(String(key.value));
-        else complexKey = true;
-      },
-    });
+        else if (key !== null) {
+          complexKey = true;
+          nodes.push(key);
+        }
+        nodes.push(node.value);
+      } else if (isCollection(node)) for (const item of node.items) nodes.push(item);
+    }
     if (complexKey) return fail("its frontmatter has a key that is not a plain scalar (an alias or a collection)");
   }
   return { ok: true, keys: [...keys] };
@@ -367,6 +387,28 @@ export interface CommitRuns {
   checkRuns: CheckRun[];
 }
 
+/** The Graphify findings ledger in the repository; the gate reads it as of the PR's head. */
+export const LEDGER_PATH = "docs/quality/graphify-ledger.json";
+
+/**
+ * `GET repos/{r}/compare/{A}...{B}` (only the fields read): whether A is an ancestor of B (status "ahead",
+ * behind_by 0, merge base A) and which files changed between them (GitHub lists up to 300). The gate reads
+ * T...H (an independent review's last commit T with the head H) and R...T (Graphify's reviewed commit R with T).
+ */
+export const CompareSchema = z.object({
+  status: z.string(),
+  ahead_by: z.number().int().nonnegative(),
+  behind_by: z.number().int().nonnegative(),
+  merge_base_commit: z.object({ sha }),
+  files: z.array(ChangedFileSchema).optional(),
+});
+export type Compare = z.infer<typeof CompareSchema>;
+/**
+ * A comparison `base`...`head`, or why it failed: an independent review's last commit T with the head H
+ * (T...H), or Graphify's reviewed commit R with T (R...T, so that the reviewed range R..T runs forward).
+ */
+export type RangeCompare = { base: string; head: string; compare: Compare } | { base: string; head: string; error: string };
+
 /** One entry of `GET repos/{r}/rules/branches/main` (the rules active on the branch). */
 export const BranchRuleSchema = z.object({ type: z.string(), parameters: z.unknown().optional() });
 export type BranchRule = z.infer<typeof BranchRuleSchema>;
@@ -416,6 +458,12 @@ export interface MergeReadinessInput {
   rules: BranchRule[];
   /** The Graphify findings ledger as of the PR's head. */
   ledger: Ledger;
+  /**
+   * For each independent review in the ledger for this PR whose last commit T is not the head: T compared with
+   * the head (T...H) and Graphify's reviewed commit R compared with T (R...T); needed only when Graphify's
+   * counted review is of an older commit; a missing one refuses.
+   */
+  reviewCompares?: RangeCompare[] | undefined;
   /** The time of the evaluation (Graphify's settle period is measured against it). */
   now: Date;
 }
@@ -432,8 +480,9 @@ export interface MergeReadiness {
   /** Not ready, but only for reasons that can clear by waiting (checks or GitHub still computing). */
   retryable: boolean;
   /**
-   * Which commit's Graphify review counted (null: none) and whether it is the head's. When it is not,
-   * the review of the final head is triaged after the merge (NEXORA-OP-1 §11).
+   * Which commit's Graphify review counted (null: none) and whether it is the head's. When it is not, the
+   * PR is ready only with an independent review of the changes since in the ledger (NEXORA-OP-1 §11):
+   * Graphify does not review a merged PR, so its review of the head can no longer come after the merge.
    */
   graphify: { reviewedCommit: string | null; headReviewed: boolean };
 }
@@ -564,6 +613,83 @@ export function graphifyOfHead(
   const state: GraphifyReviewState = unlinked && !any.reviewed ? { ...any, detail: `${any.detail}; ${own.detail}` } : own;
   const completed = own.completedReview || any.reviewed || any.completedReview;
   return { state, olderMayCount: !completed, retryable: state.reviewed ? false : state.retryable };
+}
+
+/**
+ * Whether the ledger at the head records an independent review that covers the changes Graphify did not
+ * review (NEXORA-OP-1 §11): Graphify's counted review is of `reviewed` (R), the head `head` (H) has none of
+ * its own. It needs a record for this PR with graphifyReviewedCommit R (verdict clean, by the schema) and
+ * reviewedThrough T, where T is H, or T is an ancestor of H (GitHub's compare T...H: status "ahead",
+ * behind_by 0, merge base T) and the only file changed between T and H is the ledger itself (recording the
+ * review changes the head; nothing else may change after T), and R is an ancestor of T (compare R...T: status
+ * "ahead", behind_by 0, merge base R), so that the reviewed range R..T is a real forward range: a record whose
+ * T comes before R (or beside it) would leave R..H, e.g. a revert of R's changes, reviewed by nobody.
+ * (When T is H, R is a commit of the PR and so an ancestor of H.) A missing or failed comparison refuses.
+ */
+export function independentReviewCovers(
+  pr: number,
+  reviewed: string,
+  head: string,
+  ledger: Ledger,
+  compares: readonly RangeCompare[],
+): { ok: true; detail: string } | { ok: false; detail: string } {
+  const forPr = ledger.independentReviews.filter((r) => r.pr === pr);
+  const records = forPr.filter((r) => r.graphifyReviewedCommit === reviewed);
+  const short = (s: string): string => s.slice(0, 7);
+  if (records.length === 0) {
+    const others = forPr.map((r) => `${short(r.graphifyReviewedCommit)}..${short(r.reviewedThrough)}`);
+    return { ok: false, detail: `none is recorded for PR #${pr} from ${short(reviewed)}${others.length ? ` (the ledger has ${others.join(", ")} for it)` : ""}` };
+  }
+  const exact = records.find((r) => r.reviewedThrough === head);
+  if (exact !== undefined) return { ok: true, detail: `reviewed ${short(reviewed)}..${short(head)} (${exact.reviewedAt}, ${exact.findings} finding(s) resolved)` };
+  const problems: string[] = [];
+  for (const record of records) {
+    const through = record.reviewedThrough;
+    const range = `${short(reviewed)}..${short(through)}`;
+    const c = compares.find((x) => x.base === through && x.head === head);
+    if (c === undefined) {
+      problems.push(`${range}: ${short(through)} was not compared with the head`);
+      continue;
+    }
+    if ("error" in c) {
+      problems.push(`${range}: comparing ${short(through)} with the head failed (${c.error})`);
+      continue;
+    }
+    const { compare } = c;
+    if (compare.status !== "ahead" || compare.behind_by !== 0 || compare.ahead_by === 0 || compare.merge_base_commit.sha !== through) {
+      problems.push(`${range}: ${short(through)} is not an ancestor of the head (compare status ${compare.status}, ahead ${compare.ahead_by}, behind ${compare.behind_by})`);
+      continue;
+    }
+    const files = compare.files;
+    if (files === undefined) {
+      problems.push(`${range}: GitHub did not list the files changed after ${short(through)}`);
+      continue;
+    }
+    const others = files.filter((f) => f.filename !== LEDGER_PATH || f.previous_filename !== undefined || f.status !== "modified");
+    if (files.length !== 1 || others.length > 0) {
+      const listed = (others.length ? others : files).map((f) => f.filename);
+      problems.push(`${range}: after ${short(through)} ${files.length === 0 ? "no file is listed as changed" : `files other than the ledger changed (${listed.slice(0, 5).join(", ")}${listed.length > 5 ? ", …" : ""})`}`);
+      continue;
+    }
+    const forward = compares.find((x) => x.base === reviewed && x.head === through);
+    if (forward === undefined) {
+      problems.push(`${range}: ${short(reviewed)} was not compared with ${short(through)}`);
+      continue;
+    }
+    if ("error" in forward) {
+      problems.push(`${range}: comparing ${short(reviewed)} with ${short(through)} failed (${forward.error})`);
+      continue;
+    }
+    const f = forward.compare;
+    if (f.status !== "ahead" || f.behind_by !== 0 || f.ahead_by === 0 || f.merge_base_commit.sha !== reviewed) {
+      problems.push(
+        `${range}: ${short(reviewed)} is not an ancestor of ${short(through)}, so the recorded range does not run forward from Graphify's review (compare status ${f.status}, ahead ${f.ahead_by}, behind ${f.behind_by})`,
+      );
+      continue;
+    }
+    return { ok: true, detail: `reviewed ${range} (${record.reviewedAt}, ${record.findings} finding(s) resolved); only ${LEDGER_PATH} changed after ${short(through)}` };
+  }
+  return { ok: false, detail: problems.join("; ") };
 }
 
 /** The condition ids, in evaluation order. */
@@ -774,13 +900,16 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   );
 
   // graphify-reviewed (NEXORA-OP-1 §2.5, §11): at least ONE settled Graphify review of a commit of this PR,
-  // newest first, made for this PR. The review of the head need not exist yet: each push restarts Graphify's
-  // 30-minute wait, so requiring it for every head may never converge; the final head's review is triaged
-  // after the merge. An older commit's review counts only while the head has no completed review (no run,
-  // queued or in progress, or "Not reviewed"): a completed review of the head — clean or with findings, made
-  // for this PR or only for another one — is never bypassed. It holds the merge as retryable while it
-  // settles; after that, missing inline findings or a review made only for another PR refuse. A "Graphify" run from another app never counts (and one on the head refuses); a Graphify
-  // run on the head that concluded anything but success/neutral refuses.
+  // newest first, made for this PR. An older commit's review (R) counts only while the head (H) has no
+  // completed review (no run, queued or in progress, or "Not reviewed"): a completed review of the head —
+  // clean or with findings, made for this PR or only for another one — is never bypassed. It holds the merge
+  // as retryable while it settles; after that, missing inline findings or a review made only for another PR
+  // refuse. When R is not H, the changes R..H must be covered BEFORE the merge: Graphify does not review a
+  // merged PR ("Not reviewed: the pull request was merged first"), so a head merged without its own review
+  // never gets one. Either wait for Graphify's review of the head (it then counts as above), or record an
+  // independent review of R..H in the ledger (independentReviewCovers). A "Graphify" run from another app
+  // never counts (and one on the head refuses); a Graphify run on the head that concluded anything but
+  // success/neutral refuses.
   const graphifyImpostors = checkRuns.filter((r) => r.name === GRAPHIFY_CHECK && !isGraphifyRun(r));
   const graphifyBad = checkRuns.filter((r) => isGraphifyRun(r) && r.status === "completed" && r.conclusion !== "success" && r.conclusion !== "neutral");
   const reviewedPr: ReviewedPr = { number: pr.number, repo: pr.base.repo.full_name };
@@ -813,15 +942,21 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       `Graphify completed a review of the head ${head.slice(0, 7)}, but it does not count yet (${headOwn.detail}): a completed review of the head is never bypassed by an older commit's review (NEXORA-OP-1 §2.5)`,
       headRetryable,
     );
-  else if (reviewedAt !== undefined)
-    add(
-      "graphify-reviewed",
-      true,
-      `Graphify reviewed ${reviewedAt.sha.slice(0, 7)}${headReviewed ? " (the head)" : ""} (${reviewedAt.state.detail})${
-        headReviewed ? "" : `; the review of the head ${head.slice(0, 7)} is pending (${headState?.detail ?? "unknown"}): triage it after the merge (NEXORA-OP-1 §11)`
-      }${truncatedNote}`,
-    );
-  else
+  else if (reviewedAt !== undefined && headReviewed)
+    add("graphify-reviewed", true, `Graphify reviewed ${reviewedAt.sha.slice(0, 7)} (the head) (${reviewedAt.state.detail})${truncatedNote}`);
+  else if (reviewedAt !== undefined) {
+    const r = reviewedAt.sha.slice(0, 7);
+    const h = head.slice(0, 7);
+    const covered = independentReviewCovers(pr.number, reviewedAt.sha, head, ledger, input.reviewCompares ?? []);
+    const what = `Graphify reviewed ${r} (${reviewedAt.state.detail}), not the head ${h} (${headState?.detail ?? "unknown"})`;
+    if (covered.ok) add("graphify-reviewed", true, `${what}; the changes ${r}..${h} are covered by the independent review in the ledger: ${covered.detail} (NEXORA-OP-1 §11)${truncatedNote}`);
+    else
+      add(
+        "graphify-reviewed",
+        false,
+        `${what}, and no independent review of ${r}..${h} in the ledger covers the head (${covered.detail}): Graphify does not review a merged PR, so before merging either wait for Graphify's review of the head ${h} (about 30 minutes after the last push) or record an independent review of ${r}..${h} in the ledger's independentReviews (NEXORA-OP-1 §11)${truncatedNote}`,
+      );
+  } else
     add(
       "graphify-reviewed",
       false,
@@ -977,6 +1112,18 @@ function canonical(value: unknown): string {
 }
 
 type Changed = { ok: true; changed: string[] } | { ok: false; reason: string };
+/**
+ * Runs a comparison of parsed JSON (canonical() and JSON.stringify recurse): a value nested too deeply for
+ * the call stack is refused with a clear reason instead of throwing (fail closed).
+ */
+function refuseTooDeep(name: string, compare: () => Changed): Changed {
+  try {
+    return compare();
+  } catch (error) {
+    if (error instanceof RangeError) return { ok: false, reason: `${name}: ${TOO_DEEP}` };
+    throw error;
+  }
+}
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const;
 const JsonObject = z.record(z.string(), z.unknown());
 
@@ -1004,6 +1151,9 @@ function parsePair(pair: FilePair | undefined, name: string): [Record<string, un
  * differ between the head and main (e.g. `devDependencies.tsx`, `overrides`).
  */
 export function changedGateRuntimeManifest(pair: PackageJsonPair | undefined): Changed {
+  return refuseTooDeep(PACKAGE_JSON, () => gateRuntimeManifest(pair));
+}
+function gateRuntimeManifest(pair: PackageJsonPair | undefined): Changed {
   const parsed = parsePair(pair, PACKAGE_JSON);
   if (typeof parsed === "string") return { ok: false, reason: parsed };
   const [head, main] = parsed;
@@ -1040,6 +1190,9 @@ function lockName(key: string, entry: LockEntry | undefined): string {
  *  - which entries provide one of SHADOWABLE_BINS (node_modules/.bin comes first on an npm script's PATH).
  */
 export function changedGateRuntimeLock(pair: FilePair | undefined): Changed {
+  return refuseTooDeep(PACKAGE_LOCK, () => gateRuntimeLock(pair));
+}
+function gateRuntimeLock(pair: FilePair | undefined): Changed {
   const parsed = parsePair(pair, PACKAGE_LOCK);
   if (typeof parsed === "string") return { ok: false, reason: parsed };
   const sides: Record<string, LockEntry>[] = [];

@@ -13,8 +13,12 @@
  * or submodule is refused), and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
  * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
  * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
- * `merged: true`. When the review that counted was not the head's, it prints a reminder to triage the
- * Graphify review of the final head after the merge (NEXORA-OP-1 §11).
+ * `merged: true`. When the Graphify review that counts is of an older commit R (the head H has no completed
+ * review of its own), it also compares, for every independent review the ledger at the head records for
+ * this PR from R, the review's last commit T with H (`compare/T...H`) and R with T (`compare/R...T`): the
+ * merge then needs a record that reaches H, or a T that is an ancestor of H with only the ledger changed
+ * after it and that R is an ancestor of (NEXORA-OP-1 §11).
+ * Graphify does not review a merged PR, so nothing about the head is left for after the merge.
  *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
@@ -32,12 +36,14 @@ import { parseLedger, type Ledger } from "../quality/graphify-ledger.js";
 import {
   BranchRuleSchema,
   ChangedFileSchema,
+  CompareSchema,
   CheckRunsPageSchema,
   CombinedStatusPageSchema,
   ContentsFileSchema,
   GATE_FILES,
   GitTreeSchema,
   GRAPHIFY_APP,
+  LEDGER_PATH,
   MainRefSchema,
   PACKAGE_JSON,
   PACKAGE_LOCK,
@@ -64,6 +70,7 @@ import {
   type MergeReadiness,
   type PackageJsonPair,
   type PullRequest,
+  type RangeCompare,
   type Review,
   type ReviewComment,
 } from "./merge-readiness.js";
@@ -72,7 +79,7 @@ export const USAGE = "usage: npm run merge-pr -- <pr-number> [--head <sha>] [--m
 export const MERGE_METHODS = ["merge", "squash"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 /** The ledger path in the repository; it is read from the PR's head commit. */
-export const LEDGER_PATH = "docs/quality/graphify-ledger.json";
+export { LEDGER_PATH };
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
 
@@ -223,6 +230,7 @@ interface Gathered {
   headTree: HeadTree;
   rules: BranchRule[];
   ledger: Ledger;
+  reviewCompares: RangeCompare[];
 }
 
 /** main's commit, through the fully qualified refs/heads/main (a tag named `main` cannot stand in for it). */
@@ -317,6 +325,30 @@ function graphifyHistory(io: MergePrIo, repo: string, number: number, head: stri
   return history;
 }
 
+/**
+ * For each independent review that the ledger (at the head) records for this PR from one of the PR's older
+ * commits read for Graphify's review (`history`), and that ends before the head: its last commit T compared
+ * with the head (`compare/T...H`), and its Graphify-reviewed commit R compared with T (`compare/R...T`, so
+ * that the reviewed range runs forward). Read only when an older commit's review may count (the history is
+ * read only then). A failed read is returned as `error`, and the evaluation then refuses: fail closed.
+ */
+function independentReviewCompares(io: MergePrIo, repo: string, number: number, head: string, history: CommitRuns[], ledger: Ledger): RangeCompare[] {
+  const older = new Set(history.map((c) => c.sha));
+  const records = ledger.independentReviews.filter((r) => r.pr === number && older.has(r.graphifyReviewedCommit) && r.reviewedThrough !== head);
+  const pairs = new Map<string, { base: string; head: string }>();
+  for (const r of records) {
+    pairs.set(`${r.reviewedThrough}...${head}`, { base: r.reviewedThrough, head });
+    pairs.set(`${r.graphifyReviewedCommit}...${r.reviewedThrough}`, { base: r.graphifyReviewedCommit, head: r.reviewedThrough });
+  }
+  return [...pairs.values()].map(({ base, head: to }): RangeCompare => {
+    try {
+      return { base, head: to, compare: apiJson(io, CompareSchema, `repos/${repo}/compare/${base}...${to}`) };
+    } catch (error) {
+      return { base, head: to, error: describeError(error) };
+    }
+  });
+}
+
 function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const pr = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${number}`);
   const head = pr.head.sha;
@@ -348,7 +380,8 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   } catch (error) {
     throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  return { pr, checkRuns, headGraphifyRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, headTree: tree, rules, ledger };
+  const reviewCompares = independentReviewCompares(io, repo, number, head, prCommitRuns, ledger);
+  return { pr, checkRuns, headGraphifyRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, headTree: tree, rules, ledger, reviewCompares };
 }
 
 function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
@@ -374,12 +407,8 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
       io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
       return result.retryable ? 3 : 1;
     }
-    const pendingReminder = (r: MergeReadiness, sha: string): void => {
-      if (!r.graphify.headReviewed) io.log(`Graphify review of ${sha} pending: triage it after merge (NEXORA-OP-1 §11)`);
-    };
     if (args.dryRun) {
       io.log("ready (dry run, nothing merged)");
-      pendingReminder(result, first.pr.head.sha);
       return 0;
     }
     // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
@@ -403,7 +432,6 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
     }
     if (!after.merged) throw new Error(`GitHub accepted the merge request but PR #${args.pr} is not merged`);
     io.log(`merged PR #${args.pr} at ${sha} into main; merge commit ${after.merge_commit_sha ?? "(not reported)"}`);
-    pendingReminder(second, sha);
     io.log("next: verify CI on main for the merge commit and report the stage (NEXORA-OP-1 §2.5, §8a)");
     return 0;
   } catch (error) {

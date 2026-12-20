@@ -1244,5 +1244,6 @@
       ],
       "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated)."
     }
-  ]
+  ],
+  "independentReviews": []
 }
