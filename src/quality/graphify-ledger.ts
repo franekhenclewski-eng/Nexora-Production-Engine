@@ -576,7 +576,8 @@ export interface RenderOptions {
 export function renderTriage(result: Triage, options: RenderOptions = {}): string {
   const { review } = result;
   const reopened = new Map((options.reopened ?? []).map((e) => [e.id, e]));
-  const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  // A backslash first, so a title's own "\|" cannot turn the escape into a literal backslash and split the cell.
+  const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   const lines = [
     `# Graphify triage — head ${review.headSha.slice(0, 7)}`,
     "",

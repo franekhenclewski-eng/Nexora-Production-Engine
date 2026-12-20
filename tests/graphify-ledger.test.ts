@@ -372,6 +372,14 @@ describe("Graphify inline PR comments", () => {
     });
   });
 
+  it("a finding title with a backslash or a pipe stays in its own table cell", () => {
+    const [r] = parseReviews([comment({ body: body("Splits on a\\|b and c|d") })]);
+    const row = renderTriage(triage(emptyLedger(), r!)).split("\n").find((line) => line.includes("Splits on"));
+    expect(row).toContain("Splits on a\\\\\\|b and c\\|d");
+    // Every pipe left unescaped is a cell border.
+    expect(row!.replace(/\\./g, "").split("|").some((part) => part.includes("Splits on a") && part.includes("c"))).toBe(true);
+  });
+
   it("a marked comment that cannot be parsed is reported and makes coverage partial", () => {
     const [r] = parseReviews([comment(), comment({ body: `<!-- graphify-finding:v1 key=${KEY2} -->`, html_url: "https://github.com/o/r/pull/1#x" })]);
     expect(r!.unparsed).toHaveLength(1);
