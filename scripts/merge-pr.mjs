@@ -37,9 +37,12 @@
  * Before this file runs, the local node_modules still decides: `npm run` starts the script line with the `sh`
  * it finds first on that PATH (or with npm's `script-shell` setting), so a bin named `sh` in the local
  * node_modules/.bin runs instead of this file, and nothing here can stop it. check:policy refuses a lockfile
- * whose packages declare a bin named sh, bash, node, npm, npx, git or gh, and a local node_modules/.bin that
- * holds one; started directly (`node scripts/merge-pr.mjs <n> ...` from a shell whose PATH has no
- * node_modules/.bin), no shell and no npm run before this file (docs/quality/GUARD-RAILS.md).
+ * whose packages declare a bin npm links as sh, bash, node, npm, npx, git or gh, and a local node_modules/.bin
+ * that holds one, but only when it runs with plain node as CI runs it (`node scripts/check-policy.mjs`): through
+ * `npm run`, a planted sh or node runs in its place. main's gate refuses a lockfile change that changes which
+ * package provides one of them (SHADOWABLE_BINS in src/github/merge-readiness.ts). Started directly
+ * (`node scripts/merge-pr.mjs <n> ...` from a shell whose PATH has no node_modules/.bin), no shell and no npm
+ * run before this file (docs/quality/GUARD-RAILS.md).
  *
  * Exit code: the CLI's own 0, 1, 2 or 3 (0 merged or ready with --dry-run, 1 not ready, 2 usage or API
  * error, 3 retryable); 2 when steps 1-3 fail, when the CLI is killed by a signal or exits with any other

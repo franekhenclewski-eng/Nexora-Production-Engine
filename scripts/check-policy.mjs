@@ -263,6 +263,12 @@ try {
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 if (!existsSync(join(root, CI_WORKFLOW))) errors.push(`missing ${CI_WORKFLOW} (CI must run npm run check:ledger, NEXORA-OP-1 §11)`);
 else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW} must run npm run check:ledger (NEXORA-OP-1 §11)`);
+// CI runs this check with the runner's node, not through `npm run check:policy`: npm run starts the script with
+// the first sh on a PATH that begins with node_modules/.bin, so a dependency linking a bin named sh or node there
+// would run in place of the check that refuses it (section 9c) and exit 0 (NEXORA-OP-1 §2.5).
+if (existsSync(join(root, CI_WORKFLOW)) && !/^[ \t]*(?:-[ \t]+)?run:[ \t]*node[ \t]+scripts\/check-policy\.mjs[ \t]*$/m.test(read(CI_WORKFLOW))) {
+  errors.push(`${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs", not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place (NEXORA-OP-1 §2.5)`);
+}
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
   if (!existsSync(join(root, file))) {
     errors.push(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);

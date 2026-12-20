@@ -84,8 +84,9 @@ the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDG
    with `main`: the gate itself always runs from a fresh checkout of `main` (`main`'s files and lockfile), and what
    still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`, the `merge-pr` script, the local git
    and npm configuration and the `sh` that `npm run` starts the script with (the first on its PATH, which begins
-   with the local `node_modules/.bin`; `check:policy` refuses a lockfile or `node_modules/.bin` with a bin named
-   `sh`, `node`, `npm`, `git` or `gh`, and `node scripts/merge-pr.mjs <n> …` runs the same wrapper with no shell
+   with the local `node_modules/.bin`; `check:policy`, run with plain `node` as CI runs it, refuses a lockfile or
+   `node_modules/.bin` with a bin npm links as `sh`, `node`, `npm`, `git` or `gh` (through `npm run` a planted `sh`
+   or `node` would run in its place), and `node scripts/merge-pr.mjs <n> …` runs the same wrapper with no shell
    before it) ([GUARD-RAILS.md](../quality/GUARD-RAILS.md#known-limitations)). A queued or running Graphify review of the head does not hold the
    merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger at the head
    records an independent review of the changes since (for this PR, from that commit, through the head or through an

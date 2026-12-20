@@ -343,10 +343,18 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   npm's `node-gyp-bin`: it starts the script line with the first `sh` there, or with the program named by npm's
   `script-shell` setting. A dependency can link a bin named `sh` (or `git`, `gh`, `npm`, `node`) into the local
   `node_modules/.bin`, and a `sh` there runs instead of the wrapper, before any of the wrapper's checks: until the
-  wrapper starts, the local `node_modules` still decides what runs. `check:policy` (part of Verify) refuses a
-  lockfile (`package-lock.json`, `npm-shrinkwrap.json`) in which any package declares a bin named `sh`, `bash`,
-  `node`, `npm`, `npx`, `git` or `gh` (case-insensitively), and a local `node_modules/.bin` that holds one; `main`'s
-  gate refuses a lockfile change in which package provides `sh`, `bash`, `node`, `npm` or `npx`. Neither covers a
+  wrapper starts, the local `node_modules` still decides what runs. Two checks keep such a bin out of `main`, both
+  comparing bin names as npm links them (npm-normalize-package-bin: `\` and `:` read as `/`, only the last segment
+  kept, so `x/sh`, `a:node` and `y\git` link as sh, node and git; a string bin under the package's name;
+  case-insensitively and without a Windows shim extension). `check:policy` refuses a lockfile
+  (`package-lock.json`, `npm-shrinkwrap.json`) in which any package declares a bin linked as `sh`, `bash`, `node`,
+  `npm`, `npx`, `git` or `gh`, and a local `node_modules/.bin` that holds one. It can only refuse them when it is
+  not started through `npm run`: `npm run check:policy` (and `npm run verify`) is itself started by the first
+  `sh` on npm's PATH and runs `node` from it, so a planted `sh` or `node` runs in its place and can exit 0. CI's
+  Policy integrity step therefore runs `node scripts/check-policy.mjs` with the runner's node, and `check:policy`
+  refuses a `ci.yml` that does not; a local `npm run verify` proves nothing about such a bin. `main`'s gate
+  refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
+  or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
   `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local
   `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
   whose PATH has no `node_modules/.bin` entry, the same wrapper runs with no shell and no npm before it. Once the

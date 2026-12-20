@@ -963,6 +963,15 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       ["a new package shadowing the tsx bin", { "node_modules/evil": entry("1.0.0", { bin: { tsx: "x.js" } }) }, "bin tsx"],
       ["a new package shadowing node", { "node_modules/evil": entry("1.0.0", { bin: { node: "x.js" } }) }, "bin node"],
       ["a package named vitest-like with a string bin", { "node_modules/@x/eslint": entry("1.0.0", { bin: "cli.js" }) }, "bin eslint"],
+      // npm (npm-normalize-package-bin) links a bin key under its last segment, with `\\` and `:` read as `/`.
+      ["a bin key x/sh (npm links it as sh)", { "node_modules/evil": entry("1.0.0", { bin: { "x/sh": "cli.js" } }) }, "bin sh"],
+      ["a bin key a:node (npm links it as node)", { "node_modules/evil": entry("1.0.0", { bin: { "a:node": "cli.js" } }) }, "bin node"],
+      ["a bin key y\\git (npm links it as git)", { "node_modules/evil": entry("1.0.0", { bin: { "y\\git": "cli.js" } }) }, "bin git"],
+      ["a bin key ../../gh", { "node_modules/evil": entry("1.0.0", { bin: { "../../gh": "cli.js" } }) }, "bin gh"],
+      ["a bin named SH (case-insensitive file system)", { "node_modules/evil": entry("1.0.0", { bin: { SH: "cli.js" } }) }, "bin sh"],
+      ["a bin named npm.cmd (Windows shim)", { "node_modules/evil": entry("1.0.0", { bin: { "npm.cmd": "cli.js" } }) }, "bin npm"],
+      ["a string bin of an aliased package named bash", { "node_modules/innocent": entry("1.0.0", { name: "bash", bin: "cli.js" }) }, "bin bash"],
+      ["a string bin of a workspace w/sh", { "w/sh": entry("1.0.0", { bin: "cli.js" }) }, "bin sh"],
       ["the root spec of zod", { "": { name: "x", dependencies: { yaml: "2.9.1", zod: "file:fake" }, devDependencies: { tsx: "4.23.16" } } }, "root dependencies.zod"],
     ])("refuses %s", (_label, patch, item) => {
       const head = lock({ ...base, ...patch });

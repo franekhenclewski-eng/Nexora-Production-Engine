@@ -921,6 +921,23 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).toContain(`package-lock.json: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}`);
   });
 
+  // Run through `npm run check:policy`, the check would itself be started by a planted sh (or node) from
+  // node_modules/.bin, which exits 0: CI must run it with the runner's node.
+  it.each([
+    ["through npm run", "run: node scripts/check-policy.mjs", "run: npm run check:policy"],
+    ["inside a longer command", "run: node scripts/check-policy.mjs", "run: npx node scripts/check-policy.mjs"],
+    ["removed", "run: node scripts/check-policy.mjs", "run: echo skipped"],
+  ])("refuses a ci.yml that runs the policy check %s", (_label, from, to) => {
+    const root = copy();
+    const ci = join(root, ".github/workflows/ci.yml");
+    const text = readFileSync(ci, "utf8");
+    expect(text).toContain(from);
+    writeFileSync(ci, text.replace(from, to));
+    const result = policy(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('.github/workflows/ci.yml must run the policy check as its own step "run: node scripts/check-policy.mjs"');
+  });
+
   it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {
     const root = copy();
     mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
