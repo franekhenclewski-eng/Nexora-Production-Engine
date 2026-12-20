@@ -1,7 +1,7 @@
 // The gated merge (NEXORA-OP-1 §2.5): readiness conditions, argument parsing and the CLI flow with a
 // fake `gh` (no network).
 import { describe, expect, it, vi } from "vitest";
-import { COMMENT_FOOTER, goAheadComment, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
+import { COMMENT_FOOTER, goAheadComment, goAheadMarker, MERGE_OUTCOME_EXIT, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
 import {
   CONDITION_IDS,
   GATE_FILES,
@@ -1119,7 +1119,8 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       ["a new package with an install script", { "node_modules/evil": entry("1.0.0", { hasInstallScript: true }) }, "node_modules/evil (install script)"],
       ["a new package shadowing the tsx bin", { "node_modules/evil": entry("1.0.0", { bin: { tsx: "x.js" } }) }, "bin tsx"],
       ["a new package shadowing node", { "node_modules/evil": entry("1.0.0", { bin: { node: "x.js" } }) }, "bin node"],
-      ["a package named vitest-like with a string bin", { "node_modules/@x/eslint": entry("1.0.0", { bin: "cli.js" }) }, "bin eslint"],
+      ["a scoped package @x/eslint with a string bin (npm links it as eslint)", { "node_modules/@x/eslint": entry("1.0.0", { bin: "cli.js" }) }, "bin eslint"],
+      ["a scoped package @x/vitest with a string bin (npm links it as vitest)", { "node_modules/@x/vitest": entry("1.0.0", { bin: "cli.js" }) }, "bin vitest"],
       // npm (npm-normalize-package-bin) links a bin key under its last segment, with `\\` and `:` read as `/`.
       ["a bin key x/sh (npm links it as sh)", { "node_modules/evil": entry("1.0.0", { bin: { "x/sh": "cli.js" } }) }, "bin sh"],
       ["a bin key a:node (npm links it as node)", { "node_modules/evil": entry("1.0.0", { bin: { "a:node": "cli.js" } }) }, "bin node"],
@@ -1884,8 +1885,24 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     prs?: PullRequest[];
     checkRuns?: CheckRun[];
     reviews?: Review[];
-    /** What the PR read after the PUT returns: merged (default), still unmerged, or an API error. */
-    afterMerge?: "merged" | "unmerged" | "error";
+    /**
+     * What the PR read after the PUT returns: merged at the head when the request merged it (default), still
+     * unmerged, an API error, or merged by someone else at another head (OTHER_HEAD).
+     */
+    afterMerge?: "merged" | "unmerged" | "error" | "merged-elsewhere";
+    /**
+     * How the merge request (PUT) answers: GitHub's answer for a merge (default "ok"); "lost": the merge is applied,
+     * then the call fails (HTTP 502, the answer lost); "refused": nothing is merged and the call fails (HTTP 405);
+     * "not-merged": GitHub answers merged: false; "unreadable": the merge is applied and the answer is not JSON;
+     * "unreadable-unmerged": nothing is merged and the answer is not JSON.
+     */
+    mergeRequest?: "ok" | "lost" | "refused" | "not-merged" | "unreadable" | "unreadable-unmerged";
+    /** The account `gh api user` reports (default "agent"), or an API error. */
+    viewer?: string | "error";
+    /** Issue comments on the PR before the run (default none); a POST appends to them. */
+    issueComments?: { id: number; html_url: string; body: string; user: { login: string } }[];
+    /** Reading the PR's issue comments fails always ("error") or only after a POST ("error-after-post"). */
+    issueCommentsRead?: "error" | "error-after-post";
     /** How main answers for the gate files: the same content (default), 404 (bootstrap) or a network error. */
     mainGate?: "same" | "missing" | "error";
     /** The PR's changed files (default: src/x.ts). */
@@ -1915,8 +1932,12 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     ledger?: Ledger;
     /** What `compare/<T>...<head>` answers per T: the JSON body, or "error" (HTTP 502); a T not listed is unexpected. */
     compares?: Record<string, unknown>;
-    /** How posting an issue comment on the PR answers: the created comment (default), an API error, or an unexpected body. */
-    comment?: "ok" | "error" | "malformed";
+    /**
+     * How posting an issue comment on the PR answers: the created comment (default), an API error with nothing
+     * created, an unexpected body for a comment that was created, or a lost answer (connection reset) for a comment
+     * that was created.
+     */
+    comment?: "ok" | "error" | "malformed" | "lost";
   }
 
   const GATE = "// the gate";
@@ -1930,6 +1951,9 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     const prs = options.prs ?? [pr()];
     let prReads = 0;
     let merged = false;
+    let putSent = false;
+    let posted = false;
+    const issueComments = [...(options.issueComments ?? [])];
     const io: MergePrIo = {
       originUrl: () => `https://github.com/${REPO}.git\n`,
       readLocal: () => GATE,
@@ -1939,21 +1963,44 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         calls.push(args);
         const endpoint = args[args.length - 1] ?? "";
         if (args.includes("PUT")) {
-          merged = true;
-          return "{}";
+          putSent = true;
+          const how = options.mergeRequest ?? "ok";
+          if (how === "ok" || how === "lost" || how === "unreadable") merged = true;
+          if (how === "lost") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          if (how === "refused") throw Object.assign(new Error("Command failed: gh api"), { stderr: "Pull Request is not mergeable (HTTP 405)" });
+          if (how === "not-merged") return JSON.stringify({ merged: false, message: "Base branch was modified" });
+          if (how === "unreadable" || how === "unreadable-unmerged") return "<html>proxy</html>";
+          return JSON.stringify({ sha: "f".repeat(64), merged: true, message: "Pull Request successfully merged" });
         }
         if (args.includes("POST")) {
           const target = args.find((a) => a.startsWith("repos/"));
           if (target !== `repos/${REPO}/issues/${N}/comments`) throw new Error(`unexpected POST ${target ?? "(no endpoint)"}`);
           if (options.comment === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 403: Resource not accessible" });
+          posted = true;
+          const id = issueComments.length + 1;
+          const created = { id, html_url: `https://github.com/${REPO}/pull/${N}#issuecomment-${id}`, body: (args.find((a) => a.startsWith("body=")) ?? "").slice("body=".length), user: { login: "agent" } };
+          issueComments.push(created);
           if (options.comment === "malformed") return "{}";
-          return JSON.stringify({ id: 1, html_url: `https://github.com/${REPO}/pull/${N}#issuecomment-1` });
+          if (options.comment === "lost") throw Object.assign(new Error("Command failed: gh api"), { stderr: "connection reset" });
+          return JSON.stringify(created);
+        }
+        if (endpoint === "user") {
+          if (options.viewer === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 401: Bad credentials" });
+          return JSON.stringify({ login: options.viewer ?? "agent" });
+        }
+        if (endpoint.startsWith(`repos/${REPO}/issues/${N}/comments?`)) {
+          if (options.issueCommentsRead === "error" || (options.issueCommentsRead === "error-after-post" && posted))
+            throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          return JSON.stringify(endpoint.endsWith("page=1") ? issueComments : []);
         }
         if (endpoint === `repos/${REPO}/pulls/${N}`) {
-          if (merged) {
+          if (putSent) {
             if (options.afterMerge === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
-            if (options.afterMerge === "unmerged") return JSON.stringify(prs[prs.length - 1]);
-            return JSON.stringify({ ...prs[prs.length - 1], merged: true, merge_commit_sha: "f".repeat(64) });
+            const last = prs[prs.length - 1] ?? pr();
+            if (options.afterMerge === "merged-elsewhere")
+              return JSON.stringify({ ...last, state: "closed", merged: true, merge_commit_sha: "e".repeat(64), head: { ...last.head, sha: OTHER_HEAD } });
+            if (merged && options.afterMerge !== "unmerged") return JSON.stringify({ ...last, state: "closed", merged: true, merge_commit_sha: "f".repeat(64) });
+            return JSON.stringify(last);
           }
           return JSON.stringify(prs[Math.min(prReads++, prs.length - 1)]);
         }
@@ -2019,6 +2066,10 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
   }
 
   const puts = (f: Fake) => f.calls.filter((c) => c.includes("PUT"));
+  /** A head nobody evaluated: what a PR merged by someone else after a later push reads at. */
+  const OTHER_HEAD = "c".repeat(64);
+  /** The reads of the PR made after the merge request. */
+  const readsAfterPut = (f: Fake) => f.calls.slice(f.calls.findIndex((c) => c.includes("PUT")) + 1).filter((c) => c.at(-1) === `repos/${REPO}/pulls/${N}`);
 
   describe("GF-0040 paging: exactly MAX_PAGES * PAGE_SIZE items is within the limit", () => {
     /** Review comments with no Graphify marker, `total` of them, served 100 a page. */
@@ -2085,7 +2136,74 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(runMergePr([String(N)], f.io)).toBe(2);
     expect(puts(f)).toHaveLength(1);
     expect(f.output.join("\n")).toContain("is not merged");
+    expect(f.output.join("\n")).toMatch(/whether it is merged is unknown/);
     expect(f.output.join("\n")).not.toMatch(/^merged PR/m);
+  });
+
+  describe("GF-0051: after the merge request the PR is read again and its real state is reported", () => {
+    it("documents the outcome codes within the CLI's 0-3: merged 0, not merged 1, unknown 2", () => {
+      expect(MERGE_OUTCOME_EXIT).toEqual({ merged: 0, notMerged: 1, unknown: 2 });
+    });
+
+    it("GF-0051: a lost answer to a merge request that GitHub applied reads the PR again and reports it merged (exit 0)", () => {
+      const f = fake({ mergeRequest: "lost" });
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed \\(.*HTTP 502.*\\), but PR #2 read again is merged at ${HEAD} \\(by this request or a concurrent one`));
+      expect(out).toMatch(/^merged PR #2 at .*merge commit f{64}$/m);
+      expect(out).not.toMatch(/not merged/);
+    });
+
+    it("GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state", () => {
+      const f = fake({ mergeRequest: "refused" });
+      expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.notMerged);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed \\(.*HTTP 405.*\\); PR #2 read again: not merged \\(state open, merged false, head ${HEAD}, merge commit \\(none\\)\\)\\. Nothing was merged\\.`));
+      expect(out).not.toMatch(/^merged PR/m);
+    });
+
+    it("GF-0051: GitHub's answer merged: false is a refusal: the PR read again decides (exit 1 when it is not merged)", () => {
+      const f = fake({ mergeRequest: "not-merged" });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(f.output.join("\n")).toMatch(/failed \(GitHub answered merged: false \(Base branch was modified\)\); PR #2 read again: not merged/);
+    });
+
+    it("GF-0051: a failed merge request whose re-read fails reports the state as unknown (exit 2), never as not merged", () => {
+      const f = fake({ mergeRequest: "lost", afterMerge: "error" });
+      expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.unknown);
+      const out = f.output.join("\n");
+      expect(out).toMatch(/failed \(.*HTTP 502.*\), but reading PR #2 afterwards failed .*whether it is merged is unknown/);
+      expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
+      expect(out).not.toMatch(/not merged by this run|^merged PR/m);
+    });
+
+    it("GF-0051: an unreadable answer is never taken as a merge: merged when the PR reads merged (exit 0), unknown when it reads unmerged (exit 2)", () => {
+      const applied = fake({ mergeRequest: "unreadable" });
+      expect(runMergePr([String(N)], applied.io)).toBe(0);
+      expect(applied.output.join("\n")).toMatch(/got an answer this CLI cannot read \(the answer is not JSON\), but PR #2 read again is merged/);
+      const notApplied = fake({ mergeRequest: "unreadable-unmerged" });
+      expect(runMergePr([String(N)], notApplied.io)).toBe(2);
+      expect(notApplied.output.join("\n")).toMatch(/read again is not merged .*whether it is merged is unknown/);
+    });
+
+    it("GF-0051: a PR merged by someone else at another head is not reported as merged by this run (exit 2)", () => {
+      const f = fake({ mergeRequest: "refused", afterMerge: "merged-elsewhere" });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`read again: merged, but at ${OTHER_HEAD}, not at the head this run evaluated`));
+      expect(out).toMatch(/not by this run/);
+      expect(out).not.toMatch(/^merged PR/m);
+    });
+
+    it("GF-0051: an accepted merge request is confirmed by exactly one read of the PR (exit 0)", () => {
+      const f = fake();
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      expect(f.output.join("\n")).not.toMatch(/merge request for \S+ (failed|got an answer)|is unknown|read again/);
+      expect(f.output.join("\n")).toMatch(/^merged PR #2 at /m);
+    });
   });
 
   it("says the merge request was accepted when only the confirming read fails (exit 2)", () => {
@@ -2093,7 +2211,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(runMergePr([String(N)], f.io)).toBe(2);
     const out = f.output.join("\n");
     expect(out).toMatch(new RegExp(`GitHub accepted the merge request for ${HEAD}`));
-    expect(out).toMatch(/could not be confirmed/);
+    expect(out).toMatch(/could not be confirmed: whether it is merged is unknown/);
     expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
   });
 
@@ -2572,9 +2690,10 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(posts(f)[0]?.slice(0, 5)).toEqual(["api", "-X", "POST", `repos/${REPO}/issues/${N}/comments`, "-f"]);
       const body = bodyOf(posts(f)[0]);
       expect(body).toBe(goAheadComment(N, HEAD, WORDS, NOW));
-      expect(body).toContain("on the user's explicit go-ahead, given in the conversation (NEXORA-OP-1 §2.5)");
+      expect(body).toContain("The user gave an explicit go-ahead, in the conversation (NEXORA-OP-1 §2.5), to merge PR #2 into `main` at the head below.");
+      expect(body).toContain("the merge request follows this comment");
       expect(body).toContain(`- Head: \`${HEAD}\``);
-      expect(body).toContain("- Time (UTC): 2026-12-20T12:00:00Z");
+      expect(body).toContain("- Recorded (UTC): 2026-12-20T12:00:00Z");
       expect(body).toContain(`\n${WORDS}\n`);
       expect(body.endsWith(`\n${COMMENT_FOOTER}`)).toBe(true);
       expect(COMMENT_FOOTER).toBe("---\n_Generated by [Claude Code](https://claude.ai/code)_");
@@ -2583,12 +2702,90 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(f.output.join("\n")).toMatch(/^merged PR #2 at /m);
     });
 
-    it.each<["error" | "malformed"]>([["error"], ["malformed"]])("does not merge (exit 2) when the comment cannot be posted (%s)", (comment) => {
-      const f = fake({ ...core, comment });
+    it("GF-0053: does not merge (exit 2) when the comment was not posted, and says so only after reading the comments again", () => {
+      const f = fake({ ...core, comment: "error" });
       expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(2);
       expect(posts(f)).toHaveLength(1);
       expect(puts(f)).toEqual([]);
-      expect(f.output.join("\n")).toMatch(/recording the user's go-ahead on PR #2 failed, so nothing was merged/);
+      const post = f.calls.findIndex((c) => c.includes("POST"));
+      expect(f.calls.slice(post + 1).some((c) => c.at(-1)?.startsWith(`repos/${REPO}/issues/${N}/comments?`))).toBe(true);
+      expect(f.output.join("\n")).toMatch(/the go-ahead comment was not posted on PR #2: .*HTTP 403.*reading the comments again does not find it\. Nothing was merged\./);
+    });
+
+    it.each<["malformed" | "lost"]>([["malformed"], ["lost"]])("GF-0053: a comment created with an unreadable or lost answer (%s) is found by reading the comments again, and the merge goes on (one comment)", (comment) => {
+      const f = fake({ ...core, comment });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(0);
+      expect(posts(f)).toHaveLength(1);
+      expect(puts(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(/recorded the user's go-ahead on PR #2 \(the answer to the request was lost or unreadable: .*; reading the comments again found it\): https:\/\/github\.com\//);
+      expect(out).not.toMatch(/failed, so nothing was merged|was not posted/);
+    });
+
+    it("GF-0053: when the POST's answer is lost and the comments cannot be read again, says the comment's state is unknown and merges nothing (exit 2)", () => {
+      const f = fake({ ...core, comment: "lost", issueCommentsRead: "error-after-post" });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/whether the go-ahead comment was posted on PR #2 is unknown: .*connection reset.*reading the comments again failed .*Nothing was merged; a run again at this head reuses the comment if it was posted\./);
+    });
+
+    it("GF-0053: a run again at the same head and words reuses the comment instead of posting a second one", () => {
+      const f = fake({ ...core, mergeRequest: "refused" });
+      const argv = [String(N), "--head", HEAD, "--user-authorized", WORDS];
+      expect(runMergePr(argv, f.io)).toBe(1);
+      expect(runMergePr(argv, f.io)).toBe(1);
+      expect(posts(f)).toHaveLength(1);
+      expect(puts(f)).toHaveLength(2);
+      expect(f.output.join("\n")).toMatch(/the user's go-ahead for this head is already recorded on PR #2, reused \(no second comment\): https:\/\/github\.com\/.*#issuecomment-1/);
+    });
+
+    it("GF-0053: only the gate account's own comment with the marker as its first line, for this head and these words, is reused", () => {
+      const marker = goAheadMarker(N, HEAD, WORDS);
+      const comment = (login: string, body: string) => ({ id: 9, html_url: `https://github.com/${REPO}/pull/${N}#issuecomment-9`, body, user: { login } });
+      for (const existing of [
+        comment("someone-else", goAheadComment(N, HEAD, WORDS, NOW)),
+        comment("agent", goAheadComment(N, HEAD, "other words", NOW)),
+        comment("agent", goAheadComment(N, OTHER_HEAD, WORDS, NOW)),
+        comment("agent", `quoted:\n${marker}`),
+      ]) {
+        const f = fake({ ...core, issueComments: [existing] });
+        expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(0);
+        expect(posts(f)).toHaveLength(1);
+      }
+      const own = fake({ ...core, issueComments: [comment("agent", goAheadComment(N, HEAD, WORDS, new Date("2026-12-19T08:00:00Z")))] });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], own.io)).toBe(0);
+      expect(posts(own)).toEqual([]);
+      expect(puts(own)).toHaveLength(1);
+    });
+
+    it("GF-0053: fails closed (exit 2, nothing posted or merged) when the comments or the gate account cannot be read before posting", () => {
+      for (const options of [{ viewer: "error" }, { issueCommentsRead: "error" as const }]) {
+        const f = fake({ ...core, ...options });
+        expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(2);
+        expect(posts(f)).toEqual([]);
+        expect(puts(f)).toEqual([]);
+        expect(f.output.join("\n")).toMatch(/reading PR #2's comments \(to find an earlier record of this go-ahead\) failed, so nothing was posted and nothing was merged/);
+      }
+    });
+
+    it("GF-0052: the go-ahead comment never says the PR is merged, and opens with its hidden marker", () => {
+      const body = goAheadComment(N, HEAD, WORDS, NOW);
+      expect(body).not.toMatch(/\bis merged\b|\bwas merged into\b|\bmerged into `main` on\b/);
+      expect(body).toContain("This comment does not confirm the merge: the PR's own state shows whether it was merged.");
+      expect(body.split("\n")[0]).toBe(goAheadMarker(N, HEAD, WORDS));
+      expect(goAheadMarker(N, HEAD, WORDS)).toMatch(/^<!-- nexora-merge-go-ahead:v1 pr=2 head=[0-9a-f]{64} words-sha256=[0-9a-f]{64} -->$/);
+      expect(goAheadMarker(N, HEAD, "other words")).not.toBe(goAheadMarker(N, HEAD, WORDS));
+    });
+
+    it("GF-0052: when the merge is refused after the comment, the comment posted stays true and the run says the PR is not merged (exit 1)", () => {
+      const f = fake({ ...core, mergeRequest: "refused" });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(1);
+      const body = bodyOf(posts(f)[0]);
+      expect(body).not.toMatch(/\bis merged\b/);
+      expect(body).toContain("the merge request follows this comment");
+      const out = f.output.join("\n");
+      expect(out).toMatch(/PR #2 read again: not merged/);
+      expect(out).toContain("The go-ahead comment stays true: it records the go-ahead, not a merge; a run again at this head reuses it.");
     });
 
     it("--dry-run prints the comment it would post and posts and merges nothing", () => {
@@ -2597,7 +2794,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(posts(f)).toEqual([]);
       expect(puts(f)).toEqual([]);
       const out = f.output.join("\n");
-      expect(out).toContain("the comment that would be posted on the PR before merging:");
+      expect(out).toContain("the comment that would be posted on the PR before merging (or reused, when this run's comment for this head and these words is already there):");
+      expect(f.calls.some((c) => c.at(-1) === "user" || c.at(-1)?.startsWith(`repos/${REPO}/issues/`))).toBe(false);
       expect(out).toContain(goAheadComment(N, HEAD, WORDS, NOW));
       expect(out).toContain("ready (dry run, nothing merged)");
     });

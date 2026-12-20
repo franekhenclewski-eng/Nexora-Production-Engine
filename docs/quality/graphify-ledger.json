@@ -1369,13 +1369,22 @@
       "category": "unknown",
       "severity": "risk",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "runMergePr no longer guesses the outcome of the merge request: whatever the PUT answers (accepted, an error such as a lost answer, merged: false, or an answer it cannot read), it reads the PR again and reports the state it reads (MERGE_OUTCOME_EXIT, within the CLI's documented 0-3): merged at the evaluated head, by this request or a concurrent one, exits 0; not merged after GitHub refused or failed the request exits 1 with GitHub's reason and the PR's state, merged flag, head and merge commit; a state it cannot vouch for (the re-read fails, an accepted request or an unreadable answer reads unmerged, or the PR is merged at another head) exits 2 with 'check PR #N by hand'. The mapping is documented in the CLI header, PR-LIFECYCLE §8, the nexora-pr-lifecycle Skill and NEXORA-OP-1 §2.5 step 4.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › GF-0051: a lost answer to a merge request that GitHub applied reads the PR again and reports it merged (exit 0)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state",
+        "test:tests/merge-readiness.test.ts › GF-0051: GitHub's answer merged: false is a refusal: the PR read again decides (exit 1 when it is not merged)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a failed merge request whose re-read fails reports the state as unknown (exit 2), never as not merged",
+        "test:tests/merge-readiness.test.ts › GF-0051: an unreadable answer is never taken as a merge: merged when the PR reads merged (exit 0), unknown when it reads unmerged (exit 2)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a PR merged by someone else at another head is not reported as merged by this run (exit 2)",
+        "test:tests/merge-readiness.test.ts › documents the outcome codes within the CLI's 0-3: merged 0, not merged 1, unknown 2"
+      ]
     },
     {
       "id": "GF-0052",
@@ -1392,13 +1401,18 @@
       "category": "unknown",
       "severity": "risk",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "goAheadComment now records only what is true when it is posted, whatever the merge's outcome: the user's explicit go-ahead to merge the PR at the full head SHA, the words verbatim, the UTC time ('Recorded (UTC)') and that the merge request follows; it says the comment does not confirm the merge and never says the PR is merged. Its first line is a hidden marker (goAheadMarker: PR, full head SHA, SHA-256 of the words). NEXORA-OP-1 §2.5 step 4, PR-LIFECYCLE, the Skill, STATUS and the CLI header describe the comment the same way.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › GF-0052: the go-ahead comment never says the PR is merged, and opens with its hidden marker",
+        "test:tests/merge-readiness.test.ts › GF-0052: when the merge is refused after the comment, the comment posted stays true and the run says the PR is not merged (exit 1)",
+        "test:tests/merge-readiness.test.ts › posts the go-ahead comment before the merge call, then merges"
+      ]
     },
     {
       "id": "GF-0053",
@@ -1415,13 +1429,22 @@
       "category": "unknown",
       "severity": "nit",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "Recording the go-ahead is idempotent and confirmed by reading: before posting, the gate looks for its own account's comment (GET user) on the PR whose first line is the marker for this PR, head and words, and reuses it; a POST that fails or whose answer cannot be parsed is followed by a re-read of the PR's issue comments, so a comment that was created is reported as recorded (and the merge goes on), one that is not found is reported as not posted, and one whose re-read fails is reported as unknown; nothing is merged without a confirmed comment (exit 2), and a lookup failure before posting fails closed. Someone else's look-alike, other words, another head or the marker below the first line never count.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › GF-0053: a comment created with an unreadable or lost answer (malformed) is found by reading the comments again, and the merge goes on (one comment)",
+        "test:tests/merge-readiness.test.ts › GF-0053: a comment created with an unreadable or lost answer (lost) is found by reading the comments again, and the merge goes on (one comment)",
+        "test:tests/merge-readiness.test.ts › GF-0053: does not merge (exit 2) when the comment was not posted, and says so only after reading the comments again",
+        "test:tests/merge-readiness.test.ts › GF-0053: when the POST's answer is lost and the comments cannot be read again, says the comment's state is unknown and merges nothing (exit 2)",
+        "test:tests/merge-readiness.test.ts › GF-0053: a run again at the same head and words reuses the comment instead of posting a second one",
+        "test:tests/merge-readiness.test.ts › GF-0053: only the gate account's own comment with the marker as its first line, for this head and these words, is reused",
+        "test:tests/merge-readiness.test.ts › GF-0053: fails closed (exit 2, nothing posted or merged) when the comments or the gate account cannot be read before posting"
+      ]
     },
     {
       "id": "GF-0054",
@@ -1438,13 +1461,17 @@
       "category": "unknown",
       "severity": "nit",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "The package-lock refusal row is renamed to what it tests, 'a scoped package @x/eslint with a string bin (npm links it as eslint)', with its assertion (bin eslint) kept; a matching row for @x/vitest (bin vitest) now covers what the old label promised. A label cannot have a failing regression test; the evidence is the renamed and the added row.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses a scoped package @x/eslint with a string bin (npm links it as eslint)",
+        "test:tests/merge-readiness.test.ts › refuses a scoped package @x/vitest with a string bin (npm links it as vitest)"
+      ]
     }
   ],
   "independentReviews": []

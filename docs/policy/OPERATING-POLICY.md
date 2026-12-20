@@ -211,9 +211,12 @@ account), so the go-ahead lives in the conversation and the gate records it on t
    the ledger cover a head that Graphify did not review (above), once Graphify's run on the head is no longer
    queued or in progress (until then the gate waits, exit 3); every other condition above still holds,
    gate-integrity included (the gate that runs is `main`'s, so a PR cannot widen it for itself).
-4. Before the merge call the gate posts a comment on the PR stating that it is merged on the user's explicit
-   go-ahead given in the conversation, quoting the words, with the full head SHA and the UTC time; if the comment
-   cannot be posted, nothing is merged. `--dry-run` prints the comment instead of posting it.
+4. Before the merge call the gate posts a comment on the PR that records the user's explicit go-ahead given in the
+   conversation, quoting the words, with the full head SHA and the UTC time, and that the merge request follows; it
+   never states that the PR is merged (the PR's own state shows that), and a run again for the same PR, head and
+   words reuses it instead of posting a second one. If the comment is not confirmed on the PR, nothing is merged.
+   `--dry-run` prints the comment instead of posting it. After the merge request the gate reads the PR again and
+   reports the state it reads: merged (exit 0), not merged (exit 1) or unknown (exit 2: check the PR by hand).
 
 The user may also merge such a PR themselves.
 
