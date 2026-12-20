@@ -27,7 +27,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { dirname, join, posix as posixPath, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
@@ -386,7 +386,7 @@ if (existsSync(join(root, MERGE_PR_WRAPPER))) {
 //     checked. An array bin is linked under each entry's basename.
 const RESERVED_BINS = ["sh", "bash", "node", "npm", "npx", "git", "gh"];
 const reservedBin = (name) => RESERVED_BINS.includes(String(name).toLowerCase().replace(/\.(?:cmd|ps1|exe|bat|com)$/, ""));
-const linkedBinName = (raw) => posix.join("/", posix.basename(String(raw).replace(/[\\:]/g, "/"))).slice(1);
+const linkedBinName = (raw) => posixPath.join("/", posixPath.basename(String(raw).replace(/[\\:]/g, "/"))).slice(1);
 const lockfileBinNames = (key, entry) => {
   const bin = entry?.bin;
   const raw =
