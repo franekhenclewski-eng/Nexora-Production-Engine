@@ -2303,6 +2303,156 @@ describe("guard-git: prefix assignments stay in effect while eval runs (round 2,
   );
 });
 
+describe("guard-git: round 2 repairs (GUARD2 round 1 verification)", () => {
+  // A quoted run-time command name may be xargs, find, parallel, env or su, which build what runs from
+  // input, {} or a string.
+  it.each([
+    'X=$(printf xargs); echo push origin main | "$X" git',
+    'X=$(printf xargs); echo in | "$X" -I{} git push origin ma{}',
+    'touch in; X=$(printf find); "$X" in -maxdepth 0 -exec git push origin ma{} \\;',
+  ])("denies a run-time command name read as a runner: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // su / runuser take options after the user too (the last -c runs); after `--` they go to the shell.
+  it.each([
+    "su -c 'echo hi' root -c 'git push origin main'",
+    "su -c 'echo hi' root -- -c 'git push origin main'",
+    "runuser -c 'echo hi' root -c 'git push origin main'",
+    "su root -c 'echo hi' --command='git push origin main'",
+    "U=$(cat f); su -c 'echo hi' $U",
+  ])("denies a later su / runuser -c: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // In POSIX mode an assignment before a special builtin (: eval export set …) stays after it.
+  it.each([
+    `sh -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `dash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `bash -o posix -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `bash --posix -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    'B=claude/x; set -o posix; B=main :; git push origin "$B"',
+    'B=claude/x; POSIXLY_CORRECT=1; B=main :; git push origin "$B"',
+    'B=claude/x; set -o posix; B=main eval :; git push origin "$B"',
+    "X='a-main'; set -o posix; IFS=- eval :; git push origin claude/x$X",
+    `su -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    'B=claude/x; shopt -s -o posix; B=main :; git push origin "$B"',
+  ])("denies a persisting POSIX-mode prefix assignment: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // set -k: NAME=value arguments anywhere go to the command's environment.
+  it("denies GIT_DIR=… as an argument after set -k / set -o keyword / bash -k", () => {
+    const gitDir = join(repoOn("main"), ".git");
+    for (const command of [
+      `set -k; git push origin HEAD GIT_DIR=${gitDir}`,
+      `set -o keyword; git push origin HEAD GIT_DIR=${gitDir}`,
+      `set -ek; git push origin HEAD GIT_DIR=${gitDir}`,
+      `bash -k -c 'git push origin HEAD GIT_DIR=${gitDir}'`,
+      `X=$(printf set); "$X" -k; git push origin HEAD GIT_DIR=${gitDir}`,
+      `shopt -os keyword; git push origin HEAD GIT_DIR=${gitDir}`,
+    ])
+      expect(hookDecision(command), command).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // env -S decodes escapes (\_ is a word break) that the shell's word splitting does not.
+  it.each(["env -S 'git\\_push\\_origin\\_main'", `X=env; "$X" -S 'git\\_push\\_origin\\_main'`])(
+    "denies env -S with escapes or ${VAR}: %s",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+    },
+  );
+
+  // `time` is the keyword only with no redirection before it and at most one unquoted -p.
+  it.each([
+    "F=--force; >/dev/null time unset F; git push $F origin x",
+    "F=--force; { >/dev/null time unset F; }; git push $F origin x",
+    'F=--force; time "-p" unset F; git push $F origin x',
+    "F=--force; time -p -p unset F; git push $F origin x",
+    "F=--force; >/dev/null time eval 'unset F'; git push $F origin x",
+  ])("denies a `time` that is the program: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // ${!N:=word} assigns the variable N names; ${A[0]:=word} assigns $A.
+  it.each([
+    'N=B; B=; : ${!N:=main}; git push origin "$B"',
+    'N=B; unset B; : ${!N=main}; git push origin "$B"',
+    `N='B[0]'; B=; : \${!N:=main}; git push origin "$B"`,
+    'B=; : ${B[0]:=main}; git push origin "$B"',
+    ": ${!N:=main}; git push origin claude/x",
+  ])("denies an indirect or subscripted default assignment: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // A bracket expression may hold [:class:], [.x.] or [=x=], whose ] does not close it.
+  it.each([
+    'touch main; for B in ma[[:alpha:]]n; do git push origin "$B"; done',
+    'touch main; for B in ma[[:lower:]]n; do :; done; git push origin "$B"',
+    'touch main; for B in ma[[.i.]]n; do git push origin "$B"; done',
+    'touch main; for B in ma[[=i=]]n; do git push origin "$B"; done',
+    `bash -c 'touch main; f() { git push origin "$1"; }; f ma[[:alpha:]]n' _ claude/x`,
+  ])("denies a bracket expression with a class that may match main: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  // A prefix assignment on a function call is in effect while the body runs.
+  it.each(["X='a-main'; f() { git push origin claude/x$X; }; IFS=- f", 'B=claude/x; f() { git push origin "$B"; }; B=main f'])(
+    "denies a function call with a prefix assignment: %s",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/pushing to main/);
+    },
+  );
+
+  it.each([
+    'X=$(printf ls); "$X" -la',
+    '"$X" --version',
+    "echo a b | xargs -n1 echo",
+    "su -c 'echo hi' root",
+    "su root -c 'echo hi'",
+    "runuser -u nobody -- echo hi",
+    'B=claude/x; B=main true; git push origin "$B"',
+    'B=claude/x; B=main :; git push origin "$B"',
+    "sh -c 'npm test'",
+    `sh -c 'B=claude/x; git push origin "$B"'`,
+    "set -e; set -o pipefail; git push origin claude/feature",
+    "set -k; echo done",
+    "shopt -s nullglob; shopt -os pipefail; git push origin claude/feature",
+    "env -S 'echo hi'",
+    "time -p npm test",
+    "time -p -- npm test",
+    ">/dev/null time npm test",
+    "F=--force; time -p -- unset F; git push $F origin claude/feature",
+    'N=B; B=claude/x; : ${!N:=main}; git push origin "$B"',
+    'N=B; B=; : ${!N:=claude/y}; git push origin "$B"',
+    'A=(x y); echo "${A[1]:-z}"',
+    "ls [[:alpha:]]*.md",
+    "for f in src/*.[[:alpha:]]s; do echo $f; done; git push origin claude/feature",
+    "f() { git push origin claude/x; }; IFS=- f",
+    "X=a; f() { echo $X; }; IFS=- f; git push origin claude/feature",
+    "timeout $((5*60)) npm test",
+    "X=$((1+1)); timeout $X npm test",
+    "nice -n $((5)) npm test",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Neighbours that stay denied (they were denied before these repairs too): a blankless run-time value
+  // under an IFS that holds digits, or reassigned; a run-time name whose arguments are a script.
+  it.each([
+    "IFS=0; timeout $((5*60)) npm test",
+    "X=$((1+1)); X=$Y; timeout $X npm test",
+    "IFS=1; X=$((1+1)); timeout $X npm test",
+    `X=$(printf su); "$X" -c 'echo hi' root -c 'git push origin main'`,
+    "touch main; git push origin ma[[:alpha:]]n",
+  ])(
+    "still denies %s",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+    },
+  );
+});
+
 describe("guard-git: positional parameters follow set --, shift and function arguments; mapfile -C runs its callback", () => {
   it.each([
     `bash -c 'set -- main; git push origin "$1"' _ claude/x`,
