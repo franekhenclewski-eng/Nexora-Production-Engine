@@ -1466,7 +1466,7 @@ function defineAlias(ctx, name, value) {
 function aliasExpansions(node, ctx) {
   if (ctx.aliases.size === 0 || node.raw == null || node.start == null) return [];
   let k = 0;
-  while (k < node.words.length && ((node.words[k].segs[0]?.k === "lit" && !node.words[k].segs[0].q && ASSIGNMENT_WORD.test(node.words[k].segs[0].v)) || elementAssignment(node.words[k].segs))) k++;
+  while (k < node.words.length && ((node.words[k].segs[0]?.k === "lit" && !node.words[k].segs[0].q && ASSIGNMENT_WORD.test(node.words[k].segs[0].v)) || elementAssignment(node.words[k].segs, ctx))) k++;
   const nameAt = (i, chosen) => {
     const w = node.words[i];
     // Only an unquoted word without escapes or expansions is looked up (its source text is its value).
@@ -1611,7 +1611,7 @@ function evalCase(node, ctx) {
 
 /**
  * for NAME in WORDS; do …; done (and select): NAME takes each word in turn (alternatives); words or a
- * list computed at run time ($(…), "$@", globs aside) make it a run-time value, ref-safe only when the
+ * list computed at run time ($(…), "$@", a file-name pattern) make it a run-time value, ref-safe only when the
  * list is a single ref-printing substitution. for ((init; cond; step)) checks its expressions.
  */
 function evalFor(node, ctx) {
@@ -1622,7 +1622,10 @@ function evalFor(node, ctx) {
   let value = UNKNOWN;
   // select takes NAME from a reply read at run time (empty for an invalid reply), and ends at end of
   // input without changing NAME: a run-time value, and the state before the loop is one of its outcomes.
-  if (!node.select && fields && fields.length > 0 && !fields.some((f) => f.unknown)) {
+  // A word with a file-name pattern (-*, gi[t], --f*, src/*.ts) takes the names of the files it matches,
+  // known only at run time (a file called -vB, git or --force): NAME is then a run-time value, so "$NAME"
+  // is a run-time word wherever it is used (a printf / read option, a command name, a push option).
+  if (!node.select && fields && fields.length > 0 && !fields.some((f) => f.unknown || f.pattern || f.glob)) {
     value = fields.length === 1 ? fields[0].text : `${ALT_L}${fields.map((f) => f.text).join(ALT_SEP)}${ALT_R}`;
   }
   const refSafe = !node.select && value === UNKNOWN && fields?.length === 1 && fields[0].refSafe === true;
@@ -2444,8 +2447,14 @@ function braceExpand(s) {
  * holds the closing `]` at index `end` (the `=` or `+=` follows it there), or null. NAME is unquoted literal
  * text; the subscript may hold quotes and expansions, and its brackets nest (counted in unquoted literal
  * text, as the shell skips quoted parts and expansions when it looks for the closing bracket).
+ *
+ * Only bash (and zsh) has arrays. In a script another shell may run (sh -c, dash -c, su -c, a git alias,
+ * xargs / find -exec: ctx.foreign) the word is the command name, pathname-expanded (dash runs
+ * `A[0]=/usr/bin/git push` as the file A0=/usr/bin/git when one exists): null there, so the word stays a
+ * command name with a file-name pattern, which is denied.
  */
-function elementAssignment(segs) {
+function elementAssignment(segs, ctx) {
+  if (ctx?.foreign) return null;
   const first = segs[0];
   if (!first || first.k !== "lit" || first.q) return null;
   const m = /^([A-Za-z_][A-Za-z0-9_]*)\[/.exec(first.v);
@@ -2464,7 +2473,7 @@ function elementAssignment(segs) {
 
 function expandWord(word, ctx, { redirect = false } = {}) {
   const first = word.segs[0];
-  const element = elementAssignment(word.segs);
+  const element = elementAssignment(word.segs, ctx);
   const m = element ?? (first && first.k === "lit" && !first.q ? /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(first.v) : null);
   let s = "";
   let quoted = false;
@@ -2481,6 +2490,10 @@ function expandWord(word, ctx, { redirect = false } = {}) {
     (only?.k === "var" && ctx.vars.get(only.name)?.refSafe === true && lookupVar(ctx, only.name) === UNKNOWN);
   // "$(git rev-parse --show-toplevel)": the top directory of the repository the shell is in.
   const toplevel = only?.k === "sub" && !only.proc && /^git rev-parse --show-(?:toplevel|cdup)$/.test(literalCommand(only.body) ?? "");
+  // $! $$ $? $# $((…)) (a number) or $- (option letters), alone or through a variable assigned only one
+  // (N=$((…)), pid=$!): never an option that names a variable (wait "$pid", read -t $T).
+  const numeric =
+    (only?.k === "unk" && !!only.noBlank) || (only?.k === "var" && ctx.vars.get(only.name)?.blankless === true && lookupVar(ctx, only.name) === UNKNOWN);
   // A word made only of expansions (no literal text) that the shell may split into several words,
   // e.g. an unquoted $CMD, "$@" or "${ARR[@]}": as a command name it is a command line computed at run time.
   // So is a word with literal text and an unquoted run-time expansion (SOFT). A run-time value without
@@ -2522,6 +2535,7 @@ function expandWord(word, ctx, { redirect = false } = {}) {
             split,
             refSafe,
             toplevel,
+            numeric,
             glob,
             pattern: !!wild,
             // `starOnly`: the last path component is only `*` (`*`, `src/*`), the everyday "every file" form.
@@ -2839,7 +2853,7 @@ function analyze(fields, cc) {
   }
   // hash -p FILE NAME: NAME runs FILE from now on (hash -p /usr/bin/git ls; ls push …). An operand computed
   // at run time may be -p.
-  if (["export", "declare", "typeset", "local", "readonly", "read", "mapfile", "readarray", "printf", "getopts", "let"].includes(name) && fields.some((f) => !f.unknown && TABLE_NAME.test(f.text))) throw tableDeny(fields.find((f) => !f.unknown && TABLE_NAME.test(f.text)).text);
+  if (["export", "declare", "typeset", "local", "readonly", "read", "mapfile", "readarray", "printf", "getopts", "let", "wait"].includes(name) && fields.some((f) => !f.unknown && TABLE_NAME.test(f.text))) throw tableDeny(fields.find((f) => !f.unknown && TABLE_NAME.test(f.text)).text);
   if (name === "hash") hashOptions(fields);
   if (NON_EXECUTING.has(name)) return;
   if (name === "set") setOptions(fields, cc.ctx);
@@ -2914,6 +2928,7 @@ const RUNTIME_NAME_READINGS = [
   "printf",
   "getopts",
   "let",
+  "wait",
   "set",
   "shift",
   // hash -p FILE NAME changes what a later command name runs; shopt -o sets the options set -o sets
@@ -2935,7 +2950,7 @@ const RUNTIME_NAME_READINGS = [
   "env",
   "su",
 ];
-const VARIABLE_READINGS = new Set(["unset", "export", "declare", "typeset", "local", "readonly", "read", "mapfile", "printf", "getopts", "let"]);
+const VARIABLE_READINGS = new Set(["unset", "export", "declare", "typeset", "local", "readonly", "read", "mapfile", "printf", "getopts", "let", "wait"]);
 
 /**
  * A quoted command name computed at run time ("$X" args…) may be any builtin or program. Besides git, gh,
@@ -2944,7 +2959,7 @@ const VARIABLE_READINGS = new Set(["unset", "export", "declare", "typeset", "loc
  * later), sh -c and interpreters (python -c, node -e), xargs / find / parallel (which fill the command in
  * from input or {} at run time), env (-S splits a string into a command), su -c, cd / pushd / popd and
  * command cd, and the builtins
- * that assign, unset or declare the variables their arguments name (declare B=main, printf -v B …,
+ * that assign, unset or declare the variables their arguments name (declare B=main, printf -v B …, wait -p B,
  * unset B) or the positional parameters (set --, shift). A deny in any reading is final; the state after
  * the command is the union of what every reading may leave, the command running as a program included
  * (it changes nothing here). An unquoted run-time argument ("$X" $Y) may be a whole command line for
@@ -2966,8 +2981,9 @@ function runtimeCommandName(fields, cc) {
   const plain = { ...cc, external: false, runtimeName: true };
   // The builtins that assign or declare variables matter only when an argument can name one ("$X" -n 5
   // notes.txt is not a nameref declaration of anything): NAME, NAME=…, NAME[…], an option with an attached
-  // name (-vNAME for printf, -aNAME for read) or a word computed at run time (which may be either).
-  const namesVariable = args.some((f) => f.unknown || f.pattern || /^[A-Za-z_][A-Za-z0-9_]*(?:\[|\+?=|$)/.test(f.text) || /^-[A-Za-z]*[va]/.test(f.text));
+  // name (-vNAME for printf, -aNAME for read, -pNAME for wait) or a word computed at run time (which may be
+  // either).
+  const namesVariable = args.some((f) => f.unknown || f.pattern || /^[A-Za-z_][A-Za-z0-9_]*(?:\[|\+?=|$)/.test(f.text) || /^-[A-Za-z]*[vap]/.test(f.text));
   for (const name of RUNTIME_NAME_READINGS) {
     if (!namesVariable && VARIABLE_READINGS.has(name)) continue;
     reading(() => analyze([fieldOf(name), ...args], plain));
@@ -3072,7 +3088,8 @@ function checkNameArguments(name, fields, cc) {
 }
 
 // Commands that assign the variables named in their arguments from input read at run time.
-const VAR_WRITERS = new Set(["read", "mapfile", "readarray", "getopts", "let"]);
+// wait -p NAME (bash 5.1+) unsets NAME, then assigns it the id of the job it waited for, if any.
+const VAR_WRITERS = new Set(["read", "mapfile", "readarray", "getopts", "let", "wait"]);
 // Their options: the letters that take a value (attached, -aNAME, or the next word) and, among them, the
 // ones whose value names the variable assigned (read -a NAME, printf -v NAME); `operands`: the operands
 // that name variables (every one, the first, the second, none); `also`: the variables always assigned.
@@ -3082,14 +3099,16 @@ const VAR_WRITER_OPTIONS = {
   readarray: { values: "dnOsuCc", names: "", operands: "first", also: ["MAPFILE"] },
   printf: { values: "v", names: "v", operands: "none", also: [] },
   getopts: { values: "", names: "", operands: "second", also: ["OPTARG", "OPTIND"] },
+  wait: { values: "p", names: "p", operands: "none", also: [] },
 };
 
 /**
- * read X, read -a A / -aA, mapfile A, getopts OPTS X, printf -v X / -vX, let X=…: the named variables now
- * hold values known only at run time. The options are parsed as the builtin parses them (a value attached
- * to its letter or in the next word; the options end at `--` or the first operand). A variable name known
- * only at run time (read "$N", printf -v"$N", an option word computed at run time that may be -vNAME or
- * -aNAME, a pattern, an unquoted run-time value that may be several words) may name any variable, among
+ * read X, read -a A / -aA, mapfile A, getopts OPTS X, printf -v X / -vX, let X=…, wait -p X / -pX: the named
+ * variables now hold values known only at run time (wait -p unsets X first, then may assign it a job id).
+ * The options are parsed as the builtin parses them (a value attached to its letter or in the next word; the
+ * options end at `--` or the first operand, also a run-time one that cannot start with "-"). A variable name
+ * known only at run time (read "$N", printf -v"$N", an option word computed at run time that may be -vNAME,
+ * -aNAME or -pNAME, a pattern, an unquoted run-time value that may be several words) may name any variable, among
  * them an element of BASH_CMDS or BASH_ALIASES (printf -v "$N" /usr/bin/git with N='BASH_CMDS[ls]' makes
  * `ls` run git): denied. A let expression with a run-time part (let "$E": the expression is evaluated after
  * expansion, and it may assign any variable, though only a number) makes every variable a run-time value,
@@ -3108,6 +3127,18 @@ function forgetVariables(name, fields, cc) {
     for (const n of new Set([...ctx.vars.keys(), "HOME", "IFS"])) forget(n);
   };
   const runtime = (f) => f.unknown || f.pattern || f.glob;
+  // A run-time word where an option may stand is one only when it may start with "-": a leading run-time
+  // part or wildcard, or a literal start "-" (printf "Total: $n\n" is the format, which ends the options).
+  // A number ($!, $?, $((…)), a variable assigned only one: `numeric`) is never an option that names a
+  // variable (wait $!, wait "$pid"). printf's only option is -v NAME / -vNAME, and NAME (or NAME[subscript])
+  // ends in a name character or "]": a word whose literal end cannot (printf "${GREEN}ok${RESET}\n") is
+  // the format.
+  const mayNameByOption = (f) => {
+    if (f.numeric) return false;
+    const t = f.pattern && f.globText !== undefined ? f.globText : f.text;
+    if (!t.startsWith(UNK) && !t.startsWith("-") && !f.glob) return false;
+    return !(name === "printf" && /[^A-Za-z0-9_\]][^\]]*$/.test(t.slice(t.lastIndexOf(UNK) + 1)));
+  };
   // NAME or NAME[subscript]; anything else is not a variable name (an error that assigns nothing).
   const named = (f) => {
     if (!f) return;
@@ -3136,6 +3167,8 @@ function forgetVariables(name, fields, cc) {
     if (runtime(f)) {
       // printf "$B" with B=$(git branch --show-current): a ref name never starts with "-", so it is the format.
       if (name === "printf" && f.unknown && f.refSafe && !f.pattern && !f.glob) return;
+      // printf "Total: $n\n", wait $!: a word that cannot be an option naming a variable ends the options.
+      if (!mayNameByOption(f)) break;
       return forgetAll();
     }
     if (f.text === "--") {
@@ -3653,7 +3686,8 @@ function runEnv(fields, cc) {
   };
   while (i < fields.length) {
     const f = fields[i];
-    if (f.unknown) {
+    // A run-time operand, or one with a file-name pattern (pathname expansion gives it a file's name).
+    if (f.unknown || f.pattern || f.glob) {
       // env -$X / env "$X" 'cmd': a run-time option may be -S, which splits the next word into a command.
       if (!optionsDone && (optionLike(f) || f.text.startsWith("-"))) throw new Deny("an env option computed at run time (it may be -S, which runs a command line) cannot be checked");
       // env "NAME=$x" …: an assignment of a run-time value.
@@ -3744,7 +3778,7 @@ function runSudo(fields, cc) {
   // sudo NAME=value … cmd: like env, the assignments go to the command's environment.
   for (; i < fields.length; i++) {
     const f = fields[i];
-    const op = f.unknown || f.text.includes("=") ? envOperand(f) : null;
+    const op = f.unknown || f.pattern || f.glob || f.text.includes("=") ? envOperand(f) : null;
     if (!op || op.maybe) {
       if (op?.maybe) mayBeAssignment(fields.slice(i + 1));
       break;
@@ -3763,18 +3797,24 @@ function runSudo(fields, cc) {
  * any NAME=value to the command, also one whose name is not a shell variable name: BASH_FUNC_NAME%%=() {
  * …; } passes a shell function to a bash the command runs (also with a run-time part, and whatever the
  * function's name: "BASH_FUNC_f%%=() { …; }$E", "BASH_FUNC_a-b$E%%=…"), which is denied.
+ *
+ * An operand with a file-name pattern (?ASH_FUNC_f%%=*, BASH_FUNC_*) is computed at run time too: pathname
+ * expansion may give it a file's name (a file called `BASH_FUNC_f%%=() { git push origin main; }`), so
+ * each wildcard is read as a run-time part (its globText).
  */
 function envOperand(f) {
-  const lit = f.unknown ? f.text.slice(0, f.text.indexOf(UNK)) : f.text;
+  const runtime = f.unknown || f.pattern || f.glob;
+  const text = f.pattern && f.globText !== undefined ? f.globText : f.text;
+  const lit = runtime && text.includes(UNK) ? text.slice(0, text.indexOf(UNK)) : text;
   const eq = lit.indexOf("=");
   if (eq < 0) {
-    if (!f.unknown) return null;
+    if (!runtime) return null;
     if (/^BASH_FUNC_/.test(lit)) throw new Deny("a shell function passed in the environment (env BASH_FUNC_NAME%%=…) cannot be checked");
     return { maybe: true };
   }
   const name = lit.slice(0, eq);
   if (/^BASH_FUNC_/.test(name)) throw new Deny("a shell function passed in the environment (env BASH_FUNC_NAME%%=…) cannot be checked");
-  return { name: /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : null, value: f.unknown ? UNKNOWN : f.text.slice(eq + 1) };
+  return { name: /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : null, value: runtime ? UNKNOWN : f.text.slice(eq + 1) };
 }
 
 /**

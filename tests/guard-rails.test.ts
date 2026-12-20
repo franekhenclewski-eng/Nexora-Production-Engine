@@ -2955,6 +2955,102 @@ describe("guard-git: round 2 final verification repairs, second pass (GUARD3)", 
   });
 });
 
+describe("guard-git: round 2 final verification repairs, third pass (GUARD3)", () => {
+  const DENIED = /^NEXORA-OP-1 §3: /;
+
+  // Defect 1: only bash has arrays. In a script another shell may run, A[0]=/usr/bin/git is the command name,
+  // pathname-expanded (dash runs a file called A0=/usr/bin/git): a command name with a file-name pattern.
+  it.each([
+    "sh -c 'A[0]=/usr/bin/git push origin main'",
+    "dash -c 'A[0]=/usr/bin/git push origin main'",
+    "su -c 'A[0]=/usr/bin/git push origin main'",
+    "git -c alias.x='!A[0]=/usr/bin/git push origin main' x",
+    "sh -c 'g[i]=/usr/bin/git push --force origin claude/x'",
+    "mkdir -p 'A0=/usr/bin' && ln -s /usr/bin/git 'A0=/usr/bin/git' && sh -c 'A[0]=/usr/bin/git push origin main'",
+  ])("denies an element assignment where the shell may not be bash: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/command name with a file-name pattern/);
+  });
+
+  it.each(["A[0]=x", "X=1 A[0]=x echo hi", "bash -c 'A[0]=x; echo hi'", `sh -c 'bash -c "A[0]=x; echo hi"'`])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 2: an env / sudo operand with a file-name pattern takes a file's name at run time, which may be
+  // BASH_FUNC_f%%=() { …; } (a shell function for the bash the command runs).
+  it.each([
+    "env ?ASH_FUNC_f%%=* bash -c f",
+    "env -i ?ASH_FUNC_f%%=* bash -c f",
+    "env -- ?ASH_FUNC_f%%=* bash -c f",
+    "env X=1 ?ASH_FUNC_f%%=* bash -c f",
+    "sudo ?ASH_FUNC_f%%=* bash -c f",
+    "env ?ASH_FUNC_f%%='() { git push origin main; }' bash -c f",
+    "env BASH_FUNC_* true",
+  ])("denies an env / sudo operand with a pattern that may pass a shell function: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  // A literal start BASH_FUNC_ is denied by itself (true runs no script: the may-be-assignment path allows it).
+  it.each([`E=$(true); env "BASH_FUNC_a-b$E%%=() { :; }" true`, `E=$(true); sudo "BASH_FUNC_a.b$E%%=() { :; }" true`])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/shell function passed in the environment/);
+  });
+
+  it.each(["env FOO=1 ls *.txt", "sudo ls *.txt", "env FOO=*.txt ls", "env 'BASH_FUNC_*' true"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 3: a for-list word with a file-name pattern makes the loop variable a run-time value (a file
+  // called -vB, --force, git or push).
+  it.each([
+    'B=claude/x; for f in -*; do printf "$f" main; done; git push origin "$B"',
+    'B=claude/x; for f in -*; do read "$f" <<< main; done; git push origin "$B"',
+    'B=claude/x; for f in ?vB; do printf "$f" main; done; git push origin "$B"',
+    'B=claude/x; for f in [-]vB; do printf "$f" main; done; git push origin "$B"',
+    'for b in --f*; do git push "$b" origin claude/x; done',
+    'for g in gi[t]; do "$g" push origin main; done',
+    'for s in pus[h]; do git "$s" origin main; done',
+  ])("denies a loop variable bound to a pattern: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(['for f in src/*.ts; do echo "$f"; done', 'B=claude/x; for f in src/*.ts; do git add "$f"; done; git push origin "$B"'])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 4: wait -p NAME unsets NAME, then may assign it a job id.
+  it.each([
+    'B=claude/x; wait -p B; git push origin "${B-main}"',
+    'B=claude/x; wait -pB; git push origin "${B-main}"',
+    'B=claude/x; sleep 0 & wait -n -p B; git push origin "${B:-main}"',
+    'B=claude/x; X=$(cat f); "$X" -p B; git push origin "${B-main}"',
+    'B=claude/x; X=$(cat f); "$X" -pB; git push origin "${B-main}"',
+    "wait -p BASH_CMDS",
+    "wait -p 'BASH_ALIASES[g]'",
+    'N=$(cat n); wait -p "$N"',
+    'N=$(cat n); wait -p"$N"',
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(["wait", "sleep 1 & wait -n", "sleep 1 & wait $!", 'sleep 1 & pid=$!; wait "$pid"', "wait %1"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 5: a printf format with a literal start (or one that no -vNAME can end in) is not an option.
+  it.each([
+    'n=$(wc -l < f); printf "Total: $n\\n"',
+    'X=$(date); printf "%s $X\\n" y',
+    'printf "Built at $(date)\\n"',
+    'printf "${GREEN}ok${RESET}\\n"',
+    'B=claude/x; for f in -*; do printf "$f\\n" main; done; git push origin "$B"',
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  it.each(['O=$(cat f); printf "$O" main', 'X=$(cat f); printf "$X]" main', 'N=$(cat n); printf "-v$N" main'])("still denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+});
+
 describe("guard-git: positional parameters follow set --, shift and function arguments; mapfile -C runs its callback", () => {
   it.each([
     `bash -c 'set -- main; git push origin "$1"' _ claude/x`,
