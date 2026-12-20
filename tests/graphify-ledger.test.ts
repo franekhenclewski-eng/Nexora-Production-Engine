@@ -1300,4 +1300,28 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(row).toMatch(/every finding resolved/);
     expect(row).toMatch(/independent review in the ledger/);
   });
+
+  it("GF-0047: no governing document lets an independent review record alone unlock a merge", () => {
+    const docs = [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+    ];
+    for (const doc of docs) {
+      const text = read(doc).replace(/\s+/g, " ");
+      // Every document that states the merge rule says that a record the PR wrote does not count on its own...
+      expect(text, doc).toMatch(/a record alone never/i);
+      // ...and none offers the record as an alternative to Graphify's review of the head on its own.
+      expect(text, doc).not.toMatch(/wait for Graphify's review of the head, or record an independent review/i);
+      expect(text, doc).not.toMatch(/or record an independent review of (them|those changes) in the ledger/i);
+    }
+    // The CI-signals row ties the independent review to the user's go-ahead.
+    const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
+    expect(row).toMatch(/only on the user's explicit go-ahead for that PR and head — by an independent review in the ledger/);
+  });
 });

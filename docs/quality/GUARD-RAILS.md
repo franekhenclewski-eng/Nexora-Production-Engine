@@ -67,16 +67,21 @@ need the user's explicit go-ahead for that PR and that head, given in the conver
 final head and passed as `--head <full head SHA> --user-authorized '<their words>'` (the full 64-character SHA —
 the gate refuses the go-ahead with a prefix, which a later commit could share; the words verbatim: in single quotes, each `'`
 written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
-`--user-authorized='<their words>'`; every run echoes the words as received; it lifts only this
-condition, and the gate records the words, the full head SHA and the UTC time in a PR comment before the merge call,
+`--user-authorized='<their words>'`; every run echoes the words as received; it lifts this condition and
+lets an independent review in the ledger cover a head Graphify did not review (below), nothing else, and the gate records the words, the full head SHA and the UTC time in a PR comment before the merge call,
 merging nothing if the comment cannot be posted); other dependencies, other workflows, agents, Skills, docs and code
 are ordinary changes;
 `main`'s server rules are in place; every check on the head has completed (except the Graphify app's own run, which
 is not a required check and may still be queued or in progress), every Verify run (from the app the ruleset pins)
 succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from another app — reviewed the PR at least once, under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes), real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when it reports any; an older commit's review stands in only while the head has no completed review, and a completed review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
-counted is not the head's, it needs an independent review of the changes since in the ledger's `independentReviews`
-(for this PR, through the head, or through an ancestor that comes after the reviewed commit and after which only the
-ledger changed, checked with GitHub's compare), because Graphify does not review a merged PR (§11). It re-reads
+counted is not the head's, the head must count as reviewed through it, because Graphify does not review a merged PR
+(§11): the reviewed commit is an ancestor of the head and the ledger is the only path that differs between the two
+commits' trees (the gate reads both trees; any other added, removed, modified or mode-changed path, a rename, a
+symbolic link or a submodule breaks it). Otherwise the gate waits (exit 3) while Graphify's run on the head is queued
+or in progress, then refuses (exit 1); only with the user's go-ahead (`--user-authorized`) does an independent review
+of the changes since in the ledger's `independentReviews` count (for this PR, through the head, or through an
+ancestor that comes after the reviewed commit and after which only the ledger changed, checked with GitHub's
+compare). A record alone never does: the PR writes the ledger itself (GF-0047). It re-reads
 everything right before merging and asks GitHub to merge exactly the evaluated head SHA. It has no admin or bypass
 option. Raw merge commands stay denied by layers 1 and 2, so the gate's conditions cannot be skipped; the hook's
 deny message points to the gated command. `npm run check:policy` fails if the gate, its tests, its npm script or §2.5

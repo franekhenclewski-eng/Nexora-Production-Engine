@@ -1262,13 +1262,27 @@
       "category": "unknown",
       "severity": "bug",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "b88500bb7591277197d319607b369ab0b54f25f4244f464dd590a8be6e256cec"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "The gate no longer lets an independentReviews record the PR wrote into its own ledger stand in for Graphify's review of the head. graphify-reviewed passes when the head has its own settled Graphify review made for this PR; otherwise when T, the PR's latest commit with such a review, is an ancestor of the head (compare T...H) and the only path that differs between T's and the head's full trees is docs/quality/graphify-ledger.json (any other added, removed, modified or mode-changed path, a rename, a symbolic link or a submodule breaks it); otherwise it waits (exit 3) while Graphify's run on the head is queued or in progress, and then refuses (exit 1): wait for Graphify's review of the head or get the user's explicit go-ahead for the PR and its head. Only with --user-authorized (full head SHA) does a record covering T..head satisfy the condition; without it a record never does (NEXORA-OP-1 §2.5, §11, amended 2026-12-20).",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses (exit 1) an independent review the PR recorded in its own ledger when the user gave no go-ahead",
+        "test:tests/merge-readiness.test.ts › counts the head as reviewed when the ledger is the only path that differs since R",
+        "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: another file in docs/quality/ modified",
+        "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: the ledger's mode changed",
+        "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: the ledger renamed",
+        "test:tests/merge-readiness.test.ts › needs R to be an ancestor of the head and every read to have succeeded (fail closed)",
+        "test:tests/merge-readiness.test.ts › waits (retryable) while Graphify's run on the head is queued or in progress and more than the ledger changed",
+        "test:tests/merge-readiness.test.ts › with the user's go-ahead for this PR and head, a record in the ledger that covers R..head counts",
+        "test:tests/merge-readiness.test.ts › with the user's go-ahead but no record that covers the head, refuses",
+        "test:tests/merge-readiness.test.ts › GF-0047: refuses (exit 1, no merge) a record the PR wrote into its own ledger without the user's go-ahead",
+        "test:tests/merge-readiness.test.ts › merges with only the ledger changed since the reviewed commit, with no record and no go-ahead",
+        "test:tests/graphify-ledger.test.ts › GF-0047: no governing document lets an independent review record alone unlock a merge"
+      ]
     }
   ],
   "independentReviews": []

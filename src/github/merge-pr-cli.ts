@@ -14,20 +14,24 @@
  * or submodule is refused), and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
  * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
  * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
- * `merged: true`. When the Graphify review that counts is of an older commit R (the head H has no completed
- * review of its own), it also compares, for every independent review the ledger at the head records for
- * this PR from R, the review's last commit T with H (`compare/T...H`) and R with T (`compare/R...T`): the
- * merge then needs a record that reaches H, or a T that is an ancestor of H with only the ledger changed
- * after it and that R is an ancestor of (NEXORA-OP-1 §11).
- * Graphify does not review a merged PR, so nothing about the head is left for after the merge.
+ * `merged: true`. When the Graphify review that counts is of an older commit T (the head H has no completed
+ * review of its own), it compares T with H (`compare/T...H`) and reads the full trees of T and H: H counts as
+ * reviewed when T is an ancestor of H and the ledger is the only path that differs between the two trees.
+ * Otherwise the merge waits (exit 3) while Graphify's run on H is queued or in progress, and is refused (exit 1)
+ * after that, unless the user gave an explicit go-ahead for this PR and head (`--user-authorized`) and the ledger
+ * at the head records an independent review that covers the changes (for this PR from T: through H, or through
+ * an ancestor T' of H with only the ledger changed after it and that T is an ancestor of; the CLI reads
+ * `compare/T'...H` and `compare/T...T'`). A record without the go-ahead never counts: the PR writes the ledger
+ * itself (GF-0047; NEXORA-OP-1 §2.5, §11). Graphify does not review a merged PR, so nothing about the head is
+ * left for after the merge.
  *
  * A PR that changes the permission core is refused ("protected-paths") unless the user gave an explicit go-ahead
  * for this PR and this head in the conversation: `--user-authorized '<their words>'`, verbatim (single quotes keep
  * them as typed: USER_AUTHORIZATION_QUOTING), one line, at most 500 characters, and only with `--head` set to the
  * full head SHA (64 hex characters; a prefix could match a commit pushed after the go-ahead)
  * (NEXORA-OP-1 §2.5). Every run echoes the words as received, to be compared with the user's message. It lifts
- * protected-paths only; every other
- * condition, gate-integrity included, still holds. GitHub cannot tell the agent from the user, so before the merge
+ * protected-paths and lets an independent review in the ledger cover a head without a Graphify review of its own
+ * (above); every other condition, gate-integrity included, still holds. GitHub cannot tell the agent from the user, so before the merge
  * call the CLI records the go-ahead in a comment on the PR (the words, the full head SHA, the UTC time); if the
  * comment cannot be posted, nothing is merged (exit 2). `--dry-run` prints the comment instead.
  *
@@ -77,6 +81,7 @@ import {
   type ClaudeFile,
   type CommitRuns,
   type CommitStatus,
+  type CommitTree,
   type FilePair,
   type GateFile,
   type HeadTree,
@@ -86,6 +91,7 @@ import {
   type RangeCompare,
   type Review,
   type ReviewComment,
+  type SinceReviewed,
 } from "./merge-readiness.js";
 
 export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized \'<the user\'\\\'\'s words>\' (needs --head with the full head SHA; single quotes, each \' written \'\\\'\', or --user-authorized=<words> when they begin with -)]';
@@ -261,6 +267,7 @@ interface Gathered {
   headTree: HeadTree;
   rules: BranchRule[];
   ledger: Ledger;
+  sinceReviewed: SinceReviewed | undefined;
   reviewCompares: RangeCompare[];
 }
 
@@ -319,16 +326,30 @@ function claudeFiles(io: MergePrIo, repo: string, changed: ChangedFile[], head: 
 }
 
 /**
- * The git file modes of the head's tree (one recursive read). Any failure, or a tree GitHub truncated, is
- * returned as `error`, and the evaluation then refuses the PR: fail closed.
+ * A commit's full tree (one recursive read): every path with its git file mode, object type and object id. Any
+ * failure, or a tree GitHub truncated, is returned as `error`, and the evaluation then refuses: fail closed.
  */
-function headTree(io: MergePrIo, repo: string, head: string): HeadTree {
+function commitTree(io: MergePrIo, repo: string, commit: string): CommitTree {
   try {
-    const tree = apiJson(io, GitTreeSchema, `repos/${repo}/git/trees/${head}?recursive=1`);
-    if (tree.truncated) return { error: "GitHub truncated the tree" };
-    return { modes: new Map(tree.tree.map((e) => [e.path, e.mode])) };
+    const tree = apiJson(io, GitTreeSchema, `repos/${repo}/git/trees/${commit}?recursive=1`);
+    if (tree.truncated) return { commit, error: "GitHub truncated the tree" };
+    return { commit, entries: new Map(tree.tree.map((e) => [e.path, { mode: e.mode, type: e.type, sha: e.sha }])) };
   } catch (error) {
-    return { error: describeError(error) };
+    return { commit, error: describeError(error) };
+  }
+}
+
+/** The git file modes of the head's tree (see commitTree; an error refuses the PR). */
+function modesOf(tree: CommitTree): HeadTree {
+  return "error" in tree ? { error: tree.error } : { modes: new Map([...tree.entries].map(([path, e]) => [path, e.mode])) };
+}
+
+/** `compare/<base>...<head>`, or why it failed (the evaluation then refuses: fail closed). */
+function rangeCompare(io: MergePrIo, repo: string, base: string, head: string): RangeCompare {
+  try {
+    return { base, head, compare: apiJson(io, CompareSchema, `repos/${repo}/compare/${base}...${head}`) };
+  } catch (error) {
+    return { base, head, error: describeError(error) };
   }
 }
 
@@ -371,13 +392,7 @@ function independentReviewCompares(io: MergePrIo, repo: string, number: number, 
     pairs.set(`${r.reviewedThrough}...${head}`, { base: r.reviewedThrough, head });
     pairs.set(`${r.graphifyReviewedCommit}...${r.reviewedThrough}`, { base: r.graphifyReviewedCommit, head: r.reviewedThrough });
   }
-  return [...pairs.values()].map(({ base, head: to }): RangeCompare => {
-    try {
-      return { base, head: to, compare: apiJson(io, CompareSchema, `repos/${repo}/compare/${base}...${to}`) };
-    } catch (error) {
-      return { base, head: to, error: describeError(error) };
-    }
-  });
+  return [...pairs.values()].map(({ base, head: to }) => rangeCompare(io, repo, base, to));
 }
 
 function gather(io: MergePrIo, repo: string, number: number): Gathered {
@@ -400,7 +415,14 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const packageJson = touches(PACKAGE_JSON) ? filePair(io, repo, PACKAGE_JSON, head, main) : undefined;
   const packageLock = touches(PACKAGE_LOCK) ? filePair(io, repo, PACKAGE_LOCK, head, main) : undefined;
   const claude = claudeFiles(io, repo, changedFiles, head);
-  const tree: HeadTree = changedFiles.some((f) => f.status !== "removed") ? headTree(io, repo, head) : { modes: new Map<string, string>() };
+  // The head's full tree, read at most once: its file modes (protected-paths) and its paths since T (graphify-reviewed).
+  let headFull: CommitTree | undefined;
+  const headFullTree = (): CommitTree => (headFull ??= commitTree(io, repo, head));
+  const tree: HeadTree = changedFiles.some((f) => f.status !== "removed") ? modesOf(headFullTree()) : { modes: new Map<string, string>() };
+  // T: the PR's latest older commit with a settled Graphify review made for this PR (the history stops there).
+  const reviewed = prCommitRuns.find((c) => graphifyReviewOf(c.sha, c.checkRuns, reviews, io.now(), { number, repo }).reviewed)?.sha;
+  const sinceReviewed: SinceReviewed | undefined =
+    reviewed === undefined ? undefined : { compare: rangeCompare(io, repo, reviewed, head), reviewedTree: commitTree(io, repo, reviewed), headTree: headFullTree() };
   const rules = apiJson(io, BranchRuleSchema.array(), `repos/${repo}/rules/branches/main`);
   // The ledger as of the head commit: that is the ledger the merge brings into main.
   const ledgerEndpoint = `repos/${repo}/contents/${LEDGER_PATH}?ref=${head}`;
@@ -412,7 +434,25 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
     throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
   const reviewCompares = independentReviewCompares(io, repo, number, head, prCommitRuns, ledger);
-  return { pr, checkRuns, headGraphifyRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, headTree: tree, rules, ledger, reviewCompares };
+  return {
+    pr,
+    checkRuns,
+    headGraphifyRuns,
+    prCommitRuns,
+    statuses,
+    reviews,
+    reviewComments,
+    changedFiles,
+    gateFiles: gateFiles(io, repo, main),
+    packageJson,
+    packageLock,
+    claudeFiles: claude,
+    headTree: tree,
+    rules,
+    ledger,
+    sinceReviewed,
+    reviewCompares,
+  };
 }
 
 function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined, userAuthorization: string | undefined): MergeReadiness {

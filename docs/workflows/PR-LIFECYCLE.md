@@ -31,7 +31,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 | --- | --- |
 | CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
-| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR with every finding resolved, and, when it is of an older commit, the changes since covered by Graphify's review of the head or by an independent review in the ledger — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
+| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR with every finding resolved, and, when it is of an older commit, the head counting as reviewed (only the ledger changed since that commit), or the changes since covered by Graphify's review of the head, or — only on the user's explicit go-ahead for that PR and head — by an independent review in the ledger — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
@@ -76,10 +76,13 @@ reviewed only for that PR, does not count) whose findings — on every commit of
 another — an older review never stands in for it: its findings are triaged and resolved before the merge. When the
 review that counts is of an older commit R and the head H has none of its own yet, the changes R..H are covered
 **before** the merge, because Graphify does not review a merged PR ("Not reviewed: the pull request was merged
-first"): either wait for Graphify's review of H (about 30 minutes after the last push), or review R..H independently
-with the review workflow (review dimensions, adversarial verification), fix every defect it finds, and record it in
-the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDGER.md#independent-reviews))
-(NEXORA-OP-1 §2.5, §11).
+first"). H counts as reviewed when R is an ancestor of H and the ledger is the only path that differs between their
+trees (the gate compares the trees: the commit that records the triage of R's review). Otherwise either wait for
+Graphify's review of H (about 30 minutes after the last push), or report H to the user and get their explicit
+go-ahead for the PR and that head, review R..H independently with the review workflow (review dimensions,
+adversarial verification), fix every defect it finds, record it in the ledger's `independentReviews`
+([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDGER.md#independent-reviews)) and merge with `--user-authorized`.
+A record alone never unlocks the merge: the PR writes the ledger itself (GF-0047; NEXORA-OP-1 §2.5, §11).
 
 1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from a checkout that is up to date
    with `main`: the gate itself always runs from a fresh checkout of `main` (`main`'s files and lockfile), and what
@@ -89,10 +92,14 @@ the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDG
    `node_modules/.bin` with a bin npm links as `sh`, `node`, `npm`, `git` or `gh` (through `npm run` a planted `sh`
    or `node` would run in its place), and `node scripts/merge-pr.mjs <n> …` runs the same wrapper with no shell
    before it) ([GUARD-RAILS.md](../quality/GUARD-RAILS.md#known-limitations)). A queued or running Graphify review of the head does not hold the
-   merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger at the head
-   records an independent review of the changes since (for this PR, from that commit, through the head or through an
-   ancestor that comes after that commit and after which only the ledger changed); without one, `graphify-reviewed` refuses with exit 1 and names both
-   ways forward. A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
+   merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger is the only
+   path that differs between that commit's tree and the head's (that commit an ancestor of the head). When more than
+   the ledger changed, `graphify-reviewed` waits (exit 3) while Graphify's run on the head is queued or in progress,
+   and then refuses with exit 1, naming both ways forward: wait for Graphify's review of the head, or get the user's
+   explicit go-ahead for the PR and head and re-run with `--head <full head SHA> --user-authorized '<their words>'`;
+   only then does an independent review recorded in the ledger at the head count (for this PR, from that commit,
+   through the head or through an ancestor that comes after that commit and after which only the ledger changed).
+   A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
    mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
@@ -106,8 +113,9 @@ the ledger's `independentReviews` ([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDG
 3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
    report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
 4. Nothing about Graphify is left for after the merge: Graphify does not review a merged PR. The report states
-   which review covered the head — Graphify's own, or the independent review recorded in the ledger (with its range)
-   (NEXORA-OP-1 §11).
+   which review covered the head — Graphify's own, Graphify's review of an older commit after which only the ledger
+   changed (naming that commit), or, on the user's go-ahead, the independent review recorded in the ledger (with its
+   range) (NEXORA-OP-1 §11).
 
 PRs the agent did not create, and PRs that change the permission core (`docs/policy/`, `.claude/settings*.json` in
 any directory, `scripts/hooks/`, `scripts/check-policy.mjs`, `.github/workflows/ci.yml`, the gate and what decides
@@ -132,9 +140,15 @@ PR:
    in them as `'\''` (`'it'\''s fine'`); words that begin with `-` go as `--user-authorized='<their words>'` (a
    separate value that begins with `-` is refused as missing). Every run prints the words as received: compare them
    with the user's message before merging. The go-ahead lifts
-   `protected-paths` only; every other condition still applies. Before the merge call the gate posts a PR comment
+   `protected-paths` and lets an independent review recorded in the ledger cover a head that Graphify did not
+   review (above); every other condition still applies. Before the merge call the gate posts a PR comment
    that records the go-ahead (the words, the full head SHA, the UTC time); if it cannot be posted, nothing is merged
    (exit 2). `--dry-run` prints that comment instead.
+
+The same three steps apply to a head that Graphify has not reviewed when more than the ledger changed after its last
+review of the PR and the agent does not wait for that review: step 1 ends with `graphify-reviewed` failing for that
+reason, the ledger at the head records the independent review of the changes since (above), and the report says so
+in its one sentence. Without the go-ahead the record does not count (GF-0047).
 
 Only a completed Graphify run whose title carries its verdict (a score out of 5, e.g. "5/5 · Safe to merge") is a
 review; "Not reviewed: …" and the placeholder "Review started for this commit" (completed when Graphify's wait ends,
