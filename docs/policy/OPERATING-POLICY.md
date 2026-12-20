@@ -97,7 +97,7 @@ Create and edit GitHub Actions workflows; fix configuration; improve test execut
 reporting and diagnostics; add missing non-destructive checks; separate Web and Apple pipelines when relevant;
 investigate runner limitations; optimize execution time **without reducing verification quality**.
 
-### 2.5 Merging into `main` (gated, authorized by the user on 2026-12-20)
+### 2.5 Merging into `main` (gated; full merge autonomy since the user's decision of 2026-12-20)
 
 The agent merges every ready pull request it opened into `main` itself, without asking, **only** through the gated
 command `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]` (`scripts/merge-pr.mjs` runs

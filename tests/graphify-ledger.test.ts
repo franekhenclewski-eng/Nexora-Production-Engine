@@ -27,6 +27,7 @@ import {
   staleLockAsideFor,
   tempFileFor,
 } from "../src/quality/graphify-triage-cli.js";
+import { mergeApprovals } from "./merge-approval.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HEAD_A = "a".repeat(64);
@@ -1333,7 +1334,12 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
       'Removed with the go-ahead, because they served only that rule: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
     ],
   };
-  /** A statement that offers the removed go-ahead route (an independent review in the ledger, or the go-ahead). */
+  /**
+   * A statement that offers the removed go-ahead route (an independent review in the ledger, or the go-ahead) in the
+   * old fixed phrases. Any other wording of a per-PR approval (the user's approval, confirmation, authorization or
+   * go-ahead tied to a merge or a head, in either order) is caught by mergeApprovals (tests/merge-approval.ts), which
+   * does not depend on the word "go-ahead" and lets no denial excuse an exception that follows it.
+   */
   const GO_AHEAD_ROUTE = [
     /--user-authorized/,
     /independentReviews/,
@@ -1357,7 +1363,7 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     const offers = units(text)
       .filter((unit) => !(doc === "docs/policy/OPERATING-POLICY.md" && /^\|\s*Amended\s*\|/.test(unit)))
       .map((unit) => passages.reduce((rest, passage) => rest.split(passage).join(" "), unit))
-      .filter((unit) => GO_AHEAD_ROUTE.some((re) => re.test(unit)));
+      .filter((unit) => GO_AHEAD_ROUTE.some((re) => re.test(unit)) || mergeApprovals(unit).length > 0);
     return [...changed, ...offers];
   }
 
@@ -1483,6 +1489,24 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(offersGoAheadRoute("The ledger used to hold an `independentReviews` array; it is gone.")).toHaveLength(1);
     expect(offersGoAheadRoute("- removed: the old flag\n- merge with `--user-authorized`")).toHaveLength(1);
     expect(offersGoAheadRoute("The old flags were removed. Merge with `--user-authorized` after that.")).toHaveLength(1);
+    // A per-PR approval in any wording, not only "go-ahead"; a denial before "except"/"still" excuses nothing after it.
+    expect(
+      offersGoAheadRoute(
+        "No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",
+      ),
+    ).toHaveLength(1);
+    expect(offersGoAheadRoute("A PR that changes the permission core is merged only after the user confirms its head in the conversation.")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the agent merges a hook change once the user has authorized it")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the user's sign-off is required before the merge of a CI change")).toHaveLength(1);
+    expect(offersGoAheadRoute("- never merge a policy PR without the user's approval of its head")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the agent merges it with no go-ahead, unless the user has not approved the head")).toHaveLength(1);
+    // Not a per-PR approval: a denied one, the hand-off of another account's PR, the gate confirming the outcome, a
+    // merge outside the gate (which stays prohibited).
+    expect(offersGoAheadRoute("- the agent merges every ready PR it opened itself, permission-core PRs included, with no go-ahead")).toEqual([]);
+    expect(offersGoAheadRoute("- a PR opened by another account is left to the user; the user approves and merges those")).toEqual([]);
+    expect(offersGoAheadRoute("- a PR opened by anyone else is left to the user; a policy PR still needs the user's approval for its head")).toHaveLength(1);
+    expect(offersGoAheadRoute("- `npm run merge-pr -- <n>` merges exactly that head SHA and confirms the PR is merged.")).toEqual([]);
+    expect(offersGoAheadRoute("- **Never without explicit authorization:** force-push, merge into `main` except through the gated `npm run merge-pr`")).toEqual([]);
     // A named history passage that is changed or missing is reported.
     expect(offersGoAheadRoute("nothing here", "docs/quality/GRAPHIFY-LEDGER.md")).toEqual([
       expect.stringMatching(/^history passage changed or repeated: \*\*No independent-review records\*\*/),
@@ -1527,6 +1551,25 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
       "docs/policy/OPERATING-POLICY.md",
       "ledger has no independent-review records.",
       "ledger has no independent-review records, except that a permission-core PR still needs the user's go-ahead.",
+    ],
+    // Reworded per-PR approvals that never say "go-ahead" (or deny it first and add an exception after).
+    [
+      "an approval for permission-core heads in CLAUDE.md, after a denied go-ahead",
+      "CLAUDE.md",
+      "as; a PR opened by anyone else is left to the user.",
+      "as; a PR opened by anyone else is left to the user. No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",
+    ],
+    [
+      "a confirmation of the head inside policy §2.5",
+      "docs/policy/OPERATING-POLICY.md",
+      "The user may still merge any PR themselves.",
+      "The user may still merge any PR themselves. A PR that changes the permission core is merged only after the user confirms its head in the conversation.",
+    ],
+    [
+      "an authorization before merging a CI change in the PR-lifecycle procedure",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "\n## 9. CI pipelines",
+      "\nA PR that changes `ci.yml` is merged once the user has authorized it.\n\n## 9. CI pipelines",
     ],
   ])("catches %s", (_name, doc, from, to) => {
     const original = read(doc);
