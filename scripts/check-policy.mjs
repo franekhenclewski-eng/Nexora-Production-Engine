@@ -27,9 +27,11 @@
  *    after actions/checkout and actions/setup-node, then `npm ci --ignore-scripts`, then this check again, before
  *    any other step (a bin that has run can hide itself, so only a check before it counts). ci.yml is read twice:
  *    line by line (built-ins only) and, once node_modules is installed, parsed by the yaml package in a child
- *    process, which also requires the job to report the check branch protection requires ("Verify (lint, types,
- *    tests, policy, build)", the only job that does), each check step to have only a name and a run, no merge
- *    key or alias, and a `run: npm run check:ledger` step (GF-0050);
+ *    process after every other check, which also requires the job to report the check branch protection
+ *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
+ *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050);
+ *  - a job other than ci.yml's verify, in any workflow file, reports or could report that check: by its name
+ *    or id, by a name with an expression (`${{ … }}`), or by a matrix that appends " (<values>)";
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
  *    and every untracked file outside build output and other checkouts (see walk());
@@ -38,7 +40,8 @@
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  * Node built-ins only (node:...): CI runs it before anything is installed. The one exception, the yaml package
- * that parses ci.yml, runs in a child process and only once node_modules exists (parseCiWorkflow).
+ * that parses the workflows, runs in a child process, only once node_modules exists and only after every other
+ * check has read the file system (section 11, parseWorkflow): loading it runs its code.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -358,40 +361,81 @@ else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW
 // prepare script would, which section 9e refuses in the lockfile); the check again (now over the installed
 // node_modules/.bin); only then anything else.
 // ci.yml is read twice, and both readings must agree that it does so:
-//  - parsed by the yaml package (ciWorkflowProblems, GF-0050): the job that branch protection requires, with every
-//    key that could skip, redirect or alter the check step refused at the workflow, job and step level. The yaml
-//    package is a dependency, so this reading needs node_modules: CI's first policy step runs before the install
-//    and skips it (it says so), the second one, after `npm ci --ignore-scripts`, runs it. A checkout with
-//    node_modules but without the yaml package fails closed. The package runs in a child process, so a tampered
-//    yaml can at most lie about the parse; it cannot touch this process's other checks.
-//  - line by line with node: built-ins only (ciVerifySteps, ciPolicyOrderProblems), the reading the first,
+//  - line by line with node: built-ins only (ciVerifySteps, ciPolicyOrderProblems), here: the reading the first,
 //    pre-install policy step relies on.
+//  - parsed by the yaml package (section 11, ciWorkflowProblems, GF-0050), last of all.
 if (existsSync(join(root, CI_WORKFLOW))) {
-  const parsed = parseCiWorkflow(read(CI_WORKFLOW));
-  if (parsed.skipped) console.log(`note: ${parsed.skipped}`);
-  else if (parsed.error) errors.push(`${CI_WORKFLOW}: the policy step cannot be checked: ${parsed.error} (NEXORA-OP-1 §2.5)`);
-  else {
-    for (const problem of ciWorkflowProblems(parsed.workflow)) {
-      errors.push(
-        problem.ledger
-          ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
-          : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
-      );
-    }
-  }
   for (const problem of ciPolicyOrderProblems(read(CI_WORKFLOW))) {
     errors.push(`${CI_WORKFLOW}: ${problem} — the verify job must start with actions/checkout and actions/setup-node, then "run: node scripts/check-policy.mjs", "run: npm ci --ignore-scripts" and "run: node scripts/check-policy.mjs" again before any other step, because a dependency bin that has run in an earlier step can hide itself (NEXORA-OP-1 §2.5)`);
   }
 }
 
 /**
- * ci.yml parsed by the yaml package, in a child process (the node running this file, an argument array, no
- * shell): { workflow } on success, { error } when it does not parse cleanly (an error or warning, a duplicate or
+ * Section 11: what the yaml package's parse of ci.yml and of every other workflow file finds, as error messages
+ * ([] when nothing, or when skipped before the install, which it notes). Called last (see there).
+ */
+function parsedWorkflowProblems() {
+  if (!existsSync(join(root, CI_WORKFLOW))) return [];
+  const parsed = parseWorkflow(read(CI_WORKFLOW));
+  if (parsed.skipped) {
+    console.log(`note: ${parsed.skipped}`);
+    return [];
+  }
+  if (parsed.error) return [`${CI_WORKFLOW}: the policy step cannot be checked: ${parsed.error} (NEXORA-OP-1 §2.5)`];
+  const problems = ciWorkflowProblems(parsed.workflow).map((problem) =>
+    problem.ledger
+      ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
+      : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
+  );
+  // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
+  // report the required check too.
+  const dir = posixPath.dirname(CI_WORKFLOW);
+  for (const name of readdirSync(join(root, dir)).sort()) {
+    const file = `${dir}/${name}`;
+    if (file === CI_WORKFLOW || !/\.ya?ml$/i.test(name) || !statSync(join(root, file)).isFile()) continue;
+    const other = parseWorkflow(read(file));
+    if (other.error) problems.push(`${file}: cannot be checked for a job that reports the required check ${JSON.stringify(VERIFY_CHECK)}: ${other.error} (NEXORA-OP-1 §2.5)`);
+    else for (const text of requiredCheckImpostors(other.workflow, null)) problems.push(`${file}: ${text} (NEXORA-OP-1 §2.5)`);
+  }
+  return problems;
+}
+
+/**
+ * The jobs of a parsed workflow, other than `exceptJob`, that report or could report the required check
+ * VERIFY_CHECK, as problem texts: a check is named after the job's `name` (its id when it has none), compared
+ * here case-insensitively and trimmed; a name with an expression (`${{ … }}`) is evaluated by GitHub, so it could
+ * be that name; and a job with a strategy (a matrix) reports "<name or id> (<matrix values>)", so a name or id
+ * that the required check starts with, followed by " (", could be it.
+ */
+function requiredCheckImpostors(workflow, exceptJob) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!isMap(workflow) || !isMap(workflow.jobs)) return [];
+  const wanted = VERIFY_CHECK.toLowerCase();
+  const problems = [];
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === exceptJob) continue;
+    const named = isMap(job) && job.name !== undefined && job.name !== null;
+    const name = String(named ? job.name : id);
+    if (named && name.includes("${{")) {
+      problems.push(`job ${id} has a name with an expression, ${JSON.stringify(name)}, which GitHub could evaluate to the required check ${JSON.stringify(VERIFY_CHECK)}`);
+    } else if (name.trim().toLowerCase() === wanted) {
+      problems.push(`job ${id} reports the required check ${JSON.stringify(VERIFY_CHECK)} too`);
+    } else if (isMap(job) && job.strategy !== undefined && wanted.startsWith(`${name.trim().toLowerCase()} (`)) {
+      problems.push(`job ${id} has a strategy, so it reports ${JSON.stringify(`${name.trim()} (…)`)} with its matrix values, which could be the required check ${JSON.stringify(VERIFY_CHECK)}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * A workflow file parsed by the yaml package, in a child process (the node running this file, an argument array,
+ * no shell): { workflow } on success, { error } when it does not parse cleanly (an error or warning, a duplicate or
  * non-string key, an alias, a %YAML/%TAG directive, more than one document) or the package fails, { skipped }
  * when there is no node_modules beside this script yet (CI's first, pre-install policy step).
  * The package is taken only from this script's own checkout (node_modules/yaml), never from an ancestor's.
+ * It runs the package's code: call it only after every other check has read the file system (section 11).
  */
-function parseCiWorkflow(text) {
+function parseWorkflow(text) {
   const own = join(SCRIPT_CHECKOUT, "node_modules", "yaml");
   let entry;
   try {
@@ -426,7 +470,8 @@ function parseCiWorkflow(text) {
 
 /**
  * What keeps the parsed ci.yml from running the policy check where it counts ([] when nothing), as
- * { text, ledger? }: the required job `verify` (named VERIFY_CHECK, the only job with that name) starts with
+ * { text, ledger? }: the required job `verify` (named VERIFY_CHECK; no other job in ci.yml reports or could
+ * report that check, requiredCheckImpostors) starts with
  * actions/checkout and actions/setup-node steps (name, uses, with only), then the step
  * `run: node scripts/check-policy.mjs`, the install `run: npm ci --ignore-scripts` and the check again, each with
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
@@ -457,9 +502,7 @@ function ciWorkflowProblems(workflow) {
   const job = workflow.jobs[VERIFY_JOB];
   if (!isMap(job)) return [...problems, { text: `the workflow has no job ${VERIFY_JOB}` }];
   if (job.name !== VERIFY_CHECK) say(`job ${VERIFY_JOB} is named ${JSON.stringify(job.name)}, not ${JSON.stringify(VERIFY_CHECK)}`);
-  for (const [id, other] of Object.entries(workflow.jobs)) {
-    if (id !== VERIFY_JOB && (isMap(other) ? other.name ?? id : id) === VERIFY_CHECK) say(`job ${id} reports the required check ${JSON.stringify(VERIFY_CHECK)} too`);
-  }
+  for (const text of requiredCheckImpostors(workflow, VERIFY_JOB)) say(text);
   keysOutside(job, ["name", "runs-on", "timeout-minutes", "permissions", "steps"], `job ${VERIFY_JOB}`);
   const steps = Array.isArray(job.steps) ? job.steps : [];
   if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);
@@ -822,6 +865,20 @@ for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
   const text = buffer.toString("utf8");
   for (const re of secretRes) if (re.test(text)) errors.push(`${rel(file)}: possible secret (${re.source})`);
 }
+
+// 11. ci.yml and the other workflows as parsed by the yaml package (GF-0050), after every other check.
+//     The job that branch protection requires, with every key that could skip, redirect or alter the check step
+//     refused at the workflow, job and step level, and no other job in any workflow that could report that check.
+//     The yaml package is a dependency, so this reading needs node_modules: CI's first policy step runs before
+//     the install and skips it (it says so), the second one, after `npm ci --ignore-scripts`, runs it. A checkout
+//     with node_modules but without the yaml package fails closed.
+//     Loading the package runs its code, with this process's access to the file system: a tampered yaml could
+//     delete a planted node_modules/.bin/sh or rewrite the lockfile before a check read them, or lie about the
+//     parse. So it runs last, in a child process, once every other check (section 9d's node_modules/.bin scan,
+//     the lockfiles, the secret scan, ci.yml's line reading) has read what it reads: what it does then cannot
+//     change their result, and a lie about the parse still meets the line reading. It is the first dependency
+//     code CI's second check lets run, as `npm run` would be: nothing runs before the scan of node_modules/.bin.
+errors.push(...parsedWorkflowProblems());
 
 if (errors.length) {
   console.error(`Policy integrity check FAILED (${errors.length}):`);

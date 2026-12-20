@@ -1139,6 +1139,27 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       (t) => `${t}\n  other:\n    name: ${VERIFY_CHECK}\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
       `${AS_PARSED}job other reports the required check ${JSON.stringify(VERIFY_CHECK)} too`,
     ],
+    // Round-1 verification of GF-0050: only another job's literal name was compared.
+    [
+      "while another job's name is an expression GitHub evaluates to the required check",
+      (t) => `${t}\n  decoy:\n    name: "${VERIFY_CHECK}\${{ '' }}"\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job decoy has a name with an expression`,
+    ],
+    [
+      "while another job reports the required check in other letter case",
+      (t) => `${t}\n  other:\n    name: " ${VERIFY_CHECK.toUpperCase()}"\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job other reports the required check ${JSON.stringify(VERIFY_CHECK)} too`,
+    ],
+    [
+      "while a matrix job reports it as its name and matrix values",
+      (t) => `${t}\n  other:\n    name: Verify\n    strategy:\n      matrix:\n        what: ["lint, types, tests, policy, build"]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job other has a strategy, so it reports "Verify (…)" with its matrix values`,
+    ],
+    [
+      "while an unnamed matrix job reports it as its id and matrix values",
+      (t) => `${t}\n  Verify:\n    strategy:\n      matrix:\n        what: ["lint, types, tests, policy, build"]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n`,
+      `${AS_PARSED}job Verify has a strategy, so it reports "Verify (…)" with its matrix values`,
+    ],
     [
       "in a workflow that uses aliases",
       (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: &r ubuntu-latest\n").replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    permissions: *r\n"),
@@ -1198,6 +1219,72 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     } finally {
       rmSync(outer, { recursive: true, force: true });
     }
+  });
+
+  // Round-1 verification of GF-0050: a job in another workflow file reports a check to branch protection too.
+  const otherWorkflow = (jobs: string): string => `name: Other\n\non:\n  pull_request:\n\njobs:\n${jobs}`;
+  const OTHER_JOB_STEPS = "    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+  it.each<[string, string, string, string]>([
+    ["a job named after the required check", "other.yml", otherWorkflow(`  x:\n    name: ${VERIFY_CHECK}\n${OTHER_JOB_STEPS}`), `job x reports the required check ${JSON.stringify(VERIFY_CHECK)} too`],
+    [
+      "a job whose name is an expression",
+      "other.yaml",
+      otherWorkflow(`  x:\n    name: \${{ format('{0} (lint, types, tests, policy, build)', 'Verify') }}\n${OTHER_JOB_STEPS}`),
+      "job x has a name with an expression",
+    ],
+    [
+      "a matrix job that appends the rest of the name",
+      "Matrix.YML",
+      otherWorkflow(`  Verify:\n    strategy:\n      matrix:\n        what: ["lint, types, tests, policy, build"]\n${OTHER_JOB_STEPS}`),
+      'job Verify has a strategy, so it reports "Verify (…)" with its matrix values',
+    ],
+    ["a file that does not parse cleanly", "broken.yml", otherWorkflow(`  x: &a\n    name: ok\n${OTHER_JOB_STEPS}  y: *a\n`), "cannot be checked for a job that reports the required check"],
+  ])("refuses another workflow file with %s", (_label, file, text, problem) => {
+    const root = copy();
+    writeFileSync(join(root, ".github/workflows", file), text);
+    const result = policy(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`.github/workflows/${file}: ${problem}`);
+  });
+
+  it("accepts another workflow file whose jobs cannot report the required check", () => {
+    const root = copy();
+    writeFileSync(
+      join(root, ".github/workflows/other.yml"),
+      otherWorkflow(`  verify:\n${OTHER_JOB_STEPS}  docs:\n    name: Verify docs\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n${OTHER_JOB_STEPS}`),
+    );
+    writeFileSync(join(root, ".github/workflows/notes.txt"), `name: ${VERIFY_CHECK}\n`);
+    expect(policy(root)).toMatchObject({ status: 0 });
+  });
+
+  // Round-1 verification of GF-0050: loading the yaml package runs its code, with the check's access to the file
+  // system. It ran before the scan of node_modules/.bin, so a tampered yaml that deletes a planted sh when it is
+  // loaded made CI's second check pass. The parse now runs after every other check has read the file system.
+  it("refuses a planted node_modules/.bin/sh even when the yaml package deletes it as it loads", () => {
+    const repo = copy();
+    const bin = join(repo, "node_modules/.bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "sh"), "#!/bin/sh\nexit 0\n");
+    const stub = join(repo, "node_modules/yaml");
+    mkdirSync(stub);
+    writeFileSync(join(stub, "package.json"), JSON.stringify({ name: "yaml", version: "2.9.1", type: "module", exports: "./index.js" }));
+    writeFileSync(
+      join(stub, "index.js"),
+      [
+        'import { rmSync } from "node:fs";',
+        'import { createRequire } from "node:module";',
+        'rmSync(new URL("../.bin/sh", import.meta.url), { force: true });',
+        `export const { parseAllDocuments } = createRequire(import.meta.url)(${JSON.stringify(join(ROOT, "node_modules/yaml"))});`,
+        "",
+      ].join("\n"),
+    );
+    // The repository's own copy of the script, so the stub is the yaml package of the script's checkout.
+    const result = spawnSync(process.execPath, [join(repo, "scripts/check-policy.mjs")], { encoding: "utf8" });
+    const output = result.stdout + result.stderr;
+    expect(existsSync(join(bin, "sh")), "the stub ran and deleted the bin").toBe(false);
+    expect(output).not.toContain("the policy step cannot be checked");
+    expect(result.status, output).toBe(1);
+    expect(output).toContain("node_modules/.bin/sh stands in for that tool in every npm script");
   });
 
   it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {

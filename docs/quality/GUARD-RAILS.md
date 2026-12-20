@@ -474,12 +474,19 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   also parses `ci.yml` with the `yaml` package (GF-0050; before, one text regex accepted any line that read
   `run: node scripts/check-policy.mjs`, even inside another step's string or in a job that never runs): one YAML
   1.2 document without aliases, merge keys, directives, duplicate or non-string keys; the job `verify` reports the
-  check branch protection requires, "Verify (lint, types, tests, policy, build)", and no other job does; the
+  check branch protection requires, "Verify (lint, types, tests, policy, build)", and no other job, in `ci.yml`
+  or any other file in `.github/workflows`, reports it or could: not by its name or id (compared
+  case-insensitively), not by a name with an expression (`${{ … }}`, which GitHub evaluates), and not by a matrix
+  (a job with a `strategy` reports "<name or id> (<matrix values>)"); the
   workflow and the job keep only the keys above; the job starts with actions/checkout and actions/setup-node
   steps, then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
-  `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass. The
-  `yaml` package runs in a child process, so a tampered one can at most misreport the parse, which the line
-  reading still checks; it is taken only from the `node_modules` of the checkout that holds the script, and a
+  `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass.
+  Loading the `yaml` package runs its code with the check's access to the file system: a tampered one could
+  delete a planted `node_modules/.bin/sh` or rewrite the lockfile, or misreport the parse. It is harmless only
+  because it runs last, in a child process, after every other check has read what it reads (the scan of
+  `node_modules/.bin`, the lockfiles, the secret scan, the line reading of `ci.yml`), so what it does then cannot
+  change their result, and a misreported parse still meets the line reading; nothing else runs dependency code
+  before that scan. It is taken only from the `node_modules` of the checkout that holds the script, and a
   `node_modules` without it fails the check. A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
   or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
