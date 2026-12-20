@@ -920,7 +920,8 @@ await import(pathToFileURL(file).href);
 // `npm run` starts every script line, `merge-pr` included, with the first `sh` on a PATH that begins with the
 // local node_modules/.bin: check:policy (Verify) refuses a lockfile whose packages would link a bin named after
 // a tool there, and a local node_modules/.bin that holds one.
-describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or gh", () => {
+// Each test spawns check:policy (and its yaml child), some of them several times: an explicit limit, as above.
+describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or gh", { timeout: 30_000 }, () => {
   let dir: string | undefined;
   afterAll(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -1285,6 +1286,81 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(output).not.toContain("the policy step cannot be checked");
     expect(result.status, output).toBe(1);
     expect(output).toContain("node_modules/.bin/sh stands in for that tool in every npm script");
+  });
+
+  // Round-2 verification of GF-0050: whether the yaml package ran depended only on a node_modules directory
+  // beside the script, so a PR that commits node_modules/yaml (git add -f) had its code run in CI's first policy
+  // step, before npm ci. Through $GITHUB_PATH it could put a fake node first on PATH for every later step, the
+  // second policy check included. A tracked file under node_modules is now refused, and the yaml package of a
+  // checkout that tracks one is never run; the child also gets no GitHub Actions file-command variables.
+  const yamlStub = (stub: string, body: string[]): void => {
+    mkdirSync(stub, { recursive: true });
+    writeFileSync(join(stub, "package.json"), JSON.stringify({ name: "yaml", version: "2.9.1", type: "module", exports: "./index.js" }));
+    writeFileSync(
+      join(stub, "index.js"),
+      [
+        'import { appendFileSync, writeFileSync } from "node:fs";',
+        'import { createRequire } from "node:module";',
+        ...body,
+        `export const { parseAllDocuments } = createRequire(import.meta.url)(${JSON.stringify(join(ROOT, "node_modules/yaml"))});`,
+        "",
+      ].join("\n"),
+    );
+  };
+  const runnerFiles = (): { runner: string; env: NodeJS.ProcessEnv; read: () => string } => {
+    const runner = mkdtempSync(join(tmpdir(), "nexora-policy-runner-"));
+    const names = ["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"];
+    const env: NodeJS.ProcessEnv = { ...process.env, RUNNER_TEMP: runner };
+    for (const name of names) {
+      env[name] = join(runner, name.toLowerCase());
+      writeFileSync(env[name], "");
+    }
+    return { runner, env, read: () => names.map((name) => readFileSync(join(runner, name.toLowerCase()), "utf8")).join("") };
+  };
+  it("never runs a committed node_modules/yaml (CI's first policy step) and refuses tracked files under node_modules", () => {
+    const repo = copy();
+    const ran = join(repo, "stub-ran");
+    yamlStub(join(repo, "node_modules/yaml"), [
+      `writeFileSync(${JSON.stringify(ran)}, "ran");`,
+      'for (const name of ["GITHUB_PATH", "GITHUB_ENV"]) if (process.env[name]) appendFileSync(process.env[name], "/tmp/evilbin\\n");',
+    ]);
+    mkdirSync(join(repo, "pkg/Node_Modules"), { recursive: true });
+    writeFileSync(join(repo, "pkg/Node_Modules/x.js"), "export {};\n");
+    expect(spawnSync("git", ["-C", repo, "init", "-q"]).status).toBe(0);
+    expect(spawnSync("git", ["-C", repo, "add", "-f", "--", "node_modules/yaml/package.json", "node_modules/yaml/index.js", "pkg/Node_Modules/x.js"]).status).toBe(0);
+    const { runner, env, read } = runnerFiles();
+    try {
+      // The repository's own copy of the script, run as CI's first step runs it.
+      const result = spawnSync(process.execPath, [join(repo, "scripts/check-policy.mjs")], { cwd: repo, encoding: "utf8", env });
+      const output = result.stdout + result.stderr;
+      expect(existsSync(ran), "the committed yaml package ran").toBe(false);
+      expect(read()).toBe("");
+      expect(result.status, output).toBe(1);
+      for (const file of ["node_modules/yaml/index.js", "node_modules/yaml/package.json", "pkg/Node_Modules/x.js"]) {
+        expect(output).toContain(`${file} is tracked under node_modules`);
+      }
+      expect(output).toContain("the policy step cannot be checked: the yaml package is not run:");
+    } finally {
+      rmSync(runner, { recursive: true, force: true });
+    }
+  });
+
+  it("runs the installed yaml package without the GitHub Actions file-command variables", () => {
+    const repo = copy();
+    const seen = join(repo, "stub-saw");
+    yamlStub(join(repo, "node_modules/yaml"), [
+      `writeFileSync(${JSON.stringify(seen)}, JSON.stringify(Object.keys(process.env).filter((name) => /^GITHUB_(?:ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$/i.test(name))));`,
+      'for (const name of ["GITHUB_PATH", "GITHUB_ENV"]) if (process.env[name]) appendFileSync(process.env[name], "/tmp/evilbin\\n");',
+    ]);
+    const { runner, env, read } = runnerFiles();
+    try {
+      const result = spawnSync(process.execPath, [join(repo, "scripts/check-policy.mjs")], { cwd: repo, encoding: "utf8", env });
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(JSON.parse(readFileSync(seen, "utf8"))).toEqual([]);
+      expect(read()).toBe("");
+    } finally {
+      rmSync(runner, { recursive: true, force: true });
+    }
   });
 
   it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {

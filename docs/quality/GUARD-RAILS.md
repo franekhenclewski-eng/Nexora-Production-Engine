@@ -487,7 +487,13 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `node_modules/.bin`, the lockfiles, the secret scan, the line reading of `ci.yml`), so what it does then cannot
   change their result, and a misreported parse still meets the line reading; nothing else runs dependency code
   before that scan. It is taken only from the `node_modules` of the checkout that holds the script, and a
-  `node_modules` without it fails the check. A local `npm run verify` proves nothing about such a bin. `main`'s gate
+  `node_modules` without it fails the check. It is never run from a checkout that tracks a file under
+  `node_modules` (or when git cannot say whether it does): such a `node_modules` is committed code, present even
+  in CI's first check, before the install, where it could plant a fake `node` or `npm` for every later step
+  through `$GITHUB_PATH`; the check then fails closed, and `check:policy` refuses any tracked file under
+  `node_modules`, at any depth and in any letter case. So in a fresh checkout the first check runs node's
+  built-ins only. The child also gets no GitHub Actions file-command variables (`GITHUB_ENV`, `GITHUB_PATH`,
+  `GITHUB_OUTPUT`, `GITHUB_STATE`, `GITHUB_STEP_SUMMARY`). A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
   or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
   `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local

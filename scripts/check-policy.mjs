@@ -32,6 +32,8 @@
  *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050);
  *  - a job other than ci.yml's verify, in any workflow file, reports or could report that check: by its name
  *    or id, by a name with an expression (`${{ … }}`), or by a matrix that appends " (<values>)";
+ *  - a file under a node_modules directory is tracked (committed package code would run in CI's first
+ *    policy step, before the install);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
  *    and every untracked file outside build output and other checkouts (see walk());
@@ -40,8 +42,9 @@
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  * Node built-ins only (node:...): CI runs it before anything is installed. The one exception, the yaml package
- * that parses the workflows, runs in a child process, only once node_modules exists and only after every other
- * check has read the file system (section 11, parseWorkflow): loading it runs its code.
+ * that parses the workflows, runs in a child process, only once node_modules exists, never from a checkout
+ * that tracks a file under node_modules, and only after every other check has read the file system (section 11,
+ * parseWorkflow): loading it runs its code.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -101,6 +104,38 @@ function trackedTree() {
   return { files, dirs };
 }
 const tracked = trackedTree();
+
+/** Whether a "/" path lies in, or is, a node_modules directory (any letter case: case-insensitive file systems). */
+const underNodeModules = (path) => /(?:^|\/)node_modules(?:\/|$)/i.test(path);
+
+/**
+ * Why this script's own checkout must not run its node_modules code (the yaml package, section 11), or null:
+ * when that checkout tracks a file under node_modules, its node_modules may be committed code rather than an
+ * install (CI's first policy step, before npm ci, would run it), and when git cannot list its index in a
+ * checkout, that is unknown (fails closed). A directory outside any checkout (a copy) tracks nothing.
+ */
+function scriptCheckoutTracksNodeModules() {
+  let files;
+  if (tracked && realpathSync(root) === realpathSync(SCRIPT_CHECKOUT)) files = [...tracked.files];
+  else {
+    try {
+      files = execFileSync("git", ["-C", SCRIPT_CHECKOUT, "ls-files", "-z", "--cached"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        maxBuffer: 256 * 1024 * 1024,
+      }).split("\0");
+    } catch (error) {
+      for (let dir = SCRIPT_CHECKOUT; ; dir = dirname(dir)) {
+        if (existsSync(join(dir, ".git"))) {
+          return `git cannot list the tracked files of ${SCRIPT_CHECKOUT} (${String(error?.stderr ?? "").trim() || error?.message}), so its node_modules may be committed code`;
+        }
+        if (dirname(dir) === dir) return null;
+      }
+    }
+  }
+  const first = files.filter(Boolean).find(underNodeModules);
+  return first === undefined ? null : `${SCRIPT_CHECKOUT} tracks ${first} under node_modules, so its node_modules is committed code, not an install`;
+}
 
 /**
  * Every file of the tree that the checks read. Untracked build output and other checkouts are left out:
@@ -432,10 +467,19 @@ function requiredCheckImpostors(workflow, exceptJob) {
  * no shell): { workflow } on success, { error } when it does not parse cleanly (an error or warning, a duplicate or
  * non-string key, an alias, a %YAML/%TAG directive, more than one document) or the package fails, { skipped }
  * when there is no node_modules beside this script yet (CI's first, pre-install policy step).
- * The package is taken only from this script's own checkout (node_modules/yaml), never from an ancestor's.
- * It runs the package's code: call it only after every other check has read the file system (section 11).
+ * The package is taken only from this script's own checkout (node_modules/yaml), never from an ancestor's, and
+ * never when that checkout tracks a file under node_modules (scriptCheckoutTracksNodeModules: then its
+ * node_modules is committed code, present even in CI's first step, before the install): { error } instead.
+ * It runs the package's code: call it only after every other check has read the file system (section 11). The
+ * child gets no GitHub Actions file-command variables (GITHUB_ENV, GITHUB_PATH, ...), through which a step
+ * changes the environment and PATH of every later step.
  */
+/** GitHub Actions file commands: a step that writes to these files changes every later step's env, PATH or outputs. */
+const FILE_COMMAND_VARS = new Set(["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"]);
+let committedNodeModules;
 function parseWorkflow(text) {
+  committedNodeModules ??= { reason: scriptCheckoutTracksNodeModules() };
+  if (committedNodeModules.reason) return { error: `the yaml package is not run: ${committedNodeModules.reason}` };
   const own = join(SCRIPT_CHECKOUT, "node_modules", "yaml");
   let entry;
   try {
@@ -456,6 +500,7 @@ function parseWorkflow(text) {
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
+    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !FILE_COMMAND_VARS.has(name.toUpperCase()))),
   });
   let out;
   try {
@@ -843,6 +888,13 @@ if (existsSync(localBin) && statSync(localBin).isDirectory()) {
     errors.push(`node_modules/.bin/${name} stands in for that tool in every npm script (npm run starts scripts with the first sh on a PATH that begins there; NEXORA-OP-1 §2.5): remove it and the dependency that links it`);
   }
 }
+// 9f. No tracked file under a node_modules directory (at any depth, in any letter case). A fresh checkout then
+//     has no node_modules before the install, so CI's first policy step runs node built-ins only: a committed
+//     node_modules/yaml would otherwise run its code in that step (section 11), before the install and the
+//     second check, where it could plant a fake node or npm for every later step through $GITHUB_PATH.
+for (const file of [...(tracked?.files ?? [])].filter(underNodeModules).sort()) {
+  errors.push(`${file} is tracked under node_modules: dependencies are installed by npm ci from the lockfile, never committed, because committed package code would run in CI's first policy step, before the install and the second check (NEXORA-OP-1 §2.5)`);
+}
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
 const secretRes = [
@@ -871,7 +923,8 @@ for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
 //     refused at the workflow, job and step level, and no other job in any workflow that could report that check.
 //     The yaml package is a dependency, so this reading needs node_modules: CI's first policy step runs before
 //     the install and skips it (it says so), the second one, after `npm ci --ignore-scripts`, runs it. A checkout
-//     with node_modules but without the yaml package fails closed.
+//     with node_modules but without the yaml package fails closed, and so does one that tracks a file under
+//     node_modules (section 9f refuses that too): its node_modules is committed code, there even in the first step.
 //     Loading the package runs its code, with this process's access to the file system: a tampered yaml could
 //     delete a planted node_modules/.bin/sh or rewrite the lockfile before a check read them, or lie about the
 //     parse. So it runs last, in a child process, once every other check (section 9d's node_modules/.bin scan,
