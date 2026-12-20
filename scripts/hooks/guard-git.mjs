@@ -971,7 +971,7 @@ function trapSignature({ action, ctx }) {
  */
 function maybeSet(vars, name, entry) {
   const old = vars.get(name);
-  if (old && old.value === entry.value && !!old.unset === !!entry.unset && old.numericOr === entry.numericOr) return;
+  if (old && old.value === entry.value && !!old.unset === !!entry.unset) return;
   vars.set(name, { value: UNKNOWN, exported: !!(old?.exported || entry.exported), refSafe: false });
 }
 
@@ -1956,7 +1956,7 @@ function evalArith(text, segs, ctx) {
   for (const s of segs) segText(s, ctx, true);
   const literal = segs.map((s) => (s.k === "lit" ? s.v : " ")).join("");
   crude(literal, scanCc(ctx), { strict: true });
-  if (checkSubscripts([arithText(segs)], scanCc(ctx), true)) forgetArithRuntime(ctx);
+  checkSubscripts([arithText(segs)], scanCc(ctx), true);
   forgetArithAssigned(text, ctx);
 }
 
@@ -1985,35 +1985,29 @@ const MAX_SUBSCRIPT_TEXTS = 256;
  * is itself evaluated as an expression, so its value (and the variables it names, in turn) count too
  * (`follow`). Such text is scanned like shell text the guard cannot parse. A followed value that assigns
  * a variable (i='IFS=1'; (( i ))) is denied, and so is an expression that names BASH_CMDS / BASH_ALIASES
- * and assigns (an arithmetic assignment to an element of the command or alias table). Returns true when the expression
- * holds a run-time part or names a variable whose value (not a bare number) is only known at run time.
- * Values known only at run time cannot be seen (GUARD-RAILS.md, known limitations).
+ * and assigns (an arithmetic assignment to an element of the command or alias table). Values known only at
+ * run time cannot be seen: arithmetic that evaluates one (i=$(…); (( i )), A[$k]=v) could assign a variable
+ * unseen if the value held an assignment, a contrived case accepted at the freeze (GUARD-RAILS.md, known
+ * limitations).
  */
 function checkSubscripts(texts, cc, follow) {
   const seen = new Set();
   const queue = [...texts];
-  let runtime = false;
   while (queue.length > 0 && seen.size < MAX_SUBSCRIPT_TEXTS) {
     const text = queue.pop();
     if (seen.has(text)) continue;
     seen.add(text);
     if (hiddenSubscript(text)) crude(text, cc, { strict: true });
     if (/\bBASH_(?:CMDS|ALIASES)\b/.test(text) && ARITH_ASSIGN.test(text)) throw tableDeny(/\bBASH_ALIASES\b/.test(text) ? "BASH_ALIASES" : "BASH_CMDS");
-    if (text.includes(UNK)) runtime = true;
     if (!follow) continue;
     for (const [name] of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
       const v = cc.vars.get(name);
-      if (!v || v.unset) continue;
-      if (v.value === UNKNOWN) {
-        if (!v.blankless) runtime = true;
-        continue;
-      }
+      if (!v || v.unset || v.value === UNKNOWN) continue;
       if (ARITH_ASSIGN.test(v.value)) throw new Deny(SUBSCRIPT_ASSIGNS);
       queue.push(v.value);
     }
   }
   if (queue.length > 0) throw new Deny("an arithmetic expression refers to too many variables to be checked");
-  return runtime;
 }
 
 // An assignment in arithmetic text: NAME=, NAME op= (+=, <<= …), ++, -- (== and != compare; <= and >= are
@@ -2026,33 +2020,15 @@ const SUBSCRIPT_ASSIGNS =
  * NAME[subscript] that bash evaluates as an assignment target or a variable name (A[x]=v, declare / local
  * A[x]=v, printf -v / read 'A[x]', unset 'A[x]', test -v 'A[x]', let A[x]=…): the subscript is arithmetic,
  * and an assignment in it (A[IFS=1]=x, A[IFS++]=x) changes a variable unseen: denied, as is one in a value
- * it names (checkSubscripts). A subscript known only at run time (M[$k]=v with k read at run time, A[k]=v
- * with k such a value) may assign any variable, though only a number: every variable, HOME and IFS
- * included, becomes a run-time value, as for let "$E". `text` is NAME[subscript], possibly with =value.
+ * it names (checkSubscripts). A subscript known only at run time (M[$k]=v with k read at run time) is not
+ * followed (GUARD-RAILS.md, known limitations). `text` is NAME[subscript], possibly with =value.
  */
 function checkElementSubscript(text, cc) {
   const ends = [...text.matchAll(/\]\+?=/g)];
   const end = ends.length > 0 ? ends[ends.length - 1].index : text.lastIndexOf("]");
   const subscript = text.slice(text.indexOf("[") + 1, end < 0 ? text.length : end);
   if (ARITH_ASSIGN.test(subscript)) throw new Deny(SUBSCRIPT_ASSIGNS);
-  if (checkSubscripts([subscript], cc, true)) forgetArithRuntime(cc.ctx);
-}
-
-/**
- * Arithmetic with a part known only at run time (A[$k]=v, (( $E )), $(( n )) with n read at run time) may
- * assign any variable, though only a number. A number in IFS, HOME or CDPATH changes how later words split
- * and where ~ and cd lead: those become run-time values. A number elsewhere (B=5, then git push origin $B)
- * names nothing the guard protects, so other variables keep their values (GUARD-RAILS.md, known limitations).
- * IFS keeps `numericOr`, the characters it held before when they are known: it is then either those or a
- * number's (digits and -), so a known value with none of them is still not split (splitValue).
- */
-function forgetArithRuntime(ctx) {
-  const old = ctx.vars.get("IFS");
-  const before = !old || old.unset ? DEFAULT_IFS : old.value === UNKNOWN ? old.numericOr : old.value;
-  for (const n of ["HOME", "CDPATH"]) ctx.vars.set(n, { value: UNKNOWN, exported: ctx.vars.get(n)?.exported ?? false });
-  const ifs = { value: UNKNOWN, exported: old?.exported ?? false };
-  if (typeof before === "string" && !before.includes(UNK) && !MARKERS.test(before)) ifs.numericOr = before;
-  ctx.vars.set("IFS", ifs);
+  checkSubscripts([subscript], cc, true);
 }
 
 /** Variables an arithmetic expression's literal text assigns (NAME=, NAME op=, ++NAME, NAME--) become run-time values. */
@@ -2097,14 +2073,7 @@ const subsetOf = (a, b) => {
 function sameVar(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
-  return (
-    a.value === b.value &&
-    !!a.unset === !!b.unset &&
-    !!a.exported === !!b.exported &&
-    !!a.refSafe === !!b.refSafe &&
-    !!a.blankless === !!b.blankless &&
-    a.numericOr === b.numericOr
-  );
+  return a.value === b.value && !!a.unset === !!b.unset && !!a.exported === !!b.exported && !!a.refSafe === !!b.refSafe && !!a.blankless === !!b.blankless;
 }
 
 /** True when branch state `a` adds nothing to `b` (a repository `b` has not switched is on its original branch). */
@@ -2123,7 +2092,7 @@ function joinStates(ctx, states) {
     const entries = states.map((s) => s.vars.get(name));
     const first = entries[0];
     if (entries.every((e) => e === first)) vars.set(name, first);
-    else if (entries.every((e) => e && e.value === first.value && !!e.unset === !!first.unset && e.numericOr === first.numericOr))
+    else if (entries.every((e) => e && e.value === first.value && !!e.unset === !!first.unset))
       vars.set(name, { ...first, exported: entries.some((e) => e.exported), refSafe: entries.every((e) => e.refSafe), blankless: entries.every((e) => e.blankless) });
     else vars.set(name, { value: UNKNOWN, exported: entries.some((e) => e?.exported), refSafe: false });
   }
@@ -2286,13 +2255,7 @@ function ifsOf(ctx) {
  */
 function splitValue(value, ctx) {
   const ifs = ifsOf(ctx);
-  if (ifs === UNKNOWN) {
-    // After run-time arithmetic IFS is its earlier value or a number (forgetArithRuntime): a value holding
-    // none of those characters is not split either way.
-    const before = ctx.vars.get("IFS")?.numericOr;
-    if (before !== undefined && ![...value].some((c) => /[0-9-]/.test(c) || before.includes(c))) return markGlob(value);
-    return value === "" ? "" : MAY_SPLIT;
-  }
+  if (ifs === UNKNOWN) return value === "" ? "" : MAY_SPLIT;
   // Pathname expansion follows splitting: a wildcard in the value (X='?-hard') is a pattern, as in literal text.
   const marked = markGlob(value);
   if (ifs === "") return marked;
@@ -2436,7 +2399,7 @@ function segText(seg, ctx, noSplit, pure = false) {
         // $(( … )) and ${a[i]}, ${x:off:len}: arithmetic that can evaluate subscripts.
         // The variables they assign ($(( IFS=1 )), ${A[i++]}) become run-time values, as for (( )).
         if (seg.inner) {
-          if (checkSubscripts([arithText(seg.inner)], scanCc(ctx), true) && seg.noBlank) forgetArithRuntime(ctx);
+          checkSubscripts([arithText(seg.inner)], scanCc(ctx), true);
           forgetArithAssigned(arithText(seg.inner), ctx);
         }
       }

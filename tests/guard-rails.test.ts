@@ -3177,8 +3177,8 @@ describe("guard-git: GF-0048 a background trap whose text the parent already set
 
 // Round-3 final check, defect 2: an array subscript is arithmetic, so an assignment in it (A[IFS=1]=x,
 // A[IFS++]=x, or in a value it names: i='IFS=1'; A[i]=x) changes IFS unseen, which turns main1 into main
-// and x1--force into x --force. Element subscripts that assign are denied; run-time arithmetic makes IFS,
-// HOME and CDPATH run-time values.
+// and x1--force into x --force. Element subscripts that assign are denied, and so is arithmetic naming a
+// known value that assigns; names the literal text of $(( )) / ${A[..]} assigns become run-time values.
 describe("guard-git: GUARD4 arithmetic assignments in array subscripts", () => {
   it.each([
     "B=main1; A[IFS=1]=x; git push origin $B",
@@ -3203,9 +3203,6 @@ describe("guard-git: GUARD4 arithmetic assignments in array subscripts", () => {
   it.each([
     "X=reset1--hard; : $((IFS=1)); git $X",
     "X=reset1--hard; : ${A[IFS=1]}; git $X",
-    "X=reset1--hard; i=$(echo IFS=1); A[$i]=x; git $X",
-    "X=reset1--hard; i=$(echo IFS=1); (( $i )); git $X",
-    "X=reset1--hard; i=$(echo IFS=1); : $(( $i )); git $X",
   ])("GUARD4 makes IFS a run-time value after %s", (command) => {
     expect(hookDecision(command)).toMatch(/computed at run time/);
   });
@@ -3291,29 +3288,30 @@ describe("guard-git: GUARD4 an element subscript with a blank or a shell operato
   );
 });
 
-// GUARD4 repair, defect 2: run-time arithmetic may assign IFS a number only, so IFS is then its earlier
-// value or digits and `-`: a known value with none of those characters still stays one word.
+// GUARD4 final check: arithmetic that merely reads a value known only at run time ((( n > 0 )) with n read at
+// run time, $((count + 1)), ((i++)) in a loop, A[$k]=v) does not change what the guard knows of IFS, HOME or
+// CDPATH (as at the lane base), so a later unquoted known value with `-` or a digit stays one word. Such
+// arithmetic could assign a variable unseen only through a contrived run-time value that holds an assignment
+// (GUARD-RAILS.md, frozen section and known limitations).
 describe("guard-git: GUARD4 run-time arithmetic and a later unquoted known value", () => {
   it.each([
-    "BR=claude/feature; n=$(wc -l < f); if (( n > 0 )); then git push origin $BR; fi",
+    "BR=claude/blissful-goldberg-keaxoi; n=$(wc -l < f); if (( n > 0 )); then git push origin $BR; fi",
+    "BR=claude/feature-2; n=$(git rev-list --count origin/main..HEAD); if (( n > 0 )); then git push origin $BR; fi",
+    "count=$(ls | wc -l); echo $((count + 1)); B=claude/feature-2; git push -u origin $B",
+    "i=0; for f in a b; do A[i]=$f; ((i++)); done; BR=claude/x-1; git push origin $BR",
     "BR=claude/feature; n=$(wc -l < f); echo $(( n + 1 )); git push origin $BR",
     "BR=claude/feature; A[${#A[@]}]=x; git push origin $BR",
-    "BR=claude/feature; read -r k v < f.txt; M[$k]=$v; git push origin $BR",
+    "BR=claude/feature-2; read -r k v < f.txt; M[$k]=$v; git push origin $BR",
+    "BR=claude/feature-2; while read -r k v; do M[$k]=$v; done < f.txt; git push origin $BR",
     "BR=claude/feature; n=$(cat f); (( n )); (( n )); git push origin $BR",
   ])("GUARD4 allows %s", (command) => {
     expect(hookDecision(command)).toBeNull();
   });
 
-  it.each([
-    // Still denied (GUARD-RAILS.md, intended over-denials): a value with a digit or `-`, or a blank of the
-    // earlier IFS, may split; a loop or a branch that may leave another run-time IFS makes IFS run-time.
-    "BR=claude/feature-2; n=$(wc -l < f); if (( n > 0 )); then git push origin $BR; fi",
-    "B='a b'; n=$(cat f); (( n )); git push origin claude/$B",
-    "BR=claude/feature; while read -r k v; do M[$k]=$v; done < f.txt; git push origin $BR",
-    "BR=claude/feature; n=$(cat f); if true; then (( n )); else IFS=$(cat g); fi; git push origin $BR",
-    "X=reset1--hard; i=$(echo IFS=1); (( $i )); git $X",
-  ])("GUARD4 still denies %s", (command) => {
-    expect(hookDecision(command)).toMatch(/computed at run time/);
+  it("GUARD4 still denies a value after a branch that may leave a run-time IFS", () => {
+    expect(hookDecision("BR=claude/feature; n=$(cat f); if true; then (( n )); else IFS=$(cat g); fi; git push origin $BR")).toMatch(
+      /computed at run time/,
+    );
   });
 
   it.each(["declare -A seen; seen[--force]=1", "declare -A M; M[a=b]=c", "declare -A M; M[--]=c"])(

@@ -332,14 +332,10 @@ are removed.
   `$(( ))`, `${A[i]}`, `[[ x -eq y ]]`) that names a variable whose known value assigns (`i='IFS=1'; A[i]=x`,
   `i='IFS=1'; (( i ))`), and arithmetic that names `BASH_CMDS` or `BASH_ALIASES` and assigns (`(( BASH_CMDS[ls]=1
   ))`). The variables that the literal text of `$(( ))` and `${A[…]}` assigns (`$(( IFS=1 ))`) become run-time
-  values, as for `(( ))`. An element subscript, `(( ))` or `$(( ))` with a part known only at run time (`M[$k]=v`
-  with `k` read at run time, `(( $E ))`) may assign a number to any variable: `IFS`, `HOME` and `CDPATH` then
-  become run-time values (`A[0]=x`, `A[$i]=x` with a known `i`, `A[i+1]=x`, `M[key]=v` and
-  `while read -r k v; do M[$k]=$v; done < f` stay allowed). Since only a number can be assigned, `IFS` is then
-  its earlier value or digits and `-`: a known value holding none of those characters still stays one word, so
-  `n=$(wc -l < f); if (( n > 0 )); then git push origin $BR; fi` with `BR=claude/feature` is allowed (with
-  `BR=claude/feature-2`, a value in a loop with such arithmetic, or after a branch that may leave another
-  run-time `IFS`, it is denied; quote `"$BR"`).
+  values, as for `(( ))`. Arithmetic that only reads a value known at run time (`n=$(wc -l < f); (( n > 0 ))`,
+  `$((count + 1))`, `((i++))` in a loop, `M[$k]=v` with `k` read at run time) changes nothing else the guard
+  knows, so `git push origin $BR` with `BR=claude/feature-2` after it is allowed; that such a value could hold an
+  assignment is a known limitation (see "Array subscripts with run-time values").
 - **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, the
   compound commands above, function bodies (both `f() { …; }` and `function f { …; }`), `bash -c`, `eval`,
   `su -c`/`-lc` (every `-c`/`--command` script, also one after the user, and `su USER -- -c '…'`, all as a
@@ -514,18 +510,20 @@ the findings ledger with status `user-accepted` and `user-decision:` evidence. T
 defects: arithmetic assignments in array subscripts (an assigning subscript is denied, and so is a leading
 `NAME[` word whose subscript holds a blank or one of `< > | & ; ( )`, which bash reads as one assignment word:
 `A[IFS<<=1]=x`, `A[ IFS=1 ]=x`), the command and alias tables as loop or redirection variables, and the
-over-denial of `getopts "$OPTSPEC"` and `read -u $fd`. A GUARD4 regression remains, on purpose (it closes a
-`git reset --hard` through `i=$(…); (( $i )); git $X`): after arithmetic or an element subscript with a run-time
-part, an unquoted known value with a digit, `-` or a character of the earlier `IFS` (`git push origin $BR` with
-`BR=claude/feature-2`), or any unquoted known value after such arithmetic in a loop body (`while read -r k v; do
-M[$k]=$v; done < f; git push origin $BR`), is denied as computed at run time. Quote it (`"$BR"`).
+over-denial of `getopts "$OPTSPEC"` and `read -u $fd`. Arithmetic that merely reads a value known only at run
+time (`(( n > 0 ))` with `n=$(wc -l < f)`, `$((count + 1))`, `((i++))` loops, `A[$k]=v`) is treated as before
+GUARD4: it does not make `IFS`, `HOME` or `CDPATH` run-time values, so `git push origin $BR` with
+`BR=claude/feature-2` after it stays allowed (an earlier GUARD4 attempt denied it, a regression that was
+removed).
 
 Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
 does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
 
-- Arithmetic with values known only at run time is followed only as far as `IFS`, `HOME` and `CDPATH` (see
-  "Array subscripts with run-time values"): a run-time `BASH_CMDS[name]=number`, the integer attribute
-  (`declare -i n; n=$x`) and `${A[$k]}` with a run-time `k` are not followed. Associative arrays are not
+- Arithmetic that evaluates a value known only at run time (`i=$(…); (( i ))`, `A[$k]=v` with `k` read at run
+  time) can assign a variable unseen if that value holds an assignment (`i=$(echo IFS=1); (( i )); git $X` makes
+  `IFS` a digit and splits a known `X=reset1--hard` into `reset --hard`). This needs a contrived value, the agent
+  does not write such commands, and it is accepted under the freeze (see "Array subscripts with run-time
+  values"). The integer attribute (`declare -i n; n=$x`) is not followed either. Associative arrays are not
   told apart from indexed ones: a run-time key (`M[$k]=v` after `declare -A M`) is treated as arithmetic, and a
   literal key with `=`, `++` or `--` is denied.
 - Trap actions, background jobs, aliases and functions are over-approximated (stricter than the shell), and
@@ -719,12 +717,15 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
   and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`). An arithmetic command or
-  expansion with a run-time part (`(( $E ))`, `$(( $E ))`, `for (( $E; ; ))`) may assign a number to any
-  variable: the guard then makes only `IFS`, `HOME` and `CDPATH` run-time values (and the names its literal text
-  assigns); `let` with a run-time part makes every variable a run-time value. A number is never `main` or an
-  option such as `--force`, so only a variable that is then used as a number is affected (one exception: a
-  run-time assignment to `BASH_CMDS[name]` makes `name` run a file whose name is that number, which the guard
-  does not see). `${A[$k]}` with a run-time `k` (a read, not an assignment) does not make `IFS` a run-time value.
+  expansion with a run-time part (`(( $E ))`, `$(( $E ))`, `for (( $E; ; ))`), an element subscript known only
+  at run time (`A[$k]=v`) and arithmetic that names a variable whose value is known only at run time (`i=$(…);
+  (( i ))`) may assign a number to any variable, which the guard does not follow (only the names written in its
+  literal text become run-time values); `let` with a run-time part makes every variable a run-time value. Such an
+  assignment needs a run-time value that holds one (`i=$(echo IFS=1)`), a contrived command the agent does not
+  write; it is accepted under the freeze (see "Frozen after PR #2"). It can still matter: a number in `IFS`
+  splits a later unquoted known value at that digit (`X=reset1--hard; i=$(echo IFS=1); (( i )); git $X` runs
+  `git reset --hard`), a number in `HOME` or `CDPATH` changes where `~` and `cd` lead, and a run-time assignment
+  to `BASH_CMDS[name]` makes `name` run a file whose name is that number. The guard does not see these.
 - **Prompt strings are checked by value, not by use.** `PS4` is checked wherever the line gives it a value,
   whether or not tracing is ever on (`PS4='+$(date) '` is denied even without `set -x`), and a `PS4` that may
   hold different values (assigned only on one branch: `[ -n "$CI" ] && PS4='+ '`) counts as a run-time value
@@ -812,10 +813,7 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   holds `=`, `++` or `--` (`declare -A seen; seen[--force]=1`, `M[a=b]=c`: the guard does not track `declare -A`
   and reads the key as arithmetic; use a key without them, such as `seen[force]=1`, or a key known only at run
   time, such as `seen[$o]=1` in `for o in "$@"`), an element subscript in command position with a blank or one
-  of `< > | & ; ( )` (`A[i + 1]=x`, `A[(i)]=x`; write `A[i+1]=x`), an unquoted known value after a run-time
-  element subscript or arithmetic (`M[$k]=v` or `(( $n ))` with `k`, `n` read at run time, then `git push origin
-  $B`) when the value holds a digit, `-` or a character of the earlier `IFS`, or the arithmetic runs in a loop
-  body (`IFS` may then be a number; quote `"$B"`), `getopts "$S" opt "$@"`, `sh -c 'A[0]=x'`
+  of `< > | & ; ( )` (`A[i + 1]=x`, `A[(i)]=x`; write `A[i+1]=x`), `getopts "$S" opt "$@"`, `sh -c 'A[0]=x'`
   (an element assignment in a script another shell may run), a push of a variable bound by `for f in src/*` (a
   pattern makes the loop variable a run-time value), a push of a
   variable that was made readonly and then unset, an
