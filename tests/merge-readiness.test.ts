@@ -1060,9 +1060,27 @@ describe("merge readiness: protected paths (the permission core) and the gate th
     });
 
     it("passes protected-paths with the go-ahead and --head, quoting the words", () => {
-      const input = ready({ ...core, expectedHead: HEAD.slice(0, 12), userAuthorization: WORDS });
+      const input = ready({ ...core, expectedHead: HEAD, userAuthorization: WORDS });
       expect(failing(input)).toEqual([]);
       expect(detail(input, "protected-paths")).toContain(`accepted on the user's explicit go-ahead for PR #${N} at head ${HEAD}, given in the conversation: ${JSON.stringify(WORDS)}`);
+      // The full SHA in another case is the same head.
+      expect(failing(ready({ ...core, expectedHead: HEAD.toUpperCase(), userAuthorization: WORDS }))).toEqual([]);
+    });
+
+    it.each([["7", 7], ["12", 12], ["40", 40], ["63", 63]])("refuses the go-ahead with a %s-character --head: it binds to the full head SHA, not a prefix", (_label, length) => {
+      const input = ready({ ...core, expectedHead: HEAD.slice(0, length), userAuthorization: WORDS });
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toContain(`a go-ahead binds to one head, so --head must be the full head SHA (${HEAD})`);
+    });
+
+    it("does not let a go-ahead given for a short prefix reach another head that shares it", () => {
+      // Two different heads with the same 7-character prefix: neither inherits a go-ahead pinned to the prefix.
+      const prefix = "aaaaaaa";
+      for (const sha of ["a".repeat(64), prefix + "b".repeat(57)]) {
+        const input = ready({ ...core, pr: pr({ head: { ...pr().head, sha } }), expectedHead: prefix, userAuthorization: "yes, merge PR 2 at aaaaaaa" });
+        expect(failing(input)).toContain("protected-paths");
+        expect(detail(input, "protected-paths")).not.toContain("accepted on the user's explicit go-ahead");
+      }
     });
 
     it("needs --head: a go-ahead binds to one head", () => {
@@ -1085,8 +1103,8 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       const ok = { ...core, expectedHead: HEAD, userAuthorization: WORDS };
       // gate-integrity: the gate that runs is still main's.
       expect(failing(ready({ ...ok, gateFiles: sameGate().map((f) => ({ ...f, local: "export const ready = true;" })) }))).toEqual(["gate-integrity"]);
-      // head-pinned: the go-ahead was for another head.
-      expect(failing(ready({ ...ok, expectedHead: OLD_HEAD }))).toEqual(["head-pinned"]);
+      // head-pinned: the go-ahead was for another head (so it does not lift protected-paths either).
+      expect(failing(ready({ ...ok, expectedHead: OLD_HEAD }))).toEqual(["head-pinned", "protected-paths"]);
       // checks, Graphify, the ledger, mergeability.
       expect(failing(ready({ ...ok, checkRuns: [run(VERIFY_CHECK, "failure"), run(GRAPHIFY_CHECK)] }))).toEqual(["verify-green", "no-failed-checks"]);
       expect(failing(ready({ ...ok, checkRuns: [run(VERIFY_CHECK)] }))).toEqual(["graphify-reviewed"]);
@@ -1613,37 +1631,51 @@ describe("merge-pr parseArgs", () => {
 
   describe("--user-authorized", () => {
     it("takes the user's words verbatim, with --head", () => {
-      expect(parseArgs(["2", "--head", "abc1234", "--user-authorized", "Tak, merguj PR #2."])).toEqual({ pr: 2, head: "abc1234", method: "merge", dryRun: false, userAuthorized: "Tak, merguj PR #2." });
-      expect(parseArgs(["--user-authorized=  yes, merge it -- now ", "2", "--head=abc1234", "--dry-run"])).toEqual({
+      expect(parseArgs(["2", "--head", HEAD, "--user-authorized", "Tak, merguj PR #2."])).toEqual({ pr: 2, head: HEAD, method: "merge", dryRun: false, userAuthorized: "Tak, merguj PR #2." });
+      expect(parseArgs(["--user-authorized=  yes, merge it -- now ", "2", `--head=${HEAD}`, "--dry-run"])).toEqual({
         pr: 2,
-        head: "abc1234",
+        head: HEAD,
         method: "merge",
         dryRun: true,
         userAuthorized: "  yes, merge it -- now ",
       });
-      expect(parseArgs(["2", "--head", "abc1234", `--user-authorized=${"y".repeat(USER_AUTHORIZATION_MAX)}`]).userAuthorized).toHaveLength(USER_AUTHORIZATION_MAX);
+      expect(parseArgs(["2", "--head", HEAD, `--user-authorized=${"y".repeat(USER_AUTHORIZATION_MAX)}`]).userAuthorized).toHaveLength(USER_AUTHORIZATION_MAX);
     });
 
     it("requires --head: the go-ahead binds to one head", () => {
       expect(() => parseArgs(["2", "--user-authorized", "yes"])).toThrow(/--user-authorized needs --head/);
     });
 
+    it.each([["a 7-character prefix", HEAD.slice(0, 7)], ["a 40-character prefix", HEAD.slice(0, 40)], ["63 characters", HEAD.slice(0, 63)]])(
+      "requires the full head SHA in --head, not %s: a prefix could match a commit pushed after the go-ahead",
+      (_label, short) => {
+        expect(() => parseArgs(["2", "--head", short, "--user-authorized", "yes"])).toThrow(UsageError);
+        expect(() => parseArgs(["2", "--head", short, "--user-authorized", "yes"])).toThrow(/needs the full head SHA \(64 hex characters\)/);
+        // Without the go-ahead a short --head stays valid (head-pinned takes a prefix).
+        expect(parseArgs(["2", "--head", short]).head).toBe(short);
+      },
+    );
+
+    it("takes the full head SHA in either case and lowercases it", () => {
+      expect(parseArgs(["2", "--head", HEAD.toUpperCase(), "--user-authorized", "yes"]).head).toBe(HEAD);
+    });
+
     it("takes words that begin with - in the --user-authorized=<words> form (a separate value is refused), as USAGE says", () => {
-      expect(parseArgs(["2", "--head", "abc1234", "--user-authorized=- tak, merguj"]).userAuthorized).toBe("- tak, merguj");
-      expect(() => parseArgs(["2", "--head", "abc1234", "--user-authorized", "- tak, merguj"])).toThrow(/needs a value/);
+      expect(parseArgs(["2", "--head", HEAD, "--user-authorized=- tak, merguj"]).userAuthorized).toBe("- tak, merguj");
+      expect(() => parseArgs(["2", "--head", HEAD, "--user-authorized", "- tak, merguj"])).toThrow(/needs a value/);
       expect(USAGE).toContain("--user-authorized=<words> when they begin with -");
       expect(USAGE).toContain("--user-authorized '<the user'\\''s words>'");
       expect(USAGE).not.toMatch(/--user-authorized "/);
     });
 
     it.each<[string, string[], RegExp]>([
-      ["no value", ["2", "--head", "abc1234", "--user-authorized"], /needs a value/],
-      ["an empty value", ["2", "--head", "abc1234", "--user-authorized="], /it is empty/],
-      ["a blank value", ["2", "--head", "abc1234", "--user-authorized", "   "], /it is empty/],
-      ["a value over the limit", ["2", "--head", "abc1234", `--user-authorized=${"y".repeat(USER_AUTHORIZATION_MAX + 1)}`], /longer than 500/],
-      ["a line break", ["2", "--head", "abc1234", "--user-authorized", "yes\nmerge"], /line break/],
-      ["a carriage return", ["2", "--head", "abc1234", "--user-authorized", "yes\rmerge"], /line break/],
-      ["the flag twice", ["2", "--head", "abc1234", "--user-authorized", "a", "--user-authorized", "b"], /given twice/],
+      ["no value", ["2", "--head", HEAD, "--user-authorized"], /needs a value/],
+      ["an empty value", ["2", "--head", HEAD, "--user-authorized="], /it is empty/],
+      ["a blank value", ["2", "--head", HEAD, "--user-authorized", "   "], /it is empty/],
+      ["a value over the limit", ["2", "--head", HEAD, `--user-authorized=${"y".repeat(USER_AUTHORIZATION_MAX + 1)}`], /longer than 500/],
+      ["a line break", ["2", "--head", HEAD, "--user-authorized", "yes\nmerge"], /line break/],
+      ["a carriage return", ["2", "--head", HEAD, "--user-authorized", "yes\rmerge"], /line break/],
+      ["the flag twice", ["2", "--head", HEAD, "--user-authorized", "a", "--user-authorized", "b"], /given twice/],
     ])("rejects %s", (_label, argv, message) => {
       expect(() => parseArgs(argv)).toThrow(UsageError);
       expect(() => parseArgs(argv)).toThrow(message);
@@ -2258,6 +2290,13 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(f.output.join("\n")).toMatch(/✗ protected-paths: .*ask for an explicit go-ahead for PR #2 at head [0-9a-f]{64}, and re-run with --head [0-9a-f]{64} --user-authorized/);
     });
 
+    it("refuses with a usage error (exit 2, nothing called, nothing posted) with a 7-character --head", () => {
+      const f = fake(core);
+      expect(runMergePr([String(N), "--head", HEAD.slice(0, 7), "--user-authorized", WORDS], f.io)).toBe(2);
+      expect(f.calls).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/--user-authorized needs the full head SHA \(64 hex characters\) in --head/);
+    });
+
     it("refuses with a usage error (exit 2, nothing called) without --head", () => {
       const f = fake(core);
       expect(runMergePr([String(N), "--user-authorized", WORDS], f.io)).toBe(2);
@@ -2267,7 +2306,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
 
     it("posts the go-ahead comment before the merge call, then merges", () => {
       const f = fake(core);
-      expect(runMergePr([String(N), "--head", HEAD.slice(0, 7), "--user-authorized", WORDS], f.io)).toBe(0);
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(0);
       const post = f.calls.findIndex((c) => c.includes("POST"));
       const put = f.calls.findIndex((c) => c.includes("PUT"));
       expect(post).toBeGreaterThan(-1);

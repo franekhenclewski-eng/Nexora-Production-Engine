@@ -497,7 +497,8 @@ export interface MergeReadinessInput {
   reviewCompares?: RangeCompare[] | undefined;
   /**
    * The user's explicit go-ahead for this PR and this head, given in the conversation and quoted verbatim
-   * (`--user-authorized`, NEXORA-OP-1 §2.5): with it (and `expectedHead`), a PR that changes the permission core
+   * (`--user-authorized`, NEXORA-OP-1 §2.5): with it (and `expectedHead` equal to the full head SHA, not a
+   * prefix), a PR that changes the permission core
    * passes protected-paths; every other condition is unchanged. GitHub cannot tell the agent from the user (the
    * agent acts with the user's account), so the go-ahead lives in the conversation; the CLI records it on the PR.
    */
@@ -895,6 +896,13 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     else if (problem !== null) add("protected-paths", false, `changes protected paths (${touched.join(", ")}); the go-ahead given cannot be used (${problem}): ${ask}`);
     else if (expected === undefined)
       add("protected-paths", false, `changes protected paths (${touched.join(", ")}); a go-ahead binds to one head, so it needs --head: ${ask}`);
+    else if (expected !== head)
+      // A prefix (head-pinned accepts one) is not one head: a commit pushed after the go-ahead could share it.
+      add(
+        "protected-paths",
+        false,
+        `changes protected paths (${touched.join(", ")}); a go-ahead binds to one head, so --head must be the full head SHA (${head}), not "${expected}": ${ask}`,
+      );
     else
       add(
         "protected-paths",

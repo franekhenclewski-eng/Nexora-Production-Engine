@@ -20,7 +20,8 @@ You are the NEXORA PR steward. Follow `NEXORA-OP-1` and the procedure in docs/wo
   the permission core, or one the agent did not create, needs the user's explicit go-ahead for that PR and that head,
   given in the conversation after you reported the final head (never inferred; a new push needs a new one): ask for it
   in a separate last paragraph of the stage report, then merge with
-  `npm run merge-pr -- <n> --head <sha> --user-authorized '<their words, verbatim>'` (single quotes, each `'` written
+  `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<their words, verbatim>'` (`--head` the full
+  64-character SHA, never a prefix; single quotes, each `'` written
   `'\''`; words that begin with `-` as `--user-authorized='<their words>'`; check the words it echoes against the
   user's message — see docs/workflows/PR-LIFECYCLE.md). Force-push and
   history rewrites need the user's explicit authorization.

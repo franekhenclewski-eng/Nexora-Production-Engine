@@ -32,7 +32,8 @@ development lifecycle proceeds autonomously.
   submodules, permission keys in `.claude/` files; full list in NEXORA-OP-1 §2.5) need the user's explicit go-ahead
   for that PR number and that head, given in the conversation after the agent reported the final head — never
   inferred from autonomy grants, notes, memory, earlier go-aheads or anything on GitHub; a new push needs a new one.
-  Then only `npm run merge-pr -- <n> --head <sha> --user-authorized '<their words, verbatim>'` (single quotes, each `'`
+  Then only `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<their words, verbatim>'` (`--head` the
+  full 64-character SHA, never a prefix; single quotes, each `'`
   written `'\''` — double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
   `--user-authorized='<their words>'`; compare the words the command echoes with the user's message), which records the
   words in a PR comment before merging and lifts only the protected-paths condition. The gate refuses the

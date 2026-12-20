@@ -15,7 +15,7 @@
 | Amended   | 2026-12-20 — §2.5 protected paths narrowed to the permission core (what defines the agent's permissions, the checks that bind it, the code the gate runs and what decides how that code is loaded), on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§7/§11: a merge needs one completed Graphify review of the PR, made for this PR, with all findings resolved; a queued or running review of the head is not awaited and the final head is triaged after the merge, but a finished head review that reports findings is not passed over, on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§7/§11: Graphify does not review a merged PR, so nothing is left for "after the merge": when the commit Graphify last reviewed is not the head, the changes since are covered **before** the merge — by Graphify's own review of the head or by an independent review recorded in the ledger (`independentReviews`), which the gate checks — on the user's explicit instruction |
-| Amended   | 2026-12-20 — §2.5/§3/§7/§8a: the agent merges a permission-core PR, or one it did not create, only with `npm run merge-pr -- <n> --head <sha> --user-authorized '<the user's words>'` (single-quoted, verbatim) after the user's explicit go-ahead for that PR and that head, given in the conversation (never inferred; a new push needs a new go-ahead; the gate records the words in a PR comment), and a stage report that needs it ends by asking for it; the list of authorized PR numbers removed; only a Graphify run that carries its verdict counts as a review — on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5/§3/§7/§8a: the agent merges a permission-core PR, or one it did not create, only with `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<the user's words>'` (single-quoted, verbatim; `--head` the full 64-character SHA, never a prefix) after the user's explicit go-ahead for that PR and that head, given in the conversation (never inferred; a new push needs a new go-ahead; the gate records the words in a PR comment), and a stage report that needs it ends by asking for it; the list of authorized PR numbers removed; only a Graphify run that carries its verdict counts as a review — on the user's explicit instruction |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -80,7 +80,7 @@ investigate runner limitations; optimize execution time **without reducing verif
 
 The agent merges its own pull requests into `main` without asking, **only** through the gated command
 `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash]` (`src/github/merge-pr-cli.ts`; for a PR that needs
-the user's go-ahead, below: `--head <sha> --user-authorized '<the user's words>'`), and only after the
+the user's go-ahead, below: `--head <full head SHA> --user-authorized '<the user's words>'`), and only after the
 §11 verification of the PR's current head on GitHub (its checks, mergeability and reviews). The command merges only
 when every gate condition holds:
 
@@ -184,12 +184,13 @@ account), so the go-ahead lives in the conversation and the gate records it on t
    It is never inferred: not from general autonomy grants, notes, memory, an earlier go-ahead (for another PR or
    another head) or anything on GitHub (a comment, a review, a label, a commit message). **A new push needs a new
    go-ahead.** Without one, the agent leaves the PR for the user and keeps working on the rest (§5).
-3. The agent merges only with `npm run merge-pr -- <n> --head <sha> --user-authorized '<the user's words>'`: the
+3. The agent merges only with `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<the user's words>'`: the
    words quoted verbatim (one line, at most 500 characters) — in single quotes, each `'` in them written `'\''`
    (in double quotes the shell would change `$`, backticks and `\`), and as `--user-authorized='<the words>'` when
    they begin with `-`; the agent checks that the words the command echoes as received are the user's message, word
-   for word; `--head` is required and must be the head the user
-   approved. The go-ahead lifts the protected-paths condition only: every other condition above still holds,
+   for word; `--head` is required and must be **the full head SHA** (all 64 hex characters) of the head the user
+   approved: the gate refuses the go-ahead with a shorter `--head`, since a prefix could match a commit pushed
+   after the go-ahead. The go-ahead lifts the protected-paths condition only: every other condition above still holds,
    gate-integrity included (the gate that runs is `main`'s, so a PR cannot widen it for itself).
 4. Before the merge call the gate posts a comment on the PR stating that it is merged on the user's explicit
    go-ahead given in the conversation, quoting the words, with the full head SHA and the UTC time; if the comment

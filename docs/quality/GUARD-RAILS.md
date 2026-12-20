@@ -64,7 +64,8 @@ command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-
 `main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
 judged by a gate it weakened) and the PR changes nothing in the permission core — the full list, with the rules for `package.json`, `package-lock.json`, nested `package.json` files, non-ordinary file modes (symbolic links, submodules) and the YAML/JSON permission-key check for `.claude/` files, is in [NEXORA-OP-1 §2.5](../policy/OPERATING-POLICY.md) and is enforced by `PROTECTED_PATHS` and the checks next to it in `merge-readiness.ts`. Those
 need the user's explicit go-ahead for that PR and that head, given in the conversation after the agent reported the
-final head and passed as `--head <sha> --user-authorized '<their words>'` (verbatim: in single quotes, each `'`
+final head and passed as `--head <full head SHA> --user-authorized '<their words>'` (the full 64-character SHA —
+the gate refuses the go-ahead with a prefix, which a later commit could share; the words verbatim: in single quotes, each `'`
 written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
 `--user-authorized='<their words>'`; every run echoes the words as received; it lifts only this
 condition, and the gate records the words, the full head SHA and the UTC time in a PR comment before the merge call,

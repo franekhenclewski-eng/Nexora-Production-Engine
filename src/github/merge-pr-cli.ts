@@ -3,7 +3,7 @@
  * The gated merge (NEXORA-OP-1 §2.5): the only way the agent merges a pull request into `main`.
  *
  *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
- *   npm run merge-pr -- <pr-number> --head <sha> --user-authorized '<their words, verbatim>' [--method …] [--dry-run]
+ *   npm run merge-pr -- <pr-number> --head <full-sha> --user-authorized '<their words, verbatim>' [--method …] [--dry-run]
  *
  * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
  * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
@@ -23,7 +23,8 @@
  *
  * A PR that changes the permission core is refused ("protected-paths") unless the user gave an explicit go-ahead
  * for this PR and this head in the conversation: `--user-authorized '<their words>'`, verbatim (single quotes keep
- * them as typed: USER_AUTHORIZATION_QUOTING), one line, at most 500 characters, and only with `--head`
+ * them as typed: USER_AUTHORIZATION_QUOTING), one line, at most 500 characters, and only with `--head` set to the
+ * full head SHA (64 hex characters; a prefix could match a commit pushed after the go-ahead)
  * (NEXORA-OP-1 §2.5). Every run echoes the words as received, to be compared with the user's message. It lifts
  * protected-paths only; every other
  * condition, gate-integrity included, still holds. GitHub cannot tell the agent from the user, so before the merge
@@ -87,7 +88,7 @@ import {
   type ReviewComment,
 } from "./merge-readiness.js";
 
-export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized \'<the user\'\\\'\'s words>\' (needs --head; single quotes, each \' written \'\\\'\', or --user-authorized=<words> when they begin with -)]';
+export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized \'<the user\'\\\'\'s words>\' (needs --head with the full head SHA; single quotes, each \' written \'\\\'\', or --user-authorized=<words> when they begin with -)]';
 export const MERGE_METHODS = ["merge", "squash"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 /** The ledger path in the repository; it is read from the PR's head commit. */
@@ -105,6 +106,9 @@ export interface MergePrArgs {
   /** The user's explicit go-ahead for this PR and head, quoted verbatim (`--user-authorized`; needs `--head`). */
   userAuthorized?: string;
 }
+
+/** A full head commit id (the repository's object format is SHA-256): what `--head` must be with `--user-authorized`. */
+export const FULL_HEAD_SHA = /^[0-9a-f]{64}$/;
 
 /** Parses the CLI arguments; throws UsageError on anything unexpected. */
 export function parseArgs(argv: readonly string[]): MergePrArgs {
@@ -154,6 +158,9 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
   if (pr === undefined) throw new UsageError(`missing PR number\n${USAGE}`);
   if (userAuthorized !== undefined && head === undefined)
     throw new UsageError(`--user-authorized needs --head: the user's go-ahead is for one head, the one reported to them\n${USAGE}`);
+  // A short --head is a prefix that a later commit could share: the go-ahead binds to the full object id.
+  if (userAuthorized !== undefined && head !== undefined && !FULL_HEAD_SHA.test(head))
+    throw new UsageError(`--user-authorized needs the full head SHA (64 hex characters) in --head, got "${head}": the user's go-ahead is for that one head\n${USAGE}`);
   return { pr, ...(head !== undefined ? { head } : {}), method: method ?? "merge", dryRun, ...(userAuthorized !== undefined ? { userAuthorized } : {}) };
 }
 

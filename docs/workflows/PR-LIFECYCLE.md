@@ -118,8 +118,9 @@ PR:
    head commit (full SHA) and in one sentence what it changes (NEXORA-OP-1 §8a).
 2. Wait for the user's explicit go-ahead for that PR and that head, in the conversation. Never infer it from
    autonomy grants, notes, memory, an earlier go-ahead or anything on GitHub; a new push needs a new go-ahead.
-3. `npm run merge-pr -- <n> --head <sha> --user-authorized '<their words, verbatim>' --dry-run`, then the same
-   without `--dry-run`. The words go in verbatim, on one line, at most 500 characters, and in **single quotes**: in
+3. `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<their words, verbatim>' --dry-run`, then the same
+   without `--dry-run`. `--head` is the full head SHA (64 hex characters) the user approved: the gate refuses the
+   go-ahead with a prefix, which a later commit could share. The words go in verbatim, on one line, at most 500 characters, and in **single quotes**: in
    double quotes the shell changes `$`, backticks and `\` (`"costs $5, ok"` arrives as `costs , ok`). Write each `'`
    in them as `'\''` (`'it'\''s fine'`); words that begin with `-` go as `--user-authorized='<their words>'` (a
    separate value that begins with `-` is refused as missing). Every run prints the words as received: compare them
