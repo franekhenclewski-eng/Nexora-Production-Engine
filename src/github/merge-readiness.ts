@@ -205,8 +205,9 @@ const RequiredStatusChecksParameters = z.object({
 export interface MergeReadinessInput {
   pr: PullRequest;
   /**
-   * The login of the account the gate runs as (`GET user`): the agent acts with it, so the PRs the agent opened are
-   * the PRs this account opened (pr-author).
+   * The login of the account the gate runs as (`GET user`). pr-author refuses a PR opened by any other account; it
+   * cannot tell the agent's PRs from ones the user opened by hand with the same account, so merging only the
+   * agent's own PRs rests on the policy (NEXORA-OP-1 §2.5).
    */
   viewer: string;
   /** The head SHA (or a prefix of at least 7 hex characters) the caller expects to merge. */
@@ -529,9 +530,11 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     headRepo === undefined ? "the head repository no longer exists" : headRepo === baseRepo ? `head is in ${baseRepo}` : `head is in ${headRepo}, a fork of ${baseRepo}: fork PRs are not merged`,
   );
 
-  // pr-author: the agent merges only the PRs it opened, i.e. those opened by the account the gate runs as (the
-  // agent acts with it). A PR opened by anyone else is the user's to merge (NEXORA-OP-1 §2.5): this keeps
-  // third-party code out of main through the agent. Compared exactly; an unknown author refuses (fail closed).
+  // pr-author: refuses a PR opened by any account other than the one the gate runs as; such a PR is the user's to
+  // merge (NEXORA-OP-1 §2.5), which keeps third-party code out of main through the agent. The agent acts with the
+  // user's account, so this cannot tell the agent's PRs from ones the user opened by hand with it: merging only the
+  // PRs the agent opened rests on the policy, not on this condition. Compared exactly; an unknown author refuses
+  // (fail closed).
   const author = pr.user?.login;
   if (author === undefined || author === "") add("pr-author", false, `GitHub reports no author for PR #${pr.number}: the agent merges only the PRs opened by ${input.viewer}, the account the gate runs as`);
   else if (author === input.viewer) add("pr-author", true, `opened by ${author}, the account the gate runs as`);
@@ -678,8 +681,10 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     // The head has no review of its own; T (reviewedAt) is the PR's latest commit with one (NEXORA-OP-1 §2.5, §11):
     //  1. the ledger is the only path changed since T: the head counts as reviewed;
     //  2. otherwise, while Graphify's run on the head is queued or in progress: wait (retryable);
-    //  3. otherwise refuse: wait for Graphify's review of the head. Nothing in the ledger stands in for it (the PR
-    //     writes the ledger itself, GF-0047).
+    //  3. otherwise refuse: wait for Graphify's review of the head while it has no Graphify run yet; when its run on
+    //     the head completed without a review ("Not reviewed: …"), waiting brings none: a new push to the PR's branch
+    //     gets a new run (NEXORA-OP-1 §2.5). Nothing in the ledger stands in for it (the PR writes the ledger itself,
+    //     GF-0047).
     const r = reviewedAt.sha.slice(0, 7);
     const h = head.slice(0, 7);
     const what = `Graphify reviewed ${r} (${reviewedAt.state.detail}), not the head ${h} (${headState?.detail ?? "unknown"})`;
@@ -688,12 +693,19 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       add("graphify-reviewed", true, `${what}; the head counts as reviewed: ${ledgerOnly.detail}, and ${r} is an ancestor of the head (NEXORA-OP-1 §2.5, §11)${truncatedNote}`);
     else if (headRetryable)
       add("graphify-reviewed", false, `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): waiting for Graphify's review of the head${truncatedNote}`, true);
-    else
+    else {
+      // headRetryable is false, so nothing on the head is queued or in progress: a completed Graphify run there
+      // ended without a review, and only a new push starts another (NEXORA-OP-1 §2.5).
+      const headRunCompleted = headRuns.some((run) => isGraphifyRun(run) && run.status === "completed");
+      const next = headRunCompleted
+        ? `Graphify's run on the head ${h} completed without a review, and waiting brings none: push a new commit to the PR's branch to get a new Graphify run, and merge after Graphify's review of that head (it starts about 30 minutes after the last push)`
+        : `wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push)`;
       add(
         "graphify-reviewed",
         false,
-        `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): Graphify does not review a merged PR, so before merging wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push) (NEXORA-OP-1 §2.5, §11)${truncatedNote}`,
+        `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): Graphify does not review a merged PR, so before merging ${next} (NEXORA-OP-1 §2.5, §11)${truncatedNote}`,
       );
+    }
   } else
     add(
       "graphify-reviewed",

@@ -8,7 +8,8 @@
  * guard hook, gate, CI, .claude settings, package scripts, ...) included: since 2026-12-20, on the user's explicit
  * instruction, there is no per-PR go-ahead, no `--user-authorized` option (it is an unknown option now) and no
  * comment that records one. A PR opened by anyone but the account the gate runs as is refused (pr-author): the
- * user merges those.
+ * user merges those. The agent acts with the user's account, so the gate cannot tell a PR the user opened by hand
+ * from one the agent opened; merging only the agent's own PRs rests on the policy (NEXORA-OP-1 §2.5).
  *
  * It reads the PR, the account the gate runs as (`GET user`), the check runs and commit statuses of its head,
  * the PR's reviews and review comments, the Graphify app's check runs on the PR's earlier commits (newest first,
@@ -21,8 +22,9 @@
  * its own), it compares T with H (`compare/T...H`) and reads the full trees of T and H: H counts as reviewed when
  * T is an ancestor of H and the ledger is the only path that differs between the two trees (GF-0047). Otherwise
  * the merge waits (exit 3) while Graphify's run on H is queued or in progress, and is refused (exit 1) after that:
- * wait for Graphify's review of the head. Graphify does not review a merged PR, so nothing about the head is left
- * for after the merge.
+ * wait for Graphify's review of the head while H has no Graphify run yet; when its run on H completed without a
+ * review ("Not reviewed: …"), waiting brings none: a new push to the PR's branch gets a new run. Graphify does not
+ * review a merged PR, so nothing about the head is left for after the merge.
  *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.

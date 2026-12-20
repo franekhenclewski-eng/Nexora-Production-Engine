@@ -3,7 +3,8 @@
 // go-ahead machinery (the permission-core condition, --user-authorized, the go-ahead PR comment, the ledger's
 // independent-review records) is gone; the quality conditions stay and a PR opened by another account is left to the
 // user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
-// per-PR approval in any other wording (tests/merge-approval.ts).
+// per-PR approval in the other wordings tests/merge-approval.ts covers (approval, confirmation, authorization,
+// consent, go-ahead, sign-off, the user's permission, asking the user, a merge only the user may do).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -166,7 +167,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(text, file).not.toMatch(/explicit go-ahead for (?:that|the|this) PR (?:number )?and (?:that |the )?head/);
     expect(text, file).not.toMatch(/merge-pr -- <n> --head <full head SHA> --user-authorized/);
     // Direct checks, with no history exemption: none of these restatements describes the removed route at all, and
-    // none ties a merge or a head to the user's approval in any wording (not only "go-ahead"; tests/merge-approval.ts).
+    // none ties a merge or a head to the user's approval in a wording tests/merge-approval.ts covers (not only "go-ahead").
     expect(mergeApprovals(read(file)), file).toEqual([]);
     expect(text, file).not.toMatch(/--user-authorized/);
     expect(text, file).not.toMatch(/independentReviews/);
@@ -176,7 +177,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
   });
 
   it("the policy body (outside the Amended rows) asks for no go-ahead before a merge", () => {
-    // In any wording: no rule outside the history ties a merge or a head to the user's approval.
+    // In any wording tests/merge-approval.ts covers: no rule outside the history ties a merge or a head to the user's approval.
     expect(rulesOnly(POLICY)).not.toBe(policyBody(POLICY));
     expect(mergeApprovals(rulesOnly(POLICY))).toEqual([]);
     const body = norm(policyBody(POLICY));

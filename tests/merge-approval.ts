@@ -1,7 +1,8 @@
 // Detector for the per-PR approval removed by the full-merge-autonomy amendment (NEXORA-OP-1 §2.5, 2026-12-20): a
-// rule that ties a merge (or a PR's head) to the user's approval, confirmation, authorization, consent or go-ahead,
-// whatever the wording. It does not look for fixed phrases: any such word near "merge" or "head", in either order, is
-// a finding, except in these cases, checked clause by clause:
+// rule that ties a merge (or a PR's head) to the user's approval, confirmation, authorization, consent, go-ahead,
+// sign-off or permission, to asking the user, or to a merge only the user may do. It covers the words and phrases in
+// APPROVAL below, not every possible wording: any of them near "merge" or "head", in either order (or in an exception
+// clause right after a clause that names the merge), is a finding, except in these cases, checked clause by clause:
 //   - the approval is denied ("with no go-ahead", "needs no approval", "not a confirmation") in a clause that is not an
 //     exception ("except ...", "unless ...", "but ...", "still ...") and not a prohibition ("never ... without");
 //   - the clause hands a PR opened by another account to the user, and names nothing of the permission core;
@@ -10,8 +11,12 @@
 // A denial in one clause never excuses another, so "no go-ahead is needed, except ...: that one still needs the user's
 // approval for its head" is a finding. Used by tests/graphify-ledger.test.ts and tests/merge-gate-policy-text.test.ts.
 
-/** A word that asks for someone's say: approval, confirmation, authorization, consent, go-ahead, sign-off. */
-const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?s)`;
+/**
+ * A word or phrase that asks for someone's say: approval, confirmation, authorization, consent, go-ahead, sign-off,
+ * someone's permission ("the user's permission", "permission from the user"; not the "permission core", "permission
+ * keys" or "permission deny rules", which name files and settings), asking the user, and a merge only the user may do.
+ */
+const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?s|(?:(?:user|owner)'s|their|explicit|written|prior|separate) permission|permission (?:of|from) the (?:user|owner)|ask(?:s|ed|ing)? the user|only the user (?:may|can|should|must|is allowed to))`;
 /** What the approval would be for: a merge or a PR's head. */
 const MERGE = String.raw`(?:merg\w*|head)`;
 const NEAR = [
@@ -73,10 +78,19 @@ function clausesOf(sentence: string): Array<{ text: string; exception: boolean }
 /**
  * The clause ties a merge or a head to an approval that is not plainly denied and is not the hand-off of a PR opened
  * by another account (`handOff`: the sentence names such a PR, so "those", "them" or "such PRs" in the clause are those).
+ * An exception clause that names the user's (or owner's) approval also counts when the approval is for the merge that
+ * ends the clause before it (`before`, within its last 40 characters): "is merged only with the user's permission"
+ * splits before "only with", which leaves the merge in the clause before. ("Merge it ... only after confirming it is
+ * the same defect" names no user: the agent's own check, not an approval.)
  */
-function clauseTiesMergeToApproval(clause: { text: string; exception: boolean }, handOff: boolean): boolean {
+function clauseTiesMergeToApproval(clause: { text: string; exception: boolean }, handOff: boolean, before: string): boolean {
   const text = clause.text;
-  if (!NEAR.some((re) => re.test(text))) return false;
+  const forMergeBefore =
+    clause.exception &&
+    /\b(?:user|owner)\b/i.test(text) &&
+    new RegExp(String.raw`\b${APPROVAL}`, "i").test(text) &&
+    new RegExp(String.raw`\b${MERGE}\b.{0,40}$`, "i").test(before);
+  if (!forMergeBefore && !NEAR.some((re) => re.test(text))) return false;
   const aboutOthers = OTHER_ACCOUNT.test(text) || (handOff && /\b(?:those|them|such (?:a )?PRs?)\b/i.test(text));
   if (aboutOthers && !PERMISSION_CORE.test(text)) return false;
   if (clause.exception) return true;
@@ -87,11 +101,12 @@ function clauseTiesMergeToApproval(clause: { text: string; exception: boolean },
   return /\bwithout\b/i.test(denials.join(" ")) && PROHIBITION.test(text);
 }
 
-/** The sentences of `text` that tie a merge (or a PR's head) to the user's approval in any wording. */
+/** The sentences of `text` that tie a merge (or a PR's head) to the user's approval in a wording APPROVAL covers. */
 export function mergeApprovals(text: string): string[] {
   return sentencesOf(text).filter((sentence) => {
     const plain = OTHER_SENSES.reduce((rest, [re, by]) => rest.replace(re, by), sentence);
     const handOff = OTHER_ACCOUNT.test(plain);
-    return clausesOf(plain).some((clause) => clauseTiesMergeToApproval(clause, handOff));
+    const clauses = clausesOf(plain);
+    return clauses.some((clause, k) => clauseTiesMergeToApproval(clause, handOff, clauses[k - 1]?.text ?? ""));
   });
 }

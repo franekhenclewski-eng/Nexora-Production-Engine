@@ -558,9 +558,27 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
         const text = refusal(input);
         expect(text).toContain(`Graphify reviewed ${r}`);
         expect(text).toContain(`paths other than ${LEDGER_PATH} differ between ${r} and the head: src (modified), src/x.ts (modified)`);
-        expect(text).toContain(`wait for Graphify's review of the head ${h}`);
         expect(text).toContain("Graphify does not review a merged PR");
         expect(text).not.toMatch(/after the merge|go-ahead|independent review|independentReviews|user-authorized/);
+      }
+    });
+
+    it("with no Graphify run on the head yet, says to wait for Graphify's review of the head", () => {
+      const text = refusal(settled());
+      expect(text).toContain(`wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push)`);
+      expect(text).not.toMatch(/push a new commit/);
+    });
+
+    it.each([
+      ["Not reviewed: review limit reached"],
+      ["Not reviewed: a newer commit was pushed"],
+      ["Review started for this commit"],
+    ])("when Graphify's run on the head completed without a review (%s), says a new push gets a new run, not to wait (NEXORA-OP-1 §2.5)", (title) => {
+      const completed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title, summary: "" }, ...ofThisPr });
+      for (const input of [settled({ checkRuns: [run(VERIFY_CHECK), completed] }), settled({ headGraphifyRuns: [completed] })]) {
+        const text = refusal(input);
+        expect(text).toContain(`Graphify's run on the head ${h} completed without a review, and waiting brings none: push a new commit to the PR's branch to get a new Graphify run`);
+        expect(text).not.toMatch(/wait for Graphify's review of the head/);
       }
     });
 
@@ -1324,13 +1342,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
 
   describe("an older commit's review: the changes up to the head are covered before the merge (NEXORA-OP-1 §2.5, §11; GF-0047)", () => {
     const EARLIER = EARLIER_SHA;
-    const T = "b".repeat(64);
     const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
     const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
-    const onlyLedger = { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: T }, files: [{ filename: LEDGER_PATH, status: "modified" }] };
-    /** compare/EARLIER...T: R is an ancestor of T (keyed "R...T"; a key of T alone answers T...head). */
-    const forwardKey = `${EARLIER}...${T}`;
-    const forward = { status: "ahead", ahead_by: 2, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }] };
     /** compare/EARLIER...HEAD: EARLIER is an ancestor of the head; its trees (the fake's default) differ in src/x.ts. */
     const sinceEarlier = { [`${EARLIER}...${HEAD}`]: { status: "ahead", ahead_by: 3, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }] } };
     /** No Graphify run on the head (nothing to wait for), an earlier commit reviewed for this PR, and code changed since. */
@@ -1356,12 +1369,23 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(new Set(compared)).toEqual(new Set([`repos/${REPO}/compare/${EARLIER}...${HEAD}`]));
     });
 
+    it("refuses (exit 1, no merge) after Graphify's run on the head completed without a review, and says a new push gets a new run", () => {
+      const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: review limit reached", summary: "" }, ...ofThisPr });
+      const f = olderReviewed({ checkRuns: [run(VERIFY_CHECK), notReviewed] });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      const out = f.output.join("\n");
+      expect(out).toContain(`Graphify's run on the head ${HEAD.slice(0, 7)} completed without a review, and waiting brings none: push a new commit to the PR's branch`);
+      expect(out).not.toContain("wait for Graphify's review of the head");
+    });
+
     it("GF-0047: the ledger at the head cannot record its way past the review: a ledger with independentReviews stops the gate (exit 2, no merge)", () => {
-      for (const ledgerAtHead of [{ ...ledger(), independentReviews: [independentReview()] }, { ...ledger(), independentReviews: [independentReview({ reviewedThrough: T })] }]) {
-        const f = olderReviewed({ ledger: ledgerAtHead, compares: { [T]: onlyLedger, [forwardKey]: forward } });
-        expect(runMergePr([String(N)], f.io)).toBe(2);
-        expect(puts(f)).toEqual([]);
-      }
+      // The ledger's schema refuses the key while the gate gathers its input, before any condition is evaluated.
+      const f = olderReviewed({ ledger: { ...ledger(), independentReviews: [independentReview()] } });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/independentReviews/);
+      expect(f.output.join("\n")).not.toMatch(/graphify-reviewed/);
     });
 
     it("merges with only the ledger changed since the reviewed commit", () => {
@@ -1542,7 +1566,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(f.output.join("\n")).toMatch(new RegExp(`✗ pr-author: opened by someone-else, not by ${VIEWER}, the account the gate runs as: .*the user merges this one`));
     });
 
-    it("compares logins exactly: a PR by another account is refused whatever the case of the name", () => {
+    it("compares logins exactly: the same name in another case is refused (fail closed)", () => {
       const f = fake({ viewer: VIEWER.toUpperCase() });
       expect(runMergePr([String(N)], f.io)).toBe(1);
       expect(puts(f)).toEqual([]);
