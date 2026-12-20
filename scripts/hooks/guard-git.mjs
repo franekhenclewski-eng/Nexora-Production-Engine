@@ -1349,13 +1349,20 @@ function checkPromptTransform(name, ctx) {
 /** A simple command: expands its words, then checks it (analyzeVariants). */
 // BASH_CMDS is bash's table of command names and the files they run (like `hash -p FILE NAME`): an assignment
 // to it (BASH_CMDS[ls]=/usr/bin/git, BASH_CMDS=(…), declare -A BASH_CMDS=…, read -a BASH_CMDS) makes a
-// harmless-looking command name run git. (A nameref to it needs declare -n, which is denied.)
-const HASH_TABLE_WORD = /^BASH_CMDS(?:\[|\+?=)/;
+// harmless-looking command name run git. (A nameref to it needs declare -n, which is denied.) BASH_ALIASES is
+// bash's table of aliases (like `alias NAME=VALUE`): an assignment to it (BASH_ALIASES[g]='git push origin
+// main', BASH_ALIASES+=(…), declare BASH_ALIASES[g]=…, printf -v 'BASH_ALIASES[g]' …) defines an alias whose
+// command line the guard does not see. Every assignment to either table is denied.
+const HASH_TABLE_WORD = /^BASH_(?:CMDS|ALIASES)(?:\[|\+?=)/;
+const TABLE_NAME = /^BASH_(?:CMDS|ALIASES)$/;
 const HASH_TABLE = "changing the shell's command table (hash -p, an assignment to BASH_CMDS) makes a command name run another program and cannot be checked";
+const ALIAS_TABLE = "an assignment to BASH_ALIASES defines a shell alias, whose command line cannot be checked";
+/** The denial for an assignment to the table `name` (BASH_CMDS or BASH_ALIASES, possibly with a subscript). */
+const tableDeny = (name) => new Deny(name.startsWith("BASH_ALIASES") ? ALIAS_TABLE : HASH_TABLE);
 
 function evalCommand(node, ctx, piped, unconditional, outer) {
   const expanded = withInput(ctx, outer, () => node.words.map((w) => expandWord(w, ctx)));
-  for (const e of expanded) for (const v of [...e.variants, ...(e.assignVariants ?? [])]) if (v.some((f) => HASH_TABLE_WORD.test(f.text))) throw new Deny(HASH_TABLE);
+  for (const e of expanded) for (const v of [...e.variants, ...(e.assignVariants ?? [])]) for (const f of v) if (HASH_TABLE_WORD.test(f.text)) throw tableDeny(f.text);
   const { stdin, piped: pipedIn } = withInput(ctx, outer, () => commandInput(node, ctx, piped));
   piped = pipedIn;
   // `time` is the shell keyword (which runs its command in this shell, as if `time` were not there) only as
@@ -2318,7 +2325,7 @@ function segText(seg, ctx, noSplit, pure = false) {
 function assignDefault(seg, value, ctx) {
   const name = seg.name;
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return;
-  if (name === "BASH_CMDS") throw new Deny(HASH_TABLE);
+  if (TABLE_NAME.test(name)) throw tableDeny(name);
   const old = ctx.vars.get(name);
   // bash sets IFS itself (an inherited value is ignored): never unset unless the line unsets it.
   if (name === "IFS" && !old) return;
@@ -2345,7 +2352,7 @@ function assignTarget(target, ctx) {
     if (!name.includes("[")) return assignDefault({ name, colon: target.colon, word: target.word }, lookupVar(ctx, name), ctx);
     name = name.slice(0, name.indexOf("["));
   }
-  if (name === "BASH_CMDS") throw new Deny(HASH_TABLE);
+  if (TABLE_NAME.test(name)) throw tableDeny(name);
   const entry = { value: UNKNOWN, exported: ctx.vars.get(name)?.exported ?? false, refSafe: false };
   if (mayBeReadonly(ctx, name)) maybeSet(ctx.vars, name, entry);
   else ctx.vars.set(name, entry);
@@ -2707,6 +2714,9 @@ function analyze(fields, cc) {
   step(cc.ctx);
   // PS4='$(…)' bash -x …, env PS4=… bash -x …: the command's own environment.
   if (cc.vars) checkPromptVariable(cc.vars);
+  // exec -a NAME / env -a NAME: the argv[0] this command (and not one it runs in turn) starts with.
+  const argv0 = cc.argv0;
+  if (argv0) cc = { ...cc, argv0: undefined };
   let start = 0;
   let coproc = false;
   while (start < fields.length && !fields[start].unknown && RESERVED.has(fields[start].text)) coproc ||= fields[start++].text === "coproc";
@@ -2794,7 +2804,7 @@ function analyze(fields, cc) {
   }
   if (name === "eval") return runEval(fields, cc);
   if (name === "source" || name === ".") return runSource(fields, cc);
-  if (SHELLS.has(name)) return runShell(fields, cc);
+  if (SHELLS.has(name)) return runShell(fields, cc, argv0);
   if (name === "busybox") return analyze(fields.slice(1), { ...cc, external: true });
   if (name === "env") return runEnv(fields, cc);
   if (name === "sudo") return runSudo(fields, cc);
@@ -2815,7 +2825,11 @@ function analyze(fields, cc) {
     const external = cc.external || head.text.includes("/") || !IN_SHELL_WRAPPERS.has(name);
     // timeout DURATION, taskset MASK …: an unquoted run-time value there may be several words (or none).
     for (const f of fields.slice(i, i + (spec.positionals ?? 0))) checkSplitValue(f);
-    return analyze(fields.slice(i + (spec.positionals ?? 0)), external ? { ...cc, external: true } : cc);
+    // exec -a NAME: the command runs with NAME as its argv[0] (bash started as `sh` runs in POSIX mode).
+    const argv0 = name === "exec" ? opts.findLast((o) => o.name === "-a")?.value : undefined;
+    const next = external ? { ...cc, external: true } : { ...cc };
+    if (argv0) next.argv0 = argv0;
+    return analyze(fields.slice(i + (spec.positionals ?? 0)), next);
   }
   if (PACKAGE_RUNNERS.has(name)) runPackageRunner(name, fields, cc);
   else if (name === "at" || name === "batch") runAt(fields, cc);
@@ -2825,7 +2839,7 @@ function analyze(fields, cc) {
   }
   // hash -p FILE NAME: NAME runs FILE from now on (hash -p /usr/bin/git ls; ls push …). An operand computed
   // at run time may be -p.
-  if (["export", "declare", "typeset", "local", "readonly", "read", "mapfile", "readarray", "printf", "getopts", "let"].includes(name) && fields.some((f) => !f.unknown && f.text === "BASH_CMDS")) throw new Deny(HASH_TABLE);
+  if (["export", "declare", "typeset", "local", "readonly", "read", "mapfile", "readarray", "printf", "getopts", "let"].includes(name) && fields.some((f) => !f.unknown && TABLE_NAME.test(f.text))) throw tableDeny(fields.find((f) => !f.unknown && TABLE_NAME.test(f.text)).text);
   if (name === "hash") hashOptions(fields);
   if (NON_EXECUTING.has(name)) return;
   if (name === "set") setOptions(fields, cc.ctx);
@@ -3075,14 +3089,22 @@ const VAR_WRITER_OPTIONS = {
  * hold values known only at run time. The options are parsed as the builtin parses them (a value attached
  * to its letter or in the next word; the options end at `--` or the first operand). A variable name known
  * only at run time (read "$N", printf -v"$N", an option word computed at run time that may be -vNAME or
- * -aNAME, a pattern, an unquoted run-time value that may be several words) may name any variable: every
- * variable becomes a run-time value, HOME and IFS included. So does a let expression with a run-time part
- * (let "$E": the expression is evaluated after expansion, and it may assign any variable).
+ * -aNAME, a pattern, an unquoted run-time value that may be several words) may name any variable, among
+ * them an element of BASH_CMDS or BASH_ALIASES (printf -v "$N" /usr/bin/git with N='BASH_CMDS[ls]' makes
+ * `ls` run git): denied. A let expression with a run-time part (let "$E": the expression is evaluated after
+ * expansion, and it may assign any variable, though only a number) makes every variable a run-time value,
+ * HOME and IFS included. A table named literally (read -aBASH_CMDS, printf -v 'BASH_ALIASES[g]') is denied.
  */
+const RUNTIME_VARIABLE_NAME =
+  "a variable name computed at run time (read \"$N\", printf -v \"$N\", a run-time option word) may name BASH_CMDS or BASH_ALIASES (the command or alias table), which cannot be checked";
+
 function forgetVariables(name, fields, cc) {
   const { ctx } = cc;
   const forget = (n) => ctx.vars.set(n, { value: UNKNOWN, exported: ctx.vars.get(n)?.exported ?? false });
   const forgetAll = () => {
+    // read "$N", printf -v "$N" …: the name may be BASH_CMDS[ls] or BASH_ALIASES[g] (a string value, which
+    // `let` cannot assign), and then a later command name runs another program or command line.
+    if (name !== "let") throw new Deny(RUNTIME_VARIABLE_NAME);
     for (const n of new Set([...ctx.vars.keys(), "HOME", "IFS"])) forget(n);
   };
   const runtime = (f) => f.unknown || f.pattern || f.glob;
@@ -3091,7 +3113,12 @@ function forgetVariables(name, fields, cc) {
     if (!f) return;
     if (runtime(f)) return forgetAll();
     const m = /^([A-Za-z_][A-Za-z0-9_]*)(?:\[.*\])?$/s.exec(f.text);
-    if (m) forget(m[1]);
+    if (!m) return;
+    // read -aBASH_CMDS, printf -v'BASH_ALIASES[g]' …: the command or alias table (see HASH_TABLE_WORD).
+    if (TABLE_NAME.test(m[1])) throw tableDeny(m[1]);
+    // printf -v'A[$(…)]' (an attached name, which checkNameArguments does not see): the subscript is evaluated.
+    if (f.text.length > m[1].length) checkSubscripts([f.text], cc, true);
+    forget(m[1]);
   };
   const args = fields.slice(1);
   if (name === "let") {
@@ -3348,6 +3375,16 @@ function declare(name, fields, cc) {
   // readonly -f / declare -f / -F: functions, not variables.
   if (options.some((f) => /[fF]/.test(f.text))) return;
   for (const f of fields.slice(1)) {
+    // declare B[0]=main, local A[$i]+=x: an element assignment ($B is ${B[0]}), so B becomes a run-time
+    // value (its attributes kept). The subscript is evaluated as arithmetic (checkNameArguments checks a
+    // literal one; a run-time one is checked here as far as it is known).
+    const element = /^([A-Za-z_][A-Za-z0-9_]*)\[/.exec(f.text);
+    if (element && f.text.includes("=")) {
+      if (f.unknown) checkSubscripts([f.text], cc, true);
+      setVar(ctx.vars, element[1], UNKNOWN, exported);
+      if (readonly) ctx.readonly.add(element[1]);
+      continue;
+    }
     if (f.unknown) {
       const m = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(f.text);
       if (m) {
@@ -3519,7 +3556,7 @@ function startupVariable(name, cc) {
   return v.value === UNKNOWN ? fieldOf(UNK) : fieldOf(v.value);
 }
 
-function runShell(fields, cc) {
+function runShell(fields, cc, argv0) {
   let i = 1;
   let dashC = false;
   let readsStdin = false;
@@ -3527,7 +3564,10 @@ function runShell(fields, cc) {
   const startup = [];
   // Every shell but bash runs special builtins the POSIX way (sh is dash here, or bash in POSIX mode).
   const bash = ["bash", "rbash"].includes(fields[0].text.replace(/^.*\//, ""));
-  let posix = !bash;
+  // bash started with another argv[0] (exec -a sh bash …): bash enters POSIX mode when it is called `sh`
+  // (or `-sh`); any name other than bash, or one computed at run time, is read as possibly POSIX mode.
+  const called = argv0 && !argv0.unknown ? argv0.text.replace(/^.*\//, "").replace(/^-/, "") : argv0 ? UNK : null;
+  let posix = !bash || (called !== null && !["bash", "rbash"].includes(called));
   let keyword = false;
   // SHELLOPTS in its environment sets the new shell's options (posix, keyword …).
   const shellopts = cc.vars.get("SHELLOPTS");
@@ -3605,6 +3645,7 @@ function runShell(fields, cc) {
 function runEnv(fields, cc) {
   const vars = new Map(cc.vars);
   let cwds = cc.cwds;
+  let argv0;
   let i = 1;
   let optionsDone = false;
   const clear = () => {
@@ -3644,20 +3685,22 @@ function runEnv(fields, cc) {
         const name = eq < 0 ? t : t.slice(0, eq);
         let value = eq < 0 ? undefined : fieldOf(t.slice(eq + 1));
         i++;
-        if (value === undefined && ["--unset", "--chdir", "--split-string"].includes(name)) value = checkSplitValue(fields[i++]);
-        opts = [{ name: { "--unset": "-u", "--chdir": "-C", "--split-string": "-S", "--ignore-environment": "-i" }[name] ?? name, value }];
-      } else ({ i, opts } = parseOptions(fields, i, { short: "uCSP" }));
+        if (value === undefined && ["--unset", "--chdir", "--split-string", "--argv0"].includes(name)) value = checkSplitValue(fields[i++]);
+        opts = [{ name: { "--unset": "-u", "--chdir": "-C", "--split-string": "-S", "--ignore-environment": "-i", "--argv0": "-a" }[name] ?? name, value }];
+      } else ({ i, opts } = parseOptions(fields, i, { short: "uCSPa" }));
       for (const o of opts) {
         if (o.name === "-i") clear();
         else if (o.name === "-u" && o.value) vars.set(o.value.text, { value: "", unset: true, exported: false });
         else if (o.name === "-C") cwds = cwds.map((c) => dirOf(c, o.value));
+        // env -a NAME / --argv0=NAME (newer coreutils): the command's argv[0], as for exec -a.
+        else if (o.name === "-a" && o.value) argv0 = o.value;
         else if (o.name === "-S") {
           // env -S 'cmd args' splits the string into arguments at this position.
           if (!o.value || o.value.unknown) throw new Deny("env -S with a command line computed at run time cannot be checked");
           // env -S decodes its own escapes (\_ is a word break, \c ends the string, \t, \n …) and ${VAR},
           // which the shell's word splitting used below does not: such a string is not checked.
           if (/[\\$]/.test(o.value.text)) throw new Deny("env -S with escape sequences (\\_ \\c …) or ${VAR} in its string cannot be checked");
-          return runEnv([fields[0], ...splitWords(o.value.text, cc), ...fields.slice(i)], { ...cc, vars, cwds });
+          return runEnv([fields[0], ...(argv0 ? [fieldOf("-a"), argv0] : []), ...splitWords(o.value.text, cc), ...fields.slice(i)], { ...cc, vars, cwds });
         }
       }
       continue;
@@ -3670,7 +3713,7 @@ function runEnv(fields, cc) {
     i++;
   }
   // env runs a program: a shell builtin after it (unset, cd, export) does not change this shell.
-  return analyze(fields.slice(i), { ...cc, vars, cwds, external: true });
+  return analyze(fields.slice(i), { ...cc, vars, cwds, external: true, ...(argv0 ? { argv0 } : {}) });
 }
 
 /** Splits a string into words like the shell would (used for env -S and alias values). */

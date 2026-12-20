@@ -2862,6 +2862,99 @@ describe("guard-git: round 2 final verification repairs (GUARD3)", () => {
   });
 });
 
+describe("guard-git: round 2 final verification repairs, second pass (GUARD3)", () => {
+  const DENIED = /^NEXORA-OP-1 §3: /;
+
+  // Defect 1: BASH_ALIASES is bash's alias table; an assignment to it in any form (an element, +=, the whole
+  // array, a declaration operand, ${…:=…}, a variable-writing builtin) defines an alias the guard cannot see.
+  it.each([
+    "BASH_ALIASES[g]='git push origin main'\ng",
+    `BASH_ALIASES["g"]='git push origin main'\ng`,
+    "BASH_ALIASES[g]+='git push origin main'\ng",
+    "X=1 BASH_ALIASES[g]='git push origin main'\ng",
+    "shopt -s expand_aliases; BASH_ALIASES[g]='git push origin main'; eval g",
+    "BASH_ALIASES=([g]='git push origin main')\ng",
+    "BASH_ALIASES+=([g]='git push origin main')\ng",
+    "declare BASH_ALIASES[g]='git push origin main'\ng",
+    "declare -A BASH_ALIASES=([g]='git push origin main')\ng",
+    ": ${BASH_ALIASES[g]:=git push origin main}\ng",
+    "printf -v 'BASH_ALIASES[g]' 'git push origin main'\ng",
+    "printf -v'BASH_ALIASES[g]' 'git push origin main'\ng",
+    "read 'BASH_ALIASES[g]' < f\ng",
+  ])("denies an assignment to the alias table: %s", (command) => {
+    expect(hookDecision(command)).toMatch(/BASH_ALIASES defines a shell alias/);
+  });
+
+  // A variable name computed at run time may name an element of either table (N='BASH_CMDS[ls]').
+  it.each([
+    "N=$(cat n); printf -v \"$N\" /usr/bin/git; ls push origin main",
+    "N=$(cat n); read \"$N\" < f; ls push origin main",
+    "N=$(cat n); mapfile \"$N\" < f; ls push origin main",
+    "read -aBASH_CMDS < f; ls push origin main",
+  ])("denies a variable-writing builtin that may assign a command or alias table: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(['echo "${BASH_ALIASES[g]}"', "alias ll='ls -l'", "grep -r BASH_ALIASES docs", "read -r line < f; echo \"$line\""])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 2: bash started with argv[0] `sh` (exec -a sh bash, env -a sh bash) runs in POSIX mode: `time -p`
+  // there is the program, and an assignment before a special builtin stays.
+  it.each([
+    `exec -a sh bash -c 'B=main; time -p unset B; git push origin "\${B:-claude/x}"'`,
+    `(exec -a sh bash -c 'B=main; time -p unset B; git push origin "\${B:-claude/x}"')`,
+    `exec -a sh bash -c 'B=main; time -- unset B; git push origin "\${B:-claude/x}"'`,
+    `exec -a sh bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `exec -a -sh bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `exec -ash bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `exec -a /bin/sh bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `N=$(cat n); exec -a "$N" bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `env -a sh bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `env --argv0=sh bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+  ])("denies a POSIX-mode reading of bash started as sh: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each([
+    `exec -a bash bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    `exec -a sh nohup bash -c 'B=claude/x; B=main :; git push origin "$B"'`,
+    "exec -a sh bash -c 'time -p npm test'",
+    "exec -a myname bash -c 'npm test'",
+    "env -a sh npm test",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 3: an element assignment through a declaration builtin changes the array's value ($B is ${B[0]}).
+  it.each([
+    'B=claude/x; declare B[0]=main; git push origin "$B"',
+    'B=claude/x; typeset B[0]=main; git push origin "$B"',
+    'f() { local B=claude/x; local B[0]=main; git push origin "$B"; }; f',
+    "F=x; declare F[0]=--force; git push $F origin claude/x",
+    'B=claude/x; declare -x B[0]=main; git push origin "$B"',
+  ])("denies an element assignment through a declaration builtin: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(['declare A[0]=x; echo "$A"', 'B=claude/x; declare A[0]=main; git push origin "$B"', "local -a A; declare A[1]=y"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 4: an element assignment (A[0]=x) makes the array's value ($A) a run-time value.
+  it.each([
+    'A=claude/x; A[0]=main; git push origin "$A"',
+    "F=x; F[0]=--force; git push $F origin claude/x",
+    'B=claude/x; B[0]+=x; git push origin "$B"',
+  ])("denies a push of an array changed by an element assignment: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(['A=claude/x; A[1]=main; echo "$A"; git push origin claude/x'])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
 describe("guard-git: positional parameters follow set --, shift and function arguments; mapfile -C runs its callback", () => {
   it.each([
     `bash -c 'set -- main; git push origin "$1"' _ claude/x`,
