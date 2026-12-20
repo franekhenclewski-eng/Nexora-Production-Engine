@@ -3,7 +3,7 @@
  * The gated merge (NEXORA-OP-1 §2.5): the only way the agent merges a pull request into `main`.
  *
  *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
- *   npm run merge-pr -- <pr-number> --head <sha> --user-authorized "<the user's words>" [--method …] [--dry-run]
+ *   npm run merge-pr -- <pr-number> --head <sha> --user-authorized '<their words, verbatim>' [--method …] [--dry-run]
  *
  * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
  * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
@@ -22,8 +22,10 @@
  * Graphify does not review a merged PR, so nothing about the head is left for after the merge.
  *
  * A PR that changes the permission core is refused ("protected-paths") unless the user gave an explicit go-ahead
- * for this PR and this head in the conversation: `--user-authorized "<the user's words>"`, verbatim, one line, at
- * most 500 characters, and only with `--head` (NEXORA-OP-1 §2.5). It lifts protected-paths only; every other
+ * for this PR and this head in the conversation: `--user-authorized '<their words>'`, verbatim (single quotes keep
+ * them as typed: USER_AUTHORIZATION_QUOTING), one line, at most 500 characters, and only with `--head`
+ * (NEXORA-OP-1 §2.5). Every run echoes the words as received, to be compared with the user's message. It lifts
+ * protected-paths only; every other
  * condition, gate-integrity included, still holds. GitHub cannot tell the agent from the user, so before the merge
  * call the CLI records the go-ahead in a comment on the PR (the words, the full head SHA, the UTC time); if the
  * comment cannot be posted, nothing is merged (exit 2). `--dry-run` prints the comment instead.
@@ -66,6 +68,7 @@ import {
   isClaudeFile,
   isGraphifyRun,
   renderConditions,
+  USER_AUTHORIZATION_QUOTING,
   userAuthorizationProblem,
   type BranchRule,
   type ChangedFile,
@@ -84,7 +87,7 @@ import {
   type ReviewComment,
 } from "./merge-readiness.js";
 
-export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized "<the user\'s words>" (needs --head)]';
+export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized \'<the user\'\\\'\'s words>\' (needs --head; single quotes, each \' written \'\\\'\', or --user-authorized=<words> when they begin with -)]';
 export const MERGE_METHODS = ["merge", "squash"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 /** The ledger path in the repository; it is read from the PR's head commit. */
@@ -449,6 +452,9 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
   try {
     const repo = repoFromRemoteUrl(io.originUrl());
     io.log(`merge-pr: ${repo} PR #${args.pr} (method ${args.method}${args.dryRun ? ", dry run" : ""})`);
+    // The words as the shell delivered them: a misquoted go-ahead ($, backticks, \ in double quotes) shows here.
+    if (args.userAuthorized !== undefined)
+      io.log(`the user's go-ahead as received (it must be their message, word for word; ${USER_AUTHORIZATION_QUOTING}):\n  ${args.userAuthorized}`);
     const first = gather(io, repo, args.pr);
     const result = evaluate(io, first, args.head, args.userAuthorized);
     io.log(renderConditions(result));

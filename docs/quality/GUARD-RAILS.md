@@ -57,14 +57,16 @@ the GraphQL merge mutations, the MCP merge tool) and the other §3 operations.
 ## The gated merge (NEXORA-OP-1 §2.5)
 
 On the user's instruction of 2026-12-20 the agent merges its own ready pull requests into `main` itself, through one
-command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized "<the user's words>"]`
+command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized '<their words>']`
 ([`src/github/merge-pr-cli.ts`](../../src/github/merge-pr-cli.ts), conditions in
 [`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
 [`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
 `main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
 judged by a gate it weakened) and the PR changes nothing in the permission core — the full list, with the rules for `package.json`, `package-lock.json`, nested `package.json` files, non-ordinary file modes (symbolic links, submodules) and the YAML/JSON permission-key check for `.claude/` files, is in [NEXORA-OP-1 §2.5](../policy/OPERATING-POLICY.md) and is enforced by `PROTECTED_PATHS` and the checks next to it in `merge-readiness.ts`. Those
 need the user's explicit go-ahead for that PR and that head, given in the conversation after the agent reported the
-final head and passed as `--head <sha> --user-authorized "<the user's words>"` (verbatim; it lifts only this
+final head and passed as `--head <sha> --user-authorized '<their words>'` (verbatim: in single quotes, each `'`
+written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
+`--user-authorized='<their words>'`; every run echoes the words as received; it lifts only this
 condition, and the gate records the words, the full head SHA and the UTC time in a PR comment before the merge call,
 merging nothing if the comment cannot be posted); other dependencies, other workflows, agents, Skills, docs and code
 are ordinary changes;

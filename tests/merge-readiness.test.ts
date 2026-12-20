@@ -1,7 +1,7 @@
 // The gated merge (NEXORA-OP-1 §2.5): readiness conditions, argument parsing and the CLI flow with a
 // fake `gh` (no network).
 import { describe, expect, it, vi } from "vitest";
-import { COMMENT_FOOTER, goAheadComment, parseArgs, repoFromRemoteUrl, runMergePr, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
+import { COMMENT_FOOTER, goAheadComment, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
 import {
   CONDITION_IDS,
   GATE_FILES,
@@ -1048,7 +1048,11 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       expect(failing(input)).toEqual(["protected-paths"]);
       const text = detail(input, "protected-paths");
       expect(text).toContain(`ask for an explicit go-ahead for PR #${N} at head ${HEAD}`);
-      expect(text).toContain(`--head ${HEAD} --user-authorized "<their words, verbatim>"`);
+      expect(text).toContain(`--head ${HEAD} --user-authorized '<their words, verbatim>'`);
+      // Double quotes would let the shell change $, backticks and \ in the words: the refusal says how to quote.
+      expect(text).toContain("put their words in single quotes, each ' in them written as '\\''");
+      expect(text).toContain("use --user-authorized='<their words>' when they begin with -");
+      expect(text).not.toContain('--user-authorized "');
     });
 
     it("no longer lets PR #1 through on its number alone (the authorized-PR list is gone)", () => {
@@ -1306,6 +1310,42 @@ describe("merge readiness: what decides the code the gate runs (review of d06c5c
         expect(failing(check('{"hooks": {}}', ".claude/agents/x.json"))).toEqual(["protected-paths"]);
         expect(detail(check("---\nname: x\n"), "protected-paths")).toMatch(/frontmatter is not closed/);
         expect(detail(check('{"description": "hooks: x"', ".claude/agents/x.json"), "protected-paths")).toMatch(/not valid JSON/);
+      });
+    });
+
+    describe("a frontmatter opens as Claude Code detects it (`^---\\s*\\n`), never narrower", () => {
+      const openings: [string, string][] = [
+        ["a no-break space", "---\u00a0\n"],
+        ["\\r\\r\\n", "---\r\r\n"],
+        ["a vertical tab", "---\v\n"],
+        ["a form feed", "---\f\n"],
+        ["blanks and \\r", "--- \t\r\n"],
+      ];
+      const keyed: [string, string][] = [
+        ["permissionMode", "permissionMode: bypassPermissions\n"],
+        ["hooks", "hooks:\n  PreToolUse: []\n"],
+        ["allowed-tools", "allowed-tools: Bash(*)\n"],
+      ];
+      for (const [opening, open] of openings)
+        it.each(keyed)(`refuses a permission key (%s) in a frontmatter opened by \`---\` and ${opening}`, (key, line) => {
+          const text = `${open}name: evil\ndescription: d\n${line}---\n\nbody\n`;
+          expect(claudeFilePermissionKeys(path, text)).toEqual({ ok: true, keys: [key] });
+          const input = check(text);
+          expect(failing(input)).toEqual(["protected-paths"]);
+          expect(detail(input, "protected-paths")).toContain(`${path} (permission key "${key}")`);
+        });
+
+      it("refuses such a frontmatter left unclosed, and does not end one at a `...` line", () => {
+        expect(detail(check("---\u00a0\nname: x\npermissionMode: default\n"), "protected-paths")).toMatch(/frontmatter is not closed/);
+        expect(detail(check("---\v\nname: x\n"), "protected-paths")).toMatch(/frontmatter is not closed/);
+        // Claude Code reads on past `...` to the next `---`: the key after it is in its frontmatter.
+        expect(failing(check("---\nname: x\n...\npermissionMode: bypassPermissions\n---\n"))).toEqual(["protected-paths"]);
+      });
+
+      it("still takes no frontmatter from `--- x`, `----` or `---x` openings", () => {
+        for (const text of ["--- x\nhooks: y\n---\n", "----\nhooks: y\n---\n", "---x\nhooks: y\n---\n"]) {
+          expect(claudeFilePermissionKeys(path, text)).toEqual({ ok: true, keys: [] });
+        }
       });
     });
 
@@ -1586,6 +1626,14 @@ describe("merge-pr parseArgs", () => {
 
     it("requires --head: the go-ahead binds to one head", () => {
       expect(() => parseArgs(["2", "--user-authorized", "yes"])).toThrow(/--user-authorized needs --head/);
+    });
+
+    it("takes words that begin with - in the --user-authorized=<words> form (a separate value is refused), as USAGE says", () => {
+      expect(parseArgs(["2", "--head", "abc1234", "--user-authorized=- tak, merguj"]).userAuthorized).toBe("- tak, merguj");
+      expect(() => parseArgs(["2", "--head", "abc1234", "--user-authorized", "- tak, merguj"])).toThrow(/needs a value/);
+      expect(USAGE).toContain("--user-authorized=<words> when they begin with -");
+      expect(USAGE).toContain("--user-authorized '<the user'\\''s words>'");
+      expect(USAGE).not.toMatch(/--user-authorized "/);
     });
 
     it.each<[string, string[], RegExp]>([
@@ -2256,6 +2304,22 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(out).toContain("the comment that would be posted on the PR before merging:");
       expect(out).toContain(goAheadComment(N, HEAD, WORDS, NOW));
       expect(out).toContain("ready (dry run, nothing merged)");
+    });
+
+    it("echoes the words as received on every run, ready or not, so a misquoted go-ahead can be caught", () => {
+      // What `--user-authorized "costs $5, ok"` delivers through bash: `$5` expanded to nothing.
+      const mangled = "costs , ok";
+      const dry = fake(core);
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", mangled, "--dry-run"], dry.io)).toBe(0);
+      expect(dry.output.join("\n")).toContain(`the user's go-ahead as received (it must be their message, word for word; put their words in single quotes`);
+      expect(dry.output.join("\n")).toContain(`):\n  ${mangled}`);
+      const refused = fake({ ...core, checkRuns: [run(VERIFY_CHECK, "failure"), run(GRAPHIFY_CHECK)] });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], refused.io)).toBe(1);
+      expect(refused.output.join("\n")).toContain(`):\n  ${WORDS}`);
+      // Without the flag nothing is echoed.
+      const plain = fake(core);
+      runMergePr([String(N), "--head", HEAD, "--dry-run"], plain.io);
+      expect(plain.output.join("\n")).not.toContain("go-ahead as received");
     });
 
     it("still refuses when another condition is unmet, and posts nothing", () => {

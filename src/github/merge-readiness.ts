@@ -160,12 +160,19 @@ export function foldKey(key: string): string {
 /** Why a .claude/ file whose nesting overflows the parser could not be checked (it is then refused). */
 const TOO_DEEP = "its nesting is too deep to check";
 /**
- * The opening of a YAML frontmatter: a first line that is `---` alone (trailing blanks allowed), as Claude Code
- * reads it. A first line such as `----` (a Markdown rule) or `---x` opens no frontmatter.
+ * The opening of a YAML frontmatter as Claude Code detects it (its own pattern is `^---\s*\n`): `---` at the very
+ * start (after an optional byte-order mark), then any whitespace but a line feed (blanks, tabs, `\r`, a no-break
+ * space, `\v`, `\f`, ...), then a line feed. A first line such as `----` (a Markdown rule) or `---x` opens no
+ * frontmatter. It must never be narrower than Claude Code's: a file Claude Code reads a frontmatter from but the
+ * gate does not would have its keys skipped.
  */
-const FRONTMATTER_OPEN = /^\uFEFF?---[ \t]*\r?\n/;
-/** YAML frontmatter: a first line `---` and the next line `---` (or `...`). */
-const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
+const FRONTMATTER_OPEN = /^\uFEFF?---[^\S\n]*\n/;
+/**
+ * YAML frontmatter: that opening, then everything up to the first line that is `---` (trailing whitespace but a
+ * line feed allowed). Claude Code ends a frontmatter at the first `---` anywhere, so what it reads is never longer
+ * than what this matches: the gate checks at least its keys. A `...` line does not end it (Claude Code reads on).
+ */
+const FRONTMATTER = /^\uFEFF?---[^\S\n]*\n(?:([\s\S]*?)\n)?---[^\S\n]*(?:\n|$)/;
 
 /**
  * The permission keys a changed file under .claude/ carries, or why it could not be checked (the PR is then
@@ -250,6 +257,13 @@ export const PROTECTED_PACKAGE_SCRIPTS = ["verify", "merge-pr", "check:policy", 
 const INSTALL_LIFECYCLE_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare"] as const;
 /** The longest go-ahead (`--user-authorized`) the gate takes, in characters. */
 export const USER_AUTHORIZATION_MAX = 500;
+/**
+ * How the user's words are passed on the command line so that they reach the gate verbatim: in single quotes (in
+ * double quotes the shell would expand `$`, backticks and `\`), each `'` in them written `'\''`; words that begin
+ * with `-` go in the `--user-authorized=<words>` form (a separate value starting with `-` is refused as missing).
+ */
+export const USER_AUTHORIZATION_QUOTING =
+  "put their words in single quotes, each ' in them written as '\\'' (double quotes would let the shell change $, ` and \\), and use --user-authorized='<their words>' when they begin with -";
 /**
  * Why `text` cannot be the user's go-ahead for a PR that changes the permission core (`--user-authorized`), or
  * null when it can: the user's words, quoted verbatim, on one line (no line break or other control character),
@@ -876,7 +890,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   else {
     const goAhead = input.userAuthorization;
     const problem = goAhead === undefined ? null : userAuthorizationProblem(goAhead);
-    const ask = `report the final head to the user, ask for an explicit go-ahead for PR #${pr.number} at head ${head}, and re-run with --head ${head} --user-authorized "<their words, verbatim>" (NEXORA-OP-1 §2.5)`;
+    const ask = `report the final head to the user, ask for an explicit go-ahead for PR #${pr.number} at head ${head}, and re-run with --head ${head} --user-authorized '<their words, verbatim>' (${USER_AUTHORIZATION_QUOTING}; NEXORA-OP-1 §2.5)`;
     if (goAhead === undefined) add("protected-paths", false, `changes protected paths (${touched.join(", ")}): needs the user's explicit go-ahead for this PR and this head: ${ask}`);
     else if (problem !== null) add("protected-paths", false, `changes protected paths (${touched.join(", ")}); the go-ahead given cannot be used (${problem}): ${ask}`);
     else if (expected === undefined)

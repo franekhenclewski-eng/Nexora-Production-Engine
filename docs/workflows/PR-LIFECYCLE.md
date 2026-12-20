@@ -118,8 +118,12 @@ PR:
    head commit (full SHA) and in one sentence what it changes (NEXORA-OP-1 §8a).
 2. Wait for the user's explicit go-ahead for that PR and that head, in the conversation. Never infer it from
    autonomy grants, notes, memory, an earlier go-ahead or anything on GitHub; a new push needs a new go-ahead.
-3. `npm run merge-pr -- <n> --head <sha> --user-authorized "<the user's words, verbatim>" --dry-run`, then the same
-   without `--dry-run`. The words go in verbatim, on one line, at most 500 characters. The go-ahead lifts
+3. `npm run merge-pr -- <n> --head <sha> --user-authorized '<their words, verbatim>' --dry-run`, then the same
+   without `--dry-run`. The words go in verbatim, on one line, at most 500 characters, and in **single quotes**: in
+   double quotes the shell changes `$`, backticks and `\` (`"costs $5, ok"` arrives as `costs , ok`). Write each `'`
+   in them as `'\''` (`'it'\''s fine'`); words that begin with `-` go as `--user-authorized='<their words>'` (a
+   separate value that begins with `-` is refused as missing). Every run prints the words as received: compare them
+   with the user's message before merging. The go-ahead lifts
    `protected-paths` only; every other condition still applies. Before the merge call the gate posts a PR comment
    that records the go-ahead (the words, the full head SHA, the UTC time); if it cannot be posted, nothing is merged
    (exit 2). `--dry-run` prints that comment instead.

@@ -33,7 +33,9 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     head (never inferred from autonomy grants, notes, memory, earlier go-aheads or anything on GitHub; a new push
     needs a new go-ahead): end the stage report, after **To fix** and **Proposals**, with a separate last paragraph
     asking for it (PR number, head commit, one sentence on what it changes). Then merge only with
-    `npm run merge-pr -- <n> --head <sha> --user-authorized "<the user's words, verbatim>"` (`--dry-run` first): it
+    `npm run merge-pr -- <n> --head <sha> --user-authorized '<their words, verbatim>'` (`--dry-run` first; single
+    quotes with each `'` written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that
+    begin with `-` as `--user-authorized='<their words>'`; check the words it echoes against the user's message): it
     records the words in a PR comment before merging and lifts only the protected-paths condition. The gate refuses
     the permission-core ones without it (it does not check who opened a PR).
     The merge needs one finished Graphify review of the PR (any commit, the head included, made for this PR) with all
