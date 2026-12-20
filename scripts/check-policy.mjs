@@ -17,7 +17,9 @@
  *    gate from a fresh checkout of main, its code and tests) is removed;
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
- *    and every untracked file outside build output and other checkouts (see walk()).
+ *    and every untracked file outside build output and other checkouts (see walk());
+ *  - root is a git checkout but git cannot list its tracked files (git missing, a refused or broken
+ *    repository): the scan would otherwise skip tracked files under build-output names (fails closed).
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  */
@@ -38,20 +40,35 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
 
 const posix = (p) => rel(p).split(sep).join("/");
 
+/** Whether root is, or sits inside, a git checkout: it or one of its ancestors has a .git entry. */
+function inCheckout() {
+  for (let dir = root; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return true;
+    if (dirname(dir) === dir) return false;
+  }
+}
+
 /**
  * The files the repository at root tracks (its index), as root-relative "/" paths, and every directory that
  * holds one; null when root is not a git checkout (a plain copy, as the tests make). `-z` and no pathspec: a
  * name is never quoted or read as pathspec magic (a directory named ":foo" is not the pattern "foo").
+ * Fails closed: in a checkout, git that cannot list the index (git missing, a refused repository such as
+ * "dubious ownership", a broken index) is an error, not "no checkout", because the walk would then skip
+ * tracked files under build-output names again (GF-0043).
  */
 function trackedTree() {
   let listing;
   try {
     listing = execFileSync("git", ["-C", root, "ls-files", "-z", "--cached"], {
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 256 * 1024 * 1024,
     });
-  } catch {
+  } catch (error) {
+    if (inCheckout()) {
+      const detail = String(error?.stderr ?? "").trim() || error?.message || String(error);
+      errors.push(`cannot list tracked files (git ls-files failed in a git checkout): ${detail}`);
+    }
     return null;
   }
   const files = new Set(listing.split("\0").filter(Boolean));

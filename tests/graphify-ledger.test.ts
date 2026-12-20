@@ -962,11 +962,14 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     dir = undefined;
   });
 
-  function runPolicyAfter(edit: (root: string) => void): { status: number | null; output: string } {
+  function runPolicyAfter(
+    edit: (root: string) => void,
+    env: NodeJS.ProcessEnv = process.env,
+  ): { status: number | null; output: string } {
     dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
     cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) && !/[\\/]\.claude[\\/]worktrees$/.test(src) });
     edit(dir);
-    const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), dir], { encoding: "utf8" });
+    const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), dir], { encoding: "utf8", env });
     return { status: result.status, output: result.stdout + result.stderr };
   }
 
@@ -1035,6 +1038,35 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(mixed.status).toBe(1);
     expect(mixed.output).toContain("pkg/node_modules/x/creds.txt: possible secret");
     expect(mixed.output).not.toContain("pkg/node_modules/y/creds.txt");
+  });
+
+  it("fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)", () => {
+    const fake = `api_${"key"} = "${"A".repeat(24)}"\n`;
+    const plant = (root: string): void => {
+      mkdirSync(join(root, "src/out"), { recursive: true });
+      writeFileSync(join(root, "src/out/creds.txt"), fake);
+      expect(spawnSync("git", ["-C", root, "init", "-q"]).status).toBe(0);
+      expect(spawnSync("git", ["-C", root, "add", "--", "src/out/creds.txt"]).status).toBe(0);
+    };
+    const cannotList = /cannot list tracked files \(git ls-files failed in a git checkout\)/;
+    // A broken index: git refuses the repository, as it does for "dubious ownership".
+    const broken = runPolicyAfter((root) => {
+      plant(root);
+      writeFileSync(join(root, ".git/index"), "not an index");
+    });
+    expect(broken.status).toBe(1);
+    expect(broken.output).toMatch(cannotList);
+    // GIT_DIR naming a non-repository for the spawned check.
+    const gitDir = runPolicyAfter(plant, { ...process.env, GIT_DIR: join(tmpdir(), "nexora-no-such-repository") });
+    expect(gitDir.status).toBe(1);
+    expect(gitDir.output).toMatch(cannotList);
+    // git missing from PATH (node is spawned by its absolute path).
+    const noGit = runPolicyAfter(plant, { ...process.env, PATH: "" });
+    expect(noGit.status).toBe(1);
+    expect(noGit.output).toMatch(cannotList);
+    // A plain copy that is not a checkout is not an error: there is no index to list.
+    const plain = runPolicyAfter(() => undefined, { ...process.env, PATH: "" });
+    expect(plain.status, plain.output).toBe(0);
   });
 
   it("fails when §11 is removed from the policy", () => {

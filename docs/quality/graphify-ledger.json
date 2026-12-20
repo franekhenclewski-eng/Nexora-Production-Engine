@@ -1163,9 +1163,10 @@
       "lastSeenAt": "2026-12-20",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan",
-        "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory"
+        "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory",
+        "test:tests/graphify-ledger.test.ts › fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)"
       ],
-      "resolution": "The policy walk reads every file the repository tracks (git ls-files -z, no pathspec): a directory with its own .git entry, .claude/worktrees/, or one named node_modules, .git, dist, coverage or out is skipped only when the repository tracks nothing under it, and one that holds tracked files is read in tracked-only mode, so neither a .git entry nor a directory name (a ':'-named one included) hides a tracked file from the secret scan and the link checks; untracked build output and nested checkouts stay out (round 2 independent review R-other-0, R-other-3)."
+      "resolution": "The policy walk reads every file the repository tracks (git ls-files -z, no pathspec): a directory with its own .git entry, .claude/worktrees/, or one named node_modules, .git, dist, coverage or out is skipped only when the repository tracks nothing under it, and one that holds tracked files is read in tracked-only mode, so neither a .git entry nor a directory name (a ':'-named one included) hides a tracked file from the secret scan and the link checks; untracked build output and nested checkouts stay out (round 2 independent review R-other-0, R-other-3). In a git checkout a failing git ls-files (git missing, a refused repository such as dubious ownership, a broken index) fails the check instead of falling back to the plain-copy walk that skips those directories."
     },
     {
       "id": "GF-0044",
