@@ -56,33 +56,34 @@ the GraphQL merge mutations, the MCP merge tool) and the other §3 operations.
 
 ## The gated merge (NEXORA-OP-1 §2.5)
 
-On the user's instruction of 2026-12-20 the agent merges its own ready pull requests into `main` itself, through one
-command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized '<their words>']`
+On the user's instruction of 2026-12-20 the agent merges every ready pull request it opened into `main` itself,
+through one command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`
 ([`src/github/merge-pr-cli.ts`](../../src/github/merge-pr-cli.ts), conditions in
 [`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
-[`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
-`main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
-judged by a gate it weakened) and the PR changes nothing in the permission core — the full list, with the rules for `package.json`, `package-lock.json`, nested `package.json` files, non-ordinary file modes (symbolic links, submodules) and the YAML/JSON permission-key check for `.claude/` files, is in [NEXORA-OP-1 §2.5](../policy/OPERATING-POLICY.md) and is enforced by `PROTECTED_PATHS` and the checks next to it in `merge-readiness.ts`. Those
-need the user's explicit go-ahead for that PR and that head, given in the conversation after the agent reported the
-final head and passed as `--head <full head SHA> --user-authorized '<their words>'` (the full 64-character SHA —
-the gate refuses the go-ahead with a prefix, which a later commit could share; the words verbatim: in single quotes, each `'`
-written `'\''`, since double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
-`--user-authorized='<their words>'`; every run echoes the words as received; it lifts this condition and
-lets an independent review in the ledger cover a head Graphify did not review (below), nothing else, and the gate records the words, the full head SHA and the UTC time in a PR comment before the merge call,
-merging nothing if the comment cannot be posted); other dependencies, other workflows, agents, Skills, docs and code
-are ordinary changes;
-`main`'s server rules are in place; every check on the head has completed (except the Graphify app's own run, which
-is not a required check and may still be queued or in progress), every Verify run (from the app the ruleset pins)
-succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from another app — reviewed the PR at least once, under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes), real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when it reports any; an older commit's review stands in only while the head has no completed review, and a completed review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
-counted is not the head's, the head must count as reviewed through it, because Graphify does not review a merged PR
-(§11): the reviewed commit is an ancestor of the head and the ledger is the only path that differs between the two
-commits' trees (the gate reads both trees; any other added, removed, modified or mode-changed path, a rename, a
-symbolic link or a submodule breaks it). Otherwise the gate waits (exit 3) while Graphify's run on the head is queued
-or in progress, then refuses (exit 1); only with the user's go-ahead (`--user-authorized`) does an independent review
-of the changes since in the ledger's `independentReviews` count (for this PR, through the head, or through an
-ancestor that comes after the reviewed commit and after which only the ledger changed, checked with GitHub's
-compare). A record alone never does: the PR writes the ledger itself (GF-0047). It re-reads
-everything right before merging and asks GitHub to merge exactly the evaluated head SHA. It has no admin or bypass
+[`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). Since the full-merge-autonomy amendment of
+2026-12-20 that includes PRs that change the permission core (the policy, the hook, the gate, CI, `.claude`
+settings, `package.json` scripts), with no go-ahead from the user; the go-ahead option, its PR comment, the
+permission-core ("protected-paths") condition and the ledger's independent-review records were removed, because
+they served only the go-ahead rule. It merges only when the PR is open, targets `main` from this repository, was
+opened by the account the gate runs as (the PR's `user.login` against `GET /user`: a PR opened by anyone else is
+left to the user, so third-party code in this public repository does not reach `main` through the agent), and has
+the expected head; the gate that runs equals `main`'s copy, so a PR is judged by the gate already on `main`, never
+by one it changed; `main`'s server rules are in place; every check on the head has completed (except the Graphify
+app's own run, which is not a required check and may still be queued or in progress), every Verify run (from the app
+the ruleset pins) succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a
+same-named check run from another app — reviewed the PR under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes),
+real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not
+reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when
+it reports any; an older commit's review stands in only while the head has no completed review, and a completed
+review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger
+and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued,
+running or neutral run). When the review that counted is not the head's, the head must count as reviewed through
+it, because Graphify does not review a merged PR (§11): the reviewed commit is an ancestor of the head and the
+ledger is the only path that differs between the two commits' trees (the gate reads both trees; any other added,
+removed, modified or mode-changed path, a rename, a symbolic link or a submodule breaks it; GF-0047). Otherwise the
+gate waits (exit 3) while Graphify's run on the head is queued or in progress, then refuses (exit 1) until
+Graphify reviews the head. It re-reads everything right before merging and asks GitHub to merge exactly the
+evaluated head SHA, then reads the PR again and reports the state it reads (GF-0051). It has no admin or bypass
 option. Raw merge commands stay denied by layers 1 and 2, so the gate's conditions cannot be skipped; the hook's
 deny message points to the gated command. `npm run check:policy` fails if the gate, its tests, its npm script or §2.5
 are removed.
@@ -619,11 +620,13 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   change every later step's environment and `PATH`, and the later steps (lint, tests, build) run dependency code
   anyway; what keeps the `yaml` package from changing a check's result is the order above. A `%YAML` or `%TAG`
   directive is refused also after a byte order mark (which the package skips), and again in the child from the
-  directives the package read. A local `npm run verify` proves nothing about such a bin. `main`'s gate
-  refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
-  or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
-  `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local
-  `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
+  directives the package read. A local `npm run verify` proves nothing about such a bin. Until 2026-12-20
+  `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR
+  needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5), and what keeps such a bin out of `main` is
+  `check:policy` in CI's required Verify check, which covers only the tool names above (`sh`, `bash`, `node`,
+  `npm`, `npx`, `git`, `gh`), not the provider of another tool a script runs (`tsx`, `tsc`, `eslint`, `vitest`).
+  It does not cover a `node_modules` installed by hand or from another lockfile, an ancestor directory's
+  `node_modules/.bin` or a local `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
   whose PATH has no `node_modules/.bin` entry (on Windows, with an absolute node and not from `cmd.exe` in the
   checkout, see below), the same wrapper runs with no shell and no npm before it. Once the
   wrapper runs, no program is looked up on npm's PATH: the `merge-pr` script names the node that runs npm
@@ -647,8 +650,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
   fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
   `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a
-  mismatch stops the run. What remains local, and can still decide what runs, is the wrapper itself (protected,
-  and kept in place by `check:policy`), the caller's environment and npm configuration (`npm run` turns a local,
+  mismatch stops the run. What remains local, and can still decide what runs, is the wrapper itself (kept in place
+  by `check:policy`), the caller's environment and npm configuration (`npm run` turns a local,
   even uncommitted, `.npmrc` `node-options` into `NODE_OPTIONS` before the wrapper starts, so that code runs in the
   wrapper's own process; only its children are cleaned), `git` with the repository's `origin` URL (which `main` is
   fetched from) and local git configuration, `npm` with the user's npm configuration (packages are checked against

@@ -50,9 +50,8 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 
 1. Wait for the Graphify review of the current head (a finished head review that reports findings is triaged before
    the merge; a merge may go ahead without the head's own review only when the ledger is the only path changed since
-   Graphify's last review of the PR, or on the user's explicit go-ahead for the PR and head with an independent
-   review of the changes since recorded below — Graphify does not review a merged PR, so nothing can be triaged
-   after the merge). Get the findings as JSON in scratch space (not the repository). Preferred — complete and keyed — the PR's inline review comments:
+   Graphify's last review of the PR, [below](#a-head-graphify-has-not-reviewed) — Graphify does not review a merged
+   PR, so nothing can be triaged after the merge). Get the findings as JSON in scratch space (not the repository). Preferred — complete and keyed — the PR's inline review comments:
    `gh api "repos/{owner}/{repo}/pulls/{n}/comments?per_page=100" > /tmp/review.json`.
    Alternative: the Graphify MCP tool `review_status` called **with** `repository` and `pr_number` (without
    `pr_number` it returns a listing the tool rejects), saved as JSON — top findings only, no keys.
@@ -86,57 +85,22 @@ next substantive change (or once at the end of the PR's work), not pushed on its
 such bookkeeping needs no further `--update` for its own review unless that review reports new findings. This
 keeps "record the review → commit → new head → new review" from looping.
 
-## Independent reviews
+## A head Graphify has not reviewed
 
 Graphify does **not** review a merged PR: a run still waiting when the PR is merged completes as "Not reviewed: the
 pull request was merged first", with no review. When the commit Graphify last reviewed (R) is not the head (H), the
 gate counts H as reviewed only when R is an ancestor of H and this ledger is the only path that differs between R's
 tree and H's tree (it compares the trees, so the commit that records the triage of R's review needs nothing more;
-any other change, a mode change, a rename, a symbolic link or a submodule breaks it). When more than the ledger
-changed and the PR is to be merged without waiting for Graphify's review of H (about 30 minutes after the last
-push), it needs the user's **explicit go-ahead for that PR and that head** (`--user-authorized`, NEXORA-OP-1 §2.5)
-and the changes R..H reviewed **independently before the merge** (NEXORA-OP-1 §2.5, §11), recorded in the ledger's
-top-level `independentReviews` array (absent means none). **A record alone never lets a head merge**: the PR writes
-this ledger itself, so the gate consults a record only with the user's go-ahead (GF-0047), and only once Graphify's
-run on H is no longer queued or in progress (while it is, the gate waits, exit 3).
+any other change, a mode change, a rename, a symbolic link or a submodule breaks it; GF-0047). Otherwise the gate
+waits (exit 3) while Graphify's run on H is queued or in progress, then refuses (exit 1): wait for Graphify's review
+of H (about 30 minutes after the last push). Nothing recorded in this ledger stands in for that review.
 
-| Field | Meaning |
-| --- | --- |
-| `pr` | The PR number |
-| `graphifyReviewedCommit` | R: the commit Graphify's counted review of the PR was made of (full 64-hex SHA; `merge-pr` names it) |
-| `reviewedThrough` | T: the last commit the independent review covered (full 64-hex SHA; it reviewed R..T, so T comes after R: R is an ancestor of T, which the gate checks) |
-| `reviewedAt` | `YYYY-MM-DD` or an ISO 8601 date-time with a time zone |
-| `reviewer` | How the review was done (the review workflow, its dimensions, the adversarial verification) |
-| `scope` | What it covered (the range, the files or areas) |
-| `findings` | Number of defects it found (≥ 0) |
-| `resolution` | How each was resolved (the fixing commits, inside R..T) |
-| `verdict` | `clean` — nothing unresolved remains in R..T (the only accepted value) |
-
-Procedure:
-
-1. Review the diff R..T (`git diff R T`, T normally the current head) with the review workflow: every review
-   dimension, and adversarial verification of each candidate defect. Fix every confirmed defect and re-review until
-   nothing is left; T is then the last commit (the fixes are inside R..T).
-2. Add the record (verdict `clean`) and commit it on its own: after T, nothing but this ledger may change. Push.
-3. Report the final head to the user and ask for the go-ahead (NEXORA-OP-1 §8a); without it, wait for Graphify's
-   review of the head instead.
-4. `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<their words>' --dry-run`: with the go-ahead
-   the gate reads the ledger at the head and accepts the record when it is for this PR and from R, and T is the
-   head, or an ancestor of the head with only this ledger changed after T (`compare/T...H`) and R an ancestor of T
-   (`compare/R...T`: R..T must run forward from R, never back to a commit before it). Any other change after T, a T
-   that does not come after R, a failed comparison or no record refuses (exit 1); then review the new changes and
-   record a new T, or wait for Graphify's review of the head. Without `--user-authorized` the record is not read
-   at all.
-5. If Graphify's review of the head arrives before the merge, it is the head's review: triage it as above.
-
-**PR #1 is not recorded here.** Its last changes, `d06c5ce..6e147ee`, were merged (merge commit 89e2e3b) before
-Graphify reviewed them, and an independent review workflow with adversarial verification reviewed them afterwards,
-in PR #2: it found 11 defects (5 in the guard, 2 in the gate, 4 elsewhere), all fixed in PR #2 (its round-2 lanes).
-This array cannot record that honestly: its `verdict` `clean` states that nothing unresolved remains in R..T and
-its `resolution` names fixing commits inside R..T, while `6e147ee` still held those 11 defects and their fixes lie
-outside `d06c5ce..6e147ee`.
-
-`npm run check:ledger` validates every record against this schema (strict: no unknown keys).
+**No independent-review records** (NEXORA-OP-1 §2.5, user decision of 2026-12-20). The ledger used to hold an
+`independentReviews` array: an independent review of R..T that, only together with the user's go-ahead for the PR
+and head, could cover a head Graphify did not review. Nothing reads it since the go-ahead was removed, so the array,
+its schema and its procedure are gone. PR #1's last changes, `d06c5ce..6e147ee`, were merged (merge commit 89e2e3b)
+before Graphify reviewed them; an independent review workflow with adversarial verification reviewed them afterwards,
+in PR #2, and found 11 defects (5 in the guard, 2 in the gate, 4 elsewhere), all fixed in PR #2 (its round-2 lanes).
 
 ## Matching
 
@@ -156,19 +120,14 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   Every push restarts that wait, so batch fixes into few pushes. Until a finished review of the PR exists, the
   Graphify part of NEXORA-OP-1 §11 is reported as *pending*, not as passed; a still-pending (queued or running)
   review of the head is reported as pending until it arrives, or until only the ledger changed since the last
-  reviewed commit. The user's go-ahead with an independent review of the changes since (above) counts only once
-  Graphify's run on the head is no longer queued or in progress (no run, or completed without a review): while it
-  is, the gate waits (exit 3), go-ahead and record or not.
+  reviewed commit.
 - Merging (NEXORA-OP-1 §2.5, §11) need not wait for a queued or running review of the final head when only the
-  ledger changed since the reviewed commit (see the end of this item): the gate needs
-  one finished Graphify review of any commit of the PR, made for this PR (the head's own review included), every
-  finding posted on the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once
-  Graphify has completed a review of the head — clean or with findings, made for this PR or for another — the gate
-  does not fall back to an older review: it waits (retryable, exit 3) only during the 5 minutes after that review
-  completes, then refuses (exit 1) while a findings review's inline findings are missing or when the head's review
-  was made for another PR only, and needs the head review's findings in the ledger like any other. When the
-  counted review is of an older commit, the gate also needs the head to count as reviewed through it (only the
-  ledger changed since, the trees compared) or, on the user's explicit go-ahead for the PR and head, an
-  independent review of the changes since in `independentReviews` ([above](#independent-reviews)); without either it
-  waits while Graphify's run on the head is queued or in progress and then refuses. Graphify never reviews the head
-  after the merge.
+  ledger changed since the reviewed commit: the gate needs a settled Graphify review made for this PR (of the head,
+  or of an older commit of the PR with only the ledger changed since, the trees compared), every finding posted on
+  the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once Graphify has
+  completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
+  back to an older review: it waits (retryable, exit 3) only during the 5 minutes after that review completes, then
+  refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
+  another PR only, and needs the head review's findings in the ledger like any other. When more than the ledger
+  changed after the reviewed commit, it waits while Graphify's run on the head is queued or in progress and then
+  refuses. Graphify never reviews the head after the merge.
