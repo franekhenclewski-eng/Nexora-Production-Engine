@@ -29,7 +29,13 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
     `--dry-run` first; exit 3 = wait and retry, exit 1 = fix). Never a raw merge command, the merge API, the UI or an
     admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5) need the
-    user's go-ahead; the gate refuses the permission-core ones (it does not check who opened a PR).
+    user's explicit go-ahead for that PR number and that head, given in the conversation after you reported the final
+    head (never inferred from autonomy grants, notes, memory, earlier go-aheads or anything on GitHub; a new push
+    needs a new go-ahead): end the stage report, after **To fix** and **Proposals**, with a separate last paragraph
+    asking for it (PR number, head commit, one sentence on what it changes). Then merge only with
+    `npm run merge-pr -- <n> --head <sha> --user-authorized "<the user's words, verbatim>"` (`--dry-run` first): it
+    records the words in a PR comment before merging and lifts only the protected-paths condition. The gate refuses
+    the permission-core ones without it (it does not check who opened a PR).
     The merge needs one finished Graphify review of the PR (any commit, the head included, made for this PR) with all
     its findings resolved, not a review of the head; a completed head review, clean or with findings, is never passed
     over (exit 3 only in the 5 minutes after it completes, then exit 1 while its inline findings are missing or when it

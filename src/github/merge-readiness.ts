@@ -159,21 +159,27 @@ export function foldKey(key: string): string {
 }
 /** Why a .claude/ file whose nesting overflows the parser could not be checked (it is then refused). */
 const TOO_DEEP = "its nesting is too deep to check";
+/**
+ * The opening of a YAML frontmatter: a first line that is `---` alone (trailing blanks allowed), as Claude Code
+ * reads it. A first line such as `----` (a Markdown rule) or `---x` opens no frontmatter.
+ */
+const FRONTMATTER_OPEN = /^\uFEFF?---[ \t]*\r?\n/;
 /** YAML frontmatter: a first line `---` and the next line `---` (or `...`). */
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
 /**
  * The permission keys a changed file under .claude/ carries, or why it could not be checked (the PR is then
- * refused: fail closed). Three checks: PERMISSION_FRONTMATTER_KEY over the whole text; the YAML frontmatter
- * (a file that starts with `---`) parsed with `yaml`, every key decoded; a `.json` file parsed, every key.
+ * refused: fail closed). Only what Claude Code reads as configuration is checked, never prose:
+ *  - a `.json` file is parsed and every key, at any depth, is compared (foldKey);
+ *  - a file that opens a YAML frontmatter (FRONTMATTER_OPEN) has the frontmatter parsed with `yaml`, every key
+ *    decoded and compared, and PERMISSION_FRONTMATTER_KEY run over the frontmatter text (not the body after it);
+ *  - any other file (a Markdown body, a script) carries no permission key.
  * A frontmatter or JSON that does not parse, an unclosed frontmatter and a non-scalar YAML key are refused.
  * The keys are walked with an explicit stack (any depth the parser accepts is checked); nesting too deep for the
  * parser itself (a RangeError, or `yaml`'s RESOURCE_EXHAUSTION) is refused as "its nesting is too deep to check".
  */
 export function claudeFilePermissionKeys(path: string, text: string): { ok: true; keys: string[] } | { ok: false; reason: string } {
   const keys = new Set<string>();
-  const literal = PERMISSION_FRONTMATTER_KEY.exec(text)?.[2];
-  if (literal !== undefined) keys.add(literal);
   const check = (key: string): void => {
     if (PERMISSION_KEYS.has(foldKey(key))) keys.add(key);
   };
@@ -197,9 +203,12 @@ export function claudeFilePermissionKeys(path: string, text: string): { ok: true
           stack.push(inner);
         }
     }
-  } else if (/^\uFEFF?---/.test(text)) {
+  } else if (FRONTMATTER_OPEN.test(text)) {
     const front = FRONTMATTER.exec(text);
     if (front === null) return fail("its frontmatter is not closed");
+    // The literal spelling of a key, over the frontmatter only: the Markdown body is prose, not configuration.
+    const literal = PERMISSION_FRONTMATTER_KEY.exec(front[0])?.[2];
+    if (literal !== undefined) keys.add(literal);
     // uniqueKeys: false: the duplicate-key check is quadratic in the number of keys (a large frontmatter would
     // stall the gate), and the walk below reads every key, duplicates included.
     let doc: ReturnType<typeof parseDocument>;
@@ -239,12 +248,19 @@ export function claudeFilePermissionKeys(path: string, text: string): { ok: true
 export const PROTECTED_PACKAGE_SCRIPTS = ["verify", "merge-pr", "check:policy", "check:ledger", "lint", "typecheck", "test", "build"] as const;
 /** Scripts `npm ci` runs for the root project (the Verify job installs with it). */
 const INSTALL_LIFECYCLE_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare"] as const;
+/** The longest go-ahead (`--user-authorized`) the gate takes, in characters. */
+export const USER_AUTHORIZATION_MAX = 500;
 /**
- * PRs that change protected paths and that the user explicitly authorized the agent to merge
- * (NEXORA-OP-1 §2.5: PR #1, which introduces this gate, on 2026-12-20). The list cannot be extended by
- * the PR it would let through: the gate-integrity condition requires the gate that runs to be main's.
+ * Why `text` cannot be the user's go-ahead for a PR that changes the permission core (`--user-authorized`), or
+ * null when it can: the user's words, quoted verbatim, on one line (no line break or other control character),
+ * not blank, at most USER_AUTHORIZATION_MAX characters.
  */
-export const USER_AUTHORIZED_PROTECTED_PRS: ReadonlySet<number> = new Set([1]);
+export function userAuthorizationProblem(text: string): string | null {
+  if (text.trim() === "") return "it is empty";
+  if ([...text].length > USER_AUTHORIZATION_MAX) return `it is longer than ${USER_AUTHORIZATION_MAX} characters`;
+  if (/[\p{Cc}\u2028\u2029]/u.test(text)) return "it contains a line break or another control character (quote the user's words on one line)";
+  return null;
+}
 /** The files that make up the gate; the copy that runs must equal main's (gate-integrity). */
 export const GATE_FILES = ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "src/quality/graphify-ledger.ts"] as const;
 /**
@@ -465,6 +481,13 @@ export interface MergeReadinessInput {
    * counted review is of an older commit; a missing one refuses.
    */
   reviewCompares?: RangeCompare[] | undefined;
+  /**
+   * The user's explicit go-ahead for this PR and this head, given in the conversation and quoted verbatim
+   * (`--user-authorized`, NEXORA-OP-1 §2.5): with it (and `expectedHead`), a PR that changes the permission core
+   * passes protected-paths; every other condition is unchanged. GitHub cannot tell the agent from the user (the
+   * agent acts with the user's account), so the go-ahead lives in the conversation; the CLI records it on the PR.
+   */
+  userAuthorization?: string | undefined;
   /** The time of the evaluation (Graphify's settle period is measured against it). */
   now: Date;
 }
@@ -522,6 +545,18 @@ const FINDING_COUNT = /\b[1-9]\d*\s+(?:open|P\d|issues?|findings?|bugs?|problems
 const FIX_VERDICT = /\bfix before merg/i;
 /** The title of a Graphify run that did not review the commit ("Not reviewed: a newer commit was pushed"). */
 const NOT_REVIEWED = /^not reviewed\b/i;
+/**
+ * The title of a completed Graphify run that carries its review verdict, a merge-confidence score out of 5
+ * ("2/5 · Fix before merging · High impact", "5/5 · Safe to merge"). Only such a run is a finished review. Every
+ * other completed run is not: "Not reviewed: …", and the placeholder "Review started for this commit" that
+ * Graphify completes (neutral) when its 30-minute wait ends, while the review itself runs in a newer run of the
+ * same commit (its summary: "The review's result is in the newer Graphify check").
+ */
+const REVIEW_VERDICT = /^\s*[0-5]\s*\/\s*5(?![\d/])/;
+/** True when a completed Graphify run is a finished review: its title carries Graphify's verdict (REVIEW_VERDICT). */
+export function isGraphifyVerdict(run: CheckRun): boolean {
+  return REVIEW_VERDICT.test(run.output?.title ?? "");
+}
 
 /** The state of Graphify's review of one commit. */
 export type GraphifyReviewState =
@@ -540,8 +575,9 @@ export type GraphifyReviewState =
 
 /**
  * Whether Graphify finished reviewing `commit`. A completed run alone is not a finished review: the run must
- * come from the Graphify app, conclude success or neutral, be an actual review (not "Not reviewed: a newer
- * commit was pushed"), have completed at least GRAPHIFY_SETTLE_MS ago (Graphify posts its inline findings
+ * come from the Graphify app, conclude success or neutral, be an actual review whose title carries Graphify's
+ * verdict (isGraphifyVerdict; not "Not reviewed: a newer commit was pushed" nor the placeholder "Review started
+ * for this commit"), have completed at least GRAPHIFY_SETTLE_MS ago (Graphify posts its inline findings
  * seconds AFTER the run completes) and, when it reports findings, Graphify's inline-findings review of this
  * commit must exist. `retryable`: the review can still arrive by waiting (a run is queued, running or settling).
  * With `pr`, only runs that belong to that PR count (graphifyRunBelongsTo): the gate passes it for every
@@ -556,12 +592,13 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
   const runningNote = running.length ? `; ${running.map((r) => r.status).join(", ")} (it starts once pushes stop for 30 minutes)` : "";
   if (graphifyRuns.length === 0) return { reviewed: false, detail: "no Graphify run", retryable: false, completedReview: false };
   const completedMs = (r: CheckRun): number => (r.completed_at ? Date.parse(r.completed_at) : NaN);
-  // The newest completed actual review; a "Not reviewed" run only when there is none. A later "Not reviewed"
-  // run (a re-run that hit a limit) does not undo a review of the same commit: its findings still stand.
+  // The newest completed run that carries a review verdict; a run without one ("Not reviewed", the "Review
+  // started for this commit" placeholder) only when there is none, and then it is never a review. A later run
+  // without a verdict (a re-run that hit a limit) does not undo a review of the same commit: its findings stand.
   const finished = graphifyRuns
     .filter((r) => r.status === "completed" && (r.conclusion === "success" || r.conclusion === "neutral"))
     .sort((a, b) => (completedMs(b) || 0) - (completedMs(a) || 0));
-  const latest = finished.find((r) => !NOT_REVIEWED.test(r.output?.title ?? "")) ?? finished[0];
+  const latest = finished.find(isGraphifyVerdict) ?? finished[0];
   if (latest === undefined) {
     if (running.length > 0)
       return { reviewed: false, detail: running.map((r) => r.status).join(", ") + " (it starts once pushes stop for 30 minutes)", retryable: true, completedReview: false };
@@ -573,7 +610,13 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
   const age = now.getTime() - completedMs(latest);
   const reportsFindings = FINDING_COUNT.test(summary) || FINDING_COUNT.test(title) || FIX_VERDICT.test(title) || FIX_VERDICT.test(summary);
   const inline = reviews.some((r) => r.user?.login === GRAPHIFY_BOT && r.commit_id === commit && (r.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER));
-  if (NOT_REVIEWED.test(title)) return { reviewed: false, detail: `not reviewed: "${title}"${runningNote}`, retryable: running.length > 0, completedReview: false };
+  if (!isGraphifyVerdict(latest))
+    return {
+      reviewed: false,
+      detail: `${NOT_REVIEWED.test(title) ? "not reviewed" : "no completed run carries a review verdict (a score out of 5), so it is not a finished review"}: "${title}"${runningNote}`,
+      retryable: running.length > 0,
+      completedReview: false,
+    };
   if (!(age >= GRAPHIFY_SETTLE_MS))
     return {
       reviewed: false,
@@ -594,7 +637,8 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
 /**
  * Graphify's review of the PR's head, made for `pr` (`state`), and whether an older commit's review may count
  * instead (`olderMayCount`): only while the head has no completed review at all, i.e. no Graphify run, a
- * queued or in-progress one, or one that says "Not reviewed". A completed review of the head, which may report
+ * queued or in-progress one, or completed ones without a review verdict ("Not reviewed", "Review started for this
+ * commit"). A completed review of the head, which may report
  * findings, is never bypassed: not while it settles or lacks its inline-findings review, and not when GitHub
  * does not link it to this PR (fail closed). `retryable`: waiting can change the outcome.
  */
@@ -765,7 +809,8 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
 
   // protected-paths: PRs that change the permission core (the policy, the permission settings, the guard
   // hook, check:policy, the Verify workflow, the gate and what decides which code it runs, the scripts Verify
-  // and the gate run, permission keys in .claude/ files) need the user's go-ahead.
+  // and the gate run, permission keys in .claude/ files) need the user's explicit go-ahead for the PR and its
+  // head (userAuthorization with expectedHead); it lifts this condition only.
   const paths = [...new Set(input.changedFiles.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]))];
   const touched = paths.filter(isProtectedPath);
   const notes: string[] = [];
@@ -828,14 +873,21 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   else if (input.changedFiles.length < expectedFiles)
     add("protected-paths", false, `GitHub listed ${input.changedFiles.length} of ${expectedFiles} changed files: the PR cannot be checked for protected paths`);
   else if (touched.length === 0) add("protected-paths", true, `none of the ${input.changedFiles.length} changed file(s) is in the permission core${packageNote}`);
-  else if (USER_AUTHORIZED_PROTECTED_PRS.has(pr.number))
-    add("protected-paths", true, `changes protected paths (${touched.length}), but PR #${pr.number} is explicitly authorized by the user (NEXORA-OP-1 §2.5)`);
-  else
-    add(
-      "protected-paths",
-      false,
-      `changes protected paths (${touched.join(", ")}): needs the user's explicit go-ahead (NEXORA-OP-1 §2.5)`,
-    );
+  else {
+    const goAhead = input.userAuthorization;
+    const problem = goAhead === undefined ? null : userAuthorizationProblem(goAhead);
+    const ask = `report the final head to the user, ask for an explicit go-ahead for PR #${pr.number} at head ${head}, and re-run with --head ${head} --user-authorized "<their words, verbatim>" (NEXORA-OP-1 §2.5)`;
+    if (goAhead === undefined) add("protected-paths", false, `changes protected paths (${touched.join(", ")}): needs the user's explicit go-ahead for this PR and this head: ${ask}`);
+    else if (problem !== null) add("protected-paths", false, `changes protected paths (${touched.join(", ")}); the go-ahead given cannot be used (${problem}): ${ask}`);
+    else if (expected === undefined)
+      add("protected-paths", false, `changes protected paths (${touched.join(", ")}); a go-ahead binds to one head, so it needs --head: ${ask}`);
+    else
+      add(
+        "protected-paths",
+        true,
+        `changes protected paths (${touched.join(", ")}); accepted on the user's explicit go-ahead for PR #${pr.number} at head ${head}, given in the conversation: ${JSON.stringify(goAhead)} (NEXORA-OP-1 §2.5)`,
+      );
+  }
 
   // server-rules
   const types = new Set(rules.map((r) => r.type));
@@ -902,7 +954,8 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
 
   // graphify-reviewed (NEXORA-OP-1 §2.5, §11): at least ONE settled Graphify review of a commit of this PR,
   // newest first, made for this PR. An older commit's review (R) counts only while the head (H) has no
-  // completed review (no run, queued or in progress, or "Not reviewed"): a completed review of the head —
+  // completed review (no run, queued or in progress, or completed without a review verdict: "Not reviewed", the
+  // "Review started for this commit" placeholder): a completed review of the head —
   // clean or with findings, made for this PR or only for another one — is never bypassed. It holds the merge
   // as retryable while it settles; after that, missing inline findings or a review made only for another PR
   // refuse. When R is not H, the changes R..H must be covered BEFORE the merge: Graphify does not review a

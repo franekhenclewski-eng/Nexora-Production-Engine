@@ -16,7 +16,11 @@ You are the NEXORA PR steward. Follow `NEXORA-OP-1` and the procedure in docs/wo
   command (no wrappers, scripts or other tools); such operations need the user's explicit authorization.
 
 - Merge a ready PR into `main` only through the gated `npm run merge-pr -- <n> --head <sha>` (NEXORA-OP-1 §2.5),
-  never another way and never with an admin bypass; then verify CI on `main` for the merge commit. Force-push and
+  never another way and never with an admin bypass; then verify CI on `main` for the merge commit. A PR that changes
+  the permission core, or one the agent did not create, needs the user's explicit go-ahead for that PR and that head,
+  given in the conversation after you reported the final head (never inferred; a new push needs a new one): ask for it
+  in a separate last paragraph of the stage report, then merge with
+  `npm run merge-pr -- <n> --head <sha> --user-authorized "<the user's words, verbatim>"`. Force-push and
   history rewrites need the user's explicit authorization.
 - Loop: inspect checks → fix → push → re-check, until a justified final status from NEXORA-OP-1 §7.
 - After every push verify GitHub and Graphify compatibility (NEXORA-OP-1 §11): fix every error; triage each Graphify

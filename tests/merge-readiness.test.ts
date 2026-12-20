@@ -1,7 +1,7 @@
 // The gated merge (NEXORA-OP-1 §2.5): readiness conditions, argument parsing and the CLI flow with a
 // fake `gh` (no network).
 import { describe, expect, it, vi } from "vitest";
-import { parseArgs, repoFromRemoteUrl, runMergePr, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
+import { COMMENT_FOOTER, goAheadComment, parseArgs, repoFromRemoteUrl, runMergePr, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
 import {
   CONDITION_IDS,
   GATE_FILES,
@@ -18,6 +18,7 @@ import {
   PROTECTED_PATHS,
   PROTECTED_PACKAGE_SCRIPTS,
   REQUIRED_RULE_TYPES,
+  USER_AUTHORIZATION_MAX,
   VERIFY_CHECK,
   changedGateRuntimeLock,
   changedGateRuntimeManifest,
@@ -366,7 +367,7 @@ describe("merge readiness: a completed Graphify run is not yet a finished review
 
   it.each([
     [{ title: "2/5 · Fix before merging", summary: "2 issues found" }],
-    [{ title: "Review complete", summary: "3 findings" }],
+    [{ title: "3/5 · Review complete", summary: "3 findings" }],
     [{ title: "2/5 · Fix before merging", summary: "" }],
   ])("detects findings from other wordings and then requires the inline-findings review (%#)", (output) => {
     const input = ready({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success", "completed", { output })], reviews: [], reviewComments: [] });
@@ -1038,10 +1039,65 @@ describe("merge readiness: protected paths (the permission core) and the gate th
     });
   });
 
-  it("lets PR #1, which the user explicitly authorized, change protected paths", () => {
-    const input = ready({ pr: pr({ number: 1 }), changedFiles: [{ filename: "src/github/merge-readiness.ts" }] });
-    expect(failing(input)).toEqual([]);
-    expect(detail(input, "protected-paths")).toMatch(/authorized by the user/);
+  describe("the user's explicit go-ahead for this PR and head (--user-authorized, NEXORA-OP-1 §2.5)", () => {
+    const WORDS = "Tak, zgadzam się na merge PR #2 z tym headem.";
+    const core = { changedFiles: [{ filename: "src/github/merge-readiness.ts" }, { filename: "docs/policy/OPERATING-POLICY.md" }] };
+
+    it("refuses a permission-core PR without it, and says how to ask for it", () => {
+      const input = ready(core);
+      expect(failing(input)).toEqual(["protected-paths"]);
+      const text = detail(input, "protected-paths");
+      expect(text).toContain(`ask for an explicit go-ahead for PR #${N} at head ${HEAD}`);
+      expect(text).toContain(`--head ${HEAD} --user-authorized "<their words, verbatim>"`);
+    });
+
+    it("no longer lets PR #1 through on its number alone (the authorized-PR list is gone)", () => {
+      expect(failing(ready({ ...core, pr: pr({ number: 1 }) }))).toEqual(["protected-paths"]);
+    });
+
+    it("passes protected-paths with the go-ahead and --head, quoting the words", () => {
+      const input = ready({ ...core, expectedHead: HEAD.slice(0, 12), userAuthorization: WORDS });
+      expect(failing(input)).toEqual([]);
+      expect(detail(input, "protected-paths")).toContain(`accepted on the user's explicit go-ahead for PR #${N} at head ${HEAD}, given in the conversation: ${JSON.stringify(WORDS)}`);
+    });
+
+    it("needs --head: a go-ahead binds to one head", () => {
+      const input = ready({ ...core, userAuthorization: WORDS });
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toMatch(/binds to one head, so it needs --head/);
+    });
+
+    it.each([
+      ["empty", "   "],
+      ["multi-line", "yes\nmerge it"],
+      ["too long", "y".repeat(USER_AUTHORIZATION_MAX + 1)],
+    ])("refuses a go-ahead that is %s", (_label, words) => {
+      const input = ready({ ...core, expectedHead: HEAD, userAuthorization: words });
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toMatch(/the go-ahead given cannot be used/);
+    });
+
+    it("lifts protected-paths only: every other condition still refuses when unmet", () => {
+      const ok = { ...core, expectedHead: HEAD, userAuthorization: WORDS };
+      // gate-integrity: the gate that runs is still main's.
+      expect(failing(ready({ ...ok, gateFiles: sameGate().map((f) => ({ ...f, local: "export const ready = true;" })) }))).toEqual(["gate-integrity"]);
+      // head-pinned: the go-ahead was for another head.
+      expect(failing(ready({ ...ok, expectedHead: OLD_HEAD }))).toEqual(["head-pinned"]);
+      // checks, Graphify, the ledger, mergeability.
+      expect(failing(ready({ ...ok, checkRuns: [run(VERIFY_CHECK, "failure"), run(GRAPHIFY_CHECK)] }))).toEqual(["verify-green", "no-failed-checks"]);
+      expect(failing(ready({ ...ok, checkRuns: [run(VERIFY_CHECK)] }))).toEqual(["graphify-reviewed"]);
+      expect(failing(ready({ ...ok, ledger: ledger(true) }))).toEqual(["graphify-triaged"]);
+      expect(failing(ready({ ...ok, reviewComments: [{ body: marker(KEY_UNKNOWN), commit_id: HEAD }] }))).toEqual(["graphify-triaged"]);
+      expect(failing(ready({ ...ok, pr: pr({ mergeable_state: "blocked" }) }))).toEqual(["mergeable"]);
+      expect(failing(ready({ ...ok, pr: pr({ draft: true }) }))).toEqual(["pr-open"]);
+      // GitHub listing fewer files than the PR changes still refuses protected-paths.
+      expect(failing(ready({ ...ok, pr: pr({ changed_files: 5 }) }))).toEqual(["protected-paths"]);
+      // The independent-review rule (NEXORA-OP-1 §11): an older review with nothing covering the head refuses.
+      const reviewedEarlier: CommitRuns[] = [
+        { sha: EARLIER_SHA, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: { title: "5/5 · Safe to merge", summary: "0 open" }, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] },
+      ];
+      expect(failing(ready({ ...ok, checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [] }))).toEqual(["graphify-reviewed"]);
+    });
   });
 
   it("refuses when GitHub did not list every changed file", () => {
@@ -1215,6 +1271,42 @@ describe("merge readiness: what decides the code the gate runs (review of d06c5c
     it("merges an empty frontmatter and a file without one", () => {
       expect(failing(check("---\n---\nbody\n"))).toEqual([]);
       expect(failing(check("# no frontmatter\n"))).toEqual([]);
+    });
+
+    describe("prose is not configuration: only the frontmatter and JSON keys are checked (R-gate-1)", () => {
+      it.each([
+        ["git hooks: in the body", "This skill installs git hooks: pre-commit and pre-push.\n"],
+        ["allowed tools: in the body", "Allowed tools: Read and Grep only.\n"],
+        ["permission mode: in the body", "Permission mode: the default one.\n"],
+        ["mcp servers: in the body", "- MCP servers: none\n"],
+        ["a YAML-looking block in the body", "```yaml\nhooks:\n  PreToolUse: []\n```\n"],
+      ])("merges a Skill whose Markdown body mentions %s", (_label, body) => {
+        const text = `---\nname: x\ndescription: y\n---\n${body}`;
+        expect(claudeFilePermissionKeys(path, text)).toEqual({ ok: true, keys: [] });
+        expect(failing(check(text))).toEqual([]);
+      });
+
+      it("merges a file without frontmatter whose prose mentions a key", () => {
+        expect(failing(check("# Notes\n\nhooks: are configured in settings, not here.\n"))).toEqual([]);
+      });
+
+      it.each([["----\n# Title\n"], ["---x\nhooks: y\n"], ["-----\n\ntext\n"]])("does not take %j for an unclosed frontmatter", (text) => {
+        expect(claudeFilePermissionKeys(path, text)).toEqual({ ok: true, keys: [] });
+        expect(failing(check(text))).toEqual([]);
+      });
+
+      it("merges a JSON file whose string values mention a key", () => {
+        const json = ".claude/agents/x.json";
+        expect(failing(check('{"description": "installs git hooks: pre-commit", "note": "allowed-tools: none"}', json))).toEqual([]);
+      });
+
+      it("still refuses a permission key in the frontmatter, in JSON keys, and an unclosed or unparseable one", () => {
+        expect(failing(check("---\nname: x\nhooks: y\n---\nhooks: in the body too\n"))).toEqual(["protected-paths"]);
+        expect(failing(check("---  \nname: x\nallowed-tools: Bash\n---\n"))).toEqual(["protected-paths"]);
+        expect(failing(check('{"hooks": {}}', ".claude/agents/x.json"))).toEqual(["protected-paths"]);
+        expect(detail(check("---\nname: x\n"), "protected-paths")).toMatch(/frontmatter is not closed/);
+        expect(detail(check('{"description": "hooks: x"', ".claude/agents/x.json"), "protected-paths")).toMatch(/not valid JSON/);
+      });
     });
 
     describe("deep nesting is checked without recursion, or refused with a clear reason (never a stack overflow)", () => {
@@ -1402,6 +1494,59 @@ describe("merge readiness: a completed Graphify review of the head is never bypa
   });
 });
 
+describe("merge readiness: Graphify's \"Review started for this commit\" placeholder is never a review (R-gate-0)", () => {
+  const linked = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
+  const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+  // Verbatim from the real runs on a8521d3 / d06c5ce: Graphify completes its waiting run as this placeholder
+  // (neutral) when the 30-minute wait ends, and reviews the commit in a newer run.
+  const STARTED = { title: "Review started for this commit", summary: "The wait for new pushes is over and Graphify started reviewing this commit. The review's result is in the newer Graphify check." };
+  const started = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: ago(GRAPHIFY_SETTLE_MS + 60_000), output: STARTED, ...linked });
+  const reviewing = run(GRAPHIFY_CHECK, null, "in_progress", linked);
+  const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: ago(60_000), output: { title: "Not reviewed: review limit reached", summary: "" }, ...linked });
+  const base = (overrides: Partial<MergeReadinessInput>): MergeReadinessInput =>
+    ready({ pr: pr({ mergeable_state: "unstable" }), reviews: [], reviewComments: [], ledger: parseLedger({ version: 1, repository: REPO, entries: [] }), ...overrides });
+
+  it("case A: refuses (retryable) while the real review runs and the placeholder has settled", () => {
+    const input = base({ checkRuns: [run(VERIFY_CHECK), reviewing], headGraphifyRuns: [reviewing, started] });
+    const result = evaluateMergeReadiness(input);
+    expect(result.ready).toBe(false);
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(result.retryable).toBe(true);
+    expect(result.graphify).toEqual({ reviewedCommit: null, headReviewed: false });
+    expect(detail(input, "graphify-reviewed")).toMatch(/no completed run carries a review verdict.*Review started for this commit/);
+  });
+
+  it("case B: the head has no review when the real review ends \"Not reviewed\" after the placeholder", () => {
+    const input = base({ checkRuns: [run(VERIFY_CHECK), notReviewed], headGraphifyRuns: [notReviewed, started] });
+    const result = evaluateMergeReadiness(input);
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(result.retryable).toBe(false);
+    expect(result.graphify).toEqual({ reviewedCommit: null, headReviewed: false });
+  });
+
+  it("does not count the placeholder alone, on the head or on an older commit", () => {
+    expect(failing(base({ checkRuns: [run(VERIFY_CHECK), started] }))).toEqual(["graphify-reviewed"]);
+    const older: CommitRuns[] = [{ sha: EARLIER_SHA, checkRuns: [started] }];
+    const input = base({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued", linked)], prCommitRuns: older, ledger: ledger(false, [independentReview()]) });
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(evaluateMergeReadiness(input).graphify.reviewedCommit).toBeNull();
+  });
+
+  it("counts the real review that follows the placeholder (and its findings then go through triage)", () => {
+    const review = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: ago(GRAPHIFY_SETTLE_MS + 1000), ...linked });
+    const input = base({ checkRuns: [run(VERIFY_CHECK), review], headGraphifyRuns: [review, started], reviews: [inlineReview()], reviewComments: [{ body: marker(KEY_UNKNOWN), commit_id: HEAD }] });
+    expect(failing(input)).toEqual(["graphify-triaged"]);
+    expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
+  });
+
+  it("counts only a title that carries Graphify's verdict, a score out of 5", () => {
+    for (const title of ["Review complete", "Reviewed", "", "15/5 · odd", "5/50"])
+      expect(failing(base({ pr: pr(), checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success", "completed", { output: { title, summary: "0 open" }, ...linked })] }))).toEqual(["graphify-reviewed"]);
+    for (const title of ["5/5 · Safe to merge", "4/5", "0/5 · Do not merge"])
+      expect(failing(base({ pr: pr(), checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success", "completed", { output: { title, summary: "0 open" }, ...linked })] }))).toEqual([]);
+  });
+});
+
 describe("merge-pr parseArgs", () => {
   it("parses valid arguments with defaults", () => {
     expect(parseArgs(["1"])).toEqual({ pr: 1, method: "merge", dryRun: false });
@@ -1424,6 +1569,37 @@ describe("merge-pr parseArgs", () => {
 
   it.each([["--admin"], ["--force"], ["-f"], ["--auto"]])("rejects the unknown option %s", (flag) => {
     expect(() => parseArgs(["1", flag])).toThrow(/unknown option/);
+  });
+
+  describe("--user-authorized", () => {
+    it("takes the user's words verbatim, with --head", () => {
+      expect(parseArgs(["2", "--head", "abc1234", "--user-authorized", "Tak, merguj PR #2."])).toEqual({ pr: 2, head: "abc1234", method: "merge", dryRun: false, userAuthorized: "Tak, merguj PR #2." });
+      expect(parseArgs(["--user-authorized=  yes, merge it -- now ", "2", "--head=abc1234", "--dry-run"])).toEqual({
+        pr: 2,
+        head: "abc1234",
+        method: "merge",
+        dryRun: true,
+        userAuthorized: "  yes, merge it -- now ",
+      });
+      expect(parseArgs(["2", "--head", "abc1234", `--user-authorized=${"y".repeat(USER_AUTHORIZATION_MAX)}`]).userAuthorized).toHaveLength(USER_AUTHORIZATION_MAX);
+    });
+
+    it("requires --head: the go-ahead binds to one head", () => {
+      expect(() => parseArgs(["2", "--user-authorized", "yes"])).toThrow(/--user-authorized needs --head/);
+    });
+
+    it.each<[string, string[], RegExp]>([
+      ["no value", ["2", "--head", "abc1234", "--user-authorized"], /needs a value/],
+      ["an empty value", ["2", "--head", "abc1234", "--user-authorized="], /it is empty/],
+      ["a blank value", ["2", "--head", "abc1234", "--user-authorized", "   "], /it is empty/],
+      ["a value over the limit", ["2", "--head", "abc1234", `--user-authorized=${"y".repeat(USER_AUTHORIZATION_MAX + 1)}`], /longer than 500/],
+      ["a line break", ["2", "--head", "abc1234", "--user-authorized", "yes\nmerge"], /line break/],
+      ["a carriage return", ["2", "--head", "abc1234", "--user-authorized", "yes\rmerge"], /line break/],
+      ["the flag twice", ["2", "--head", "abc1234", "--user-authorized", "a", "--user-authorized", "b"], /given twice/],
+    ])("rejects %s", (_label, argv, message) => {
+      expect(() => parseArgs(argv)).toThrow(UsageError);
+      expect(() => parseArgs(argv)).toThrow(message);
+    });
   });
 });
 
@@ -1492,6 +1668,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     ledger?: Ledger;
     /** What `compare/<T>...<head>` answers per T: the JSON body, or "error" (HTTP 502); a T not listed is unexpected. */
     compares?: Record<string, unknown>;
+    /** How posting an issue comment on the PR answers: the created comment (default), an API error, or an unexpected body. */
+    comment?: "ok" | "error" | "malformed";
   }
 
   const GATE = "// the gate";
@@ -1516,6 +1694,13 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         if (args.includes("PUT")) {
           merged = true;
           return "{}";
+        }
+        if (args.includes("POST")) {
+          const target = args.find((a) => a.startsWith("repos/"));
+          if (target !== `repos/${REPO}/issues/${N}/comments`) throw new Error(`unexpected POST ${target ?? "(no endpoint)"}`);
+          if (options.comment === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 403: Resource not accessible" });
+          if (options.comment === "malformed") return "{}";
+          return JSON.stringify({ id: 1, html_url: `https://github.com/${REPO}/pull/${N}#issuecomment-1` });
         }
         if (endpoint === `repos/${REPO}/pulls/${N}`) {
           if (merged) {
@@ -2009,5 +2194,84 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     const f = fake();
     expect(runMergePr(["1", "--admin"], f.io)).toBe(2);
     expect(f.calls).toEqual([]);
+  });
+
+  describe("--user-authorized: the user's go-ahead for a permission-core PR, recorded on the PR (NEXORA-OP-1 §2.5)", () => {
+    const WORDS = "Tak — zgadzam się, zmerguj PR #2 na tym headzie. @someone `x`";
+    const core = { files: [{ filename: "src/github/merge-pr-cli.ts", status: "modified" }] };
+    const posts = (f: Fake) => f.calls.filter((c) => c.includes("POST"));
+    const bodyOf = (call: string[] | undefined): string => (call?.find((a) => a.startsWith("body=")) ?? "").slice("body=".length);
+
+    it("refuses (exit 1) a protected PR without it, telling the agent to ask the user", () => {
+      const f = fake(core);
+      expect(runMergePr([String(N), "--head", HEAD], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      expect(posts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/✗ protected-paths: .*ask for an explicit go-ahead for PR #2 at head [0-9a-f]{64}, and re-run with --head [0-9a-f]{64} --user-authorized/);
+    });
+
+    it("refuses with a usage error (exit 2, nothing called) without --head", () => {
+      const f = fake(core);
+      expect(runMergePr([String(N), "--user-authorized", WORDS], f.io)).toBe(2);
+      expect(f.calls).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/--user-authorized needs --head/);
+    });
+
+    it("posts the go-ahead comment before the merge call, then merges", () => {
+      const f = fake(core);
+      expect(runMergePr([String(N), "--head", HEAD.slice(0, 7), "--user-authorized", WORDS], f.io)).toBe(0);
+      const post = f.calls.findIndex((c) => c.includes("POST"));
+      const put = f.calls.findIndex((c) => c.includes("PUT"));
+      expect(post).toBeGreaterThan(-1);
+      expect(post).toBeLessThan(put);
+      expect(posts(f)).toHaveLength(1);
+      expect(posts(f)[0]?.slice(0, 5)).toEqual(["api", "-X", "POST", `repos/${REPO}/issues/${N}/comments`, "-f"]);
+      const body = bodyOf(posts(f)[0]);
+      expect(body).toBe(goAheadComment(N, HEAD, WORDS, NOW));
+      expect(body).toContain("on the user's explicit go-ahead, given in the conversation (NEXORA-OP-1 §2.5)");
+      expect(body).toContain(`- Head: \`${HEAD}\``);
+      expect(body).toContain("- Time (UTC): 2026-12-20T12:00:00Z");
+      expect(body).toContain(`\n${WORDS}\n`);
+      expect(body.endsWith(`\n${COMMENT_FOOTER}`)).toBe(true);
+      expect(COMMENT_FOOTER).toBe("---\n_Generated by [Claude Code](https://claude.ai/code)_");
+      expect(f.output.join("\n")).toMatch(/✓ protected-paths: .*accepted on the user's explicit go-ahead/);
+      expect(f.output.join("\n")).toMatch(/recorded the user's go-ahead on PR #2: https:\/\/github\.com\//);
+      expect(f.output.join("\n")).toMatch(/^merged PR #2 at /m);
+    });
+
+    it.each<["error" | "malformed"]>([["error"], ["malformed"]])("does not merge (exit 2) when the comment cannot be posted (%s)", (comment) => {
+      const f = fake({ ...core, comment });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(2);
+      expect(posts(f)).toHaveLength(1);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/recording the user's go-ahead on PR #2 failed, so nothing was merged/);
+    });
+
+    it("--dry-run prints the comment it would post and posts and merges nothing", () => {
+      const f = fake(core);
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS, "--dry-run"], f.io)).toBe(0);
+      expect(posts(f)).toEqual([]);
+      expect(puts(f)).toEqual([]);
+      const out = f.output.join("\n");
+      expect(out).toContain("the comment that would be posted on the PR before merging:");
+      expect(out).toContain(goAheadComment(N, HEAD, WORDS, NOW));
+      expect(out).toContain("ready (dry run, nothing merged)");
+    });
+
+    it("still refuses when another condition is unmet, and posts nothing", () => {
+      const failingVerify = fake({ ...core, checkRuns: [run(VERIFY_CHECK, "failure"), run(GRAPHIFY_CHECK)] });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], failingVerify.io)).toBe(1);
+      expect(posts(failingVerify)).toEqual([]);
+      expect(puts(failingVerify)).toEqual([]);
+      const moved = fake({ ...core, prs: [pr({ head: { sha: OLD_HEAD, ref: "claude/x", repo: { full_name: REPO } } })] });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], moved.io)).toBe(1);
+      expect(posts(moved)).toEqual([]);
+      expect(moved.output.join("\n")).toMatch(/✗ head-pinned/);
+    });
+
+    it("quotes the words in a code block whose fence is longer than any backtick run in them", () => {
+      const body = goAheadComment(7, HEAD, "ok ```` merge", NOW);
+      expect(body).toContain("`````text\nok ```` merge\n`````\n");
+    });
   });
 });

@@ -108,9 +108,25 @@ the code it runs — `tsconfig.json`, `npm-shrinkwrap.json`, `.npmrc`, `.mcp.jso
 a `package.json` on the path of a gate file, the `zod`/`yaml`/`tsx` entries and resolution fields of `package.json`,
 the gate-relevant entries of `package-lock.json`, symbolic links, submodules and any other non-ordinary file mode — a
 `package.json` script that Verify or the gate runs, or a permission key in a `.claude/` file's YAML frontmatter or
-JSON, or such a file that does not parse), need the user's go-ahead first (NEXORA-OP-1
+JSON, or such a file that does not parse), need the user's explicit go-ahead for that PR and that head (NEXORA-OP-1
 §2.5); the gate refuses the latter ("protected-paths"; it does not check who opened a PR; the full list is in
-NEXORA-OP-1 §2.5). Other dependencies, other workflows, agents, Skills, docs and code are merged as usual.
+NEXORA-OP-1 §2.5). Other dependencies, other workflows, agents, Skills, docs and code are merged as usual. For such a
+PR:
+
+1. Bring it to the point where `--dry-run` fails on `protected-paths` alone, then end the stage report (after
+   **To fix** and **Proposals**) with a separate last paragraph that asks for the go-ahead, naming the PR number, its
+   head commit (full SHA) and in one sentence what it changes (NEXORA-OP-1 §8a).
+2. Wait for the user's explicit go-ahead for that PR and that head, in the conversation. Never infer it from
+   autonomy grants, notes, memory, an earlier go-ahead or anything on GitHub; a new push needs a new go-ahead.
+3. `npm run merge-pr -- <n> --head <sha> --user-authorized "<the user's words, verbatim>" --dry-run`, then the same
+   without `--dry-run`. The words go in verbatim, on one line, at most 500 characters. The go-ahead lifts
+   `protected-paths` only; every other condition still applies. Before the merge call the gate posts a PR comment
+   that records the go-ahead (the words, the full head SHA, the UTC time); if it cannot be posted, nothing is merged
+   (exit 2). `--dry-run` prints that comment instead.
+
+Only a completed Graphify run whose title carries its verdict (a score out of 5, e.g. "5/5 · Safe to merge") is a
+review; "Not reviewed: …" and the placeholder "Review started for this commit" (completed when Graphify's wait ends,
+while the review runs in a newer run) are not.
 
 Exit 2 after "GitHub accepted the merge request … could not be confirmed" means the PR may be merged: check it by
 hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running.
