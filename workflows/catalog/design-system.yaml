@@ -1,0 +1,37 @@
+id: design-system
+name: Design system preparation
+phase: design-system
+description: >-
+  Establishes design tokens, typography, colour, spacing and the core component library, and
+  obtains client approval of the visual direction before development.
+dependsOn:
+  - architecture-and-stack
+steps:
+  - Derive the visual direction from brand context and guidelines
+  - Define design tokens (colour, typography, spacing, radii, shadows, motion)
+  - Verify colour contrast for WCAG 2.2 AA
+  - Build core components (buttons, forms, navigation, cards, layout primitives)
+  - Document components and their states
+  - Obtain client sign-off of the design system and key page designs
+outputs:
+  - Design tokens
+  - Core component library
+  - Signed design approval record
+validation:
+  - all text colour pairs meet WCAG AA contrast
+  - "visual regression screenshots"
+  - design approval record signed
+agents:
+  - nexora-architect
+  - nexora-implementer
+skills:
+  - nexora-client-documents
+clientDocuments:
+  - design-approval
+adaptation:
+  configure:
+    - when:
+        budgetTiers: [low]
+      note: >-
+        Low budget: use a lean token set on top of an existing UI kit instead of a bespoke
+        component library.

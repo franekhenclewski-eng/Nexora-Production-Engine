@@ -1,0 +1,16 @@
+# E-commerce with payments but no payment provider: the plan is blocked until the user decides.
+project:
+  name: Coffee Corner shop
+  purpose: Online shop selling freshly roasted coffee beans.
+  type: e-commerce
+  locales: [en]
+goals:
+  primaryOutcome: Sell coffee subscriptions and single bags online.
+audience:
+  primary: Home coffee enthusiasts
+  regions: [Ireland]
+features:
+  - Online store with product pages
+  - Online payments at checkout
+constraints:
+  budgetTier: medium

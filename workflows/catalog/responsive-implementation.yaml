@@ -1,0 +1,28 @@
+id: responsive-implementation
+name: Responsive implementation
+phase: responsive
+description: >-
+  Ensures every page and component works across mobile, tablet and desktop breakpoints and
+  input methods.
+dependsOn:
+  - core-development
+  - commerce-integration
+  - cms-integration
+  - forms-and-integrations
+steps:
+  - Verify layouts at defined breakpoints (360, 768, 1024, 1440 px)
+  - Fix overflow, touch target size and typography scaling issues
+  - Serve responsive images (srcset/sizes, modern formats)
+  - Check keyboard and touch interaction on all interactive components
+outputs:
+  - Responsive layouts across breakpoints
+  - Baseline screenshots per breakpoint
+validation:
+  - "visual regression screenshots"
+  - no horizontal overflow at any breakpoint
+  - touch targets at least 24x24 CSS px
+agents:
+  - nexora-implementer
+  - nexora-qa-validator
+skills:
+  - nexora-pr-lifecycle

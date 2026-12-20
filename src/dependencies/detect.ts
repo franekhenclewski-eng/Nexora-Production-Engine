@@ -1,0 +1,329 @@
+import { namedProviders, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import type { ProjectBrief } from "../brief/schema.js";
+import type {
+  Capability,
+  ExternalDependency,
+  ProjectProfile,
+  StackRecommendation,
+} from "../types.js";
+
+/**
+ * External dependency detection.
+ *
+ * Identifies infrastructure, accounts, access, credentials, client decisions and content that must
+ * be secured early so they never block development late in the project. Anything that only the
+ * user can provide (money, accounts in the client's name, legal decisions, secrets) is marked
+ * `requiresUser` and, where it falls under the operating policy, carries a `policyRef`.
+ */
+
+/** Workflow ids in lifecycle order; `neededBy` must be one of these and drives output ordering. */
+export const DEPENDENCY_WORKFLOW_ORDER = [
+  "project-intake",
+  "site-audit",
+  "architecture-and-stack",
+  "design-system",
+  "content-production",
+  "core-development",
+  "commerce-integration",
+  "cms-integration",
+  "forms-and-integrations",
+  "seo-accessibility",
+  "quality-assurance",
+  "performance-optimization",
+  "deployment-preparation",
+  "maintenance-plan",
+] as const;
+export type DependencyWorkflowId = (typeof DEPENDENCY_WORKFLOW_ORDER)[number];
+
+/**
+ * Capabilities that collect or process personal data and therefore need a privacy policy and,
+ * when NEXORA/the client processes data on someone's behalf, a data processing agreement. Defined
+ * once in analysis/gaps so the privacy gap and the legal-documents dependency always agree.
+ */
+export { PERSONAL_DATA_CAPABILITIES };
+
+const POLICY_FINANCIAL = "NEXORA-OP-1 §4.1";
+const POLICY_SECURITY = "NEXORA-OP-1 §4.3";
+const POLICY_LEGAL = "NEXORA-OP-1 §4.4";
+const POLICY_SECRETS = "NEXORA-OP-1 §6";
+
+type Dependency = ExternalDependency & { neededBy: DependencyWorkflowId };
+
+function has(profile: ProjectProfile, capability: Capability): boolean {
+  return profile.capabilities.includes(capability);
+}
+
+/** Sort by workflow lifecycle order, then id (stable, locale-independent). */
+function compareDependencies(a: Dependency, b: Dependency): number {
+  const byWorkflow =
+    DEPENDENCY_WORKFLOW_ORDER.indexOf(a.neededBy) - DEPENDENCY_WORKFLOW_ORDER.indexOf(b.neededBy);
+  if (byWorkflow !== 0) return byWorkflow;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Detect external dependencies for a project. Pure and deterministic; ids are unique. */
+export function detectDependencies(
+  brief: ProjectBrief,
+  profile: ProjectProfile,
+  stack: StackRecommendation,
+): ExternalDependency[] {
+  const found = new Map<string, Dependency>();
+  // First registration wins — guarantees no duplicate ids even if rules overlap.
+  const add = (dep: Dependency): void => {
+    if (!found.has(dep.id)) found.set(dep.id, dep);
+  };
+
+  // --- Always required -------------------------------------------------------------------------
+  add({
+    id: "repository-access",
+    kind: "access",
+    title: "Source repository access",
+    reason: "NEXORA works in a Git repository; CI, previews and deployments are wired to it.",
+    cost: "free",
+    requiresUser: false,
+    neededBy: "project-intake",
+  });
+  add({
+    id: "domain-and-dns",
+    kind: "account",
+    title: "Domain registration and DNS access",
+    reason:
+      "Production launch needs a domain owned by the client and DNS access for hosting, e-mail and verification records.",
+    cost: "varies",
+    requiresUser: true,
+    neededBy: "deployment-preparation",
+    policyRef: POLICY_FINANCIAL,
+  });
+  add({
+    id: "hosting-account",
+    kind: "account",
+    title: "Hosting account",
+    reason: `Hosting per stack recommendation: ${stack.hosting}. The account must be owned by the client; free tiers may require upgrading as traffic grows.`,
+    cost: "freemium",
+    requiresUser: true,
+    neededBy: "deployment-preparation",
+    policyRef: POLICY_FINANCIAL,
+  });
+
+  // --- Existing website (audit / migration) ----------------------------------------------------
+  if (profile.hasExistingSite) {
+    const url = brief.business?.existingWebsite;
+    add({
+      id: "existing-site-access",
+      kind: "access",
+      title: "Access to the existing website",
+      reason: `The audit needs admin/CMS, analytics and Search Console access to the current site${url ? ` (${url})` : ""}.`,
+      cost: "free",
+      requiresUser: true,
+      neededBy: "site-audit",
+      policyRef: POLICY_SECURITY,
+    });
+    add({
+      id: "existing-content-export",
+      kind: "content",
+      title: "Export of existing content",
+      reason:
+        "Content, media and URL inventory of the current site for migration and redirect mapping (public pages can be crawled; full export needs site access).",
+      cost: "free",
+      requiresUser: false,
+      neededBy: "content-production",
+    });
+  }
+
+  // --- Brand and content -----------------------------------------------------------------------
+  if (brief.assets?.logo !== true) {
+    add({
+      id: "brand-assets",
+      kind: "decision",
+      title: "Logo and brand assets",
+      reason:
+        "No logo confirmed in the brief: the client must provide brand assets or approve that NEXORA designs a logo/wordmark (possible extra cost).",
+      cost: "varies",
+      requiresUser: true,
+      neededBy: "design-system",
+    });
+  }
+  if (profile.contentReadiness !== "ready") {
+    add({
+      id: "client-content",
+      kind: "content",
+      title: "Website content from the client",
+      reason: `Content readiness is "${profile.contentReadiness}": texts, images and approvals are needed (placeholder content is used until delivered).`,
+      cost: "varies",
+      requiresUser: true,
+      neededBy: "content-production",
+    });
+  }
+
+  // --- Capability-driven services --------------------------------------------------------------
+  if (has(profile, "cms") || stack.cms !== null) {
+    // Git-based CMSs run on the repository itself (free, no extra account); headless CMSs need a
+    // client-owned workspace on a freemium plan.
+    const gitBased = stack.cms !== null && /git-based/i.test(stack.cms);
+    add({
+      id: "cms-access",
+      kind: "account",
+      title: "CMS editor access",
+      reason: gitBased
+        ? `Editors log in to ${stack.cms} through the Git provider; editor accounts must be invited.`
+        : `Content editing via ${stack.cms ?? "a CMS chosen in the architecture workflow"}; a client-owned workspace is required.`,
+      cost: gitBased ? "free" : "freemium",
+      requiresUser: !gitBased,
+      neededBy: "cms-integration",
+      ...(gitBased ? {} : { policyRef: POLICY_FINANCIAL }),
+    });
+  }
+  if (has(profile, "contact-form")) {
+    add({
+      id: "form-email-delivery",
+      kind: "account",
+      title: "Form / transactional e-mail delivery",
+      reason:
+        "Contact form submissions need an e-mail delivery service (e.g. Resend / Formspree); the sender domain must be verified via DNS by the client.",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "forms-and-integrations",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (has(profile, "newsletter")) {
+    add({
+      id: "newsletter-provider",
+      kind: "account",
+      title: "Newsletter provider account",
+      reason:
+        "Newsletter sign-up needs a mailing provider (e.g. Buttondown / MailerLite / Brevo) with double opt-in.",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "forms-and-integrations",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (has(profile, "booking")) {
+    const named = namedProviders(brief, "booking");
+    add({
+      id: "booking-provider",
+      kind: "account",
+      title: "Booking / scheduling provider",
+      reason:
+        named.length > 0
+          ? `Online booking uses the scheduling service named in the brief (${named.join("; ")}), connected to the client's calendar; the client grants NEXORA integration access.`
+          : "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "forms-and-integrations",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (has(profile, "user-accounts")) {
+    add({
+      id: "auth-provider",
+      kind: "account",
+      title: "Authentication provider",
+      reason: "User accounts need an auth provider (Auth.js with OAuth apps, or Supabase Auth).",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "core-development",
+      policyRef: POLICY_FINANCIAL,
+    });
+    add({
+      id: "database",
+      kind: "account",
+      title: "Managed database",
+      reason: `User data needs a database: ${stack.data ?? "PostgreSQL (Supabase / Neon free tier)"}.`,
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "core-development",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (has(profile, "maps")) {
+    add({
+      id: "maps-api-key",
+      kind: "credential",
+      title: "Maps API key",
+      reason:
+        "Interactive maps need an API key (e.g. Google Maps / Mapbox, or keyless OpenStreetMap embed); the key is stored as a secret, never committed.",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "forms-and-integrations",
+      policyRef: POLICY_SECRETS,
+    });
+  }
+  if (has(profile, "live-chat")) {
+    add({
+      id: "live-chat-provider",
+      kind: "account",
+      title: "Live chat provider account",
+      reason:
+        "Live chat needs a chat service (e.g. Tawk.to / Crisp) in the client's name, staffed by the client; the widget loads only after consent.",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "forms-and-integrations",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (profile.type === "e-commerce" || has(profile, "e-commerce")) {
+    // Low/medium budgets use a managed subscription platform (paid); high budgets go headless with
+    // open-source Medusa (licence-free, infrastructure on freemium tiers).
+    const paid = profile.budgetTier !== "high";
+    add({
+      id: "commerce-platform-account",
+      kind: "account",
+      title: "Commerce platform account",
+      reason: paid
+        ? "Managed commerce platform subscription (e.g. Shopify) in the client's name."
+        : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
+      cost: paid ? "paid" : "freemium",
+      requiresUser: true,
+      neededBy: "commerce-integration",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (has(profile, "payments")) {
+    const named = namedProviders(brief, "payments");
+    add({
+      id: "payment-provider-account",
+      kind: "account",
+      title: "Payment provider account",
+      reason:
+        named.length > 0
+          ? `Online payments via the provider named in the brief (${named.join("; ")}) need a merchant account verified in the client's legal name; transaction fees apply.`
+          : "Online payments need a merchant account (e.g. Stripe / PayU / Przelewy24) verified in the client's legal name; transaction fees apply.",
+      cost: "paid",
+      requiresUser: true,
+      neededBy: "commerce-integration",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+  if (has(profile, "analytics")) {
+    add({
+      id: "analytics-account",
+      kind: "account",
+      title: "Privacy-friendly analytics",
+      reason:
+        "Analytics via a privacy-friendly tool (Plausible / Umami self-hosted); cookie-based analytics requires a consent banner (GDPR/ePrivacy).",
+      cost: "freemium",
+      requiresUser: true,
+      neededBy: "deployment-preparation",
+      policyRef: POLICY_FINANCIAL,
+    });
+  }
+
+  // --- Legal ------------------------------------------------------------------------------------
+  const personalData = PERSONAL_DATA_CAPABILITIES.filter((c) => has(profile, c));
+  if (personalData.length > 0) {
+    add({
+      id: "legal-documents",
+      kind: "decision",
+      title: "Privacy policy and data processing agreement",
+      reason: `Personal data is processed (${personalData.join(", ")}): the client must approve a privacy policy (drafted by NEXORA) and sign a DPA based on the data-processing-agreement template in the Microsoft 365 'Nexora documents' folder.`,
+      cost: "varies",
+      requiresUser: true,
+      neededBy: "deployment-preparation",
+      policyRef: POLICY_LEGAL,
+    });
+  }
+
+  return [...found.values()].sort(compareDependencies);
+}

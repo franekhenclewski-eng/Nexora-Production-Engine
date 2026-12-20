@@ -1,0 +1,29 @@
+id: maintenance-plan
+name: Maintenance and continuous improvement
+phase: maintenance
+description: >-
+  Keeps the website secure, up to date and improving after delivery under an agreed maintenance
+  scope.
+dependsOn:
+  - deployment-preparation
+steps:
+  - Agree the maintenance scope and SLA with the client
+  - Schedule dependency and security updates
+  - Monitor uptime, errors and Core Web Vitals
+  - Review analytics against KPIs and propose improvements
+  - Handle change requests with estimates and approval
+outputs:
+  - Maintenance agreement
+  - Recurring maintenance reports
+validation:
+  - "eslint + tsc"
+  - "vitest"
+  - no known high/critical vulnerabilities in dependencies
+agents:
+  - nexora-pr-steward
+skills:
+  - nexora-pr-lifecycle
+  - nexora-client-documents
+clientDocuments:
+  - maintenance-agreement
+  - change-request

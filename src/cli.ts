@@ -1,0 +1,227 @@
+#!/usr/bin/env node
+import { realpathSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { loadBriefFile } from "./brief/load.js";
+import { loadDocumentsRegistry } from "./integrations/documents.js";
+import { buildPlan } from "./plan/build.js";
+import { renderPlanMarkdown } from "./report/markdown.js";
+import { WORKFLOW_PHASES } from "./types.js";
+import type { WorkflowCondition, WorkflowDefinition } from "./types.js";
+import { loadCatalog } from "./workflows/catalog.js";
+
+export interface CliIo {
+  stdout(text: string): void;
+  stderr(text: string): void;
+}
+
+/** Exit codes: 0 success / ready plan, 1 usage or validation error, 2 plan is blocked. */
+export const EXIT_OK = 0;
+export const EXIT_ERROR = 1;
+export const EXIT_BLOCKED = 2;
+
+export const USAGE = `NEXORA — autonomous website production engine
+
+Usage:
+  nexora plan <brief.yaml|brief.json> [--format md|json] [--out <file>]
+      Analyse a brief and print the project plan (default: Markdown to stdout).
+      Exit code 0 when ready, 2 when blocked (the plan is still printed), 1 on errors.
+  nexora validate <brief>
+      Validate a brief. Exit code 0 when valid, 1 when invalid (errors on stderr).
+  nexora workflows [--json]
+      List the adaptive workflow catalog.
+  nexora documents [--json]
+      Show the Microsoft 365 "Nexora documents" folder and its client-document templates.
+  nexora help
+      Show this help.
+`;
+
+const defaultIo: CliIo = {
+  stdout: (text) => process.stdout.write(text),
+  stderr: (text) => process.stderr.write(text),
+};
+
+function withNewline(text: string): string {
+  return text.endsWith("\n") ? text : `${text}\n`;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** One-line human summary of a workflow condition ("always" when absent). */
+export function summarizeCondition(cond: WorkflowCondition | undefined): string {
+  if (cond === undefined) return "always";
+  const parts: string[] = [];
+  if (cond.projectTypes) parts.push(`type in [${cond.projectTypes.join(", ")}]`);
+  if (cond.anyCapability) parts.push(`any of [${cond.anyCapability.join(", ")}]`);
+  if (cond.allCapabilities) parts.push(`all of [${cond.allCapabilities.join(", ")}]`);
+  if (cond.existingSite !== undefined) parts.push(cond.existingSite ? "existing site" : "no existing site");
+  if (cond.customFeatures !== undefined) parts.push(cond.customFeatures ? "custom features" : "no custom features");
+  if (cond.multiLocale !== undefined) parts.push(cond.multiLocale ? "multiple locales" : "single locale");
+  if (cond.budgetTiers) parts.push(`budget in [${cond.budgetTiers.join(", ")}]`);
+  if (cond.contentReadiness) parts.push(`content in [${cond.contentReadiness.join(", ")}]`);
+  return parts.length > 0 ? parts.join(" and ") : "always";
+}
+
+function runPlan(args: string[], io: CliIo): number {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { format: { type: "string", default: "md" }, out: { type: "string" } },
+  });
+  const [briefPath, ...extra] = positionals;
+  if (briefPath === undefined || extra.length > 0) {
+    io.stderr(`plan expects exactly one brief file.\n\n${USAGE}`);
+    return EXIT_ERROR;
+  }
+  if (values.format !== "md" && values.format !== "json") {
+    io.stderr(`Unknown --format "${values.format}" (use md or json).\n`);
+    return EXIT_ERROR;
+  }
+  const loaded = loadBriefFile(briefPath);
+  if (!loaded.ok) {
+    io.stderr(`Invalid brief:\n${withNewline(loaded.pretty)}`);
+    return EXIT_ERROR;
+  }
+  const plan = buildPlan(loaded.brief);
+  const output = values.format === "json" ? `${JSON.stringify(plan, null, 2)}\n` : renderPlanMarkdown(plan);
+  if (values.out !== undefined) {
+    writeFileSync(values.out, output, "utf8");
+    io.stdout(`Plan written to ${values.out} (readiness: ${plan.readiness})\n`);
+  } else {
+    io.stdout(output);
+  }
+  if (plan.readiness === "blocked") {
+    io.stderr(`Plan is blocked — answer the blocking questions:\n${plan.blockingQuestions.map((q) => `  - ${q}`).join("\n")}\n`);
+    return EXIT_BLOCKED;
+  }
+  return EXIT_OK;
+}
+
+function runValidate(args: string[], io: CliIo): number {
+  const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
+  const [briefPath, ...extra] = positionals;
+  if (briefPath === undefined || extra.length > 0) {
+    io.stderr(`validate expects exactly one brief file.\n\n${USAGE}`);
+    return EXIT_ERROR;
+  }
+  const loaded = loadBriefFile(briefPath);
+  if (!loaded.ok) {
+    io.stderr(`Invalid brief:\n${withNewline(loaded.pretty)}`);
+    return EXIT_ERROR;
+  }
+  io.stdout(`Brief is valid: ${loaded.brief.project.name}\n`);
+  return EXIT_OK;
+}
+
+/**
+ * Order a (validated, acyclic) catalog for humans: by phase, then by the number of same-phase
+ * workflows it transitively depends on (core-development before the integrations built on it),
+ * then by id.
+ */
+function lifecycleOrder(catalog: WorkflowDefinition[]): WorkflowDefinition[] {
+  const byId = new Map(catalog.map((def) => [def.id, def]));
+  const depth = (def: WorkflowDefinition, seen: ReadonlySet<string> = new Set()): number => {
+    let max = 0;
+    for (const id of def.dependsOn) {
+      const dependency = byId.get(id);
+      if (!dependency || dependency.phase !== def.phase || seen.has(id)) continue;
+      max = Math.max(max, 1 + depth(dependency, new Set([...seen, def.id])));
+    }
+    return max;
+  };
+  return [...catalog].sort(
+    (a, b) =>
+      WORKFLOW_PHASES.indexOf(a.phase) - WORKFLOW_PHASES.indexOf(b.phase) ||
+      depth(a) - depth(b) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+}
+
+function runWorkflows(args: string[], io: CliIo): number {
+  const { values } = parseArgs({ args, options: { json: { type: "boolean", default: false } } });
+  const catalog = loadCatalog();
+  if (values.json) {
+    io.stdout(`${JSON.stringify(catalog, null, 2)}\n`);
+    return EXIT_OK;
+  }
+  const lines = [`Workflow catalog (${catalog.length} workflows, in lifecycle order):`, ""];
+  for (const def of lifecycleOrder(catalog)) {
+    lines.push(`  ${def.id.padEnd(28)} ${def.phase.padEnd(18)} applies: ${summarizeCondition(def.appliesWhen)}`);
+  }
+  io.stdout(`${lines.join("\n")}\n`);
+  return EXIT_OK;
+}
+
+function runDocuments(args: string[], io: CliIo): number {
+  const { values } = parseArgs({ args, options: { json: { type: "boolean", default: false } } });
+  const registry = loadDocumentsRegistry();
+  if (values.json) {
+    io.stdout(`${JSON.stringify(registry, null, 2)}\n`);
+    return EXIT_OK;
+  }
+  const { folder } = registry;
+  const lines = [
+    `Microsoft 365 folder "${folder.name}" (${folder.driveType} OneDrive, ${folder.pathFromDriveRoot})`,
+    `  Web URL:  ${folder.webUrl}`,
+    `  Verified: ${folder.verifiedAt} (contents: ${folder.contentsAtVerification})`,
+    `  Access:   ${registry.connector.name}`,
+    "",
+    `Templates (${registry.templates.length}):`,
+  ];
+  for (const template of registry.templates) {
+    lines.push(`  ${template.id.padEnd(30)} ${template.stage.padEnd(14)} ${template.status.padEnd(17)} ${template.fileName}`);
+  }
+  io.stdout(`${lines.join("\n")}\n`);
+  return EXIT_OK;
+}
+
+/**
+ * CLI entry point. `argv` excludes the node binary and script path (process.argv.slice(2)).
+ * Returns the exit code instead of exiting, so it can be tested in-process.
+ */
+export async function main(argv: string[], io: CliIo = defaultIo): Promise<number> {
+  const [command, ...rest] = argv;
+  try {
+    switch (command) {
+      case "plan":
+        return runPlan(rest, io);
+      case "validate":
+        return runValidate(rest, io);
+      case "workflows":
+        return runWorkflows(rest, io);
+      case "documents":
+        return runDocuments(rest, io);
+      case "help":
+      case "--help":
+      case "-h":
+        io.stdout(USAGE);
+        return EXIT_OK;
+      case undefined:
+        io.stderr(USAGE);
+        return EXIT_ERROR;
+      default:
+        io.stderr(`Unknown command "${command}".\n\n${USAGE}`);
+        return EXIT_ERROR;
+    }
+  } catch (error) {
+    io.stderr(`Error: ${errorMessage(error)}\n`);
+    return EXIT_ERROR;
+  }
+}
+
+/** True when this module is the process entry point (also through an npm bin symlink). */
+function isEntryModule(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryModule()) {
+  process.exitCode = await main(process.argv.slice(2));
+}

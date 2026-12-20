@@ -1,0 +1,28 @@
+id: architecture-and-stack
+name: Architecture and technology stack
+phase: architecture
+description: >-
+  Selects the stack and architecture for the project, defines the information architecture and
+  prepares the repository, environments and CI pipeline.
+dependsOn:
+  - project-intake
+  - site-audit
+steps:
+  - Confirm the recommended stack against constraints, budget and must-use technologies
+  - Record architecture decisions (rendering strategy, CMS, data, hosting) as ADRs
+  - Define the sitemap and information architecture
+  - Scaffold the repository with TypeScript strict mode, linting and formatting
+  - Configure CI (lint, typecheck, tests, build) and preview deployments
+  - Create environment configuration templates without secrets
+outputs:
+  - Architecture decision records
+  - Sitemap / information architecture
+  - Scaffolded repository with CI
+validation:
+  - "eslint + tsc"
+  - CI pipeline green on the scaffold
+  - no secrets committed
+agents:
+  - nexora-architect
+skills:
+  - nexora-pr-lifecycle

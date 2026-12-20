@@ -1,0 +1,337 @@
+import { describe, expect, it } from "vitest";
+import type { ProjectBrief } from "../src/brief/schema.js";
+import type { Capability, Classification } from "../src/types.js";
+import { collectCapabilities, containsTerm, normalizeFeatures, normalizeText } from "../src/analysis/features.js";
+import { classifyProject } from "../src/analysis/classify.js";
+import { detectPolish, resolveLocales } from "../src/analysis/locale.js";
+import { buildProfile } from "../src/analysis/profile.js";
+import { analyzeGaps } from "../src/analysis/gaps.js";
+
+type BriefOverrides = Partial<Omit<ProjectBrief, "project">> & { project?: Partial<ProjectBrief["project"]> };
+
+function makeBrief(overrides: BriefOverrides = {}): ProjectBrief {
+  const { project, ...rest } = overrides;
+  return {
+    project: { name: "Acme", purpose: "Present the company and its services", ...project },
+    goals: { primaryOutcome: "More enquiries" },
+    audience: { primary: "Small businesses" },
+    features: ["contact form"],
+    ...rest,
+  };
+}
+
+function capsOf(feature: string): Capability[] {
+  const [normalized] = normalizeFeatures([feature]);
+  return normalized?.capabilities ?? [];
+}
+
+describe("normalizeText / containsTerm", () => {
+  it("strips diacritics, maps ł and turns hyphens into spaces", () => {
+    expect(normalizeText("  Płatności   E-Commerce ŻÓŁW ")).toBe("platnosci e commerce zolw");
+  });
+
+  it("matches stems at word starts and whole words with plurals only", () => {
+    expect(containsTerm("Rezerwacje online", ["rezerwac*"])).toBe(true);
+    expect(containsTerm("Google Maps", ["map"])).toBe(true);
+    expect(containsTerm("data mapping", ["map"])).toBe(false);
+    expect(containsTerm("newsletter", ["news"])).toBe(false);
+  });
+});
+
+describe("normalizeFeatures", () => {
+  it.each<[string, Capability[]]>([
+    ["Contact form", ["contact-form"]],
+    ["Formularz kontaktowy", ["contact-form"]],
+    ["Online shop", ["e-commerce", "payments"]],
+    ["Sklep internetowy z koszykiem", ["e-commerce", "payments"]],
+    ["Płatności online", ["payments"]],
+    ["PLATNOSCI BLIK", ["payments"]],
+    ["Rezerwacja wizyt", ["booking"]],
+    ["Book an appointment", ["booking"]],
+    ["Newsletter sign-up", ["newsletter"]],
+    ["Sign up for members area", ["user-accounts"]],
+    ["Customer sign-up", ["user-accounts"]],
+    ["Wersja wielojęzyczna", ["multilingual"]],
+    ["Multi-language site", ["multilingual"]],
+    ["Logowanie i konto klienta", ["user-accounts"]],
+    ["Wyszukiwarka", ["search"]],
+    ["Galeria zdjęć", ["gallery"]],
+    ["Mapa dojazdu", ["maps"]],
+    ["Czat na żywo", ["live-chat"]],
+    ["Live chat", ["live-chat"]],
+    ["Aktualności", ["blog"]],
+    ["Blog with articles", ["blog"]],
+    ["Panel administracyjny", ["cms"]],
+    ["Editable content (CMS)", ["cms"]],
+    ["Pliki do pobrania", ["file-downloads"]],
+    ["Analytics and tracking", ["analytics"]],
+    ["Analityka", ["analytics"]],
+  ])("maps %s", (feature, expected) => {
+    expect(capsOf(feature)).toEqual(expected);
+  });
+
+  it("maps one feature to several capabilities in canonical order", () => {
+    expect(capsOf("Online shop with card payments and a store locator map")).toEqual([
+      "e-commerce",
+      "payments",
+      "maps",
+    ]);
+    expect(capsOf("Sklep z płatnościami Przelewy24 i wyszukiwarką produktów")).toEqual([
+      "e-commerce",
+      "payments",
+      "search",
+    ]);
+  });
+
+  it("marks unmatched features as custom with no capabilities", () => {
+    const [feature] = normalizeFeatures(["Kalkulator kosztów remontu"]);
+    expect(feature).toEqual({ source: "Kalkulator kosztów remontu", capabilities: [], custom: true });
+  });
+
+  it("returns an empty list for no features", () => {
+    expect(normalizeFeatures([])).toEqual([]);
+  });
+
+  it("collectCapabilities deduplicates in CAPABILITIES order", () => {
+    const features = normalizeFeatures(["Blog", "Kontakt", "Sklep", "Blog z aktualnościami", "custom thing"]);
+    expect(collectCapabilities(features)).toEqual(["contact-form", "e-commerce", "payments", "blog"]);
+  });
+});
+
+describe("classifyProject", () => {
+  const classify = (brief: ProjectBrief): Classification =>
+    classifyProject(brief, collectCapabilities(normalizeFeatures(brief.features)));
+
+  it("uses an explicit type with confidence 1", () => {
+    const result = classify(makeBrief({ project: { type: "portfolio" }, features: ["Online shop"] }));
+    expect(result.type).toBe("portfolio");
+    expect(result.confidence).toBe(1);
+    expect(result.hasExistingSite).toBe(false);
+  });
+
+  it("detects modernization (EN and PL) only with an existing website", () => {
+    const en = classify(
+      makeBrief({
+        project: { purpose: "Redesign our outdated company website" },
+        business: { existingWebsite: "https://example.com" },
+        features: ["Online shop"],
+      }),
+    );
+    expect(en.type).toBe("modernization");
+    expect(en.hasExistingSite).toBe(true);
+    expect(en.confidence).toBe(0.9);
+
+    const pl = classify(
+      makeBrief({
+        project: { purpose: "Strona firmowa" },
+        notes: "Potrzebujemy odświeżenia i nowej wersji strony",
+        business: { existingWebsite: "https://example.pl" },
+      }),
+    );
+    expect(pl.type).toBe("modernization");
+
+    const noSite = classify(makeBrief({ project: { purpose: "Przebudowa wizerunku marki" } }));
+    expect(noSite.type).toBe("marketing-site");
+  });
+
+  it("keeps an existing site without modernization intent as a new build", () => {
+    const result = classify(makeBrief({ business: { existingWebsite: "https://example.com" } }));
+    expect(result.type).toBe("marketing-site");
+    expect(result.hasExistingSite).toBe(true);
+    expect(result.reasons).toHaveLength(2);
+  });
+
+  it("classifies e-commerce, web-application, blog-content, portfolio and landing-page", () => {
+    expect(classify(makeBrief({ features: ["Sklep internetowy"] })).type).toBe("e-commerce");
+    expect(classify(makeBrief({ features: ["Member login area"] })).type).toBe("web-application");
+    expect(
+      classify(makeBrief({ project: { purpose: "Blog kulinarny z przepisami" }, features: ["Blog", "Newsletter"] })).type,
+    ).toBe("blog-content");
+    expect(classify(makeBrief({ project: { name: "Anna Portfolio" }, features: ["Galeria"] })).type).toBe("portfolio");
+    expect(classify(makeBrief({ project: { purpose: "Moje portfolio fotograficzne" } })).type).toBe("portfolio");
+    expect(classify(makeBrief({ project: { purpose: "Landing page for the product launch" } })).type).toBe(
+      "landing-page",
+    );
+    expect(classify(makeBrief({ project: { purpose: "Strona jednostronicowa kampanii" } })).type).toBe("landing-page");
+  });
+
+  it("does not classify as blog-content when another content capability exists or purpose is not editorial", () => {
+    expect(
+      classify(makeBrief({ project: { purpose: "Magazine about design" }, features: ["Blog", "Photo gallery"] })).type,
+    ).toBe("marketing-site");
+    expect(classify(makeBrief({ project: { purpose: "Company site" }, features: ["Blog"] })).type).toBe(
+      "marketing-site",
+    );
+  });
+
+  it("falls back to marketing-site with low confidence", () => {
+    const result = classify(makeBrief());
+    expect(result.type).toBe("marketing-site");
+    expect(result.confidence).toBe(0.5);
+    expect(result.reasons.length).toBeGreaterThan(0);
+  });
+});
+
+describe("resolveLocales", () => {
+  it("uses explicit locales (deduplicated) without assumption", () => {
+    expect(resolveLocales(makeBrief({ project: { locales: ["pl", "en", "pl"] } }), [])).toEqual({
+      locales: ["pl", "en"],
+      assumed: false,
+    });
+  });
+
+  it("detects Polish from diacritics, common words or regions", () => {
+    expect(resolveLocales(makeBrief({ project: { purpose: "Strona dla gabinetu weterynaryjnego" } }), [])).toEqual({
+      locales: ["pl"],
+      assumed: true,
+    });
+    expect(detectPolish(makeBrief({ notes: "Zależy nam na czasie" }))).toBe(true);
+    expect(detectPolish(makeBrief({ audience: { primary: "Locals", regions: ["Poland"] } }))).toBe(true);
+    expect(detectPolish(makeBrief())).toBe(false);
+  });
+
+  it("defaults to English", () => {
+    expect(resolveLocales(makeBrief(), [])).toEqual({ locales: ["en"], assumed: true });
+  });
+
+  it("adds a second locale for multilingual sites", () => {
+    expect(resolveLocales(makeBrief(), ["multilingual"]).locales).toEqual(["en", "pl"]);
+    expect(resolveLocales(makeBrief({ notes: "Strona dla firmy" }), ["multilingual"]).locales).toEqual(["pl", "en"]);
+    expect(resolveLocales(makeBrief({ project: { locales: ["de"] } }), ["multilingual"])).toEqual({
+      locales: ["de", "en"],
+      assumed: true,
+    });
+    expect(resolveLocales(makeBrief({ project: { locales: ["pl", "de"] } }), ["multilingual"])).toEqual({
+      locales: ["pl", "de"],
+      assumed: false,
+    });
+  });
+});
+
+describe("buildProfile", () => {
+  it("applies defaults", () => {
+    const brief = makeBrief({ features: ["Kontakt", "Konfigurator mebli"] });
+    const features = normalizeFeatures(brief.features);
+    const classification = classifyProject(brief, collectCapabilities(features));
+    expect(buildProfile(brief, classification, features, ["pl"])).toEqual({
+      type: "marketing-site",
+      capabilities: ["contact-form"],
+      hasExistingSite: false,
+      hasCustomFeatures: true,
+      locales: ["pl"],
+      budgetTier: "medium",
+      contentReadiness: "none",
+    });
+  });
+
+  it("uses brief values when given", () => {
+    const brief = makeBrief({ constraints: { budgetTier: "high" }, assets: { content: "ready" } });
+    const features = normalizeFeatures(brief.features);
+    const profile = buildProfile(brief, classifyProject(brief, []), features, ["en"]);
+    expect(profile.budgetTier).toBe("high");
+    expect(profile.contentReadiness).toBe("ready");
+    expect(profile.hasCustomFeatures).toBe(false);
+  });
+});
+
+describe("analyzeGaps", () => {
+  function run(brief: ProjectBrief) {
+    const features = normalizeFeatures(brief.features);
+    const capabilities = collectCapabilities(features);
+    const classification = classifyProject(brief, capabilities);
+    const { locales } = resolveLocales(brief, capabilities);
+    const profile = buildProfile(brief, classification, features, locales);
+    return analyzeGaps(brief, profile, classification);
+  }
+  const ids = (gaps: ReturnType<typeof run>): string[] => gaps.map((gap) => gap.id);
+
+  it("raises a blocking payment-provider gap without assumption, ordered first", () => {
+    const gaps = run(makeBrief({ project: { purpose: "Sklep z ceramiką" }, features: ["Sklep internetowy"] }));
+    expect(gaps[0]?.id).toBe("payment-provider");
+    expect(gaps[0]?.severity).toBe("blocking");
+    expect(gaps[0]?.assumption).toBeUndefined();
+    expect(gaps[0]?.question).toMatch(/Stripe.*PayU.*Przelewy24/);
+    expect(ids(gaps)).toContain("product-catalog");
+    expect(ids(gaps)).toContain("privacy-compliance");
+  });
+
+  it("orders gaps blocking > important > optional and gives non-blocking gaps an assumption", () => {
+    const gaps = run(makeBrief({ features: ["Online shop", "Booking"] }));
+    const ranks = gaps.map((gap) => ({ blocking: 0, important: 1, optional: 2 })[gap.severity]);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    for (const gap of gaps) {
+      if (gap.severity !== "blocking") expect(gap.assumption).toBeTruthy();
+      expect(gap.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+    expect(ids(gaps)).toContain("booking-provider");
+  });
+
+  it("has no blocking gap when the payment provider is named in mustUse", () => {
+    const gaps = run(
+      makeBrief({
+        features: ["Sklep online z płatnościami", "Rezerwacje"],
+        constraints: { mustUse: ["Przelewy24", "Booksy"] },
+      }),
+    );
+    expect(gaps.some((gap) => gap.severity === "blocking")).toBe(false);
+    expect(ids(gaps)).not.toContain("booking-provider");
+  });
+
+  it("produces only the expected defaults for a minimal English brief", () => {
+    const gaps = run(makeBrief());
+    expect(ids(gaps)).toEqual([
+      "project-type",
+      "brand-assets",
+      "content-readiness",
+      "privacy-compliance",
+      "domain-hosting",
+      "locales",
+      "budget",
+      "deadline",
+      "kpis",
+    ]);
+    expect(gaps.find((gap) => gap.id === "project-type")?.severity).toBe("important");
+    expect(gaps.find((gap) => gap.id === "kpis")?.assumption).toContain("More enquiries");
+    expect(gaps.find((gap) => gap.id === "kpis")?.assumption).toContain("contact-form leads");
+  });
+
+  it("drops gaps that the brief answers", () => {
+    const gaps = run(
+      makeBrief({
+        project: { type: "marketing-site", locales: ["en"] },
+        audience: { primary: "US clinics", regions: ["United States"] },
+        goals: { primaryOutcome: "Leads", kpis: ["20 leads/month"] },
+        constraints: { budgetTier: "low", deadline: "2027-03-01", hosting: "Netlify" },
+        assets: { logo: true, brandGuidelines: true, content: "ready" },
+      }),
+    );
+    expect(gaps).toEqual([]);
+  });
+
+  it("handles partial assets, inferred-type confidence and existing sites", () => {
+    const gaps = run(
+      makeBrief({
+        project: { purpose: "Modernizacja strony kancelarii" },
+        business: { existingWebsite: "https://kancelaria.example.pl" },
+        assets: { logo: true, content: "partial" },
+      }),
+    );
+    expect(ids(gaps)).toContain("existing-site-access");
+    expect(ids(gaps)).toContain("brand-guidelines");
+    expect(ids(gaps)).toContain("content-completion");
+    expect(ids(gaps)).not.toContain("brand-assets");
+    const projectType = gaps.find((gap) => gap.id === "project-type");
+    expect(projectType?.severity).toBe("optional");
+    expect(gaps.find((gap) => gap.id === "domain-hosting")?.assumption).toMatch(/existing domain/);
+  });
+
+  it("skips privacy compliance for non-EU audiences and when no personal data is processed", () => {
+    expect(
+      ids(run(makeBrief({ audience: { primary: "US buyers", regions: ["USA"] }, project: { locales: ["en"] } }))),
+    ).not.toContain("privacy-compliance");
+    expect(ids(run(makeBrief({ features: ["Galeria zdjęć"] })))).not.toContain("privacy-compliance");
+    expect(ids(run(makeBrief({ audience: { primary: "Buyers", regions: ["Germany"] } })))).toContain(
+      "privacy-compliance",
+    );
+  });
+});

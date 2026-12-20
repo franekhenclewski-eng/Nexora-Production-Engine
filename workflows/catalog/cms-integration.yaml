@@ -1,0 +1,28 @@
+id: cms-integration
+name: CMS and blog integration
+phase: development
+description: >-
+  Connects the site to a content management system so the client can edit pages and publish
+  posts without developer involvement.
+appliesWhen:
+  anyCapability: [cms, blog]
+dependsOn:
+  - core-development
+  - content-production
+steps:
+  - Model content types and fields in the CMS
+  - Import approved content into the CMS
+  - Connect pages and blog templates to CMS data
+  - Configure previews, roles and publishing workflow
+  - Document editing instructions for the client
+outputs:
+  - Configured CMS with content model
+  - Editor guide
+validation:
+  - "vitest"
+  - content edits appear on preview builds
+  - "playwright e2e"
+agents:
+  - nexora-implementer
+skills:
+  - nexora-pr-lifecycle

@@ -1,0 +1,26 @@
+# Web application with user accounts and a bespoke feature that no catalog workflow covers.
+project:
+  name: FitPath member portal
+  purpose: Member portal where gym members log in, track progress and receive personalised training.
+  type: web-application
+  locales: [en]
+business:
+  name: FitPath Gyms
+  industry: fitness
+goals:
+  primaryOutcome: Increase member retention through personalised training.
+  kpis: [Monthly active members, Plan completion rate]
+audience:
+  primary: Gym members of all fitness levels
+  regions: [United Kingdom]
+features:
+  - Member login and user accounts
+  - AI-generated training plans
+constraints:
+  budgetTier: high
+  deadline: "2027-09-01"
+assets:
+  logo: true
+  brandGuidelines: true
+  content: ready
+  images: ready

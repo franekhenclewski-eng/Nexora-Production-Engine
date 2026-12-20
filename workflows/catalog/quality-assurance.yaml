@@ -1,0 +1,27 @@
+id: quality-assurance
+name: Quality assurance and visual validation
+phase: testing
+description: >-
+  Validates functionality, visuals and cross-browser behaviour before release, including visual
+  regression testing against approved designs.
+dependsOn:
+  - responsive-implementation
+  - seo-accessibility
+steps:
+  - Run the full unit and end-to-end test suites
+  - Execute critical user journeys in Chromium, Firefox and WebKit
+  - Capture and review visual regression screenshots against approved designs
+  - Check all links, forms and error pages
+  - Log defects and verify fixes
+outputs:
+  - Test report
+  - Approved visual baselines
+validation:
+  - "vitest"
+  - "playwright e2e"
+  - "visual regression screenshots"
+  - "broken-link check"
+agents:
+  - nexora-qa-validator
+skills:
+  - nexora-pr-lifecycle

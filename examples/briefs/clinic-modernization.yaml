@@ -1,0 +1,24 @@
+# Modernization of an existing clinic website with online booking and several languages.
+project:
+  name: Medica Clinic website modernization
+  purpose: Modernization and redesign of the outdated clinic website to improve trust and patient self-service.
+business:
+  name: Medica Clinic
+  industry: private healthcare
+  existingWebsite: https://example.com
+goals:
+  primaryOutcome: More appointments booked online and fewer phone calls to reception.
+audience:
+  primary: Patients of the clinic, including foreign residents
+  regions: [Poland]
+features:
+  - Online appointment booking
+  - Multilingual content for foreign patients
+  - Doctor profiles and services list
+constraints:
+  budgetTier: medium
+  deadline: "2027-06-30"
+assets:
+  logo: true
+  brandGuidelines: true
+  content: partial

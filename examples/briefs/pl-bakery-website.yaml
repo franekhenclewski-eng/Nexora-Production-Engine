@@ -1,0 +1,23 @@
+# Polish small-business marketing site. No locales given: NEXORA detects Polish from the text.
+project:
+  name: Piekarnia Pod Kłosem
+  purpose: Strona internetowa rodzinnej piekarni rzemieślniczej, która prezentuje ofertę i zachęca do odwiedzin.
+business:
+  name: Piekarnia Pod Kłosem s.c.
+  industry: piekarnia rzemieślnicza
+  brandContext: Tradycyjne receptury, chleb na zakwasie, ciepła i rodzinna atmosfera.
+goals:
+  primaryOutcome: Więcej klientów odwiedzających piekarnię i zamówień okolicznościowych przez formularz.
+audience:
+  primary: Mieszkańcy okolicy i osoby szukające zdrowego pieczywa
+  regions: [Polska]
+features:
+  - Formularz kontaktowy do zamówień okolicznościowych
+  - Galeria zdjęć wypieków
+  - Mapa dojazdu z godzinami otwarcia
+constraints:
+  budgetTier: low
+assets:
+  logo: true
+  content: partial
+  images: partial
