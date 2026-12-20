@@ -163,6 +163,15 @@ describe("ledger schema: independentReviews was removed on 2026-12-20 with the r
   it("the repository's ledger carries no independentReviews", () => {
     expect(Object.keys(JSON.parse(readFileSync(join(ROOT, "docs/quality/graphify-ledger.json"), "utf8")) as object)).not.toContain("independentReviews");
   });
+
+  it("every resolution in the repository's ledger that names a piece removed on 2026-12-20 says it was removed", () => {
+    // The go-ahead machinery, the lockfile/bin refusal and independentReviews were removed with the rule (NEXORA-OP-1 §2.5);
+    // a resolution that names them must not describe them as current.
+    const REMOVED = /go-ahead|goAhead|recordGoAhead|user-authorized|SHADOWABLE_BINS|changedGateRuntimeLock|independentReviews|§2\.5 step 4/;
+    const { entries } = JSON.parse(readFileSync(join(ROOT, "docs/quality/graphify-ledger.json"), "utf8")) as { entries: { id: string; resolution: string | null }[] };
+    const stale = entries.filter((e) => e.resolution !== null && REMOVED.test(e.resolution) && !/removed on 2026-12-20/.test(e.resolution)).map((e) => e.id);
+    expect(stale).toEqual([]);
+  });
 });
 
 describe("review input", () => {
