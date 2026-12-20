@@ -2,7 +2,32 @@
 
 _Last updated: 2026-12-20_
 
-## Current phase: Foundation (v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization (in progress, v0.1.0)
+
+The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
+2026-12-20). Under its execution rules (§4), every stage starts with an assessment of the repository, and a stage
+counts as complete only with verification evidence. This file records that assessment.
+
+### Stage I assessment (2026-12-20)
+
+| Stage I scope item | Evidence now | Open |
+| --- | --- | --- |
+| Architecture and module ownership | [`docs/architecture/OVERVIEW.md`](architecture/OVERVIEW.md) and its ADRs; one shared domain contract (`src/types.ts`) | No module-ownership review against the roadmap yet |
+| Planning engine, classification, dependency detection, adaptive workflows | Five review rounds against a corpus of about 4,000 EN/PL phrases; regression tests for every fix; 16 catalog workflows | The residual misreadings listed under "Known limitations" below |
+| Claude Code agents and Skills | 5 agents and 3 Skills that reference `NEXORA-OP-1`; `check:policy` keeps the references in place | Not yet exercised on a real website project (that needs Stage II) |
+| Graphify findings and repository quality | Ledger 46/46 findings resolved, with evidence that `check:ledger` re-runs in CI | Graphify never reviewed PR #1's last changes (`d06c5ce..6e147ee`), because it skips merged PRs; an independent review of them runs in the follow-up PR |
+| GitHub integration, CI, security, operating policies | Green CI (Verify and CodeQL) on `main`; `Protect-main` ruleset; guard-rail hook; gated merge `npm run merge-pr` | Follow-up PR: the §11 rule for a head with no Graphify review, the gate running from a fresh checkout of `main`, and fixes to the hook's known false positives |
+| Limitations that could block later stages | No project scaffolding or starter templates (Stage II); "Nexora documents" holds no Word templates yet (Stage IV); the classifier uses keywords | — |
+
+**Stage I is not complete.** It closes when the follow-up PR is merged with CI green and the independent review of
+`d06c5ce..6e147ee` is recorded with every defect fixed.
+
+**Dependencies between stages:**
+
+- Stage II builds on Stage I's plan schema and workflow catalog.
+- Stage III's QA automation (Playwright, axe, Lighthouse) needs the websites that Stage II produces.
+- Stage IV needs the Word templates uploaded to "Nexora documents". Hosting, domain and VPS choices that cost money
+  need the user's authorization (`NEXORA-OP-1` §4.1).
 
 | Area | State |
 | --- | --- |
@@ -14,12 +39,18 @@ _Last updated: 2026-12-20_
 | CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, CLI smoke test, prod dependency audit) |
 | Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
 
-## Next steps
+## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage starts)
 
-1. Upload Word templates to "Nexora documents"; sync registry statuses (`nexora-client-documents` Skill).
-2. Project scaffolding: generate a starter repository per plan (Astro / Next.js templates) from `nexora plan`.
-3. Execution automation: per-workflow runbooks that agents execute (audit, design system, QA with Playwright/axe/Lighthouse).
-4. Feedback loop: record delivered-project learnings into catalog rules and regression briefs.
+1. **Stage I:** merge the follow-up PR (the §11 rule, guard and gate fixes, the independent review of
+   `d06c5ce..6e147ee`), then check module ownership against the roadmap and close Stage I with evidence.
+2. **Stage II:** project scaffolding, i.e. a starter repository per plan (Astro / Next.js templates) generated from
+   `nexora plan`, together with design-system generation.
+3. **Stage III:** execution automation, i.e. per-workflow runbooks that agents execute (audit, design system, QA with
+   Playwright, axe and Lighthouse).
+4. **Stage IV:** upload the Word templates to "Nexora documents" and sync the registry statuses
+   (`nexora-client-documents` Skill); add deployment and handover workflows.
+5. **Stage V:** a feedback loop that records what was learned on delivered projects into catalog rules and
+   regression briefs.
 
 ## Known limitations
 

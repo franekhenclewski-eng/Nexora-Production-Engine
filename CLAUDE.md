@@ -15,7 +15,8 @@ development lifecycle proceeds autonomously.
 | — | [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) | Architecture and ADRs |
 | — | [docs/integrations/MICROSOFT-365.md](docs/integrations/MICROSOFT-365.md) | "Nexora documents" folder (client document templates) |
 | — | [docs/quality/GRAPHIFY-LEDGER.md](docs/quality/GRAPHIFY-LEDGER.md) | Graphify findings history (ledger) and triage |
-| — | [docs/STATUS.md](docs/STATUS.md) | Current project status |
+| `NEXORA-RM-1` | [docs/roadmap/MASTER-ROADMAP.md](docs/roadmap/MASTER-ROADMAP.md) | Master product roadmap (stages I–V); current stage in STATUS |
+| — | [docs/STATUS.md](docs/STATUS.md) | Current project status and roadmap-stage assessment |
 
 ## Always-on rules (summary of NEXORA-OP-1 — the policy file wins on any conflict)
 
