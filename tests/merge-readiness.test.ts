@@ -621,7 +621,7 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
       ["a code file modified", CODE_CHANGED, /src\/x\.ts \(modified\)/],
     ])("does not count the head as reviewed when anything but the ledger changed since R: %s", (_label, changes, message) => {
       const text = refusal(settled({ sinceReviewed: sinceOf(EARLIER, changes) }));
-      expect(text).toMatch(new RegExp(`paths other than ${LEDGER_PATH.replace(/\./g, "\\.")} differ between ${r} and the head: `));
+      expect(text).toContain(`paths other than ${LEDGER_PATH} differ between ${r} and the head: `);
       expect(text).toMatch(message);
     });
 
