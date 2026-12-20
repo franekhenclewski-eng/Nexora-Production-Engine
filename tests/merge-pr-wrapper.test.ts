@@ -109,6 +109,17 @@ describe("merge-pr wrapper: pure parts", () => {
     expect(source).not.toMatch(/user-authorized|go-ahead|goAhead|SHADOWABLE_BINS|protected-paths/i);
   });
 
+  it("the ledger's GF-0051 resolution describes the wrapper header as it is, not its older one-line meanings", () => {
+    // Round-5 repair: the ledger still said the header gave the older meanings of 1 and 2 after this header was
+    // rewritten; check:ledger reads ids, statuses and evidence, not this prose, so it is pinned here.
+    const ledger = JSON.parse(readFileSync(join(ROOT, "docs/quality/graphify-ledger.json"), "utf8")) as {
+      entries: { id: string; resolution?: string }[];
+    };
+    const resolution = ledger.entries.find((f) => f.id === "GF-0051")?.resolution ?? "";
+    expect(resolution).not.toMatch(/older one-line meanings|which the lane could not edit/);
+    expect(resolution).toContain("the header of scripts/merge-pr.mjs now restates the CLI's 0/1/2/3 meanings");
+  });
+
   it("fetches main's advertised commit by id, never through FETCH_HEAD, and installs main's lockfile without scripts", () => {
     expect(wrapper.MAIN_REF).toBe("refs/heads/main");
     expect([...wrapper.LS_REMOTE_ARGS]).toEqual(["ls-remote", "--quiet", "origin", "refs/heads/main"]);
