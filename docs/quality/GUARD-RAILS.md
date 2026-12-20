@@ -173,14 +173,27 @@ are removed.
   again, so a further unquoted `time` or `!` there is the keyword too (`time time …`, `time -p -- time …`,
   `time time ! …`). The keyword's command is read as if those words were not there: `time B=main` (also
   `time -p B=main` and `time time B=main`) assigns `B` in this shell, and `time B=x cmd` gives `cmd` a prefix
-  assignment. `eval` under a program (`nohup eval '…'`, `timeout 5 eval '…'`) cannot
+  assignment. Only bash is sure to have the keyword: `sh` (dash here, which has none) runs the `time` program, and
+  so does bash in POSIX mode when the next word starts with `-` (`time -p unset B`). So a `time` in a script that
+  bash does not run for certain (`sh -c`, `dash -c`, `su -c`, a git alias, `xargs`/`find -exec`/`watch` …, which
+  may use another shell), and a `time` followed by a word that starts with `-` while the line may be in POSIX
+  mode (see below), is read both ways: as the keyword and as the program, whose arguments (`!` among them:
+  `time ! unset B` in dash runs a program called `!`) run nothing in this shell. The state after it is the union
+  of the two readings, so `sh -c 'B=main; time unset B; git push origin "${B:-claude/x}"'` and
+  `set -o posix; B=main; time -p unset B; git push origin "${B:-claude/x}"` are denied (`B` may still be `main`),
+  while `bash -c 'B=main; time unset B; …'` and `bash --posix -c 'B=main; time unset B; …'` (no `-`) read only the
+  keyword. Where `time` may be the program, `time` before a compound command (`sh -c 'time { …; }'`, `time if
+  …`, `time ! { …; }`, and `time -p { …; }` in POSIX mode) is denied: the program takes the words up to the first
+  `;` or newline and the commands after them run in this shell unchecked. `eval` under a program (`nohup eval
+  '…'`, `timeout 5 eval '…'`) cannot
   run at all: its script is still checked, but what it would change here (`unset B`, a `for` loop) does not
   happen. A prefix assignment on `eval` (also `command eval`) or on a function call stays in effect while the
   script or body runs, as in bash: `X='a-main'; IFS=- eval 'git push origin claude/x$X'` and `X='a-main'; f() {
   git push origin claude/x$X; }; IFS=- f` split at `-` and are denied. In POSIX mode (`sh`/`dash` and the other
-  shells but bash, `bash --posix`/`-o posix`, `set -o posix`, `POSIXLY_CORRECT` set, or `posix` in an exported
-  `SHELLOPTS`) a prefix assignment on a special builtin (`:`, `eval`, `export`, `set`, `.` …) or on a command
-  name known only at run time stays after it, so `sh -c 'B=claude/x; B=main :; git push origin "$B"'` is
+  shells but bash, `bash --posix`/`-o posix`, bash started with argv[0] `sh` or `-sh` (`exec -a sh bash …`, `env
+  -a sh bash …`; any argv[0] other than `bash`/`rbash`, or one computed at run time, counts too), `set -o posix`,
+  `POSIXLY_CORRECT` set, or `posix` in an exported `SHELLOPTS`) a prefix assignment on a special builtin (`:`,
+  `eval`, `export`, `set`, `.` …) or on a command name known only at run time stays after it, so `sh -c 'B=claude/x; B=main :; git push origin "$B"'` is
   denied (the variable becomes a run-time value). `set -k` / `set -o keyword` (also `bash -k`, a run-time
   `set` option, or `keyword` in an exported `SHELLOPTS`) makes every later `NAME=value` argument an assignment to
   the command's environment: such an argument after it is denied (`set -k; git push origin HEAD GIT_DIR=…`).
@@ -194,13 +207,45 @@ are removed.
   (`declare`/`typeset`/`local -n r=B`, where `$r` reads and assigns `B`) are not modelled and are denied, and so
   is a `declare`/`typeset`/`local` option computed at run time (it may be `-n`); a run-time operand
   (`declare $V`, `export "$V"` with `V=B=main`) may assign any variable, which then holds a run-time value.
+  An element assignment given to a declaration builtin (`declare B[0]=main`, `typeset`, `local B[$i]+=x`) makes
+  the array's value (`$B`, which is `${B[0]}`) a run-time value, its attributes kept, and its subscript is checked.
+  The builtins that assign the variables they name from input or a format (`read`, `mapfile`/`readarray`,
+  `printf -v`, `getopts`, `let`, and `wait -p NAME`, which unsets `NAME` and then may assign it a job id) make
+  those variables run-time values (`B=claude/x; wait -p B; git push origin "${B-main}"` is denied). Their options are parsed as the builtin
+  parses them, with a value attached to its letter or in the next word, up to `--` or the first operand: `read
+  -a NAME` / `-aNAME` / `-raNAME` and `printf -v NAME` / `-vNAME` name the variable assigned (so `B=x; printf
+  -vB '%.2sin' ma-; git push origin "$B"` and `A=x; read -aA <<< main; git push origin "$A"` are denied), the
+  other value options (`read -d -i -n -N -p -t -u`, `mapfile -d -n -O -s -u -C -c`) take a value that names
+  nothing, `wait -p NAME` / `-pNAME` names the variable assigned, every `read` operand, the first `mapfile` operand and the second `getopts` operand name a variable
+  (`REPLY`, `MAPFILE`, `OPTARG` and `OPTIND` too), and `printf -- -vB` prints `-vB`. A subscript in such a name
+  (also an attached one, `printf -v'A[…]'`) is checked like the others. A variable name known only at run time
+  (`read "$N"`, `printf -v"$N"`, `wait -p "$N"`), a run-time word where an option may stand and that may start
+  with `-` (`printf "$FMT" …`, `read "$O"`, `wait "$PID"`: a leading run-time part or wildcard, or a literal `-`;
+  it may be `-vNAME`, `-aNAME` or `-pNAME`) and an unquoted run-time option value (`read -p $P`: it may be several
+  words) may assign any variable, an element of `BASH_CMDS` or `BASH_ALIASES` among them (`printf -v "$N" /usr/bin/git` with
+  `N='BASH_CMDS[ls]'` makes `ls` run git): they are denied. A `let` expression with a run-time part (`let "$E"`:
+  the text is evaluated after expansion and may assign any variable, though only a number) makes every variable,
+  `HOME` and `IFS` included, a run-time value. A run-time word that cannot start with `-` ends the options:
+  `printf "Total: $n\n"` and `printf "Built at $(date)\n"` (a literal start) and `printf "$B"` with a
+  ref-printing `B` are the format, and a number (`$!`, `$?`, `$((…))`, or a variable assigned only one, such as
+  `pid=$!`) is never an option that names a variable (`wait $!`, `wait "$pid"` are allowed). `printf`'s only
+  option is `-v NAME` / `-vNAME`, and a name (or `NAME[subscript]`) ends in a name character or `]`, so a format
+  whose literal end no name can end in (`printf "${GREEN}ok${RESET}\n"`) is the format too.
   `env "NAME=$x"` assigns a run-time value; an `env` option computed at run time (it may be `-S`) is denied, and
   so is an `env -S` string with a backslash or `$` (`env -S` decodes `\_` as a word break, `\c`, `\t`, `${VAR}`
   … itself: `env -S 'git\_push\_origin\_main'` runs `git push origin main`).
   An `env` or `sudo` operand `BASH_FUNC_NAME%%=…` (a shell function passed to a bash the command runs) is denied,
-  also when it holds a run-time part (`"BASH_FUNC_f%%=() { …; }$E"`). A run-time operand without a literal `=`
-  before the command (`env A=1 "$X" cmd`) may be an assignment (a `BASH_FUNC_` function, `GIT_DIR` …) for the
-  command after it: that command must be one that runs nothing else (`echo`, `test`, `ls` …), else it is denied.
+  also when it holds a run-time part (`"BASH_FUNC_f%%=() { …; }$E"`), whatever the function's name: bash imports
+  names that are not identifiers too, so `"BASH_FUNC_a-b$E%%=() { …; }"` and `"BASH_FUNC_a.b$E%%=…"` are denied,
+  as is any operand whose literal text before its first run-time part starts with `BASH_FUNC_`. An operand with
+  a file-name pattern is a run-time operand too, each wildcard a run-time part: pathname expansion may give it a
+  file's name (`env ?ASH_FUNC_f%%=* bash -c f` with a file called `BASH_FUNC_f%%=() { … }` passes that
+  function), so `env`, `env -i`, `env --` and `sudo` with such an operand before a command that runs anything
+  are denied, and `env BASH_FUNC_* …` is denied by its literal start. `env` and `sudo`
+  take every operand holding a `=` as an assignment, so a run-time operand without a literal `=` before its
+  first run-time part (`env A=1 "$X" cmd`, `env "BASH_F$E" …`, `env "./a-b$E" cmd`), whatever characters its
+  literal text has, may be an assignment (a `BASH_FUNC_` function, `GIT_DIR` …) for the command after it: that
+  command must be one that runs nothing else (`echo`, `test`, `ls` …), else it is denied.
   A `trap` action (`trap '…' EXIT`, `ERR`, `DEBUG`, `RETURN`, any other signal, or a function: `trap f EXIT`)
   runs later than the `trap` command, in the state the shell is in then. It is checked when it is set and again
   after every later command of that shell and its subshells (EXIT can also run after any command, through
@@ -255,11 +300,20 @@ are removed.
   ordinary arguments). The standard input of a compound command or subshell (a pipe, here-string or
   here-document) reaches the commands inside it, and the standard input of `bash -c '…'` reaches its script:
   `… | while read l; do bash; done` and `echo … | bash -c bash` are scripts fed to a shell. A `for` variable
-  over literal words takes each word in turn; over a list computed at run time (`$(…)`, `"$@"`) it is a
-  run-time value, ref-safe only when the list is a single ref-printing substitution such as
+  over literal words takes each word in turn; over a list computed at run time (`$(…)`, `"$@"`, or a word with a
+  file-name pattern, which takes the names of the files it matches: `for f in -*` with a file called `-vB`,
+  `for g in gi[t]`, `for b in --f*`) it is a run-time value, ref-safe only when the list is a single ref-printing substitution such as
   `"$(git branch --show-current)"`. Bash runs a `$(…)` or backtick inside an array subscript whenever it
   evaluates one: in `(( ))`, `$(( ))`, `for ((…))`, `let`, `[[ x -eq y ]]`, `${a[x]}`, and in the names given
-  to `[[ -v ]]`, `test -v`, `unset`, `declare`, `printf -v`, `read`, … and `a[x]=v`. Such subscripts, also in
+  to `[[ -v ]]`, `test -v`, `unset`, `declare`, `printf -v`, `read`, … and `a[x]=v`. `NAME[subscript]=value` and
+  `NAME[subscript]+=value` (an unquoted `NAME`, its brackets balanced, quotes and expansions in the subscript
+  allowed) are assignment words, as in bash, not a command name with a file-name pattern: `A[0]=x`, `arr[1]=foo`,
+  `A[$i]+=x` and `X=1 A[0]=x echo hi` are allowed, and the array's value (`$A`, which is `${A[0]}`) becomes a
+  run-time value. Their subscript is checked like the others, and `BASH_CMDS[ls]=…` and `BASH_ALIASES[g]=…` are
+  denied (see below). Only bash has arrays: in a script another shell may run (`sh -c`, `dash -c`, `su -c`, a git
+  alias, `xargs`/`find -exec` …) such a word is the command name, pathname-expanded (dash runs `A[0]=/usr/bin/git
+  …` as a file called `A0=/usr/bin/git`), and it is denied as a command name with a file-name pattern.
+  Such subscripts, also in
   the known value of a variable named there (followed from variable to variable), are scanned like shell text
   the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied.
 - **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, the
@@ -283,7 +337,9 @@ are removed.
   a command) and any function defined so far, it is checked as each of: `eval` and `source` (the arguments are a
   script), `trap` and `mapfile -C` (an argument is an action), `alias`, `command`/`builtin`, `cd`/`pushd`/`popd`
   (and `command cd`), the builtins that assign, unset or declare the variables their arguments name
-  (`declare B=main`, `typeset`, `local`, `printf -v B …`, `read B`, `unset B` …), `set`/`shift` (`"$X" -k` may
+  (`declare B=main`, `typeset`, `local`, `printf -v B …`, `read B`, `wait -p B`, `unset B` …; these readings apply
+  when an argument may name a variable: a `NAME`, `NAME=…` or `NAME[…]` word, an option with an attached name such
+  as `-vB`, `-raA` or `-pB`, or a word computed at run time), `set`/`shift` (`"$X" -k` may
   be `set -k`), `shopt` (`"$X" -os keyword` may be `shopt -o -s keyword`), `hash` (`"$X" -p /usr/bin/git ls` may
   be `hash -p`, denied), a shell
   (`sh -c '…'`, a script on standard input), the interpreters (`python -c`, `node -e`, `perl`, `ruby`, `php`,
@@ -600,7 +656,11 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `case` pattern do not parse and fall back to rule 7.
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
-  and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
+  and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`). An arithmetic command or
+  expansion with a run-time part (`(( $E ))`, `$(( $E ))`, `for (( $E; ; ))`) may assign a number to any
+  variable, which the guard does not follow (only the names written in its literal text become run-time values);
+  `let` with a run-time part makes every variable a run-time value. A number is never `main` or an option such as
+  `--force`, so only a variable that is then used as a number is affected.
 - **Prompt strings are checked by value, not by use.** `PS4` is checked wherever the line gives it a value,
   whether or not tracing is ever on (`PS4='+$(date) '` is denied even without `set -x`), and a `PS4` that may
   hold different values (assigned only on one branch: `[ -n "$CI" ] && PS4='+ '`) counts as a run-time value
@@ -617,7 +677,12 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
 - **Executables and `PATH`.** A different `git` earlier on `PATH`, `GIT_EXEC_PATH`, or a renamed copy of the git
   binary is not modelled (dashed `git-<subcommand>` names are). `hash -p FILE NAME` and an assignment to
   `BASH_CMDS` (bash's command table: `BASH_CMDS[ls]=/usr/bin/git`, `BASH_CMDS=(…)`, `declare -A BASH_CMDS=…`,
-  `${BASH_CMDS[ls]:=…}`, `read -a BASH_CMDS`) are denied, since they make a harmless-looking name run git. The
+  `${BASH_CMDS[ls]:=…}`, `read -a BASH_CMDS`) are denied, since they make a harmless-looking name run git. So is
+  any assignment to `BASH_ALIASES` (bash's alias table, which `alias NAME=…` also fills): `BASH_ALIASES[g]='git
+  push origin main'`, `BASH_ALIASES[g]+=…`, `BASH_ALIASES=(…)`, `BASH_ALIASES+=(…)`, `declare BASH_ALIASES[g]=…`,
+  `${BASH_ALIASES[g]:=…}`, `printf -v 'BASH_ALIASES[g]' …`, `read 'BASH_ALIASES[g]'`: the alias it defines is not
+  followed (the `alias` builtin is). A variable-writing builtin whose variable name is computed at run time (it
+  may name an element of either table) is denied as well. The
   other builtins that change what a command name runs are not modelled: `enable -f`/`-n` (loading or disabling
   builtins), and `shopt`/`set` options
   other than `allexport`, `posix` and `keyword` (for example `expand_aliases` off, which makes the guard's alias
@@ -625,10 +690,19 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
 - **POSIX mode and `set -k` are followed one way only.** Once the line may be in POSIX mode or under `set -k`, it
   stays so for the rest of that shell: `set +o posix`, `unset POSIXLY_CORRECT` and `set +k` are not followed
   (stricter than the shell). A prefix assignment on a special builtin in POSIX mode makes the variable a run-time
-  value rather than the assigned one. The shell the Bash tool starts is taken as bash outside POSIX mode unless
+  value rather than the assigned one. A bash started with another argv[0] (`exec -a NAME`, `env -a`/`--argv0`)
+  is taken as possibly in POSIX mode unless that name is `bash` or `rbash`; bash itself enters it only for `sh`
+  and `-sh`. The shell the Bash tool starts is taken as bash outside POSIX mode unless
   the hook's own environment has `POSIXLY_CORRECT` or `posix` in `SHELLOPTS`; `set -o posix` (or `set -k`) in the
   user's shell profile is not seen. (`shopt -o -s posix`/`keyword` count like `set -o`.) The user's login shell that
-  `su -c` runs is always taken to be a POSIX shell.
+  `su -c` runs is always taken to be a POSIX shell. `time` is read both as the keyword and as the program in every
+  script that bash does not run for certain and, while the line may be in POSIX mode, before a word starting with
+  `-` (see "Branch-dependent pushes"); the readings are joined, so what the keyword reading changes becomes a
+  run-time value. `time` before a compound command (`time { …; }`, `time if …`, `time ! { …; }`) where it may be the
+  program is denied rather than read both ways: dash (and bash in POSIX mode for `time -p {`) takes the compound
+  command's words as the program's arguments up to the first `;` or newline and runs the commands after them in
+  this shell (`time { unset B; git push origin "$B"` pushes with `B` unchanged, before the `}` on a later line is
+  a syntax error), which the parser does not model.
 - **Command names computed at run time are read as a fixed list.** A quoted run-time command name (`"$X" …`) is
   checked as the builtins and programs listed under "Command names computed at run time" (`hash` and `shopt`
   among them); a builtin outside that list that changes how later commands run (`enable`, `bind -x`, `fc`) is
@@ -662,7 +736,15 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   substitution (`PS4='+$(date) '`), `compgen -W "$WORDS"` and `compgen -W 'a b' "$cur"` without `--`, a function
   body that pushes `"$1"` at the top level (the body is checked where it is defined, with run-time positional
   parameters), a nameref (`declare -n`), `declare $OPTS x`
-  with run-time options, a definition of `command_not_found_handle`, `env "$X" cmd`, a push of a variable that was made readonly and then unset, an
+  with run-time options, a definition of `command_not_found_handle`, `env "$X" cmd` and `env "./bin/$X" cmd` (any
+  run-time operand with no literal `=` before its first run-time part, or with a file-name pattern: `env ./run-*
+  cmd`), `printf "$FMT" …`, `wait "$PID"` with a `PID` not assigned a number in the line, `read "$NAME"` and
+  `printf -v "$NAME"` (the format may be `-vNAME`, and a run-time name may be an element of `BASH_CMDS` or
+  `BASH_ALIASES`), a push of a variable after `let "$E"` (it may assign any variable), a push of `$A` after an
+  element assignment `A[1]=x` or `declare A[1]=x` (the whole array becomes a run-time value), `sh -c 'A[0]=x'`
+  (an element assignment in a script another shell may run), a push of a variable bound by `for f in src/*` (a
+  pattern makes the loop variable a run-time value), a push of a
+  variable that was made readonly and then unset, an
   unquoted run-time part in a word with literal text where it could add an option or words
   (`git push -u origin claude/$TOPIC`, `gh api repos/o/r/pulls/$N`, `git -c user.name=$NAME push`,
   `env A=$X cmd`, `git checkout -b claude/$X && git push`) or in a command name
