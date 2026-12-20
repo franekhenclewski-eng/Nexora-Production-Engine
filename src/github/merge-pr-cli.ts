@@ -540,7 +540,10 @@ function findGoAheadComment(io: MergePrIo, repo: string, pr: number, marker: str
  * Records the user's go-ahead on the PR before the merge request: reuses this run's kind of comment for this PR,
  * head and words when it is already there, posts it otherwise, and confirms a POST whose answer is lost or
  * unreadable by reading the comments again. Returns true when the comment is confirmed on the PR; otherwise it
- * logs what is known (not posted, or unknown) and returns false, and nothing is merged.
+ * logs what is known and returns false, and nothing is merged: "not posted" only when GitHub definitely refused the
+ * POST (an HTTP 4xx, isDefiniteRefusal) and reading the comments again does not find it; "unknown" when the POST
+ * failed without a definite answer (a 5xx, a timeout, a reset connection) or its answer was unreadable, and the
+ * re-read does not find it (GitHub may still create or show it), or when the re-read fails.
  */
 function recordGoAhead(io: MergePrIo, repo: string, pr: number, head: string, words: string): boolean {
   const marker = goAheadMarker(pr, head, words);
@@ -586,7 +589,9 @@ function recordGoAhead(io: MergePrIo, repo: string, pr: number, head: string, wo
   }
   if (found === undefined) {
     io.log(
-      `merge-pr: the go-ahead comment was not posted on PR #${pr}: the request failed or its answer was unreadable (${describeError(postError)}), and reading the comments again does not find it. Nothing was merged.`,
+      isDefiniteRefusal(postError)
+        ? `merge-pr: the go-ahead comment was not posted on PR #${pr}: GitHub refused the request (${describeError(postError)}), and reading the comments again does not find it. Nothing was merged.`
+        : `merge-pr: whether the go-ahead comment was posted on PR #${pr} is unknown: the request failed without a definite answer from GitHub or its answer was unreadable (${describeError(postError)}), and reading the comments again does not find it yet. Nothing was merged; a run again at this head reuses the comment if it was posted.`,
     );
     return false;
   }

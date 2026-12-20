@@ -361,6 +361,41 @@ const CI_WORKFLOW = ".github/workflows/ci.yml";
 /** The job branch protection requires: its id in ci.yml and the check name it reports (src/github/merge-readiness.ts). */
 const VERIFY_JOB = "verify";
 const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
+/**
+ * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
+ * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,
+ * repository, path, token, ssh-key, ... would make the policy steps check another tree while the job still reports
+ * the required check for the PR's head). Each is taken at a version tag (vN, vN.N or vN.N.N), not at a commit
+ * SHA, which GitHub also resolves to a commit that exists only in a fork of the action.
+ */
+const SETUP_ACTIONS = new Map([
+  ["actions/checkout", ["fetch-depth"]],
+  ["actions/setup-node", ["node-version-file", "node-version", "cache"]],
+]);
+const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
+const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
+/**
+ * Whether a verify-job step is one of the setup steps allowed before the first policy check, from its keys
+ * (key → value) and its `with` inputs (input → value, or a problem text when they cannot be read as plain inputs):
+ * undefined when it is; null when it does not use actions/checkout or actions/setup-node at all; otherwise the
+ * problem, as text, that keeps it from being one.
+ */
+function setupStepProblem(keys, inputs, where) {
+  const uses = keys.get("uses");
+  const action = typeof uses === "string" ? SETUP_ACTION_AT.exec(uses)?.[1] : undefined;
+  if (action === undefined) return null;
+  const at = `${where} (uses ${JSON.stringify(uses)})`;
+  if (!SETUP_VERSION_TAG.test(uses)) return `${at} does not take ${action} at a version tag vN, vN.N or vN.N.N`;
+  const extra = [...keys.keys()].filter((k) => !["name", "uses", "with"].includes(k));
+  if (extra.length) return `${at} sets ${extra.join(", ")}, which is not one of name, uses, with`;
+  if (typeof inputs === "string") return `${at} ${inputs}`;
+  const allowed = SETUP_ACTIONS.get(action);
+  for (const [input, value] of inputs) {
+    if (!allowed.includes(input)) return `${at} sets with: ${input}, which is not one of ${allowed.join(", ")}, so the policy steps could check another tree or run other code`;
+    if (!["string", "number", "boolean"].includes(typeof value)) return `${at} sets with: ${input} to something other than a plain value`;
+  }
+  return undefined;
+}
 
 // Run by the child: YAML 1.2 core schema, no merge keys, unique string keys, no aliases, warnings count as errors.
 const PARSE_YAML = `
@@ -373,6 +408,11 @@ if (!Array.isArray(docs) || docs.length !== 1) problems.push("it holds " + (Arra
 let workflow = null;
 if (!problems.length) {
   for (const e of [...docs[0].errors, ...docs[0].warnings]) problems.push(e.message);
+  // A %YAML directive (even after a byte order mark, which the package skips) changes the version it parses with;
+  // a %TAG directive changes what a tag means. The parent refuses both by text already; this catches the rest.
+  const { yaml, tags } = docs[0].directives;
+  if (yaml.explicit || yaml.version !== "1.2" || Object.keys(tags).some((handle) => handle !== "!!") || tags["!!"] !== "tag:yaml.org,2002:")
+    problems.push("it has a %YAML or %TAG directive, which could change how it is parsed");
   if (!problems.length) {
     try {
       workflow = docs[0].toJS({ maxAliasCount: 0 });
@@ -391,7 +431,8 @@ else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW
 // would run in place of the check that refuses it (section 9c) and exit 0 (NEXORA-OP-1 §2.5).
 // Where it runs matters as much: a planted bin that has run (npm ci runs dependencies' install scripts with that
 // sh, npm run starts every script with it) can delete itself and its lockfile entry, and a later check passes.
-// So the verify job must run, in this order: only actions/checkout and actions/setup-node; the check; the install
+// So the verify job must run, in this order: only actions/checkout and actions/setup-node (at a version tag, with
+// only the inputs SETUP_ACTIONS allows: no other ref, repository or path); the check; the install
 // `npm ci --ignore-scripts` (no preinstall/install/postinstall script runs; a git, directory or link target's
 // prepare script would, which section 9e refuses in the lockfile); the check again (now over the installed
 // node_modules/.bin); only then anything else.
@@ -471,11 +512,19 @@ function requiredCheckImpostors(workflow, exceptJob) {
  * never when that checkout tracks a file under node_modules (scriptCheckoutTracksNodeModules: then its
  * node_modules is committed code, present even in CI's first step, before the install): { error } instead.
  * It runs the package's code: call it only after every other check has read the file system (section 11). The
- * child gets no GitHub Actions file-command variables (GITHUB_ENV, GITHUB_PATH, ...), through which a step
- * changes the environment and PATH of every later step.
+ * child's environment has no GitHub Actions file-command variables (GITHUB_ENV, GITHUB_PATH, ...) and no RUNNER_*
+ * variable (RUNNER_TEMP holds the directory of those files). That only raises the bar; it is no isolation: the
+ * child runs as the same user, the runner keeps the files at a predictable path (<temp>/_runner_file_commands/),
+ * so code that looks for them can still write them and change every later step's environment and PATH, and the
+ * later steps (lint, tests, build) run dependency code anyway. What keeps its code from changing a check's result
+ * is the order: it runs last, after every other check has read what it reads, only from the script's own
+ * checkout's node_modules (in CI, what npm ci installed from the checked lockfile), and never from a checkout that
+ * commits node_modules (CI's first step).
  */
 /** GitHub Actions file commands: a step that writes to these files changes every later step's env, PATH or outputs. */
 const FILE_COMMAND_VARS = new Set(["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"]);
+/** Not passed to the yaml child: the file-command variables and every RUNNER_* variable (RUNNER_TEMP among them). */
+const hiddenFromYamlChild = (name) => FILE_COMMAND_VARS.has(name.toUpperCase()) || name.toUpperCase().startsWith("RUNNER_");
 let committedNodeModules;
 function parseWorkflow(text) {
   committedNodeModules ??= { reason: scriptCheckoutTracksNodeModules() };
@@ -494,13 +543,14 @@ function parseWorkflow(text) {
     }
     return { error: `the yaml package is not installed in ${own} (npm ci), so ci.yml cannot be parsed` };
   }
-  if (/^%/m.test(text)) return { error: "it has a %YAML or %TAG directive, which could change how it is parsed" };
+  // A directive line may follow a byte order mark (U+FEFF), which the yaml package skips (GF-0050, round 5).
+  if (/^\uFEFF?%/m.test(text)) return { error: "it has a %YAML or %TAG directive, which could change how it is parsed" };
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", PARSE_YAML, "--", pathToFileURL(entry).href], {
     input: text,
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
     maxBuffer: 64 * 1024 * 1024,
-    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !FILE_COMMAND_VARS.has(name.toUpperCase()))),
+    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !hiddenFromYamlChild(name))),
   });
   let out;
   try {
@@ -517,7 +567,8 @@ function parseWorkflow(text) {
  * What keeps the parsed ci.yml from running the policy check where it counts ([] when nothing), as
  * { text, ledger? }: the required job `verify` (named VERIFY_CHECK; no other job in ci.yml reports or could
  * report that check, requiredCheckImpostors) starts with
- * actions/checkout and actions/setup-node steps (name, uses, with only), then the step
+ * actions/checkout and actions/setup-node steps (name, uses, with only; each action at a version tag, and only the
+ * `with` inputs SETUP_ACTIONS allows, so none checks out another ref or repository), then the step
  * `run: node scripts/check-policy.mjs`, the install `run: npm ci --ignore-scripts` and the check again, each with
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
  * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
@@ -552,11 +603,17 @@ function ciWorkflowProblems(workflow) {
   const steps = Array.isArray(job.steps) ? job.steps : [];
   if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);
   const only = (step, allowed) => isMap(step) && Object.keys(step).every((k) => allowed.includes(k));
-  const isSetup = (step) => only(step, ["name", "uses", "with"]) && typeof step.uses === "string" && /^actions\/(?:checkout|setup-node)@[A-Za-z0-9._-]+$/.test(step.uses);
+  const setupProblem = (step, i) => {
+    if (!isMap(step)) return null;
+    const inputs = step.with === undefined ? new Map() : isMap(step.with) ? new Map(Object.entries(step.with)) : "has a with that is not a mapping of inputs";
+    return setupStepProblem(new Map(Object.entries(step)), inputs, `step ${i + 1}`);
+  };
   const isRun = (step, test) => only(step, ["name", "run"]) && typeof step.run === "string" && test(step.run);
   const describe = (step, i) => `step ${i + 1} (${isMap(step) ? Object.keys(step).join(", ") || "empty" : JSON.stringify(step)}${isMap(step) && typeof step.run === "string" ? `: run ${JSON.stringify(step.run)}` : ""})`;
   let k = 0;
-  while (k < steps.length && isSetup(steps[k])) k++;
+  while (k < steps.length && setupProblem(steps[k], k) === undefined) k++;
+  const setupFault = k < steps.length ? setupProblem(steps[k], k) : null;
+  if (typeof setupFault === "string") say(setupFault);
   const POLICY_RUN = (run) => run === "node scripts/check-policy.mjs";
   const required = [
     [POLICY_RUN, "the first step after actions/checkout and actions/setup-node is not run: node scripts/check-policy.mjs with only a name"],
@@ -725,11 +782,27 @@ function ciPolicyOrderProblems(text) {
   const steps = ciVerifySteps(text);
   if (steps === null) return [...problems, "no jobs → verify → steps sequence (block layout) was found"];
   const only = (step, allowed) => !step.unknown && [...step.keys.keys()].every((k) => allowed.includes(k));
-  const isSetup = (step) =>
-    only(step, ["name", "uses", "with"]) && /^actions\/(?:checkout|setup-node)@[A-Za-z0-9._-]+$/.test(step.keys.get("uses") ?? "");
+  // A step's `with` as this reader sees it: nothing after `with:` on its line, then one plain `input: value` per
+  // line (any nesting or other layout fails closed).
+  const withInputs = (value) => {
+    if (value === undefined) return new Map();
+    const [inline, ...rest] = value.split("\n");
+    const bad = (at) => `has a with that is not one plain input per line in block layout (at ${JSON.stringify(at)})`;
+    if (inline !== "" || rest.length === 0) return bad(inline);
+    const inputs = new Map();
+    for (const line of rest) {
+      const kv = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]+(\S.*)$/.exec(line);
+      if (!kv || inputs.has(kv[1])) return bad(line);
+      inputs.set(kv[1], kv[2]);
+    }
+    return inputs;
+  };
+  const setupProblem = (step) => (step.unknown ? null : setupStepProblem(step.keys, withInputs(step.keys.get("with")), `the step at line ${step.line}`));
   const isRun = (step, re) => only(step, ["name", "run"]) && re.test(step.keys.get("run") ?? "");
   let k = 0;
-  while (k < steps.length && isSetup(steps[k])) k++;
+  while (k < steps.length && setupProblem(steps[k]) === undefined) k++;
+  const setupFault = k < steps.length ? setupProblem(steps[k]) : null;
+  if (typeof setupFault === "string") problems.push(setupFault);
   const required = [
     [/^node scripts\/check-policy\.mjs$/, "the first step after actions/checkout and actions/setup-node is not \"run: node scripts/check-policy.mjs\" (with only a name)"],
     [/^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/, "the step after the first policy check is not the install \"run: npm ci --ignore-scripts\" (with only a name)"],
