@@ -137,6 +137,9 @@ are removed.
   not apply until it is called), and again at every call, in the state at the call
   (`f() { git push; }; git checkout main && f` is denied); a quoted command name computed at run time (`"$F"`)
   may call any function defined so far, so every one is checked there; a function that calls itself is denied.
+  A function is looked up by the whole command word: bash lets a function name hold a `/` (`./run() { …; }`,
+  `function a/b { …; }`), and `./run` then calls that function, not the file (`B=x; ./run() { B=main; }; ./run;
+  git push origin "$B"` is denied).
   Such a name may also be `git` or `gh` (checked as both, with the rules for run-time options: `"$G" api -i$X …`
   is denied like `gh api -i$X …`) or a wrapper (`"$X" git push --force …` is checked from `git` on). Bash runs
   `command_not_found_handle` by itself for any command it cannot find, which the guard cannot tell apart, so a
@@ -155,8 +158,10 @@ are removed.
   word of a command with no prefix assignment and no redirection before it, followed by at most one unquoted
   `-p` (and then `--`): `\time`, `"time"`, `X=1 time`, `>/dev/null time`, `command time` and `time -f x` run the
   `time` program, and `time "-p" cmd` or `time -p -p cmd` run the command `-p`, so `\time unset B` or
-  `>/dev/null time unset B` leaves `B` as it was. The keyword's command is read as if `time` were not there:
-  `time B=main` (also `time -p B=main`) assigns `B` in this shell, and `time B=x cmd` gives `cmd` a prefix
+  `>/dev/null time unset B` leaves `B` as it was. After the keyword (and its `-p` / `--`) bash reads a pipeline
+  again, so a further unquoted `time` or `!` there is the keyword too (`time time …`, `time -p -- time …`,
+  `time time ! …`). The keyword's command is read as if those words were not there: `time B=main` (also
+  `time -p B=main` and `time time B=main`) assigns `B` in this shell, and `time B=x cmd` gives `cmd` a prefix
   assignment. `eval` under a program (`nohup eval '…'`, `timeout 5 eval '…'`) cannot
   run at all: its script is still checked, but what it would change here (`unset B`, a `for` loop) does not
   happen. A prefix assignment on `eval` (also `command eval`) or on a function call stays in effect while the
@@ -267,7 +272,9 @@ are removed.
   a command) and any function defined so far, it is checked as each of: `eval` and `source` (the arguments are a
   script), `trap` and `mapfile -C` (an argument is an action), `alias`, `command`/`builtin`, `cd`/`pushd`/`popd`
   (and `command cd`), the builtins that assign, unset or declare the variables their arguments name
-  (`declare B=main`, `printf -v B …`, `read B`, `unset B` …), `set`/`shift` (`"$X" -k` may be `set -k`), a shell
+  (`declare B=main`, `typeset`, `local`, `printf -v B …`, `read B`, `unset B` …), `set`/`shift` (`"$X" -k` may
+  be `set -k`), `shopt` (`"$X" -os keyword` may be `shopt -o -s keyword`), `hash` (`"$X" -p /usr/bin/git ls` may
+  be `hash -p`, denied), a shell
   (`sh -c '…'`, a script on standard input), the interpreters (`python -c`, `node -e`, `perl`, `ruby`, `php`,
   `awk`), the runners that build the command they run from input or `{}` (`xargs`, `find -exec`, `parallel`:
   `echo in | "$X" -I{} git push origin ma{}` is denied like the `xargs` form), `env` (`-S`) and `su -c`; every argument is
@@ -278,6 +285,19 @@ are removed.
   unquoted run-time argument of such a name (`"$X" $Y`) may be a whole command line for `eval` and is denied; so
   is a quoted run-time argument, since `eval` of text computed at run time is (rule 1). `mapfile`/`readarray -C`
   callbacks are checked as scripts run in this shell, and `flock FILE -c '…'` like `bash -c`.
+- **Completion builtins.** `compgen -C CMD` runs `CMD` as a command line (in a subshell; `complete -C` at
+  completion time), so it is checked as a script there; `compgen -F f` calls `f` in this shell (a run-time `-F`
+  may be any function), and `compgen -W LIST` expands its word list, command substitutions included. A run-time
+  `-C` or `-W` value, a `-W` list that holds a command substitution or arithmetic (see "Prompt strings"), and a
+  run-time word where an option may stand (`compgen "$O" '…' x`, `compgen -W 'a b' "$cur"`: it may be
+  `-Ccommand`; after `--` it is an operand) are denied.
+- **Prompt strings.** bash expands `PS4` as a prompt string before every command it traces (`set -x`,
+  `set -o xtrace`, `bash -x`, `SHELLOPTS`, or a script that turns tracing on), and `${X@P}` expands `X`'s value
+  the same way: command substitution and arithmetic in the value run. So `PS4` (set in the line, also as a
+  prefix assignment or through `env`) and the value of `${X@P}` must not hold `$(…)`, `` `…` ``, `$((…))`,
+  `$[…]`, a `${…}` other than `${NAME}` / `${NAME[N]}`, or a prompt escape `\NNN` (which can produce a `$`);
+  a value known only at run time (`PS4=$(cat f)`, `read PS4`, `X=$(cat f); echo ${X@P}`) and `@P` on anything
+  but a plain variable (`${A[@]@P}`, `${!N@P}`) are denied. `PS4='+ ${BASH_SOURCE}:${LINENO}: '` stays allowed.
 - **Unknown wrappers.** For a command the hook does not model, it re-analyses the line from every later word that
   can run a command: a shell, `eval`, `env`, `sudo`/`su`/`runuser`/`doas`, `xargs`, `find`, `watch`, `script`,
   `flock`, `screen`, `tmux`, `unshare`, `strace`, `parallel`, an interpreter, or `git`/`gh`/`hub`. This covers
@@ -514,12 +534,20 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   (`tar czf x.tgz *`); other patterns there are read as every command name they may match. A bracket expression
   is matched as any one character, whatever it lists, so `ma[[:alpha:]]n`, `ma[[.i.]]n` and `ma[[=i=]]n` count
   as possibly `main` (the `]` of a `[:class:]`, `[.x.]` or `[=x=]` inside it does not close it; a `[` without a
-  closing `]`, as in `[ -f x ]`, is literal). `set -f`, `shopt -s nullglob`/`failglob`/`nocaseglob`/`dotglob`/`globstar`
+  closing `]`, as in `[ -f x ]`, is literal). Whether a pattern may match `main` or a command name is decided
+  in any letter case, as if `shopt -s nocaseglob` were on (`MA[I]N` counts as possibly `main`, `GI[T]` as
+  `git`), which is stricter than the shell without it. `set -f`, `shopt -s nullglob`/`failglob`/`dotglob`/`globstar`
   and `GLOBIGNORE` are not modelled, and extended-glob patterns (`@(main)`, with `shopt -s extglob`) outside a
   `case` pattern do not parse and fall back to rule 7.
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
   and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
+- **Prompt strings are checked by value, not by use.** `PS4` is checked wherever the line gives it a value,
+  whether or not tracing is ever on (`PS4='+$(date) '` is denied even without `set -x`), and a `PS4` that may
+  hold different values (assigned only on one branch: `[ -n "$CI" ] && PS4='+ '`) counts as a run-time value
+  and is denied. A `PS4` inherited from outside the command line (the user's profile or environment) is not
+  seen, and nor are the prompt strings bash uses only in an interactive shell (`PS0`, `PS1`, `PS2`,
+  `PROMPT_COMMAND`).
 - **git worktree.** `git worktree add` is tracked as a branch switch that may apply to any repository in the
   command line (stricter than git, which leaves the current work tree alone). `git worktree remove --force`
   (which discards a work tree's uncommitted changes) is not denied by the hook; NEXORA-OP-1 §3 still forbids
@@ -543,8 +571,9 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   user's shell profile is not seen. (`shopt -o -s posix`/`keyword` count like `set -o`.) The user's login shell that
   `su -c` runs is always taken to be a POSIX shell.
 - **Command names computed at run time are read as a fixed list.** A quoted run-time command name (`"$X" …`) is
-  checked as the builtins and programs listed under "Command names computed at run time"; a builtin outside that
-  list that changes how later commands run (`hash -p`, `enable`, `bind -x`, `fc`) is not considered. The readings
+  checked as the builtins and programs listed under "Command names computed at run time" (`hash` and `shopt`
+  among them); a builtin outside that list that changes how later commands run (`enable`, `bind -x`, `fc`) is
+  not considered. The readings
   over-approximate: a bare push after `"$EDITOR" notes.txt` is denied, because `"$EDITOR"` may be `popd`.
 - **False positives by design.** Fail-closed rules also deny some honest commands. Examples are
   `eval "$(ssh-agent -s)"`, `bash -c "npm test $ARGS"`, `cat script | bash`, `bash <<'EOF' … EOF`,
@@ -570,7 +599,8 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `find -exec`, unquoted run-time option values and operands (`git -C $DIR status`, `find $DIR -name x`,
   `timeout $T cmd`, `su -c '…' $USER`), `env -S` with a backslash or `$` in its string, `env A=1 "$X" npm test`, a refspec, command name, git or gh subcommand, or option value before the command
   with an unquoted wildcard (`git -C src* status`, `strace -f ls *`), `BASH_ENV=$F bash -c …` with a run-time
-  startup file, `hash -p`, a function
+  startup file, `hash -p` (also `"$X" -p A B`, which may be `hash -p`), a `PS4` or `${X@P}` value with a command
+  substitution (`PS4='+$(date) '`), `compgen -W "$WORDS"` and `compgen -W 'a b' "$cur"` without `--`, a function
   body that pushes `"$1"` at the top level (the body is checked where it is defined, with run-time positional
   parameters), a nameref (`declare -n`), `declare $OPTS x`
   with run-time options, a definition of `command_not_found_handle`, `env "$X" cmd`, a push of a variable that was made readonly and then unset, an

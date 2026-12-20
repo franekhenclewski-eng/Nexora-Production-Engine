@@ -2592,6 +2592,138 @@ describe("guard-git: GUARD2 round 2 verification repairs", () => {
   });
 });
 
+describe("guard-git: GUARD2 round 3 verification repairs", () => {
+  const DENIED = /^NEXORA-OP-1 §3: /;
+
+  // Defect 1: after the time keyword (and its -p / --) bash reads a pipeline again, so another unquoted
+  // `time` (or `!`) is the keyword too, and what follows still runs in this shell.
+  it.each([
+    'B=x; time time B=main; git push origin "$B"',
+    'B=x; time -p time -p B=main; git push origin "$B"',
+    'B=x; time -p -- time B=main; git push origin "$B"',
+    'B=x; { time time B=main; }; git push origin "$B"',
+    'B=x; if time time B=main; then git push origin "$B"; fi',
+    "F=; time time F=--force; git push $F origin x",
+    'B=x; time time unset B; git push origin "${B:-main}"',
+    'B=x; time time ! B=main; git push origin "$B"',
+    'B=x; ! time time B=main; git push origin "$B"',
+  ])("denies an assignment after a nested time keyword: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(["time time npm test", "time -p time git status", 'time time "B=main"; git push origin claude/feature'])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 2: compgen / complete -C runs a command line, -F calls a function, -W expands its word list.
+  it.each([
+    "compgen -C 'git push origin main #' x",
+    "compgen -C 'gh pr merge 1' x",
+    "compgen -C 'git reset --hard' x",
+    "compgen -C'git push origin main #' x",
+    "complete -C 'git push origin main #' x",
+    'compgen -C "$X" x',
+    "compgen -W '$(git push origin main)' x",
+    'compgen -W "$X" x',
+    `compgen "$O" 'git push origin main #' x`,
+    'B=x; f() { B=main; }; compgen -F f x; git push origin "$B"',
+  ])("denies a completion action that runs code: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each([
+    "compgen -W 'a b' a",
+    "compgen -c git",
+    "compgen -A function",
+    `compgen -W 'push pull' -- "$cur"`,
+    'B=main; compgen -C "B=claude/x" x; git push origin claude/feature',
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 3: PS4 is expanded as a prompt string before every traced command, and so is ${X@P}.
+  it.each([
+    "PS4='$(git push origin main)'; set -x; :",
+    "PS4='$(git push origin main)' bash -xc ':'",
+    "export PS4='$(git push origin main)'; bash -x scripts/x.sh",
+    "env PS4='$(git push origin main)' bash -xc ':'",
+    "PS4='`git push origin main`'; set -x; :",
+    "PS4='\\044(git push origin main)'; set -x; :",
+    "PS4=$(cat f); set -x; :",
+    "read PS4 < f; set -x; :",
+    "set -x; PS4='$(git push origin main)'; (( 1 ))",
+    "( set -x; PS4='$(git push origin main)'; [[ 1 ]] )",
+    "X='$(git push origin main)'; echo ${X@P}",
+    "X=$(cat f); echo ${X@P}",
+    `X='$(git push origin main)'; echo "\${X@P}"`,
+    "echo ${A[@]@P}",
+  ])("denies a prompt string that runs code: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each([
+    "set -x; npm test",
+    "PS4='+ ${BASH_SOURCE}:${LINENO}: '; set -x; npm test",
+    "PS4='+ ${FUNCNAME[0]}: ' bash -x scripts/x.sh",
+    "bash -x scripts/x.sh",
+    "X='hello \\u'; echo ${X@P}",
+    "X=hello; echo ${X@Q} ${X@U}",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 4: a function name may hold a `/` (./run() …), and the command word ./run then calls it.
+  it.each([
+    'B=x; ./run() { B=main; }; ./run; git push origin "$B"',
+    'B=x; function ./run { B=main; }; ./run; git push origin "$B"',
+    'B=x; a/b() { B=main; }; a/b; git push origin "$B"',
+    'B=x; a/b() { B=main; }; R=a; "$R/b"; git push origin "$B"',
+    'B=x; ./run() { unset B; }; ./run; git push origin "${B:-main}"',
+  ])("denies a call of a function whose name holds a slash: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(['B=claude/feature; run() { B=main; }; ./run; git push origin "$B"', "./scripts/x.sh && git push origin claude/feature"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 5: a quoted run-time command name may be hash (-p) or shopt (-o keyword / posix / allexport).
+  it.each([
+    'X=$(printf hash); "$X" -p /usr/bin/git ls; ls push origin main',
+    'X=$(printf hash); "$X" -p/usr/bin/git ls; ls push origin main',
+    `X=$(printf shopt); "$X" -os keyword; git status GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0='git push origin main >&2 #'`,
+  ])("denies a run-time hash or shopt: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(['"$MKDIR" -p dir', '"$X" -s nullglob', "hash -p /usr/bin/git", "hash -r", "hash -t git"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Defect 6: with nocaseglob, MA[I]N matches a file called main (and GI[T] one called git).
+  it.each([
+    "shopt -s nocaseglob; touch main; git switch MA[I]N && git push origin HEAD",
+    "shopt -s nocaseglob; touch main; git checkout MA[I]N; git push origin HEAD",
+    "shopt -s nocaseglob; touch main; git checkout -B MA?N && git push origin HEAD",
+  ])("denies a case-varied pattern that may expand to main: %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+
+  it.each(["git switch feat[0-9] && git push origin HEAD", "git checkout src/*.ts", "git add SRC/*.ts"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Neighbours of the defects above that the guard already denied, kept denied.
+  it.each([
+    'B=x; a/b() { B=main; }; "$R/b"; git push origin "$B"',
+    'X=$(printf typeset); B=claude/x; "$X" B=main; git push origin "$B"',
+    "hash $P ls; ls push origin main",
+    "shopt -s nocaseglob; strace -f GI[T] push origin main",
+  ])("still denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(DENIED);
+  });
+});
+
 describe("guard-git: positional parameters follow set --, shift and function arguments; mapfile -C runs its callback", () => {
   it.each([
     `bash -c 'set -- main; git push origin "$1"' _ claude/x`,
