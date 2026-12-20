@@ -15,6 +15,8 @@
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
  *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its wrapper that runs main's
  *    gate from a fresh checkout of main, its code and tests) is removed;
+ *  - a lockfile package declares, or the local node_modules/.bin holds, a bin named sh, bash, node, npm, npx,
+ *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
  *
@@ -319,6 +321,44 @@ if (existsSync(join(root, MERGE_PR_WRAPPER))) {
     if (!wrapper.includes(needle)) {
       errors.push(`${MERGE_PR_WRAPPER} must run main's gate from a fresh checkout of main (it no longer names ${needle}, NEXORA-OP-1 §2.5)`);
     }
+  }
+}
+
+// 9d. Bins that would stand in for a tool (NEXORA-OP-1 §2.5). `npm run` starts every script line with the `sh`
+//     it finds first on the PATH it builds, whose first entries are the local node_modules/.bin, so a dependency
+//     that links a bin named `sh` there runs instead of `npm run merge-pr`'s wrapper (and of every other
+//     script); one named node, npm, npx, git or gh stands in for that tool in any script that calls it by name.
+//     No package in the lockfile (package-lock.json, npm-shrinkwrap.json) may declare such a bin, and the local
+//     node_modules/.bin may not hold one. Names are compared case-insensitively and without a Windows shim
+//     extension (`SH`, `gh.cmd`), as a case-insensitive file system or PATHEXT would find them.
+const RESERVED_BINS = ["sh", "bash", "node", "npm", "npx", "git", "gh"];
+const reservedBin = (name) => RESERVED_BINS.includes(String(name).toLowerCase().replace(/\.(?:cmd|ps1|exe|bat|com)$/, ""));
+for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
+  if (!existsSync(join(root, lockfile))) continue;
+  let packages;
+  try {
+    packages = JSON.parse(read(lockfile)).packages;
+  } catch (e) {
+    errors.push(`${lockfile}: ${e.message}`);
+    continue;
+  }
+  if (packages === null || typeof packages !== "object" || Array.isArray(packages)) {
+    errors.push(`${lockfile} has no "packages" map (lockfileVersion 2 or 3 expected): its bins cannot be checked (NEXORA-OP-1 §2.5)`);
+    continue;
+  }
+  for (const [key, entry] of Object.entries(packages)) {
+    const bin = entry?.bin;
+    // A string bin is linked under the package's own name (the last part of `@scope/name`).
+    const names = typeof bin === "string" ? [(entry.name ?? key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length)).split("/").pop()] : bin && typeof bin === "object" ? Object.keys(bin) : [];
+    for (const name of names.filter(reservedBin)) {
+      errors.push(`${lockfile}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}, which npm links into node_modules/.bin, first on every npm script's PATH, in place of that tool (NEXORA-OP-1 §2.5)`);
+    }
+  }
+}
+const localBin = join(root, "node_modules", ".bin");
+if (existsSync(localBin) && statSync(localBin).isDirectory()) {
+  for (const name of readdirSync(localBin).filter(reservedBin)) {
+    errors.push(`node_modules/.bin/${name} stands in for that tool in every npm script (npm run starts scripts with the first sh on a PATH that begins there; NEXORA-OP-1 §2.5): remove it and the dependency that links it`);
   }
 }
 

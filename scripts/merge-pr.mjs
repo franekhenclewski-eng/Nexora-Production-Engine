@@ -25,14 +25,21 @@
  * The wrapper's own process is not covered: `npm run` turns a local .npmrc `node-options` into its
  * NODE_OPTIONS before this file runs (see docs/quality/GUARD-RAILS.md).
  *
- * Executables: `npm run` puts the local node_modules/.bin (and npm's node-gyp-bin) first on PATH, and a
- * dependency can link a bin named git, gh, npm or node there. So no step looks a program up on that PATH:
- * every child gets the trusted PATH (trustedPathDirs: the caller's PATH without relative entries, entries with
- * a node_modules component and entries inside the local checkout), git and npm are resolved to absolute paths
- * on it, npm's JavaScript entry runs with this process's node (process.execPath, not its `env node` shebang),
- * the gate runs with process.execPath, and the gh and git that main's gate starts by name are found on the
- * trusted PATH. The package.json script starts this file with the node that runs npm
- * (`"$npm_node_execpath"`), not a `node` from PATH.
+ * Executables: `npm run` puts the local node_modules/.bin (and every ancestor directory's, and npm's
+ * node-gyp-bin) first on PATH, and a dependency can link a bin named git, gh, npm or node there. So once this
+ * file runs, no step looks a program up on that PATH: every child gets the trusted PATH (trustedPathDirs: the
+ * caller's PATH without relative entries, entries with a node_modules component and entries inside the local
+ * checkout), git and npm are resolved to absolute paths on it, npm's JavaScript entry runs with this process's
+ * node (process.execPath, not its `env node` shebang), the gate runs with process.execPath, and the gh and git
+ * that main's gate starts by name are found on the trusted PATH. The package.json script names the node that
+ * runs npm (`"$npm_node_execpath"`), not a `node` from PATH.
+ *
+ * Before this file runs, the local node_modules still decides: `npm run` starts the script line with the `sh`
+ * it finds first on that PATH (or with npm's `script-shell` setting), so a bin named `sh` in the local
+ * node_modules/.bin runs instead of this file, and nothing here can stop it. check:policy refuses a lockfile
+ * whose packages declare a bin named sh, bash, node, npm, npx, git or gh, and a local node_modules/.bin that
+ * holds one; started directly (`node scripts/merge-pr.mjs <n> ...` from a shell whose PATH has no
+ * node_modules/.bin), no shell and no npm run before this file (docs/quality/GUARD-RAILS.md).
  *
  * Exit code: the CLI's own 0, 1, 2 or 3 (0 merged or ready with --dry-run, 1 not ready, 2 usage or API
  * error, 3 retryable); 2 when steps 1-3 fail, when the CLI is killed by a signal or exits with any other

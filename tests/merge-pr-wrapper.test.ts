@@ -1,8 +1,8 @@
 // The gated merge's wrapper (scripts/merge-pr.mjs, NEXORA-OP-1 §2.5): `npm run merge-pr` runs main's gate from a
 // fresh checkout of main with main's lockfile, never the local tree or its node_modules.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -739,15 +739,17 @@ await import(pathToFileURL(file).href);
   });
 
   // A checkout whose node_modules/.bin (put first on PATH by `npm run`) and own bin/ directory hold a git, gh,
-  // npm and node that record every call: none of them may run, for the wrapper, npm ci or main's gate.
-  function plantedCheckout(name: string): { checkout: string; planted: string; path: string } {
+  // npm and node (and, where named, a sh) that record every call: none of them may run, for the wrapper, npm ci
+  // or main's gate.
+  const PLANTED = ["git", "gh", "npm", "node"];
+  function plantedCheckout(name: string, tools: string[] = PLANTED): { checkout: string; planted: string; path: string } {
     const checkout = join(base, name);
     git(base, "clone", "-q", remote, checkout);
     const planted = join(base, `${name}-planted.log`);
     const dirs = [join(checkout, "node_modules", ".bin"), join(checkout, "bin")];
     for (const dir of dirs) {
       mkdirSync(dir, { recursive: true });
-      for (const tool of ["git", "gh", "npm", "node"]) {
+      for (const tool of tools) {
         writeFileSync(join(dir, tool), `#!/bin/sh\necho "$0 $*" >> '${planted}'\nexit 97\n`);
         chmodSync(join(dir, tool), 0o755);
       }
@@ -761,9 +763,9 @@ await import(pathToFileURL(file).href);
     }
   };
 
-  it("never runs a git, gh, npm or node from the local node_modules/.bin or the checkout, even first on PATH", () => {
+  it("started directly, never runs a git, gh, npm, node or sh from the local node_modules/.bin or the checkout, even first on PATH", () => {
     const { tmp, record } = fresh("planted-direct");
-    const { checkout, planted, path } = plantedCheckout("local-planted-direct");
+    const { checkout, planted, path } = plantedCheckout("local-planted-direct", [...PLANTED, "sh"]);
     const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: checkout, env: { ...envFor(tmp, record), PATH: path }, encoding: "utf8", timeout: 60000 });
     expect(existsSync(planted) ? readFileSync(planted, "utf8") : "").toBe("");
     expect(result.status, result.stderr).toBe(1);
@@ -774,29 +776,47 @@ await import(pathToFileURL(file).href);
     expect(checkouts(tmp)).toEqual([]);
   });
 
-  it("npm run merge-pr starts the wrapper with the node that runs npm, not the local node_modules/.bin/node", () => {
-    const { tmp, record } = fresh("planted-npm-run");
-    const { checkout, planted, path } = plantedCheckout("local-planted-npm-run");
-    // The checkout carries this repository's merge-pr script and wrapper, as a checkout of main does.
+  // `npm run merge-pr` in a checkout that carries this repository's merge-pr script and wrapper, as a checkout
+  // of main does, with the npm the user runs (found on the trusted PATH, as a shell outside the checkout would).
+  function npmRunMergePr(checkout: string, env: NodeJS.ProcessEnv): SpawnSyncReturns<string> {
     const script = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts["merge-pr"];
     const pkgPath = join(checkout, "package.json");
     const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { scripts?: Record<string, string> };
     writeFileSync(pkgPath, JSON.stringify({ ...pkg, scripts: { "merge-pr": script } }));
-    mkdirSync(join(checkout, "scripts"));
+    mkdirSync(join(checkout, "scripts"), { recursive: true });
     writeFileSync(join(checkout, "scripts/merge-pr.mjs"), readFileSync(WRAPPER));
-    // The npm the user runs: found on the trusted PATH, as a shell outside the checkout would find it.
     const npm = wrapper.trustedTools(process.env, wrapper.localRoots(ROOT, ROOT)).npm;
-    const result = spawnSync(npm.command, [...npm.args, "run", "--silent", "merge-pr", "--", "1", "--dry-run"], {
-      cwd: checkout,
-      env: { ...envFor(tmp, record), PATH: path },
-      encoding: "utf8",
-      timeout: 60000,
-    });
+    return spawnSync(npm.command, [...npm.args, "run", "--silent", "merge-pr", "--", "1", "--dry-run"], { cwd: checkout, env, encoding: "utf8", timeout: 60000 });
+  }
+
+  it("npm run merge-pr starts the wrapper with the node that runs npm, not the local node_modules/.bin/node", () => {
+    const { tmp, record } = fresh("planted-npm-run");
+    const { checkout, planted, path } = plantedCheckout("local-planted-npm-run");
+    const result = npmRunMergePr(checkout, { ...envFor(tmp, record), PATH: path });
     expect(existsSync(planted) ? readFileSync(planted, "utf8") : "").toBe("");
     expect(result.status, result.stderr).toBe(1);
     const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
     expect(seen.marker).toBe("main-v2");
     assertTrustedPath(seen, checkout);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  // Not covered, and documented as such (GUARD-RAILS.md, Known limitations): `npm run` starts the script line
+  // with the first `sh` on the PATH it builds, so a bin named sh in the local node_modules/.bin runs before the
+  // wrapper and decides what happens. check:policy refuses a lockfile or node_modules/.bin that would put one
+  // there; started directly, the same wrapper in the same checkout runs main's gate and no planted tool.
+  it("npm run merge-pr runs a sh from the local node_modules/.bin before the wrapper; the direct start does not", () => {
+    const { tmp, record } = fresh("planted-sh-npm-run");
+    const { checkout, planted, path } = plantedCheckout("local-planted-sh", [...PLANTED, "sh"]);
+    const viaNpm = npmRunMergePr(checkout, { ...envFor(tmp, record), PATH: path });
+    expect(viaNpm.status).toBe(97);
+    expect(readFileSync(planted, "utf8")).toContain(`${join(checkout, "node_modules", ".bin", "sh")} -c`);
+    expect(existsSync(record)).toBe(false);
+    rmSync(planted);
+    const direct = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: checkout, env: { ...envFor(tmp, record), PATH: path }, encoding: "utf8", timeout: 60000 });
+    expect(existsSync(planted) ? readFileSync(planted, "utf8") : "").toBe("");
+    expect(direct.status, direct.stderr).toBe(1);
+    expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
     expect(checkouts(tmp)).toEqual([]);
   });
 
@@ -838,4 +858,58 @@ await import(pathToFileURL(file).href);
     expect(existsSync(cwd)).toBe(false);
     expect(checkouts(tmp)).toEqual([]);
   }, 90000);
+});
+
+// `npm run` starts every script line, `merge-pr` included, with the first `sh` on a PATH that begins with the
+// local node_modules/.bin: check:policy (Verify) refuses a lockfile whose packages would link a bin named after
+// a tool there, and a local node_modules/.bin that holds one.
+describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or gh", () => {
+  let dir: string | undefined;
+  afterAll(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+  const copy = (): string => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "nexora-policy-bins-"));
+    cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) && !/[\\/]\.claude[\\/]worktrees$/.test(src) });
+    return dir;
+  };
+  const policy = (root: string): { status: number | null; output: string } => {
+    const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), root], { encoding: "utf8" });
+    return { status: result.status, output: result.stdout + result.stderr };
+  };
+  const withPackages = (root: string, file: string, packages: Record<string, unknown>): void => {
+    const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as { packages: Record<string, unknown> };
+    writeFileSync(join(root, file), JSON.stringify({ ...lock, packages: { ...lock.packages, ...packages } }));
+  };
+
+  it("accepts this repository's lockfile and node_modules/.bin", () => {
+    const root = copy();
+    mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
+    for (const name of ["tsx", "vitest", "shx", "github"]) writeFileSync(join(root, "node_modules/.bin", name), "");
+    expect(policy(root)).toMatchObject({ status: 0 });
+  });
+
+  it.each([
+    ["package-lock.json", "node_modules/dep-sh", { version: "1.0.0", bin: { sh: "sh.js" } }, "sh"],
+    ["package-lock.json", "node_modules/a/node_modules/dep-gh", { version: "1.0.0", bin: { Gh: "x.js" } }, "Gh"],
+    ["package-lock.json", "node_modules/@s/node", { version: "1.0.0", bin: "cli.js" }, "node"],
+    ["npm-shrinkwrap.json", "node_modules/dep-git", { version: "1.0.0", bin: { git: "x.js", ok: "y.js" } }, "git"],
+  ])("refuses %s when %s declares a reserved bin", (file, key, entry, name) => {
+    const root = copy();
+    withPackages(root, file, { [key]: entry });
+    const result = policy(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`${file}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}`);
+  });
+
+  it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {
+    const root = copy();
+    mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
+    for (const name of ["sh", "NPM", "gh.cmd", "tsx"]) writeFileSync(join(root, "node_modules/.bin", name), "");
+    const result = policy(root);
+    expect(result.status).toBe(1);
+    for (const name of ["sh", "NPM", "gh.cmd"]) expect(result.output).toContain(`node_modules/.bin/${name} stands in for that tool`);
+    expect(result.output).not.toContain("node_modules/.bin/tsx");
+  });
 });
