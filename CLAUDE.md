@@ -36,7 +36,9 @@ development lifecycle proceeds autonomously.
   full 64-character SHA, never a prefix; single quotes, each `'`
   written `'\''` — double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
   `--user-authorized='<their words>'`; compare the words the command echoes with the user's message), which records the
-  words in a PR comment before merging and lifts only the protected-paths condition. The gate refuses the
+  words in a PR comment before merging. The go-ahead lifts the protected-paths condition and lets an independent
+  review recorded in the ledger cover a head Graphify did not review (only together with `--user-authorized`; a
+  record alone never counts), nothing else. The gate refuses the
   permission-core ones without it; it does not check who opened a PR, so the authorship rule binds through the
   policy alone.
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,

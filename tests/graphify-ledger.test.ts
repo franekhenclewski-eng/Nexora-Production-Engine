@@ -1325,6 +1325,31 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(row).toMatch(/only on the user's explicit go-ahead for that PR and head — by an independent review in the ledger/);
   });
 
+  it("GF-0047: no document or gate comment says the go-ahead lifts only the protected-paths condition", () => {
+    // Since GF-0047 the go-ahead (--user-authorized) also lets a covering independent-review record stand in for
+    // Graphify's review of the head, so "lifts only the protected-paths condition" under-states what it does.
+    const files = [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+      "src/github/merge-readiness.ts",
+      "src/github/merge-pr-cli.ts",
+    ];
+    for (const file of files) {
+      const text = read(file).replace(/\s*(\/\/|\*)\s*/g, " ").replace(/\s+/g, " ");
+      expect(text, file).not.toMatch(/lifts only (the protected-paths|that|this) condition/i);
+      expect(text, file).not.toMatch(/lifts (the protected-paths|that|this) condition only/i);
+    }
+    // CLAUDE.md, loaded into every session, names both effects and ties the record to the go-ahead.
+    const claude = read("CLAUDE.md").replace(/\s+/g, " ");
+    expect(claude).toMatch(/lifts the protected-paths condition and lets an independent review recorded in the ledger cover a head Graphify did not review/);
+  });
+
   it("the go-ahead plus a ledger record never stands in for Graphify's run on the head while it is queued or in progress (the gate waits, exit 3)", () => {
     const norm = (path: string): string => read(path).replace(/\s+/g, " ");
     const policy = norm("docs/policy/OPERATING-POLICY.md");

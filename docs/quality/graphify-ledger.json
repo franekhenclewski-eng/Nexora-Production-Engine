@@ -1281,7 +1281,8 @@
         "test:tests/merge-readiness.test.ts › with the user's go-ahead but no record that covers the head, refuses",
         "test:tests/merge-readiness.test.ts › GF-0047: refuses (exit 1, no merge) a record the PR wrote into its own ledger without the user's go-ahead",
         "test:tests/merge-readiness.test.ts › merges with only the ledger changed since the reviewed commit, with no record and no go-ahead",
-        "test:tests/graphify-ledger.test.ts › GF-0047: no governing document lets an independent review record alone unlock a merge"
+        "test:tests/graphify-ledger.test.ts › GF-0047: no governing document lets an independent review record alone unlock a merge",
+        "test:tests/graphify-ledger.test.ts › GF-0047: no document or gate comment says the go-ahead lifts only the protected-paths condition"
       ]
     }
   ],

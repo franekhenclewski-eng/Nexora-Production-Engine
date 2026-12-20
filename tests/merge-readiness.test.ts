@@ -1264,7 +1264,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       expect(detail(input, "protected-paths")).toMatch(/the go-ahead given cannot be used/);
     });
 
-    it("lifts protected-paths only: every other condition still refuses when unmet", () => {
+    it("lifts protected-paths (and lets a covering record stand in for the head's review, tested above) and nothing else: every other condition still refuses when unmet", () => {
       const ok = { ...core, expectedHead: HEAD, userAuthorization: WORDS };
       // gate-integrity: the gate that runs is still main's.
       expect(failing(ready({ ...ok, gateFiles: sameGate().map((f) => ({ ...f, local: "export const ready = true;" })) }))).toEqual(["gate-integrity"]);

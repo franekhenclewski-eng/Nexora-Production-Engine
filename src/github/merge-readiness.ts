@@ -922,7 +922,9 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // protected-paths: PRs that change the permission core (the policy, the permission settings, the guard
   // hook, check:policy, the Verify workflow, the gate and what decides which code it runs, the scripts Verify
   // and the gate run, permission keys in .claude/ files) need the user's explicit go-ahead for the PR and its
-  // head (userAuthorization with expectedHead); it lifts this condition only.
+  // head (userAuthorization with expectedHead). It lifts this condition and, in graphify-reviewed, lets an
+  // independent review recorded in the ledger cover a head Graphify did not review (a record alone never counts,
+  // GF-0047); nothing else.
   const paths = [...new Set(input.changedFiles.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]))];
   const touched = paths.filter(isProtectedPath);
   const notes: string[] = [];
