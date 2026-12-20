@@ -228,7 +228,8 @@ export function detectDependencies(
     // entry whose name says nothing about booking ("Trello") is never presumed to be it (GF-0022).
     const { hinted: candidates, unhinted } = providerCandidates(brief, "booking");
     // A calendar or OTA channel in constraints.mustUse is integrated with the booking system, never presented as it (GF-0037).
-    const channels = bookingChannels(brief);
+    // Also next to a named booking system (GF-0046); an entry that is itself the named system is not repeated.
+    const channels = bookingChannels(brief).filter((channel) => !named.includes(channel));
     const channelNote =
       channels.length === 0
         ? ""
@@ -244,7 +245,7 @@ export function detectDependencies(
             ? `Online booking presumably uses the system named in constraints.mustUse (${candidates.join("; ")}); the client confirms it and grants NEXORA integration access.`
             : unhinted.length > 0
               ? `${bookingDependencyReason(brief)} Whether the tool required in constraints.mustUse (${unhinted.join("; ")}) is that system is confirmed with the client; it is not assumed.`
-              : bookingDependencyReason(brief)) + (named.length > 0 ? "" : channelNote),
+              : bookingDependencyReason(brief)) + channelNote,
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",

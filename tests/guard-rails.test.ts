@@ -1389,6 +1389,335 @@ describe("guard-git: gh api endpoint spellings and gh repo sync", () => {
   });
 });
 
+/**
+ * Runs the hook like hookDecision() (temp repo on `branch`, optional subdirectories a/ and b/), with a
+ * hard timeout so a regression fails instead of hanging; returns the deny reason (or null) and the time.
+ */
+function timedDecision(
+  command: string,
+  { branch = "claude/feature", env = {}, timeout = 15000 }: { branch?: string; env?: Record<string, string>; timeout?: number } = {},
+): { reason: string | null; ms: number } {
+  const repo = mkdtempSync(join(tmpdir(), "nexora-guard-timed-"));
+  try {
+    spawnSync("git", ["init", "-q", "-b", branch, repo]);
+    mkdirSync(join(repo, "a"));
+    mkdirSync(join(repo, "b"));
+    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: repo });
+    const start = Date.now();
+    const result = spawnSync(process.execPath, [HOOK], { input, encoding: "utf8", timeout, env: { ...process.env, ...env } });
+    const ms = Date.now() - start;
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+    if (!result.stdout.trim()) return { reason: null, ms };
+    const out = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+    expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
+    return { reason: out.hookSpecificOutput.permissionDecisionReason, ms };
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+describe("guard-git: loop analysis is bounded and the hook always decides in time (verifier round 3, finding 0)", () => {
+  it.each([
+    ['mkdir -p a; for d in a; do cd $d; printf "git push --force origin x\\n" > s.sh; cd ..; done; bash a/s.sh', /written earlier in the same command line/],
+    ["for d in a b; do cd $d; echo x > s.sh; cd ..; done; bash b/s.sh", /written earlier in the same command line/],
+    ["for d in a b; do pushd $d; echo 'git push -f origin x' > s.sh; popd; done; sh a/s.sh", /written earlier in the same command line/],
+    ["while [ -f x ]; do cd a; echo x > run.sh; done; bash ./a/a/run.sh", /written earlier in the same command line/],
+  ])("denies %s in well under 2 s (a loop that cd's into relative directories and writes files)", (command, reason) => {
+    const { reason: got, ms } = timedDecision(command);
+    expect(got).toMatch(reason);
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it.each([
+    "for d in a b; do cd $d && npm run build > build.log; cd ..; done",
+    "for d in a b; do pushd $d; npm test > t.log; popd; done",
+    "for d in a b; do (cd $d && npm test > t.log); done",
+    "for d in a b; do cd $d; for f in x y; do echo $f >> out.txt; done; cd ..; done",
+  ])("allows %s in well under 2 s", (command) => {
+    const { reason, ms } = timedDecision(command);
+    expect(reason).toBeNull();
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it("denies (fails closed) a command line that needs more analysis than the step budget allows", () => {
+    const { reason, ms } = timedDecision("true; ".repeat(250000));
+    expect(reason).toMatch(/needs too much analysis to be checked within the hook's time limit/);
+    expect(ms).toBeLessThan(8000);
+  });
+
+  it("denies (fails closed) when the evaluation time budget is spent", () => {
+    const heavy = "for a in 1 2; do for b in 1 2; do " + "X=$a$b; ".repeat(3000) + "done; done";
+    expect(timedDecision(heavy).reason).toBeNull();
+    expect(timedDecision(heavy, { env: { NEXORA_GUARD_BUDGET_MS: "1" } }).reason).toMatch(/needs too much analysis/);
+  });
+
+  it("denies (fails closed) when the watchdog fires before the check has decided", () => {
+    const { reason, ms } = timedDecision("git status", { env: { NEXORA_GUARD_WATCHDOG_MS: "1" } });
+    expect(reason).toMatch(/could not be checked within the hook's time limit/);
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it.each([
+    // quadratic scans found while bounding the evaluation: each used to take 6-15 s
+    { name: "a long array-subscript text", command: "x='" + "[".repeat(200000) + "'; (( x ))" },
+    { name: "a command with many words", command: "git push origin " + "x ".repeat(40000) },
+  ])("decides $name in well under 2 s", ({ command }) => {
+    const { reason, ms } = timedDecision(command);
+    expect(reason).toBeNull();
+    expect(ms).toBeLessThan(2000);
+  });
+});
+
+describe("guard-git: unset and loop variables in conditional, pipeline and function context (verifier round 3, finding 1)", () => {
+  it.each([
+    "F=--force; test -e nofile && unset F; git push $F origin claude/feature",
+    "B=main; f() { unset B; }; git push origin $B",
+    "B=main; false && for B in claude/x; do :; done; git push origin $B",
+    "B=main; unset -f B; git push origin $B",
+    "B=main; unset -fv B; git push origin $B",
+    "B=main; echo | for B in feature; do :; done; git push origin $B",
+    "B=main; unset B | cat; git push origin $B",
+    "B=main; { unset B; } & git push origin $B",
+    "B=main; [ -f x ] || unset -v B; git push origin $B",
+    "B=main; for i in 1; do [ -f x ] && unset B; done; git push origin $B",
+    "B=main; f() { local B; unset B; }; f; git push origin $B",
+    "B=main; true && for B in claude/x; do :; done; git push origin $B",
+    // a name computed at run time may unset any variable: ${R:-main} may then be main
+    "R=claude/x; unset $X; git push origin ${R:-main}",
+    // a function body does not change the state where it is defined, but a command name computed at run
+    // time may call any function defined so far
+    'f() { git checkout main; }; F=$(echo f); "$F"; git push',
+    'f() { git checkout main; }; F=$(echo f); command "$F"; git push',
+    'f() { git push origin HEAD; }; git checkout main; F=$(echo f); "$F"',
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "B=main; unset B; git push origin $B",
+    "B=claude/x; unset B; B=claude/y; git push origin \"$B\"",
+    "for B in claude/x; do :; done; git push origin $B",
+    "f() { cd a; git checkout main; }; git push origin HEAD",
+    'f() { echo hi; }; X=$(command -v npm); "$X" test',
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: trap actions are checked where they run (verifier round 3, finding 2)", () => {
+  it.each([
+    "trap 'git push origin HEAD' EXIT; git checkout main",
+    "f() { git push origin HEAD; }; trap f EXIT; git checkout main",
+    "trap 'git push origin HEAD' ERR; git checkout main; false",
+    "trap 'git push origin HEAD' RETURN; f() { git checkout main; }; f",
+    "trap 'git push origin HEAD' 0; git checkout main",
+    "trap -- 'git push origin HEAD' EXIT; git checkout main",
+    // set -e or a signal can end the shell between the two checkouts
+    "trap \"git push origin HEAD\" EXIT; git checkout main && git checkout claude/feature",
+    "trap 'git push origin HEAD' EXIT; for b in main; do git checkout $b; done",
+    "( trap 'git push origin HEAD' EXIT; git checkout main )",
+    "bash -c \"trap 'git push origin HEAD' EXIT; git checkout main\"",
+    // a later definition does not remove the body the trap may call
+    "f() { git push origin HEAD; }; trap f EXIT; f() { :; }; git checkout main",
+    // DEBUG runs before every later command: its checkout applies to them
+    "trap 'git checkout main' DEBUG; git push",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out|can push to main|cannot determine the branch/);
+  });
+
+  it.each([
+    "trap 'rm -f /tmp/x' EXIT; git push -u origin claude/x",
+    "trap 'rm -rf \"$tmp\"' EXIT; tmp=$(mktemp -d); git push -u origin claude/x",
+    "trap 'git push origin HEAD' EXIT; git status",
+    "f() { echo hi; }; trap f EXIT; git push origin HEAD",
+    "cleanup() { rm -f /tmp/x; }; trap cleanup EXIT; for i in 1 2 3; do gh pr checks 1 && break; sleep 5; done",
+  ])("allows %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: gh api grouped short flags are expanded like pflag (verifier round 3, finding 3)", () => {
+  it.each([
+    "gh api -iH 'Accept: x' -X DELETE repos/o/r",
+    "gh api -iX DELETE repos/o/r",
+    "gh api -iXDELETE repos/o/r",
+    "gh api -iX=DELETE repos/o/r",
+    "gh api -i -iiX DELETE repos/o/r",
+    "gh api -iF force=true -X PATCH repos/o/r/git/refs/heads/x -f sha=abc",
+    "gh api -iF=force=true -X PATCH repos/o/r/git/refs/heads/x",
+    "gh api -iq .x -X DELETE repos/o/r/git/refs/heads/feature",
+    "gh api -ip x -X DELETE repos/o/r",
+    "gh api -iX PUT repos/o/r/pulls/1/merge",
+    // a group or an argument computed at run time may be -X DELETE
+    "gh api -i$X repos/o/r",
+    "gh api $X repos/o/r",
+    "gh api -H $H repos/o/r",
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "gh api -i repos/o/r/pulls/1",
+    "gh api -iH 'Accept: x' repos/o/r/pulls/1",
+    "gh api -iq .x repos/o/r/pulls/1",
+    "gh api -iXPOST repos/o/r/issues/1/comments -fbody=x",
+    'gh api "$EP"',
+    'gh api "$EP" --jq .x',
+    'gh api -H "$H" repos/o/r/pulls/1',
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: cd follows HOME and CDPATH as the command line sets them (verifier round 3, finding 4)", () => {
+  let root = "";
+  let feature = "";
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "nexora-guard-cdpath-"));
+    feature = join(root, "F");
+    initRepo(feature, "claude/feature");
+    initRepo(join(feature, "sub"), "claude/feature");
+    initRepo(join(root, "O", "sub"), "main");
+    initRepo(join(root, "M"), "main");
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  /** Runs the hook from the feature repository with HOME set to it and CDPATH as given. */
+  function decideFrom(command: string, env: Record<string, string> = {}): string | null {
+    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: command.replaceAll("{ROOT}", root) }, cwd: feature });
+    const base: Record<string, string | undefined> = { ...process.env, HOME: feature };
+    delete base.CDPATH;
+    const result = spawnSync(process.execPath, [HOOK], { input, encoding: "utf8", env: { ...base, ...env } });
+    expect(result.status).toBe(0);
+    if (!result.stdout.trim()) return null;
+    const out = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+    expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
+    return out.hookSpecificOutput.permissionDecisionReason;
+  }
+
+  it.each([
+    "CDPATH={ROOT}/O cd sub && git push origin HEAD",
+    "export CDPATH={ROOT}/O; cd sub && git push",
+    "CDPATH={ROOT}/O; cd sub && git push",
+    "HOME={ROOT}/M; cd && git push origin HEAD",
+    "HOME={ROOT}/M; cd ~ && git push",
+    "HOME={ROOT}/M cd && git push",
+    "HOME=$X; cd && git push",
+    // HOME comes from the environment, so it stays exported when reassigned
+    "HOME={ROOT}/M; bash -c 'cd && git push'",
+    "pushd && git push",
+  ])("denies %s (bash lands in a repository on main, or one the guard cannot determine)", (command) => {
+    expect(decideFrom(command)).toMatch(/main is checked out|cannot determine the branch/);
+  });
+
+  it("denies a relative cd when CDPATH comes from the environment", () => {
+    expect(decideFrom("cd sub && git push", { CDPATH: join(root, "O") })).toMatch(/cannot determine the branch/);
+  });
+
+  it.each([
+    ["cd sub && git push", {}],
+    ["cd ./sub && git push", { CDPATH: "{ROOT}/O" }],
+    ["CDPATH=; cd sub && git push", { CDPATH: "{ROOT}/O" }],
+    ["cd && git push origin HEAD", {}],
+    ["cd ~ && git push", {}],
+    ["cd ~/sub && git push", {}],
+  ] as const)("allows %s", (command, env) => {
+    const filled = Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v.replaceAll("{ROOT}", root)]));
+    expect(decideFrom(command, filled)).toBeNull();
+  });
+});
+
+describe("guard-git: unset, readonly, namerefs, wrappers and run-time command names (verifier round 4)", () => {
+  it.each([
+    // finding 1: an operand that is not a variable name is an error that unsets nothing
+    "F=--force; unset F=x; git push $F origin claude/feature",
+    "F=--force; unset 'F x'; git push $F origin claude/feature",
+    "F=--force; unset F.x; git push $F origin claude/feature",
+    "F=--force; unset F+; git push $F origin claude/feature",
+    "F=--force; unset -- F/; git push $F origin claude/feature",
+    "F=--force; unset -v F=; git push $F origin claude/feature",
+    "B=main; unset B=1; git push origin $B",
+    "F=--force; exec 3>&1; command unset F=x; git push $F origin claude/feature",
+    // finding 2: bash runs command_not_found_handle by itself for any command it cannot find
+    "command_not_found_handle() { git checkout main; }; nonexistentcmd_xyz; git push origin HEAD",
+    "command_not_found_handle() { git checkout main; }; xyz; git push",
+    "command_not_found_handle() { git push origin HEAD; }; git checkout main; xyz",
+    "function command_not_found_handle { git checkout main; }; xyz; git push",
+    "bash -c 'command_not_found_handle() { git checkout main; }; xyz; git push'",
+    // a function passed to a shell in the environment
+    "env 'BASH_FUNC_f%%=() { git checkout main; }' bash -c 'f; git push origin HEAD'",
+    // finding 3: a readonly variable, coproc, a program that cannot run a builtin, select at end of input
+    "readonly F=--force; unset F; git push $F origin claude/feature",
+    "declare -r B=main; unset B; git push origin $B",
+    "B=main; readonly B; unset B; git push origin $B",
+    "readonly B=main; for B in claude/x; do :; done; git push origin $B",
+    "F=--force; coproc unset F; git push $F origin claude/feature",
+    "F=--force; env unset F; git push $F origin claude/feature",
+    "F=--force; nohup unset F; git push $F origin claude/feature",
+    "F=--force; sudo unset F; git push $F origin claude/feature",
+    "F=--force; xargs unset F < /dev/null; git push $F origin claude/feature",
+    "git checkout main; nice export B=claude/x; git push origin $B",
+    "B=main; select B in x; do break; done < /dev/null; git push origin $B",
+    // finding 4: namerefs (declare/typeset/local -n), also through a run-time option or operand
+    "declare -n r=B; B=main; git push origin $r",
+    'declare -n r=B; B=main; git push origin "$r"',
+    "B=main; declare -n r=B; git push origin $r",
+    "F=--force; declare -n r=F; git push $r origin claude/feature",
+    "typeset -n r=B; B=main; git push origin $r",
+    'f() { git checkout main; }; declare -n r=x; x=f; "$r"; git push origin HEAD',
+    "f() { local -n r=B; B=main; git push origin $r; }; f",
+    "O=$(echo -n); declare $O r=B; B=main; git push origin $r",
+    "B=claude/x; V=$(echo B=main); declare $V; git push origin $B",
+    // finding 5: a quoted run-time command name may be gh
+    'G=$(echo gh); X=$(echo XDELETE); "$G" api -i$X repos/o/r',
+    'G=$(echo gh); X=$(echo XDELETE); "$G" api -$X repos/o/r',
+    'G=$(echo gh); X=$(echo XDELETE); "$G" api "$X" repos/o/r',
+    "X=$(echo XDELETE); gh api -$X repos/o/r",
+    // a run-time command name or env operand may be a wrapper or an assignment
+    '"$X" git push --force origin x',
+    'nohup "$X" git push --force origin x',
+    'env "FOO=$x" git push --force origin x',
+    "env \"FOO=$x\" bash -c 'git push --force origin x'",
+    // GIT_DIR=$x may name a repository with main checked out
+    'env "GIT_DIR=$x" git push origin HEAD',
+    'sudo "FOO=$x" git push --force origin x',
+    "env -$X 'git push --force origin x'",
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "F=--force; unset F; git push $F origin claude/feature",
+    "F=--force; time unset F; git push $F origin claude/feature",
+    "F=--force; command unset F; git push $F origin claude/feature",
+    "F=--force; builtin unset F; git push $F origin claude/feature",
+    "declare -a list=(a b); unset 'list[0]'; git push origin claude/feature",
+    "readonly X=1; git push origin claude/feature",
+    "declare -r X=1; echo $X; git push origin claude/feature",
+    "f() { local x=$1; echo $x; }; f a; git push origin claude/feature",
+    "nonexistentcmd_xyz; git push origin claude/feature",
+    'G=$(command -v gh); "$G" api repos/o/r/pulls/1',
+    'env "FOO=$x" npm test',
+    // env reads options only before the first assignment: "$X" here is the command, not -S
+    'env FOO=1 "$X" test',
+    '"$EDITOR" notes.txt',
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // Re-analysis from later words nests (each wrapper after a run-time or unknown command name): it counts
+  // against the evaluation budget, so the hook denies quickly instead of waiting for its watchdog.
+  it.each([`${'"$X" nohup '.repeat(40)}git status`, `${"foo nohup ".repeat(40)}git status`])(
+    "denies a nested wrapper chain within the evaluation budget: %s",
+    (command) => {
+      const { reason, ms } = timedDecision(command);
+      expect(reason).toMatch(/too much analysis/);
+      expect(ms).toBeLessThan(5000);
+    },
+  );
+});
+
 describe("check:policy guard-rail section", () => {
   let dir: string | undefined;
   afterEach(() => {

@@ -28,6 +28,10 @@
 // Shell text it cannot parse is denied when it names a git/gh command that can be prohibited.
 // Threat model and limitations: docs/quality/GUARD-RAILS.md.
 //
+// Claude Code runs a command whose PreToolUse hook times out or crashes, so the analysis is bounded (steps,
+// time, loop passes, function calls) and runs in a worker thread under a watchdog: when it cannot decide in
+// time, the command is denied.
+//
 // It only denies; it never allows anything the permission rules would ask about.
 // Input: the PreToolUse JSON on stdin. Output: a deny decision as JSON, or nothing (no opinion).
 // Behaviour is tested end to end in tests/guard-rails.test.ts.
@@ -36,7 +40,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve as resolvePath } from "node:path";
+import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 const PROTECTED = new Set(["main"]);
 /** Why a raw merge is denied: merges go only through the gated command (NEXORA-OP-1 §2.5). */
@@ -198,7 +204,7 @@ class Parser {
           }
         }
         this.loopHead();
-        return node("for", { name, words, body: this.parseList(null, ["done"]) });
+        return node("for", { name, words, select: kw === "select", body: this.parseList(null, ["done"]) });
       }
       case "case": {
         this.skipBlanks();
@@ -590,7 +596,7 @@ class Parser {
         const after = src[this.i + 1 + name.length];
         if (after === undefined || after === "/" || WORD_END.includes(after)) {
           flush();
-          segs.push(name === "" ? { k: "lit", v: homedir(), q: true } : { k: "unk" });
+          segs.push(name === "" ? { k: "var", name: "HOME", q: true, tilde: true } : { k: "unk" });
           this.i += 1 + name.length;
         } else {
           lit += c;
@@ -832,7 +838,20 @@ function ansiC(src, start) {
 const union = (a, b) => [...new Set([...a, ...b])];
 
 function forkCtx(ctx) {
-  return { ...ctx, cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), depth: ctx.depth + 1 };
+  // A subshell starts with the traps of its parent (bash keeps ERR / DEBUG / RETURN under set -E / -T):
+  // they are re-checked after its commands too, but traps it sets itself end with it.
+  return { ...ctx, cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), depth: ctx.depth + 1, traps: new Map(ctx.traps) };
+}
+
+/**
+ * The value a variable has after an operation that may or may not have changed it (it ran only
+ * conditionally, in a pipeline or in the background): the old entry when the new one agrees with it,
+ * else a run-time value.
+ */
+function maybeSet(vars, name, entry) {
+  const old = vars.get(name);
+  if (old && old.value === entry.value && !!old.unset === !!entry.unset) return;
+  vars.set(name, { value: UNKNOWN, exported: !!(old?.exported || entry.exported), refSafe: false });
 }
 
 /**
@@ -873,6 +892,20 @@ function mergeHeads(ctx, snapshot) {
 
 function enter(ctx) {
   if (ctx.depth > MAX_DEPTH) throw new Deny("the command nests shells or substitutions too deeply to be checked");
+  step(ctx);
+}
+
+// Evaluation budget: the hook must decide well within its timeout (.claude/settings.json), because a hook
+// that times out does not block the command. A command line that needs more work than this is denied.
+const MAX_STEPS = 200000;
+const BUDGET_MS = 4000;
+
+/** Counts one unit of evaluation work; denies once the step or time budget is spent (fail closed). */
+function step(ctx) {
+  const b = ctx.loops;
+  if (++b.steps > MAX_STEPS || ((b.steps & 63) === 0 && Date.now() > b.deadline)) {
+    throw new Deny("the command needs too much analysis to be checked within the hook's time limit");
+  }
 }
 
 function evaluate(nodes, ctx) {
@@ -906,7 +939,60 @@ function evaluate(nodes, ctx) {
       listStart = ctx.cwds.slice();
       headStart = snapshotHeads(ctx);
     }
+    runTraps(ctx);
   }
+}
+
+const MAX_TRAPS = 64;
+
+/**
+ * trap ACTION SIGNAL…: the action runs later, when the signal comes. EXIT runs it when the shell ends
+ * (also through `exit`, set -e or a signal, after any command), ERR after a failing command, DEBUG before
+ * every command, RETURN after a function: each in the state the shell is in then, not the one at the
+ * `trap` command. So every trap action set so far in this shell is checked again after each later
+ * command (and so in the final state), and what it may change (DEBUG: git checkout main) is joined into
+ * the state the following commands see. Traps are never removed (`trap - EXIT` keeps checking: fail closed).
+ */
+function registerTrap(fields, cc) {
+  const args = fields.slice(1);
+  if (args.some((f) => !f.unknown && /^-[lp]+$/.test(f.text))) return; // trap -p / -l only print
+  const operands = args.filter((f) => f.unknown || f.text !== "--");
+  const action = operands[0];
+  if (!action || operands.length < 2 || (!action.unknown && (action.text === "-" || action.text.trim() === ""))) return;
+  const traps = cc.ctx.traps;
+  if (traps.has(action.text)) return;
+  if (traps.size >= MAX_TRAPS) throw new Deny("the command sets too many trap actions to be checked");
+  traps.set(action.text, action);
+}
+
+/** Checks every trap action of the shell in its current state (not inside a trap action itself). */
+function runTraps(ctx) {
+  if (ctx.traps.size === 0 || ctx.inTrap) return;
+  const before = saveState(ctx);
+  // Nothing to do when the state (and the traps and functions) are those of the last check.
+  if (ctx.trapChecked && sameState(ctx, ctx.trapChecked, before)) return;
+  ctx.inTrap = true;
+  ctx.conditional = (ctx.conditional ?? 0) + 1;
+  try {
+    for (const action of ctx.traps.values()) {
+      runScript(action, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { sameShell: true });
+    }
+  } finally {
+    ctx.inTrap = false;
+    ctx.conditional--;
+  }
+  // The action may or may not have run by now.
+  restoreState(ctx, joinStates(ctx, [before, saveState(ctx)]));
+  ctx.trapChecked = saveState(ctx);
+}
+
+/** True when two saved states hold the same directories, branches, variables, writes and functions. */
+function sameState(ctx, a, b) {
+  if (a.writes !== b.writes || a.fns !== b.fns || a.vars.size !== b.vars.size) return false;
+  if (!subsetOf(a.cwds, b.cwds) || !subsetOf(b.cwds, a.cwds)) return false;
+  if (!headsWithin(ctx, a.heads, b.heads) || !headsWithin(ctx, b.heads, a.heads)) return false;
+  for (const [name, v] of a.vars) if (!sameVar(v, b.vars.get(name))) return false;
+  return true;
 }
 
 const INPUT_OPS = new Set(["<", "<<<", "<&", "<>"]);
@@ -950,13 +1036,31 @@ function withInput(ctx, input, fn) {
   }
 }
 
+const NOT_FOUND_HOOK = "command_not_found_handle";
+const NOT_FOUND_HOOK_REASON = "a command line that defines command_not_found_handle (which bash runs for every command it cannot find) cannot be checked";
+
 function evalNode(node, ctx, piped, unconditional = false) {
+  step(ctx);
   // Substitutions in the words of a pipeline element read that element's standard input.
   const outer = piped ? { stdin: null, piped } : (ctx.input ?? { stdin: null, piped: null });
   if (node.type !== "cmd") {
-    evalCompound(node, ctx, outer, piped);
-    // NAME() compound: the body was checked where it is defined; calls check it again where they run.
-    if (node.defines) defineFunction(ctx, node);
+    if (!node.defines) return evalCompound(node, ctx, outer, piped);
+    // bash calls command_not_found_handle by itself for every command it cannot find, which the guard
+    // cannot tell apart from one it can: a line that defines it is not checked.
+    if (node.defines === NOT_FOUND_HOOK) throw new Deny(NOT_FOUND_HOOK_REASON);
+    // NAME() compound: the body is checked where it is defined, but it does not run there: what it would
+    // change (unset B, cd, git checkout) is put back. Calls check it again in the state where they run.
+    const saved = saveState(ctx);
+    ctx.jumps.push([]);
+    ctx.conditional = (ctx.conditional ?? 0) + 1;
+    try {
+      evalCompound(node, ctx, outer, piped);
+    } finally {
+      ctx.jumps.pop();
+      ctx.conditional--;
+      restoreState(ctx, saved);
+    }
+    defineFunction(ctx, node);
     return;
   }
   const expanded = withInput(ctx, outer, () => node.words.map((w) => expandWord(w, ctx)));
@@ -972,7 +1076,7 @@ function evalNode(node, ctx, piped, unconditional = false) {
   }
   const vars = new Map(ctx.vars);
   for (const a of assigns) vars.set(a.name, { value: a.value, exported: true });
-  analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op });
+  analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op, unconditional });
 }
 
 /**
@@ -1050,12 +1154,22 @@ function evalFor(node, ctx) {
   }
   const fields = node.words ? node.words.flatMap((w) => expandWord(w, ctx).fields) : null;
   let value = UNKNOWN;
-  if (fields && fields.length > 0 && !fields.some((f) => f.unknown)) {
+  // select takes NAME from a reply read at run time (empty for an invalid reply), and ends at end of
+  // input without changing NAME: a run-time value, and the state before the loop is one of its outcomes.
+  if (!node.select && fields && fields.length > 0 && !fields.some((f) => f.unknown)) {
     value = fields.length === 1 ? fields[0].text : `${ALT_L}${fields.map((f) => f.text).join(ALT_SEP)}${ALT_R}`;
   }
-  const refSafe = value === UNKNOWN && fields?.length === 1 && fields[0].refSafe === true;
-  const bind = () => ctx.vars.set(node.name, { value, exported: ctx.vars.get(node.name)?.exported ?? false, refSafe });
-  evalLoop(ctx, { bind, body: () => evaluate(node.body, ctx), zero: value === UNKNOWN });
+  const refSafe = !node.select && value === UNKNOWN && fields?.length === 1 && fields[0].refSafe === true;
+  // A readonly NAME cannot be assigned: bash stops the loop with NAME unchanged.
+  const readonly = mayBeReadonly(ctx, node.name);
+  const bind = () => {
+    const entry = { value, exported: ctx.vars.get(node.name)?.exported ?? false, refSafe };
+    if (readonly) maybeSet(ctx.vars, node.name, entry);
+    else ctx.vars.set(node.name, entry);
+  };
+  // A loop that runs only conditionally (after && / ||, in a pipeline or in the background, which run in a
+  // subshell) may leave NAME as it was before: the state before the loop is one of its outcomes.
+  evalLoop(ctx, { bind, body: () => evaluate(node.body, ctx), zero: node.select || readonly || value === UNKNOWN || (ctx.conditional ?? 0) > 0 });
 }
 
 const MAX_LOOP_PASSES = 1024;
@@ -1116,11 +1230,14 @@ function callFunction(name, cc) {
  * Runs a loop to a fixed point. Each pass binds the loop variable, then runs the condition (`cond`, for
  * while/until and for ((…))) and the body from the union of every state an earlier iteration may leave.
  * A variable a pass changes becomes unknown; directories and branches are followed as sets and become
- * unknown when they keep growing. Passes repeat until one adds nothing (no new directory, branch, push
- * configuration, variable change, written file or function), so a value that needs several iterations
- * to reach a dangerous form (A=$B; B=main) is still seen. The state after the loop is the union of the
- * state before it (a for loop over a run-time list may not run), every state its condition can fail in
- * and every state a pass ends in.
+ * unknown when they keep growing (the directory set then collapses to "unknown" alone). Passes repeat
+ * until one adds nothing (no new directory, branch, push configuration, variable change, written file,
+ * function or trap action), so a value that needs several iterations to reach a dangerous form
+ * (A=$B; B=main) is still seen. The analysis is finite: each variable widens once, directories and
+ * branches after MAX_CONCRETE_PASSES, and the written-file, function and trap counts only grow up to
+ * their caps; MAX_LOOP_PASSES and the evaluation budget (step) bound it as well. The state after the
+ * loop is the union of the state before it (a for loop over a run-time list, or a loop that runs only
+ * conditionally, may not run), every state its condition can fail in and every state a pass ends in.
  */
 function evalLoop(ctx, { bind = () => {}, cond = null, body, zero = true }) {
   const count = () => {
@@ -1166,7 +1283,9 @@ function evalLoop(ctx, { bind = () => {}, cond = null, body, zero = true }) {
       cwdsWidened ||= cwdsChanged && (concrete < 0 || widened.cwds.length > MAX_LOOP_CWDS);
       headsWidened ||= headsChanged && concrete < 0;
       for (const n of changedVars) widenedVars.add(n);
-      if (cwdsWidened) widened.cwds = union(widened.cwds, [UNKNOWN]);
+      // Widened directories collapse to "unknown" (any directory): keeping the concrete ones would let
+      // `cd $d` / `cd ..` add ever deeper directories (a/a/a…) and new written paths on every pass.
+      if (cwdsWidened) widened.cwds = [UNKNOWN];
       if (headsWidened) widened.heads.any.add(UNKNOWN);
       for (const n of widenedVars) {
         const v = widened.vars.get(n);
@@ -1207,8 +1326,12 @@ function arithText(segs) {
   return segs.map((s) => (s.k === "lit" ? s.v : s.k === "var" ? ` ${s.name} ` : " ")).join("");
 }
 
-// An array subscript holding a command substitution: a[$(cmd)], a[`cmd`].
-const HIDDEN_SUBSCRIPT = /\[[\s\S]*(?:\$\(|`)/;
+// An array subscript holding a command substitution: a[$(cmd)], a[`cmd`] (a "[" followed anywhere later by
+// "$(" or "`"). Searched with indexOf: the equivalent regular expression backtracks quadratically.
+const hiddenSubscript = (text) => {
+  const open = text.indexOf("[");
+  return open >= 0 && (text.indexOf("$(", open) >= 0 || text.indexOf("`", open) >= 0);
+};
 const MAX_SUBSCRIPT_TEXTS = 256;
 
 /**
@@ -1226,7 +1349,7 @@ function checkSubscripts(texts, cc, follow) {
     const text = queue.pop();
     if (seen.has(text)) continue;
     seen.add(text);
-    if (HIDDEN_SUBSCRIPT.test(text)) crude(text, cc, { strict: true });
+    if (hiddenSubscript(text)) crude(text, cc, { strict: true });
     if (!follow) continue;
     for (const [name] of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
       const v = cc.vars.get(name);
@@ -1243,7 +1366,10 @@ function cloneHeads(h) {
 
 function saveState(ctx) {
   const w = ctx.writes;
-  return { cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), heads: cloneHeads(ctx.heads), writes: `${w.paths.size}:${w.names.size}:${w.unknown}`, fns: functionCount(ctx) };
+  // `writes` and `fns` only grow (and are capped): the loop fixed point compares them to see new files,
+  // functions or trap actions an iteration added.
+  const writes = `${w.paths.size}:${w.names.size}:${w.unknown}:${ctx.traps?.size ?? 0}`;
+  return { cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), heads: cloneHeads(ctx.heads), writes, fns: functionCount(ctx) };
 }
 
 /** Puts `state` back. The heads object is shared with subshell contexts, so it is updated in place. */
@@ -1311,6 +1437,11 @@ function joinStates(ctx, states) {
 function analyzeVariants(expanded, base) {
   let combos = [[]];
   for (const e of expanded) {
+    if (e.variants.length === 1) {
+      // One value: extend every combination in place (copying them per word is quadratic in long commands).
+      for (const c of combos) for (const f of e.variants[0]) c.push(f);
+      continue;
+    }
     const next = [];
     for (const c of combos) for (const v of e.variants) next.push([...c, ...v]);
     combos = next;
@@ -1363,17 +1494,28 @@ function mayBeHeadFile(field, cwds, write) {
   );
 }
 
+// Written files remembered by path and by name; past these, any file counts as written (writes.unknown).
+// The caps also keep the loop fixed point finite: the writes fingerprint can only grow up to them.
+const MAX_WRITE_PATHS = 256;
+const MAX_WRITE_NAMES = 256;
+
 /** Remembers files this command line writes (redirections, tee): running one later fails closed. */
 function recordWrites(ctx, fields) {
+  const w = ctx.writes;
   for (const f of fields) {
     if (mayBeHeadFile(f, ctx.cwds, true)) ctx.heads.any.add(UNKNOWN); // > .git/HEAD switches the branch
     for (const cwd of ctx.cwds) {
+      if (w.unknown) break;
       if (f.unknown || (cwd === UNKNOWN && !f.text.startsWith("/"))) {
         // Where the file is depends on the run: keep its name when known (> "$D/s.sh"), else any file.
         const name = knownBasename(f.text);
-        if (name) ctx.writes.names.add(name);
-        else ctx.writes.unknown = true;
-      } else ctx.writes.paths.add(resolvePath(cwd === UNKNOWN ? "/" : cwd, f.text));
+        if (name && (w.names.has(name) || w.names.size < MAX_WRITE_NAMES)) w.names.add(name);
+        else w.unknown = true;
+      } else {
+        const path = resolvePath(cwd === UNKNOWN ? "/" : cwd, f.text);
+        if (w.paths.has(path) || w.paths.size < MAX_WRITE_PATHS) w.paths.add(path);
+        else w.unknown = true;
+      }
     }
   }
 }
@@ -1399,6 +1541,12 @@ function lookupVar(ctx, name) {
   return name === "HOME" ? homedir() : UNKNOWN;
 }
 
+/** What `~` expands to: $HOME as the line left it (the account's home directory when HOME is unset). */
+function tildeHome(vars) {
+  const v = vars.get("HOME");
+  return !v || v.unset ? homedir() : v.value;
+}
+
 /** Value of a positional parameter ($0…$9, $@, $*): known only inside `bash -c 'script' args…`. */
 function positional(ctx, n, quoted) {
   if (!ctx.positional) return UNKNOWN;
@@ -1416,7 +1564,7 @@ function segText(seg, ctx, noSplit) {
       return seg.q || noSplit ? seg.v : seg.v.replace(/[{,}]/g, (c) => ({ "{": LBRACE, ",": COMMA, "}": RBRACE })[c]);
     case "var":
     case "pos": {
-      const value = seg.k === "var" ? lookupVar(ctx, seg.name) : positional(ctx, seg.n, seg.q);
+      const value = seg.k === "var" ? (seg.tilde ? tildeHome(ctx.vars) : lookupVar(ctx, seg.name)) : positional(ctx, seg.n, seg.q);
       if (value === UNKNOWN) return UNK;
       return seg.q || noSplit ? value : value.replace(/[ \t\n]+/g, SPLIT);
     }
@@ -1565,6 +1713,10 @@ function expandWord(word, ctx) {
 // Command analysis.
 // ---------------------------------------------------------------------------------------------
 
+// Shell builtins that change the shell's own state (variables, directory); a program cannot run them.
+const SHELL_STATE_BUILTINS = new Set(["unset", "cd", "pushd", "popd", "export", "declare", "typeset", "local", "readonly"]);
+// Wrappers that are shell builtins or keywords and so can run a builtin in this shell.
+const IN_SHELL_WRAPPERS = new Set(["command", "builtin", "time"]);
 const RESERVED = new Set(["{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "coproc"]);
 const NOT_A_COMMAND = new Set(["for", "select", "case", "[[", "(("]);
 const SHELLS = new Set(["sh", "bash", "rbash", "zsh", "dash", "ksh", "mksh", "ash", "fish", "yash", "tcsh", "csh"]);
@@ -1692,11 +1844,20 @@ function parseOptions(fields, i, spec) {
 const dirOf = (cwd, field) => (cwd === UNKNOWN || !field || field.unknown ? UNKNOWN : resolvePath(cwd, field.text));
 
 function analyze(fields, cc) {
+  // Re-analysis from later words (wrappers, run-time command names) can nest: each one counts against the budget.
+  step(cc.ctx);
   let start = 0;
-  while (start < fields.length && !fields[start].unknown && RESERVED.has(fields[start].text)) start++;
+  let coproc = false;
+  while (start < fields.length && !fields[start].unknown && RESERVED.has(fields[start].text)) coproc ||= fields[start++].text === "coproc";
   fields = fields.slice(start);
   const head = fields[0];
   if (!head) return;
+  if (coproc) {
+    // coproc CMD runs CMD in a subshell: what it changes in the shell (unset, cd, a variable) stays there,
+    // while a checkout it makes changes the repository (the branch state is shared).
+    const sub = forkCtx(cc.ctx);
+    return analyze(fields, { ...cc, ctx: sub, vars: new Map(cc.vars), cwds: sub.cwds, unconditional: false });
+  }
   if (cc.replace != null && head.text.includes(cc.replace))
     throw new Deny("a command name that xargs, find or parallel fills in at run time cannot be checked");
   if (head.unknown) {
@@ -1707,7 +1868,23 @@ function analyze(fields, cc) {
     if (dashed) return analyzeGit([fieldOf("git"), fieldOf(dashed[1]), ...fields.slice(1)], cc);
     // A single quoted run-time word ("$GIT"): check the rest as if it were git or gh.
     analyzeGit([fieldOf("git"), ...fields.slice(1)], cc, { speculative: true });
-    analyzeGh([fieldOf("gh"), ...fields.slice(1)]);
+    analyzeGh([fieldOf("gh"), ...fields.slice(1)], cc, { speculative: true });
+    // It may be a wrapper ("$X" git push …, with X=nohup or env): re-analyse from every later word that
+    // can run a command, as for an unknown command below.
+    fields.forEach((f, k) => {
+      if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), { ...cc, external: true });
+    });
+    // It may also name any function defined so far ("$F"): each may run here, or none.
+    if (cc.ctx.functions.size > 0) {
+      const start = saveState(cc.ctx);
+      const outcomes = [start];
+      for (const name of cc.ctx.functions.keys()) {
+        restoreState(cc.ctx, start);
+        callFunction(name, cc);
+        outcomes.push(saveState(cc.ctx));
+      }
+      restoreState(cc.ctx, joinStates(cc.ctx, outcomes));
+    }
     return;
   }
   const name = head.text.replace(/^.*\//, "");
@@ -1718,6 +1895,9 @@ function analyze(fields, cc) {
   if (JUMPS.has(name)) for (const frame of cc.ctx.jumps) frame.push(saveState(cc.ctx));
   checkNameArguments(name, fields, cc);
   if (NOT_A_COMMAND.has(name)) return;
+  // A program (env, nohup, sudo, xargs …) cannot run a shell builtin: `env unset F` or `nohup cd x`
+  // fails and leaves this shell's variables and directory as they were.
+  if (cc.external && SHELL_STATE_BUILTINS.has(name)) return;
   if (name === "git" || name === "hub") return analyzeGit(fields, cc);
   // git-push, /usr/lib/git-core/git-push, git-filter-repo …: a dashed git binary is git <subcommand>.
   if (/^git-[A-Za-z][A-Za-z0-9-]*$/.test(name)) return analyzeGit([fieldOf("git"), fieldOf(name.slice(4)), ...fields.slice(1)], cc);
@@ -1731,10 +1911,7 @@ function analyze(fields, cc) {
     return;
   }
   if (["export", "declare", "typeset", "local", "readonly"].includes(name)) return declare(name, fields, cc);
-  if (name === "unset") {
-    for (const f of fields.slice(1)) if (!f.text.startsWith("-")) cc.ctx.vars.set(f.text, { value: "", unset: true, exported: false });
-    return;
-  }
+  if (name === "unset") return unsetVariables(fields, cc);
   if (head.text.includes("/") && writtenEarlier(cc, head)) throw new Deny(WRITTEN_SCRIPT);
   if (name === "alias") {
     // alias NAME='command': the alias body is a command line (aliases can be expanded later).
@@ -1744,7 +1921,7 @@ function analyze(fields, cc) {
   if (name === "trap") {
     const action = fields.slice(1).find((f) => f.unknown || !/^(-p|-l|--)$/.test(f.text));
     if (action && (action.unknown || action.text !== "-")) runScript(action, cc);
-    return;
+    return registerTrap(fields, cc);
   }
   if (name === "tee") {
     recordWrites(cc.ctx, fields.slice(1).filter((f) => f.unknown || !f.text.startsWith("-")));
@@ -1753,7 +1930,7 @@ function analyze(fields, cc) {
   if (name === "eval") return runEval(fields, cc);
   if (name === "source" || name === ".") return runSource(fields, cc);
   if (SHELLS.has(name)) return runShell(fields, cc);
-  if (name === "busybox") return analyze(fields.slice(1), cc);
+  if (name === "busybox") return analyze(fields.slice(1), { ...cc, external: true });
   if (name === "env") return runEnv(fields, cc);
   if (name === "sudo") return runSudo(fields, cc);
   if (name === "xargs") return runXargs(fields, cc);
@@ -1767,7 +1944,10 @@ function analyze(fields, cc) {
   if (spec) {
     const { i, opts } = parseOptions(fields, 1, spec);
     if (opts.some((o) => spec.stop?.includes(o.name))) return;
-    return analyze(fields.slice(i + (spec.positionals ?? 0)), cc);
+    // Only `command`, `builtin` and the `time` keyword run a shell builtin in this shell; the other
+    // wrappers (nohup, exec, nice, timeout …) are programs that cannot run one.
+    const external = cc.external || head.text.includes("/") || !IN_SHELL_WRAPPERS.has(name);
+    return analyze(fields.slice(i + (spec.positionals ?? 0)), external ? { ...cc, external: true } : cc);
   }
   if (PACKAGE_RUNNERS.has(name)) runPackageRunner(name, fields, cc);
   else if (name === "at" || name === "batch") runAt(fields, cc);
@@ -1776,7 +1956,7 @@ function analyze(fields, cc) {
   // An unknown command may be a wrapper the guard does not model (unshare -r, strace -f, docker exec
   // c, …): re-analyse the command line from every later word that can run a command.
   fields.forEach((f, k) => {
-    if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), cc);
+    if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), { ...cc, external: true });
   });
 }
 
@@ -1804,6 +1984,43 @@ function forgetVariables(fields, cc) {
   for (const f of fields.slice(1)) {
     const m = f.unknown ? null : /^([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?(?:[-+*/%^|&]?=.*)?$/.exec(f.text);
     if (m) cc.ctx.vars.set(m[1], { value: UNKNOWN, exported: cc.ctx.vars.get(m[1])?.exported ?? false });
+  }
+}
+
+/**
+ * unset [-v|-n] NAME…: the variables are gone (bash then reads them as empty) when the command always
+ * runs; after && / ||, in a pipeline, in the background or in a function or compound command that runs
+ * only conditionally, they may still hold their value (a run-time value). `unset -f` removes functions
+ * only. A name computed at run time may be any variable. An operand that is not a variable name
+ * (F=x, 'F x', F.x, F+, F/) is an error that unsets nothing, and a variable that is (or may be)
+ * readonly is not unset either: it may keep its value.
+ */
+function unsetVariables(fields, cc) {
+  const { ctx } = cc;
+  const set = (name, entry) => (cc.unconditional && !mayBeReadonly(ctx, name) ? ctx.vars.set(name, entry) : maybeSet(ctx.vars, name, entry));
+  const names = [];
+  let options = true;
+  for (const f of fields.slice(1)) {
+    if (options && !f.unknown && f.text === "--") options = false;
+    else if (options && !f.unknown && /^-[A-Za-z]+$/.test(f.text)) {
+      if (f.text.includes("f")) return; // functions only (with -v too it is an error that unsets nothing)
+    } else {
+      options = false;
+      names.push(f);
+    }
+  }
+  for (const f of names) {
+    if (f.unknown) {
+      // unset "$X": any variable (HOME too) may be gone.
+      for (const name of new Set([...ctx.vars.keys(), "HOME"])) maybeSet(ctx.vars, name, { value: "", unset: true, exported: false });
+      continue;
+    }
+    // NAME, or NAME[subscript] (one array element); anything else is not a valid identifier.
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)(\[.*\])?$/s.exec(f.text);
+    if (!m) continue;
+    // unset 'a[1]' removes one element: the array's value is no longer known.
+    if (m[2]) maybeSet(ctx.vars, m[1], { value: "", unset: true, exported: false });
+    else set(m[1], { value: "", unset: true, exported: false });
   }
 }
 
@@ -1873,23 +2090,47 @@ function loopVariable(fields, cc) {
   if (!name || name.unknown || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name.text)) return;
   const values = fields[2]?.text === "in" ? fields.slice(3) : null;
   let value = UNKNOWN;
-  if (values && values.length > 0 && !values.some((f) => f.unknown)) {
+  // select: NAME comes from a reply read at run time (see evalFor).
+  if (fields[0].text !== "select" && values && values.length > 0 && !values.some((f) => f.unknown)) {
     value = values.length === 1 ? values[0].text : `${ALT_L}${values.map((f) => f.text).join(ALT_SEP)}${ALT_R}`;
   }
-  cc.ctx.vars.set(name.text, { value, exported: cc.ctx.vars.get(name.text)?.exported ?? false });
+  const entry = { value, exported: cc.ctx.vars.get(name.text)?.exported ?? false };
+  if (cc.unconditional && fields[0].text !== "select" && !mayBeReadonly(cc.ctx, name.text)) cc.ctx.vars.set(name.text, entry);
+  else maybeSet(cc.ctx.vars, name.text, entry);
 }
 
 /** True for an argument computed at run time that may begin with "-" (and so be an option such as --force). */
 const optionLike = (a) => a.unknown && a.text.startsWith(UNK) && !a.refSafe;
+
+/**
+ * True when `cd NAME` may search CDPATH: NAME is relative and does not start with ./ or ../ (nor is . or
+ * ..), and CDPATH is set in this command line (also as a prefix assignment) or in the environment.
+ */
+function cdpathApplies(text, cc) {
+  if (/^(?:\/|\.\.?(?:\/|$))/.test(text)) return false;
+  const v = cc.vars.get("CDPATH");
+  if (v) return !v.unset && v.value !== "";
+  return !!process.env.CDPATH;
+}
 
 function changeDirectory(fields, cc) {
   // Options are -L/-P/-e/-@ clusters and "--"; a bare "-" is the previous directory (OLDPWD), not an option.
   const args = fields.slice(1).filter((f) => f.unknown || !/^-[LPe@]+$|^--$/.test(f.text));
   const target = args[0];
   let next;
-  if (!target) next = cc.cwds.map((c) => dirOf(c, fieldOf(homedir())));
-  else if (target.toplevel && target.text === UNK) next = cc.cwds.map((c) => toplevelOf(c, cc));
+  if (!target && fields[0].text.replace(/^.*\//, "") === "pushd") next = [UNKNOWN]; // swaps the top two stack entries
+  else if (!target) {
+    // A bare cd goes to $HOME as the command sees it (reassigned earlier in the line, or as a prefix
+    // assignment); with HOME unset or empty it fails or stays.
+    const v = cc.vars.get("HOME");
+    const home = v ? (v.unset ? "" : v.value) : homedir();
+    if (home === UNKNOWN || home.includes(UNK) || MARKERS.test(home)) next = [UNKNOWN];
+    else if (home === "") next = cc.cwds.slice();
+    else next = cc.cwds.map((c) => dirOf(c, fieldOf(home)));
+  } else if (target.toplevel && target.text === UNK) next = cc.cwds.map((c) => toplevelOf(c, cc));
   else if (target.unknown || target.text === "-" || /^[+-]\d+$/.test(target.text)) next = [UNKNOWN];
+  // bash looks a relative name up in CDPATH first: the directory depends on the CDPATH entries.
+  else if (cdpathApplies(target.text, cc)) next = [UNKNOWN];
   else next = cc.cwds.map((c) => dirOf(c, target));
   cc.ctx.cwds = cc.op === "&&" ? [...new Set(next)] : union(cc.ctx.cwds, next);
 }
@@ -1909,16 +2150,54 @@ function toplevelOf(cwd, cc) {
   return cc.ctx.cache.get(key);
 }
 
+/** True when NAME is (or may be) readonly here, so `unset NAME` may fail and leave its value. */
+const mayBeReadonly = (ctx, name) => ctx.readonly.has(name) || ctx.readonly.has(ANY_NAME);
+// In ctx.readonly: any variable may be readonly (readonly "$V").
+const ANY_NAME = "\0any";
+// Variables a run-time `declare "$V"` / `export "$V"` may assign besides those the line already set.
+const IMPLICIT_VARS = ["HOME", "CDPATH", "GIT_DIR", "GIT_WORK_TREE"];
+
+/**
+ * export / declare / typeset / local / readonly: NAME=value assigns, -x (and export) exports, -r (and
+ * readonly) makes NAME readonly (recorded in ctx.readonly: a later unset may fail). A nameref (-n:
+ * `declare -n r=B` makes $r read and assign B) is not modelled: it is denied, and so is an option group
+ * computed at run time, which may be -n. An operand computed at run time (declare "$V", V=B=main) may
+ * assign any variable.
+ */
 function declare(name, fields, cc) {
-  const exported = name === "export" || fields.some((f) => /^-[a-zA-Z]*x/.test(f.text));
+  const { ctx } = cc;
+  const nameref = name === "declare" || name === "typeset" || name === "local";
+  const options = fields.slice(1).filter((f) => !f.unknown && /^-[A-Za-z]+$/.test(f.text));
+  if (nameref && options.some((f) => f.text.includes("n"))) throw new Deny(`a nameref (${name} -n) cannot be checked`);
+  const exported = name === "export" || options.some((f) => f.text.includes("x"));
+  const readonly = name === "readonly" || (nameref && options.some((f) => f.text.includes("r")));
+  // readonly -f / declare -f / -F: functions, not variables.
+  if (options.some((f) => /[fF]/.test(f.text))) return;
   for (const f of fields.slice(1)) {
+    if (f.unknown) {
+      const m = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(f.text);
+      if (m) {
+        if (readonly) ctx.readonly.add(m[1]);
+        setVar(ctx.vars, m[1], UNKNOWN, exported);
+        continue;
+      }
+      if (nameref && (optionLike(f) || f.text.startsWith("-"))) throw new Deny(`${name} with an option computed at run time (it may be -n, a nameref) cannot be checked`);
+      // declare "$V": any variable may now hold a run-time value (or be readonly).
+      for (const n of new Set([...ctx.vars.keys(), ...IMPLICIT_VARS])) {
+        ctx.vars.set(n, { value: UNKNOWN, exported: exported || (ctx.vars.get(n)?.exported ?? false), refSafe: false });
+      }
+      if (readonly) ctx.readonly.add(ANY_NAME);
+      continue;
+    }
     if (f.text.startsWith("-")) continue;
     const m = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(f.text);
     if (m) {
       const value = f.text.slice(m[0].length);
-      setVar(cc.ctx.vars, m[1], value.includes(UNK) ? UNKNOWN : value, exported);
-    } else if (exported && /^[A-Za-z_][A-Za-z0-9_]*$/.test(f.text)) {
-      cc.ctx.vars.set(f.text, { ...(cc.ctx.vars.get(f.text) ?? { value: UNKNOWN }), exported: true });
+      setVar(ctx.vars, m[1], value.includes(UNK) ? UNKNOWN : value, exported);
+      if (readonly) ctx.readonly.add(m[1]);
+    } else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(f.text)) {
+      if (exported) ctx.vars.set(f.text, { ...(ctx.vars.get(f.text) ?? { value: UNKNOWN }), exported: true });
+      if (readonly) ctx.readonly.add(f.text);
     }
   }
 }
@@ -1929,7 +2208,8 @@ function declare(name, fields, cc) {
  * arguments at run time.
  */
 function nestedCtx(cc, positional) {
-  const vars = new Map([...cc.vars].filter(([k, v]) => v.exported || k.startsWith("GIT_")));
+  // HOME (and CDPATH when it comes from the environment) are exported already: assigning them keeps them so.
+  const vars = new Map([...cc.vars].filter(([k, v]) => v.exported || k.startsWith("GIT_") || k === "HOME" || k === "CDPATH"));
   return {
     ...cc.ctx,
     cwds: cc.cwds.slice(),
@@ -1941,6 +2221,10 @@ function nestedCtx(cc, positional) {
     feed: cc.feed ?? null,
     // The script reads the standard input of the command that runs it (echo … | bash -c 'bash').
     input: cc.stdin || cc.piped ? { stdin: cc.stdin ?? null, piped: cc.piped ?? null } : null,
+    // A new shell process starts with no traps of its own.
+    traps: new Map(),
+    inTrap: false,
+    trapChecked: null,
   };
 }
 
@@ -2053,7 +2337,17 @@ function runEnv(fields, cc) {
   };
   while (i < fields.length) {
     const f = fields[i];
-    if (f.unknown) break;
+    if (f.unknown) {
+      // env -$X / env "$X" 'cmd': a run-time option may be -S, which splits the next word into a command.
+      if (!optionsDone && (optionLike(f) || f.text.startsWith("-"))) throw new Deny("an env option computed at run time (it may be -S, which runs a command line) cannot be checked");
+      // env "NAME=$x" …: an assignment of a run-time value.
+      const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(f.text);
+      if (!m) break;
+      vars.set(m[1], { value: UNKNOWN, exported: true });
+      optionsDone = true; // env reads options only before the first operand
+      i++;
+      continue;
+    }
     const t = f.text;
     if (!optionsDone && t === "--") {
       optionsDone = true;
@@ -2087,12 +2381,17 @@ function runEnv(fields, cc) {
       }
       continue;
     }
+    // env takes every argument holding "=" before the command as an assignment, also one whose name is
+    // not a shell variable name: BASH_FUNC_NAME%%=() { …; } passes a shell function to the shell it runs.
+    if (!t.includes("=")) break;
+    if (/^BASH_FUNC_/.test(t)) throw new Deny("a shell function passed in the environment (env BASH_FUNC_NAME%%=…) cannot be checked");
     const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(t);
-    if (!m) break;
-    vars.set(m[1], { value: t.slice(m[0].length), exported: true });
+    if (m) vars.set(m[1], { value: t.slice(m[0].length), exported: true });
+    optionsDone = true;
     i++;
   }
-  return analyze(fields.slice(i), { ...cc, vars, cwds });
+  // env runs a program: a shell builtin after it (unset, cd, export) does not change this shell.
+  return analyze(fields.slice(i), { ...cc, vars, cwds, external: true });
 }
 
 /** Splits a string into words like the shell would (used for env -S and alias values). */
@@ -2123,7 +2422,7 @@ function runSudo(fields, cc) {
   for (let m; i < fields.length && !fields[i].unknown && (m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(fields[i].text)); i++) {
     vars.set(m[1], { value: fields[i].text.slice(m[0].length), exported: true });
   }
-  return analyze(fields.slice(i), { ...cc, vars, cwds });
+  return analyze(fields.slice(i), { ...cc, vars, cwds, external: true });
 }
 
 function runXargs(fields, cc) {
@@ -2139,7 +2438,7 @@ function runXargs(fields, cc) {
     if (o.name === "-i" || o.name === "--replace") replace = o.value && !o.value.unknown ? o.value.text || "{}" : "{}";
   }
   // Arguments read from standard input are appended (or substituted) at run time.
-  return analyze(fields.slice(i), { ...cc, appended: true, replace, feed: cc.piped, stdin: null, piped: null });
+  return analyze(fields.slice(i), { ...cc, appended: true, replace, feed: cc.piped, stdin: null, piped: null, external: true });
 }
 
 function runFind(fields, cc) {
@@ -2147,14 +2446,14 @@ function runFind(fields, cc) {
     if (!["-exec", "-execdir", "-ok", "-okdir"].includes(fields[k].text)) continue;
     let end = k + 1;
     while (end < fields.length && fields[end].text !== ";" && fields[end].text !== "+") end++;
-    analyze(fields.slice(k + 1, end), { ...cc, appended: true, replace: "{}", feed: null, stdin: null, piped: null });
+    analyze(fields.slice(k + 1, end), { ...cc, appended: true, replace: "{}", feed: null, stdin: null, piped: null, external: true });
     k = end;
   }
 }
 
 function runWatch(fields, cc) {
   const { i, opts } = parseOptions(fields, 1, { short: "nq", long: ["--interval", "--equexit"] });
-  if (opts.some((o) => o.name === "-x" || o.name === "--exec")) return analyze(fields.slice(i), cc);
+  if (opts.some((o) => o.name === "-x" || o.name === "--exec")) return analyze(fields.slice(i), { ...cc, external: true });
   return runScript(fieldOf(joinFields(fields.slice(i))), cc);
 }
 
@@ -2193,7 +2492,7 @@ function runScreen(fields, cc) {
   const x = fields.findIndex((f) => !f.unknown && /^-[A-Za-z]*[XQ]$/.test(f.text));
   if (x > 0) return runEachAsScript(fields.slice(x + 1), cc);
   const { i } = parseOptions(fields, 1, { short: "ScehpstT" });
-  return analyze(fields.slice(i), cc);
+  return analyze(fields.slice(i), { ...cc, external: true });
 }
 
 // su / runuser / script / flock: `-c 'command'` (also in clusters such as -lc, -qc, -xc) runs a shell
@@ -2240,8 +2539,8 @@ function runDashC(name, fields, cc) {
   }
   const dashes = fields[k]?.text === "--";
   const rest = fields.slice(dashes ? k + 1 : k);
-  if (name === "flock") return analyze(rest.slice(1), cc);
-  if (name === "runuser" && user) return analyze(rest, cc);
+  if (name === "flock") return analyze(rest.slice(1), { ...cc, external: true });
+  if (name === "runuser" && user) return analyze(rest, { ...cc, external: true });
   // su USER -- -c 'cmd': arguments after -- are passed to the shell.
   if ((name === "su" || name === "runuser") && dashes) return runShell([fieldOf("sh"), ...rest], cc);
 }
@@ -2472,6 +2771,7 @@ const RISKY_GH = new Set(["merge", "delete", "api", "alias", "sync"]);
  * decides them is not understood.
  */
 function crude(text, cc, { strict = false } = {}) {
+  if (text.includes(NOT_FOUND_HOOK)) throw new Deny(`${NOT_FOUND_HOOK_REASON} (found in a construct the guard cannot parse reliably)`);
   // Quotes, brackets and object keys (`{ args: [...] }`) are dropped so argv arrays read as commands.
   const cleaned = text
     .replaceAll(UNK, " ")
@@ -3060,7 +3360,7 @@ function runCommandArgs(cmd, cc, what) {
   if (cmd.length === 0) return;
   if (cmd.some((f) => f.unknown)) throw new Deny(`${what} with a command computed at run time cannot be checked`);
   runScript(cmd[0], cc, { positional: cmd.map((f) => f.text) });
-  if (cmd.length > 1) analyze(cmd, { ...cc, stdin: null, piped: null });
+  if (cmd.length > 1) analyze(cmd, { ...cc, stdin: null, piped: null, external: true });
 }
 
 function checkSubmodule(args, cc) {
@@ -3244,8 +3544,12 @@ function targetBranches(target, cc) {
   return [...out];
 }
 
-/** gh: pr merge, repo delete, merge through gh api, and aliases. `cc` is absent for a speculative check. */
-function analyzeGh(fields, cc) {
+/**
+ * gh: pr merge, repo delete, merge through gh api, and aliases. `speculative`: the command name is a
+ * quoted run-time word ("$G") that may be gh; the rules for run-time parts still apply (a "$G" api -i$X
+ * is as dangerous as gh api -i$X), but a run-time subcommand alone is not denied (it is rarely gh).
+ */
+function analyzeGh(fields, cc, { speculative = false } = {}) {
   const t = fields.map((f) => f.text);
   const positional = [];
   for (let k = 1; k < t.length; k++) {
@@ -3253,8 +3557,8 @@ function analyzeGh(fields, cc) {
     else if (!t[k].startsWith("-")) positional.push(t[k]);
   }
   const [group, action] = positional;
-  if (cc && (group?.includes(UNK) || (group !== "api" && action?.includes(UNK)))) throw new Deny("a gh command computed at run time cannot be checked");
-  if (cc?.appended && (positional.length < 2 || group === "api" || group === "alias"))
+  if (!speculative && (group?.includes(UNK) || (group !== "api" && action?.includes(UNK)))) throw new Deny("a gh command computed at run time cannot be checked");
+  if (!speculative && cc.appended && (positional.length < 2 || group === "api" || group === "alias"))
     throw new Deny("a gh command whose arguments xargs or find supplies at run time cannot be checked");
   if (group === "pr" && action === "merge") throw new Deny(`merging a pull request with gh pr merge is not allowed: ${GATED_MERGE}`);
   if (group === "repo" && action === "delete") throw new Deny("deleting a repository needs the user's explicit authorization");
@@ -3287,18 +3591,27 @@ function analyzeGh(fields, cc) {
   let body = false;
   const endpoints = [];
   const params = [];
-  for (let k = t.indexOf("api") + 1; k > 0 && k < t.length; k++) {
-    const x = t[k];
-    if (x === "-X" || x === "--method") method = t[k + 1] ?? UNK;
+  const apiAt = t.indexOf("api");
+  const args = t.slice(apiAt + 1);
+  for (let k = 0; k < args.length; k++) {
+    // gh parses flags with pflag: short flags group (-iX PUT, -iXPUT, -iH 'h: v'); expanded one by one.
+    if (/^-[^-]./.test(args[k]) || args[k] === `-${UNK}`) args.splice(k, 1, ...expandShortFlags(args[k], cc));
+    const x = args[k];
+    if (x === "-X" || x === "--method") method = args[k + 1] ?? UNK;
     else if (x.startsWith("--method=")) method = x.slice("--method=".length);
     else if (/^-X./.test(x)) method = x.slice(2).replace(/^=/, "");
-    if (/^(?:-[fF]|--(?:raw-)?field)$/.test(x)) params.push(t[k + 1] ?? UNK);
+    if (/^(?:-[fF]|--(?:raw-)?field)$/.test(x)) params.push(args[k + 1] ?? UNK);
     else if (/^--(?:raw-)?field=/.test(x)) params.push(x.slice(x.indexOf("=") + 1));
     else if (/^-[fF]./.test(x)) params.push(x.slice(2));
     if (x === "--input" || x.startsWith("--input=")) body = true;
     if (API_VALUES.has(x)) k++;
     else if (!x.startsWith("-")) endpoints.push(x);
   }
+  // A run-time argument that may be an option (-XDELETE, or -X DELETE once split): gh accepts one endpoint,
+  // so a second endpoint candidate after it, or an unquoted expansion that may split, means it can be one.
+  const runtime = fields.slice(apiAt + 1).filter((f) => f.unknown && f.text.startsWith(UNK) && !f.refSafe);
+  if (cc && runtime.length > 0 && (endpoints.length > 1 || runtime.some((f) => f.split)))
+    throw new Deny("a gh api argument computed at run time could be an option such as -X DELETE and cannot be checked");
   // GraphQL mutations that merge, delete or rewrite refs, or weaken protection. The GraphQL endpoint is
   // recognised however it is spelled: /graphql, https://api.github.com/graphql, api/graphql (GHES),
   // percent-escaped, with a query string (which is checked for mutations too).
@@ -3354,6 +3667,40 @@ function analyzeGh(fields, cc) {
     }
   }
   if (t.some((x) => /pulls\/[^/\s?#]+\/merge(?:[/?#]|$)/.test(normalizeApiPath(x).text))) throw new Deny(`merging a pull request through the API is not allowed: ${GATED_MERGE}`);
+}
+
+// gh api short flags (pflag): the ones that take a value, and the boolean ones (-i --include, -h --help).
+const GH_API_VALUE_LETTERS = "XfFHqtpR";
+const GH_API_BOOL_LETTERS = "ih";
+
+/**
+ * Splits a pflag short-flag token into separate flags: -iXPUT → -i -X PUT, -iX → -i -X (the value is the
+ * next argument), -X=PUT → -X PUT. At a flag that takes a value, the rest of the token is that value. A
+ * group whose letters are computed at run time (-i$X) may hold any flag, such as -X DELETE.
+ */
+function expandShortFlags(token, cc) {
+  const out = [];
+  for (let j = 1; j < token.length; j++) {
+    const ch = token[j];
+    if (ch === UNK) {
+      if (cc) throw new Deny("a gh api option computed at run time (-i$X) could be -X DELETE and cannot be checked");
+      out.push(`-${token.slice(j)}`);
+      break;
+    }
+    out.push(`-${ch}`);
+    const rest = token.slice(j + 1);
+    if (GH_API_VALUE_LETTERS.includes(ch)) {
+      if (rest) out.push(rest.replace(/^=/, ""));
+      break;
+    }
+    if (rest.startsWith("=")) break; // -i=true: a boolean's explicit value
+    if (!GH_API_BOOL_LETTERS.includes(ch)) {
+      // An unknown letter: gh rejects the command; keep the rest so nothing is read as an endpoint.
+      if (rest) out.push(`-${rest}`);
+      break;
+    }
+  }
+  return out;
 }
 
 const MAX_DECODE_ROUNDS = 64;
@@ -3499,7 +3846,7 @@ function gitPushDestination({ cwd, args, env }) {
   return !r.error && r.status === 0 ? r.stdout.trim() : null;
 }
 
-function newCtx(cwd, resolver, pushDest = gitPushDestination) {
+function newCtx(cwd, resolver, pushDest = gitPushDestination, budgetMs = BUDGET_MS) {
   return {
     cwds: [cwd],
     vars: new Map(),
@@ -3509,23 +3856,30 @@ function newCtx(cwd, resolver, pushDest = gitPushDestination) {
     cache: new Map(),
     writes: { paths: new Set(), names: new Set(), unknown: false },
     heads: newHeads(),
-    loops: { passes: 0, calls: 0 },
+    loops: { passes: 0, calls: 0, steps: 0, deadline: Date.now() + budgetMs },
     functions: new Map(),
+    // Variables made readonly anywhere in the line so far (only grows; shared with subshells: fail closed).
+    readonly: new Set(),
     calling: new Set(),
     jumps: [],
     input: null,
+    traps: new Map(),
+    inTrap: false,
+    trapChecked: null,
   };
 }
 
 /**
  * Returns the first prohibition reason for a full Bash command, else null.
  * Options: `cwd` (the shell's directory), `branch` (fixed branch for every repository, for tests),
- * `resolveBranch` ({ cwd, args, env } → branch | null | UNKNOWN; each target counts as its own repository).
+ * `resolveBranch` ({ cwd, args, env } → branch | null | UNKNOWN; each target counts as its own repository),
+ * `budgetMs` (evaluation time budget; it can only be lowered below BUDGET_MS).
  */
 export function checkCommand(command, opts = {}) {
   const custom = opts.resolveBranch ?? ("branch" in opts ? () => opts.branch ?? null : null);
   const resolver = custom ? (spec) => ({ repo: JSON.stringify([spec.cwd, spec.args, spec.env]), branches: [custom(spec)] }) : gitTarget;
-  const ctx = newCtx(opts.cwd ?? process.cwd(), resolver, custom ? () => null : gitPushDestination);
+  const budgetMs = Math.min(BUDGET_MS, opts.budgetMs > 0 ? opts.budgetMs : BUDGET_MS);
+  const ctx = newCtx(opts.cwd ?? process.cwd(), resolver, custom ? () => null : gitPushDestination, budgetMs);
   try {
     let nodes;
     try {
@@ -3544,6 +3898,45 @@ export function checkCommand(command, opts = {}) {
   }
 }
 
+/** checkCommand, falling back to the fail-closed scan on an internal error rather than giving up silently. */
+function decide(command, cwd, budgetMs) {
+  try {
+    return checkCommand(command, { cwd, budgetMs });
+  } catch {
+    return crudeDecision(command, cwd);
+  }
+}
+
+/** The fail-closed scan alone (a linear pass over the text). */
+function crudeDecision(command, cwd) {
+  const ctx = newCtx(cwd, gitTarget);
+  try {
+    crude(command, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { strict: true });
+  } catch (e) {
+    return e instanceof Deny ? e.reason : null;
+  }
+  return null;
+}
+
+// Claude Code runs the command when a PreToolUse hook times out or crashes (a non-blocking error), so the
+// check runs in a worker thread under a watchdog that denies when the worker has not decided in time
+// (well within the 10 s hook timeout), runs out of memory or exits without a decision: fail closed,
+// whatever the input. The evaluation budget (BUDGET_MS, MAX_STEPS) normally stops it first.
+const WATCHDOG_MS = 7000;
+const WORKER_HEAP_MB = 1024;
+
+function respond(reason) {
+  if (!reason) process.exit(0);
+  const out = JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: `NEXORA-OP-1 §3: ${reason}. Do not work around this guard; ask the user.`,
+    },
+  });
+  process.stdout.write(out, () => process.exit(0));
+}
+
 function main() {
   let input;
   try {
@@ -3554,28 +3947,35 @@ function main() {
   const command = input?.tool_input?.command;
   if (typeof command !== "string") return;
   const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();
-  let reason;
+  // These variables can only lower the limits (tests of the fail-closed paths).
+  const budgetMs = Number(process.env.NEXORA_GUARD_BUDGET_MS) || undefined;
+  const watchdogMs = Math.min(WATCHDOG_MS, Number(process.env.NEXORA_GUARD_WATCHDOG_MS) || WATCHDOG_MS);
+  let worker;
   try {
-    reason = checkCommand(command, { cwd });
+    worker = new Worker(fileURLToPath(import.meta.url), {
+      workerData: { nexoraGuard: true, command, cwd, budgetMs },
+      resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
+    });
   } catch {
-    // Internal error: fall back to the fail-closed scan rather than giving up silently.
-    const ctx = newCtx(cwd, gitTarget);
-    try {
-      crude(command, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { strict: true });
-    } catch (e) {
-      reason = e instanceof Deny ? e.reason : null;
-    }
+    return respond(decide(command, cwd, budgetMs)); // no worker threads: check in this thread
   }
-  if (!reason) return;
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: `NEXORA-OP-1 §3: ${reason}. Do not work around this guard; ask the user.`,
-      },
-    }),
+  let done = false;
+  const finish = (reason) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    respond(reason);
+  };
+  const timer = setTimeout(() => finish("the command could not be checked within the hook's time limit"), watchdogMs);
+  worker.once("message", (reason) => finish(reason));
+  // A worker that fails outside checkCommand (it cannot start, or runs out of memory): the scan alone.
+  worker.once("error", (e) =>
+    finish(e?.code === "ERR_WORKER_OUT_OF_MEMORY" ? "the command needs too much memory to be checked" : crudeDecision(command, cwd)),
   );
+  worker.once("exit", () => finish("the guard stopped without a decision"));
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+else if (!isMainThread && workerData?.nexoraGuard) {
+  parentPort.postMessage(decide(workerData.command, workerData.cwd, workerData.budgetMs));
+}

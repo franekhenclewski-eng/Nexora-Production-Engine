@@ -6,10 +6,11 @@
  *
  * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
  * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
- * one holds a settled review, and only when the head's review is not finished), the rules active on `main`, main's commit (refs/heads/main, never the ambiguous
+ * one holds a settled review, and only when the head has no completed review made for this PR), the rules active on `main`, main's commit (refs/heads/main, never the ambiguous
  * `main`) and the gate files at that commit, the Graphify findings ledger as of the head commit, only
- * when the PR changes them package.json and package-lock.json at the head and at main's commit, and
- * every changed file under .claude/ at the head, and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
+ * when the PR changes them package.json and package-lock.json at the head and at main's commit,
+ * every changed file under .claude/ at the head and the head's tree (git file modes: a changed symbolic link
+ * or submodule is refused), and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
  * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
  * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
  * `merged: true`. When the review that counted was not the head's, it prints a reminder to triage the
@@ -35,6 +36,7 @@ import {
   CombinedStatusPageSchema,
   ContentsFileSchema,
   GATE_FILES,
+  GitTreeSchema,
   GRAPHIFY_APP,
   MainRefSchema,
   PACKAGE_JSON,
@@ -45,8 +47,10 @@ import {
   ReviewSchema,
   evaluateMergeReadiness,
   foldPath,
+  graphifyOfHead,
   graphifyReviewOf,
   isClaudeFile,
+  isGraphifyRun,
   renderConditions,
   type BranchRule,
   type ChangedFile,
@@ -56,6 +60,7 @@ import {
   type CommitStatus,
   type FilePair,
   type GateFile,
+  type HeadTree,
   type MergeReadiness,
   type PackageJsonPair,
   type PullRequest,
@@ -205,6 +210,7 @@ function paged<T>(io: MergePrIo, endpoint: string, page: (n: number) => T[]): T[
 interface Gathered {
   pr: PullRequest;
   checkRuns: CheckRun[];
+  headGraphifyRuns: CheckRun[];
   prCommitRuns: CommitRuns[];
   statuses: CommitStatus[];
   reviews: Review[];
@@ -214,6 +220,7 @@ interface Gathered {
   packageJson: PackageJsonPair | undefined;
   packageLock: FilePair | undefined;
   claudeFiles: ClaudeFile[];
+  headTree: HeadTree;
   rules: BranchRule[];
   ledger: Ledger;
 }
@@ -273,13 +280,28 @@ function claudeFiles(io: MergePrIo, repo: string, changed: ChangedFile[], head: 
 }
 
 /**
+ * The git file modes of the head's tree (one recursive read). Any failure, or a tree GitHub truncated, is
+ * returned as `error`, and the evaluation then refuses the PR: fail closed.
+ */
+function headTree(io: MergePrIo, repo: string, head: string): HeadTree {
+  try {
+    const tree = apiJson(io, GitTreeSchema, `repos/${repo}/git/trees/${head}?recursive=1`);
+    if (tree.truncated) return { error: "GitHub truncated the tree" };
+    return { modes: new Map(tree.tree.map((e) => [e.path, e.mode])) };
+  } catch (error) {
+    return { error: describeError(error) };
+  }
+}
+
+/**
  * The Graphify app's check runs on the PR's commits other than the head, newest first, read only until one
- * holds a settled review (graphifyReviewOf) and not at all when the head's own review is finished. Runs are
- * filtered to the Graphify app (`app_id`): a same-named run from another app is never read as a review.
+ * holds a settled review (graphifyReviewOf) and not at all when the head's own review (made for this PR) is
+ * finished or completed: a completed review of the head is never bypassed. Runs are filtered to the Graphify
+ * app (`app_id`): a same-named run from another app is never read as a review.
  */
 function graphifyHistory(io: MergePrIo, repo: string, number: number, head: string, headRuns: CheckRun[], reviews: Review[]): CommitRuns[] {
   const now = io.now();
-  if (graphifyReviewOf(head, headRuns, reviews, now).reviewed) return [];
+  if (!graphifyOfHead(head, headRuns, reviews, now, { number, repo }).olderMayCount) return [];
   // GitHub lists at most 250 commits of a PR, the oldest; the evaluation notes it when the PR has more.
   const commits = paged(io, "commits", (n) => apiJson(io, PullCommitSchema.array(), `repos/${repo}/pulls/${number}/commits?per_page=${PAGE_SIZE}&page=${n}`));
   const history: CommitRuns[] = [];
@@ -299,17 +321,23 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const pr = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${number}`);
   const head = pr.head.sha;
   const checkRuns = paged(io, "check-runs", (n) => apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${head}/check-runs?per_page=${PAGE_SIZE}&page=${n}`).check_runs);
+  // The Graphify app's runs on the head, superseded ones included: GitHub's default (`filter=latest`) may list
+  // only a re-run (queued, or "Not reviewed") and hide an earlier completed review of the head.
+  const headGraphifyRuns = paged(io, "check-runs", (n) =>
+    apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${head}/check-runs?app_id=${GRAPHIFY_APP.id}&filter=all&per_page=${PAGE_SIZE}&page=${n}`).check_runs,
+  );
   const statuses = paged(io, "status", (n) => apiJson(io, CombinedStatusPageSchema, `repos/${repo}/commits/${head}/status?per_page=${PAGE_SIZE}&page=${n}`).statuses);
   // Reviews before their comments: a review that is seen has its inline comments in the later read.
   const reviews = paged(io, "reviews", (n) => apiJson(io, ReviewSchema.array(), `repos/${repo}/pulls/${number}/reviews?per_page=${PAGE_SIZE}&page=${n}`));
   const reviewComments = paged(io, "comments", (n) => apiJson(io, ReviewCommentSchema.array(), `repos/${repo}/pulls/${number}/comments?per_page=${PAGE_SIZE}&page=${n}`));
-  const prCommitRuns = graphifyHistory(io, repo, number, head, checkRuns, reviews);
+  const prCommitRuns = graphifyHistory(io, repo, number, head, [...checkRuns, ...headGraphifyRuns.filter(isGraphifyRun)], reviews);
   const changedFiles = paged(io, "files", (n) => apiJson(io, ChangedFileSchema.array(), `repos/${repo}/pulls/${number}/files?per_page=${PAGE_SIZE}&page=${n}`));
   const main = mainSha(io, repo);
   const touches = (name: string): boolean => changedFiles.some((f) => [f.filename, f.previous_filename].some((p) => p !== undefined && foldPath(p) === name));
   const packageJson = touches(PACKAGE_JSON) ? filePair(io, repo, PACKAGE_JSON, head, main) : undefined;
   const packageLock = touches(PACKAGE_LOCK) ? filePair(io, repo, PACKAGE_LOCK, head, main) : undefined;
   const claude = claudeFiles(io, repo, changedFiles, head);
+  const tree: HeadTree = changedFiles.some((f) => f.status !== "removed") ? headTree(io, repo, head) : { modes: new Map<string, string>() };
   const rules = apiJson(io, BranchRuleSchema.array(), `repos/${repo}/rules/branches/main`);
   // The ledger as of the head commit: that is the ledger the merge brings into main.
   const ledgerEndpoint = `repos/${repo}/contents/${LEDGER_PATH}?ref=${head}`;
@@ -320,7 +348,7 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   } catch (error) {
     throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  return { pr, checkRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, rules, ledger };
+  return { pr, checkRuns, headGraphifyRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, headTree: tree, rules, ledger };
 }
 
 function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {

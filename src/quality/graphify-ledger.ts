@@ -512,6 +512,12 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     // Also for a head already listed: a re-review of it, or a record that now carries the review's real date.
     if (seenAt > entry.lastSeenAt) entry.lastSeenAt = seenAt;
     if (seenAt < entry.firstSeenAt) entry.firstSeenAt = seenAt;
+    if (blocking === true && dismissedWithoutUser(entry)) {
+      // GF-0045: Graphify now gates it as blocking, and only the user dismisses a blocking finding. Reopen it
+      // (the gate refuses a merge while it is open) instead of throwing, which would record nothing at all.
+      entry.status = "open";
+      entry.notes = `Reopened ${seenAt}: a review gated it as blocking; it was dismissed as false-positive without user-decision: evidence (${entry.resolution ?? "no resolution"}).`;
+    }
     // An unknown gate is no evidence that the finding blocks: it does not overturn an earlier dismissal
     // (which would abort recording every other finding of the review); the report flags it instead.
     if (blocking === true || (blocking === "unknown" && entry.blocking === false && !dismissedWithoutUser(entry))) entry.blocking = blocking;

@@ -48,8 +48,9 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 
 ## Procedure after every push
 
-1. Wait for the Graphify review of the current head (a merge does not wait for it once a finished review of the PR
-   counts — see the notes below; then run this procedure for the final head after the merge). Get the findings as JSON in scratch space (not the
+1. Wait for the Graphify review of the current head (a merge does not wait for it while it is queued or running once
+   a finished review of the PR counts — see the notes below; then run this procedure for the final head after the
+   merge; a finished head review that reports findings is triaged before the merge). Get the findings as JSON in scratch space (not the
    repository). Preferred — complete and keyed — the PR's inline review comments:
    `gh api "repos/{owner}/{repo}/pulls/{n}/comments?per_page=100" > /tmp/review.json`.
    Alternative: the Graphify MCP tool `review_status` called **with** `repository` and `pr_number` (without
@@ -95,9 +96,14 @@ false "known" could hide a real defect, a false "new" costs one investigation.
 - Graphify reviews run asynchronously: its check run reports "review starts once pushes stop for 30 minutes".
   Every push restarts that wait, so batch fixes into few pushes. Until a finished review of the PR exists, the
   Graphify part of NEXORA-OP-1 §11 is reported as *pending*, not as passed; once one exists with every finding
-  resolved, a still-pending review of the head is reported as pending and triaged after the merge.
-- Merging (NEXORA-OP-1 §2.5, §11) does not wait for the review of the final head: the gate needs one finished
-  Graphify review of any commit of the PR, made for this PR, every finding posted on the PR (on any commit) in the ledger with a
-  status other than `open`, and no open entries. When `npm run merge-pr` prints "Graphify review of <sha> pending:
+  resolved, a still-pending (queued or running) review of the head is reported as pending and triaged after the
+  merge.
+- Merging (NEXORA-OP-1 §2.5, §11) does not wait for a queued or running review of the final head: the gate needs
+  one finished Graphify review of any commit of the PR, made for this PR (the head's own review included), every
+  finding posted on the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once
+  Graphify has completed a review of the head — clean or with findings, made for this PR or for another — the gate
+  does not fall back to an older review: it waits (retryable, exit 3) only during the 5 minutes after that review
+  completes, then refuses (exit 1) while a findings review's inline findings are missing or when the head's review
+  was made for another PR only, and needs the head review's findings in the ledger like any other. When `npm run merge-pr` prints "Graphify review of <sha> pending:
   triage it after merge", run this procedure for that head once its review arrives (`--head <sha>`) and fix its
   valid findings in a follow-up PR.

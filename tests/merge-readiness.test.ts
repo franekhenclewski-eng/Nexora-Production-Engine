@@ -5,6 +5,8 @@ import { parseArgs, repoFromRemoteUrl, runMergePr, UsageError, type MergePrIo } 
 import {
   CONDITION_IDS,
   GATE_FILES,
+  GATE_PACKAGE_SCOPES,
+  GATE_RUNTIME_PACKAGES,
   GITHUB_ACTIONS_APP_ID,
   GRAPHIFY_APP,
   GRAPHIFY_BOT,
@@ -23,8 +25,10 @@ import {
   foldPath,
   type BranchRule,
   type CheckRun,
+  type ChangedFile,
   type CommitRuns,
   type GateFile,
+  type HeadTree,
   type MergeReadinessInput,
   type PullRequest,
   type Review,
@@ -113,7 +117,18 @@ function ledger(withOpen = false): Ledger {
   });
 }
 
+/** The head's tree with every changed, not removed, file as an ordinary file (mode 100644), plus `modes`. */
+const treeOf = (files: readonly ChangedFile[], modes: Record<string, string> = {}): HeadTree => ({
+  modes: new Map([...files.filter((f) => f.status !== "removed").map((f): [string, string] => [f.filename, "100644"]), ...Object.entries(modes)]),
+});
+
+/** A ready input; unless `headTree` is overridden, the head's tree holds the changed files as ordinary files. */
 function ready(overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput {
+  const input = readyWithoutTree(overrides);
+  return "headTree" in overrides ? input : { ...input, headTree: treeOf(input.changedFiles) };
+}
+
+function readyWithoutTree(overrides: Partial<MergeReadinessInput>): MergeReadinessInput {
   return {
     pr: pr(),
     checkRuns: [run(VERIFY_CHECK), run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success")],
@@ -340,7 +355,8 @@ describe("merge readiness: a completed Graphify run is not yet a finished review
   });
 
   it("accepts a settled review that reports no findings without an inline-findings review", () => {
-    const clean = run(GRAPHIFY_CHECK, "success", "completed", { output: { title: "5/5 · Safe to merge", summary: "**Since the last review:** 9 of 9 fixed, 0 open" } });
+    // GitHub links the run on a PR's head to the PR (pull_requests).
+    const clean = run(GRAPHIFY_CHECK, "success", "completed", { output: { title: "5/5 · Safe to merge", summary: "**Since the last review:** 9 of 9 fixed, 0 open" }, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] });
     expect(failing(ready({ checkRuns: [run(VERIFY_CHECK), clean], reviews: [], reviewComments: [] }))).toEqual([]);
   });
 
@@ -384,10 +400,8 @@ describe("merge readiness: one settled Graphify review of the PR suffices; the h
     expect(detail(input, "checks-complete")).toMatch(/Graphify app's run on the head is queued \(not a required check\)/);
   });
 
-  it("is also ready while the head's review is in progress, or completed moments ago", () => {
+  it("is also ready while the head's review is in progress", () => {
     expect(failing(earlierInput({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "in_progress")] }))).toEqual([]);
-    const fresh = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: new Date(NOW.getTime() - 3000).toISOString() });
-    expect(failing(earlierInput({ checkRuns: [run(VERIFY_CHECK), fresh] }))).toEqual([]);
   });
 
   it("reports the head as reviewed when the head's own review counts", () => {
@@ -490,9 +504,15 @@ describe("merge readiness: one settled Graphify review of the PR suffices; the h
       expect(failing(input)).toEqual(["graphify-reviewed"]);
     });
 
+    it("GF-0044 does not count a run whose pull_requests entry names no base repository", () => {
+      for (const entry of [{ number: N }, { number: N, base: {} }, { number: N, base: { repo: {} } }]) {
+        expect(failing(shared({ pull_requests: [entry] })), JSON.stringify(entry)).toEqual(["graphify-reviewed"]);
+      }
+    });
+
     it("counts it when the run lists this PR, or Graphify posted a review of that commit on this PR", () => {
       expect(failing(shared(ofThisPr))).toEqual([]);
-      expect(failing(shared({ pull_requests: [{ number: N }] }))).toEqual([]);
+      expect(failing(shared({ pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] }))).toEqual([]);
       const reviewedHere = earlierInput({ prCommitRuns: cleanEarlier(), reviews: [{ user: { login: GRAPHIFY_BOT }, commit_id: EARLIER, body: "", submitted_at: SETTLED }], reviewComments: [] });
       expect(failing(reviewedHere)).toEqual([]);
       const reviewedBySomeoneElse = earlierInput({ prCommitRuns: cleanEarlier(), reviews: [{ user: { login: "someone" }, commit_id: EARLIER, body: "", submitted_at: SETTLED }], reviewComments: [] });
@@ -601,8 +621,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
   it("protects exactly the permission core", () => {
     expect([...PROTECTED_PATHS]).toEqual([
       "docs/policy/",
-      ".claude/settings.json",
-      ".claude/settings.local.json",
+      ".claude/settings*.json",
       "scripts/hooks/",
       "scripts/check-policy.mjs",
       ".github/workflows/ci.yml",
@@ -612,7 +631,9 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       "npm-shrinkwrap.json",
       ".mcp.json",
     ]);
-    expect([...PROTECTED_ANYWHERE]).toEqual([".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".npmrc", ".gitattributes", "node_modules/"]);
+    expect([...PROTECTED_ANYWHERE]).toEqual([".claude/settings*.json", ".mcp.json", ".npmrc", ".gitattributes", "node_modules/"]);
+    expect([...GATE_PACKAGE_SCOPES]).toEqual(["src/package.json", "src/github/package.json", "src/quality/package.json"]);
+    expect([...GATE_RUNTIME_PACKAGES]).toEqual(["zod", "yaml", "tsx"]);
     expect([...PROTECTED_PACKAGE_SCRIPTS]).toEqual(["verify", "merge-pr", "check:policy", "check:ledger", "lint", "typecheck", "test", "build"]);
   });
 
@@ -690,7 +711,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
     const changed = [{ filename: "src/x.ts" }, { filename: "package.json" }];
 
     it("merges a dependency-only change that leaves the gate's runtime packages alone", () => {
-      const input = ready({ changedFiles: changed, packageJson: { head: pkg(SCRIPTS, { zod: "4.6.7", yaml: "2.10.0", "left-pad": "1.3.0" }), main: pkg(SCRIPTS) } });
+      const input = ready({ changedFiles: changed, packageJson: { head: pkg(SCRIPTS, { zod: "4.6.7", "left-pad": "1.3.0" }), main: pkg(SCRIPTS) } });
       expect(failing(input)).toEqual([]);
       expect(detail(input, "protected-paths")).toMatch(/package\.json changes no script that Verify or the gate runs and nothing the gate loads/);
     });
@@ -772,6 +793,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
     const base: Record<string, unknown> = {
       "": { name: "x", dependencies: { yaml: "2.9.1", zod: "4.6.7" }, devDependencies: { tsx: "4.23.16", typescript: "6.0.3", vitest: "5.1.2" } },
       "node_modules/yaml": entry("2.9.1"),
+      "node_modules/left-pad": entry("1.3.0"),
       "node_modules/zod": entry("4.6.7"),
       "node_modules/tsx": entry("4.23.16", { dev: true, dependencies: { esbuild: "~0.28.0" }, optionalDependencies: { fsevents: "~2.3.3" }, bin: { tsx: "dist/cli.mjs" } }),
       "node_modules/esbuild": entry("0.28.1", { dev: true, hasInstallScript: true, optionalDependencies: { "@esbuild/linux-x64": "0.28.1" }, bin: { esbuild: "bin/esbuild" } }),
@@ -784,7 +806,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
     const MAIN = lock(base);
 
     it.each<[string, Record<string, unknown>]>([
-      ["a yaml bump", { "node_modules/yaml": entry("2.10.0") }],
+      ["a left-pad bump", { "node_modules/left-pad": entry("1.3.1") }],
       ["a typescript bump (same bin provider)", { "node_modules/typescript": entry("6.0.4", { dev: true, bin: { tsc: "bin/tsc", tsserver: "bin/tsserver" } }) }],
       ["a new dependency without install script or tool bin", { "node_modules/left-pad": entry("1.3.0") }],
     ])("merges %s", (_label, patch) => {
@@ -906,6 +928,271 @@ describe("merge readiness: protected paths (the permission core) and the gate th
   });
 });
 
+describe("merge readiness: what decides the code the gate runs (review of d06c5ce)", () => {
+  const manifest = (extra: Record<string, unknown>): string =>
+    JSON.stringify({ name: "nexora-production-engine", type: "module", scripts: SCRIPTS, dependencies: { zod: "4.6.7", yaml: "2.9.1" }, devDependencies: { tsx: "4.23.16" }, ...extra });
+  const changed = [{ filename: "package.json" }, { filename: "lib/fake-zod.mjs" }];
+
+  it("refuses a root package.json renamed to a dependency of the gate with exports (Node resolves a package's own name first)", () => {
+    const head = manifest({ name: "zod", exports: "./lib/fake-zod.mjs" });
+    const input = ready({ changedFiles: changed, packageJson: { head, main: manifest({}) } });
+    expect(failing(input)).toEqual(["protected-paths"]);
+    expect(detail(input, "protected-paths")).toContain("package.json (gate runtime: name, exports)");
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["a renamed root package", { name: "zod" }, "name"],
+    ["added exports", { exports: { ".": "./x.mjs" } }, "exports"],
+    ["a changed main", { main: "./x.mjs" }, "main"],
+    ["a yaml bump (the gate parses .claude/ frontmatter with yaml)", { dependencies: { zod: "4.6.7", yaml: "2.10.0" } }, "dependencies.yaml"],
+  ])("refuses %s", (_label, extra, field) => {
+    expect(changedGateRuntimeManifest({ head: manifest(extra), main: manifest({}) })).toEqual({ ok: true, changed: [field] });
+    expect(failing(ready({ changedFiles: [{ filename: "package.json" }], packageJson: { head: manifest(extra), main: manifest({}) } }))).toEqual(["protected-paths"]);
+  });
+
+  it("refuses a yaml swap in package-lock.json", () => {
+    const lock = (version: string) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/yaml": { version } } });
+    expect(changedGateRuntimeLock({ head: lock("2.10.0"), main: lock("2.9.1") })).toEqual({ ok: true, changed: ["node_modules/yaml"] });
+  });
+
+  it.each(["src/package.json", "src/github/package.json", "src/quality/package.json", "SRC/Package.JSON", "src/Quality/package.json"])(
+    "refuses %s, a package scope of a gate file, whatever it contains",
+    (filename) => {
+      const input = ready({ changedFiles: [{ filename, status: "added" }, { filename: "src/fake-zod.mjs", status: "added" }] });
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toContain(filename);
+    },
+  );
+
+  it("merges a package.json in a directory that holds no gate file", () => {
+    expect(failing(ready({ changedFiles: [{ filename: "src/brief/package.json" }, { filename: "examples/site/package.json" }] }))).toEqual([]);
+  });
+
+  it.each(["src/node_modules", "node_modules", "src/github/node_modules", "sub/.claude", ".claude", "x/.Claude", "src/github", "docs/policy", "scripts/hooks"])(
+    "refuses %s, a protected directory as a path of its own (a symbolic link committed in its place)",
+    (filename) => {
+      expect(failing(ready({ changedFiles: [{ filename, status: "added" }] }))).toEqual(["protected-paths"]);
+    },
+  );
+
+  it("refuses the src/node_modules link of the review by its path alone (the tree here reports it as an ordinary file)", () => {
+    const files = [{ filename: "src/node_modules" }, { filename: "vendor/zod/package.json" }, { filename: "vendor/zod/index.mjs" }];
+    const input = ready({ changedFiles: files });
+    expect(failing(input)).toEqual(["protected-paths"]);
+    expect(detail(input, "protected-paths")).toMatch(/src\/node_modules/);
+  });
+
+  it.each([".claude/settings.dev.json", "x/.claude/settings.foo.json", ".claude/Settings.Local.JSON", "a/b/.claude/settings-anything.json"])(
+    "refuses %s (.claude/settings*.json in any directory)",
+    (filename) => {
+      expect(failing(ready({ changedFiles: [{ filename }] }))).toEqual(["protected-paths"]);
+    },
+  );
+
+  describe("symbolic links and submodules are refused wherever they are", () => {
+    const files = [{ filename: "src/x.ts" }, { filename: "vendor/link" }];
+
+    it.each<[string, string]>([
+      ["120000", "a symbolic link"],
+      ["160000", "a submodule"],
+      ["040000", "file mode 040000"],
+    ])("refuses a changed path with mode %s", (mode, what) => {
+      const input = ready({ changedFiles: files, headTree: treeOf(files, { "vendor/link": mode }) });
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toContain(`vendor/link (${what})`);
+    });
+
+    it("merges ordinary and executable files", () => {
+      const input = ready({ changedFiles: files, headTree: treeOf(files, { "vendor/link": "100755" }) });
+      expect(failing(input)).toEqual([]);
+      expect(detail(input, "protected-paths")).toMatch(/every added or changed path is an ordinary file/);
+    });
+
+    it.each<[string, Partial<MergeReadinessInput>, RegExp]>([
+      ["the tree was not read", { headTree: undefined }, /not read: symbolic links could not be ruled out/],
+      ["reading the tree failed", { headTree: { error: "GitHub truncated the tree" } }, /could not be read: GitHub truncated the tree/],
+      ["a changed path is missing from the tree", { headTree: treeOf([{ filename: "src/x.ts" }]) }, /vendor\/link \(not in the head's tree/],
+    ])("refuses (fails closed) when %s", (_label, overrides, message) => {
+      const input = ready({ changedFiles: files, ...overrides });
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toMatch(message);
+    });
+
+    it("needs no tree when the PR only removes files", () => {
+      expect(failing(ready({ changedFiles: [{ filename: "src/old.ts", status: "removed" }], headTree: undefined }))).toEqual([]);
+    });
+  });
+
+  describe(".claude/ files: permission keys are read from the parsed frontmatter and JSON too", () => {
+    const skill = (front: string) => `---\nname: x\ndescription: y\n${front}---\n\nbody\n`;
+    const path = ".claude/skills/x/SKILL.md";
+    const check = (text: string, p = path) => ready({ changedFiles: [{ filename: p }], claudeFiles: [{ path: p, text }] });
+
+    it.each<[string, string, string]>([
+      ["a \\x escape", '"allowed\\x2dtools": Bash(*)\n', "allowed-tools"],
+      ["a \\u escape", '"permission\\u002dmode": bypassPermissions\n', "permission-mode"],
+      ["an escaped line break in an explicit key", '? "allowed-\\\n  tools"\n: Bash(*)\n', "allowed-tools"],
+      ["a nested key", "metadata:\n  hooks: x\n", "hooks"],
+    ])("refuses a key spelled with %s", (_label, front, key) => {
+      const input = check(skill(front));
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "${key}")`);
+    });
+
+    it.each<[string, string, RegExp]>([
+      ["frontmatter that is not valid YAML", skill("a: [\n"), /not valid YAML/],
+      ["an unclosed frontmatter", "---\nname: x\ndescription: y\n", /frontmatter is not closed/],
+      ["an alias as a key", skill("a: &k hooks\n*k : x\n"), /not a plain scalar/],
+    ])("refuses (fails closed) %s", (_label, text, message) => {
+      const input = check(text);
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toMatch(message);
+    });
+
+    it("reads JSON files under .claude/ by their parsed keys", () => {
+      const json = ".claude/agents/x.json";
+      expect(failing(check('{"name": "x", "tools": ["Read"]}', json))).toEqual([]);
+      for (const text of ['{"allowed\\u002dtools": "Bash"}', '{"x": {"permissions": {"allow": ["Bash"]}}}', '{"MCP_Servers": {}}']) {
+        expect(failing(check(text, json))).toEqual(["protected-paths"]);
+        expect(detail(check(text, json), "protected-paths")).toContain(`${json} (permission key`);
+      }
+      expect(detail(check("{", json), "protected-paths")).toMatch(/not valid JSON/);
+    });
+
+    it("reads a large frontmatter in linear time (no quadratic duplicate-key check) and still finds a key in it", () => {
+      const keys = Array.from({ length: 30000 }, (_, i) => `k${i}: v\n`).join("");
+      const started = performance.now();
+      const input = check(skill(`${keys}hooks: x\n`));
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "hooks")`);
+      // About 10 s with the duplicate-key check, well under 1 s without it.
+      expect(performance.now() - started).toBeLessThan(4000);
+    });
+
+    it("finds a permission key that repeats an earlier key", () => {
+      const input = check(skill("hooks: a\nhooks: b\n"));
+      expect(failing(input)).toEqual(["protected-paths"]);
+      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "hooks")`);
+    });
+
+    it("merges an empty frontmatter and a file without one", () => {
+      expect(failing(check("---\n---\nbody\n"))).toEqual([]);
+      expect(failing(check("# no frontmatter\n"))).toEqual([]);
+    });
+  });
+});
+
+describe("merge readiness: a completed Graphify review of the head is never bypassed (review of d06c5ce)", () => {
+  const EARLIER = "e".repeat(40);
+  const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
+  const CLEAN = { title: "5/5 · Safe to merge", summary: "**Since the last review:** 9 of 9 fixed, 0 open" };
+  const reviewedEarlier: CommitRuns[] = [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: CLEAN, ...ofThisPr })] }];
+  const withEarlier = (head: CheckRun, overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
+    ready({ checkRuns: [run(VERIFY_CHECK), head], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], ...overrides });
+  const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
+
+  it("refuses (retryable) while the head's run that reports findings completed moments ago, even with an earlier clean review", () => {
+    const input = withEarlier(run(GRAPHIFY_CHECK, "success", "completed", { completed_at: ago(3), ...ofThisPr }));
+    const result = evaluateMergeReadiness(input);
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(result.retryable).toBe(true);
+    expect(result.graphify.reviewedCommit).toBeNull();
+    expect(detail(input, "graphify-reviewed")).toMatch(/3 s ago.*never bypassed by an older commit's review/);
+  });
+
+  it("refuses while the head's settled run reports findings but its inline-findings review is missing, even with an earlier clean review", () => {
+    const input = withEarlier(run(GRAPHIFY_CHECK, "success", "completed", ofThisPr));
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(detail(input, "graphify-reviewed")).toMatch(/inline-findings review of this commit is missing.*never bypassed/);
+    expect(evaluateMergeReadiness(input).graphify.reviewedCommit).toBeNull();
+  });
+
+  it("refuses (retryable) while even a clean head review settles: an older review counts only when the head has none", () => {
+    const input = withEarlier(run(GRAPHIFY_CHECK, "success", "completed", { completed_at: ago(10), output: CLEAN, ...ofThisPr }));
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(evaluateMergeReadiness(input).retryable).toBe(true);
+  });
+
+  it("sends a settled head review's findings through graphify-triaged instead of an older clean review", () => {
+    const input = withEarlier(run(GRAPHIFY_CHECK, "success", "completed", ofThisPr), {
+      reviews: [inlineReview()],
+      reviewComments: [{ body: marker(KEY_UNKNOWN), commit_id: HEAD }],
+    });
+    expect(failing(input)).toEqual(["graphify-triaged"]);
+    expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
+  });
+
+  it("still lets an older review count while the head has no completed review (none, queued, in progress, Not reviewed)", () => {
+    const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: a newer commit was pushed", summary: "" }, ...ofThisPr });
+    for (const head of [run("Other"), run(GRAPHIFY_CHECK, null, "queued"), run(GRAPHIFY_CHECK, null, "in_progress"), notReviewed]) {
+      const input = withEarlier(head);
+      expect(failing(input)).toEqual([]);
+      expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: EARLIER, headReviewed: false });
+    }
+  });
+
+  describe("a later 'Not reviewed' run on the head does not hide its earlier completed review", () => {
+    const LIMIT = { title: "Not reviewed — review limit reached", summary: "" };
+    const findings = (extra: Partial<CheckRun> = {}) => run(GRAPHIFY_CHECK, "success", "completed", { completed_at: ago(GRAPHIFY_SETTLE_MS / 1000 + 120), ...ofThisPr, ...extra });
+    const later = (extra: Partial<CheckRun> = {}) => run(GRAPHIFY_CHECK, "neutral", "completed", { output: LIMIT, ...ofThisPr, ...extra });
+    const otherPr = { pull_requests: [{ number: N + 1 }] };
+
+    it.each<[string, CheckRun, CheckRun]>([
+      ["both made for this PR", findings(), later()],
+      ["the review made for this PR, the later run for another", findings(), later(otherPr)],
+      ["the review not linked to this PR, the later run made for it", findings(otherPr), later()],
+    ])("refuses an older clean review while the head's review with findings lacks its inline review (%s)", (_label, review, notReviewed) => {
+      const input = ready({ checkRuns: [run(VERIFY_CHECK), review, notReviewed], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [] });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: null, headReviewed: false });
+      expect(detail(input, "graphify-reviewed")).toMatch(/never bypassed by an older commit's review/);
+    });
+
+    it("counts that review and sends its findings through graphify-triaged", () => {
+      const input = ready({
+        checkRuns: [run(VERIFY_CHECK), findings(), later()],
+        prCommitRuns: reviewedEarlier,
+        reviews: [inlineReview()],
+        reviewComments: [{ body: marker(KEY_UNKNOWN), commit_id: HEAD }],
+      });
+      expect(failing(input)).toEqual(["graphify-triaged"]);
+      expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
+    });
+
+    it("reads the head's superseded Graphify runs (headGraphifyRuns) besides the latest ones", () => {
+      const queued = run(GRAPHIFY_CHECK, null, "queued", ofThisPr);
+      const input = ready({ checkRuns: [run(VERIFY_CHECK), queued], headGraphifyRuns: [queued, findings()], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [] });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(evaluateMergeReadiness(input).retryable).toBe(true);
+      expect(detail(input, "graphify-reviewed")).toMatch(/inline-findings review of this commit is missing.*never bypassed/);
+      // A same-named run from another app among them is not read as a review.
+      const impostor = { ...findings(), app: { id: GRAPHIFY_APP.id + 1, slug: "look-alike" } };
+      expect(failing(ready({ checkRuns: [run(VERIFY_CHECK), queued], headGraphifyRuns: [impostor], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [] }))).toEqual([]);
+    });
+  });
+
+  describe("the head's run counts only when it was made for this PR", () => {
+    const otherPr = run(GRAPHIFY_CHECK, "success", "completed", { output: CLEAN, pull_requests: [{ number: N + 1 }] });
+
+    it("does not count a settled clean run on the head that GitHub links only to another PR", () => {
+      const input = ready({ checkRuns: [run(VERIFY_CHECK), otherPr], reviews: [], reviewComments: [] });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(detail(input, "graphify-reviewed")).toMatch(/not linked to PR #2/);
+      expect(evaluateMergeReadiness(input).graphify.reviewedCommit).toBeNull();
+    });
+
+    it("does not bypass it with an older review either (fail closed)", () => {
+      expect(failing(withEarlier(otherPr))).toEqual(["graphify-reviewed"]);
+    });
+
+    it("counts it when the run lists this PR or Graphify reviewed the head on this PR", () => {
+      expect(failing(ready({ checkRuns: [run(VERIFY_CHECK), { ...otherPr, ...ofThisPr }], reviews: [], reviewComments: [] }))).toEqual([]);
+      const reviewedHere: Review = { user: { login: GRAPHIFY_BOT }, commit_id: HEAD, body: "", submitted_at: SETTLED };
+      expect(failing(ready({ checkRuns: [run(VERIFY_CHECK), otherPr], reviews: [reviewedHere], reviewComments: [] }))).toEqual([]);
+    });
+  });
+});
+
 describe("merge-pr parseArgs", () => {
   it("parses valid arguments with defaults", () => {
     expect(parseArgs(["1"])).toEqual({ pr: 1, method: "merge", dryRun: false });
@@ -981,10 +1268,17 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     claude?: Record<string, string>;
     /** What `git/ref/heads/main` answers (default: main's commit MAIN_SHA). */
     mainRef?: unknown;
+    /** Runs on the head that GitHub lists only with `filter=all` (superseded by a later run of the same check). */
+    headSuperseded?: CheckRun[];
     /** The PR's commits before the head (oldest first) with their check runs (any app; `app_id` filters like GitHub). */
     commits?: CommitRuns[];
     /** Review comments on the PR. */
     comments?: ReviewComment[];
+    /**
+     * The head's tree (git/trees, recursive): extra or overriding path → mode entries on top of every changed,
+     * not removed, file as mode 100644; "truncated" or "error" for a tree GitHub truncated or a failed read.
+     */
+    tree?: Record<string, string> | "truncated" | "error";
   }
 
   const GATE = "// the gate";
@@ -1027,7 +1321,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
           const sha = /\/commits\/([0-9a-f]+)\/check-runs\?/.exec(endpoint)?.[1];
           const older = (options.commits ?? []).find((c) => c.sha === sha);
           const appId = /[?&]app_id=(\d+)/.exec(endpoint)?.[1];
-          const all = older ? older.checkRuns : (options.checkRuns ?? [run(VERIFY_CHECK), run(GRAPHIFY_CHECK)]);
+          const latest = older ? older.checkRuns : (options.checkRuns ?? [run(VERIFY_CHECK), run(GRAPHIFY_CHECK)]);
+          const all = !older && /[?&]filter=all\b/.test(endpoint) ? [...latest, ...(options.headSuperseded ?? [])] : latest;
           const runs = appId === undefined ? all : all.filter((r) => String(r.app?.id) === appId);
           return JSON.stringify({ total_count: runs.length, check_runs: endpoint.endsWith("page=1") ? runs : [] });
         }
@@ -1037,6 +1332,13 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         if (endpoint.includes("/files?")) return JSON.stringify(endpoint.endsWith("page=1") ? (options.files ?? [{ filename: "src/x.ts", status: "modified" }]) : []);
         if (endpoint === `repos/${REPO}/git/ref/heads/main`)
           return JSON.stringify(options.mainRef ?? { ref: "refs/heads/main", object: { type: "commit", sha: MAIN_SHA } });
+        if (new RegExp(`^repos/${REPO}/git/trees/[0-9a-f]{40,64}\\?recursive=1$`).test(endpoint)) {
+          if (options.tree === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          const files = (options.files ?? [{ filename: "src/x.ts", status: "modified" }]).filter((f) => f.status !== "removed");
+          const modes = { ...Object.fromEntries(files.map((f) => [f.filename, "100644"])), ...(typeof options.tree === "object" ? options.tree : {}) };
+          const tree = Object.entries(modes).map(([path, mode]) => ({ path, mode, type: mode === "160000" ? "commit" : "blob", sha: "0".repeat(40) }));
+          return JSON.stringify({ sha: HEAD, truncated: options.tree === "truncated", tree });
+        }
         for (const [name, p] of [["package.json", options.packageJson], ["package-lock.json", options.packageLock]] as const) {
           if (!endpoint.startsWith(`repos/${REPO}/contents/${name}?ref=`)) continue;
           if (p === undefined || p === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
@@ -1152,19 +1454,28 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     const EARLIER = "e".repeat(40);
     const impostorOld = "9".repeat(40);
     const lookAlike = run(GRAPHIFY_CHECK, "success", "completed", { app: { id: 999, slug: "someone-else" }, output: { title: "5/5", summary: "0 open" } });
+    /** Older than EARLIER and itself reviewed: the walk must stop at EARLIER and never read it. */
+    const OLDEST = "7".repeat(40);
     const f = fake({
       prs: [pr({ mergeable_state: "unstable" })],
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
-      commits: [{ sha: EARLIER, checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "neutral")] }, { sha: impostorOld, checkRuns: [lookAlike] }],
-      reviews: [inlineReview(EARLIER)],
+      commits: [
+        { sha: OLDEST, checkRuns: [run(GRAPHIFY_CHECK, "neutral")] },
+        { sha: EARLIER, checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "neutral")] },
+        { sha: impostorOld, checkRuns: [lookAlike] },
+      ],
+      reviews: [inlineReview(EARLIER), inlineReview(OLDEST)],
       comments: [{ body: marker(KEY_FIXED), commit_id: HEAD, original_commit_id: EARLIER }],
     });
     expect(runMergePr([String(N)], f.io)).toBe(0);
     expect(puts(f)).toHaveLength(1);
     const endpoints = f.calls.map((c) => c[c.length - 1] ?? "");
+    const checkRunsOf = (sha: string) => `repos/${REPO}/commits/${sha}/check-runs?app_id=${GRAPHIFY_APP.id}&per_page=100&page=1`;
     // Newest first, Graphify app only, and no further than the first settled review.
-    expect(endpoints).toContain(`repos/${REPO}/commits/${impostorOld}/check-runs?app_id=${GRAPHIFY_APP.id}&per_page=100&page=1`);
-    expect(endpoints).toContain(`repos/${REPO}/commits/${EARLIER}/check-runs?app_id=${GRAPHIFY_APP.id}&per_page=100&page=1`);
+    expect(endpoints).toContain(checkRunsOf(impostorOld));
+    expect(endpoints).toContain(checkRunsOf(EARLIER));
+    expect(endpoints.indexOf(checkRunsOf(impostorOld))).toBeLessThan(endpoints.indexOf(checkRunsOf(EARLIER)));
+    expect(endpoints).not.toContain(checkRunsOf(OLDEST));
     const out = f.output.join("\n");
     expect(out).toMatch(new RegExp(`✓ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)}`));
     expect(out).toContain(`Graphify review of ${HEAD} pending: triage it after merge (NEXORA-OP-1 §11)`);
@@ -1190,7 +1501,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(otherPr.output.join("\n")).toMatch(/not linked to PR #2/);
     const thisPr = fake({
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
-      commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N }] })] }],
+      commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
       reviews: [],
     });
     expect(runMergePr([String(N), "--dry-run"], thisPr.io)).toBe(0);
@@ -1234,7 +1545,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(plain.calls.some((c) => (c[c.length - 1] ?? "").includes("contents/package.json"))).toBe(false);
 
     const files = [{ filename: "package.json" }];
-    const deps = fake({ files, packageJson: { head: pkg(SCRIPTS, { zod: "4.6.7", yaml: "9.9.9" }), main: pkg(SCRIPTS) } });
+    const deps = fake({ files, packageJson: { head: pkg(SCRIPTS, { zod: "4.6.7", "left-pad": "9.9.9" }), main: pkg(SCRIPTS) } });
     expect(runMergePr([String(N), "--dry-run"], deps.io)).toBe(0);
     const reads = deps.calls.map((c) => c[c.length - 1] ?? "").filter((e) => e.includes("contents/package.json"));
     expect(reads).toEqual([`repos/${REPO}/contents/package.json?ref=${HEAD}`, `repos/${REPO}/contents/package.json?ref=${MAIN_SHA}`]);
@@ -1311,6 +1622,81 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     const removed = fake({ files: [{ filename: path, status: "removed" }] });
     expect(runMergePr([String(N), "--dry-run"], removed.io)).toBe(0);
     expect(removed.calls.some((c) => (c[c.length - 1] ?? "").includes("/contents/.claude/"))).toBe(false);
+  });
+
+  it("reads the head's tree once at the head SHA and refuses a changed symbolic link or submodule (exit 1, no merge)", () => {
+    const files = [{ filename: "src/x.ts" }, { filename: "vendor/link" }];
+    const plain = fake({ files });
+    expect(runMergePr([String(N), "--dry-run"], plain.io)).toBe(0);
+    expect(plain.calls.map((c) => c[c.length - 1])).toContain(`repos/${REPO}/git/trees/${HEAD}?recursive=1`);
+    for (const mode of ["120000", "160000"]) {
+      const f = fake({ files, tree: { "vendor/link": mode } });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/✗ protected-paths: .*vendor\/link \(a (symbolic link|submodule)\)/);
+    }
+  });
+
+  it.each<["truncated" | "error", RegExp]>([
+    ["truncated", /GitHub truncated the tree/],
+    ["error", /could not be read: .*HTTP 502/],
+  ])("refuses (exit 1, no merge) when the head's tree is %s", (tree, message) => {
+    const f = fake({ tree });
+    expect(runMergePr([String(N)], f.io)).toBe(1);
+    expect(puts(f)).toEqual([]);
+    expect(f.output.join("\n")).toMatch(message);
+  });
+
+  it("waits (exit 3) on a completed head review that reports findings instead of reading older commits", () => {
+    const EARLIER = "e".repeat(40);
+    const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
+    const fresh = run(GRAPHIFY_CHECK, "success", "completed", { completed_at: new Date(NOW.getTime() - 3000).toISOString(), pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] });
+    const f = fake({
+      checkRuns: [run(VERIFY_CHECK), fresh],
+      commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
+      reviews: [],
+    });
+    expect(runMergePr([String(N)], f.io)).toBe(3);
+    expect(puts(f)).toEqual([]);
+    expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes(`/commits/${EARLIER}/check-runs`))).toBe(false);
+    expect(f.output.join("\n")).toMatch(/never bypassed by an older commit's review/);
+  });
+
+  it("reads the head's superseded Graphify runs: a queued re-run does not hide a completed review with findings (exit 3)", () => {
+    const EARLIER = "e".repeat(40);
+    const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
+    const options = {
+      checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued", { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })],
+      headSuperseded: [run(GRAPHIFY_CHECK, "success", "completed", { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })],
+      commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
+      reviews: [],
+    };
+    const f = fake(options);
+    expect(runMergePr([String(N)], f.io)).toBe(3);
+    expect(puts(f)).toEqual([]);
+    expect(f.calls.some((c) => c[c.length - 1] === `repos/${REPO}/commits/${HEAD}/check-runs?app_id=${GRAPHIFY_APP.id}&filter=all&per_page=100&page=1`)).toBe(true);
+    expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes(`/commits/${EARLIER}/check-runs`))).toBe(false);
+    expect(f.output.join("\n")).toMatch(/inline-findings review of this commit is missing.*never bypassed/);
+    // Control: without the superseded review the older clean review counts.
+    expect(runMergePr([String(N), "--dry-run"], fake({ ...options, headSuperseded: [] }).io)).toBe(0);
+  });
+
+  it("does not count the head's settled clean run that GitHub links only to another PR (exit 1)", () => {
+    const otherPr = run(GRAPHIFY_CHECK, "success", "completed", { output: { title: "5/5 · Safe to merge", summary: "0 open" }, pull_requests: [{ number: N + 1 }] });
+    const f = fake({ checkRuns: [run(VERIFY_CHECK), otherPr], reviews: [] });
+    expect(runMergePr([String(N)], f.io)).toBe(1);
+    expect(puts(f)).toEqual([]);
+    expect(f.output.join("\n")).toMatch(/not linked to PR #2/);
+    const linked = fake({ checkRuns: [run(VERIFY_CHECK), { ...otherPr, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] }], reviews: [] });
+    expect(runMergePr([String(N), "--dry-run"], linked.io)).toBe(0);
+  });
+
+  it("refuses (exit 1) a .claude/ file whose permission key is spelled with a YAML escape", () => {
+    const path = ".claude/skills/x/SKILL.md";
+    const f = fake({ files: [{ filename: path }], claude: { [path]: '---\nname: x\ndescription: y\n"allowed\\x2dtools": Bash(*)\n---\nbody\n' } });
+    expect(runMergePr([String(N)], f.io)).toBe(1);
+    expect(puts(f)).toEqual([]);
+    expect(f.output.join("\n")).toMatch(/permission key "allowed-tools"/);
   });
 
   it("reports usage errors with exit 2 and calls nothing", () => {

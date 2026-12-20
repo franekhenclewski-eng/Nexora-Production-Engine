@@ -69,16 +69,23 @@ Each step above (push, CI verification, each fix loop, Graphify triage) is a sta
 ## 8. Merge (NEXORA-OP-1 §2.5)
 
 After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) and at least one finished
-Graphify review of the PR (made for this PR — a commit shared with another PR, reviewed only for that PR, does not
-count) whose findings — on every commit of the PR — are resolved in the ledger (§4a). The review of
-the head itself need not be finished: each push restarts Graphify's 30-minute wait, so waiting for every head may never
-converge (NEXORA-OP-1 §2.5, §11).
+Graphify review of the PR (made for this PR — on the head as on an older commit, a commit shared with another PR,
+reviewed only for that PR, does not count) whose findings — on every commit of the PR — are resolved in the ledger
+(§4a). The review of the head itself need not be finished: each push restarts Graphify's 30-minute wait, so waiting
+for every head may never converge. Once Graphify has completed a review of the head, though — clean or with
+findings, made for this PR or for another — an older review never stands in for it: its findings are triaged and
+resolved before the merge (NEXORA-OP-1 §2.5, §11).
 
 1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from an up-to-date checkout
    whose gate files equal `main`'s (gate-integrity). A queued or running Graphify review of the head does not hold the
-   merge when an earlier commit's review counts (`graphify-reviewed` names that commit). Exit 3 means only retryable
-   conditions fail (checks still running, no finished Graphify review of the PR yet while one is running or settling,
-   mergeability being computed): wait and re-run. Exit 1 means a real problem: fix it (§5), push, re-validate — except a missing Verify or Graphify run
+   merge when an earlier commit's review counts (`graphify-reviewed` names that commit); a completed one does, clean
+   or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
+   the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
+   mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
+   missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
+   never are, push a new commit); a completed head review made for another PR only refuses with exit 1 as well: a
+   new commit on this PR's branch gets a review made for this PR.
+   Exit 1 means a real problem: fix it (§5), push, re-validate — except a missing Verify or Graphify run
    right after a push (the detail says so): GitHub has not created the run yet, so wait a minute and re-run before
    looking for a defect. Never merge another way.
 2. `npm run merge-pr -- <n> --head <sha>` — re-checks everything, merges exactly that head SHA (a merge commit by
@@ -89,12 +96,15 @@ converge (NEXORA-OP-1 §2.5, §11).
    pending; when its review arrives, triage it against the ledger (§4a, `--head <sha>`) and fix its valid findings in
    a follow-up PR (NEXORA-OP-1 §11).
 
-PRs the agent did not create, and PRs that change the permission core (`docs/policy/`, `.claude/settings*.json`,
-`scripts/hooks/`, `scripts/check-policy.mjs`, `.github/workflows/ci.yml`, the gate and what decides the code it runs —
-`tsconfig.json`, `.npmrc`, `.mcp.json`, `.gitattributes`, `node_modules/`, the `zod`/`tsx` entries in `package.json`
-and `package-lock.json` — a `package.json` script that Verify or the gate runs, or a permission key in a `.claude/`
-file), need the user's go-ahead first (NEXORA-OP-1 §2.5); the gate refuses the latter ("protected-paths"; the full
-list is in NEXORA-OP-1 §2.5). Other dependencies, other workflows, agents, Skills, docs and code are merged as usual.
+PRs the agent did not create, and PRs that change the permission core (`docs/policy/`, `.claude/settings*.json` in
+any directory, `scripts/hooks/`, `scripts/check-policy.mjs`, `.github/workflows/ci.yml`, the gate and what decides
+the code it runs — `tsconfig.json`, `npm-shrinkwrap.json`, `.npmrc`, `.mcp.json`, `.gitattributes`, `node_modules/`,
+a `package.json` on the path of a gate file, the `zod`/`yaml`/`tsx` entries and resolution fields of `package.json`,
+the gate-relevant entries of `package-lock.json`, symbolic links, submodules and any other non-ordinary file mode — a
+`package.json` script that Verify or the gate runs, or a permission key in a `.claude/` file's YAML frontmatter or
+JSON, or such a file that does not parse), need the user's go-ahead first (NEXORA-OP-1
+§2.5); the gate refuses the latter ("protected-paths"; it does not check who opened a PR; the full list is in
+NEXORA-OP-1 §2.5). Other dependencies, other workflows, agents, Skills, docs and code are merged as usual.
 
 Exit 2 after "GitHub accepted the merge request … could not be confirmed" means the PR may be merged: check it by
 hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running.

@@ -425,11 +425,23 @@ describe("GF-0037 a calendar or OTA channel in constraints.mustUse is not the bo
     "Booking system from Acme synced with Google Calendar",
     "Acme booking engine with Airbnb sync",
     "System rezerwacji Acme z Kalendarzem Google",
-  ])("GF-0037 must not regress: the client's own booking system synced with a channel (%s) still names the booking system", (tool) => {
+  ])("GF-0037 must not regress: the client's own booking system synced with a channel (%s) still names the booking system (GF-0046 keeps it)", (tool) => {
     const plan = buildPlan(brief(["Online booking"], { constraints: { mustUse: [tool] } }));
     expect(gap(plan, "booking-provider")).toBeUndefined();
     const reason = dependency(plan, "booking-provider")?.reason ?? "";
     expect(reason).toContain(`uses the scheduling service named in the brief (${tool})`);
     expect(reason).not.toContain("not as the booking system");
+  });
+
+  it.each([
+    ["Calendly", "Google Calendar"],
+    ["Booksy", "Booking.com"],
+    ["Cal.com", "Kalendarz Google"],
+  ])("GF-0046 a named booking system (%s) still mentions the channel %s from constraints.mustUse", (system, channel) => {
+    const plan = buildPlan(brief(["Online booking"], { constraints: { mustUse: [system, channel] } }));
+    expect(gap(plan, "booking-provider")).toBeUndefined();
+    const reason = dependency(plan, "booking-provider")?.reason ?? "";
+    expect(reason).toContain(`uses the scheduling service named in the brief (${system})`);
+    expect(reason).toContain(`${channel} (constraints.mustUse) is integrated with it as a calendar or listing channel, not as the booking system`);
   });
 });

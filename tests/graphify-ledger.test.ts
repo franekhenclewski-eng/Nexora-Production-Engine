@@ -398,6 +398,25 @@ describe("Graphify inline PR comments", () => {
       expect(recordReview(decided, again!, "2026-12-21").entries[0]!.blocking).toBe("unknown");
       expect(renderTriage(triage(decided, again!))).not.toContain("GF-0001 is closed as false-positive without user-decision");
     });
+
+    it("GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording", () => {
+      const gated = (blocking_count: number, head: string, extra: Parameters<typeof review>[0] = []) =>
+        review([{ title: "A non-payment tool is treated as the payment provider", file: "src/analysis/gaps.ts", category: "bug", key: KEY1 }, ...extra], head, { blocking_count });
+      const dismissed = resolveEntry(recordReview(emptyLedger(), gated(0, HEAD_A), "2026-12-20"), "GF-0001", {
+        status: "false-positive",
+        resolution: WHY,
+        evidence: ["test:tests/x.test.ts › y"],
+      });
+      const next = recordReview(dismissed, gated(1, HEAD_B, [{ title: "A brand new finding", file: "src/x.ts", category: "bug", key: KEY2 }]), "2026-12-21");
+      expect(next.entries.map((e) => [e.id, e.status, e.blocking])).toEqual([
+        ["GF-0001", "open", true],
+        ["GF-0002", "open", true],
+      ]);
+      expect(next.entries[0]!.notes).toMatch(/Reopened 2026-12-21/);
+      // A dismissal the user decided stands.
+      const decided = resolveEntry(dismissed, "GF-0001", { evidence: ["test:tests/x.test.ts › y", "user-decision:chat 2026-12-20"] });
+      expect(recordReview(decided, gated(1, HEAD_B), "2026-12-21").entries[0]!.status).toBe("false-positive");
+    });
   });
 
   it("matches by Graphify key even when the wording changes completely, keeping the new wording as an alias", () => {
@@ -863,6 +882,24 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     const plain = runPolicyAfter((root) => copyPolicy(root, "elsewhere/wf_x", false));
     expect(plain.status).toBe(1);
     expect(plain.output).toContain("elsewhere/wf_x/docs/policy/OPERATING-POLICY.md duplicates a policy section");
+  });
+
+  it("GF-0043 a .git entry next to tracked files does not hide them from the secret scan", () => {
+    // Built at run time so this test file does not itself hold a secret-looking literal.
+    const fake = `api_${"key"} = "${"A".repeat(24)}"\n`;
+    const plant = (root: string, tracked: boolean): void => {
+      const at = join(root, "elsewhere/wf_x");
+      mkdirSync(at, { recursive: true });
+      writeFileSync(join(at, "creds.txt"), fake);
+      expect(spawnSync("git", ["-C", root, "init", "-q"]).status).toBe(0);
+      if (tracked) expect(spawnSync("git", ["-C", root, "add", "elsewhere/wf_x/creds.txt"]).status).toBe(0);
+      writeFileSync(join(at, ".git"), "gitdir: /elsewhere/.git/worktrees/wf_x\n");
+    };
+    const tracked = runPolicyAfter((root) => plant(root, true));
+    expect(tracked.status).toBe(1);
+    expect(tracked.output).toContain("elsewhere/wf_x/creds.txt: possible secret");
+    // An untracked nested checkout is still another tree, not this repository's files.
+    expect(runPolicyAfter((root) => plant(root, false)).status).toBe(0);
   });
 
   it("fails when §11 is removed from the policy", () => {

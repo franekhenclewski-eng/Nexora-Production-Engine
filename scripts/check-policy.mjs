@@ -19,6 +19,7 @@
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,15 +34,27 @@ const POLICY = "docs/policy/OPERATING-POLICY.md";
 const PRINCIPLE = "docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md";
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
 
+/** True when the repository at root tracks at least one file under `dir` (false when root is not a git checkout). */
+function tracksFilesUnder(dir) {
+  try {
+    return execFileSync("git", ["-C", root, "ls-files", "-z", "--", rel(dir)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (SKIP_DIRS.has(name)) continue;
     const full = join(dir, name);
     // A nested checkout — the agents' git worktrees under .claude/worktrees/ (git-ignored), or any directory
     // with its own .git (a worktree's .git is a file) — is another copy of the tree, checked in its own
-    // checkout: never read as this repository's files.
+    // checkout: never read as this repository's files. A directory with a .git entry is skipped only when
+    // this repository tracks nothing in it, so a .git placed next to tracked files cannot hide them from the
+    // secret scan and the link checks (GF-0043).
     if (statSync(full).isDirectory()) {
-      if (rel(full).split(sep).join("/") === ".claude/worktrees" || existsSync(join(full, ".git"))) continue;
+      if (rel(full).split(sep).join("/") === ".claude/worktrees") continue;
+      if (existsSync(join(full, ".git")) && !tracksFilesUnder(full)) continue;
       walk(full, out);
     } else out.push(full);
   }

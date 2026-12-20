@@ -12,8 +12,8 @@
 | Amended   | 2026-12-20 — §8a (a report after every stage) added on the user's explicit instruction                                     |
 | Amended   | 2026-12-20 — §2.5 (the agent merges into main through the gated `npm run merge-pr` procedure) added and §2.3, §3 and §7 adjusted, on the user's explicit instruction |
 | Amended   | 2026-12-20 — §8a extended: every report is detailed and ends with "To fix" and "Proposals", on the user's explicit instruction |
-| Amended   | 2026-12-20 — §2.5 protected paths narrowed to the permission core, on the user's explicit instruction |
-| Amended   | 2026-12-20 — §2.5/§11: a merge needs one completed Graphify review of the PR with all findings resolved; the final head is triaged after the merge, on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5 protected paths narrowed to the permission core (what defines the agent's permissions, the checks that bind it, the code the gate runs and what decides how that code is loaded), on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5/§7/§11: a merge needs one completed Graphify review of the PR, made for this PR, with all findings resolved; a queued or running review of the head is not awaited and the final head is triaged after the merge, but a finished head review that reports findings is not passed over, on the user's explicit instruction |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -91,10 +91,17 @@ when every gate condition holds:
 - Graphify (its own app, never a same-named check from another app) has reviewed the PR **at least once**: on some
   commit of the PR (the newest one with a finished review counts) its run completed with success or neutral at least
   5 minutes ago (its findings are posted after the run), and when it reports findings its inline-findings review of
-  that commit exists. Only a review made for **this** PR counts: a commit it shares with another PR, reviewed only
-  while Graphify reviewed that other PR, does not. The review of the head itself need not be finished: each push
-  restarts Graphify's 30-minute wait and every re-review can raise new items, so requiring it for every head may
-  never converge;
+  that commit exists. Only a review made for **this** PR counts, on the head as on any older commit: a commit it
+  shares with another PR, reviewed only while Graphify reviewed that other PR, does not. The review of the head
+  itself need not be finished: each push restarts Graphify's 30-minute wait and every re-review can raise new items,
+  so requiring it for every head may never converge. An older review stands in for the head's only while the head
+  has no completed review at all (no Graphify run, a queued or in-progress one, or one titled "Not reviewed"). Once
+  Graphify has completed a review of the head — clean or with findings, made for this PR or for another — an older
+  review never stands in for it (fail closed): during the 5 minutes after it completes the merge waits (retryable,
+  exit 3); after that, a head review that reports findings while its inline-findings review of the head is missing
+  refuses (exit 1: read the PR and re-run once the findings are posted; if they never are, push a new commit), and
+  so does a completed head review made for another PR only (exit 1: a new commit on this PR's branch gets a review
+  made for this PR). The head review's findings must then be resolved like any other;
 - every Graphify finding posted on the PR, on **any** of its commits, is in the ledger with a status other than
   open, and the ledger has no open entries;
 - GitHub reports the PR mergeable and clean (unstable only when the sole non-green check is the Graphify app's run:
@@ -121,17 +128,25 @@ case-insensitive checkout sees paths):
   `scripts/check-policy.mjs`, `.github/workflows/ci.yml` (it defines the required Verify check);
 - the gate itself (`src/github/`, `src/quality/graphify-ledger.ts`: gate-integrity proves only that the gate which
   runs is `main`'s, so a PR changing the gate is refused here) and what decides which code it runs: `tsconfig.json`
-  (tsx honours its `paths`), `npm-shrinkwrap.json`, `.mcp.json`; in any directory `.claude/settings*.json`,
-  `.mcp.json`, `.npmrc` (`node-options`/`script-shell` run code before every npm script), `.gitattributes` and
-  anything under `node_modules/`;
+  (tsx honours its `paths`), `npm-shrinkwrap.json`, `.mcp.json`; in any directory every `.claude/settings*.json`
+  (whatever follows `settings`), `.mcp.json`, `.npmrc` (`node-options`/`script-shell` run code before every npm
+  script), `.gitattributes` and anything under `node_modules/`; a `package.json` in a directory on the path of a
+  gate file below the root (e.g. `src/package.json`, `src/github/package.json`: it decides how Node loads that
+  code); any added or changed path that is not an ordinary file (git mode `100644` or `100755`): a symbolic link, a
+  submodule or any other mode;
 - `package.json` when a script that the Verify job or the gate runs differs between the PR head and `main`
   (`verify`, `merge-pr`, `check:policy`, `check:ledger`, `lint`, `typecheck`, `test`, `build`, their `pre`/`post`
   variants, the install lifecycle scripts and every script these call), or the entries of the gate's runtime
-  packages (`zod`, `tsx`) or a resolution field (`type`, `imports`, `overrides`, `resolutions`, `workspaces`, …);
-- `package-lock.json` when an entry of `zod`, `tsx` or anything they depend on, an entry with an install script, or
-  the provider of a tool's bin (`tsx`, `node`, `tsc`, `eslint`, `vitest`, …) differs;
+  packages (`zod`, `yaml`, `tsx`) or a resolution field (`name`, `exports`, `imports`, `main`, `type`, `overrides`,
+  `resolutions`, `workspaces`, `bundleDependencies`, `packageManager`, …);
+- `package-lock.json` when an entry of `zod`, `yaml`, `tsx` or anything they depend on, an entry with an install
+  script, or the provider of a tool's bin (`tsx`, `node`, `npm`, `npx`, `tsc`, `eslint`, `vitest`, `sh`, `bash`)
+  differs;
 - a file under `.claude/` (an agent, a Skill, a command) that carries a permission key (`allowed-tools`,
-  `permissionMode`, `hooks`, `mcpServers`).
+  `permissionMode`, `hooks`, `mcpServers`, `permissions`): its frontmatter is parsed as YAML and a JSON file under
+  `.claude/` as JSON, every key at any depth compared case- and separator-folded, so a quoted, escaped or otherwise
+  spelled key counts too; a file whose frontmatter or JSON does not parse (or whose frontmatter is not closed, or has
+  a non-scalar key) is refused as well, since it cannot be checked.
 
 Files compared with `main` are read through the contents API at the head and at the commit `refs/heads/main`
 resolves to; a failed read refuses. The user merges such a PR or explicitly authorizes it. Exception: PR #1, which introduces this section, is authorized by the user (the only entry of the gate's
@@ -215,7 +230,7 @@ Every PR report ends with exactly one status:
 | `READY FOR REVIEW` | Implementation complete; validation not yet fully observed. |
 | `VALIDATION IN PROGRESS` | Checks are running. |
 | `CHANGES REQUESTED — ACTIONABLE` | Valid findings exist and are being fixed. |
-| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, while the head's own review may still be pending (§2.5, §11); the agent merges it through §2.5. |
+| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, while the head's own review may still be pending, i.e. queued or in progress (§2.5, §11); the agent merges it through §2.5. |
 | `MERGED — VERIFIED` | Merged through §2.5; CI on the merge commit in `main` verified. |
 | `BLOCKED — EXTERNAL OR CRITICAL DEPENDENCY` | Cannot proceed; §5 protocol applied. |
 | `READY WITH DOCUMENTED LIMITATIONS` | Ready, with checks that could not run listed explicitly. |
@@ -291,12 +306,15 @@ compatible with **GitHub** and with **Graphify**. Verification is part of the ta
    it exists (a review of an older commit proves nothing about the changes after it — which is why the final head's
    review is still triaged after the merge). Until a finished review of the PR exists, Graphify is reported as
    pending (`VALIDATION IN PROGRESS`), never as passed. Once one exists with every finding resolved, a review of the
-   head that is still pending does not by itself keep the PR in `VALIDATION IN PROGRESS`: the report names the
-   reviewed commit and states the head's review as pending (it is triaged after the merge, below). Graphify exposes only part of its findings
+   head that is still pending (queued or in progress) does not by itself keep the PR in `VALIDATION IN PROGRESS`:
+   the report names the reviewed commit and states the head's review as pending (it is triaged after the merge,
+   below). A head review that has completed is not pending: when it reports findings, they are triaged and resolved
+   before the merge. Graphify exposes only part of its findings
    (inline PR comments and top findings); the unexposed remainder is reported as a limitation.
    **Before a merge** (§2.5) Graphify must have reviewed the PR **at least once** (a finished review of any of its
-   commits) with every finding it posted on the PR resolved in the ledger; the review of the final head does not
-   have to exist yet — the GitHub checks of the head are still verified before merging. **After the merge** the
+   commits, made for this PR) with every finding it posted on the PR resolved in the ledger; the review of the final
+   head does not have to exist yet, but once it has completed with findings an older review does not replace it —
+   the GitHub checks of the head are still verified before merging. **After the merge** the
    review of the final head is triaged against the ledger as soon as it arrives, and its valid findings are fixed in
    a follow-up PR; until then the merged PR's Graphify status for that head is reported as pending.
 3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening
