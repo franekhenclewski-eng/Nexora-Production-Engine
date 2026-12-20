@@ -15,21 +15,23 @@ They are **not a sandbox against an adversary**. Anyone who can run arbitrary pr
 around a client-side check, for example with a compiled binary or with a file written in one step and run in
 another.
 
-**What binds the agent is the policy (NEXORA-OP-1 §3) together with the client-side layers 1 and 2 below.** The
-server-side ruleset (layer 3) does **not** bind repository administrators, and that includes the GitHub
-credentials this agent's sessions use:
+**What binds the agent is the policy (NEXORA-OP-1 §3) together with the client-side layers 1 and 2 below, and,
+for `main`, the server-side ruleset (layer 3).** The ruleset binds repository administrators too, except through
+a pull request, and that includes the GitHub credentials this agent's sessions use:
 
-- The ruleset **Protect-main** (id `30029750`) lists a bypass actor: the repository role with id 5 (admin), with
-  `bypass_mode: always`.
+- The ruleset **Protect-main** (id `30029750`) lists one bypass actor: the repository role with id 5 (admin), with
+  `bypass_mode: pull_request`. The owner narrowed it from `always` on 2026-12-20 (NEXORA-OP-1 §4 decision).
 - For the credentials used by `gh` in this environment, the GitHub API reports
-  `current_user_can_bypass: "always"` (read with `gh api repos/{owner}/{repo}/rulesets/30029750`).
-- So a force-push, a direct push or merge to `main`, deleting `main`, or editing or deleting the ruleset itself
-  through the API would **not** be stopped by GitHub for this account. The ruleset only protects `main` against
-  actors without admin rights and against accidents through the normal UI flow.
+  `current_user_can_bypass: "pull_requests_only"` (read with `gh api repos/{owner}/{repo}/rulesets/30029750`).
+- So GitHub itself rejects a force-push, a direct push to `main` (including commits made through the contents or
+  GraphQL API) and deleting `main`, for this account as for everyone else.
+- What remains open to an admin is the pull-request route: merging a PR into `main` without meeting the rules
+  (e.g. before the required check passes), and editing or deleting the ruleset itself, which admin rights allow.
+  Both stay prohibited for the agent by NEXORA-OP-1 §3, and the hook denies PR merges and ruleset writes through
+  `gh api` (see below).
 
-Removing or narrowing the bypass actor would make layer 3 bind this account too. That changes a security
-boundary, so it is the **user's decision** under NEXORA-OP-1 §4. The agent does not change rulesets (the hook
-denies ruleset writes through `gh api`, see below).
+Changing the bypass actor is a security boundary, so it is the **user's decision** under NEXORA-OP-1 §4. The agent
+does not change rulesets.
 
 The hook adds a rule of its own: when it denies a command, its message says "Do not work around this guard; ask
 the user". Under NEXORA-OP-1 §4–§5, rephrasing a denied command to slip past the guard is itself a violation.
@@ -40,7 +42,7 @@ the user". Under NEXORA-OP-1 §4–§5, rephrasing a denied command to slip past
 | --- | --- | --- |
 | 1. Permission deny rules | `.claude/settings.json`, `permissions.deny` | Glob rules such as `Bash(git push --force*)`, `Bash(gh pr merge*)`, `mcp__github__merge_pull_request`. They are fast and literal, and a re-quoted or wrapped command gets past them. |
 | 2. PreToolUse hook | [`scripts/hooks/guard-git.mjs`](../../scripts/hooks/guard-git.mjs), registered for `Bash` in `.claude/settings.json` | Parses every Bash command the way the shell does and checks each git/gh command that would actually run (details below). It only denies and never allows anything layer 1 would block. |
-| 3. GitHub ruleset **Protect-main** | Repository settings → Rules, target: the default branch (`main`), enforcement active | Rules: `deletion`, `non_fast_forward` (no force-push), `pull_request` (0 required approvals), `code_quality`, `required_status_checks` with `Verify (lint, types, tests, policy, build)` (strict), and an empty `required_deployments`. **Bypass:** the admin role, always, which includes this session's GitHub credentials. It is a safety net against non-admin actors and UI accidents, not a barrier for the agent. |
+| 3. GitHub ruleset **Protect-main** | Repository settings → Rules, target: the default branch (`main`), enforcement active | Rules: `deletion`, `non_fast_forward` (no force-push), `pull_request` (0 required approvals), `code_quality`, `required_status_checks` with `Verify (lint, types, tests, policy, build)` (strict), and an empty `required_deployments`. **Bypass:** the admin role, for pull requests only (narrowed by the owner on 2026-12-20). Direct pushes, force-pushes and deletion of `main` are rejected for every account, this session's GitHub credentials included; an admin can still merge a PR without meeting the rules. |
 
 `npm run check:policy` (part of `npm run verify` and CI) fails if a layer-1 deny rule is removed, if the hook is
 unregistered, or if `bypassPermissions` is set. [tests/guard-rails.test.ts](../../tests/guard-rails.test.ts)
@@ -167,9 +169,9 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
 
 ## Known limitations
 
-- **The server-side ruleset does not bind this account.** See the threat model: an admin bypass is configured.
-  Until the user removes or narrows it, the policy and layers 1–2 are the only barrier for the agent's own
-  GitHub credentials.
+- **The server-side ruleset binds this account except through a pull request.** See the threat model: the admin
+  bypass is `pull_request`, so an admin can still merge a PR into `main` without meeting the rules or edit the
+  ruleset. For those two, the policy and layers 1–2 are the only barrier for the agent's own GitHub credentials.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
   targets and Git hooks. In particular a program or script run earlier in the same command line may itself
