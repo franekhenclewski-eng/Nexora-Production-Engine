@@ -1162,9 +1162,10 @@
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
       "evidence": [
-        "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan"
+        "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan",
+        "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory"
       ],
-      "resolution": "A directory with its own .git entry is skipped by the policy walk only when the repository tracks nothing under it (git ls-files), so a .git placed next to tracked files no longer hides them from the secret scan and the link checks; .claude/worktrees stays skipped."
+      "resolution": "The policy walk reads every file the repository tracks (git ls-files -z, no pathspec): a directory with its own .git entry, .claude/worktrees/, or one named node_modules, .git, dist, coverage or out is skipped only when the repository tracks nothing under it, and one that holds tracked files is read in tracked-only mode, so neither a .git entry nor a directory name (a ':'-named one included) hides a tracked file from the secret scan and the link checks; untracked build output and nested checkouts stay out (round 2 independent review R-other-0, R-other-3)."
     },
     {
       "id": "GF-0044",
@@ -1214,9 +1215,10 @@
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
       "evidence": [
-        "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording"
+        "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording",
+        "test:tests/graphify-ledger.test.ts › R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note"
       ],
-      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, a note), instead of throwing and recording nothing; a dismissal the user decided stands."
+      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, the reason appended to its notes, an earlier note kept), instead of throwing and recording nothing; a dismissal the user decided stands. The triage report shows the reopened entry as open and blocking with the reason (\"Reopened by this update\"), and without --update says that recording the review reopens it (round 2 independent review R-other-2)."
     },
     {
       "id": "GF-0046",

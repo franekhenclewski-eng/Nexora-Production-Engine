@@ -614,6 +614,39 @@ describe("graphify-triage CLI", () => {
     expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd).output).toContain("known open: 1");
   });
 
+  it("R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note", () => {
+    const title = "A non-payment tool is treated as the payment provider";
+    const cwd = setup({ head_sha: HEAD_B, blocking_count: 1, findings: [finding({ title, file: "src/analysis/gaps.ts", key: KEY1 })] });
+    const earlier = "Possible duplicate of GF-0009 (title similarity 0.80): verify before merging.";
+    writeFileSync(
+      join(cwd, "ledger.json"),
+      JSON.stringify({
+        version: 1,
+        repository: "r",
+        entries: [
+          { id: "GF-0001", title, aliases: [], graphifyKeys: [KEY1], sources: [], file: "src/analysis/gaps.ts", symbol: null, category: "bug", severity: "m", blocking: false, status: "false-positive", resolution: WHY, evidence: ["test:tests/x.test.ts › y"], heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-20", notes: earlier },
+        ],
+      }),
+    );
+    // Without --update the report says that recording this review reopens the entry.
+    const dry = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B], cwd);
+    expect(dry.output).toContain("GF-0001 is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it");
+    const wet = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-21"], cwd);
+    expect(wet.output).toMatch(/\| recurring-resolved \| GF-0001 [^|]*\| open \(reopened from false-positive, blocking\) \|[^\n]*reopened as blocking/);
+    expect(wet.output).not.toContain("do not rework if they pass");
+    expect(wet.output).toContain("Reopened by this update");
+    expect(wet.output).toMatch(/- GF-0001: src\/analysis\/gaps\.ts — A non-payment tool[^\n]*Reason: a review gated it as blocking/);
+    expect(wet.output).not.toMatch(/Evidence to re-verify:\n- GF-0001/);
+    const saved = parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8"))).entries[0]!;
+    expect(saved).toMatchObject({ status: "open", blocking: true });
+    expect(saved.notes).toContain(earlier);
+    expect(saved.notes).toMatch(/Reopened 2026-12-21: a review gated it as blocking/);
+    // Recording the same review again reopens nothing and reports no reopen.
+    const again = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-21"], cwd);
+    expect(again.output).not.toContain("Reopened by this update");
+    expect(parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8"))).entries[0]!.notes).toBe(saved.notes);
+  });
+
   it("refuses a review of another head: an older review proves nothing about the current code", () => {
     const cwd = setup({ head_sha: HEAD_A, findings: [] });
     expect(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B], cwd)).toThrow(/report Graphify as pending/);
@@ -967,6 +1000,41 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(tracked.output).toContain("elsewhere/wf_x/creds.txt: possible secret");
     // An untracked nested checkout is still another tree, not this repository's files.
     expect(runPolicyAfter((root) => plant(root, false)).status).toBe(0);
+  });
+
+  it("scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory", () => {
+    const fake = `api_${"key"} = "${"A".repeat(24)}"\n`;
+    const plant = (root: string, at: string, mode: "tracked" | "untracked", withGit = false): void => {
+      mkdirSync(join(root, at), { recursive: true });
+      writeFileSync(join(root, at, "creds.txt"), fake);
+      expect(spawnSync("git", ["-C", root, "init", "-q"]).status).toBe(0);
+      if (mode === "tracked") {
+        // --literal-pathspecs: ":foo" names the directory, not pathspec magic; -f: .claude/worktrees/ is ignored.
+        expect(spawnSync("git", ["-C", root, "--literal-pathspecs", "add", "-f", "--", `${at}/creds.txt`]).status).toBe(0);
+      }
+      if (withGit) writeFileSync(join(root, at, ".git"), "gitdir: /elsewhere/.git/worktrees/wf_x\n");
+    };
+    for (const at of ["src/out", "docs/dist", "lib/coverage", "pkg/node_modules/x", "out", ".claude/worktrees/x"]) {
+      const result = runPolicyAfter((root) => plant(root, at, "tracked"));
+      expect(result.status, at).toBe(1);
+      expect(result.output).toContain(`${at}/creds.txt: possible secret`);
+      // Untracked build output stays out of the scan.
+      expect(runPolicyAfter((root) => plant(root, at, "untracked")).status, at).toBe(0);
+    }
+    // R-other-3: a directory whose name starts with ':' is not read as pathspec magic, so a .git entry in it
+    // cannot hide its tracked files (GF-0043).
+    const colon = runPolicyAfter((root) => plant(root, ":foo", "tracked", true));
+    expect(colon.status).toBe(1);
+    expect(colon.output).toContain(":foo/creds.txt: possible secret");
+    // In a skipped directory that holds tracked files, only the tracked ones are read, not the untracked rest.
+    const mixed = runPolicyAfter((root) => {
+      plant(root, "pkg/node_modules/x", "tracked");
+      mkdirSync(join(root, "pkg/node_modules/y"), { recursive: true });
+      writeFileSync(join(root, "pkg/node_modules/y/creds.txt"), fake);
+    });
+    expect(mixed.status).toBe(1);
+    expect(mixed.output).toContain("pkg/node_modules/x/creds.txt: possible secret");
+    expect(mixed.output).not.toContain("pkg/node_modules/y/creds.txt");
   });
 
   it("fails when §11 is removed from the policy", () => {

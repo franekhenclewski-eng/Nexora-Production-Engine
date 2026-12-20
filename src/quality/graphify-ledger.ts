@@ -500,12 +500,28 @@ function nextId(entries: LedgerEntry[]): string {
   return `GF-${String(entries.length + 1).padStart(4, "0")}`;
 }
 
+/** Why recordReview reopens an entry (GF-0045); also part of the note it appends. */
+export const REOPEN_REASON =
+  "a review gated it as blocking; it was dismissed as false-positive without user-decision: evidence, and only the user dismisses a blocking finding";
+
+/**
+ * Entries of `before` that were not open and are open in `after` (the ledger recordReview returned): the
+ * reopens of GF-0045, in ledger order. The triage report names them, because a report rendered from
+ * `before` still shows them as dismissed.
+ */
+export function reopenedEntries(before: Ledger, after: Ledger): LedgerEntry[] {
+  const was = new Map(before.entries.map((e) => [e.id, e.status]));
+  return after.entries.filter((e) => e.status === "open" && was.has(e.id) && was.get(e.id) !== "open");
+}
+
 /**
  * Record a review in the ledger: unmatched findings (new and possible matches) become `open`
  * entries; known findings get the head SHA, the date, any new key/source and, for key matches, new
  * wording as an alias; the dates only widen (firstSeenAt earlier, lastSeenAt later), so recording the
- * same review with the same date is idempotent. Statuses are never changed here —
- * resolving a finding needs evidence and is done by hand.
+ * same review with the same date is idempotent. Resolving a finding needs evidence and is done by hand.
+ * The one status change made here is a reopen (GF-0045): an entry closed as false-positive without
+ * user-decision: evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
+ * appended to its notes; reopenedEntries() lists such entries so the report names them.
  */
 export function recordReview(ledger: Ledger, review: Review, seenAt: string): Ledger {
   isoDate.parse(seenAt);
@@ -555,8 +571,10 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     if (blocking === true && dismissedWithoutUser(entry)) {
       // GF-0045: Graphify now gates it as blocking, and only the user dismisses a blocking finding. Reopen it
       // (the gate refuses a merge while it is open) instead of throwing, which would record nothing at all.
+      // The reason is appended: an earlier note (e.g. "Possible duplicate of GF-nnnn") is kept.
       entry.status = "open";
-      entry.notes = `Reopened ${seenAt}: a review gated it as blocking; it was dismissed as false-positive without user-decision: evidence (${entry.resolution ?? "no resolution"}).`;
+      const note = `Reopened ${seenAt}: ${REOPEN_REASON} (${entry.resolution ?? "no resolution"}).`;
+      entry.notes = entry.notes ? `${entry.notes} ${note}` : note;
     }
     // An unknown gate is no evidence that the finding blocks: it does not overturn an earlier dismissal
     // (which would abort recording every other finding of the review); the report flags it instead.
@@ -583,8 +601,21 @@ const ACTION: Record<TriageKind, string> = {
     "known recurring: run the tests in its evidence (npm run check:ledger); do not rework if they pass, reopen if they fail",
 };
 
-export function renderTriage(result: Triage): string {
+const REOPENED_ACTION =
+  "reopened as blocking (dismissed as false-positive without user-decision: evidence): fix it with a regression test, or get the user's decision (NEXORA-OP-1 §11)";
+
+export interface RenderOptions {
+  /**
+   * Entries the recording of this input reopened (reopenedEntries of the ledger before and after --update).
+   * The report is rendered from the ledger as it was before, so these are shown as they are now: open and
+   * blocking, with the reason.
+   */
+  reopened?: readonly LedgerEntry[];
+}
+
+export function renderTriage(result: Triage, options: RenderOptions = {}): string {
   const { review } = result;
+  const reopened = new Map((options.reopened ?? []).map((e) => [e.id, e]));
   const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   const lines = [
     `# Graphify triage — head ${review.headSha.slice(0, 7)}`,
@@ -609,11 +640,18 @@ export function renderTriage(result: Triage): string {
         : t.possible
           ? `resembles ${t.possible.entry.id} (${t.possible.similarity.toFixed(2)})`
           : "—";
-      lines.push(`| ${t.kind} | ${ledgerCell} | ${e?.status ?? "—"} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${ACTION[t.kind]} |`);
+      const now = e && reopened.get(e.id);
+      const status = now ? `open (reopened from ${e.status}, blocking)` : (e?.status ?? "—");
+      lines.push(`| ${t.kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now ? REOPENED_ACTION : ACTION[t.kind]} |`);
     }
     lines.push("");
   }
-  const resolved = result.findings.filter((t) => t.kind === "recurring-resolved" && t.match);
+  if (reopened.size > 0) {
+    lines.push("Reopened by this update (status open, blocking — the merge gate refuses while they are open; fix each, or get the user's decision):");
+    for (const e of reopened.values()) lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Reason: ${REOPEN_REASON}.`);
+    lines.push("");
+  }
+  const resolved = result.findings.filter((t) => t.kind === "recurring-resolved" && t.match && !reopened.has(t.match.entry.id));
   if (resolved.length > 0) {
     lines.push("Evidence to re-verify:");
     for (const t of resolved) {
@@ -653,6 +691,13 @@ export function renderTriage(result: Triage): string {
       `Graphify gates this review as blocking (${review.blockingCount}). Its findings block until fixed or the user decides: none may be closed as false-positive without user-decision: evidence (NEXORA-OP-1 §11).`,
       "",
     );
+    const toReopen = result.findings.flatMap((t) =>
+      t.match && dismissedWithoutUser(t.match.entry) && !reopened.has(t.match.entry.id) ? [t.match.entry] : [],
+    );
+    for (const e of toReopen) {
+      lines.push(`- ${e.id} is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it (status open, blocking).`);
+    }
+    if (toReopen.length > 0) lines.push("");
   }
   return lines.join("\n");
 }

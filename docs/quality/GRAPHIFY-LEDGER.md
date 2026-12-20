@@ -69,7 +69,10 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
      Graphify comment with the entry and evidence. If it fails, set the entry back to `open` and fix it.
 3. Record the review: `npm run graphify:triage -- /tmp/review.json --update` (a comment list records every
    reviewed commit, oldest first). Unmatched findings become `open` entries; known ones get the head SHA, the date,
-   any new key and source. Statuses are never changed by the tool.
+   any new key and source. The tool changes one status only: an entry closed as `false-positive` without
+   `user-decision:` evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
+   appended to its `notes`, and the report lists it under "Reopened by this update" (fix it, or get the user's
+   decision). Every other status change is made by hand.
 4. When a finding is fixed or refuted, edit its entry: `status`, `resolution`, `evidence`. Commit the ledger with
    the fix; `commit:` evidence can only name an earlier commit, so rely on `test:` evidence for the fix itself.
 5. Report in the PR (NEXORA-OP-1 §8): new / fixed / known recurring, each with its `GF-` id.
