@@ -31,6 +31,8 @@ development lifecycle proceeds autonomously.
   and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11, `npm run graphify:triage`).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
   End PR reports with a status from NEXORA-OP-1 §7.
+- **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,
+  configuration change or blocker ends with a short report to the user (outcome, changes, evidence, gaps, next stage).
 
 ## Commands
 

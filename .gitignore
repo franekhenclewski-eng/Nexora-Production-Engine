@@ -7,3 +7,8 @@ coverage/
 !.env.example
 .DS_Store
 /out/
+# graphify-triage --update (src/quality/graphify-triage-cli.ts): the ledger lock, a stale lock moved
+# aside during a takeover, and the temporary file renamed over the ledger; left behind only by a crash.
+/docs/quality/graphify-ledger.json.lock
+/docs/quality/graphify-ledger.json.lock.*.stale
+/docs/quality/.graphify-ledger.json.*.tmp

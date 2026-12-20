@@ -8,6 +8,8 @@
 | Policy ID | `NEXORA-OP-1` (cite as `NEXORA-OP-1 §<section>`)                                                                                 |
 | Adopted   | 2026-12-19                                                                                                                       |
 | Amended   | 2026-12-20 — §11 (GitHub and Graphify compatibility, Graphify findings ledger) added on the user's explicit instruction           |
+| Amended   | 2026-12-20 — §6 corrected: the repository is public (it was wrongly described as private); rules for identifiers and shares tightened, on the user's explicit instruction |
+| Amended   | 2026-12-20 — §8a (a report after every stage) added on the user's explicit instruction                                     |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -123,8 +125,17 @@ Never stop the whole workflow because one isolated operation is blocked. **Never
 
 ## 6. Secrets and personal data
 Credentials, tokens and keys are never committed, never placed in issue/PR text, and never written to logs.
-External-service identifiers (e.g. a OneDrive item ID) may be committed only in this private repository and
-only when they grant no access by themselves.
+The NEXORA repository is **public**: everything committed is visible to anyone and stays in the Git history
+(removing it later would need a history rewrite, prohibited by §3). Therefore:
+
+- External-service identifiers (e.g. a OneDrive drive or item ID, a folder URL) may be committed only when they
+  grant no access by themselves — access must still require the owner's sign-in or an explicit per-person share.
+- A resource whose identifier is committed must never be shared through an "anyone with the link" (anonymous)
+  link; that would turn the public identifier into public access.
+- Client documents, client data and personal data (names, e-mail addresses, phone numbers, contracts, briefs of
+  real clients) are never committed; they stay in the Microsoft 365 folder or the client's own systems.
+- If the repository's visibility changes, these rules stay as strict as for a public repository unless the user
+  explicitly amends this section.
 
 ## 7. PR status vocabulary
 
@@ -147,9 +158,29 @@ simulator, permission, external service), report that exact limitation.
 
 For every meaningful increment report: what was implemented · branch · commits · whether pushed ·
 PR created/updated and its status · checks executed, passed, failed, corrected · whether Graphify was available
-and what it reported · remaining limitations · any genuinely required user intervention.
+and what it reported (new / fixed / known-recurring ledger ids `GF-nnnn`, §11) · remaining limitations · any
+genuinely required user intervention.
 
 **Never claim** a push, PR, passing check or deployment that was not actually completed and verified.
+
+### 8a. A report after every stage (recurring, mandatory)
+
+Every stage of work ends with a report to the user — never only at the end of the whole task. A stage is any of:
+
+- a phase of the project lifecycle (each adaptive workflow of the plan: intake, architecture, design system,
+  implementation, validation, deployment, maintenance);
+- a fix, review or verification round (each multi-agent workflow run, each CI-failure fix loop, each Graphify
+  triage, §11);
+- a push, a PR creation or update, and the GitHub and Graphify verification that follows it (§11);
+- a change to this policy, a principle, the guard rails or the repository configuration;
+- a stop of one operation because of a critical blocker (§5).
+
+A stage report is short, written in the user's language, and states: the stage and its outcome (done / partly
+done / blocked) · what changed (files, commits, ledger ids `GF-nnnn`) · the evidence (checks run and their
+results — nothing is claimed without verification) · what was not done or not verified, and why · the next stage.
+A stage that ends in a push or a PR also gives the §8 fields and one §7 status. Stage reports do not pause the
+work: autonomous work continues (§1) unless a §4 decision is needed. The final report of a task summarises every
+stage.
 
 ## 9. Persistence
 
@@ -158,6 +189,7 @@ This file is the single authoritative policy. It is referenced (not duplicated) 
 - [`CLAUDE.md`](../../CLAUDE.md) — concise always-on rules
 - [`docs/workflows/PR-LIFECYCLE.md`](../workflows/PR-LIFECYCLE.md) — PR and CI/CD procedure
 - [`docs/standards/DEVELOPMENT-STANDARDS.md`](../standards/DEVELOPMENT-STANDARDS.md) — engineering standards
+- [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md) — Graphify findings ledger procedure (§11)
 - `.claude/agents/*.md` and `.claude/skills/*/SKILL.md` — agent and Skill instructions
 
 `npm run check:policy` (run in CI) fails if any of those files stops referencing `NEXORA-OP-1`.
@@ -179,19 +211,24 @@ compatible with **GitHub** and with **Graphify**. Verification is part of the ta
    branch protection (by name, as GitHub reports it); mergeability and, where required, being up to date with
    the base branch; review comments and reviews.
 2. **Graphify.** The review for the **current** head SHA (a review of an older head is stale and proves nothing
-   about the current one), its verdict, gate, blocking and advisory findings.
+   about the current one), its verdict, gate, blocking and advisory findings. Until that review exists, Graphify is
+   reported as pending (`VALIDATION IN PROGRESS`), never as passed. Graphify exposes only part of its findings
+   (inline PR comments and top findings); the unexposed remainder is reported as a limitation.
 3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening
    checks, skipping tests or bypassing protections). An error that cannot be fixed within this policy (billing,
    permissions, external outage) follows the §5 critical-blocker protocol and is reported as such.
-4. **Graphify findings ledger.** Every Graphify finding is recorded in
+4. **Graphify findings ledger.** Every finding Graphify exposes is recorded in
    [`docs/quality/graphify-ledger.json`](../quality/graphify-ledger.json) (format and procedure:
    [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md)). Before acting on a review, triage it against
    the ledger (`npm run graphify:triage`):
    - a **new** finding is investigated and either fixed with a regression test or recorded as a false positive
      with a technical justification;
+   - a finding is **known** only by Graphify's own finding key or an identical title in the same file; a merely
+     similar finding is treated as new;
    - a **known, already resolved** finding that Graphify keeps reporting is not re-worked: its recorded evidence
-     is re-verified (the listed tests are run); if the evidence holds, it is reported as *known recurring* with a
-     reference to its ledger entry; if the evidence fails, the entry is reopened and fixed;
+     is re-verified (`npm run check:ledger` runs the cited regression tests, also in CI); if the evidence holds,
+     it is reported as *known recurring* with a reference to its ledger entry; if it fails, the entry is reopened
+     and fixed;
    - the ledger never hides a finding: it cannot mark anything resolved without evidence, cannot accept a risk
      on the user's behalf (only the user can — `user-decision:` evidence), and does not lift Graphify findings
      that block until they are fixed or the user decides.

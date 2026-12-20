@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -68,12 +68,19 @@ export function summarizeCondition(cond: WorkflowCondition | undefined): string 
   return parts.length > 0 ? parts.join(" and ") : "always";
 }
 
-/** True when two paths name the same file (also through symlinks when both exist). */
+/**
+ * True when two paths name the same file: the same resolved path, or — when both exist — the same
+ * file identity (device + inode), which also catches symlinks and hard links to one file.
+ */
 function samePath(a: string, b: string): boolean {
   if (resolve(a) === resolve(b)) return true;
   if (!existsSync(a) || !existsSync(b)) return false;
   try {
-    return realpathSync(a) === realpathSync(b);
+    if (realpathSync(a) === realpathSync(b)) return true;
+    const statA = statSync(a, { bigint: true });
+    const statB = statSync(b, { bigint: true });
+    // Inode 0 means the platform reports no file identity: fall back to the path comparison above.
+    return statA.ino !== 0n && statA.dev === statB.dev && statA.ino === statB.ino;
   } catch {
     return false;
   }

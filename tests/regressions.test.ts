@@ -473,7 +473,10 @@ describe("Graphify review regressions (PR #1)", () => {
     ["Store locator", ["maps"]],
     ["App store links", []],
     ["Order tracking for customers", []],
+    ["Package tracking", []],
     ["Location of our office in the footer", []],
+    ["Multiple store locations", []],
+    ["Store locations with opening hours", []],
     ["Interactive location map", ["maps"]],
   ])("feature %j is not misread (capabilities %j)", (feature, expected) => {
     const plan = buildPlan(brief([feature, "Contact form"]));

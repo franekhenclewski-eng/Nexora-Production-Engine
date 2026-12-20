@@ -33,7 +33,9 @@ Access is **not** stored in the repository. It is provided per session by the **
   key or password may ever be committed (NEXORA-OP-1 §6).
 
 Identifiers above (drive id, item id, URL) grant **no access by themselves**; the link opens only for the
-account owner or people the owner explicitly shares the folder with.
+account owner or people the owner explicitly shares the folder with. The repository is **public**, so these
+identifiers are publicly visible: never share this folder through an "anyone with the link" link, and never
+commit client documents or personal data (NEXORA-OP-1 §6).
 
 ## 3. How NEXORA uses the folder
 

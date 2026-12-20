@@ -21,12 +21,33 @@ const MODERNIZATION_TERMS = [
 const MODERNIZATION_STEMS = "(?:redesign|moderni|refresh|migrat|migrac|rebuild|revamp|przebudow|odswiez)";
 
 /**
+ * Sentences of `text`, normalized (lowercase, no diacritics). A line break and a "." / "!" / "?" / ";"
+ * followed by whitespace end a sentence ("next.js" or "2.0" do not). Negation scopes never cross them.
+ */
+function normalizedSentences(text: string): string[] {
+  return text
+    .split(/\n|[.!?;]+(?=\s|$)/)
+    .map(normalizeText)
+    .filter((sentence) => sentence.length > 0);
+}
+
+/**
+ * A dash with spaces on both sides ("No rush - redesign"); normalizeText would erase it. Only
+ * horizontal whitespace, so a line break (a sentence end) is never replaced.
+ */
+const SPACED_DASH = /[^\S\n][-\u2013\u2014][^\S\n]/g;
+/** Clause boundaries inside a normalized sentence (the spaced dash is turned into a comma first). */
+const CLAUSE_SEPARATOR = /([,:])/;
+
+/**
  * Remove negated modernization statements ("no migration needed", "we do not plan a redesign",
  * "bez przebudowy", "migracja nie jest potrzebna") so they do not count as modernization intent.
- * Works on normalized text (lowercase, no diacritics).
+ * A negation applies within its own sentence only ("No budget. We want redesign" keeps the
+ * redesign); a negation before the stem also stops at a ",", ":" or spaced dash ("No budget,
+ * redesign of the website" keeps the redesign). The after-pattern ("Migration: not needed") may
+ * still cross them. Returns normalized text (lowercase, no diacritics), sentences joined by " . ".
  */
 export function stripNegatedModernization(text: string): string {
-  const normalized = normalizeText(text);
   const before = new RegExp(
     `\\b(?:no|not|without|never|nie|bez|zadnej|zadnego|zadna)\\b(?:\\s+\\S+){0,3}?\\s+${MODERNIZATION_STEMS}\\S*`,
     "g",
@@ -35,7 +56,15 @@ export function stripNegatedModernization(text: string): string {
     `\\b${MODERNIZATION_STEMS}\\S*(?:\\s+\\S+){0,2}?\\s+(?:is\\s+|are\\s+)?(?:not\\s+(?:needed|planned|required|necessary)|unnecessary|niepotrzebn\\S*|nie\\s+(?:jest|sa)\\s+potrzebn\\S*|nie\\s+planujemy)`,
     "g",
   );
-  return normalized.replace(after, " ").replace(before, " ");
+  return normalizedSentences(text.replace(SPACED_DASH, " , "))
+    .map((sentence) =>
+      sentence
+        .replace(after, " ")
+        .split(CLAUSE_SEPARATOR)
+        .map((clause) => clause.replace(before, " "))
+        .join(""),
+    )
+    .join(" . ");
 }
 
 /**
@@ -68,6 +97,29 @@ const EXISTING_SITE_TERMS = [
   "aktualnej strony",
   "aktualna strone",
 ] as const;
+
+/** EXISTING_SITE_TERMS as a regular expression over normalized text (see compileTerm's notation). */
+const EXISTING_SITE_PATTERN = EXISTING_SITE_TERMS.map((term) =>
+  term.endsWith("*") ? `${term.slice(0, -1)}[a-z0-9]*` : `${term}(?![a-z0-9])`,
+).join("|");
+
+/**
+ * Remove statements that the client has *no* existing website ("we have no existing website",
+ * "we don't have a current site", "nie mamy obecnej strony", "brak istniejacej strony"), so a
+ * negated site reference never counts as one. The negation must directly precede the site wording
+ * (only determiners such as "an"/"any"/"jeszcze" in between): "not happy with our current site"
+ * still refers to an existing site. Works per sentence; returns normalized text.
+ */
+export function stripNegatedExistingSite(text: string): string {
+  const negated = new RegExp(
+    `(?<![a-z0-9])(?:no|none|without|never had|(?:do|does|did)\\s+not\\s+have|(?:don|doesn|didn|haven|hasn)['\u2019]?t(?:\\s+(?:have|got))?|have\\s+not(?:\\s+got)?|nie\\s+(?:mamy|mam|ma|posiadamy|posiadam|posiada)|bez|brak)` +
+      `(?:\\s+(?:a|an|any|the|our|yet|jeszcze|zadnej|zadnego|zadnych|zadna|naszej|naszego)){0,2}\\s+(?:${EXISTING_SITE_PATTERN})`,
+    "g",
+  );
+  return normalizedSentences(text)
+    .map((sentence) => sentence.replace(negated, " "))
+    .join(" . ");
+}
 
 const BLOG_TERMS = [
   "blog*",
@@ -121,7 +173,9 @@ export function classifyProject(brief: ProjectBrief, capabilities: Capability[])
   const modernizationIntent = containsTerm(stripNegatedModernization(purposeAndNotes), MODERNIZATION_TERMS);
   const hasUrl = Boolean(brief.business?.existingWebsite);
   // Without a URL, an existing site is still evident from "rebuild/migrate" + "current/old site".
-  const describedSite = !hasUrl && modernizationIntent && containsTerm(purposeAndNotes, EXISTING_SITE_TERMS);
+  // Negated site wording ("we have no existing website") is not a reference to a current site.
+  const describedSite =
+    !hasUrl && modernizationIntent && containsTerm(stripNegatedExistingSite(purposeAndNotes), EXISTING_SITE_TERMS);
   const hasExistingSite = hasUrl || describedSite;
   const reasons: string[] = [];
 

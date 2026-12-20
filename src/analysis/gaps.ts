@@ -274,7 +274,10 @@ export function namedProviders(
   const fromMustUse = (brief.constraints?.mustUse ?? []).filter(
     (entry) =>
       containsTerm(entry, terms) ||
-      (containsTerm(entry, PROVIDER_ROLE_TERMS[capability]) && !containsTerm(entry, PAYMENT_METHOD_TERMS)),
+      // A payment method ("Card payments") is not a payment provider; for booking it is merely how the
+      // booking is paid ("Online booking paid by card"), so the booking role still counts.
+      (containsTerm(entry, PROVIDER_ROLE_TERMS[capability]) &&
+        (capability !== "payments" || !containsTerm(entry, PAYMENT_METHOD_TERMS))),
   );
   const fromFeatures = normalizeFeatures(brief.features)
     .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
@@ -352,11 +355,99 @@ const NON_PROVIDER_TOOL_TERMS = [
 ] as const;
 
 /**
+ * Common mustUse tools that are not payment/booking providers by themselves, but whose names are
+ * also part of payment or commerce product names ("Facebook Pay", "Pixel Pay", "Instagram Shopping").
+ * Unlike NON_PROVIDER_TOOL_TERMS (whose "Payload" contains "pay"), an entry naming one of them is a
+ * known non-provider only when it hints at no payments, booking or shop: otherwise it stays a
+ * provider candidate (see unrecognizedMustUse).
+ */
+const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED = [
+  // Workspace, collaboration and automation tools (Notion is also used as a headless CMS).
+  "notion",
+  "slack",
+  "trello",
+  "asana",
+  "jira",
+  "confluence",
+  "airtable",
+  "zapier",
+  // normalizeText keeps the dot ("Make.com" -> "make.com"); "make com" covers the spaced spelling.
+  "make.com",
+  "make com",
+  "clickup",
+  "monday.com",
+  "monday com",
+  "basecamp",
+  "miro",
+  "google drive",
+  "google docs",
+  "google sheets",
+  "dropbox",
+  "zoom",
+  "microsoft teams",
+  "discord",
+  // Analytics, consent, social and AI tools.
+  "hotjar",
+  "cookiebot",
+  "instagram",
+  "facebook",
+  "pixel",
+  "chatgpt",
+  "openai",
+] as const;
+
+/** Shop wording that, next to a social/workspace tool name, may name a commerce product ("Instagram Shopping", "Facebook Marketplace"). */
+const SHOP_HINT_TERMS = ["shop*", "store", "sklep*", "marketplace*", "commerce", "ecommerce", "e commerce"] as const;
+
+/**
+ * Hints that an unrecognised mustUse entry is about payments ("Acme Pay", "Bitpay", "Acme Checkout"):
+ * "pay" anywhere in a word, because provider names glue it on ("Tpay", "Paynow").
+ */
+function hintsPayments(entry: string): boolean {
+  return normalizeText(entry).includes("pay") || containsTerm(entry, ["checkout*", "billing*", "wallet*", "invoic*", "faktur*"]);
+}
+
+/** Hints that an unrecognised mustUse entry is about booking ("Acme Book", "Acme Appointments"). */
+function hintsBooking(entry: string): boolean {
+  return containsTerm(entry, ["book*", "appointment*", "termin*", "wizyt*", "grafik*"]);
+}
+
+/**
+ * The unrecognised constraints.mustUse candidates for a capability's provider (see unrecognizedMustUse),
+ * split by whether the entry's own name hints at that capability. Only `hinted` entries ("Acme Pay" for
+ * payments, "Acme Appointments" for booking) may be stated as the provider in an assumption; `unhinted`
+ * ones (a tool such as "Trello" that NEXORA does not list) are only offered as candidates to confirm, so
+ * an unrelated tool is never presented as the booking or payment provider (GF-0022).
+ */
+export function providerCandidates(
+  brief: ProjectBrief,
+  capability: Extract<Capability, "payments" | "booking">,
+): { hinted: string[]; unhinted: string[] } {
+  // Shop products ("Instagram Shopping", "Facebook Marketplace") take the payments, so shop wording counts as a payments hint.
+  const hints =
+    capability === "payments"
+      ? (entry: string) => hintsPayments(entry) || containsTerm(entry, SHOP_HINT_TERMS)
+      : hintsBooking;
+  const candidates = unrecognizedMustUse(brief, capability);
+  return { hinted: candidates.filter(hints), unhinted: candidates.filter((entry) => !hints(entry)) };
+}
+
+/** `"A" or "B"` for a question. */
+function quotedAlternatives(entries: readonly string[]): string {
+  return entries.map((entry) => `"${entry}"`).join(" or ");
+}
+
+/**
  * constraints.mustUse entries NEXORA does not recognise as any payment/booking provider or role
  * (e.g. "Paddle" before it was listed, "Acme Pay"): when no provider is named, one of them may well
  * be the client's provider, so the gap is downgraded to an assumption instead of blocking the plan.
+ * With a `capability`, only the candidates for that capability's provider: an entry that hints at the
+ * other capability only ("Acme Pay" for booking, "Acme Appointments" for payments) is left out.
  */
-export function unrecognizedMustUse(brief: ProjectBrief): string[] {
+export function unrecognizedMustUse(
+  brief: ProjectBrief,
+  capability?: Extract<Capability, "payments" | "booking">,
+): string[] {
   const known = [
     ...PAYMENT_PROVIDER_TERMS,
     ...BOOKING_PROVIDER_TERMS,
@@ -365,7 +456,20 @@ export function unrecognizedMustUse(brief: ProjectBrief): string[] {
     ...PAYMENT_METHOD_TERMS,
     ...NON_PROVIDER_TOOL_TERMS,
   ];
-  return (brief.constraints?.mustUse ?? []).filter((entry) => !containsTerm(entry, known));
+  const isKnownTool = (entry: string): boolean =>
+    containsTerm(entry, NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED) &&
+    !hintsPayments(entry) &&
+    !hintsBooking(entry) &&
+    !containsTerm(entry, SHOP_HINT_TERMS);
+  const unrecognized = (brief.constraints?.mustUse ?? []).filter(
+    (entry) => !containsTerm(entry, known) && !isKnownTool(entry),
+  );
+  if (capability === undefined) return unrecognized;
+  return unrecognized.filter((entry) =>
+    capability === "payments"
+      ? hintsPayments(entry) || !hintsBooking(entry)
+      : hintsBooking(entry) || !hintsPayments(entry),
+  );
 }
 
 /**
@@ -674,18 +778,28 @@ export function analyzeGaps(
     });
   }
 
-  const unrecognized = unrecognizedMustUse(brief);
   if (has("payments") && namedProviders(brief, "payments").length === 0) {
+    const { hinted, unhinted } = providerCandidates(brief, "payments");
     const question =
       "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
-    if (unrecognized.length > 0) {
-      // The client named tools NEXORA does not recognise: one of them is most likely the provider.
+    if (hinted.length > 0) {
+      // The client named a tool NEXORA does not recognise whose name says it handles payments: most likely the provider.
       gaps.push({
         id: "payment-provider",
         field: "constraints.mustUse",
         severity: "important",
-        question: `Is ${unrecognized.map((entry) => `"${entry}"`).join(" or ")} the payment provider, with a merchant account in the client's name?`,
-        assumption: `The payment provider is the one named in constraints.mustUse (${unrecognized.join("; ")}); the merchant account is opened and verified by the client.`,
+        question: `Is ${quotedAlternatives(hinted)} the payment provider, with a merchant account in the client's name?`,
+        assumption: `The payment provider is the one named in constraints.mustUse (${hinted.join("; ")}); the merchant account is opened and verified by the client.`,
+      });
+    } else if (unhinted.length > 0) {
+      // Unknown tools whose names say nothing about payments may still be the provider, but are never
+      // assumed to be it (GF-0022): the question names them as candidates to confirm.
+      gaps.push({
+        id: "payment-provider",
+        field: "constraints.mustUse",
+        severity: "important",
+        question: `Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) the payment provider? If not, ${question.charAt(0).toLowerCase()}${question.slice(1)}`,
+        assumption: `No payment provider is assumed: ${unhinted.join("; ")} is not a known payment provider. The client confirms whether it takes the payments or names the provider, and opens the merchant account in their own name.`,
       });
     } else {
       // Blocking: opening a payment account is the client's financial and legal decision (NEXORA-OP-1).
@@ -704,14 +818,18 @@ export function analyzeGaps(
   }
 
   if (has("booking") && namedProviders(brief, "booking").length === 0) {
+    const { hinted, unhinted } = providerCandidates(brief, "booking");
     gaps.push({
       id: "booking-provider",
       field: "constraints.mustUse",
       severity: "important",
-      question: bookingProviderQuestion(brief),
+      question:
+        hinted.length === 0 && unhinted.length > 0
+          ? `${bookingProviderQuestion(brief)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
+          : bookingProviderQuestion(brief),
       assumption:
-        unrecognized.length > 0
-          ? `The booking/scheduling system is the one named in constraints.mustUse (${unrecognized.join("; ")}), embedded or integrated.`
+        hinted.length > 0
+          ? `The booking/scheduling system is the one named in constraints.mustUse (${hinted.join("; ")}), embedded or integrated.`
           : bookingProviderAssumption(brief),
     });
   }

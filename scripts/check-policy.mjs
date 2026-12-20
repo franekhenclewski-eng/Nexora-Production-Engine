@@ -59,6 +59,7 @@ const mustReference = [
   "docs/workflows/PR-LIFECYCLE.md",
   "docs/standards/DEVELOPMENT-STANDARDS.md",
   PRINCIPLE,
+  "docs/quality/GRAPHIFY-LEDGER.md",
   ...allFiles
     .map(rel)
     .filter((f) => /^\.claude\/agents\/[^/]+\.md$/.test(f) || /^\.claude\/skills\/[^/]+\/SKILL\.md$/.test(f)),
@@ -87,7 +88,17 @@ for (const file of mdFiles) {
     if (/^(https?:|mailto:|#)/.test(target)) continue;
     const path = target.split("#")[0];
     if (!path) continue;
-    if (!existsSync(resolve(dirname(file), path))) errors.push(`${rel(file)}: broken link ${target}`);
+    // Link targets are URLs: "guide%20notes.md" names "guide notes.md". A malformed escape cannot be
+    // decoded and is checked literally (and reported when no such file exists).
+    let decoded;
+    try {
+      decoded = decodeURIComponent(path);
+    } catch {
+      decoded = path;
+    }
+    if (!existsSync(resolve(dirname(file), decoded)) && !existsSync(resolve(dirname(file), path))) {
+      errors.push(`${rel(file)}: broken link ${target}`);
+    }
   }
 }
 
@@ -98,9 +109,10 @@ for (const file of mustReference.filter((f) => f.startsWith(".claude/"))) {
     errors.push(`${file}: missing frontmatter`);
     continue;
   }
-  const nameMatch = /^name:\s*(?:"([^"]+)"|'([^']+)'|(\S+))/m.exec(fm[1]);
+  // [ \t]* (not \s*): a blank value must not borrow the next line ("description:\ntools: Read").
+  const nameMatch = /^name:[ \t]*(?:"([^"]+)"|'([^']+)'|(\S+))/m.exec(fm[1]);
   const name = nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3];
-  const description = /^description:\s*(.+)/m.exec(fm[1])?.[1];
+  const description = /^description:[ \t]*(\S.*)/m.exec(fm[1])?.[1];
   if (!name || !description) errors.push(`${file}: frontmatter needs name and description`);
   const skillDir = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(file)?.[1];
   if (skillDir && name !== skillDir) errors.push(`${file}: name "${name}" must equal directory "${skillDir}"`);
@@ -188,22 +200,57 @@ else {
 // 9. Compatibility verification (NEXORA-OP-1 §11): the rule and its Graphify findings ledger stay in place.
 //    The ledger's content is validated by tests/graphify-ledger.test.ts (zod schema, evidence paths).
 const LEDGER = "docs/quality/graphify-ledger.json";
-if (existsSync(join(root, POLICY)) && !/^## 11\. Mandatory compatibility verification/m.test(read(POLICY))) {
-  errors.push(`${POLICY} must keep §11 (mandatory GitHub and Graphify compatibility verification)`);
+const LEDGER_DOC = "docs/quality/GRAPHIFY-LEDGER.md";
+if (existsSync(join(root, POLICY))) {
+  const policy = read(POLICY);
+  const s11 = policy.match(/^## 11\. Mandatory compatibility verification[\s\S]*?(?=^## \d+\.|(?![\s\S]))/m)?.[0];
+  if (!s11) errors.push(`${POLICY} must keep §11 (mandatory GitHub and Graphify compatibility verification)`);
+  else {
+    for (const phrase of ["graphify-ledger.json", "graphify:triage", "check:ledger", "VALIDATION IN PROGRESS"]) {
+      if (!s11.includes(phrase)) errors.push(`${POLICY} §11 must keep "${phrase}"`);
+    }
+  }
+}
+for (const file of [LEDGER_DOC, "tests/graphify-ledger.test.ts", "src/quality/graphify-ledger.ts", "src/quality/graphify-triage-cli.ts"]) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file} (Graphify findings ledger, NEXORA-OP-1 §11)`);
 }
 if (!existsSync(join(root, LEDGER))) errors.push(`missing ${LEDGER} (Graphify findings ledger, NEXORA-OP-1 §11)`);
 else {
   try {
     const ledger = JSON.parse(read(LEDGER));
     if (ledger.version !== 1 || !Array.isArray(ledger.entries)) errors.push(`${LEDGER}: expected { version: 1, entries: [...] }`);
+    else {
+      ledger.entries.forEach((e, i) => {
+        const want = `GF-${String(i + 1).padStart(4, "0")}`;
+        if (e?.id !== want) errors.push(`${LEDGER}: entry ${i + 1} has id ${JSON.stringify(e?.id)}, expected ${want} (ids are contiguous, never reused)`);
+      });
+    }
   } catch (e) {
     errors.push(`${LEDGER}: ${e.message}`);
   }
+}
+try {
+  const scripts = JSON.parse(read("package.json")).scripts ?? {};
+  if (!/\bcheck:ledger\b/.test(scripts.verify ?? "")) errors.push(`package.json: "verify" must run check:ledger (NEXORA-OP-1 §11)`);
+  if (!scripts["graphify:triage"]) errors.push(`package.json must keep the graphify:triage script (NEXORA-OP-1 §11)`);
+} catch (e) {
+  errors.push(`package.json: ${e.message}`);
+}
+if (existsSync(join(root, ".github/workflows/ci.yml")) && !read(".github/workflows/ci.yml").includes("check:ledger")) {
+  errors.push(`.github/workflows/ci.yml must run npm run check:ledger (NEXORA-OP-1 §11)`);
 }
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
   if (existsSync(join(root, file)) && !read(file).includes("graphify:triage")) {
     errors.push(`${file} must describe the Graphify ledger triage (npm run graphify:triage, NEXORA-OP-1 §11)`);
   }
+}
+
+// 9b. Stage reports (NEXORA-OP-1 §8a): the recurring rule and its always-on summary stay in place.
+if (existsSync(join(root, POLICY)) && !/^### 8a\. A report after every stage/m.test(read(POLICY))) {
+  errors.push(`${POLICY} must keep §8a (a report after every stage)`);
+}
+if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) {
+  errors.push(`CLAUDE.md must keep the stage-report rule (NEXORA-OP-1 §8a)`);
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).

@@ -1,4 +1,4 @@
-import { bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, unrecognizedMustUse } from "../analysis/gaps.js";
+import { bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { managedCommerceExample, migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
 import type {
@@ -224,7 +224,9 @@ export function detectDependencies(
   }
   if (has(profile, "booking")) {
     const named = namedProviders(brief, "booking");
-    const candidates = unrecognizedMustUse(brief);
+    // Only candidates for the booking system: a payment-only entry ("Acme Pay") is not one (GF-0013), and an
+    // entry whose name says nothing about booking ("Trello") is never presumed to be it (GF-0022).
+    const { hinted: candidates, unhinted } = providerCandidates(brief, "booking");
     add({
       id: "booking-provider",
       kind: "account",
@@ -234,7 +236,9 @@ export function detectDependencies(
           ? `Online booking uses the scheduling service named in the brief (${named.join("; ")}), connected to the client's calendar; the client grants NEXORA integration access.`
           : candidates.length > 0
             ? `Online booking presumably uses the system named in constraints.mustUse (${candidates.join("; ")}); the client confirms it and grants NEXORA integration access.`
-            : bookingDependencyReason(brief),
+            : unhinted.length > 0
+              ? `${bookingDependencyReason(brief)} Whether the tool required in constraints.mustUse (${unhinted.join("; ")}) is that system is confirmed with the client; it is not assumed.`
+              : bookingDependencyReason(brief),
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -319,7 +323,9 @@ export function detectDependencies(
   }
   if (has(profile, "payments")) {
     const named = namedProviders(brief, "payments");
-    const candidates = unrecognizedMustUse(brief);
+    // Only candidates for the payment provider: a booking-only entry ("Acme Appointments") is not one, and an
+    // entry whose name says nothing about payments ("Trello") is never presumed to be it (GF-0022).
+    const { hinted: candidates, unhinted } = providerCandidates(brief, "payments");
     add({
       id: "payment-provider-account",
       kind: "account",
@@ -329,7 +335,9 @@ export function detectDependencies(
           ? `Online payments via the provider named in the brief (${named.join("; ")}) need a merchant account verified in the client's legal name; transaction fees apply.`
           : candidates.length > 0
             ? `Online payments presumably via the provider named in constraints.mustUse (${candidates.join("; ")}) need a merchant account verified in the client's legal name; transaction fees apply.`
-            : "Online payments need a merchant account (e.g. Stripe / PayU / Przelewy24) verified in the client's legal name; transaction fees apply.",
+            : unhinted.length > 0
+              ? `Online payments need a merchant account verified in the client's legal name; transaction fees apply. Whether the tool required in constraints.mustUse (${unhinted.join("; ")}) is the payment provider is confirmed with the client; it is not assumed.`
+              : "Online payments need a merchant account (e.g. Stripe / PayU / Przelewy24) verified in the client's legal name; transaction fees apply.",
       cost: "paid",
       requiresUser: true,
       neededBy: commerce ? "commerce-integration" : "payments-integration",

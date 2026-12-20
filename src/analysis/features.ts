@@ -26,12 +26,17 @@ function escapeRegExp(value: string): string {
  *
  * Notation: a trailing "*" marks a stem (prefix match, e.g. "rezerwac*" matches "rezerwacja",
  * "rezerwacje"); otherwise the keyword must be a whole word, optionally followed by an English
- * plural "s"/"es" ("map" matches "maps" but not "mapping"). Keywords must already be normalized
- * (no diacritics, spaces instead of hyphens). A match must always start at a word boundary.
+ * plural "s"/"es" ("map" matches "maps" but not "mapping"). A "*" inside a phrase marks a stem
+ * word of the phrase ("wirtualn* asystent*" matches "wirtualnym asystentem"). Keywords must already
+ * be normalized (no diacritics, spaces instead of hyphens). A match must always start at a word
+ * boundary.
  */
 function compileTerm(term: string): RegExp {
   const stem = term.endsWith("*");
-  const body = escapeRegExp(stem ? term.slice(0, -1) : term);
+  const body = (stem ? term.slice(0, -1) : term)
+    .split("*")
+    .map(escapeRegExp)
+    .join("[a-z0-9]*");
   const tail = stem ? "" : "(?:s|es)?(?![a-z0-9])";
   return new RegExp(`(?<![a-z0-9])${body}${tail}`);
 }
@@ -56,20 +61,320 @@ export function containsTerm(text: string, terms: readonly string[]): boolean {
 /** Normalized `text` with every occurrence of the keywords replaced by a space. */
 function removeTerms(text: string, terms: readonly string[]): string {
   return terms.reduce(
-    (result, term) => result.replace(new RegExp(cachedTerm(term).source, "g"), " "),
+    (result, term) =>
+      result.replace(new RegExp(cachedTerm(term).source, "g"), " "),
     normalizeText(text),
   );
 }
 
 /**
- * English booking imperatives ("Book a table", "Book now"). "Book" is also a noun ("Our new book now
- * available", "Buy a book a month", "Book your copy today"), so they count only as an imperative
- * (see booksImperatively).
+ * English booking imperatives ("Book a table", "Book now", "Reserve online"). "Book" is also a noun
+ * ("Our new book now available", "Buy a book a month", "Book your copy today"), so they count only as
+ * an imperative (see booksImperatively).
  */
-const BOOK_IMPERATIVES = ["book a", "book an", "book online", "book now", "book your"] as const;
+const BOOK_IMPERATIVES = [
+  "book a",
+  "book an",
+  "book online",
+  "book now",
+  "book your",
+  "reserve a",
+  "reserve an",
+  "reserve online",
+  "reserve now",
+  "reserve your",
+] as const;
+/**
+ * A bare booking verb after a purpose or modal word ("No account required to book", "Guests can
+ * book"): negatable booking wording ("No need to book"); booking only at the end of its clause or
+ * before online/time wording (see BARE_BOOKING), so "Join our book club" is not booking.
+ */
+const BARE_BOOKING_VERBS = [
+  "to book",
+  "can book",
+  "to reserve",
+  "can reserve",
+] as const;
+const BARE_BOOKING =
+  /(?:^|\s)(?:to|can|please|then|easily|simply|just|and)\s+(?:book|reserve)(?=$|\s+(?:online|now|here|today|in advance|ahead)(?![a-z0-9]))/;
+/**
+ * Offline channels ("Call us to book", "Email us to book", "Ask at reception to book") and
+ * non-booking leads ("Too late to book", "Nothing to book"): a bare booking verb with them is not
+ * online booking, unless online wording (BARE_BOOKING_ONLINE) is named as well.
+ */
+const OFFLINE_BOOKING_CHANNELS = [
+  "call",
+  "calls",
+  "calling",
+  "phone",
+  "telephone",
+  "ring",
+  "text",
+  "sms",
+  "whatsapp",
+  "email",
+  "e mail",
+  "mail us",
+  "message",
+  "messenger",
+  "write",
+  "contact",
+  "visit",
+  "ask",
+  "speak",
+  "talk",
+  "telefonicznie",
+  "walk in",
+  "walk ins",
+  "reception",
+  "front desk",
+  "in store",
+  "in person",
+  "too late",
+  "nothing",
+] as const;
+
+/**
+ * "Order a table" / "Zamów stolik" is a restaurant reservation only with restaurant context
+ * (RESTAURANT_TABLE_CONTEXT) or when the table is the whole object ("Zamów stolik online", "Order a
+ * table for 4 online", see TABLE_BOOKING_TAIL); otherwise a table product is ordered ("Order a table
+ * lamp online", "Zamów stolik RTV online", "Zamów stolik z IKEA online"). See booksTable.
+ */
+const TABLE_BOOKING_TERMS = ["zamow stolik", "order a table"] as const;
+/** Furniture wording: "Zamów stolik kawowy online" buys a coffee table, even with dinner wording. */
+const FURNITURE_CONTEXT = [
+  "kawow*",
+  "nocn*",
+  "ogrodow*",
+  "drewnian*",
+  "mebl*",
+  "furniture",
+  "coffee",
+  "bedside",
+  "wooden",
+  "chair*",
+  "krzes*",
+] as const;
+/** Restaurant or party wording that makes an ordered table a reservation ("Zamów stolik dla 4 osób"). */
+const RESTAURANT_TABLE_CONTEXT = [
+  "restaurant*",
+  "restauracj*",
+  "bistro*",
+  "pub",
+  "cafe",
+  "kawiarni*",
+  "dinner*",
+  "lunch*",
+  "brunch*",
+  "breakfast*",
+  "kolacj*",
+  "obiad*",
+  "sniadani*",
+  // Food ordered next to the table ("Zamów stolik lub catering", "Order a table or takeaway").
+  "catering",
+  "cateringu",
+  "takeaway",
+  "take away",
+  "na wynos",
+  "people",
+  "person",
+  "persons",
+  "guest",
+  "guests",
+  "osob*",
+  "gosci",
+  "wesel*",
+  "wedding*",
+  "urodzin*",
+  "birthday*",
+  "party",
+  "imprez*",
+  "rocznic*",
+  "anniversar*",
+] as const;
+/**
+ * Words that may follow the ordered table when it is the whole object: online and time wording,
+ * a party size or a day ("Order a table for 4 online", "Zamów stolik na sobotę teraz").
+ */
+const TABLE_BOOKING_TAIL = new RegExp(
+  [
+    "^(?:online|now|teraz|today|tonight|tomorrow|dzis|dzisiaj|jutro|here|tutaj|internet\\S*|przez|strone|stronie",
+    "|via|the|our|website|site|on|for|dla|na|at|in|w|o|a|an|godz\\S*|godzin\\S*|pm|am|h|\\d+",
+    "|one|two|three|four|five|six|seven|eight|nine|ten|twelve|dwa|dwie|dwoch|trzy|trzech|cztery|czterech",
+    "|piec|pieciu|szesc|szesciu|osiem|osmiu|dziesiec|dziesieciu|weekend\\S*|evening|wieczor\\S*",
+    "|przy|by|near|garden|ogrodku|ogrodzie|terrace|tarasie|patio|window|oknie|oknem|outside|inside|indoor|outdoor|sali|vip",
+    "|monday|tuesday|wednesday|thursday|friday|saturday|sunday",
+    "|poniedzial\\S*|wtor\\S*|srod\\S*|czwart\\S*|piat\\S*|sobot\\S*|niedziel\\S*)$",
+  ].join(""),
+);
+
+/** TABLE_BOOKING_TAIL place words that may also be where a furniture table goes ("for the garden"). */
+const TABLE_PLACE_WORDS =
+  /^(?:garden|terrace|patio|outside|inside|indoor|outdoor)$/;
+
+/** True when `item[at]` follows "for" or "for the" ("Order a table for the garden"). */
+function placedFor(item: readonly string[], at: number): boolean {
+  return (
+    item[at - 1] === "for" ||
+    (["the", "our", "your", "a"].includes(item[at - 1] ?? "") &&
+      item[at - 2] === "for")
+  );
+}
+
+/** Food ordered right after a reserved table ("Zamów stolik lub zamów jedzenie online"). */
+const TABLE_FOOD_TERMS = [
+  "jedzeni*",
+  "food",
+  "pizz*",
+  "tort*",
+  "posilk*",
+  "dani*",
+  "meal*",
+  "sushi",
+  "burger*",
+] as const;
+
+/** Delivery wording: an ordered table that is delivered is furniture ("Zamów stolik dziś, dostawa jutro"). */
+const TABLE_DELIVERY_TERMS = [
+  "dostaw*",
+  "delivery",
+  "delivered",
+  "shipping",
+  "wysylk*",
+  "kurier*",
+] as const;
+
+/** TABLE_BOOKING_TAIL words that name no party, time or place ("Order a table online now"). */
+const TABLE_TAIL_FILLER =
+  /^(?:online|now|here|internet\S*|via|the|our|website|site|on|for|at|in|by|a|an)$/;
+
+/** Gift vouchers and cards: payments, unless they are only sold in store, accepted or a discount. */
+const VOUCHER_TERMS = [
+  "voucher*",
+  "gift card*",
+  "karta podarunkow*",
+  "karty podarunkow*",
+  "karte podarunkow*",
+  "kart podarunkow*",
+  "bon podarunkow*",
+  "bony podarunkow*",
+  "bonu podarunkow*",
+  "bonow podarunkow*",
+] as const;
 
 /** Donation wording: payments, unless only a bank account number for transfers is shown. */
 const DONATION_TERMS = ["donat*", "darowizn*", "wplat*", "zbiork*"] as const;
+/** Blood and plasma donation ("Donate blood", "Bank krwi", "Krwiodawstwo"): a donation, but no payment. */
+const BLOOD_DONATION_CONTEXT = [
+  "blood",
+  "krew",
+  "krwi",
+  "krwia",
+  "krwiodaw*",
+  "plasma",
+  "osocz*",
+] as const;
+/**
+ * Giving blood or plasma itself ("Donate blood", "Book your blood donation online", "Register online
+ * to donate plasma"): never a payment, even with online wording.
+ */
+const BLOOD_GIVING =
+  /(?<![a-z0-9])(?:(?:donat|darowizn)\S*\s+(?:blood|plasma|krew|krwi|osocz\S*)|(?:blood|plasma)\s+donat\S*|give\s+blood)(?![a-z0-9])/;
+/**
+ * Blood donors as people ("Support blood donors", "Darowizny dla krwiodawców") and donor cards
+ * ("Blood donor card", "Karta krwiodawcy"): no blood-donation context and no card payment.
+ */
+const BLOOD_DONOR_PEOPLE =
+  /(?<![a-z0-9])(?:blood\s+donors?|krwiodawc(?!z)\S*)(?![a-z0-9])/g;
+/**
+ * "Blood" that names no blood giving: blood cancers and diseases, blood-bike courier charities
+ * ("Blood cancer charity - donate", "Blood bikes - donate", "Fundacja walki z rakiem krwi"): removed
+ * before the blood-donation veto, like BLOOD_DONOR_PEOPLE.
+ */
+const BLOOD_NON_GIVING =
+  /(?<![a-z0-9])(?:blood\s+(?:cancer|disease|disorder|bike|biker)\S*|(?:rak|nowotwor|chorob|bialacz)\S*\s+krwi)(?![a-z0-9])/g;
+const DONOR_CARD =
+  /(?<![a-z0-9])(?:(?:donor|donation)\s+cards?|kart\S*\s+(?:honorow\S*\s+)?(?:krwio)?dawc\S*)(?![a-z0-9])/g;
+/**
+ * Supporting a cause with a donation ("Support blood donors - donate", "Wesprzyj krwiodawców
+ * darowizną"): money, when the donation is not giving blood itself (see moneyDonation).
+ */
+const SUPPORT_TERMS = ["support*", "wesprzyj*", "wspier*", "wsparci*"] as const;
+/** Online or card payment wording that keeps a money donation next to blood-donation wording. */
+const ONLINE_DONATION_TERMS = [
+  "online",
+  "internet*",
+  "by card",
+  "credit card*",
+  "debit card*",
+  "karta platnicz*",
+] as const;
+/** Money wording that keeps payments next to blood-donation wording ("Donate money to the blood bank"). */
+const MONEY_TERMS = [
+  // Paying in ("Krwiodawstwo - wpłać darowiznę", "Krwiodawstwo - wpłaty kartą").
+  "wplac*",
+  "wplat*",
+  "money",
+  "pieniadz*",
+  "pieniez*",
+  "pieniedz*",
+  "funds",
+  "fundusz*",
+  // Card payments (donor cards are removed first, see DONOR_CARD); no bare English "card" ("ID card").
+  "with your card",
+  "with a card",
+  "with card",
+  "card payment*",
+  "card donation*",
+  "payment card*",
+  "karta",
+  "karte",
+  "karty",
+  "kartami",
+  "fundrais*",
+  "blik",
+  "payu",
+  "przelewy24",
+  "stripe",
+  "paypal",
+  "tpay",
+  "checkout*",
+] as const;
+
+/** Food banks ("Donate to the food bank", "Bank żywności"). */
+const FOOD_BANK_TERMS = [
+  "food bank*",
+  "foodbank*",
+  "bank zywnosci",
+  "banku zywnosci",
+  "banki zywnosci",
+] as const;
+/**
+ * Goods given in kind to a food bank ("Food bank - donate food", "Bank żywności - zbiórka"): no
+ * payment, unless money, card or online wording is named. The English bank name is removed first, so
+ * "Donate to the food bank" stays a (money) donation; the Polish one names the food itself.
+ */
+const IN_KIND_TERMS = [
+  "food",
+  "groceries",
+  "grocery",
+  "tinned",
+  "canned",
+  "zywnosc*",
+  "jedzeni*",
+  "produkt*",
+  // Other goods, drop-offs and time ("Food bank - donate items", "Donate your time to the food bank").
+  "item*",
+  "essentials",
+  "goods",
+  "toiletr*",
+  "drop off",
+  "collection point*",
+  "your time",
+  "volunteer*",
+  "wolontar*",
+  "czas*",
+] as const;
 
 /**
  * Keyword dictionary (English + Polish, normalized) per canonical capability.
@@ -80,7 +385,9 @@ const DONATION_TERMS = ["donat*", "darowizn*", "wplat*", "zbiork*"] as const;
  * requests (QUOTE_TERMS) and generic forms (FORM_TERMS). Negated wording ("No online payments",
  * "Bez logowania") is removed first (see prepareFeature).
  */
-export const CAPABILITY_KEYWORDS: Readonly<Record<Capability, readonly string[]>> = {
+export const CAPABILITY_KEYWORDS: Readonly<
+  Record<Capability, readonly string[]>
+> = {
   "contact-form": [
     "contact*",
     "inquir*",
@@ -155,17 +462,19 @@ export const CAPABILITY_KEYWORDS: Readonly<Record<Capability, readonly string[]>
     "blik",
     "platnos*",
     "platnic*",
-    // Gift vouchers/cards are sold online. No bare "ticket*"/"bilet*": "Support tickets" is not a sale.
-    "voucher*",
-    "gift card*",
-    "karta podarunkow*",
-    "karty podarunkow*",
-    "karte podarunkow*",
-    "kart podarunkow*",
-    "bon podarunkow*",
-    "bony podarunkow*",
-    "bonu podarunkow*",
-    "bonow podarunkow*",
+    // Polish pay verbs with online or card wording ("Zapłacisz online kartą"); not "opłacalne" (profitable).
+    "zaplac online",
+    "zaplacic online",
+    "zaplacisz online",
+    "oplac online",
+    "oplacic online",
+    "oplacisz online",
+    "zaplac karta",
+    "zaplacisz karta",
+    "oplacisz karta",
+    // Gift vouchers/cards are sold online (see VOUCHER_TERMS). No bare "ticket*"/"bilet*": "Support
+    // tickets" is not a sale.
+    ...VOUCHER_TERMS,
     // Recurring billing. Polish "subskrypcja"/"abonament" are handled by SUBSCRIPTION_TERMS.
     "billing",
     "recurring payment*",
@@ -180,7 +489,16 @@ export const CAPABILITY_KEYWORDS: Readonly<Record<Capability, readonly string[]>
     ...DONATION_TERMS,
     "crowdfunding",
   ],
-  blog: ["blog*", "news", "updates", "article", "articles", "aktualnosc*", "artykul*", "wpis*"],
+  blog: [
+    "blog*",
+    "news",
+    "updates",
+    "article",
+    "articles",
+    "aktualnosc*",
+    "artykul*",
+    "wpis*",
+  ],
   cms: [
     "cms",
     "content management",
@@ -211,6 +529,7 @@ export const CAPABILITY_KEYWORDS: Readonly<Record<Capability, readonly string[]>
     "umow przeglad*",
     "zapisy online",
     "zapisy na zajeci*",
+    // No TABLE_BOOKING_TERMS: an ordered table is a reservation only in context (see booksTable).
     // Whole words only: the stem "wizyt*" would also match "wizytowka" (a business-card website).
     "wizyt",
     "wizyta",
@@ -368,8 +687,17 @@ export const CAPABILITY_KEYWORDS: Readonly<Record<Capability, readonly string[]>
  * the physical business. A bare shop word means e-commerce only when it heads the feature or comes
  * with selling context, and never together with physical-shop context.
  */
-const SHOP_WORDS = ["shop", "store", "sklep", "sklepu", "sklepie", "sklepy", "sklepem"] as const;
-const SHOP_HEAD = /^(?:(?:our|my|the|a|an|nasz|nasza|naszego|wlasny|wlasnego)\s+)?(?:shop|store|sklep)/;
+const SHOP_WORDS = [
+  "shop",
+  "store",
+  "sklep",
+  "sklepu",
+  "sklepie",
+  "sklepy",
+  "sklepem",
+] as const;
+const SHOP_HEAD =
+  /^(?:(?:our|my|the|a|an|nasz|nasza|naszego|wlasny|wlasnego)\s+)?(?:shop|store|sklep)/;
 const SELLING_TERMS = [
   "product*",
   "produkt*",
@@ -383,6 +711,51 @@ const SELLING_TERMS = [
   "kup*",
   "towar*",
   "asortyment*",
+] as const;
+/**
+ * Shopping as a verb ("You can shop online", "Zrób zakupy online"): e-commerce only with online
+ * wording (ONLINE_CONTEXT), so "Come and shop with us" or "Gdzie zrobić zakupy" stay what they were.
+ * After a waived account or registration ("No account needed to shop", "Bez konta zrobisz zakupy")
+ * the shopping is online (see stripLeadingNegations).
+ */
+const SHOPPING_VERB = new RegExp(
+  [
+    "(?:^|\\s)(?:to|can|and|then|please|just|simply|easily)\\s+shop(?=\\s|$)",
+    "|(?:^|\\s)z?rob(?:ic|isz|i)?\\s+zakupy(?![a-z0-9])",
+  ].join(""),
+);
+/**
+ * Browsing the shop as the whole object ("Browse the shop", "Browse our store products"): e-commerce,
+ * but not the shop's pages ("Browse the store map", "Browse our store photos").
+ */
+const BROWSE_SHOP = new RegExp(
+  "(?:^|\\s)browse\\s+(?:the|our)\\s+(?:online\\s+)?(?:shop|store)" +
+    "(?=$|\\s+\\||\\s+(?:online|products?|range|collection\\S*)(?![a-z0-9]))",
+);
+/**
+ * A waived account before shopping that the negation itself does not strip ("No need to create an
+ * account to shop"): the shopping is online.
+ */
+const WAIVED_ACCOUNT_SHOPPING =
+  /(?:^|\s)(?:no|without)\s+(?:\S+\s+){0,4}?(?:account|login|registration|sign up|signup)\s+(?:\S+\s+){0,2}?to\s+shop(?=\s|$)/;
+/** Guides about where or how to shop ("Where to shop in town", "Best places to shop"): not a shop. */
+const SHOPPING_GUIDE_TERMS = [
+  "where",
+  "places",
+  "place to",
+  "how to",
+  "tips",
+  "guide*",
+  "reasons",
+  "gdzie",
+  "porad*",
+  "przewodnik*",
+] as const;
+const IN_PERSON_SHOPPING = [
+  "in person",
+  "in store",
+  "locally",
+  "osobiscie",
 ] as const;
 const PHYSICAL_SHOP_TERMS = [
   "opening hours",
@@ -422,6 +795,7 @@ const ORDERING_TERMS = [
   "ticket sale*",
   "buy tickets",
   "online tickets",
+  "purchase tickets",
   "sprzedaz biletow",
   "bilety online",
   // Pre-orders and product orders are sales even without "online".
@@ -455,6 +829,7 @@ const SELL_VERBS = [
   "purchas*",
   "kup",
   "kupic",
+  "kupisz",
   "kupuj*",
   "zakup*",
 ] as const;
@@ -468,8 +843,20 @@ const ONLINE_CONTEXT = [
   "on our website",
   "through the website",
 ] as const;
-/** Ordering wording after the sale (order tracking and history): never a sale itself. */
-const POST_SALE_ORDER_CONTEXT = ["track*", "sledz*", "status*", "histor*"] as const;
+/**
+ * Ordering wording after the sale (order tracking, status and history), with the order or parcel
+ * word it qualifies: never a sale itself, but it does not undo the ordering named next to it
+ * ("Online ordering with order tracking" sells; "Online order tracking" does not).
+ */
+const ORDER_NOUN =
+  "(?:order|orders|ordering|(?:zamowie|deliver|shipment|parcel|przesyl|paczk|dostaw)[^\\s|]*)";
+/** Up to two words between a post-sale word and its order noun ("Track your online order"), not a list item. */
+const POST_SALE_GAP = "(?:(?!(?:and|or|i|lub|oraz|albo)\\s)[^\\s|]+\\s+){0,2}?";
+const POST_SALE_ORDER_SPAN = new RegExp(
+  `(?<![a-z0-9])(?:${ORDER_NOUN}\\s+)?(?:track|sledz|status|histor)[^\\s|]*` +
+    `(?:\\s+${POST_SALE_GAP}${ORDER_NOUN}(?![^\\s|]))?`,
+  "g",
+);
 /**
  * What is ordered is not a product: booked services, quotes, callbacks and contact requests ("Zamów
  * wizytę online", "Zamów wycenę online", "Zamów oddzwonienie przez stronę").
@@ -494,6 +881,67 @@ const NON_SALE_ORDER_CONTEXT = [
   "kontakt*",
   "contact*",
   "rozmow*",
+  // Rides are ordered, not bought in a shop ("Zamów taksówkę online", "Order a taxi online").
+  "taxi",
+  "cab",
+  "uber",
+  "taksowk*",
+  "transport",
+  "przejazd*",
+] as const;
+/**
+ * "Zamów kurs" orders a ride when a ride destination or channel follows ("Zamów kurs na lotnisko",
+ * "Zamów kurs przez aplikację", RIDE_ORDER_ROUTE). At the end of its clause ("Zamów kurs online")
+ * it is the usual wording for buying an online course, so it is a ride only when the feature also
+ * names a ride (RIDE_CONTEXT, see ordersRide). A course subject after z/do/na ("Zamów kurs z
+ * programowania online"), "Zamów kurs angielskiego online" and plural "kursy" are products.
+ */
+const RIDE_ORDER_ROUTE = new RegExp(
+  "(?<![a-z0-9])zamow kurs(?:\\s+online)?\\s+(?:na lotnisko|na dworzec|na stacje|z lotniska|z dworca" +
+    "|do centrum|do domu|do hotelu|pod (?:adres|wskazany)|przez aplikacj\\S*|taxi|taksowk\\S*)(?![a-z0-9])",
+);
+const RIDE_ORDER_BARE = /(?<![a-z0-9])zamow kurs(?:\s+online)?(?=$|\s+\|)/;
+/** Ride wording that makes a bare "Zamów kurs (online)" a ride ("Taxi - zamów kurs online"). */
+const RIDE_CONTEXT = ["taxi", "taksowk*", "przejazd*", "uber"] as const;
+/**
+ * Taxi and ride-hailing drivers and their licences or training ("Kurs na taksówkarza - zamów kurs
+ * online", "Szkolenie dla kierowców taxi", "Licencja taxi", "Kurs przewozu osób Uber", "Order taxi
+ * driver training online"): the ride words qualify the driver or the course, so they are removed
+ * before the ride checks of ordersOnline. "Zamów kurs taxi online", "Taxi - zamów kurs online" and a
+ * driver's own "Kierowca taxi - zamów kurs online" still order a ride.
+ */
+const DRIVER_TRAINING_SPAN = new RegExp(
+  "(?<![a-z0-9])(?:taksowkarz\\S*|(?:taxi|cab|uber)\\s+drivers?|(?:(?:dla|na)\\s+kierowc|licencj)\\S*\\s+(?:taxi|uber\\S*|taksowk\\S*)" +
+    "|(?:kurs\\S*|szkoleni\\S*|licencj\\S*)\\s+(?:na\\s+|z\\s+)?przewoz\\S*\\s+osob\\S*(?:\\s+(?:taxi|uber\\S*))?)(?![a-z0-9])",
+  "g",
+);
+/**
+ * Objects ordered next to a booking that are not sold in a shop: prescriptions, trials and demos,
+ * brochures and transfers ("Umów wizytę lub zamów receptę online", "Book a viewing or order a brochure
+ * online", "Book a room or order an airport transfer online"). Used only for the later items of a
+ * booked feature (see ordersOnline), so a standalone "Zamów receptę online" keeps its outcome.
+ */
+const BOOKED_NON_SALE_CONTEXT = [
+  "recept*",
+  "prescription*",
+  "trial*",
+  "demo*",
+  "transfer*",
+  "brochure*",
+  "broszur*",
+] as const;
+/**
+ * Free information material ("Order a free brochure online"); printed brochures may be a print shop's
+ * products. Like NON_SALE_ORDER_CONTEXT it covers only its own list item ("Order a free brochure or
+ * buy books online" sells the books, see ordersOnline).
+ */
+const FREE_MATERIAL_CONTEXT = [
+  "free brochure*",
+  "free leaflet*",
+  "bezplatna broszura",
+  "bezplatne broszury",
+  "bezplatna ulotka",
+  "bezplatne ulotki",
 ] as const;
 /**
  * Context that keeps a bare ordering/selling verb + "online" from meaning a shop (the explicit
@@ -507,6 +955,7 @@ const NON_SHOP_VERB_CONTEXT = [
   "katalog*",
   "catalog*",
   "catalogue*",
+  ...FREE_MATERIAL_CONTEXT,
   "mieszka*",
   "nieruchomo*",
   "house",
@@ -533,7 +982,11 @@ const ORDER_VERB_REACH = 3;
  * A subscription price list ("Cennik abonamentów") is a standard page.
  */
 const SUBSCRIPTION_TERMS = ["subskrypc*", "abonament*", "prenumerat*"] as const;
-const MAIL_SUBSCRIPTION_TERMS = [...SUBSCRIPTION_TERMS, "subscription*", "subscribe*"] as const;
+const MAIL_SUBSCRIPTION_TERMS = [
+  ...SUBSCRIPTION_TERMS,
+  "subscription*",
+  "subscribe*",
+] as const;
 const MAIL_CONTEXT = [
   "newsletter*",
   "e mail*",
@@ -545,7 +998,69 @@ const MAIL_CONTEXT = [
   "wiadomosc*",
 ] as const;
 /** Price-list wording ("Membership plans", "Cennik abonamentów"): a standard page, not accounts or payments. */
-const PRICE_LIST_TERMS = ["plan", "plans", "pricing", "price*", "cennik*", "ceny", "cena", "fee", "fees"] as const;
+const PRICE_LIST_TERMS = [
+  "plan",
+  "plans",
+  "pricing",
+  "price*",
+  "cennik*",
+  "ceny",
+  "cena",
+  "fee",
+  "fees",
+] as const;
+/** An offer of subscription packages ("Oferta abonamentów", "Abonament medyczny - pakiety") presents them like a price list. */
+const SUBSCRIPTION_OFFER_TERMS = [
+  "offer",
+  "offers",
+  "ofert*",
+  "package*",
+  "pakiet*",
+] as const;
+/**
+ * "Abonament internetowy" is an internet-access product (an ISP's offer), so its "internet" says
+ * what is subscribed to, not that the subscription is bought online.
+ */
+const INTERNET_SUBSCRIPTION =
+  /(?<![a-z0-9])(?:subskrypc|abonament|prenumerat)\S*\s+internet\S*/g;
+
+/**
+ * Vouchers that the website does not sell: sold in store ("Gift cards available in store", "Bony
+ * podarunkowe do kupienia w salonie"), accepted as payment ("We accept Multisport vouchers") or
+ * given away as a discount ("Discount voucher for newsletter subscribers").
+ */
+const OFFLINE_VOUCHER_CONTEXT = [
+  "in store",
+  "in our store",
+  "in the store",
+  "in shop",
+  "in our shop",
+  "in the shop",
+  "in salon",
+  "in our salon",
+  "in the salon",
+  "at the salon",
+  "at reception",
+  "at the reception",
+  "at the counter",
+  "at our counter",
+  "front desk",
+  "na miejscu",
+  "w salonie",
+  "w sklepie",
+  "w lokalu",
+  "w recepcji",
+  "na recepcji",
+  "stacjonarn*",
+  "accept*",
+  "akceptuj*",
+  "przyjmujemy",
+  "discount voucher*",
+  "voucher rabatow*",
+  "vouchery rabatow*",
+  "bon rabatow*",
+  "bony rabatow*",
+] as const;
 
 /** Online-payment wording that keeps payments next to bank-transfer or on-site payment wording. */
 const ONLINE_PAYMENT_TERMS = [
@@ -568,7 +1083,17 @@ const ONLINE_PAYMENT_TERMS = [
  * an online integration.
  */
 const BANK_TERMS = [
-  "bank*",
+  // Bank-account phrases, no bare "bank*": a food bank ("Donate to the food bank", "Bank żywności")
+  // takes donations like any charity.
+  "bank account*",
+  "bank details",
+  "banking details",
+  "konto bankow*",
+  "konta bankow*",
+  "kont bankow*",
+  "koncie bankow*",
+  "dane bankow*",
+  "danych bankow*",
   "numer konta",
   "nr konta",
   "przelew",
@@ -607,7 +1132,14 @@ const USER_ACCOUNT_CONTEXT = [
  * describes neither a newsletter/waitlist nor booking, nor a form/event; a form or event makes them
  * a data-collecting form (contact-form capability) instead.
  */
-const SIGN_UP_TERMS = ["sign up", "signup", "register", "registration", "rejestrac*", "zapisz sie"] as const;
+const SIGN_UP_TERMS = [
+  "sign up",
+  "signup",
+  "register",
+  "registration",
+  "rejestrac*",
+  "zapisz sie",
+] as const;
 const MEMBERSHIP_TERMS = ["membership*"] as const;
 /**
  * Classes, lessons and patients turn a sign-up into booking ("Sign up for classes", "Rejestracja
@@ -640,7 +1172,14 @@ const EVENT_TERMS = [
  * Course registration is a registration form like a workshop ("Rejestracja na kurs"), but an online
  * course (e-learning) needs accounts.
  */
-const COURSE_TERMS = ["course", "courses", "kurs", "kursy", "kursu", "kursow"] as const;
+const COURSE_TERMS = [
+  "course",
+  "courses",
+  "kurs",
+  "kursy",
+  "kursu",
+  "kursow",
+] as const;
 const ONLINE_COURSE_TERMS = [
   "online course*",
   "kurs online",
@@ -704,8 +1243,38 @@ const SOCIAL_TERMS = [
   "socjal*",
 ] as const;
 
+/**
+ * Social networks, marketplaces and review sites: "Find us on Etsy" or "Find us on TripAdvisor" is
+ * a link to a listing (a standard page), not the maps capability ("Find us on Google Maps" is).
+ */
+const LISTING_PLATFORM_TERMS = [
+  ...SOCIAL_TERMS,
+  "google",
+  "etsy",
+  "amazon",
+  "allegro",
+  "ebay",
+  "olx",
+  "vinted",
+  "tripadvisor",
+  "yelp",
+  "booking.com",
+  "airbnb",
+  "spotify",
+  "soundcloud",
+  "behance",
+  "dribbble",
+] as const;
+
 /** An HTML sitemap page ("Site map", "Mapa strony") is a standard page, not the maps capability. */
-const SITEMAP_TERMS = ["site map*", "sitemap*", "mapa strony", "mapy strony", "mapa witryny", "mapy witryny"] as const;
+const SITEMAP_TERMS = [
+  "site map*",
+  "sitemap*",
+  "mapa strony",
+  "mapy strony",
+  "mapa witryny",
+  "mapy witryny",
+] as const;
 
 /**
  * AI wording: an "AI chatbot" is a bespoke AI service, not a live chat staffed by the client. No
@@ -737,7 +1306,13 @@ const TRANSLATION_SERVICE_CONTEXT = [
   "tlumacz*",
 ] as const;
 /** SEO wording ("Visible in Google search") is not on-site search unless ON_SITE_SEARCH_TERMS say so. */
-const SEO_TERMS = ["google", "bing", "search engine*", "seo", "pozycjonowan*"] as const;
+const SEO_TERMS = [
+  "google",
+  "bing",
+  "search engine*",
+  "seo",
+  "pozycjonowan*",
+] as const;
 const ON_SITE_SEARCH_TERMS = [
   "site search",
   "product search",
@@ -938,6 +1513,7 @@ export const STANDARD_PAGE_TERMS = [
   "konto bankow*",
   "konta bankow*",
   "dane do przelewu",
+  "dane bankow*",
   "bank account*",
   "bank details",
   "account number*",
@@ -1036,7 +1612,10 @@ function canonicalOrder(capabilities: Iterable<Capability>): Capability[] {
  * ("Rezerwacja online bez logowania" keeps the booking).
  */
 const NEGATABLE_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ...CAPABILITIES.map((capability) => [capability, CAPABILITY_KEYWORDS[capability]] as const),
+  ...CAPABILITIES.map(
+    (capability) => [capability, CAPABILITY_KEYWORDS[capability]] as const,
+  ),
+  ["booking", [...TABLE_BOOKING_TERMS, ...BARE_BOOKING_VERBS]],
   ["e-commerce", [...SHOP_WORDS, ...ORDERING_TERMS, ...SELL_VERBS]],
   ["payments", SUBSCRIPTION_TERMS],
   ["user-accounts", [...SIGN_UP_TERMS, ...MEMBERSHIP_TERMS]],
@@ -1045,7 +1624,11 @@ const NEGATABLE_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
 ];
 
 function termGroups(text: string): Set<string> {
-  return new Set(NEGATABLE_GROUPS.filter(([, terms]) => containsTerm(text, terms)).map(([group]) => group));
+  return new Set(
+    NEGATABLE_GROUPS.filter(([, terms]) => containsTerm(text, terms)).map(
+      ([group]) => group,
+    ),
+  );
 }
 
 /** Words (normalized) that negate the capability wording after them. */
@@ -1079,7 +1662,17 @@ const NEGATION_BREAKS = new Set([
   "natomiast",
 ]);
 /** List connectors: a negation keeps going over them ("No shop or payments", "Bez sklepu i płatności"). */
-const LIST_CONNECTORS = new Set(["or", "nor", "and", "lub", "albo", "ani", "i", "oraz", "czy"]);
+const LIST_CONNECTORS = new Set([
+  "or",
+  "nor",
+  "and",
+  "lub",
+  "albo",
+  "ani",
+  "i",
+  "oraz",
+  "czy",
+]);
 /** At most this many words after a negator are negated. */
 const NEGATION_SCOPE = 5;
 /**
@@ -1093,7 +1686,50 @@ const NEGATION_REACH = 2;
  * booking", "Bez prowizji za płatności online", "Brak kolejek dzięki rezerwacji online"): the
  * negation stops there, so the capability after them is kept.
  */
-const COMPLEMENT_PREPOSITIONS = new Set(["for", "on", "with", "of", "za", "przy", "dzieki", "z", "na"]);
+const COMPLEMENT_PREPOSITIONS = new Set([
+  "for",
+  "on",
+  "with",
+  "of",
+  "from",
+  "za",
+  "przy",
+  "dzieki",
+  "z",
+  "na",
+  "od",
+]);
+/**
+ * Purpose words after the negated wording end the negation: what follows is what the visitor does
+ * instead ("No account needed to book online", "Without registration you can book a table").
+ */
+const PURPOSE_MARKERS = new Set([
+  "to",
+  "you",
+  "aby",
+  "zeby",
+  "mozesz",
+  "mozna",
+]);
+/** Words that negate the purpose clause after them ("No need to book"): the negation goes on. */
+const NEED_WORDS = new Set(["need", "needs", "potrzeby"]);
+/**
+ * Fee and commission heads: "No booking fees", "Bez opłat rezerwacyjnych", "Bez prowizji od wpłat"
+ * negate the fee, not the booking or payment it is charged on, so the capability is kept.
+ */
+const FEE_TERMS = [
+  "fee",
+  "fees",
+  "commission*",
+  "charge*",
+  "surcharge*",
+  "cost",
+  "costs",
+  "prowizj*",
+  "oplat*",
+  "doplat*",
+  "koszt*",
+] as const;
 /** Polish negators that govern the genitive ("bez logowania", "brak sklepu"). */
 const GENITIVE_NEGATORS = new Set(["bez", "brak"]);
 /** Nominative "-cja"/"-cje" nouns ("rezerwacja", "rejestracje"); their genitive ends in "-cji". */
@@ -1135,29 +1771,88 @@ const ON_SITE_PAYMENT = new RegExp(
  * End index (inclusive) of the words negated by a negator just before `words[start]`, or -1 when
  * the negation names no capability wording. The capability wording must begin within
  * NEGATION_REACH words of the negator, with no complement preposition before it. The scope ends at
- * NEGATION_SCOPE words, a break word, another negator, a complement preposition, or a word that
- * starts a different capability group without a list connector.
+ * NEGATION_SCOPE words, a break word, another negator, a complement preposition, a purpose marker
+ * ("No account needed to book online"), or just before wording of a different capability group
+ * without a list connector. A negated fee or commission ("No booking fees") negates nothing.
  */
 function negationScopeEnd(words: readonly string[], start: number): number {
+  const end = negatedSpanEnd(words, start);
+  return end >= 0 && negatesFee(words.slice(start, end + 1)) ? -1 : end;
+}
+
+/**
+ * True when the negated words are a fee on the capability ("No booking fees", "No-fee online
+ * booking", "Bez opłat rezerwacyjnych"): the negator belongs to the fee, so the capability is kept.
+ * Not across a list ("No payments or fees" negates the payments too).
+ */
+function negatesFee(words: readonly string[]): boolean {
+  return (
+    containsTerm(words.join(" "), FEE_TERMS) &&
+    !words.some((word) => LIST_CONNECTORS.has(word))
+  );
+}
+
+/** See negationScopeEnd (without the fee rule). */
+function negatedSpanEnd(words: readonly string[], start: number): number {
   const genitive = GENITIVE_NEGATORS.has(words[start - 1] ?? "");
   let groups: Set<string> | undefined;
   let end = -1;
-  for (let index = start; index < Math.min(words.length, start + NEGATION_SCOPE); index++) {
+  // Last word of capability wording that changed the negated groups (the negated wording itself).
+  let wordingEnd = -1;
+  for (
+    let index = start;
+    index < Math.min(words.length, start + NEGATION_SCOPE);
+    index++
+  ) {
     const word = words[index] ?? "";
     if (NEGATION_BREAKS.has(word) || NEGATORS.has(word)) break;
     const current = termGroups(words.slice(start, index + 1).join(" "));
     if (groups) {
-      if (COMPLEMENT_PREPOSITIONS.has(word)) break;
+      if (COMPLEMENT_PREPOSITIONS.has(word) || PURPOSE_MARKERS.has(word)) break;
       const fresh = [...current].some((group) => !groups?.has(group));
-      if (fresh && !LIST_CONNECTORS.has(words[index - 1] ?? "")) break;
+      if (fresh && !LIST_CONNECTORS.has(words[index - 1] ?? "")) {
+        // A new wording that starts after a gap ("No account needed | book online") or with a
+        // transaction verb ("Bez rejestracji | zapłacisz online") is not negated, including its first
+        // words; one joined to the negated wording ("No newsletter sign-up") is.
+        const begin = wordingStart(words, start, index);
+        if (begin > wordingEnd + 1 || TRANSACTION_VERBS.has(words[begin] ?? ""))
+          end = Math.min(end, begin - 1);
+        break;
+      }
       // "Bez logowania i rezerwacja online": a nominative "-cja/-cje" noun is outside "bez"/"brak".
-      if (genitive && LIST_CONNECTORS.has(words[index - 1] ?? "") && NOMINATIVE_CJA.test(word)) break;
+      if (
+        genitive &&
+        LIST_CONNECTORS.has(words[index - 1] ?? "") &&
+        NOMINATIVE_CJA.test(word)
+      )
+        break;
+      if (fresh) wordingEnd = index;
     } else if (current.size === 0) {
-      // Nothing negatable yet: a complement preposition ends the negation ("No fee for ...").
+      // Nothing negatable yet: a complement preposition ends the negation ("No fee for ..."), and so
+      // does a purpose marker after a negated non-capability word ("No password needed to reserve a
+      // slot"), but not after "need" itself ("No need to book").
       if (COMPLEMENT_PREPOSITIONS.has(word)) return -1;
+      if (
+        PURPOSE_MARKERS.has(word) &&
+        !words.slice(start, index).every((before) => NEED_WORDS.has(before))
+      )
+        return -1;
       continue;
     } else if (wordingStart(words, start, index) - start > NEGATION_REACH) {
       return -1;
+    } else if (
+      genitive &&
+      index > start &&
+      POLISH_TRANSACTION_VERBS.has(
+        words[wordingStart(words, start, index)] ?? "",
+      )
+    ) {
+      // A Polish transaction verb after a noun negated by "bez"/"brak" starts a new clause ("Bez
+      // kolejki | kupisz bilet online"), like a purpose marker. English verbs are also nouns ("No
+      // e-shop", "No online purchase"), so they stay negated.
+      return -1;
+    } else {
+      wordingEnd = index;
     }
     groups = current;
     end = index;
@@ -1166,9 +1861,14 @@ function negationScopeEnd(words: readonly string[], start: number): number {
 }
 
 /** Start index of the capability wording that ends at `end` (inclusive), not before `start`. */
-function wordingStart(words: readonly string[], start: number, end: number): number {
+function wordingStart(
+  words: readonly string[],
+  start: number,
+  end: number,
+): number {
   for (let begin = end; begin >= start; begin--) {
-    if (termGroups(words.slice(begin, end + 1).join(" ")).size > 0) return begin;
+    if (termGroups(words.slice(begin, end + 1).join(" ")).size > 0)
+      return begin;
   }
   return start;
 }
@@ -1178,8 +1878,16 @@ function wordingStart(words: readonly string[], start: number, end: number): num
  * wording, looking back at most NEGATION_SCOPE words and not past a break word; -1 when none.
  */
 function negatedRunStart(words: readonly string[], end: number): number {
-  for (let start = end - 1; start >= Math.max(0, end - NEGATION_SCOPE); start--) {
-    if (NEGATION_BREAKS.has(words[start] ?? "") || NEGATORS.has(words[start] ?? "")) return -1;
+  for (
+    let start = end - 1;
+    start >= Math.max(0, end - NEGATION_SCOPE);
+    start--
+  ) {
+    if (
+      NEGATION_BREAKS.has(words[start] ?? "") ||
+      NEGATORS.has(words[start] ?? "")
+    )
+      return -1;
     if (termGroups(words.slice(start, end).join(" ")).size > 0) return start;
   }
   return -1;
@@ -1190,35 +1898,118 @@ function negatedRunStart(words: readonly string[], end: number): number {
  * the phrase, plus earlier items joined by a list connector ("Logowanie i newsletter nie są
  * potrzebne"), so "Contact form where phone is not required" keeps its "contact".
  */
-function stripTrailingNegation(clause: string): { text: string; negated: boolean } {
+function stripTrailingNegation(clause: string): {
+  text: string;
+  negated: boolean;
+} {
   const match = TRAILING_NEGATION.exec(clause);
   if (!match) return { text: clause, negated: false };
   const before = clause.slice(0, match.index).split(" ").filter(Boolean);
   let start = negatedRunStart(before, before.length);
-  if (start < 0) return { text: clause, negated: false };
+  // "Booking fee not required": the fee is not needed, the booking is.
+  if (start < 0 || negatesFee(before.slice(start)))
+    return { text: clause, negated: false };
   while (start >= 2 && LIST_CONNECTORS.has(before[start - 1] ?? "")) {
     const previous = negatedRunStart(before, start - 1);
     if (previous < 0) break;
     start = previous;
   }
   const after = clause.slice(match.index + match[0].length);
-  return { text: [...before.slice(0, start), after].join(" ").trim(), negated: true };
+  return {
+    text: [...before.slice(0, start), after].join(" ").trim(),
+    negated: true,
+  };
+}
+
+/**
+ * Transaction verbs whose manner a negation right after them may state ("Book without registration",
+ * "Buy without an account", "Kup bez rejestracji"): the verb keeps its capability.
+ */
+const TRANSACTION_VERBS = new Set([
+  "book",
+  "reserve",
+  "buy",
+  "order",
+  "shop",
+  "purchase",
+  "pay",
+  "kup",
+  "kupuj",
+  "kupisz",
+  "zamow",
+  "zamawiaj",
+  "zamowisz",
+  "zarezerwuj",
+  "zarezerwujesz",
+  "rezerwuj",
+  "zaplac",
+  "zaplacisz",
+  "oplac",
+  "oplacisz",
+]);
+/** The Polish TRANSACTION_VERBS: always verbs, never the noun a negation names ("Bez kolejki kupisz bilet"). */
+const POLISH_TRANSACTION_VERBS = new Set(
+  [...TRANSACTION_VERBS].filter(
+    (verb) =>
+      !["book", "reserve", "buy", "order", "shop", "purchase", "pay"].includes(
+        verb,
+      ),
+  ),
+);
+/** Up-front payment requirements ("Book without a deposit"): not the payment capability of the site. */
+const REQUIREMENT_TERMS = [
+  "deposit*",
+  "prepayment*",
+  "zaliczk*",
+  "zadat*",
+  "przedplat*",
+] as const;
+
+/**
+ * True when the negated words only waive an account, a registration or an up-front payment ("without
+ * registration", "bez rejestracji", "without a deposit"), which a transaction verb can do without.
+ */
+function waivesRequirementOnly(negatedWords: readonly string[]): boolean {
+  const text = negatedWords.join(" ");
+  const requirement = containsTerm(text, REQUIREMENT_TERMS);
+  return [...termGroups(text)].every(
+    (group) =>
+      group === "user-accounts" || (group === "payments" && requirement),
+  );
 }
 
 /** Remove negated capability wording ("no online payments", "bez logowania") from a normalized clause. */
-function stripLeadingNegations(clause: string): { text: string; negated: boolean } {
+function stripLeadingNegations(clause: string): {
+  text: string;
+  negated: boolean;
+} {
   const words = clause.split(" ").filter(Boolean);
   const kept: string[] = [];
   let negated = false;
   for (let index = 0; index < words.length; index++) {
     const word = words[index] ?? "";
-    const negator = NEGATORS.has(word) && !isFalseNegation(word, words[index + 1] ?? "");
+    const negator =
+      NEGATORS.has(word) && !isFalseNegation(word, words[index + 1] ?? "");
     const end = negator ? negationScopeEnd(words, index + 1) : -1;
     if (end < 0) {
       kept.push(word);
       continue;
     }
     negated = true;
+    // "Book without registration" books online: the negation names how, not whether, to book. So
+    // does a waived account before or after shopping ("No account needed to shop", "Zrób zakupy bez
+    // rejestracji", "Bez konta zrobisz zakupy").
+    if (
+      waivesRequirementOnly(words.slice(index + 1, end + 1)) &&
+      (TRANSACTION_VERBS.has(words[index - 1] ?? "") ||
+        SHOPPING_VERB.test(
+          words.slice(Math.max(0, index - 2), index).join(" "),
+        ) ||
+        SHOPPING_VERB.test(words.slice(index + 1).join(" ")) ||
+        BROWSE_SHOP.test(words.slice(index + 1).join(" ")))
+    ) {
+      kept.push("online");
+    }
     index = end;
   }
   return { text: kept.join(" "), negated };
@@ -1263,7 +2054,11 @@ function prepareFeature(feature: string): PreparedFeature {
     negated ||= trailing.negated || leading.negated;
     clauses.push(leading.text);
   }
-  return { text: clauses.filter((clause) => clause !== "").join(" | "), negated, onSitePayment };
+  return {
+    text: clauses.filter((clause) => clause !== "").join(" | "),
+    negated,
+    onSitePayment,
+  };
 }
 
 const NON_IMPERATIVE_BOOKING = CAPABILITY_KEYWORDS.booking.filter(
@@ -1282,28 +2077,219 @@ const BOOK_NOUN_CONTEXT = [
   "hardcover*",
   "ksiazk*",
 ] as const;
-/** Words that may come right before an imperative "book" ("Click to book a table", "You can book online"). */
-const BOOK_IMPERATIVE_LEAD = /(?:^|(?:^|\s)(?:to|please|and|or|then|now|here|can|click|tap|easily|simply)\s)book\s/;
+/**
+ * Words that may come right before an imperative "book" ("Click to book a table", "You can book
+ * online", "Just book online", "Pre-book your table").
+ */
+const BOOK_IMPERATIVE_LEAD =
+  /(?:^|(?:^|\s)(?:to|please|and|or|then|now|here|can|click|tap|easily|simply|just|quickly|instantly|also|pre)\s)(?:book|reserve)\s/;
 
-/** True when a clause starts (or continues) with a booking imperative ("Book a table", "Click to book now"). */
-function booksImperatively(feature: string): boolean {
-  if (containsTerm(feature, BOOK_NOUN_CONTEXT)) return false;
-  return feature
-    .split(" | ")
-    .some((clause) => BOOK_IMPERATIVE_LEAD.test(clause) && containsTerm(clause, BOOK_IMPERATIVES));
+/**
+ * True when the feature names an offline booking channel (OFFLINE_BOOKING_CHANNELS) that is not
+ * waived by a negator just before it ("No phone call needed to book" books online).
+ */
+function usesOfflineChannel(feature: string): boolean {
+  return feature.split(" | ").some((clause) => {
+    const words = clause.split(" ");
+    return termWordIndexes(clause, OFFLINE_BOOKING_CHANNELS).some(
+      (at) =>
+        !words
+          .slice(Math.max(0, at - 2), at)
+          .some((word) => NEGATORS.has(word)),
+    );
+  });
 }
 
-/** True when a bare shop word ("Shop", "store") means selling online in this feature. */
+/**
+ * "Book ..." imperatives were booking before the "reserve ..." ones were added; only the latter yield
+ * to an offline channel ("Call us to reserve a table", "Reserve a table by phone"), so "Call us to
+ * book a table" keeps its earlier outcome.
+ */
+const BOOK_VERB_IMPERATIVES = BOOK_IMPERATIVES.filter((term) =>
+  term.startsWith("book "),
+);
+const RESERVE_IMPERATIVES = BOOK_IMPERATIVES.filter((term) =>
+  term.startsWith("reserve "),
+);
+/**
+ * Guide or question wording before a bare booking verb ("Where to book", "How to reserve", "Things
+ * to book in advance"): a guide about booking, not booking on the site (see SHOPPING_GUIDE_TERMS).
+ */
+const BOOKING_GUIDE_TERMS = [
+  "where",
+  "when",
+  "who",
+  "what",
+  "how",
+  "things",
+  "places",
+  "tips",
+  "guide*",
+  "gdzie",
+  "kiedy",
+] as const;
+
+/** Online wording that keeps a bare booking verb next to an offline channel ("Visit our website to book"). */
+const BARE_BOOKING_ONLINE = [
+  ...ONLINE_CONTEXT,
+  "website",
+  "web site",
+  "our site",
+  "app",
+] as const;
+
+/**
+ * True when a clause starts (or continues) with a booking imperative ("Book a table", "Click to book
+ * now") or ends with a bare booking verb after a purpose word ("No account required to book"), but
+ * not a bare booking verb through an offline channel ("Call us to book", OFFLINE_BOOKING_CHANNELS).
+ */
+function booksImperatively(feature: string): boolean {
+  if (containsTerm(feature, BOOK_NOUN_CONTEXT)) return false;
+  const offline =
+    usesOfflineChannel(feature) && !containsTerm(feature, BARE_BOOKING_ONLINE);
+  // Click and collect reserves products, not a booking ("Reserve online, collect in store"), unless
+  // a table or room is reserved ("Reserve a table or order for collection online").
+  const collect =
+    containsTerm(feature, COLLECT_TERMS) &&
+    !containsTerm(feature, RESERVED_PLACE_TERMS);
+  // A booking request through a form keeps HEAD's contact form ("Use the form to book").
+  const form = containsTerm(feature, BOOKING_FORM_TERMS);
+  return feature
+    .split(" | ")
+    .some(
+      (clause) =>
+        (BOOK_IMPERATIVE_LEAD.test(clause) &&
+          (containsTerm(clause, BOOK_VERB_IMPERATIVES) ||
+            (!offline &&
+              !collect &&
+              containsTerm(clause, RESERVE_IMPERATIVES)))) ||
+        (!offline && !form && bareBooking(clause, collect)),
+    );
+}
+
+/**
+ * Click-and-collect wording ("Reserve online, collect in store", "Reserve online, pick up at the
+ * pharmacy", "Reserve online, pay in store"): a "reserve" imperative next to it reserves products.
+ */
+const COLLECT_TERMS = [
+  "collect*",
+  "pick up",
+  "pickup",
+  "picked up",
+  "odbierz*",
+  "odbior*",
+  "in store",
+  "w sklepie",
+] as const;
+/** Places that are booked even next to click-and-collect wording. */
+const RESERVED_PLACE_TERMS = [
+  "table*",
+  "stolik*",
+  "room*",
+  "pokoj*",
+  "seat*",
+  "miejsc*",
+] as const;
+/** Forms named next to a bare booking verb ("Fill in the form to book", "Want to book? Use our online form"). */
+const BOOKING_FORM_TERMS = ["form", "formularz*"] as const;
+
+/**
+ * True when a clause ends with a bare booking verb (BARE_BOOKING) that does not follow guide or
+ * question wording ("Where to book", "When to book", "Who can book", "Things to book in advance"),
+ * and is not "reserve" next to click-and-collect wording (`collect`, see COLLECT_TERMS).
+ */
+function bareBooking(clause: string, collect = false): boolean {
+  const match = BARE_BOOKING.exec(clause);
+  return (
+    match !== null &&
+    !(collect && match[0].endsWith("reserve")) &&
+    !containsTerm(clause.slice(0, match.index), BOOKING_GUIDE_TERMS)
+  );
+}
+
+/**
+ * True when the feature orders a restaurant table ("Zamów stolik online", "Order a table for 4
+ * online", "Zamów stolik na wesele"): restaurant or party context, or only online, time, party-size
+ * or place wording after the table (TABLE_BOOKING_TAIL) up to the next list item, with at least one
+ * such word before a list connector. A table product ("Order a table lamp online", "Zamów stolik RTV
+ * online", "Zamów stolik kawowy", "Zamów stolik lub sofę online") is not booked.
+ */
+function booksTable(feature: string): boolean {
+  if (containsTerm(feature, FURNITURE_CONTEXT)) return false;
+  return feature.split(" | ").some((clause) =>
+    TABLE_BOOKING_TERMS.some((term) => {
+      const match = cachedTerm(term).exec(clause);
+      if (!match) return false;
+      if (containsTerm(feature, RESTAURANT_TABLE_CONTEXT)) return true;
+      const tail = clause
+        .slice(match.index + match[0].length)
+        .split(" ")
+        .filter(Boolean);
+      const itemEnd = tail.findIndex((word) => LIST_CONNECTORS.has(word));
+      // A list item right after the table ("Zamów stolik lub sofę online", "Order a table and a lamp
+      // online") names another product: the table is booked only when time, party or place wording
+      // (or the end of the clause) comes before the next item. A next item with its own ordering verb
+      // is a separate order ("Zamów stolik lub zamów jedzenie online"), not another product.
+      // Only food ordered that way goes with a reserved table: "Zamów stolik lub kup sofę online" buys
+      // furniture, like "Zamów stolik lub sofę online".
+      if (itemEnd === 0) {
+        const next = tail.slice(1).join(" ");
+        if (
+          !termWordIndexes(next, SELL_VERBS).includes(0) ||
+          !containsTerm(next, TABLE_FOOD_TERMS)
+        )
+          return false;
+      }
+      const item = tail.slice(0, itemEnd < 0 ? tail.length : itemEnd);
+      if (!item.every((word) => TABLE_BOOKING_TAIL.test(word))) return false;
+      // Delivery wording without food names a furniture order ("Zamów stolik dziś, dostawa jutro").
+      if (
+        containsTerm(feature, TABLE_DELIVERY_TERMS) &&
+        !containsTerm(feature, TABLE_FOOD_TERMS)
+      )
+        return false;
+      // English "Order a table (online|now)" may also buy furniture: it needs a party, time or place
+      // word ("Order a table for two", "Order a table for Saturday"); a place after "for" is where the
+      // furniture goes ("Order a table for the garden"). "Zamów stolik online" is idiomatic.
+      return (
+        !term.startsWith("order") ||
+        item.some(
+          (word, at) =>
+            !TABLE_TAIL_FILLER.test(word) &&
+            !(TABLE_PLACE_WORDS.test(word) && placedFor(item, at)),
+        )
+      );
+    }),
+  );
+}
+
+/**
+ * True when a bare shop word ("Shop", "store"), shopping as a verb with online wording ("to shop
+ * online", see SHOPPING_VERB) or browsing the shop (BROWSE_SHOP) means selling online in this feature.
+ */
 function sellsOnline(feature: string): boolean {
-  if (!containsTerm(feature, SHOP_WORDS) || containsTerm(feature, PHYSICAL_SHOP_TERMS)) return false;
-  return SHOP_HEAD.test(normalizeText(feature)) || containsTerm(feature, SELLING_TERMS);
+  if (containsTerm(feature, PHYSICAL_SHOP_TERMS)) return false;
+  const text = normalizeText(feature);
+  if (
+    (BROWSE_SHOP.test(text) ||
+      WAIVED_ACCOUNT_SHOPPING.test(text) ||
+      (SHOPPING_VERB.test(text) && containsTerm(feature, ONLINE_CONTEXT))) &&
+    !containsTerm(feature, IN_PERSON_SHOPPING) &&
+    !containsTerm(feature, SHOPPING_GUIDE_TERMS)
+  ) {
+    return true;
+  }
+  if (!containsTerm(feature, SHOP_WORDS)) return false;
+  return SHOP_HEAD.test(text) || containsTerm(feature, SELLING_TERMS);
 }
 
 /** Word indexes (in normalized `text`) where any of the keywords starts. */
 function termWordIndexes(text: string, terms: readonly string[]): number[] {
   const indexes: number[] = [];
   for (const term of terms) {
-    for (const match of text.matchAll(new RegExp(cachedTerm(term).source, "g"))) {
+    for (const match of text.matchAll(
+      new RegExp(cachedTerm(term).source, "g"),
+    )) {
       indexes.push(text.slice(0, match.index).split(" ").length - 1);
     }
   }
@@ -1314,20 +2300,204 @@ function termWordIndexes(text: string, terms: readonly string[]): number[] {
 function verbNearOnline(clause: string): boolean {
   const verbs = termWordIndexes(clause, SELL_VERBS);
   const online = termWordIndexes(clause, ONLINE_CONTEXT);
-  return verbs.some((verb) => online.some((at) => Math.abs(at - verb) <= ORDER_VERB_REACH + 1));
+  return verbs.some((verb) =>
+    online.some((at) => Math.abs(at - verb) <= ORDER_VERB_REACH + 1),
+  );
+}
+
+/**
+ * The feature without the list items that follow its ordering wording ("Order online or visit us"
+ * -> "order online"): the context of an item joined by "or"/"lub" is not what is ordered.
+ */
+function orderedObjectScope(text: string): string {
+  return text
+    .split(" | ")
+    .map((clause) => {
+      const words = clause.split(" ");
+      const verbs = termWordIndexes(clause, [...SELL_VERBS, ...ORDERING_TERMS]);
+      if (verbs.length === 0) return clause;
+      const first = Math.min(...verbs);
+      const connector = words.findIndex(
+        (word, index) => index > first && LIST_CONNECTORS.has(word),
+      );
+      return connector < 0 ? clause : words.slice(0, connector).join(" ");
+    })
+    .join(" | ");
+}
+
+/**
+ * Later list items that start with their own ordering/selling verb and name an object ("Order a taxi
+ * or buy tickets online" -> "buy tickets online"), each up to the next list connector. With
+ * `afterFirstVerb` false the first item need not be ordered ("Reserve a table or order takeaway
+ * online" -> "order takeaway online").
+ */
+function laterOrderedItems(text: string, afterFirstVerb = true): string[] {
+  const items: string[] = [];
+  for (const clause of text.split(" | ")) {
+    const words = clause.split(" ");
+    const verbs = new Set(
+      termWordIndexes(clause, [...SELL_VERBS, ...ORDERING_TERMS]),
+    );
+    if (verbs.size === 0) continue;
+    for (
+      let index = afterFirstVerb ? Math.min(...verbs) + 1 : 1;
+      index < words.length - 1;
+      index++
+    ) {
+      if (!LIST_CONNECTORS.has(words[index] ?? "") || !verbs.has(index + 1))
+        continue;
+      const end = words.findIndex(
+        (word, at) => at > index + 1 && LIST_CONNECTORS.has(word),
+      );
+      const item = words
+        .slice(index + 1, end < 0 ? words.length : end)
+        .join(" ");
+      // "Zamów wizytę lub zamów online" orders the same visit: the item needs its own object.
+      if (removeTerms(item, [...SELL_VERBS, ...ONLINE_CONTEXT]).trim() !== "")
+        items.push(item);
+    }
+  }
+  return items;
+}
+
+/** Words that name no object of their own next to an ordering verb ("Free brochure - order online now"). */
+const NO_OBJECT_TERMS = [
+  ...SELL_VERBS,
+  ...ONLINE_CONTEXT,
+  "now",
+  "here",
+  "today",
+  "teraz",
+  "tutaj",
+  "dzis",
+  "it",
+  "them",
+  "your",
+  "our",
+  "a",
+  "an",
+  "the",
+  "yours",
+  "copy",
+  "copies",
+] as const;
+
+/**
+ * The normalized text without the list items and clauses that name free material
+ * (FREE_MATERIAL_CONTEXT): "Free brochure - buy tickets online" -> "buy tickets online", "Order a free
+ * brochure online" -> "". When what remains names no object of its own ("Free brochure - order
+ * online"), the free material is what is ordered, so nothing remains.
+ */
+function withoutFreeMaterial(text: string): string {
+  if (!containsTerm(text, FREE_MATERIAL_CONTEXT)) return text;
+  const rest = text
+    .split(" | ")
+    .map((clause) => {
+      if (!containsTerm(clause, FREE_MATERIAL_CONTEXT)) return clause;
+      const items: string[][] = [[]];
+      for (const word of clause.split(" ")) {
+        if (LIST_CONNECTORS.has(word)) items.push([]);
+        else items[items.length - 1]?.push(word);
+      }
+      return items
+        .map((item) => item.join(" "))
+        .filter(
+          (item) => item !== "" && !containsTerm(item, FREE_MATERIAL_CONTEXT),
+        )
+        .join(" and ");
+    })
+    .filter((clause) => clause !== "")
+    .join(" | ");
+  return removeTerms(rest, NO_OBJECT_TERMS).replace(/[\s|]/g, "") === ""
+    ? ""
+    : rest;
+}
+
+/** True when ordered text (a feature or one list item) is a sale, given no non-sale object. */
+function ordersSale(text: string): boolean {
+  if (containsTerm(text, ORDERING_TERMS)) return true;
+  if (containsTerm(text, NON_SHOP_VERB_CONTEXT)) return false;
+  // The verb and the online wording must be in the same clause (clauses are joined by " | ").
+  return text.split(" | ").some(verbNearOnline);
+}
+
+/**
+ * True when ordered text orders a ride: "Zamów kurs" with a ride destination or channel, or at the
+ * end of its clause when the whole feature (`text`) names a ride ("Taxi - zamów kurs online").
+ */
+function ordersRide(ordered: string, text: string): boolean {
+  return (
+    RIDE_ORDER_ROUTE.test(ordered) ||
+    (RIDE_ORDER_BARE.test(ordered) && containsTerm(text, RIDE_CONTEXT))
+  );
+}
+
+/**
+ * True when the first ordered item is a quote request ("Zamów wycenę lub zamów produkt online",
+ * "Order a quote or buy parts online").
+ */
+function ordersQuoteFirst(feature: string): boolean {
+  return orderedObjectScope(normalizeText(feature))
+    .split(" | ")
+    .some(
+      (clause) =>
+        termWordIndexes(clause, SELL_VERBS).length > 0 &&
+        containsTerm(clause, [...QUOTE_TERMS, "quote", "quotes"]),
+    );
+}
+
+/** True when an ordering verb takes a quote as its object ("Zamów wycenę", "Order a quote"). */
+function ordersQuote(feature: string): boolean {
+  return normalizeText(feature)
+    .split(" | ")
+    .some((clause) => {
+      const quotes = termWordIndexes(clause, [...QUOTE_TERMS, "quote", "quotes"]);
+      return termWordIndexes(clause, SELL_VERBS).some((verb) =>
+        quotes.some((at) => at - verb >= 1 && at - verb <= 2),
+      );
+    });
 }
 
 /** True when the feature orders or sells online without a shop word ("Order online", "Bilety online"). */
-function ordersOnline(feature: string, matched: ReadonlySet<Capability>): boolean {
-  if (matched.has("booking") || containsTerm(feature, POST_SALE_ORDER_CONTEXT)) return false;
-  if (containsTerm(feature, NON_SALE_ORDER_CONTEXT)) return false;
-  if (containsTerm(feature, ORDERING_TERMS)) return true;
-  if (containsTerm(feature, NON_SHOP_VERB_CONTEXT)) return false;
-  // The verb and the online wording must be in the same clause (clauses are joined by " | ").
-  return normalizeText(feature).split(" | ").some(verbNearOnline);
+function ordersOnline(
+  feature: string,
+  matched: ReadonlySet<Capability>,
+): boolean {
+  const text = withoutFreeMaterial(
+    normalizeText(feature)
+      .replace(POST_SALE_ORDER_SPAN, " ")
+      .replace(DRIVER_TRAINING_SPAN, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+  if (matched.has("booking")) {
+    // What is booked is not sold, but a later item with its own purchase is ("Reserve a table or
+    // order takeaway online"); prescriptions, trials, brochures and transfers ordered next to a
+    // booking are not ("Umów wizytę lub zamów receptę online").
+    return laterOrderedItems(text, false).some(
+      (item) =>
+        !containsTerm(item, NON_SALE_ORDER_CONTEXT) &&
+        !containsTerm(item, BOOKED_NON_SALE_CONTEXT) &&
+        !ordersRide(item, text) &&
+        ordersSale(item),
+    );
+  }
+  const scope = orderedObjectScope(text);
+  if (containsTerm(scope, NON_SALE_ORDER_CONTEXT) || ordersRide(scope, text)) {
+    // Only the items with non-sale context are vetoed: "Order a taxi or buy tickets online" sells.
+    return laterOrderedItems(text).some(
+      (item) =>
+        !containsTerm(item, NON_SALE_ORDER_CONTEXT) &&
+        !ordersRide(item, text) &&
+        ordersSale(item),
+    );
+  }
+  return ordersSale(text);
 }
 
-const NON_TRANSLATION_MULTILINGUAL = CAPABILITY_KEYWORDS.multilingual.filter((term) => term !== "translation*");
+const NON_TRANSLATION_MULTILINGUAL = CAPABILITY_KEYWORDS.multilingual.filter(
+  (term) => term !== "translation*",
+);
 const NON_ACCOUNT_WORD_KEYWORDS = CAPABILITY_KEYWORDS["user-accounts"].filter(
   (term) => !(ACCOUNT_WORDS as readonly string[]).includes(term),
 );
@@ -1338,32 +2508,86 @@ const FORM_FALLBACK_TERMS = [...FORM_TERMS, ...QUOTE_TERMS] as const;
 /** A public-procurement page ("Zapytania ofertowe", EU-funded tenders) is a standard page, not a quote form. */
 const PROCUREMENT_TERMS = ["zapytania ofertowe", "zapytan ofertowych"] as const;
 
+/**
+ * True when donation wording other than giving blood or plasma (BLOOD_GIVING) is present: "Donate
+ * to our blood donation charity online", "Wesprzyj bank krwi darowizną online".
+ */
+function moneyDonation(
+  feature: string,
+  terms: readonly string[] = DONATION_TERMS,
+): boolean {
+  return containsTerm(
+    normalizeText(feature).replace(new RegExp(BLOOD_GIVING.source, "g"), " "),
+    terms,
+  );
+}
+
+/**
+ * True when money is clearly given next to blood-donation wording: money or card wording
+ * (MONEY_TERMS, donor cards aside), a Polish "darowizna" (never blood), or online or support
+ * wording with a donation that is not giving blood ("Support our blood drive with a donation").
+ */
+function donatesMoney(feature: string): boolean {
+  return (
+    containsTerm(
+      normalizeText(feature).replace(DONOR_CARD, " "),
+      MONEY_TERMS,
+    ) ||
+    moneyDonation(feature, ["darowizn*"]) ||
+    (containsTerm(feature, [...ONLINE_DONATION_TERMS, ...SUPPORT_TERMS]) &&
+      moneyDonation(feature))
+  );
+}
+
 /** Map a single prepared feature text (see prepareFeature) to canonical capabilities. */
 function matchCapabilities(feature: string): Capability[] {
-  const matched = new Set(CAPABILITIES.filter((capability) => containsTerm(feature, CAPABILITY_KEYWORDS[capability])));
+  const matched = new Set(
+    CAPABILITIES.filter((capability) =>
+      containsTerm(feature, CAPABILITY_KEYWORDS[capability]),
+    ),
+  );
 
   // Keyword hits that the context shows to be something else.
-  if (matched.has("maps") && !containsTerm(removeTerms(feature, SITEMAP_TERMS), CAPABILITY_KEYWORDS.maps)) {
+  if (
+    matched.has("maps") &&
+    !containsTerm(removeTerms(feature, SITEMAP_TERMS), CAPABILITY_KEYWORDS.maps)
+  ) {
     matched.delete("maps");
   }
   if (
     matched.has("maps") &&
-    containsTerm(feature, SOCIAL_TERMS) &&
+    containsTerm(feature, LISTING_PLATFORM_TERMS) &&
     !containsTerm(removeTerms(feature, ["find us"]), CAPABILITY_KEYWORDS.maps)
   ) {
     matched.delete("maps");
   }
-  if (matched.has("booking") && !containsTerm(feature, NON_IMPERATIVE_BOOKING) && !booksImperatively(feature)) {
+  if (
+    matched.has("booking") &&
+    !containsTerm(feature, NON_IMPERATIVE_BOOKING) &&
+    !booksImperatively(feature)
+  ) {
     matched.delete("booking");
   }
   if (
+    !matched.has("booking") &&
+    (booksTable(feature) || booksImperatively(feature))
+  )
+    matched.add("booking");
+  if (
     matched.has("contact-form") &&
     containsTerm(feature, LENS_TERMS) &&
-    !containsTerm(removeTerms(feature, ["contact lens*", "kontaktow*"]), CAPABILITY_KEYWORDS["contact-form"])
+    !containsTerm(
+      removeTerms(feature, ["contact lens*", "kontaktow*"]),
+      CAPABILITY_KEYWORDS["contact-form"],
+    )
   ) {
     matched.delete("contact-form");
   }
-  if (matched.has("live-chat") && containsTerm(feature, AI_CONTEXT) && !containsTerm(feature, ["live chat"])) {
+  if (
+    matched.has("live-chat") &&
+    containsTerm(feature, AI_CONTEXT) &&
+    !containsTerm(feature, ["live chat"])
+  ) {
     matched.delete("live-chat");
   }
   if (
@@ -1377,11 +2601,18 @@ function matchCapabilities(feature: string): Capability[] {
   if (
     matched.has("payments") &&
     containsTerm(feature, ["billing service*"]) &&
-    !containsTerm(removeTerms(feature, ["billing service*"]), CAPABILITY_KEYWORDS.payments)
+    !containsTerm(
+      removeTerms(feature, ["billing service*"]),
+      CAPABILITY_KEYWORDS.payments,
+    )
   ) {
     matched.delete("payments");
   }
-  if (matched.has("search") && containsTerm(feature, SEO_TERMS) && !containsTerm(feature, ON_SITE_SEARCH_TERMS)) {
+  if (
+    matched.has("search") &&
+    containsTerm(feature, SEO_TERMS) &&
+    !containsTerm(feature, ON_SITE_SEARCH_TERMS)
+  ) {
     matched.delete("search");
   }
   // A bank account number for transfers is neither a user account nor an online payment.
@@ -1402,15 +2633,93 @@ function matchCapabilities(feature: string): Capability[] {
     }
   }
 
-  if (!matched.has("e-commerce") && (sellsOnline(feature) || ordersOnline(feature, matched))) matched.add("e-commerce");
+  // Blood and plasma donations are not payments ("Donate blood", "Donate to the blood bank"); a
+  // money donation to a blood bank is ("Donate to the blood bank online", "Wpłać darowiznę").
+  // Blood donors as people are not blood-donation context ("Donations to support blood donors").
+  if (
+    matched.has("payments") &&
+    containsTerm(
+      normalizeText(feature)
+        .replace(BLOOD_DONOR_PEOPLE, " ")
+        .replace(BLOOD_NON_GIVING, " "),
+      BLOOD_DONATION_CONTEXT,
+    ) &&
+    !containsTerm(feature, NON_DONATION_PAYMENT_KEYWORDS) &&
+    !donatesMoney(feature)
+  ) {
+    matched.delete("payments");
+  }
+  // Food given in kind to a food bank is not a payment ("Food bank - donate food", "Bank żywności - zbiórka").
+  if (
+    matched.has("payments") &&
+    containsTerm(feature, FOOD_BANK_TERMS) &&
+    containsTerm(
+      removeTerms(feature, ["food bank*", "foodbank*"]),
+      IN_KIND_TERMS,
+    ) &&
+    !containsTerm(feature, NON_DONATION_PAYMENT_KEYWORDS) &&
+    !containsTerm(feature, ONLINE_PAYMENT_TERMS) &&
+    !donatesMoney(feature)
+  ) {
+    matched.delete("payments");
+  }
+
+  // Vouchers sold in store, accepted or given as a discount are not sold online, unless other
+  // payment or online wording says so ("Gift cards available online and in store").
+  if (
+    matched.has("payments") &&
+    containsTerm(feature, OFFLINE_VOUCHER_CONTEXT)
+  ) {
+    const rest = removeTerms(feature, VOUCHER_TERMS);
+    if (
+      rest !== normalizeText(feature) &&
+      !containsTerm(rest, CAPABILITY_KEYWORDS.payments) &&
+      !containsTerm(rest, ONLINE_PAYMENT_TERMS)
+    ) {
+      matched.delete("payments");
+    }
+  }
+
+  if (!matched.has("e-commerce") && sellsOnline(feature)) {
+    matched.add("e-commerce");
+  } else if (!matched.has("e-commerce") && ordersOnline(feature, matched)) {
+    matched.add("e-commerce");
+    // An ordered quote next to a purchase keeps its quote form ("Zamów wycenę lub zamów produkt
+    // online", "Kup online lub zamów wycenę").
+    if (ordersQuoteFirst(feature) || ordersQuote(feature))
+      matched.add("contact-form");
+  }
+
+  // A quote ordered next to an online payment keeps its quote form ("Zamów wycenę lub zapłać online"),
+  // which the generic-form fallback no longer adds once payments matched.
+  if (
+    matched.has("payments") &&
+    !matched.has("contact-form") &&
+    ordersQuote(feature)
+  ) {
+    matched.add("contact-form");
+  }
 
   // Subscriptions: e-mail subscriptions are newsletters, other Polish subscriptions are paid.
-  if (containsTerm(feature, MAIL_SUBSCRIPTION_TERMS) && containsTerm(feature, MAIL_CONTEXT)) {
+  if (
+    containsTerm(feature, MAIL_SUBSCRIPTION_TERMS) &&
+    containsTerm(feature, MAIL_CONTEXT)
+  ) {
     matched.add("newsletter");
   } else if (
     containsTerm(feature, SUBSCRIPTION_TERMS) &&
     !matched.has("newsletter") &&
-    (!containsTerm(feature, PRICE_LIST_TERMS) || containsTerm(feature, ONLINE_CONTEXT) || matched.has("e-commerce"))
+    // Subscribing to a social channel ("Subskrypcja YouTube") is a link, not a paid subscription.
+    !containsTerm(feature, SOCIAL_TERMS) &&
+    (!containsTerm(feature, [
+      ...PRICE_LIST_TERMS,
+      ...SUBSCRIPTION_OFFER_TERMS,
+    ]) ||
+      containsTerm(
+        normalizeText(feature).replace(INTERNET_SUBSCRIPTION, " "),
+        ONLINE_CONTEXT,
+      ) ||
+      matched.has("e-commerce"))
   ) {
     matched.add("payments");
   }
@@ -1418,7 +2727,8 @@ function matchCapabilities(feature: string): Capability[] {
   const formContext =
     containsTerm(feature, FORM_TERMS) ||
     containsTerm(feature, EVENT_TERMS) ||
-    (containsTerm(feature, COURSE_TERMS) && !containsTerm(feature, ONLINE_COURSE_TERMS));
+    (containsTerm(feature, COURSE_TERMS) &&
+      !containsTerm(feature, ONLINE_COURSE_TERMS));
   const signUpWording = containsTerm(feature, SIGN_UP_TERMS);
   // Membership plans/prices are a price list and buying a membership is a sale, not accounts.
   const membership =
@@ -1427,9 +2737,13 @@ function matchCapabilities(feature: string): Capability[] {
     !containsTerm(feature, SELL_VERBS) &&
     !matched.has("e-commerce") &&
     !matched.has("payments");
-  const signUpCovered = matched.has("newsletter") || matched.has("booking") || matched.has("user-accounts");
+  const signUpCovered =
+    matched.has("newsletter") ||
+    matched.has("booking") ||
+    matched.has("user-accounts");
   if ((signUpWording || membership) && !signUpCovered) {
-    if (signUpWording && containsTerm(feature, BOOKING_SIGN_UP_CONTEXT)) matched.add("booking");
+    if (signUpWording && containsTerm(feature, BOOKING_SIGN_UP_CONTEXT))
+      matched.add("booking");
     else matched.add(formContext ? "contact-form" : "user-accounts");
   }
 
@@ -1453,7 +2767,10 @@ function matchCapabilities(feature: string): Capability[] {
   // A generic data-collecting form or quote request with no more specific capability is a (contact) form.
   if (
     matched.size === 0 &&
-    containsTerm(removeTerms(feature, PROCUREMENT_TERMS), FORM_FALLBACK_TERMS) &&
+    containsTerm(
+      removeTerms(feature, PROCUREMENT_TERMS),
+      FORM_FALLBACK_TERMS,
+    ) &&
     !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS)
   ) {
     matched.add("contact-form");
@@ -1466,7 +2783,10 @@ function matchCapabilities(feature: string): Capability[] {
 
 /** True when a feature without capabilities is an ordinary content page (see STANDARD_PAGE_TERMS). */
 function isStandardPage(feature: string): boolean {
-  return containsTerm(feature, STANDARD_PAGE_TERMS) && !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS);
+  return (
+    containsTerm(feature, STANDARD_PAGE_TERMS) &&
+    !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS)
+  );
 }
 
 /**
@@ -1489,18 +2809,27 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     seen.add(key);
     const prepared = prepareFeature(source);
     const capabilities = matchCapabilities(prepared.text);
-    const standardPage = capabilities.length === 0 && (prepared.onSitePayment || isStandardPage(prepared.text));
+    const standardPage =
+      capabilities.length === 0 &&
+      (prepared.onSitePayment || isStandardPage(prepared.text));
     const custom =
       capabilities.length === 0 &&
       !standardPage &&
-      (!prepared.negated || containsTerm(prepared.text, CUSTOM_FUNCTIONALITY_TERMS));
+      (!prepared.negated ||
+        containsTerm(prepared.text, CUSTOM_FUNCTIONALITY_TERMS));
     const excluded = capabilities.length === 0 && !standardPage && !custom;
-    result.push(excluded ? { source, capabilities, standardPage, custom, excluded } : { source, capabilities, standardPage, custom });
+    result.push(
+      excluded
+        ? { source, capabilities, standardPage, custom, excluded }
+        : { source, capabilities, standardPage, custom },
+    );
   }
   return result;
 }
 
 /** All capabilities across features, deduplicated, in CAPABILITIES order. */
-export function collectCapabilities(features: NormalizedFeature[]): Capability[] {
+export function collectCapabilities(
+  features: NormalizedFeature[],
+): Capability[] {
   return canonicalOrder(features.flatMap((feature) => feature.capabilities));
 }

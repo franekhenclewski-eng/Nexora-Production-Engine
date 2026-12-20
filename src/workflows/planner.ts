@@ -18,6 +18,15 @@ const CUSTOM_FEATURE_VALIDATION = ["unit tests", "e2e test of the feature"];
 const CUSTOM_FEATURE_NOTE =
   "No reusable catalog workflow matched this feature; NEXORA designs it specifically for the project.";
 
+/** Generated workflow that builds the standard pages when the catalog selected no core-development. */
+const STANDARD_PAGES_ID = "standard-pages";
+const STANDARD_PAGES_STEPS = [
+  "Build every listed page from the sitemap with real or placeholder content",
+  "Wire navigation, routing and metadata for the pages",
+  "Review the pages against the approved content and design system",
+];
+const STANDARD_PAGES_VALIDATION = ["every listed page is reachable from the navigation"];
+
 /**
  * Adapt the reusable catalog to one project.
  *
@@ -27,7 +36,10 @@ const CUSTOM_FEATURE_NOTE =
  *    (redesign notes first).
  * 3. Generate a bespoke "custom-feature-*" workflow for every custom feature (no capability and
  *    no standard page matched). Standard pages get no workflow of their own: they are listed in a
- *    configure note of core-development, which builds them.
+ *    configure note of core-development, which builds them. A catalog that does not select
+ *    core-development for the profile (the bundled one always does: it has no `appliesWhen`) never
+ *    drops them: one generated "standard-pages" workflow builds them instead, placed like the
+ *    custom-feature workflows that also lose their core-development home there.
  * 4. Order the result topologically by `dependsOn`; ties are broken by phase (WORKFLOW_PHASES order)
  *    and then by catalog order, with generated workflows placed right after core-development (before
  *    the same-phase integrations such as cms-, commerce- or forms-and-integrations); without
@@ -46,8 +58,11 @@ export function planWorkflows(
 
   const planned = selected.map((def) => adaptWorkflow(def, profile, selectedIds));
   const core = planned.find((wf) => wf.id === CORE_DEVELOPMENT_ID);
+  const usedIds = new Set(selectedIds);
+  const generated: PlannedWorkflow[] = [];
   if (core) addStandardPages(core, features);
-  const generated = generateCustomFeatureWorkflows(features, selectedIds);
+  else generated.push(...generateStandardPagesWorkflow(features, usedIds));
+  generated.push(...generateCustomFeatureWorkflows(features, selectedIds, usedIds));
 
   // Sequence used for tie-breaking. With core-development selected, generated workflows go first:
   // they depend on core-development, so they still follow it, but now precede the same-phase
@@ -82,7 +97,7 @@ function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, selecte
  * them from the sitemap: a project-specific configuration, so a reused workflow becomes "configure".
  */
 function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]): void {
-  const pages = features.filter((feature) => feature.standardPage).map((feature) => `"${feature.source}"`);
+  const pages = standardPages(features);
   if (pages.length === 0) return;
   core.notes.push(
     `Standard pages: ${pages.join(", ")} — ordinary content pages built here from the sitemap (no bespoke workflow).`,
@@ -90,8 +105,43 @@ function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]):
   if (core.mode === "reuse") core.mode = "configure";
 }
 
-function generateCustomFeatureWorkflows(features: NormalizedFeature[], selectedIds: Set<string>): PlannedWorkflow[] {
-  const usedIds = new Set(selectedIds);
+/** The brief's standard pages, quoted, in brief order. */
+function standardPages(features: NormalizedFeature[]): string[] {
+  return features.filter((feature) => feature.standardPage).map((feature) => `"${feature.source}"`);
+}
+
+/**
+ * Without core-development the standard pages still need a workflow that builds them: one generated
+ * "standard-pages" workflow (none when the brief has no standard page). It reserves its id in usedIds.
+ */
+function generateStandardPagesWorkflow(features: NormalizedFeature[], usedIds: Set<string>): PlannedWorkflow[] {
+  const pages = standardPages(features);
+  if (pages.length === 0) return [];
+  const id = uniqueId(STANDARD_PAGES_ID, usedIds);
+  usedIds.add(id);
+  return [
+    {
+      id,
+      name: "Standard pages",
+      phase: "development",
+      mode: "configure",
+      notes: [
+        `Standard pages: ${pages.join(", ")} — ordinary content pages built from the sitemap; the catalog selected no ${CORE_DEVELOPMENT_ID} workflow for this project, so NEXORA plans them here.`,
+      ],
+      steps: [...STANDARD_PAGES_STEPS],
+      validation: [...STANDARD_PAGES_VALIDATION],
+      dependsOn: [],
+      clientDocuments: [],
+      generated: true,
+    },
+  ];
+}
+
+function generateCustomFeatureWorkflows(
+  features: NormalizedFeature[],
+  selectedIds: Set<string>,
+  usedIds: Set<string>,
+): PlannedWorkflow[] {
   const dependsOn = selectedIds.has(CORE_DEVELOPMENT_ID) ? [CORE_DEVELOPMENT_ID] : [];
   const result: PlannedWorkflow[] = [];
 

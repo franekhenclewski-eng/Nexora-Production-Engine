@@ -16,6 +16,7 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
 7. Compatibility (NEXORA-OP-1 §11), after every push: GitHub — workflow runs, required checks, mergeability; Graphify —
    `review_status` for the **current** head SHA (older head = stale). Fix every error, then re-check.
 8. Graphify ledger (docs/quality/GRAPHIFY-LEDGER.md): save the review JSON outside the repo, run
-   `npm run graphify:triage -- <file>`; fix new findings, re-verify evidence of recurring resolved ones instead of
-   re-working them; `--update` to record; commit ledger changes with the fixes.
+   `npm run graphify:triage -- <file>` (current head only; none yet = pending); fix new findings and possible
+   matches, re-verify recurring resolved ones with `npm run check:ledger` instead of re-working them; `--update`
+   to record; commit ledger changes with the fixes (`fixed` needs a `test:` regression-test evidence).
 9. Report with NEXORA-OP-1 §8 fields (Graphify: new / fixed / known-recurring `GF-` ids) and one §7 status. Do not merge.

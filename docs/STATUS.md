@@ -11,7 +11,7 @@ _Last updated: 2026-12-20_
 | Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
-| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, build, CLI smoke test, prod dependency audit) |
+| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, CLI smoke test, prod dependency audit) |
 | Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
 
 ## Next steps
@@ -24,12 +24,24 @@ _Last updated: 2026-12-20_
 ## Known limitations
 
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
+  Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
+  stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
+  misreadings, versus the pushed head 71731a9:
+  - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online, free brochure included");
+  - a booking followed by an ordered non-sale item (medical documents, free items, shuttles, floor plans, transcripts) can
+    become e-commerce;
+  - "taksówkarz" (taxi-driver) wording, driving-school "przejazd" rides, and "Zamów stolik" followed by goods wording
+    (assembly, warranty, collection, cash on delivery) can be misread as rides or bookings;
+  - in-kind food-bank donations outside the listed items (time, skills, clothes, toys, blankets) count as payments;
+  - "Reserve a book" (a library hold) is booking; a required sign-up before a bare booking verb loses user accounts;
+    "Discount voucher shop" loses payments.
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
 - NEXORA subagents get only read-only MCP tools (Graphify review, Context7, Microsoft 365 folder read) plus the PR-activity subscription; Microsoft 365 writes stay in the main session.
 - Guard rails for NEXORA-OP-1 §3, in two layers:
   - **Deny rules** in `.claude/settings.json` block force-push, pushes to `main`, remote branch deletion, hard reset, destructive `git clean`, history rewrites and PR merges.
-  - **`scripts/hooks/guard-git.mjs`**, a PreToolUse hook, parses each Bash command token by token. It catches what glob rules cannot: `:branch` refspec deletions, combined short flags, `git -C`/`git -c` wrappers, and a push with no refspec while `main` is checked out.
+  - **`scripts/hooks/guard-git.mjs`**, a PreToolUse hook, parses each Bash command with a shell-aware parser and follows substitutions, nested shells, `eval`, wrappers, package runners, interpreters, the repository a command targets (`-C`, `cd`) and branch switches earlier in the same line; scripts computed at run time and then executed fail closed. It also denies `gh api` writes that delete or force-update refs, merge into `main` or change rulesets.
   - `check:policy` fails if any deny rule or the hook registration is removed.
-  - Limits: these are guard rails, not a sandbox. Commands run through another interpreter, such as `bash -c` or a script file, are not parsed, and the policy itself still binds. Branch protection on `main` (GitHub ruleset) is the server-side layer.
-- NEXORA-OP-1 §11 (2026-12-20): GitHub and Graphify compatibility is verified after every push and every error is fixed. Graphify findings are recorded in [`docs/quality/graphify-ledger.json`](quality/graphify-ledger.json) and triaged with `npm run graphify:triage` ([procedure](quality/GRAPHIFY-LEDGER.md)), so a finding that recurs after it was fixed is re-verified by its evidence instead of re-worked. Ledger at 19 findings: 10 fixed (c0d0c4a), 9 open from the review of b083079.
+  - Limits: these are guard rails, not a sandbox ([threat model and residual limits](quality/GUARD-RAILS.md)): a script written to a file and run later, and aliases in configuration files, are not seen; some honest commands are denied by design (e.g. `eval "$(ssh-agent -s)"`). The policy itself still binds.
+  - Server side: the GitHub ruleset **Protect-main** has an admin bypass set to *always*, which this session's credentials hold, so on its own it does not stop an admin token. Recommended (user action, see the PR report): set the bypass to *pull requests only*.
+- NEXORA-OP-1 §11 (2026-12-20): GitHub and Graphify compatibility is verified after every push and every error is fixed. Graphify findings are recorded in [`docs/quality/graphify-ledger.json`](quality/graphify-ledger.json) and triaged with `npm run graphify:triage` ([procedure](quality/GRAPHIFY-LEDGER.md)), so a finding that recurs after it was fixed is re-verified by its evidence instead of re-worked. Ledger at 28 findings (10 fixed in c0d0c4a, 9 from the review of b083079 and 9 from the review of 71731a9 handled in this branch); `npm run check:ledger` re-runs every cited test and checks every cited document on each `verify` and in CI, and `check:policy` keeps §11, the ledger, its tests and the evidence check wired in.
 - No website has been produced end-to-end yet; execution layer is defined (agents, Skills, workflows) but not automated beyond planning.

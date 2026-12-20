@@ -16,6 +16,7 @@
       "symbol": "fm",
       "category": "bug",
       "severity": "medium",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
@@ -42,6 +43,7 @@
       "symbol": "name",
       "category": "bug",
       "severity": "medium",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
@@ -68,6 +70,7 @@
       "symbol": "CAPABILITY_KEYWORDS",
       "category": "bug",
       "severity": "medium",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
@@ -77,7 +80,8 @@
       "resolution": "\"store\" alone no longer implies e-commerce; store locator maps to maps only, app store links to nothing.",
       "evidence": [
         "commit:c0d0c4a",
-        "test:tests/regressions.test.ts › feature %j is not misread (capabilities %j)"
+        "test:tests/regressions.test.ts › \"Store locator\" is not misread",
+        "test:tests/regressions.test.ts › \"App store links\" is not misread"
       ]
     },
     {
@@ -94,6 +98,7 @@
       "symbol": "CAPABILITY_KEYWORDS",
       "category": "bug",
       "severity": "medium",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
@@ -103,8 +108,8 @@
       "resolution": "Bare \"tracking\" no longer implies analytics; order/package tracking is custom work.",
       "evidence": [
         "commit:c0d0c4a",
-        "test:tests/regressions.test.ts › feature %j is not misread (capabilities %j)",
-        "test:tests/regressions-classification.test.ts › Order tracking for customers"
+        "test:tests/regressions.test.ts › \"Order tracking for customers\" is not misread",
+        "test:tests/regressions.test.ts › \"Package tracking\" is not misread"
       ]
     },
     {
@@ -121,6 +126,7 @@
       "symbol": "CAPABILITY_KEYWORDS",
       "category": "bug",
       "severity": "medium",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
@@ -130,7 +136,9 @@
       "resolution": "\"location*\" alone no longer implies maps; only an explicit map/locator does.",
       "evidence": [
         "commit:c0d0c4a",
-        "test:tests/regressions.test.ts › Location of our office in the footer"
+        "test:tests/regressions.test.ts › \"Location of our office in the footer\" is not misread",
+        "test:tests/regressions.test.ts › \"Multiple store locations\" is not misread",
+        "test:tests/regressions.test.ts › \"Store locations with opening hours\" is not misread"
       ]
     },
     {
@@ -147,17 +155,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "The ordering (phase, then longest same-phase dependency chain) is intended: it guarantees each workflow follows the workflows it depends on. The doc comment that said otherwise was corrected in c0d0c4a; the ordering itself is covered by the CLI test.",
       "evidence": [
         "commit:c0d0c4a",
-        "doc:src/cli.ts › by the length of the longest"
-      ],
-      "resolution": "Intended behaviour confirmed (ordering by the longest same-phase dependency chain guarantees dependencies come first); the doc comment that disagreed was corrected."
+        "doc:src/cli.ts › by the length of the longest",
+        "test:tests/cli.test.ts › lists workflows in lifecycle (phase) order"
+      ]
     },
     {
       "id": "GF-0007",
@@ -173,17 +183,18 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "The multilingual rationale is built after preferredStack is applied, so the i18n library follows the final framework.",
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › the multilingual rationale names the i18n library of the final (overridden) framework"
-      ],
-      "resolution": "The multilingual rationale is built after preferredStack is applied, so the i18n library follows the final framework."
+      ]
     },
     {
       "id": "GF-0008",
@@ -199,17 +210,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "Negated statements are stripped before the modernization check (EN/PL).",
       "evidence": [
         "commit:c0d0c4a",
-        "test:tests/regressions.test.ts › a negated modernization note (%j) does not make the project a modernization"
-      ],
-      "resolution": "Negated statements are stripped before the modernization check (EN/PL)."
+        "test:tests/regressions.test.ts › a negated modernization note (\"No migration needed, we keep the current platform.\")",
+        "test:tests/regressions.test.ts › a real modernization note still classifies as modernization"
+      ]
     },
     {
       "id": "GF-0009",
@@ -225,17 +238,18 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "Table cells and inline text flatten every line terminator (CR, LF, CRLF, U+2028, U+2029).",
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › a lone carriage return cannot split a table row"
-      ],
-      "resolution": "Table cells and inline text flatten every line terminator (CR, LF, CRLF, U+2028, U+2029)."
+      ]
     },
     {
       "id": "GF-0010",
@@ -251,17 +265,18 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
+      "blocking": false,
       "status": "fixed",
       "heads": [
         "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "buildPlan re-validates its input with the brief schema and throws a descriptive error; non-blocking gaps must carry an assumption at compile time.",
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › buildPlan rejects unvalidated runtime input instead of returning undefined stack fields"
-      ],
-      "resolution": "buildPlan re-validates its input with the brief schema and throws a descriptive error; non-blocking gaps must carry an assumption at compile time."
+      ]
     },
     {
       "id": "GF-0011",
@@ -277,13 +292,17 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "scripts/check-policy.mjs reads frontmatter values with [ \\t]* instead of \\s*, so a blank name: or description: no longer borrows the next line; a blank value is reported.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0011 a blank description followed by another key is reported"
+      ]
     },
     {
       "id": "GF-0012",
@@ -299,13 +318,21 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "unrecognizedMustUse takes the capability: the payment-provider gap only considers unrecognised mustUse entries that are not booking-only (hintsBooking without hintsPayments), and common workspace tools (Notion, Slack, Trello, Airtable, Zapier, ...) are known non-providers, so they keep the blocking payment gap. Follow-up: the workspace terms are written as normalizeText leaves them (it keeps the dot, so \"Make.com\" is \"make.com\", not \"make com\"): \"make.com\" and \"monday.com\" are listed next to the spaced spellings, and the common analytics, consent, social and AI tools Hotjar, Cookiebot, Instagram, Facebook, (Meta/Facebook) Pixel, ChatGPT and OpenAI are known non-providers too. An unlisted non-payment tool can still downgrade the gap to an important question (the list is a denylist). Follow-up: these workspace, analytics, consent, social and AI tool names (NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED) are dismissed only when the entry hints at no payments, booking or shop, because they are also part of payment and commerce product names: \"Facebook Pay\", \"Pixel Pay\", \"Instagram Shopping\" or \"Facebook Marketplace\" stay the payment-provider candidate (important question, as before the list existed), while \"Facebook Pixel\", \"Meta Pixel\" and the other plain tool names keep the blocking gap.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0012 a non-payment tool in mustUse does not downgrade the blocking payment-provider gap",
+        "test:tests/regressions-graphify.test.ts › GF-0012 dotted tool names and common analytics, consent, social and AI tools keep the blocking payment-provider gap",
+        "test:tests/regressions-graphify.test.ts › GF-0012 a payment or shop product named after a known non-provider tool stays the payment-provider candidate",
+        "test:tests/regressions-graphify.test.ts › GF-0012 must not regress: a non-payment tool keeps the blocking payment-provider gap next to booking",
+        "test:tests/regressions-graphify.test.ts › GF-0012 must not regress: an unknown payment name next to Make.com keeps the important question next to booking"
+      ]
     },
     {
       "id": "GF-0013",
@@ -321,13 +348,18 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "The booking-provider gap uses unrecognizedMustUse(brief, \"booking\"): payment-only entries (\"Acme Pay\", \"Bitpay\", checkout/billing wording) are not offered as the booking system. Follow-up: src/dependencies/detect.ts now calls unrecognizedMustUse(brief, \"booking\") for the booking-provider dependency and unrecognizedMustUse(brief, \"payments\") for the payment-provider-account dependency, so the dependency reasons name the same candidates as the gaps and never present a payment-only entry as the booking system or a booking-only entry as the payment provider.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0013 a payment-only mustUse entry is not assumed to be the booking system",
+        "test:tests/regressions-graphify.test.ts › GF-0013 dependency reasons never name a payment-only entry as booking system or a booking-only entry as payment provider"
+      ]
     },
     {
       "id": "GF-0014",
@@ -343,13 +375,17 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "namedProviders applies the PAYMENT_METHOD_TERMS exclusion to the payments role only; a booking role phrase that mentions a payment method (\"Online booking paid by card\") names the booking provider.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0014 a booking role phrase that mentions a payment method still names the booking provider"
+      ]
     },
     {
       "id": "GF-0015",
@@ -365,13 +401,18 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "stripNegatedModernization works per sentence (line breaks and . ! ? ; followed by whitespace end a sentence), so neither the before- nor the after-negation pattern crosses into another sentence or from purpose into notes. Follow-up: the before-negation pattern also stops at a \",\", \":\" or a dash with spaces on both sides (\" - \", \" – \", \" — \"), so \"No budget, redesign of the website\" with an existing site is modernization; the after-negation pattern (\"Migration: not needed\") still crosses them within its sentence.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0015 a negation in one sentence does not erase a redesign request in the next",
+        "test:tests/regressions-graphify.test.ts › GF-0015 a comma, colon or spaced dash ends the scope of a negation before a redesign"
+      ]
     },
     {
       "id": "GF-0016",
@@ -387,13 +428,17 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "classifyProject checks EXISTING_SITE_TERMS on stripNegatedExistingSite(purpose + notes): a negation directly before the site wording (\"no existing website\", \"don't have a current site\", \"nie mamy obecnej strony\") is removed, while \"not happy with our current site\" still counts.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0016 negated 'no existing website' wording is not an existing site"
+      ]
     },
     {
       "id": "GF-0017",
@@ -409,13 +454,17 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "samePath in src/cli.ts also compares file identity (statSync dev + ino, bigint) when both paths exist, so a hard-linked --out is refused before anything is written.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0017 a hard-linked --out path to the input brief is refused"
+      ]
     },
     {
       "id": "GF-0018",
@@ -431,13 +480,17 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "check-policy decodes the link path with decodeURIComponent before resolving it (falling back to the literal path, also for malformed escapes); a link is reported only when neither the decoded nor the literal path exists.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0018 a percent-encoded link to an existing file passes"
+      ]
     },
     {
       "id": "GF-0019",
@@ -453,13 +506,265 @@
       "symbol": null,
       "category": "unknown",
       "severity": "nit",
-      "status": "open",
+      "blocking": false,
+      "status": "fixed",
       "heads": [
         "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "resolveLocales sets assumed only when a locale is actually added for a multilingual site; English primary with no named language and nothing Polish leaves the list and the flag unchanged (the locales gap still asks).",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0019 explicit locales with nothing added are not reported as assumed"
+      ]
+    },
+    {
+      "id": "GF-0020",
+      "title": "Shell substitutions can bypass the Git guard",
+      "aliases": [],
+      "graphifyKeys": [
+        "e1b9c659af8c75c6f52a477df3bec68c7e4df4835fdc381573d0fca736c36c5f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064857"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/hooks/guard-git.mjs was rewritten as a shell-aware parser and evaluator: command substitutions, backticks, process substitutions, subshells, functions (both forms), nested shells (-c), eval, xargs/find -exec/parallel, su/script/flock -c, package runners (npx -c, npm exec -c) and interpreters (node/tsx -e, python -c) are analysed recursively. A script whose text is computed at run time and then executed (bash -c \"$(...)\", eval of a non-literal, a pipe/here-string/process substitution into a shell or source) fails closed whatever its visible content. Literal text that is never executed (commit messages, echo of quoted text) stays allowed. Threat model and residual limits: docs/quality/GUARD-RAILS.md.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: git commands inside substitutions and nested shells (GF-0020) denies echo \"$(git push --force origin x)\"",
+        "test:tests/guard-rails.test.ts › guard-git: git commands inside substitutions and nested shells (GF-0020) denies echo `git push --force origin x`",
+        "doc:docs/quality/GUARD-RAILS.md › not a sandbox"
+      ]
+    },
+    {
+      "id": "GF-0021",
+      "title": "Refspec-based checks miss the `-C` and `--git-dir` wrapper forms because stripPrefixes discards their values",
+      "aliases": [],
+      "graphifyKeys": [
+        "ad3d66ba5d0fce5fc6d715551f45a57813a897a93e75728cf438999670ff740a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064859"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The hook keeps the repository a git command targets (every -C in order, --git-dir, --work-tree, GIT_DIR/GIT_WORK_TREE from prefixes, env and export) and asks git itself for that repository's current branch, so branch-dependent checks (bare push, HEAD, @) judge the repository the push actually uses. An unresolvable target fails closed for a branch-dependent push; explicit refspec checks apply whatever the target.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push from a feature-branch session",
+        "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push -u origin HEAD from a feature-branch session"
+      ]
+    },
+    {
+      "id": "GF-0022",
+      "title": "An unrelated tool named in constraints.mustUse becomes the booking or payment provider in the gap text",
+      "aliases": [],
+      "graphifyKeys": [
+        "19783e0b7dfb001a32a40f226139304f333ed30393baee4cc9ea46db914fbcfc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064863"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a booking feature is only a candidate in the question, not the assumed booking system",
+        "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a payment feature is only a candidate in the question, not the assumed payment provider",
+        "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 must not regress: a booking product named Acme Appointments is still the assumed provider"
+      ],
+      "notes": "Duplicate check against GF-0012 done by hand: different defect (see resolution).",
+      "resolution": "src/analysis/gaps.ts providerCandidates() splits the unrecognised constraints.mustUse candidates by whether the entry's own name hints at the capability (pay/checkout/billing/wallet/shop wording for payments, book/appointment wording for booking). Only hinted entries are stated as the provider in an assumption or a dependency reason; an unhinted tool (\"Acme Hub\", or Trello before it was listed) is only offered as a candidate in the question and the dependency reason says it is not assumed. Not a duplicate of GF-0012: GF-0012 is about known non-provider tools downgrading the blocking gap, GF-0022 about unknown tools being asserted as the provider."
+    },
+    {
+      "id": "GF-0023",
+      "title": "Two different findings in the same file and symbol can be merged, so a genuinely new defect is reported as already known",
+      "aliases": [],
+      "graphifyKeys": [
+        "ebac8ebc88e5fe846758d7c71522473290f0c97fe215497610ad120a906d6b1a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064865"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › matching: only a Graphify key or an exact title makes a finding known two different findings with null symbols in the same file and category stay distinct (GF-0023)"
+      ],
+      "resolution": "Fixed by the rewrite of src/quality/graphify-ledger.ts after 71731a9: matchFinding no longer uses a title-similarity threshold. A finding is known only by its Graphify key, or by an identical normalised title or alias in the same file with a compatible category and symbol; similar titles are reported only as possible-match and recorded as new entries."
+    },
+    {
+      "id": "GF-0024",
+      "title": "A required hosted site builder silently drops the rule-based CMS without recording it as an alternative",
+      "aliases": [],
+      "graphifyKeys": [
+        "d697963fbf36638057eeb268e48ff23afc0d85d3a4cd4d948e64e848e82b59e9"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064872"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/stack/select.ts applyMustUsePlatforms: the cms and builder cases share one helper that keeps every replaced CMS visible. A replaced rule-based CMS goes to alternatives as '(rule-based recommendation)', a replaced required CMS or builder as '(required by constraints.mustUse)', and the replacing platform's note names everything it replaces.",
+      "evidence": [
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a required hosted site builder records the CMS it replaces mustUse Wix on a content site with a Git-based CMS keeps that CMS as a rule-based alternative",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a required hosted site builder records the CMS it replaces the builder constraint note names the replaced rule-based CMS",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a requirement that replaces an earlier required CMS or builder says so and keeps it every required CMS and builder stays visible: in the CMS layer or among the alternatives"
+      ]
+    },
+    {
+      "id": "GF-0025",
+      "title": "Standard pages disappear from the plan when core-development is not selected for the project",
+      "aliases": [],
+      "graphifyKeys": [
+        "2b099e884a4495ce3ab0a3189e403864f00549f80f1b1fa3390b9a6dc4e71886"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064875"
+      ],
+      "file": "src/workflows/planner.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan standard pages get a generated standard-pages workflow when the catalog excludes core-development",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan the bundled catalog selects core-development for every profile (it has no appliesWhen)",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan markdown label of generated workflows (fixture catalog without core-development) the generated standard-pages workflow is labelled as generated for the standard pages"
+      ],
+      "resolution": "src/workflows/planner.ts: standard pages always reach the plan. With the bundled catalog core-development is selected for every profile (it has no appliesWhen) and standard pages stay a note on it; when a custom catalog excludes core-development, a generated standard-pages workflow carries them. src/report/markdown.ts labels it as generated for the standard pages."
+    },
+    {
+      "id": "GF-0026",
+      "title": "Bare or HEAD push is judged by the hook's working directory, so `git -C <main checkout> push` or `cd` into it is not blocked",
+      "aliases": [],
+      "graphifyKeys": [
+        "efd8cb18ba68be53e49a8362a9c473fecb1e93772b7c07f9ce64a29bd10448f3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064881"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Same target resolution as GF-0021, plus the effective directory is followed through cd/pushd in the same command line, and a checkout or switch earlier in the line updates the branch a later bare/HEAD push is judged by; a run-time or unknown directory or branch fails closed.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push origin @ from a feature-branch session",
+        "test:tests/guard-rails.test.ts › guard-git: function keyword and alternatives keep tracking the target repository (GF-0020, GF-0021) denies function g { cd {MAIN}; }; g; git push from a feature-branch session"
+      ]
+    },
+    {
+      "id": "GF-0027",
+      "title": "Environment-prefix option flags such as `env -i` stop prefix stripping, so the git command is not recognized",
+      "aliases": [],
+      "graphifyKeys": [
+        "0c7463a60c9d557598a748cce257dd8fa097240162af3c6b8b3e5bae0f1c9ce0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064884"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "A generic wrapper scanner skips wrapper options with and without values (env -i/-u/--unset/-C/-S, command -p, nice -n, timeout, nohup, time -p, sudo/doas, stdbuf, ionice and others), and an unknown wrapper is re-analysed from any later word the guard handles (shells, eval, env, sudo, xargs, find, interpreters, git/gh), so the wrapped command is always checked.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: wrapper options before git (GF-0027) denies env -i git push --force origin x",
+        "test:tests/guard-rails.test.ts › guard-git: wrapper options before git (GF-0027) denies env -u HOME git push -f origin x"
+      ]
+    },
+    {
+      "id": "GF-0028",
+      "title": "Concurrent triage updates can overwrite each other",
+      "aliases": [],
+      "graphifyKeys": [
+        "554a1a3a393b9250a8066b80bfcdab5cc336b924431517024b49892a6c8a5abc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064889"
+      ],
+      "file": "src/quality/graphify-triage-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) an update saved by another process between read and write is not overwritten; a re-run keeps both",
+        "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) a second --update waits for the lock: it fails while another triage holds it and writes nothing",
+        "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) lock ownership and stale takeover (GF-0028 residuals) release does not delete a lock another process holds"
+      ],
+      "resolution": "src/quality/graphify-triage-cli.ts: --update takes an exclusive lock file (O_EXCL, owner pid and token, atomic stale takeover by rename and re-check; release removes only its own lock), re-reads the ledger and compares its SHA-256 before writing, and writes through a temporary file renamed in place; if the ledger changed meanwhile nothing is written and the run asks to re-run. The lock and temporary files are gitignored. Residual: a three-way race on a stale lock has a small documented window."
     }
   ]
 }

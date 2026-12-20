@@ -294,9 +294,21 @@ function i18nLibrary(framework: string): string {
   return `${framework}'s i18n routing (confirmed in the architecture workflow)`;
 }
 
-/** True when a stack layer value already names the platform. */
+/**
+ * True when a stack layer value already names the platform, by its name or its keyword (the
+ * rule-based headless CMS says "Payload", the platform name is "Payload CMS").
+ */
 function names(value: string | null, platform: KnownPlatform): boolean {
-  return value !== null && value.toLowerCase().includes(platform.name.toLowerCase());
+  return (
+    value !== null &&
+    (value.toLowerCase().includes(platform.name.toLowerCase()) || containsTerm(value, [platform.term]))
+  );
+}
+
+/** "A", "A and B", "A, B and C". */
+function listJoin(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1] ?? ""}`;
 }
 
 /**
@@ -304,26 +316,65 @@ function names(value: string | null, platform: KnownPlatform): boolean {
  * contradicted: the CMS or commerce layer is set to the required platform, a required framework
  * replaces the rule-based one (unless constraints.preferredStack names a framework), and a hosted
  * site builder is recorded without switching the framework, as whether the site is built in it is
- * an architecture decision. Each applied requirement is listed in constraintNotes.
+ * an architecture decision. Each applied requirement is listed in constraintNotes, and whatever it
+ * replaces is kept first among the alternatives: the rule-based choice labelled "(rule-based
+ * recommendation)", and every CMS or site builder that earlier requirements had put in the CMS layer
+ * (e.g. mustUse [WordPress, Wix], [Wix, Squarespace], or [Decap, Keystatic, Wix] where the rule-based
+ * Git CMS already names both Decap and Keystatic) labelled "(required by constraints.mustUse)" in
+ * the order they were applied (KNOWN_PLATFORMS order), with the note naming each of them
+ * ("replacing Astro, the required Decap CMS, the required Keystatic and the hosting"). Every
+ * replaced CMS is kept once.
  */
 function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
+  // What the CMS layer currently holds: the rules' choice (until a requirement replaces it or names
+  // it as required) and the names of the required CMSs / site builder it satisfies. The rule-based
+  // layer can satisfy several requirements at once ("Decap CMS / Keystatic").
+  let ruleBasedCms = draft.cms;
+  let requiredCms: string[] = [];
+  /** Keep the current CMS layer among the alternatives; returns how a note names it (empty: empty layer). */
+  const replaceCms = (): string[] => {
+    if (requiredCms.length > 0) {
+      const replaced = requiredCms;
+      draft.alternatives.unshift(...replaced.map((name) => `${name} (required by constraints.mustUse)`));
+      requiredCms = [];
+      ruleBasedCms = null;
+      return replaced.map((name) => `the required ${name}`);
+    }
+    if (ruleBasedCms !== null) {
+      const replaced = ruleBasedCms;
+      draft.alternatives.unshift(`${replaced} (rule-based recommendation)`);
+      ruleBasedCms = null;
+      return [`the rule-based CMS (${replaced})`];
+    }
+    return [];
+  };
   for (const platform of mustUsePlatforms(brief)) {
     switch (platform.layer) {
-      case "cms":
-        if (names(draft.cms, platform)) break;
-        if (draft.cms !== null) draft.alternatives.unshift(`${draft.cms} (rule-based recommendation)`);
+      case "cms": {
+        if (names(draft.cms, platform)) {
+          // The CMS layer already names the required one: it is now (also) a requirement.
+          ruleBasedCms = null;
+          if (!requiredCms.includes(platform.name)) requiredCms.push(platform.name);
+          break;
+        }
+        const replaced = replaceCms();
         draft.constraintNotes.push(
-          `${platform.name} is required by constraints.mustUse and replaces the rule-based CMS (${draft.cms ?? "none"}); headless use or a theme is decided in the architecture workflow.`,
+          `${platform.name} is required by constraints.mustUse and replaces ${replaced.length > 0 ? listJoin(replaced) : "the rule-based CMS (none)"}; headless use or a theme is decided in the architecture workflow.`,
         );
         draft.cms = `${platform.name} (required by constraints.mustUse; headless or theme decided in the architecture workflow)`;
+        requiredCms = [platform.name];
         break;
-      case "builder":
+      }
+      case "builder": {
         if (names(draft.cms, platform)) break;
+        const replaced = listJoin([draft.framework, ...replaceCms(), "the hosting"]);
         draft.cms = `${platform.name} (hosted site builder required by constraints.mustUse)`;
+        requiredCms = [platform.name];
         draft.constraintNotes.push(
-          `${platform.name} (a hosted site builder) is required by constraints.mustUse: whether the site is built in it, replacing ${draft.framework} and the hosting, or only its content is reused is decided in the architecture workflow.`,
+          `${platform.name} (a hosted site builder) is required by constraints.mustUse: whether the site is built in it, replacing ${replaced}, or only its content is reused is decided in the architecture workflow.`,
         );
         break;
+      }
       case "commerce":
         // The rule-based data layer may name the platform as one option ("Shopify ... or Medusa"):
         // a requirement still replaces the choice.

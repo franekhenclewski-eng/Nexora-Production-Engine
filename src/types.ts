@@ -225,7 +225,11 @@ export interface PlannedWorkflow {
   validation: string[];
   dependsOn: string[];
   clientDocuments: string[];
-  /** True for workflows generated for custom features (not from the catalog). */
+  /**
+   * True for workflows NEXORA generates instead of taking them from the catalog: one
+   * "custom-feature-<slug>" workflow per custom feature, and a "standard-pages" workflow for the
+   * standard pages when the catalog selected no core-development (src/workflows/planner.ts).
+   */
   generated: boolean;
 }
 

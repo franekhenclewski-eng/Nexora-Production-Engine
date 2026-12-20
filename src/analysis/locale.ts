@@ -156,16 +156,13 @@ export function resolveLocales(
     const primary = locales[0] ?? "en";
     const language = (tag: string): string => tag.split("-")[0] ?? tag;
     const named = namedLanguages(brief).filter((tag) => tag !== language(primary));
-    if (named.length > 0) {
-      locales.push(...named);
-    } else if (language(primary) !== "en") {
-      locales.push("en");
-    } else if (polish) {
-      locales.push("pl");
+    const added = named.length > 0 ? named : language(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
+    // English primary, no other language named and nothing Polish: nothing is added — the second
+    // language stays an open question (locales gap) rather than a guess, so nothing is assumed here.
+    if (added.length > 0) {
+      locales.push(...added);
+      assumed = true;
     }
-    // English primary, no other language named and nothing Polish: the second language stays an
-    // open question (locales gap) rather than a guess.
-    assumed = true;
   }
   return { locales, assumed };
 }

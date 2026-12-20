@@ -2,147 +2,2699 @@
 // PreToolUse guard for Bash (NEXORA-OP-1 §3). Complements the permissions.deny rules in
 // .claude/settings.json: glob rules cannot express refspec deletions (`git push origin :x`), pushes
 // that reach `main` without naming it (bare `git push` while `main` is checked out), combined short
-// flags or `git -C <dir>` / `git -c k=v` wrappers. This hook parses each command token by token.
-// It only denies; it never allows anything the permission rules would ask about.
+// flags, wrappers (`env -i`, `timeout 60`, `sudo -u x`, `git -C <dir>`), or git commands that run inside
+// command substitutions, process substitutions, `bash -c '…'`, `eval`, heredocs fed to a shell or
+// `xargs`. This hook parses each command the way the shell does (quotes, expansions, nesting) and
+// checks every git/gh command that would actually run. Literal text that is never executed (commit
+// messages, `echo '…'`, quoted heredocs fed to `cat`) is not a command and is allowed.
 //
+// Branch-dependent pushes (no refspec, `HEAD`, or a refspec computed at run time) are judged by the
+// repository the command targets: `cd <dir>` earlier in the line, `git -C <dir>` (repeatable, relative to
+// the effective directory), `--git-dir`, `--work-tree`, `GIT_DIR=`/`GIT_WORK_TREE=` and `env -C <dir>`.
+// When that repository or its branch cannot be determined (variables, `~user`, `cd -`, a missing
+// directory), the push is denied: the guard fails closed. The branch is the one checked out when the
+// hook runs, unless a `git checkout`/`switch`/`symbolic-ref`/`branch -m`/`rebase <up> <branch>` earlier
+// in the same command line moved HEAD: those switches are tracked per repository (a switch to a branch
+// known only at run time makes a later branch-dependent push fail closed).
+//
+// Static analysis cannot see through every obfuscation (a base64-decoded script piped to bash), so
+// dynamic constructs fail closed whatever their visible content: a script whose text is computed at
+// run time and then executed (bash -c "$X", eval "$(…)", a pipe / here-string / heredoc / process
+// substitution into a shell or source, xargs/find/parallel filling in a shell script, interpreter code
+// that shells out with non-literal arguments, a script written earlier in the same command line),
+// run-time values that could be options (--force) or a push destination (src:$X), and git
+// configuration that cannot be known (GIT_CONFIG_*, -c "$X"). Literal scripts are analysed recursively.
+// Shell text it cannot parse is denied when it names a git/gh command that can be prohibited.
+// Threat model and limitations: docs/quality/GUARD-RAILS.md.
+//
+// It only denies; it never allows anything the permission rules would ask about.
 // Input: the PreToolUse JSON on stdin. Output: a deny decision as JSON, or nothing (no opinion).
-// Exported helpers are unit-tested in tests/guard-rails.test.ts.
+// Behaviour is tested end to end in tests/guard-rails.test.ts.
 
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROTECTED = new Set(["main"]);
+/** A value (directory, branch, variable) that is only known at run time. */
+const UNKNOWN = Symbol("unknown");
+/** Marks the part of a word whose value is only known at run time (private-use code point). */
+const UNK = "\uE000";
+// Unquoted brace-expansion characters and word-splitting points while a word is being expanded.
+const LBRACE = "\uE001";
+const COMMA = "\uE002";
+const RBRACE = "\uE003";
+const SPLIT = "\uE004";
+// ${X:-word} with X unknown: either the run-time value or the literal word (expanded like braces).
+const ALT_L = "\uE005";
+const ALT_SEP = "\uE006";
+const ALT_R = "\uE007";
+const MARKERS = /[\uE001-\uE007]/;
+const MAX_DEPTH = 32;
+const MAX_FIELDS = 1024;
+const MAX_ALIAS_DEPTH = 8;
 
-/** Split a shell command into simple commands on ;, &&, ||, | and newlines (quotes respected). */
-export function splitCommands(command) {
-  const parts = [];
-  let cur = "";
-  let quote = null;
-  for (let i = 0; i < command.length; i++) {
-    const c = command[i];
-    if (quote) {
-      if (c === quote) quote = null;
-      else if (c === "\\" && quote === '"' && i + 1 < command.length) cur += command[++i];
-      else cur += c;
-      continue;
-    }
-    // Redirections such as 2>&1, >&2 and &> are not command separators.
-    if (c === "&" && (command[i - 1] === ">" || command[i + 1] === ">")) {
-      cur += c;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      quote = c;
-      continue;
-    }
-    if (c === "\\" && i + 1 < command.length) {
-      cur += command[++i];
-      continue;
-    }
-    if (c === ";" || c === "\n" || c === "|" || c === "&") {
-      if ((c === "&" || c === "|") && command[i + 1] === c) i++;
-      parts.push(cur);
-      cur = "";
-      continue;
-    }
-    cur += c;
-  }
-  parts.push(cur);
-  return parts.map((p) => p.trim()).filter(Boolean);
-}
-
-const tokenize = (simple) => simple.split(/\s+/).filter(Boolean);
-
-/** Drop leading env assignments, `env`, `command`, `sudo`, `time`, then git's global options. */
-function stripPrefixes(tokens) {
-  let t = [...tokens];
-  while (t.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0]) || ["env", "command", "sudo", "time", "nohup"].includes(t[0]))) t = t.slice(1);
-  if (t[0] !== "git" && !/\/git$/.test(t[0] ?? "")) return t;
-  const out = ["git"];
-  let i = 1;
-  while (i < t.length && t[i].startsWith("-")) {
-    // git -C <dir>, -c <k=v>, --git-dir <d>, --work-tree <d>, --namespace <n> take a value.
-    if (["-C", "-c", "--git-dir", "--work-tree", "--namespace"].includes(t[i])) i += 2;
-    else i += 1;
-  }
-  return out.concat(t.slice(i));
-}
-
-const shortFlags = (tok) => (/^-[A-Za-z]+$/.test(tok) ? tok.slice(1).split("") : []);
-
-function currentBranch(cwd) {
-  try {
-    return execFileSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return null;
+class Deny extends Error {
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
   }
 }
+class ParseError extends Error {}
 
-/** Returns a reason string when the simple command is prohibited, else null. */
-export function checkSimpleCommand(simple, { branch = null } = {}) {
-  const t = stripPrefixes(tokenize(simple));
-  if (t[0] === "gh") {
-    if (t[1] === "pr" && t[2] === "merge") return "merging a pull request needs the user's explicit authorization";
-    if (t[1] === "repo" && t[2] === "delete") return "deleting a repository needs the user's explicit authorization";
-    if (t[1] === "api" && (t.some((x) => /pulls\/\d+\/merge\b/.test(x) && !/[?&]/.test(x)) || /mergePullRequest/.test(simple))) {
-      const method = t.findIndex((x) => x === "-X" || x === "--method");
-      const isRead = method === -1 ? !/mergePullRequest/.test(simple) && !t.some((x) => /^-[fF]$|^--(raw-)?field$|^--input$/.test(x)) : /^get$/i.test(t[method + 1] ?? "");
-      if (!isRead) return "merging a pull request needs the user's explicit authorization";
-    }
-    return null;
+// ---------------------------------------------------------------------------------------------
+// Parser: shell source → list of nodes. A node is a simple command { type: "cmd", words, redirs,
+// heredocs, op, raw } or a subshell { type: "group", body, redirs, op, raw }; `op` is the operator that
+// follows it (&&, ||, |, ;, &, newline or null). A word is a list of segments: literal text (quoted or
+// not), a variable, a command substitution (parsed body) or an unknown value.
+// ---------------------------------------------------------------------------------------------
+
+const WORD_END = " \t\r\n;&|()<>";
+const REDIRECT_OPS = ["&>>", "&>", "<<<", "<<-", "<<", "<>", "<&", ">>", ">&", ">|", "<", ">"];
+
+class Parser {
+  constructor(src) {
+    this.src = src;
+    this.i = 0;
+    this.pending = []; // heredocs whose body starts after the next newline
   }
-  if (t[0] !== "git") return null;
-  const sub = t[1];
-  const args = t.slice(2);
-  const flags = args.filter((a) => a.startsWith("-"));
-  const shorts = flags.flatMap(shortFlags);
 
-  if (sub === "push") {
-    if (flags.some((f) => /^--force(-with-lease|-if-includes)?(=|$)/.test(f)) || shorts.includes("f"))
-      return "force-push needs the user's explicit authorization";
-    if (flags.includes("--mirror")) return "mirror push rewrites the remote and needs explicit authorization";
-    if (flags.includes("--delete") || shorts.includes("d")) return "deleting a remote branch needs explicit authorization";
-    if (flags.includes("--all") || flags.includes("--prune")) return "pushing all branches or pruning remote refs needs explicit authorization";
-    // Positional arguments after the remote are refspecs. Value-taking options are skipped.
-    const positional = [];
-    for (let i = 0; i < args.length; i++) {
-      const a = args[i];
-      if (["--repo", "--receive-pack", "--exec", "-o", "--push-option", "--recurse-submodules"].includes(a)) {
-        i++;
+  parse() {
+    return this.parseList(null);
+  }
+
+  skipBlanks() {
+    for (;;) {
+      const c = this.src[this.i];
+      if (c === " " || c === "\t" || c === "\r") this.i++;
+      else if (c === "\\" && this.src[this.i + 1] === "\n") this.i += 2;
+      else return;
+    }
+  }
+
+  /** Parses commands until `closer` (")") or the end of the source. */
+  parseList(closer) {
+    const src = this.src;
+    const nodes = [];
+    let cur = null;
+    const ensure = () => (cur ??= { type: "cmd", words: [], redirs: [], heredocs: [], start: this.i, op: null });
+    const finish = (op) => {
+      if (!cur) return;
+      cur.op = op;
+      cur.raw = src.slice(cur.start, this.i);
+      nodes.push(cur);
+      cur = null;
+    };
+    for (;;) {
+      this.skipBlanks();
+      const c = src[this.i];
+      const next = src[this.i + 1];
+      if (c === undefined) {
+        if (closer) throw new ParseError("unterminated substitution or subshell");
+        finish(null);
+        return nodes;
+      }
+      if (c === ")") {
+        if (closer !== ")") throw new ParseError("unexpected )");
+        finish(null);
+        this.i++;
+        return nodes;
+      }
+      if (c === "#") {
+        while (this.i < src.length && src[this.i] !== "\n") this.i++;
         continue;
       }
-      if (!a.startsWith("-")) positional.push(a);
+      if (c === "\n") {
+        finish("\n");
+        this.i++;
+        this.readHeredocs();
+        continue;
+      }
+      if (c === ";") {
+        if (next === ";" || next === "&") throw new ParseError("case clauses are not parsed");
+        finish(";");
+        this.i++;
+        continue;
+      }
+      if (c === "&") {
+        if (next === "&") {
+          finish("&&");
+          this.i += 2;
+        } else if (next === ">") this.parseRedirect(ensure());
+        else {
+          finish("&");
+          this.i++;
+        }
+        continue;
+      }
+      if (c === "|") {
+        if (next === "|") {
+          finish("||");
+          this.i += 2;
+        } else {
+          finish("|");
+          this.i += next === "&" ? 2 : 1;
+        }
+        continue;
+      }
+      if (c === "(") {
+        const last = cur?.type === "cmd" ? cur.words[cur.words.length - 1] : null;
+        if (last && /^[A-Za-z_][A-Za-z0-9_]*\+?=$/.test(last.raw) && src[this.i - 1] === "=") {
+          // NAME=( … ): an array assignment. Its elements are read as words (their substitutions are
+          // checked); the array's value is unknown.
+          this.i++;
+          const inner = [];
+          for (;;) {
+            this.skipBlanks();
+            const d = src[this.i];
+            if (d === undefined) throw new ParseError("unterminated array");
+            if (d === ")") {
+              this.i++;
+              break;
+            }
+            if (d === "\n") {
+              this.i++;
+              continue;
+            }
+            const w = this.readWord();
+            if (!w.raw) throw new ParseError("unexpected character in an array");
+            inner.push(...w.segs, { k: "lit", v: " ", q: true });
+          }
+          last.segs.push({ k: "unk", inner });
+          continue;
+        }
+        if (cur && cur.type === "cmd" && this.isFunctionName(cur)) {
+          // name() compound-command: the body that follows is parsed as ordinary commands.
+          this.i++;
+          this.skipBlanks();
+          if (src[this.i] !== ")") throw new ParseError("unexpected (");
+          this.i++;
+          cur = null;
+          continue;
+        }
+        if (cur) throw new ParseError("unexpected (");
+        const start = this.i;
+        this.i++;
+        const body = this.parseList(")");
+        cur = { type: "group", body, redirs: [], heredocs: [], start, op: null };
+        continue;
+      }
+      if ((c === "<" || c === ">") && next === "(") {
+        const target = ensure();
+        if (target.type !== "cmd") throw new ParseError("unexpected word after a subshell");
+        target.words.push(this.readProcessSubstitution());
+        continue;
+      }
+      if (c === "<" || c === ">") {
+        this.parseRedirect(ensure());
+        continue;
+      }
+      const start = this.i;
+      const word = this.readWord();
+      if (/^\d+$/.test(src.slice(start, this.i)) && (src[this.i] === "<" || src[this.i] === ">") && src[this.i + 1] !== "(") {
+        this.parseRedirect(ensure()); // file-descriptor prefix such as 2>&1
+        continue;
+      }
+      const target = ensure();
+      if (target.type !== "cmd") throw new ParseError("unexpected word after a subshell");
+      // `function NAME { …; }` (no parentheses): like NAME() { …; }, the body is parsed as commands.
+      if (target.words.length === 2 && litWord(target.words[0]) === "function" && litWord(target.words[1]) !== null) target.words = [];
+      target.words.push(word);
     }
-    const refspecs = positional.slice(1);
-    for (const r of refspecs) {
-      if (r.startsWith("+")) return "force-push (+refspec) needs the user's explicit authorization";
-      if (r.startsWith(":")) return "deleting a remote branch (:refspec) needs explicit authorization";
-      const dst = (r.includes(":") ? r.slice(r.indexOf(":") + 1) : r).replace(/^refs\/heads\//, "");
-      if (PROTECTED.has(dst)) return `pushing to ${dst} needs the user's explicit authorization (merge through a pull request)`;
-      if (!r.includes(":") && (r === "HEAD" || r === "@") && branch && PROTECTED.has(branch))
-        return `pushing HEAD while ${branch} is checked out needs the user's explicit authorization`;
+  }
+
+  isFunctionName(cmd) {
+    const n = cmd.words.length;
+    if (n !== 1 && !(n === 2 && litWord(cmd.words[0]) === "function")) return false;
+    let j = this.i + 1;
+    while (this.src[j] === " " || this.src[j] === "\t") j++;
+    return this.src[j] === ")";
+  }
+
+  readProcessSubstitution() {
+    this.i += 2;
+    const body = this.parseList(")");
+    return { segs: [{ k: "sub", body, q: true, proc: true }], raw: "<(…)" };
+  }
+
+  parseRedirect(cur) {
+    const op = REDIRECT_OPS.find((o) => this.src.startsWith(o, this.i));
+    this.i += op.length;
+    this.skipBlanks();
+    const start = this.i;
+    if (op === "<<" || op === "<<-") {
+      const w = this.readWord();
+      const raw = this.src.slice(start, this.i);
+      if (!raw) throw new ParseError("missing heredoc delimiter");
+      const delim = w.segs.map((s) => (s.k === "lit" ? s.v : "")).join("");
+      const doc = { quoted: /['"\\]/.test(raw), body: "", segs: [] };
+      cur.heredocs.push(doc);
+      this.pending.push({ doc, delim, dash: op === "<<-" });
+      return;
     }
-    if (refspecs.length === 0 && branch && PROTECTED.has(branch))
-      return `pushing while ${branch} is checked out needs the user's explicit authorization`;
+    const c = this.src[this.i];
+    const word = (c === "<" || c === ">") && this.src[this.i + 1] === "(" ? this.readProcessSubstitution() : this.readWord();
+    if (!word.raw) throw new ParseError("missing redirection target");
+    cur.redirs.push({ op, word });
+  }
+
+  readHeredocs() {
+    const src = this.src;
+    for (const { doc, delim, dash } of this.pending) {
+      let body = "";
+      while (this.i < src.length) {
+        const nl = src.indexOf("\n", this.i);
+        const line = nl < 0 ? src.slice(this.i) : src.slice(this.i, nl);
+        this.i = nl < 0 ? src.length : nl + 1;
+        const text = dash ? line.replace(/^\t+/, "") : line;
+        if (text === delim) break;
+        body += text + "\n";
+      }
+      doc.body = body;
+      // An unquoted delimiter means the body undergoes $(…), `…` and $var expansion.
+      if (!doc.quoted) doc.segs = new Parser(body).readDq(null);
+    }
+    this.pending = [];
+  }
+
+  /** Reads one word (up to an unquoted blank or operator), keeping quoting information. */
+  readWord() {
+    const src = this.src;
+    const start = this.i;
+    const segs = [];
+    let lit = "";
+    const flush = () => {
+      if (lit) segs.push({ k: "lit", v: lit, q: false });
+      lit = "";
+    };
+    for (;;) {
+      const c = src[this.i];
+      if (c === undefined || WORD_END.includes(c)) break;
+      if (c === UNK) {
+        flush();
+        segs.push({ k: "unk" });
+        this.i++;
+      } else if (c === "\\") {
+        const d = src[this.i + 1];
+        this.i += 2;
+        if (d === undefined || d === "\n") continue;
+        flush();
+        segs.push({ k: "lit", v: d, q: true });
+      } else if (c === "'") {
+        flush();
+        const end = src.indexOf("'", this.i + 1);
+        if (end < 0) throw new ParseError("unterminated single quote");
+        segs.push(...quotedText(src.slice(this.i + 1, end)));
+        this.i = end + 1;
+      } else if (c === '"') {
+        flush();
+        this.i++;
+        segs.push(...this.readDq('"'));
+      } else if (c === "$") {
+        flush();
+        segs.push(...this.readDollar(false));
+      } else if (c === "`") {
+        flush();
+        segs.push(this.readBacktick(false));
+      } else if (c === "~" && (this.i === start || (segs.length === 0 && /^[A-Za-z_][A-Za-z0-9_]*=$/.test(lit)))) {
+        const name = /^(?:[+-]|[A-Za-z0-9._-]*)/.exec(src.slice(this.i + 1))[0];
+        const after = src[this.i + 1 + name.length];
+        if (after === undefined || after === "/" || WORD_END.includes(after)) {
+          flush();
+          segs.push(name === "" ? { k: "lit", v: homedir(), q: true } : { k: "unk" });
+          this.i += 1 + name.length;
+        } else {
+          lit += c;
+          this.i++;
+        }
+      } else {
+        lit += c;
+        this.i++;
+      }
+    }
+    flush();
+    return { segs, raw: src.slice(start, this.i) };
+  }
+
+  /** Reads double-quoted content up to `term` ('"'), or to the end for heredoc bodies (term null). */
+  readDq(term) {
+    const src = this.src;
+    const segs = [];
+    let lit = "";
+    const flush = () => {
+      if (lit) segs.push({ k: "lit", v: lit, q: true });
+      lit = "";
+    };
+    for (;;) {
+      const c = src[this.i];
+      if (c === undefined) {
+        if (term) throw new ParseError("unterminated double quote");
+        break;
+      }
+      if (c === term) {
+        this.i++;
+        break;
+      }
+      if (c === UNK) {
+        flush();
+        segs.push({ k: "unk", q: true });
+        this.i++;
+      } else if (c === "\\") {
+        const d = src[this.i + 1];
+        if (d === "\n") this.i += 2;
+        else if (d !== undefined && ("$`\\" + (term ?? "")).includes(d)) {
+          lit += d;
+          this.i += 2;
+        } else {
+          lit += c;
+          this.i++;
+        }
+      } else if (c === "$") {
+        flush();
+        segs.push(...this.readDollar(true));
+      } else if (c === "`") {
+        flush();
+        segs.push(this.readBacktick(true));
+      } else {
+        lit += c;
+        this.i++;
+      }
+    }
+    flush();
+    return segs;
+  }
+
+  /** Reads a $-expansion at this.i; returns its segments. */
+  readDollar(quoted) {
+    const src = this.src;
+    const d = src[this.i + 1];
+    if (d === "(" && src[this.i + 2] === "(") {
+      // $(( arithmetic )): may itself contain $(…) substitutions.
+      let depth = 0;
+      let j = this.i + 3;
+      for (; j < src.length; j++) {
+        if (src[j] === "(") depth++;
+        else if (src[j] === ")") {
+          if (depth === 0) break;
+          depth--;
+        }
+      }
+      if (src[j] !== ")" || src[j + 1] !== ")") throw new ParseError("unterminated arithmetic expansion");
+      const inner = new Parser(src.slice(this.i + 3, j)).readDq(null);
+      this.i = j + 2;
+      return [{ k: "unk", inner, q: quoted }];
+    }
+    if (d === "(") {
+      this.i += 2;
+      return [{ k: "sub", body: this.parseList(")"), q: quoted }];
+    }
+    if (d === "{") {
+      let depth = 1;
+      let j = this.i + 2;
+      while (j < src.length && depth > 0) {
+        const c = src[j];
+        if (c === "\\") j += 2;
+        else if (c === "'" && !quoted) {
+          const end = src.indexOf("'", j + 1);
+          if (end < 0) throw new ParseError("unterminated single quote");
+          j = end + 1;
+        } else if (c === "$" && src[j + 1] === "{") {
+          depth++;
+          j += 2;
+        } else if (c === "}") {
+          depth--;
+          j++;
+        } else j++;
+      }
+      if (depth > 0) throw new ParseError("unterminated ${");
+      const content = src.slice(this.i + 2, j - 1);
+      this.i = j;
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(content)) return [{ k: "var", name: content, q: quoted }];
+      if (/^(?:\d+|[@*])$/.test(content)) return [{ k: "pos", n: content, q: quoted }];
+      // ${X:-word}, ${X-word}, ${X:=word}, ${X:+word}, ${X:?word}: the literal word is a possible value.
+      const alt = /^([A-Za-z_][A-Za-z0-9_]*|\d+|[@*])(:?)([-=+?])([\s\S]*)$/.exec(content);
+      if (alt) return [{ k: "alt", name: alt[1], colon: alt[2] === ":", op: alt[3], word: altWord(alt[4], quoted), q: quoted }];
+      // "${ARR[@]}", "${!ARR[@]}" and "${@:2}" expand to several words even when quoted.
+      const array = /^!?[A-Za-z_][A-Za-z0-9_]*\[@\]|^@:/.test(content);
+      return [{ k: "unk", inner: new Parser(content).readDq(null), q: quoted, array }];
+    }
+    if (d === "'" && !quoted) {
+      const { text, end } = ansiC(src, this.i + 2);
+      this.i = end;
+      return quotedText(text);
+    }
+    if (d === '"' && !quoted) {
+      this.i += 2;
+      return this.readDq('"');
+    }
+    if (d !== undefined && /[A-Za-z_]/.test(d)) {
+      const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(this.i + 1))[0];
+      this.i += 1 + name.length;
+      return [{ k: "var", name, q: quoted }];
+    }
+    if (d !== undefined && /[0-9@*]/.test(d)) {
+      this.i += 2;
+      return [{ k: "pos", n: d, q: quoted }];
+    }
+    if (d !== undefined && /[#?$!-]/.test(d)) {
+      this.i += 2;
+      return [{ k: "unk", q: quoted }];
+    }
+    this.i++;
+    return [{ k: "lit", v: "$", q: quoted }];
+  }
+
+  readBacktick(quoted) {
+    const src = this.src;
+    let j = this.i + 1;
+    let content = "";
+    for (;;) {
+      const c = src[j];
+      if (c === undefined) throw new ParseError("unterminated backtick");
+      if (c === "`") break;
+      if (c === "\\" && j + 1 < src.length && ("$`\\".includes(src[j + 1]) || (quoted && src[j + 1] === '"'))) {
+        content += src[j + 1];
+        j += 2;
+        continue;
+      }
+      content += c;
+      j++;
+    }
+    this.i = j + 1;
+    return { k: "sub", body: new Parser(content).parse(), q: quoted };
+  }
+}
+
+/** The literal text of an unquoted single-segment word, else null. */
+function litWord(w) {
+  return w.segs.length === 1 && w.segs[0].k === "lit" && !w.segs[0].q ? w.segs[0].v : null;
+}
+
+/** Segments of the `word` in ${X:-word}: quote removal applies unless the expansion is double-quoted. */
+function altWord(text, quoted) {
+  const p = new Parser(text);
+  if (quoted) return p.readDq(null);
+  const segs = [];
+  while (p.i < text.length) {
+    const before = p.i;
+    p.skipBlanks();
+    if (p.i > before && segs.length) segs.push({ k: "lit", v: " ", q: true });
+    if (p.i >= text.length) break;
+    const start = p.i;
+    const w = p.readWord();
+    if (p.i === start) {
+      segs.push({ k: "lit", v: text.slice(p.i), q: true });
+      break;
+    }
+    segs.push(...w.segs);
+  }
+  return segs;
+}
+
+function quotedText(text) {
+  return text
+    .split(UNK)
+    .flatMap((part, n) => [...(n > 0 ? [{ k: "unk", q: true }] : []), ...(part ? [{ k: "lit", v: part, q: true }] : [])]);
+}
+
+/** Decodes a $'…' string starting at `start` (just after the quote). */
+function ansiC(src, start) {
+  const simple = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
+  let text = "";
+  let j = start;
+  for (;;) {
+    const c = src[j];
+    if (c === undefined) throw new ParseError("unterminated $'");
+    if (c === "'") return { text, end: j + 1 };
+    if (c !== "\\") {
+      text += c;
+      j++;
+      continue;
+    }
+    const d = src[j + 1];
+    let m;
+    if (d !== undefined && d in simple) {
+      text += simple[d];
+      j += 2;
+    } else if ((m = /^x([0-9A-Fa-f]{1,2})/.exec(src.slice(j + 1)))) {
+      text += String.fromCharCode(parseInt(m[1], 16));
+      j += 1 + m[0].length;
+    } else if ((m = /^u([0-9A-Fa-f]{1,4})/.exec(src.slice(j + 1))) || (m = /^U([0-9A-Fa-f]{1,8})/.exec(src.slice(j + 1)))) {
+      text += String.fromCodePoint(parseInt(m[1], 16));
+      j += 1 + m[0].length;
+    } else if ((m = /^[0-7]{1,3}/.exec(src.slice(j + 1)))) {
+      text += String.fromCharCode(parseInt(m[0], 8));
+      j += 1 + m[0].length;
+    } else if (d === "c" && src[j + 2] !== undefined) {
+      text += String.fromCharCode(src.charCodeAt(j + 2) & 31);
+      j += 3;
+    } else {
+      text += "\\";
+      j++;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evaluation: walks the parsed commands in order, tracking `cd`, variables and exported GIT_* values,
+// expands every word (running the checks on command substitutions first) and checks each command.
+// ---------------------------------------------------------------------------------------------
+
+const union = (a, b) => [...new Set([...a, ...b])];
+
+function forkCtx(ctx) {
+  return { ...ctx, cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), depth: ctx.depth + 1 };
+}
+
+/**
+ * Records a shell variable. A variable assigned a second, different value (for example only on one
+ * branch of `cond && X=…`) has no single known value: it becomes unknown.
+ */
+function setVar(vars, name, value, exported, refSafe = false) {
+  const prev = vars.get(name);
+  const known = prev && !prev.unset ? prev.value : undefined;
+  const next = known !== undefined && known !== value ? UNKNOWN : value;
+  // `B=$(git branch --show-current)` keeps the ref-name guarantee only while B is never reassigned.
+  vars.set(name, { value: next, exported: exported || (prev?.exported ?? false), refSafe: refSafe && !prev });
+}
+
+/**
+ * Branch state of the repositories this command line touches. `git checkout`/`switch` (and other
+ * commands that move HEAD) earlier in the line change the branch a later bare / HEAD push uses, so the
+ * possible branches of each repository (keyed by its git directory) are tracked across the whole line,
+ * including subshells and nested shells: unlike `cd`, a checkout persists after a subshell exits.
+ * `any` holds branches switched to in a repository that could not be identified (they may apply to
+ * any repository); `pushDefault` / `upstreamMain` record push configuration written earlier in the line.
+ */
+function newHeads() {
+  return { map: new Map(), orig: new Map(), any: new Set(), pushDefault: false, upstreamMain: false };
+}
+
+function snapshotHeads(ctx) {
+  return new Map([...ctx.heads.map].map(([repo, set]) => [repo, new Set(set)]));
+}
+
+/** After a list boundary (`;`, `||`, newline) a failed checkout may have left the earlier branch. */
+function mergeHeads(ctx, snapshot) {
+  const h = ctx.heads;
+  for (const [repo, set] of h.map) for (const v of snapshot.get(repo) ?? h.orig.get(repo) ?? [UNKNOWN]) set.add(v);
+}
+
+function enter(ctx) {
+  if (ctx.depth > MAX_DEPTH) throw new Deny("the command nests shells or substitutions too deeply to be checked");
+}
+
+function evaluate(nodes, ctx) {
+  enter(ctx);
+  let listStart = ctx.cwds.slice();
+  let headStart = snapshotHeads(ctx);
+  let piped = null;
+  for (const node of nodes) {
+    evalNode(node, ctx, piped);
+    piped = node.op === "|" ? `${piped ? `${piped} | ` : ""}${node.raw ?? ""}` : null;
+    if (node.op === "||") {
+      ctx.cwds = union(ctx.cwds, listStart);
+      mergeHeads(ctx, headStart);
+    } else if (node.op !== "&&" && node.op !== "|") {
+      // A failed `cd X && …` (or `git checkout X && …`) leaves things as they were for whatever follows.
+      ctx.cwds = union(ctx.cwds, listStart);
+      mergeHeads(ctx, headStart);
+      listStart = ctx.cwds.slice();
+      headStart = snapshotHeads(ctx);
+    }
+  }
+}
+
+function evalNode(node, ctx, piped) {
+  if (node.type === "group") {
+    evaluate(node.body, forkCtx(ctx));
+    for (const r of node.redirs) expandWord(r.word, ctx);
+    return;
+  }
+  const expanded = node.words.map((w) => expandWord(w, ctx));
+  let stdin = null;
+  for (const r of node.redirs) {
+    const fields = expandWord(r.word, ctx).fields;
+    if (r.op === "<<<") stdin = { text: fields.map((f) => f.text).join(" ") };
+    // `< <(producer)`: standard input is produced by a command at run time.
+    else if (r.op === "<" && fields.some((f) => f.proc)) stdin = { text: UNK, proc: true };
+    else if ([">", ">>", ">|", "&>", "&>>", "<>"].includes(r.op)) recordWrites(ctx, fields);
+  }
+  for (const doc of node.heredocs) {
+    // An unquoted heredoc's $(…) run now; its $var / $(…) parts are unknown (UNK) in the text.
+    const text = doc.quoted ? doc.body : doc.segs.map((seg) => segText(seg, ctx, true)).join("");
+    stdin = { text };
+  }
+  let k = 0;
+  const assigns = [];
+  while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
+  const rest = expanded.slice(k);
+  if (rest.every((e) => e.variants.every((v) => v.length === 0))) {
+    for (const a of assigns) setVar(ctx.vars, a.name, a.value, false, a.refSafe);
+    return;
+  }
+  const vars = new Map(ctx.vars);
+  for (const a of assigns) vars.set(a.name, { value: a.value, exported: true });
+  analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op });
+}
+
+/**
+ * Analyses every combination of possible word values (${X:-word} gives two) as its own command line;
+ * directory changes from all of them are kept.
+ */
+function analyzeVariants(expanded, base) {
+  let combos = [[]];
+  for (const e of expanded) {
+    const next = [];
+    for (const c of combos) for (const v of e.variants) next.push([...c, ...v]);
+    combos = next;
+    if (combos.length > 64) throw new Deny("the command has too many possible expansions to be checked");
+  }
+  const { ctx } = base;
+  if (combos.length === 1) return analyze(combos[0], { ...base, cwds: ctx.cwds });
+  const before = ctx.cwds;
+  let after = [];
+  for (const combo of combos) {
+    ctx.cwds = before.slice();
+    // `multi`: a checkout in one alternative does not replace the branch the others leave.
+    analyze(combo, { ...base, cwds: ctx.cwds, multi: true });
+    after = union(after, ctx.cwds);
+  }
+  ctx.cwds = after;
+}
+
+/** Remembers files this command line writes (redirections, tee): running one later fails closed. */
+function recordWrites(ctx, fields) {
+  for (const f of fields) {
+    if (!f.unknown && HEAD_FILE.test(f.text)) ctx.heads.any.add(UNKNOWN); // > .git/HEAD switches the branch
+    for (const cwd of ctx.cwds) {
+      if (f.unknown || (cwd === UNKNOWN && !f.text.startsWith("/"))) ctx.writes.unknown = true;
+      else ctx.writes.paths.add(resolvePath(cwd === UNKNOWN ? "/" : cwd, f.text));
+    }
+  }
+}
+
+/** True when `field` (a script or program file) may have been written earlier in this command line. */
+function writtenEarlier(cc, field) {
+  const w = cc.ctx.writes;
+  if (!field || (w.paths.size === 0 && !w.unknown)) return false;
+  if (field.unknown) return true;
+  return cc.cwds.some((cwd) => (cwd === UNKNOWN && !field.text.startsWith("/") ? true : w.paths.has(resolvePath(cwd === UNKNOWN ? "/" : cwd, field.text))));
+}
+
+const WRITTEN_SCRIPT = "a script written earlier in the same command line and then run cannot be checked";
+
+function lookupVar(ctx, name) {
+  const v = ctx.vars.get(name);
+  if (v) return v.unset ? "" : v.value;
+  return name === "HOME" ? homedir() : UNKNOWN;
+}
+
+/** Value of a positional parameter ($0…$9, $@, $*): known only inside `bash -c 'script' args…`. */
+function positional(ctx, n, quoted) {
+  if (!ctx.positional) return UNKNOWN;
+  if (n === "@" || n === "*") {
+    const args = ctx.positional.slice(1);
+    return n === "@" && quoted ? args.join(SPLIT) : args.join(" ");
+  }
+  return ctx.positional[Number(n)] ?? "";
+}
+
+/** Text of one segment; runs the checks on command substitutions it contains. */
+function segText(seg, ctx, noSplit) {
+  switch (seg.k) {
+    case "lit":
+      return seg.q || noSplit ? seg.v : seg.v.replace(/[{,}]/g, (c) => ({ "{": LBRACE, ",": COMMA, "}": RBRACE })[c]);
+    case "var":
+    case "pos": {
+      const value = seg.k === "var" ? lookupVar(ctx, seg.name) : positional(ctx, seg.n, seg.q);
+      if (value === UNKNOWN) return UNK;
+      return seg.q || noSplit ? value : value.replace(/[ \t\n]+/g, SPLIT);
+    }
+    case "sub":
+      evaluate(seg.body, forkCtx(ctx));
+      return UNK;
+    case "alt": {
+      // The word is always checked (it may hold a command substitution), whichever value is used.
+      const word = seg.word.map((s) => segText(s, ctx, true)).join("");
+      const value = /^[A-Za-z_]/.test(seg.name) ? lookupVar(ctx, seg.name) : positional(ctx, seg.name, seg.q);
+      if (value === UNKNOWN) {
+        if (seg.op === "?") return UNK;
+        return `${ALT_L}${seg.op === "+" ? "" : UNK}${ALT_SEP}${word}${ALT_R}`;
+      }
+      const set = value !== "";
+      if (seg.op === "+") return set ? word : "";
+      if (seg.op === "?") return value;
+      return set ? value : word;
+    }
+    default:
+      for (const s of seg.inner ?? []) segText(s, ctx, true);
+      return UNK;
+  }
+}
+
+const REF = "[A-Za-z0-9_./@{}^~][A-Za-z0-9_./@{}^~-]*";
+const REF_COMMAND = new RegExp(
+  `^git (?:branch --show-current|symbolic-ref (?:(?:-q|--quiet) )?--short(?: (?:-q|--quiet))? HEAD|rev-parse (?:(?:--abbrev-ref|--verify|--short|-q|--quiet) )*${REF}|merge-base ${REF} ${REF})$`,
+);
+
+/** The text of a substitution body that is one fully literal command (output redirections only), else null. */
+function literalCommand(body) {
+  if (body.length !== 1 || body[0].type !== "cmd" || body[0].heredocs.length > 0) return null;
+  if (body[0].redirs.some((r) => !/^\d*>/.test(r.op) && r.op !== "2>")) return null;
+  const words = body[0].words.map((w) => (w.segs.every((seg) => seg.k === "lit") ? w.segs.map((seg) => seg.v).join("") : null));
+  return words.includes(null) ? null : words.join(" ");
+}
+
+/** True for a substitution body that is a single git command printing a ref name or object id. */
+function isRefCommand(body) {
+  const command = literalCommand(body);
+  return command !== null && REF_COMMAND.test(command);
+}
+
+/** Expands ${X:-word} alternatives: one string per possible value. */
+function altExpand(s) {
+  const a = s.indexOf(ALT_L);
+  if (a < 0) return [s];
+  let depth = 0;
+  const seps = [];
+  let b = a + 1;
+  for (; b < s.length; b++) {
+    if (s[b] === ALT_L) depth++;
+    else if (s[b] === ALT_R) {
+      if (depth === 0) break;
+      depth--;
+    } else if (s[b] === ALT_SEP && depth === 0) seps.push(b);
+  }
+  const bounds = [a, ...seps, b];
+  const out = [];
+  for (let n = 0; n + 1 < bounds.length; n++) {
+    out.push(...altExpand(s.slice(0, a) + s.slice(bounds[n] + 1, bounds[n + 1]) + s.slice(b + 1)));
+    if (out.length > MAX_FIELDS) throw new Deny("the command expands to too many words to be checked");
+  }
+  return out;
+}
+
+function braceExpand(s) {
+  for (let a = s.indexOf(LBRACE); a >= 0; a = s.indexOf(LBRACE, a + 1)) {
+    let depth = 0;
+    const commas = [];
+    let b = a + 1;
+    for (; b < s.length; b++) {
+      if (s[b] === LBRACE) depth++;
+      else if (s[b] === RBRACE) {
+        if (depth === 0) break;
+        depth--;
+      } else if (s[b] === COMMA && depth === 0) commas.push(b);
+    }
+    if (b >= s.length || commas.length === 0) continue;
+    const bounds = [a, ...commas, b];
+    const out = [];
+    for (let n = 0; n + 1 < bounds.length; n++) {
+      out.push(...braceExpand(s.slice(0, a) + s.slice(bounds[n] + 1, bounds[n + 1]) + s.slice(b + 1)));
+      if (out.length > MAX_FIELDS) throw new Deny("the command expands to too many words to be checked");
+    }
+    return out;
+  }
+  return [s];
+}
+
+/** Expands a word into fields { text, unknown }; leading NAME=value words also yield `assign`. */
+function expandWord(word, ctx) {
+  const first = word.segs[0];
+  const m = first && first.k === "lit" && !first.q ? /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(first.v) : null;
+  let s = "";
+  let quoted = false;
+  for (const seg of word.segs) {
+    s += segText(seg, ctx, !!m);
+    if (seg.q) quoted = true;
+  }
+  const proc = word.segs.some((seg) => seg.proc);
+  // "$(git branch --show-current)" and similar print a ref name, which never starts with "-"; so does a
+  // variable assigned exactly such a substitution and never reassigned (B=$(git branch --show-current)).
+  const only = word.segs.length === 1 ? word.segs[0] : null;
+  const refSafe =
+    (only?.k === "sub" && !only.proc && isRefCommand(only.body)) ||
+    (only?.k === "var" && ctx.vars.get(only.name)?.refSafe === true && lookupVar(ctx, only.name) === UNKNOWN);
+  // "$(git rev-parse --show-toplevel)": the top directory of the repository the shell is in.
+  const toplevel = only?.k === "sub" && !only.proc && /^git rev-parse --show-(?:toplevel|cdup)$/.test(literalCommand(only.body) ?? "");
+  // A word made only of expansions (no literal text) that the shell may split into several words,
+  // e.g. an unquoted $CMD, "$@" or "${ARR[@]}": as a command name it is a command line computed at run time.
+  const split =
+    word.segs.length > 0 && word.segs.every((seg) => seg.k !== "lit") && word.segs.some((seg) => !seg.q || seg.n === "@" || seg.n === "*" || seg.array);
+  if (m) {
+    const value = s.slice(m[0].length);
+    const unknown = value.includes(UNK) || MARKERS.test(value);
+    const variants = altExpand(s).map((t) => [{ text: t, unknown: t.includes(UNK) }]);
+    const assignRefSafe =
+      !m[0].includes("+") &&
+      word.segs.length === 2 &&
+      word.segs[0].k === "lit" &&
+      word.segs[0].v === m[0] &&
+      word.segs[1].k === "sub" &&
+      !word.segs[1].proc &&
+      isRefCommand(word.segs[1].body);
+    return { assign: { name: m[1], value: unknown ? UNKNOWN : value, refSafe: assignRefSafe }, fields: variants.flat(), variants };
+  }
+  const back = (t) => t.replace(/[\uE001-\uE003]/g, (c) => ({ [LBRACE]: "{", [COMMA]: ",", [RBRACE]: "}" })[c]);
+  const variants = [];
+  for (const variant of altExpand(s)) {
+    const fields = [];
+    for (const w of braceExpand(variant)) {
+      const pieces = back(w).split(SPLIT);
+      for (const p of pieces) if (p || (pieces.length === 1 && quoted)) fields.push({ text: p, unknown: p.includes(UNK), proc, split, refSafe, toplevel });
+      if (fields.length > MAX_FIELDS) throw new Deny("the command expands to too many words to be checked");
+    }
+    variants.push(fields);
+  }
+  return { fields: variants.flat(), variants };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Command analysis.
+// ---------------------------------------------------------------------------------------------
+
+const RESERVED = new Set(["{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "coproc"]);
+const NOT_A_COMMAND = new Set(["for", "select", "case", "[[", "(("]);
+const SHELLS = new Set(["sh", "bash", "rbash", "zsh", "dash", "ksh", "mksh", "ash", "fish", "yash", "tcsh", "csh"]);
+const JS_RUNNERS = ["node", "nodejs", "deno", "bun", "tsx", "ts-node", "ts-node-esm", "ts-node-script", "vite-node", "esno", "esr"];
+const INTERPRETERS = new Set([...JS_RUNNERS, "python", "pypy", "perl", "ruby", "php", "awk", "gawk", "mawk", "nawk", "osascript"]);
+// Commands that never execute their arguments: a `git` word among their arguments is just text.
+const NON_EXECUTING = new Set(["echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "ack", "cat", "head", "tail", "less", "more", "man", "info", "which", "whereis", "type", "whatis", "apropos", "test", "[", "true", "false", ":", "hash", "help"]);
+
+// Wrappers that run the command after their options: short options taking a value, long options
+// taking a value, positional arguments before the command, and options that mean "run nothing".
+const WRAPPERS = {
+  command: { stop: ["-v", "-V"] },
+  builtin: {},
+  exec: { short: "a" },
+  nohup: {},
+  setsid: {},
+  unbuffer: {},
+  chronic: {},
+  nocorrect: {},
+  noglob: {},
+  time: { short: "fo", long: ["--format", "--output"] },
+  nice: { short: "n", long: ["--adjustment"], numeric: true },
+  timeout: { short: "sk", long: ["--signal", "--kill-after"], positionals: 1 },
+  doas: { short: "uC" },
+  stdbuf: { short: "ioe", long: ["--input", "--output", "--error"] },
+  ionice: { short: "cnpPu", long: ["--class", "--classdata", "--pid", "--pgid", "--uid"], stop: ["-p", "-P", "-u", "--pid", "--pgid", "--uid"] },
+  chrt: { short: "TPD", long: ["--sched-runtime", "--sched-period", "--sched-deadline"], positionals: 1, stop: ["-p", "--pid", "-m", "--max"] },
+  taskset: { positionals: 1, stop: ["-p", "--pid"] },
+  caffeinate: { short: "tw" },
+};
+
+// Words from which an unknown command (a wrapper the guard does not model, such as `unshare -r`,
+// `strace -f` or `docker exec c`) may be running a command of its own: the guard re-analyses the
+// command line from each of them.
+const SPECIAL = new Set([
+  ...SHELLS,
+  ...Object.keys(WRAPPERS),
+  "eval",
+  "source",
+  "env",
+  "sudo",
+  "su",
+  "runuser",
+  "doas",
+  "xargs",
+  "find",
+  "watch",
+  "script",
+  "flock",
+  "screen",
+  "tmux",
+  "unshare",
+  "strace",
+  "ltrace",
+  "parallel",
+  "busybox",
+  "nsenter",
+  "chroot",
+  "setpriv",
+  "git",
+  "gh",
+  "hub",
+]);
+const interpreterBase = (name) => name.replace(/[\d.]+$/, "");
+const isInterpreter = (name) => INTERPRETERS.has(interpreterBase(name));
+const isSpecial = (text) => {
+  const name = text.replace(/^.*\//, "");
+  return SPECIAL.has(name) || isInterpreter(name);
+};
+const STDIN_PATH = /^\/dev\/(?:stdin|fd\/\d+)$|^\/proc\/self\/fd\/\d+$/;
+
+const fieldOf = (text) => ({ text, unknown: text.includes(UNK) });
+const joinFields = (fields) => fields.map((f) => f.text).join(" ");
+
+/** Generic option scanner for wrappers; returns the index of the first non-option field. */
+function parseOptions(fields, i, spec) {
+  const opts = [];
+  while (i < fields.length) {
+    const f = fields[i];
+    if (f.unknown) break;
+    const t = f.text;
+    if (t === "--") {
+      i++;
+      break;
+    }
+    if (!t.startsWith("-") || t === "-") break;
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      if (eq >= 0) {
+        opts.push({ name: t.slice(0, eq), value: fieldOf(t.slice(eq + 1)) });
+        i++;
+      } else if (spec.long?.includes(t)) {
+        opts.push({ name: t, value: fields[i + 1] });
+        i += 2;
+      } else {
+        opts.push({ name: t });
+        i++;
+      }
+      continue;
+    }
+    i++;
+    if (spec.numeric && /^-\d+$/.test(t)) {
+      opts.push({ name: t });
+      continue;
+    }
+    for (let j = 1; j < t.length; j++) {
+      const ch = t[j];
+      if (spec.short?.includes(ch)) {
+        const attached = t.slice(j + 1);
+        if (attached) opts.push({ name: `-${ch}`, value: fieldOf(attached) });
+        else opts.push({ name: `-${ch}`, value: fields[i++] });
+        break;
+      }
+      if (spec.optional?.includes(ch)) {
+        const attached = t.slice(j + 1);
+        opts.push({ name: `-${ch}`, value: attached ? fieldOf(attached) : undefined });
+        break;
+      }
+      opts.push({ name: `-${ch}` });
+    }
+  }
+  return { i, opts };
+}
+
+const dirOf = (cwd, field) => (cwd === UNKNOWN || !field || field.unknown ? UNKNOWN : resolvePath(cwd, field.text));
+
+function analyze(fields, cc) {
+  let start = 0;
+  while (start < fields.length && !fields[start].unknown && RESERVED.has(fields[start].text)) start++;
+  fields = fields.slice(start);
+  const head = fields[0];
+  if (!head) return;
+  if (cc.replace != null && head.text.includes(cc.replace))
+    throw new Deny("a command name that xargs, find or parallel fills in at run time cannot be checked");
+  if (head.unknown) {
+    // An unquoted $VAR / $(…), "$@" or "${ARR[@]}" as the command name is a whole command line computed at run time.
+    if (head.split) throw new Deny("a command line computed at run time (an unquoted $VAR, $(…), \"$@\" or \"${ARR[@]}\" as the command) cannot be checked");
+    // "$(git --exec-path)/git-push": a dashed git binary is git <subcommand>.
+    const dashed = /\/git-([A-Za-z][A-Za-z0-9-]*)$/.exec(head.text);
+    if (dashed) return analyzeGit([fieldOf("git"), fieldOf(dashed[1]), ...fields.slice(1)], cc);
+    // A single quoted run-time word ("$GIT"): check the rest as if it were git or gh.
+    analyzeGit([fieldOf("git"), ...fields.slice(1)], cc, { speculative: true });
+    analyzeGh([fieldOf("gh"), ...fields.slice(1)]);
+    return;
+  }
+  const name = head.text.replace(/^.*\//, "");
+  if (name === "function") return analyze(fields.slice(2), cc); // function NAME { body
+  if (name === "for" || name === "select") return loopVariable(fields, cc);
+  if (NOT_A_COMMAND.has(name)) return;
+  if (name === "git" || name === "hub") return analyzeGit(fields, cc);
+  // git-push, /usr/lib/git-core/git-push, git-filter-repo …: a dashed git binary is git <subcommand>.
+  if (/^git-[A-Za-z][A-Za-z0-9-]*$/.test(name)) return analyzeGit([fieldOf("git"), fieldOf(name.slice(4)), ...fields.slice(1)], cc);
+  if (name === "gh") return analyzeGh(fields, cc);
+  // A command that names a repository's HEAD file (cp x .git/HEAD, sed -i … .git/HEAD) may switch its branch.
+  if (fields.some((f) => !f.unknown && HEAD_FILE.test(f.text))) cc.ctx.heads.any.add(UNKNOWN);
+  if (VAR_WRITERS.has(name) || (name === "printf" && fields.some((f) => !f.unknown && /^-v/.test(f.text)))) forgetVariables(fields, cc);
+  if (name === "cd" || name === "pushd") return changeDirectory(fields, cc);
+  if (name === "popd") {
+    cc.ctx.cwds = union(cc.ctx.cwds, [UNKNOWN]);
+    return;
+  }
+  if (["export", "declare", "typeset", "local", "readonly"].includes(name)) return declare(name, fields, cc);
+  if (name === "unset") {
+    for (const f of fields.slice(1)) if (!f.text.startsWith("-")) cc.ctx.vars.set(f.text, { value: "", unset: true, exported: false });
+    return;
+  }
+  if (head.text.includes("/") && writtenEarlier(cc, head)) throw new Deny(WRITTEN_SCRIPT);
+  if (name === "alias") {
+    // alias NAME='command': the alias body is a command line (aliases can be expanded later).
+    for (const f of fields.slice(1)) if (f.unknown || f.text.includes("=")) runScript(fieldOf(f.text.slice(f.text.indexOf("=") + 1)), cc);
+    return;
+  }
+  if (name === "trap") {
+    const action = fields.slice(1).find((f) => f.unknown || !/^(-p|-l|--)$/.test(f.text));
+    if (action && (action.unknown || action.text !== "-")) runScript(action, cc);
+    return;
+  }
+  if (name === "tee") {
+    recordWrites(cc.ctx, fields.slice(1).filter((f) => f.unknown || !f.text.startsWith("-")));
+    return;
+  }
+  if (name === "eval") return runEval(fields, cc);
+  if (name === "source" || name === ".") return runSource(fields, cc);
+  if (SHELLS.has(name)) return runShell(fields, cc);
+  if (name === "busybox") return analyze(fields.slice(1), cc);
+  if (name === "env") return runEnv(fields, cc);
+  if (name === "sudo") return runSudo(fields, cc);
+  if (name === "xargs") return runXargs(fields, cc);
+  if (name === "find") return runFind(fields, cc);
+  if (name === "watch") return runWatch(fields, cc);
+  if (name === "parallel") return runParallel(fields, cc);
+  if (name === "tmux") return runEachAsScript(fields.slice(1), cc);
+  if (name === "screen") return runScreen(fields, cc);
+  if (DASH_C[name]) return runDashC(name, fields, cc);
+  const spec = WRAPPERS[name];
+  if (spec) {
+    const { i, opts } = parseOptions(fields, 1, spec);
+    if (opts.some((o) => spec.stop?.includes(o.name))) return;
+    return analyze(fields.slice(i + (spec.positionals ?? 0)), cc);
+  }
+  if (PACKAGE_RUNNERS.has(name)) runPackageRunner(name, fields, cc);
+  else if (name === "at" || name === "batch") runAt(fields, cc);
+  else if (isInterpreter(name)) return runInterpreter(name, fields, cc);
+  if (NON_EXECUTING.has(name)) return;
+  // An unknown command may be a wrapper the guard does not model (unshare -r, strace -f, docker exec
+  // c, …): re-analyse the command line from every later word that can run a command.
+  fields.forEach((f, k) => {
+    if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), cc);
+  });
+}
+
+const HEAD_FILE = /(?:^|\/)(?:\.git|\.git\/worktrees\/[^/]+)\/HEAD$/;
+
+// Commands that assign the variables named in their arguments from input read at run time.
+const VAR_WRITERS = new Set(["read", "mapfile", "readarray", "getopts", "let"]);
+
+/** read X, mapfile A, printf -v X, let X=…: the named variables now hold values known only at run time. */
+function forgetVariables(fields, cc) {
+  for (const f of fields.slice(1)) {
+    const m = f.unknown ? null : /^([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?(?:[-+*/%^|&]?=.*)?$/.exec(f.text);
+    if (m) cc.ctx.vars.set(m[1], { value: UNKNOWN, exported: cc.ctx.vars.get(m[1])?.exported ?? false });
+  }
+}
+
+/** at / batch: the job is a shell script read from standard input (or from a file with -f). */
+function runAt(fields, cc) {
+  const { opts } = parseOptions(fields, 1, { short: "qft", long: [] });
+  if (opts.some((o) => ["-l", "-r", "-d", "-c", "-V"].includes(o.name))) return; // list, remove, show the queue
+  const file = opts.find((o) => o.name === "-f")?.value;
+  if (file) {
+    if (writtenEarlier(cc, file) || file.unknown || STDIN_PATH.test(file.text)) throw new Deny(WRITTEN_SCRIPT);
+    return;
+  }
+  if (cc.stdin?.proc || (cc.piped && !cc.stdin)) throw new Deny(STDIN_SCRIPT);
+  if (cc.stdin) runScript(fieldOf(cc.stdin.text), { ...cc, stdin: null, piped: null });
+}
+
+const PACKAGE_RUNNERS = new Set(["npx", "npm", "pnpm", "yarn", "bunx", "pnpx"]);
+
+/**
+ * npx -c 'script', npm exec -c / --call 'script', pnpm dlx|exec -c (shell mode), yarn exec 'script':
+ * the script runs through a shell, like bash -c. The command these tools run otherwise is found by
+ * the re-analysis from later words that the caller does next (npx tsx -e …, npm exec -- git …).
+ */
+function runPackageRunner(name, fields, cc) {
+  let k = 1;
+  if (name !== "npx" && name !== "bunx" && name !== "pnpx") {
+    // The subcommand is found by name, so global options with values (npm --prefix x exec …) are skipped.
+    const runs = { npm: ["exec", "x"], pnpm: ["dlx", "exec"], yarn: ["dlx", "exec"] }[name] ?? [];
+    k = fields.findIndex((f, n) => n > 0 && !f.unknown && runs.includes(f.text));
+    if (k < 0) return;
+    const sub = fields[k];
+    k++;
+    if (name === "yarn" && sub.text === "exec") return runScript(joinedScript(fields.slice(k)), cc);
+  }
+  let shellMode = false;
+  for (; k < fields.length; k++) {
+    const f = fields[k];
+    if (f.unknown) {
+      if (shellMode) break;
+      return;
+    }
+    const t = f.text;
+    if (t === "--") break;
+    if (!t.startsWith("-")) break;
+    if (t === "-c" || t === "--call" || t.startsWith("--call=")) {
+      if (name === "pnpm" || name === "pnpx") {
+        shellMode = true;
+        continue;
+      }
+      return runScript(t.startsWith("--call=") ? fieldOf(t.slice("--call=".length)) : fields[k + 1], cc);
+    }
+    if (t === "--shell-mode") shellMode = true;
+    else if (/^(?:-p|--package)$/.test(t)) k++;
+  }
+  if (shellMode) runScript(joinedScript(fields.slice(k + (fields[k]?.text === "--" ? 1 : 0))), cc);
+}
+
+/** The words of a command that a tool joins with spaces and runs through a shell; unknown parts fail closed. */
+function joinedScript(words) {
+  if (words.some((f) => f.unknown)) throw new Deny("a shell script computed at run time (a variable, command substitution or process substitution) cannot be checked");
+  return fieldOf(joinFields(words));
+}
+
+/** for NAME in w1 w2 …: NAME takes each word in turn (alternatives); without `in`, the unknown "$@". */
+function loopVariable(fields, cc) {
+  const name = fields[1];
+  if (!name || name.unknown || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name.text)) return;
+  const values = fields[2]?.text === "in" ? fields.slice(3) : null;
+  let value = UNKNOWN;
+  if (values && values.length > 0 && !values.some((f) => f.unknown)) {
+    value = values.length === 1 ? values[0].text : `${ALT_L}${values.map((f) => f.text).join(ALT_SEP)}${ALT_R}`;
+  }
+  cc.ctx.vars.set(name.text, { value, exported: cc.ctx.vars.get(name.text)?.exported ?? false });
+}
+
+/** True for an argument computed at run time that may begin with "-" (and so be an option such as --force). */
+const optionLike = (a) => a.unknown && a.text.startsWith(UNK) && !a.refSafe;
+
+function changeDirectory(fields, cc) {
+  const args = fields.slice(1).filter((f) => f.unknown || !/^-[LPe@]*$|^--$/.test(f.text));
+  const target = args[0];
+  let next;
+  if (!target) next = cc.cwds.map((c) => dirOf(c, fieldOf(homedir())));
+  else if (target.toplevel && target.text === UNK) next = cc.cwds.map((c) => toplevelOf(c, cc));
+  else if (target.unknown || target.text === "-" || /^[+-]\d+$/.test(target.text)) next = [UNKNOWN];
+  else next = cc.cwds.map((c) => dirOf(c, target));
+  cc.ctx.cwds = cc.op === "&&" ? [...new Set(next)] : union(cc.ctx.cwds, next);
+}
+
+/** `cd "$(git rev-parse --show-toplevel)"`: the top directory of the work tree containing `cwd`. */
+function toplevelOf(cwd, cc) {
+  if (cwd === UNKNOWN || ["GIT_DIR", "GIT_WORK_TREE"].some((n) => cc.vars.get(n) && !cc.vars.get(n).unset)) return UNKNOWN;
+  const key = `toplevel\0${cwd}`;
+  if (!cc.ctx.cache.has(key)) {
+    let top = UNKNOWN;
+    if (existsSync(cwd)) {
+      const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+      if (!r.error && r.status === 0 && r.stdout.trim()) top = r.stdout.trim();
+    }
+    cc.ctx.cache.set(key, top);
+  }
+  return cc.ctx.cache.get(key);
+}
+
+function declare(name, fields, cc) {
+  const exported = name === "export" || fields.some((f) => /^-[a-zA-Z]*x/.test(f.text));
+  for (const f of fields.slice(1)) {
+    if (f.text.startsWith("-")) continue;
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(f.text);
+    if (m) {
+      const value = f.text.slice(m[0].length);
+      setVar(cc.ctx.vars, m[1], value.includes(UNK) ? UNKNOWN : value, exported);
+    } else if (exported && /^[A-Za-z_][A-Za-z0-9_]*$/.test(f.text)) {
+      cc.ctx.vars.set(f.text, { ...(cc.ctx.vars.get(f.text) ?? { value: UNKNOWN }), exported: true });
+    }
+  }
+}
+
+/**
+ * Context for a separate shell process: same directories, exported variables only, positional
+ * parameters when known (`bash -c 'script' $0 $1 …`), and whether xargs/find/parallel supply
+ * arguments at run time.
+ */
+function nestedCtx(cc, positional) {
+  const vars = new Map([...cc.vars].filter(([k, v]) => v.exported || k.startsWith("GIT_")));
+  return {
+    ...cc.ctx,
+    cwds: cc.cwds.slice(),
+    vars,
+    depth: cc.ctx.depth + 1,
+    positional,
+    appended: !!cc.appended,
+    replace: cc.replace ?? null,
+    feed: cc.feed ?? null,
+  };
+}
+
+/**
+ * Runs the checks on a script string (bash -c, eval, su -c, an alias, a git --exec command …).
+ * Fail closed: a script whose text is computed at run time is denied whatever its visible part says,
+ * because static analysis cannot see what it will contain.
+ */
+function runScript(field, cc, { sameShell = false, positional, fill = true } = {}) {
+  if (!field) {
+    if (cc.appended) throw new Deny("a shell script supplied at run time (xargs, find -exec, parallel) cannot be checked");
+    return;
+  }
+  if (field.unknown || field.proc) throw new Deny("a shell script computed at run time (a variable, command substitution or process substitution) cannot be checked");
+  if (fill && cc.replace != null && field.text.includes(cc.replace))
+    throw new Deny(`a shell script that xargs, find or parallel fills in at run time (${cc.replace || "replacement string"}) cannot be checked`);
+  if (field.text.trim() === "") return;
+  let nodes;
+  try {
+    nodes = new Parser(field.text).parse();
+  } catch (e) {
+    if (e instanceof ParseError) return crude(field.text, cc, { strict: true });
+    throw e;
+  }
+  if (!sameShell) return evaluate(nodes, nestedCtx(cc, positional));
+  cc.ctx.depth++;
+  try {
+    evaluate(nodes, cc.ctx);
+  } finally {
+    cc.ctx.depth--;
+  }
+}
+
+function runEval(fields, cc) {
+  const args = fields.slice(1);
+  if (args.some((f) => f.unknown)) throw new Deny("eval of text computed at run time (a variable or command substitution) cannot be checked");
+  return runScript(fieldOf(joinFields(args)), cc, { sameShell: true });
+}
+
+const STDIN_SCRIPT = "a script fed to a shell on standard input (a pipe, here-string, here-document or process substitution) cannot be checked";
+
+/** source FILE / . FILE: a process substitution or standard input as the file is a run-time script. */
+function runSource(fields, cc) {
+  const file = fields[1];
+  if (!file) return;
+  if (file.proc) throw new Deny("sourcing a process substitution (source <(…)) runs a script computed at run time and cannot be checked");
+  if (!file.unknown && STDIN_PATH.test(file.text)) throw new Deny(STDIN_SCRIPT);
+  if (writtenEarlier(cc, file)) throw new Deny(WRITTEN_SCRIPT);
+  if (cc.appended && fields.length === 1) throw new Deny("a script supplied at run time (xargs, find -exec) cannot be checked");
+  // The sourced file may reassign any variable: none keeps the ref-name guarantee.
+  for (const [name, v] of cc.ctx.vars) if (v.refSafe) cc.ctx.vars.set(name, { ...v, refSafe: false });
+}
+
+function runShell(fields, cc) {
+  let i = 1;
+  let dashC = false;
+  let readsStdin = false;
+  while (i < fields.length) {
+    const f = fields[i];
+    if (f.unknown) break;
+    const t = f.text;
+    if (t === "--" || t === "-") {
+      i++;
+      break;
+    }
+    if (t.startsWith("--command=")) return runScript(fieldOf(t.slice("--command=".length)), cc, { positional: [fields[0].text] });
+    if (t === "--command") {
+      dashC = true;
+      i++;
+      continue;
+    }
+    if (t.startsWith("--")) {
+      i += ["--rcfile", "--init-file", "--init-command"].includes(t) ? 2 : 1;
+      continue;
+    }
+    if (/^[-+][A-Za-z]+$/.test(t)) {
+      i++;
+      for (const ch of t.slice(1)) {
+        if (ch === "c") dashC = true;
+        else if (ch === "s") readsStdin = true;
+        else if (ch === "o" || ch === "O") i++;
+      }
+      continue;
+    }
+    break;
+  }
+  if (dashC) {
+    // bash -c 'script' $0 $1 …: the script sees the literal arguments as positional parameters.
+    const positional = fields.slice(i + 1).map((f) => f.text);
+    if (positional.length === 0) positional.push(fields[0].text);
+    return runScript(fields[i], cc, { positional });
+  }
+  const file = readsStdin ? undefined : fields[i];
+  if (file) {
+    if (file.proc) throw new Deny("a shell script produced by a process substitution (bash <(…)) is computed at run time and cannot be checked");
+    if (writtenEarlier(cc, file)) throw new Deny(WRITTEN_SCRIPT);
+    if (file.unknown || !STDIN_PATH.test(file.text)) return; // a script file on disk: its contents are not on the command line
+  }
+  if (cc.stdin || cc.piped) throw new Deny(STDIN_SCRIPT);
+  if (cc.appended) throw new Deny("a shell script supplied at run time (xargs, find -exec, parallel) cannot be checked");
+}
+
+function runEnv(fields, cc) {
+  const vars = new Map(cc.vars);
+  let cwds = cc.cwds;
+  let i = 1;
+  let optionsDone = false;
+  const clear = () => {
+    for (const k of new Set([...vars.keys(), "GIT_DIR", "GIT_WORK_TREE"])) vars.set(k, { value: "", unset: true, exported: false });
+  };
+  while (i < fields.length) {
+    const f = fields[i];
+    if (f.unknown) break;
+    const t = f.text;
+    if (!optionsDone && t === "--") {
+      optionsDone = true;
+      i++;
+      continue;
+    }
+    if (!optionsDone && t === "-") {
+      clear();
+      i++;
+      continue;
+    }
+    if (!optionsDone && t.startsWith("-")) {
+      let opts;
+      if (t.startsWith("--")) {
+        const eq = t.indexOf("=");
+        const name = eq < 0 ? t : t.slice(0, eq);
+        let value = eq < 0 ? undefined : fieldOf(t.slice(eq + 1));
+        i++;
+        if (value === undefined && ["--unset", "--chdir", "--split-string"].includes(name)) value = fields[i++];
+        opts = [{ name: { "--unset": "-u", "--chdir": "-C", "--split-string": "-S", "--ignore-environment": "-i" }[name] ?? name, value }];
+      } else ({ i, opts } = parseOptions(fields, i, { short: "uCSP" }));
+      for (const o of opts) {
+        if (o.name === "-i") clear();
+        else if (o.name === "-u" && o.value) vars.set(o.value.text, { value: "", unset: true, exported: false });
+        else if (o.name === "-C") cwds = cwds.map((c) => dirOf(c, o.value));
+        else if (o.name === "-S") {
+          // env -S 'cmd args' splits the string into arguments at this position.
+          if (!o.value || o.value.unknown) throw new Deny("env -S with a command line computed at run time cannot be checked");
+          return runEnv([fields[0], ...splitWords(o.value.text, cc), ...fields.slice(i)], { ...cc, vars, cwds });
+        }
+      }
+      continue;
+    }
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(t);
+    if (!m) break;
+    vars.set(m[1], { value: t.slice(m[0].length), exported: true });
+    i++;
+  }
+  return analyze(fields.slice(i), { ...cc, vars, cwds });
+}
+
+/** Splits a string into words like the shell would (used for env -S and alias values). */
+function splitWords(text, cc) {
+  try {
+    const nodes = new Parser(text).parse();
+    const words = nodes[0]?.type === "cmd" ? nodes[0].words : [];
+    return words.flatMap((w) => expandWord(w, forkCtx(cc.ctx)).fields);
+  } catch (e) {
+    if (!(e instanceof ParseError)) throw e;
+    return text.split(/\s+/).filter(Boolean).map(fieldOf);
+  }
+}
+
+function runSudo(fields, cc) {
+  const { i: end, opts } = parseOptions(fields, 1, {
+    short: "ugCDhpRrtTU",
+    long: ["--user", "--group", "--close-from", "--chdir", "--host", "--prompt", "--chroot", "--role", "--type", "--command-timeout", "--other-user"],
+  });
+  if (opts.some((o) => ["-e", "--edit", "-l", "--list", "-V", "--version", "-v", "--validate", "-K", "--remove-timestamp"].includes(o.name))) return;
+  let cwds = cc.cwds;
+  for (const o of opts) {
+    if (o.name === "-D" || o.name === "--chdir") cwds = cwds.map((c) => dirOf(c, o.value));
+    if (["-R", "--chroot", "-i", "--login"].includes(o.name)) cwds = [UNKNOWN];
+  }
+  const vars = new Map(cc.vars);
+  let i = end;
+  for (let m; i < fields.length && !fields[i].unknown && (m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(fields[i].text)); i++) {
+    vars.set(m[1], { value: fields[i].text.slice(m[0].length), exported: true });
+  }
+  return analyze(fields.slice(i), { ...cc, vars, cwds });
+}
+
+function runXargs(fields, cc) {
+  const { i, opts } = parseOptions(fields, 1, {
+    short: "adEILnPs",
+    optional: "eil",
+    long: ["--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"],
+  });
+  // -I R / -i[R] / --replace[=R]: R in the command is replaced by input read at run time.
+  let replace = null;
+  for (const o of opts) {
+    if (o.name === "-I") replace = o.value && !o.value.unknown ? o.value.text : "";
+    if (o.name === "-i" || o.name === "--replace") replace = o.value && !o.value.unknown ? o.value.text || "{}" : "{}";
+  }
+  // Arguments read from standard input are appended (or substituted) at run time.
+  return analyze(fields.slice(i), { ...cc, appended: true, replace, feed: cc.piped, stdin: null, piped: null });
+}
+
+function runFind(fields, cc) {
+  for (let k = 1; k < fields.length; k++) {
+    if (!["-exec", "-execdir", "-ok", "-okdir"].includes(fields[k].text)) continue;
+    let end = k + 1;
+    while (end < fields.length && fields[end].text !== ";" && fields[end].text !== "+") end++;
+    analyze(fields.slice(k + 1, end), { ...cc, appended: true, replace: "{}", feed: null, stdin: null, piped: null });
+    k = end;
+  }
+}
+
+function runWatch(fields, cc) {
+  const { i, opts } = parseOptions(fields, 1, { short: "nq", long: ["--interval", "--equexit"] });
+  if (opts.some((o) => o.name === "-x" || o.name === "--exec")) return analyze(fields.slice(i), cc);
+  return runScript(fieldOf(joinFields(fields.slice(i))), cc);
+}
+
+/**
+ * GNU parallel joins its command words with spaces and runs them through a shell, appending or
+ * substituting ({}, {.}, {1} …) each input. Without a command, every input is itself a command.
+ */
+function runParallel(fields, cc) {
+  const { i } = parseOptions(fields, 1, {
+    short: "aCdEIjLnNPSs",
+    long: ["--arg-file", "--colsep", "--delimiter", "--eof", "--jobs", "--max-lines", "--max-args", "--max-replace-args", "--max-procs", "--sshlogin", "--max-chars", "--timeout", "--delay", "--retries", "--joblog", "--results", "--tmpdir", "--workdir", "--wd", "--env", "--halt", "--tagstring", "--tag-string", "--load", "--memfree", "--basefile", "--return", "--sshloginfile", "--slf", "--rpl"],
+  });
+  const SEP = /^::::?\+?$/;
+  const sep = fields.findIndex((f, k) => k >= i && !f.unknown && SEP.test(f.text));
+  const command = fields.slice(i, sep < 0 ? fields.length : sep);
+  const pc = { ...cc, appended: true, replace: "{", feed: cc.piped, stdin: null, piped: null };
+  if (command.length > 0) return runScript(fieldOf(joinFields(command)), pc, { sameShell: false, fill: false });
+  if (sep < 0) throw new Deny("parallel without a command runs commands read from standard input, which cannot be checked");
+  for (const f of fields.slice(sep + 1)) {
+    if (!f.unknown && SEP.test(f.text)) continue;
+    if (fields[sep].text.startsWith("::::")) throw new Deny("parallel without a command runs commands read from a file, which cannot be checked");
+    runScript(f, { ...cc, stdin: null, piped: null });
+  }
+}
+
+/** tmux and `screen -X`: every argument may be a shell command (new-session 'cmd', send-keys 'cmd'). */
+function runEachAsScript(args, cc) {
+  args.forEach((f, k) => {
+    if (!f.unknown && f.text.startsWith("-")) return;
+    if (f.unknown && k > 0 && !args[k - 1].unknown && /^-[A-Za-z]$/.test(args[k - 1].text)) return; // an option's value
+    runScript(f, { ...cc, stdin: null, piped: null });
+  });
+}
+
+function runScreen(fields, cc) {
+  const x = fields.findIndex((f) => !f.unknown && /^-[A-Za-z]*[XQ]$/.test(f.text));
+  if (x > 0) return runEachAsScript(fields.slice(x + 1), cc);
+  const { i } = parseOptions(fields, 1, { short: "ScehpstT" });
+  return analyze(fields.slice(i), cc);
+}
+
+// su / runuser / script / flock: `-c 'command'` (also in clusters such as -lc, -qc, -xc) runs a shell
+// command; `runuser -u USER [--] cmd` and `flock FILE cmd` run their arguments.
+const DASH_C = {
+  su: { values: "sgGw", long: ["--shell", "--group", "--supp-group", "--whitelist-environment"] },
+  runuser: { values: "sgGuw", long: ["--shell", "--group", "--supp-group", "--whitelist-environment", "--user"] },
+  script: { values: "EIOBTm", long: ["--echo", "--log-in", "--log-out", "--log-io", "--log-timing", "--logging-format", "--output-limit"] },
+  flock: { values: "wE", long: ["--timeout", "--wait", "--conflict-exit-code"] },
+};
+
+function runDashC(name, fields, cc) {
+  const spec = DASH_C[name];
+  let user = false;
+  let k = 1;
+  for (; k < fields.length; k++) {
+    const f = fields[k];
+    if (f.unknown) continue;
+    const t = f.text;
+    if (t === "--") break;
+    const long = t.split("=")[0];
+    if (long === "--command" || long === "--session-command") return runScript(t.includes("=") ? fieldOf(t.slice(t.indexOf("=") + 1)) : fields[k + 1], cc);
+    if (t.startsWith("--")) {
+      if (long === "--user") user = true;
+      if (!t.includes("=") && spec.long.includes(t)) k++;
+      continue;
+    }
+    if (/^-[A-Za-z]/.test(t)) {
+      for (let j = 1; j < t.length; j++) {
+        const ch = t[j];
+        if (ch === "c") {
+          const attached = t.slice(j + 1);
+          return runScript(attached ? fieldOf(attached) : fields[k + 1], cc);
+        }
+        if (spec.values.includes(ch)) {
+          if (ch === "u") user = true;
+          if (j === t.length - 1) k++;
+          break;
+        }
+      }
+      continue;
+    }
+    if (name === "flock" || (name === "runuser" && user)) break; // the lock file / the command
+  }
+  const dashes = fields[k]?.text === "--";
+  const rest = fields.slice(dashes ? k + 1 : k);
+  if (name === "flock") return analyze(rest.slice(1), cc);
+  if (name === "runuser" && user) return analyze(rest, cc);
+  // su USER -- -c 'cmd': arguments after -- are passed to the shell.
+  if ((name === "su" || name === "runuser") && dashes) return runShell([fieldOf("sh"), ...rest], cc);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Interpreters (node -e, python -c, perl -e, ruby -e, php -r, awk programs, osascript -e).
+// ---------------------------------------------------------------------------------------------
+
+const LANG = {
+  ...Object.fromEntries(JS_RUNNERS.map((n) => [n, "js"])),
+  python: "py",
+  pypy: "py",
+  perl: "perl",
+  ruby: "ruby",
+  php: "php",
+  awk: "awk",
+  gawk: "awk",
+  mawk: "awk",
+  nawk: "awk",
+  osascript: "osa",
+};
+// Interpreter options whose value is the next argument (so the value is not taken for the program file).
+const VALUE_OPTIONS = {
+  js: new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--input-type", "--env-file", "--tsconfig", "-P", "--project", "-O", "--compiler-options", "--compilerOptions", "--cwd", "--title"]),
+  perl: new Set(["-I", "-M", "-m"]),
+  ruby: new Set(["-I", "-r", "-C"]),
+  php: new Set(["-c", "-d", "-z"]),
+};
+
+/** Program text given on the command line (`codes`), and the program file (field) or `true` for a module. */
+function interpreterProgram(lang, fields) {
+  const codes = [];
+  let file = false;
+  for (let k = 1; k < fields.length; k++) {
+    const f = fields[k];
+    const t = f.unknown ? null : f.text;
+    if (lang === "awk") {
+      if (t === "-f" || t === "--file") {
+        file = fields[k + 1] ?? true;
+        k++;
+        continue;
+      }
+      if (t === "-F" || t === "-v" || t === "--assign" || t === "--field-separator") {
+        k++;
+        continue;
+      }
+      if (t !== null && t.startsWith("-") && t !== "-") continue;
+      if (!file) codes.push(f);
+      break;
+    }
+    if (t === null) {
+      if (codes.length === 0) file = f;
+      break;
+    }
+    if (lang === "py" && /^-[^-]/.test(t)) {
+      // Python short-option clusters: -Ic 'code', -Bc 'code', -uccode; -W/-X take a value, -m a module.
+      let done = false;
+      for (let j = 1; j < t.length && !done; j++) {
+        const ch = t[j];
+        if (ch === "W" || ch === "X") {
+          if (j === t.length - 1) k++;
+          break;
+        }
+        if (ch === "m") {
+          file = true;
+          done = true;
+        } else if (ch === "c") {
+          codes.push(j < t.length - 1 ? fieldOf(t.slice(j + 1)) : fields[++k]);
+          done = true;
+        }
+      }
+      if (file === true) break;
+      continue;
+    }
+    if (VALUE_OPTIONS[lang]?.has(t)) {
+      k++;
+      continue;
+    }
+    const codeFlag =
+      lang === "js"
+        ? /^(?:-e|--eval|-p|--print|-pe)$/.test(t) || (fields[0].text.endsWith("deno") && t === "eval")
+        : lang === "py"
+          ? t === "-c"
+          : lang === "perl" || lang === "ruby"
+            ? /^-[A-Za-z]*[eE]$/.test(t)
+            : lang === "php"
+              ? t === "-r"
+              : t === "-e";
+    if (codeFlag) {
+      codes.push(fields[++k]);
+      continue;
+    }
+    const attached = lang === "py" ? /^-c(.+)$/.exec(t) : lang === "js" ? /^--(?:eval|print)=(.*)$/.exec(t) : null;
+    if (attached) {
+      codes.push(fieldOf(attached[1]));
+      continue;
+    }
+    if (lang === "py" && t === "-m") {
+      file = true;
+      break;
+    }
+    if (t.startsWith("-") && t !== "-") continue;
+    if (codes.length === 0 && t !== "-") file = f;
+    break;
+  }
+  return { codes, file };
+}
+
+function runInterpreter(name, fields, cc) {
+  const lang = LANG[interpreterBase(name)] ?? "js";
+  const { codes, file } = interpreterProgram(lang, fields);
+  if (typeof file === "object" && writtenEarlier(cc, file)) throw new Deny(WRITTEN_SCRIPT);
+  if (codes.some((f) => f && (f.unknown || f.proc))) throw new Deny("interpreter code computed at run time (node -e, python -c … with a variable or substitution) cannot be checked");
+  let program = codes
+    .filter(Boolean)
+    .map((f) => f.text)
+    .join("\n");
+  if (codes.length === 0 && !file) {
+    // The program is read from standard input.
+    if (cc.stdin?.proc || (cc.piped && !cc.stdin)) throw new Deny("a program piped into an interpreter is computed at run time and cannot be checked");
+    if (cc.stdin) program = cc.stdin.text;
+  }
+  // Program text with no word that could reach a shell or load code (PRINT_ONLY_RISK: console.log,
+  // print, an awk pattern) only prints or matches its strings, so they are not scanned as commands.
+  // The other arguments, and any program that could shell out, are scanned.
+  const canShellOut = !!SHELL_OUT_HINT[lang]?.test(program) || !!PRINT_ONLY_RISK[lang]?.test(program);
+  const others = fields.slice(1).filter((f) => !codes.includes(f));
+  crude(`${joinFields(others)}\n${canShellOut ? program : ""}`, cc);
+  checkShellOuts(lang, program, cc);
+}
+
+// Signs that interpreter code can run a shell command or load code dynamically.
+const SHELL_OUT_HINT = {
+  js: /child_process|\bexeca\b|shelljs|\bzx\b|\bBun\s*\.\s*(?:spawn|\$)|\bDeno\s*\.\s*(?:Command|run)|\$`|\brequire\s*\(|\bimport\s*\(|\beval\s*\(|\bFunction\s*\(|process\s*\.\s*binding/,
+  py: /\bsubprocess\b|\bos\s*\.\s*(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*)|\bpty\b|\bcommands\b|\bplumbum\b|\bsh\s*\.|\b(?:exec|eval|compile|__import__|getattr|importlib)\b/,
+  perl: /\bsystem\b|\bexec\b|\bqx\b|`|\bopen\d?\s*\(?[^;]*\||\beval\b/,
+  ruby: /\bsystem\b|\bexec\b|`|%x|\bIO\s*\.\s*popen|\bOpen3\b|\bspawn\b|\bPTY\b|\beval\b|\bsend\b|\binstance_eval\b/,
+  php: /\bshell_exec\b|\bsystem\b|\bpassthru\b|\bexec\b|\bproc_open\b|\bpopen\b|`|\beval\b/,
+  awk: /\bsystem\s*\(|\|\s*getline|\|&|\bprintf?\b[^;]*\|/,
+  osa: /do\s+(?:shell\s+)?script|run\s+script/,
+};
+// Broader than SHELL_OUT_HINT: words without which a program can only compute and print. A program
+// with none of them is "print-only" and its string literals are not scanned as shell commands.
+const PRINT_ONLY_RISK = {
+  js: /\b(?:require|import|process|module|globalThis|global|eval|Function|constructor|exec\w*|spawn\w*|fork|Worker|Deno|Bun|child_process|execa|shelljs|zx)\b|\$`/,
+  py: /\b(?:import|from|exec|eval|compile|getattr|setattr|globals|locals|vars|open|breakpoint|os|subprocess|sys)\b|__/,
+  perl: /\b(?:system|exec|qx|open\d?|eval|use|require|do|syscall|IPC)\b|`/,
+  ruby: /\b(?:system|exec|spawn|eval|send|public_send|instance_eval|require|require_relative|load|Kernel|Process|IO|Open3|PTY|ObjectSpace|open)\b|`|%x/,
+  php: /\b(?:shell_exec|system|passthru|exec|proc_open|popen|eval|include|include_once|require|require_once|call_user_func\w*|pcntl_exec|assert|create_function)\b|`/,
+  awk: /\bsystem\b|getline|\|/,
+  osa: /\bscript\b/,
+};
+const SHELL_OUT_CALL =
+  /\b(?:execSync|execFileSync|execFile|spawnSync|spawn|exec|fork|execa|execaSync|execaCommand|execaCommandSync|system|popen|Popen|run|call|check_call|check_output|getoutput|getstatusoutput|execv|execvp|execvpe|execl|execlp|execle|execve|spawnv|spawnvp|spawnl|spawnlp|posix_spawn|posix_spawnp|qx|shell_exec|passthru|proc_open|Command|eval|Function|require|import|__import__|import_module|getattr|compile|capture2|capture2e|capture3|popen2|popen3|popen2e|pipeline|send|instance_eval|script)\b/g;
+
+/**
+ * Fail-closed check of interpreter code that can shell out: every shell-out (or dynamic code loading)
+ * call must take only literal arguments, and each literal string is checked as a shell command. A
+ * call whose arguments are built at run time (variables, concatenation, decoding) is denied.
+ */
+function checkShellOuts(lang, code, cc) {
+  if (!code || !SHELL_OUT_HINT[lang]?.test(code)) return;
+  const literals = [];
+  let stripped = "";
+  for (let k = 0; k < code.length; ) {
+    let prefix = "";
+    if (lang === "py" && !/\w/.test(code[k - 1] ?? "")) prefix = /^[rRbBuUfF]{1,2}(?=['"])/.exec(code.slice(k))?.[0] ?? "";
+    const q = code[k + prefix.length];
+    const isString = q === '"' || (q === "'" && lang !== "awk") || (q === "`" && lang !== "py" && lang !== "awk");
+    if (!isString) {
+      stripped += code[k];
+      k++;
+      continue;
+    }
+    const open = lang === "py" && code.startsWith(q.repeat(3), k + prefix.length) ? q.repeat(3) : q;
+    let j = k + prefix.length + open.length;
+    let text = "";
+    while (j < code.length && !code.startsWith(open, j)) {
+      if (code[j] === "\\" && !/[rR]/.test(prefix)) {
+        text += code[j + 1] ?? "";
+        j += 2;
+      } else text += code[j++];
+    }
+    const dynamic =
+      j >= code.length ||
+      /[fF]/.test(prefix) ||
+      (q === "`" && lang === "js" && text.includes("${")) ||
+      text.includes(UNK) ||
+      (q !== "'" && !["js", "py", "awk"].includes(lang) && /[$@]|#\{/.test(text));
+    if (q === "`" && lang !== "js" && dynamic) throw new Deny("a shell command in interpreter code that is computed at run time cannot be checked");
+    if (!dynamic) literals.push(text);
+    stripped += dynamic ? " V " : " S ";
+    k = Math.min(code.length, j + open.length);
+  }
+  for (const m of stripped.matchAll(SHELL_OUT_CALL)) {
+    let j = m.index + m[0].length;
+    while (stripped[j] === " " || stripped[j] === "\t") j++;
+    let args;
+    if (stripped[j] === "(") {
+      let depth = 0;
+      let e = j;
+      for (; e < stripped.length; e++) {
+        if (stripped[e] === "(") depth++;
+        else if (stripped[e] === ")" && --depth === 0) break;
+      }
+      args = stripped.slice(j + 1, e);
+    } else if (["perl", "ruby", "php", "osa"].includes(lang)) args = /^[^;\n}]*/.exec(stripped.slice(j))[0];
+    else continue; // a reference such as `const { execSync } = …`, not a call
+    const rest = args
+      .replace(/\b[A-Za-z_]\w*\s*[:=](?![:=])/g, " ")
+      .replace(/\b(?:S|true|false|null|undefined|None|True|False|nil)\b/g, " ")
+      .replace(/\b\d+(?:\.\d+)?\b/g, " ")
+      .replace(/[\s,()[\]{}]/g, "");
+    if (rest) throw new Deny("a shell-out or dynamic code call in interpreter code whose arguments are computed at run time cannot be checked");
+  }
+  for (const text of literals) runScript(fieldOf(text), { ...cc, stdin: null, piped: null });
+}
+
+// git subcommands and gh words that, in shell text the guard cannot parse, are denied outright.
+const RISKY_GIT = new Set(["push", "send-pack", "http-push", "reset", "clean", "branch", "update-ref", "filter-branch", "filter-repo", "config", "submodule", "rebase", "bisect", "difftool", "mergetool"]);
+const RISKY_GH = new Set(["merge", "delete", "api", "alias"]);
+
+/**
+ * Fail-closed scan of text the guard cannot parse as shell (unbalanced quotes, `case` clauses,
+ * interpreter code such as `node -e`): every git/gh word starts a candidate command. In shell text
+ * that does not parse (`strict`), a git command that can be prohibited (push, reset, branch …) or a
+ * gh merge/delete/api/alias is denied whatever its visible arguments, because the quoting that
+ * decides them is not understood.
+ */
+function crude(text, cc, { strict = false } = {}) {
+  // Quotes, brackets and object keys (`{ args: [...] }`) are dropped so argv arrays read as commands.
+  const cleaned = text
+    .replaceAll(UNK, " ")
+    .replace(/[`'"(){}[\]<>,$\\]/g, " ")
+    .replace(/\b[A-Za-z_]\w*:(?=\s)/g, " ");
+  for (const seg of cleaned.split(/[;&|\n]+/)) {
+    const words = seg.split(/\s+/).filter(Boolean).map(fieldOf);
+    words.forEach((w, k) => {
+      const dashed = /^(?:.*\/)?git-([A-Za-z][A-Za-z0-9-]*)$/.exec(w.text);
+      if (!dashed && !/^(?:.*\/)?(?:git|gh|hub)$/.test(w.text)) return;
+      if (strict) {
+        if (dashed && RISKY_GIT.has(dashed[1])) throw new Deny(`a command that can be prohibited (git-${dashed[1]}) appears in shell text the guard cannot parse`);
+        const risky = words.slice(k + 1).find((x) => (/gh$/.test(w.text) ? RISKY_GH : RISKY_GIT).has(x.text));
+        if (risky) throw new Deny(`a command that can be prohibited (${w.text.replace(/^.*\//, "")} … ${risky.text}) appears in shell text the guard cannot parse`);
+      }
+      try {
+        analyze(words.slice(k), { ...cc, op: null, stdin: null, piped: null });
+      } catch (e) {
+        if (e instanceof Deny && !e.reason.includes("cannot parse")) throw new Deny(`${e.reason} (found in a construct the guard cannot parse reliably)`);
+        throw e;
+      }
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// git and gh.
+// ---------------------------------------------------------------------------------------------
+
+/** True when `flag` (possibly an unambiguous abbreviation, as git accepts) names one of `names`. */
+const longIs = (flag, ...names) => {
+  const name = flag.split("=")[0];
+  return name.length >= 3 && names.some((n) => n.startsWith(name));
+};
+
+/** Letters of a short-option cluster, stopping at an option that takes the rest as its value. */
+function shortLetters(flag, valueLetters = "") {
+  if (!/^-[A-Za-z]/.test(flag)) return [];
+  const out = [];
+  for (const ch of flag.slice(1)) {
+    out.push(ch);
+    if (valueLetters.includes(ch)) break;
+  }
+  return out;
+}
+
+const PUSH_CONFIG = /^(push\.default|remote\..+\.(push|mirror))$/i;
+// Configuration keys whose value git runs as a shell command.
+const COMMAND_CONFIG =
+  /^(core\.(pager|editor|sshcommand|askpass|fsmonitor|alternaterefscommand)|sequence\.editor|diff\.external|pager\..+|diff\..+\.(textconv|command)|merge\..+\.driver|filter\..+\.(clean|smudge|process)|gpg(\..+)?\.program|uploadpack\.packobjectshook|interactive\.difffilter|(difftool|mergetool)\..+\.cmd)$/i;
+// Environment variables whose value git runs as a shell command.
+const COMMAND_ENV = ["GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER", "GIT_SSH_COMMAND", "GIT_EXTERNAL_DIFF", "GIT_ASKPASS", "EDITOR", "VISUAL", "PAGER"];
+// Built-in subcommands: an alias can never replace them, so alias configuration does not affect them.
+const GIT_BUILTINS = new Set(
+  (
+    "add am annotate apply archive bisect blame branch bundle cat-file check-attr check-ignore check-mailmap check-ref-format checkout " +
+    "checkout-index cherry cherry-pick clean clone column commit commit-graph commit-tree config count-objects credential describe diff " +
+    "diff-files diff-index diff-tree difftool fetch fetch-pack fmt-merge-msg for-each-ref format-patch fsck gc grep hash-object help " +
+    "http-push index-pack init interpret-trailers log ls-files ls-remote ls-tree merge merge-base merge-file merge-tree mergetool mktag " +
+    "mktree mv name-rev notes pack-objects pack-refs prune pull push range-diff read-tree rebase reflog remote repack replace rerere " +
+    "reset restore rev-list rev-parse revert rm send-pack shortlog show show-branch show-ref sparse-checkout stash status submodule " +
+    "switch symbolic-ref tag update-index update-ref var verify-commit verify-tag version worktree write-tree"
+  ).split(" "),
+);
+// Subcommands whose behaviour arguments supplied at run time (xargs, find -exec) can make prohibited.
+const APPENDED_RISK = new Set(["reset", "clean", "update-ref", "config", "rebase", "submodule", "bisect", "difftool", "mergetool", "send-pack", "http-push", "filter-branch", "filter-repo"]);
+
+function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
+  const target = { dirs: [], gitDir: null, workTree: null, bare: false };
+  const configs = [];
+  let i = 1;
+  for (; i < fields.length; i++) {
+    const f = fields[i];
+    if (f.unknown) {
+      if (speculative) return;
+      throw new Deny("a git subcommand or global option computed at run time cannot be checked");
+    }
+    const t = f.text;
+    if (!t.startsWith("-")) break;
+    if (t === "-C") target.dirs.push(fields[++i] ?? fieldOf(UNK));
+    else if (t === "-c") configs.push(configEntry(fields[++i] ?? fieldOf(UNK)));
+    else if (t === "--git-dir") target.gitDir = fields[++i] ?? fieldOf(UNK);
+    else if (t.startsWith("--git-dir=")) target.gitDir = fieldOf(t.slice("--git-dir=".length));
+    else if (t === "--work-tree") target.workTree = fields[++i] ?? fieldOf(UNK);
+    else if (t.startsWith("--work-tree=")) target.workTree = fieldOf(t.slice("--work-tree=".length));
+    else if (t === "--bare") target.bare = true;
+    else if (t === "--config-env" || t.startsWith("--config-env=")) {
+      // --config-env=KEY=ENVVAR: the value is read from the environment at run time.
+      const v = t === "--config-env" ? (fields[++i] ?? fieldOf(UNK)) : fieldOf(t.slice("--config-env=".length));
+      const eq = v.text.lastIndexOf("=");
+      const envName = eq < 0 ? "" : v.text.slice(eq + 1);
+      const env = cc.vars.get(envName);
+      const value = env && !env.unset && env.value !== UNKNOWN ? fieldOf(env.value) : fieldOf(UNK);
+      configs.push(configEntry(fieldOf(`${eq < 0 ? v.text : v.text.slice(0, eq)}=${value.text}`)));
+    } else if (["--namespace", "--super-prefix", "--list-cmds"].includes(t)) i++;
+    else if (/^(--version|--help|-h|-v|--html-path|--man-path|--info-path|--exec-path)$/.test(t)) return;
+  }
+  const sub = fields[i];
+  if (!sub) {
+    if (cc.appended && !speculative) throw new Deny("a git command whose subcommand xargs or find supplies at run time cannot be checked");
+    return;
+  }
+  if (sub.unknown || (cc.replace != null && sub.text.includes(cc.replace))) {
+    if (speculative) return;
+    throw new Deny("a git subcommand computed at run time cannot be checked");
+  }
+  const args = fields.slice(i + 1);
+  const name = sub.text;
+
+  const entries = [...configs, ...envConfigEntries(cc)];
+  checkConfigEntries(entries, name, fields.slice(0, i), cc, aliases, args);
+  // GIT_EDITOR, GIT_PAGER, … run as shell commands (without themselves in their environment).
+  const plainVars = new Map([...cc.vars].filter(([k]) => !COMMAND_ENV.includes(k)));
+  for (const envName of COMMAND_ENV) {
+    const v = cc.vars.get(envName);
+    if (v && !v.unset) runScript(v.value === UNKNOWN ? fieldOf(UNK) : fieldOf(v.value), { ...cc, vars: plainVars });
+  }
+  if (cc.appended && APPENDED_RISK.has(name)) throw new Deny(`git ${name} with arguments that xargs or find supplies at run time cannot be checked`);
+  if (args.some((a) => /^ext::/i.test(a.text))) throw new Deny("an ext:: remote runs an arbitrary command and cannot be checked");
+  if (["reset", "clean", "branch", "update-ref"].includes(name) && dashArgs(args).some(optionLike))
+    throw new Deny(`git ${name} with an argument computed at run time, which could be an option such as --hard, -f or -D, cannot be checked`);
+
+  const known = args.filter((a) => !a.unknown).map((a) => a.text);
+  const flags = known.filter((a) => a.startsWith("-"));
+  const longs = flags.filter((f) => f.startsWith("--"));
+  const shorts = flags.filter((f) => !f.startsWith("--")).flatMap((f) => shortLetters(f));
+  const hasLong = (...names) => longs.some((f) => longIs(f, ...names));
+
+  switch (name) {
+    case "push":
+      return checkPush(args, target, cc);
+    case "send-pack":
+    case "http-push":
+      return checkPush(args, target, cc, { plumbing: true });
+    case "reset":
+      if (hasLong("--hard")) throw new Deny("git reset --hard discards work and needs explicit authorization");
+      return;
+    case "clean": {
+      if (shorts.includes("f") || hasLong("--force")) throw new Deny("git clean -f deletes untracked files and needs explicit authorization");
+      if (shorts.includes("n") || shorts.includes("i") || hasLong("--dry-run", "--interactive")) return;
+      // clean.requireForce=false (on the command line or in its environment) makes `git clean` delete without -f.
+      const requireForce = entries.filter((e) => e.key === UNKNOWN || e.key === "clean.requireforce");
+      if (requireForce.some((e) => e.key === UNKNOWN || e.value.unknown || !/^(true|yes|on|1)?$/i.test(e.value.text)))
+        throw new Deny("git clean with clean.requireForce disabled (or with configuration computed at run time) deletes untracked files and needs explicit authorization");
+      return;
+    }
+    case "branch":
+      if (shorts.includes("D") || (hasLong("--delete") && (hasLong("--force") || shorts.includes("f"))) || (shorts.includes("d") && (shorts.includes("f") || hasLong("--force"))))
+        throw new Deny("force-deleting a branch needs explicit authorization");
+      // Names piped in by xargs are fine; options (-D, --force) piped in are not.
+      if (cc.appended && (!cc.feed || /(?:^|[\s'"])-(?:[A-Za-z]*[DfM]|-force|-delete|-move)/.test(cc.feed)))
+        throw new Deny("git branch with options that xargs or find supplies at run time cannot be checked");
+      return branchEffects(args, target, cc);
+    case "checkout":
+    case "switch": {
+      // Arguments supplied at run time (xargs, find -exec) may name any branch.
+      if (cc.appended) return recordHead(target, cc, [UNKNOWN], false);
+      const effect = checkoutEffect(name, args, target, cc);
+      if (effect) recordHead(target, cc, effect.values, effect.exact);
+      return;
+    }
+    case "symbolic-ref": {
+      if (cc.appended) return recordHead(target, cc, [UNKNOWN], false);
+      const pos = [];
+      for (let k = 0; k < args.length; k++) {
+        const a = args[k];
+        if (!a.unknown && (a.text === "-m" || a.text === "--message")) k++;
+        else if (a.unknown || !a.text.startsWith("-")) pos.push(a);
+      }
+      if (pos.length >= 2 && (pos[0].unknown || pos[0].text === "HEAD")) recordHead(target, cc, [branchValue(pos[1])], true);
+      return;
+    }
+    case "filter-branch":
+    case "filter-repo":
+      throw new Deny("rewriting history needs explicit authorization");
+    case "update-ref":
+      if (shorts.includes("d") || hasLong("--stdin") || known.some((a) => /^(refs\/heads\/)?main$/.test(a))) throw new Deny("changing refs directly needs explicit authorization");
+      return;
+    case "config":
+      return checkConfigWrite(args, fields.slice(0, i), cc);
+    case "submodule":
+      return checkSubmodule(args, cc);
+    case "rebase": {
+      scanExecOption(args, cc, { long: "--exec", letter: "x", values: "sXC", what: "git rebase --exec" });
+      // git rebase <upstream> <branch> first switches to <branch>.
+      const pos = positionals(args, { long: ["--onto", "--strategy", "--strategy-option", "--exec"], letters: "sXxC" });
+      if (pos.length >= 2) recordHead(target, cc, [branchValue(pos[1])], true);
+      return;
+    }
+    case "difftool":
+    case "mergetool":
+      return scanExecOption(args, cc, { long: "--extcmd", letter: "x", values: "t", what: `git ${name} --extcmd` });
+    case "bisect":
+      if (args[0]?.unknown) throw new Deny("a git bisect subcommand computed at run time cannot be checked");
+      if (args[0]?.text === "run") return runCommandArgs(args.slice(1), cc, "git bisect run");
+      // bisect start detaches HEAD; bisect reset goes back to the branch bisect started from.
+      if (args[0]?.text === "start") recordHead(target, cc, [null], false);
+      if (args[0]?.text === "reset") recordHead(target, cc, [args[1] ? null : UNKNOWN], false);
+      return;
+    default:
+      return;
+  }
+}
+
+/** Arguments before a literal `--` (after it nothing is an option). */
+function dashArgs(args) {
+  const k = args.findIndex((a) => !a.unknown && a.text === "--");
+  return k < 0 ? args : args.slice(0, k);
+}
+
+/** Non-option arguments, skipping the values of the given long options and short-option letters. */
+function positionals(args, { long = [], letters = "" } = {}) {
+  const out = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    const t = a.text;
+    if (!a.unknown && t === "--") return [...out, ...args.slice(k + 1)];
+    if (a.unknown || !t.startsWith("-") || t === "-") {
+      out.push(a);
+      continue;
+    }
+    if (t.startsWith("--")) {
+      if (!t.includes("=") && long.some((n) => longIs(t, n))) k++;
+      continue;
+    }
+    const letter = [...t.slice(1)].findIndex((ch) => letters.includes(ch));
+    if (letter >= 0 && letter === t.length - 2) k++;
+  }
+  return out;
+}
+
+/** The branch a ref argument names: refs/heads/x and heads/x are x; a run-time value is UNKNOWN. */
+function branchValue(field) {
+  if (!field || field.unknown) return UNKNOWN;
+  return field.text.replace(/^refs\/heads\//, "").replace(/^heads\//, "");
+}
+
+/** True when an upstream / start point (origin/main, refs/remotes/o/main, a run-time value) may be main. */
+function mayTrackMain(field, local = false) {
+  if (!field) return false;
+  if (field.unknown) return true;
+  const t = field.text.replace(/^refs\/remotes\//, "");
+  return /^[^/]+\/main$/.test(t) || (local && /^(refs\/heads\/)?main$/.test(field.text));
+}
+
+/**
+ * The branch `git checkout` / `git switch` leaves checked out: { values, exact } (values may hold null
+ * for a detached HEAD and UNKNOWN for a branch only known at run time), or null when HEAD does not move
+ * (checkout of paths: `git checkout -- file`, `git checkout HEAD file`, `-p`). `exact` is false when the
+ * single argument of `git checkout x` may be a path, so the earlier branch stays possible.
+ */
+function checkoutEffect(name, args, target, cc) {
+  const isSwitch = name === "switch";
+  const valueLetters = isSwitch ? "cC" : "bB";
+  let created = null;
+  let detach = false;
+  let track = false;
+  let pathMode = false;
+  const pos = [];
+  let paths = null;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (paths) {
+      paths.push(a);
+      continue;
+    }
+    const t = a.text;
+    if (!a.unknown && t === "--") {
+      paths = [];
+      continue;
+    }
+    if (a.unknown || !t.startsWith("-") || t === "-") {
+      pos.push(a);
+      continue;
+    }
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const opt = eq < 0 ? t : t.slice(0, eq);
+      if (longIs(opt, "--orphan") || (isSwitch && longIs(opt, "--create", "--force-create"))) created = eq < 0 ? (args[++k] ?? fieldOf(UNK)) : fieldOf(t.slice(eq + 1));
+      else if (longIs(opt, "--detach")) detach = true;
+      else if (longIs(opt, "--track")) track = true;
+      else if (longIs(opt, "--patch", "--ours", "--theirs", "--pathspec-from-file")) pathMode = true;
+      continue;
+    }
+    for (let j = 1; j < t.length; j++) {
+      const ch = t[j];
+      if (valueLetters.includes(ch)) {
+        created = j < t.length - 1 ? fieldOf(t.slice(j + 1)) : (args[++k] ?? fieldOf(UNK));
+        break;
+      }
+      if (ch === "d" && isSwitch) detach = true;
+      else if (ch === "t") track = true;
+      else if (ch === "p" && !isSwitch) pathMode = true;
+    }
+  }
+  if (pathMode || (paths && paths.length > 0 && !created)) return null;
+  if (!isSwitch && !paths && !created && pos.length >= 2) return null; // git checkout <tree-ish> <paths>
+  if (created) {
+    // checkout -b x origin/main (or --track) sets main as x's upstream: see `upstreamMain`.
+    if (mayTrackMain(pos[0], track)) cc.ctx.heads.upstreamMain = true;
+    return { values: [branchValue(created)], exact: true };
+  }
+  if (detach) return { values: [null], exact: true };
+  const ref = pos[0];
+  if (!ref) return null;
+  if (ref.unknown || ref.text === "-" || /^@\{-\d+\}$/.test(ref.text)) return { values: [UNKNOWN], exact: false };
+  if (ref.text === "HEAD" || ref.text === "@") return null;
+  // checkout -t origin/x creates and switches to x.
+  const branch = track ? ref.text.replace(/^(?:refs\/remotes\/)?[^/]+\//, "") : branchValue(ref);
+  if (track && mayTrackMain(ref)) cc.ctx.heads.upstreamMain = true;
+  // `git checkout x` without `--` checks out the path x when x is not a ref.
+  const mayBePath =
+    !isSwitch && !paths && !track && cc.cwds.some((c) => c === UNKNOWN || target.dirs.some((d) => d.unknown) || existsSync(resolvePath(c, ...target.dirs.map((d) => d.text), ref.text)));
+  return { values: [branch], exact: !mayBePath };
+}
+
+/** git branch -m/-M renames (possibly the current branch); -u/--set-upstream-to and --track set an upstream. */
+function branchEffects(args, target, cc) {
+  let move = false;
+  let upstream = null;
+  let track = false;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (a.unknown) continue;
+    const t = a.text;
+    if (t === "--") break;
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const opt = eq < 0 ? t : t.slice(0, eq);
+      if (longIs(opt, "--move")) move = true;
+      else if (longIs(opt, "--set-upstream-to")) upstream = eq < 0 ? (args[++k] ?? fieldOf(UNK)) : fieldOf(t.slice(eq + 1));
+      else if (longIs(opt, "--track")) track = true;
+      continue;
+    }
+    if (!/^-[A-Za-z]/.test(t)) continue;
+    for (let j = 1; j < t.length; j++) {
+      const ch = t[j];
+      if (ch === "m" || ch === "M") move = true;
+      else if (ch === "t") track = true;
+      else if (ch === "u") {
+        upstream = j < t.length - 1 ? fieldOf(t.slice(j + 1)) : (args[++k] ?? fieldOf(UNK));
+        break;
+      }
+    }
+  }
+  const pos = positionals(args, { long: ["--set-upstream-to", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format"], letters: "u" });
+  if (cc.appended && (move || upstream || track)) {
+    // Names that xargs or find supply at run time may rename the current branch to main.
+    cc.ctx.heads.upstreamMain = true;
+    return recordHead(target, cc, [UNKNOWN], false);
+  }
+  if (upstream && mayTrackMain(upstream, true)) cc.ctx.heads.upstreamMain = true;
+  // git branch x origin/main: a branch started from a remote-tracking main tracks it.
+  if (!move && !upstream && pos.length >= 2 && mayTrackMain(pos[1], track)) cc.ctx.heads.upstreamMain = true;
+  if (move && pos.length === 1) recordHead(target, cc, [branchValue(pos[0])], true);
+  else if (move && pos.length >= 2) recordHead(target, cc, [branchValue(pos[1])], false);
+}
+
+/**
+ * Records that the repositories this git command targets may now have `values` checked out. With
+ * `exact`, inside an `&&` chain and with one known target, the new branch replaces the earlier one
+ * (what follows `&&` runs only if the switch succeeded); otherwise both stay possible.
+ */
+function recordHead(target, cc, values, exact) {
+  const h = cc.ctx.heads;
+  const specs = targetSpecs(target, cc);
+  const replace = exact && specs.length === 1 && cc.op === "&&" && !cc.multi;
+  for (const spec of specs) {
+    const r = resolveSpec(spec, cc);
+    if (r.repo === UNKNOWN) {
+      for (const v of values) h.any.add(v);
+      continue;
+    }
+    if (!h.orig.has(r.repo)) h.orig.set(r.repo, r.branches);
+    const set = replace ? new Set() : (h.map.get(r.repo) ?? new Set(r.branches));
+    for (const v of values) set.add(v);
+    h.map.set(r.repo, set);
+  }
+}
+
+/** A `key=value` configuration entry; a key computed at run time is UNKNOWN. */
+function configEntry(field) {
+  const eq = field.text.indexOf("=");
+  const key = eq < 0 ? field.text : field.text.slice(0, eq);
+  return { key: key.includes(UNK) ? UNKNOWN : key.toLowerCase(), value: fieldOf(eq < 0 ? "" : field.text.slice(eq + 1)) };
+}
+
+/**
+ * Configuration git reads from the environment of this command line: GIT_CONFIG_PARAMETERS,
+ * GIT_CONFIG_COUNT with GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n, and GIT_CONFIG_GLOBAL / _SYSTEM files.
+ */
+function envConfigEntries(cc) {
+  const get = (name) => {
+    const v = cc.vars.get(name);
+    return !v || v.unset ? undefined : v.value;
+  };
+  const unknownEntry = { key: UNKNOWN, value: fieldOf(UNK) };
+  const entries = [];
+  const params = get("GIT_CONFIG_PARAMETERS");
+  if (params !== undefined) {
+    if (params === UNKNOWN) entries.push(unknownEntry);
+    else for (const w of splitWords(params, cc)) entries.push(w.unknown ? unknownEntry : configEntry(w));
+  }
+  const count = get("GIT_CONFIG_COUNT");
+  if (count !== undefined) {
+    const n = count === UNKNOWN ? NaN : Number(count);
+    if (!Number.isInteger(n) || n < 0 || n > 1000) entries.push(unknownEntry);
+    else {
+      for (let k = 0; k < n; k++) {
+        const key = get(`GIT_CONFIG_KEY_${k}`);
+        const value = get(`GIT_CONFIG_VALUE_${k}`);
+        entries.push({
+          key: key === undefined || key === UNKNOWN ? UNKNOWN : key.toLowerCase(),
+          value: value === undefined || value === UNKNOWN ? fieldOf(UNK) : fieldOf(value),
+        });
+      }
+    }
+  }
+  for (const name of ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG"]) {
+    const file = get(name);
+    if (file !== undefined) entries.push(...configFileEntries(file, cc));
+  }
+  return entries;
+}
+
+/** Entries of a configuration file named on the command line; unreadable or computed = unknown. */
+function configFileEntries(file, cc) {
+  const unknown = [{ key: UNKNOWN, value: fieldOf(UNK) }];
+  if (file === UNKNOWN || file.includes(UNK)) return unknown;
+  if (file === "" || file === "/dev/null") return [];
+  const cwd = cc.cwds[0];
+  if (cwd === UNKNOWN && !file.startsWith("/")) return unknown;
+  const path = resolvePath(cwd === UNKNOWN ? "/" : cwd, file);
+  if (!existsSync(path)) return unknown;
+  const r = spawnSync("git", ["config", "--file", path, "--includes", "--null", "--list"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+  if (r.error || r.status !== 0) return unknown;
+  return r.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => {
+      const nl = entry.indexOf("\n");
+      return { key: (nl < 0 ? entry : entry.slice(0, nl)).toLowerCase(), value: fieldOf(nl < 0 ? "" : entry.slice(nl + 1)) };
+    });
+}
+
+/**
+ * Checks configuration in effect for one git command (-c, --config-env, GIT_CONFIG_*): aliases are
+ * expanded and checked, shell-command keys are checked as scripts, push configuration is denied for
+ * a push, and configuration that cannot be known fails closed when it can change what runs.
+ */
+function checkConfigEntries(entries, sub, gitPrefix, cc, aliases, args = []) {
+  const risky = sub === "push" || sub === "send-pack" || !GIT_BUILTINS.has(sub);
+  const alias = sub.toLowerCase();
+  // git expands alias chains (alias.a=b, alias.b='push --force') and stops on a loop.
+  if (aliases.includes(alias)) return;
+  if (aliases.length >= MAX_ALIAS_DEPTH) throw new Deny("a chain of git aliases too long to be checked");
+  for (const e of entries) {
+    if (e.key === UNKNOWN) {
+      if (risky) throw new Deny("git configuration computed at run time (-c, GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT, a config file) can define aliases or push settings and cannot be checked");
+      continue;
+    }
+    const key = e.key;
+    if (key.startsWith("alias.")) {
+      // Only the alias this command invokes is expanded (an alias never replaces a built-in).
+      if (key === `alias.${alias}` && !GIT_BUILTINS.has(sub)) checkAlias(e.value, gitPrefix, cc, [...aliases, alias], args);
+      continue;
+    }
+    if (sub === "push" && PUSH_CONFIG.test(key)) throw new Deny("overriding push configuration on the command line can push to main and needs explicit authorization");
+    if ((key === "include.path" || /^includeif\..+\.path$/.test(key)) && risky)
+      throw new Deny("an included configuration file can define aliases or push settings and cannot be checked");
+    if (COMMAND_CONFIG.test(key)) runScript(e.value, cc);
+    if (/^ext::/i.test(e.value.text) || (/^protocol\.(ext\.)?allow$/.test(key) && !/^(never|user)$/i.test(e.value.text)))
+      throw new Deny("enabling the ext:: transport runs an arbitrary command and cannot be checked");
+    if (/^credential\.(.+\.)?helper$/.test(key) && (e.value.unknown || e.value.text.startsWith("!"))) runScript(fieldOf(e.value.text.replace(/^!/, "")), cc);
+    if (key === "help.autocorrect" && !/^(0|false|no|off|never|show|prompt)?$/i.test(e.value.text))
+      throw new Deny("enabling help.autocorrect on the command line can run a different subcommand and cannot be checked");
+  }
+}
+
+/** A git alias value: `!cmd` is a shell command, anything else is a git subcommand with arguments. */
+function checkAlias(value, gitPrefix, cc, aliases = [], args = []) {
+  if (value.unknown) throw new Deny("a git alias whose value is computed at run time cannot be checked");
+  if (value.text.startsWith("!")) {
+    // git runs `sh -c '<cmd> "$@"' <cmd> <arguments of the alias>`.
+    const cmd = value.text.slice(1);
+    if (args.length === 0) return runScript(fieldOf(cmd), cc);
+    return runScript(fieldOf(`${cmd} "$@"`), cc, { positional: [cmd, ...args.map((a) => a.text)] });
+  }
+  // The expansion, followed by the alias's own arguments (`git p --force` with alias.p=push), is
+  // checked with the same -c options, so a chain of aliases is followed (up to MAX_ALIAS_DEPTH; an
+  // alias already being expanded is a loop, which git refuses to run).
+  return analyzeGit([...gitPrefix, ...splitWords(value.text, cc), ...args], cc, { aliases });
+}
+
+function checkConfigWrite(args, gitPrefix, cc) {
+  const positional = [];
+  for (let k = 0; k < args.length; k++) {
+    const t = args[k].text;
+    if (["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"].includes(t)) k++;
+    else if (!t.startsWith("-")) positional.push(args[k]);
+  }
+  if (positional[0]?.text === "set") positional.shift();
+  const [key, value] = positional;
+  if (!key || !value) return;
+  if (key.unknown) throw new Deny("a git configuration key computed at run time cannot be checked");
+  if (/^alias\./i.test(key.text)) checkAlias(value, gitPrefix, cc);
+  if (COMMAND_CONFIG.test(key.text)) runScript(value, cc);
+  if (PUSH_CONFIG.test(key.text) && !(/^push\.default$/i.test(key.text) && !value.unknown && !/^matching$/i.test(value.text)))
+    throw new Deny("configuring pushes that can reach main needs explicit authorization");
+  if (/^clean\.requireforce$/i.test(key.text) && (value.unknown || !/^(true|yes|on|1)$/i.test(value.text)))
+    throw new Deny("disabling clean.requireForce lets git clean delete untracked files without -f and needs explicit authorization");
+  // push.default=upstream/tracking/simple sends a bare push to the upstream branch; an upstream set to main
+  // (branch.<b>.merge) makes it a push to main. A bare push later in the line is then denied.
+  if (/^push\.default$/i.test(key.text) && (value.unknown || /^(upstream|tracking|simple)$/i.test(value.text))) cc.ctx.heads.pushDefault = true;
+  if (/^branch\..+\.merge$/i.test(key.text) && mayTrackMain(value, true)) cc.ctx.heads.upstreamMain = true;
+}
+
+/**
+ * Runs a command that git executes (submodule foreach, bisect run): git passes the first argument to
+ * the shell and the others as its arguments. A command computed at run time is denied.
+ */
+function runCommandArgs(cmd, cc, what) {
+  if (cmd.length === 0) return;
+  if (cmd.some((f) => f.unknown)) throw new Deny(`${what} with a command computed at run time cannot be checked`);
+  runScript(cmd[0], cc, { positional: cmd.map((f) => f.text) });
+  if (cmd.length > 1) analyze(cmd, { ...cc, stdin: null, piped: null });
+}
+
+function checkSubmodule(args, cc) {
+  let k = 0;
+  while (k < args.length && !args[k].unknown && args[k].text.startsWith("-")) k++;
+  if (args[k]?.unknown) throw new Deny("a git submodule subcommand computed at run time cannot be checked");
+  if (args[k]?.text !== "foreach") return;
+  k++;
+  while (k < args.length && !args[k].unknown && /^(--recursive|-q|--quiet|--)$/.test(args[k].text)) k++;
+  // The command runs inside each submodule, whose checked-out branch the guard does not know.
+  return runCommandArgs(args.slice(k), { ...cc, cwds: [UNKNOWN] }, "git submodule foreach");
+}
+
+/** git rebase -x/--exec CMD, git difftool -x/--extcmd CMD: the command runs through the shell. */
+function scanExecOption(args, cc, { long, letter, values, what }) {
+  const run = (v) => {
+    if (!v || v.unknown) throw new Deny(`${what} with a command computed at run time cannot be checked`);
+    runScript(v, cc);
+  };
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (a.unknown) continue;
+    const t = a.text;
+    if (t === "--") break;
+    if (t.startsWith("--")) {
+      if (longIs(t, long)) run(t.includes("=") ? fieldOf(t.slice(t.indexOf("=") + 1)) : args[++k]);
+      continue;
+    }
+    if (!/^-[A-Za-z]/.test(t)) continue;
+    for (let j = 1; j < t.length; j++) {
+      const ch = t[j];
+      if (ch === letter) {
+        const attached = t.slice(j + 1);
+        run(attached ? fieldOf(attached) : args[++k]);
+        break;
+      }
+      if (values.includes(ch)) {
+        if (j === t.length - 1) k++;
+        break;
+      }
+    }
+  }
+}
+
+function checkPush(args, target, cc, { plumbing = false } = {}) {
+  const VALUE_OPTS = new Set(["--repo", "--receive-pack", "--exec", "-o", "--push-option"]);
+  const flags = [];
+  const positional = [];
+  let endOfOptions = false;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    const t = a.text;
+    if (!endOfOptions && t === "--" && !a.unknown) {
+      endOfOptions = true;
+      continue;
+    }
+    if (!endOfOptions && t.startsWith("-") && t !== "-") {
+      if (a.unknown) throw new Deny("a git push option computed at run time cannot be checked");
+      if (VALUE_OPTS.has(t)) k++;
+      else flags.push(t);
+      continue;
+    }
+    positional.push(a);
+  }
+  const optionLikeArg = dashArgs(args).some(optionLike);
+  const longs = flags.filter((f) => f.startsWith("--"));
+  const shorts = flags.filter((f) => !f.startsWith("--")).flatMap((f) => shortLetters(f, "o"));
+  const hasLong = (...names) => longs.some((f) => longIs(f, ...names));
+  if (hasLong("--force", "--force-with-lease", "--force-if-includes") || shorts.includes("f")) throw new Deny("force-push needs the user's explicit authorization");
+  if (hasLong("--mirror")) throw new Deny("mirror push rewrites the remote and needs explicit authorization");
+  if (hasLong("--delete") || shorts.includes("d") || (plumbing && shorts.includes("D"))) throw new Deny("deleting a remote branch needs explicit authorization");
+  if (hasLong("--all", "--branches", "--prune")) throw new Deny("pushing all branches or pruning remote refs needs explicit authorization");
+  if (cc.appended) throw new Deny("a push whose arguments are supplied at run time (xargs, find -exec) cannot be checked and needs explicit authorization");
+  if (plumbing && (hasLong("--stdin") || positional.length <= 1))
+    throw new Deny("git send-pack / http-push without explicit refs pushes every matching branch, including main, and needs explicit authorization");
+
+  // Positional arguments after the remote are refspecs.
+  let dependsOnBranch = positional.length <= 1 ? "bare" : null;
+  for (const r of positional.slice(1)) {
+    const t = r.text;
+    if (t.startsWith("+")) throw new Deny("force-push (+refspec) needs the user's explicit authorization");
+    if (t.startsWith(":")) throw new Deny("deleting a remote branch (:refspec) needs explicit authorization");
+    if (t.replaceAll(UNK, "").includes("*")) throw new Deny("a pattern refspec pushes many branches, possibly main, and needs explicit authorization");
+    const dst = (t.includes(":") ? t.slice(t.indexOf(":") + 1) : t).replace(/^refs\/heads\//, "").replace(/^heads\//, "");
+    if (PROTECTED.has(dst)) throw new Deny(`pushing to ${dst} needs the user's explicit authorization (merge through a pull request)`);
+    // An explicit destination (src:dst) computed at run time can name main whatever the source is.
+    if (t.includes(":") && dst.includes(UNK)) throw new Deny("a push refspec whose destination is computed at run time (src:$X) can name main and needs explicit authorization");
+    // A partly computed refspec ("ma$X") must not be able to spell main; "$(git branch --show-current)"
+    // and similar ref-printing substitutions are presumed to be the current branch, like HEAD.
+    const rawDst = t.includes(":") ? t.slice(t.indexOf(":") + 1) : t;
+    if (rawDst.includes(UNK) && rawDst.replaceAll(UNK, "") !== "" && !r.refSafe && [...PROTECTED].some((b) => couldBe(rawDst, b)))
+      throw new Deny("a push refspec computed at run time could name main and needs explicit authorization");
+    if (dst.includes(UNK)) dependsOnBranch ??= "runtime";
+    else if (!t.includes(":") && (t === "HEAD" || t === "@")) dependsOnBranch ??= "HEAD";
+  }
+  if (dependsOnBranch) {
+    const branches = targetBranches(target, cc);
+    const branch = branches.find((b) => typeof b === "string" && PROTECTED.has(b));
+    if (branch) {
+      const what = { bare: "pushing", HEAD: "pushing HEAD", runtime: "pushing a refspec computed at run time" }[dependsOnBranch];
+      throw new Deny(`${what} while ${branch} is checked out needs the user's explicit authorization`);
+    }
+    if (branches.includes(UNKNOWN))
+      throw new Deny(
+        "a push without an explicit branch (no refspec, HEAD or a run-time value) needs explicit authorization when the guard cannot determine the branch checked out in the target repository (a checkout or switch earlier in the command line counts)",
+      );
+    const h = cc.ctx.heads;
+    if (dependsOnBranch === "bare" && (h.pushDefault || h.upstreamMain))
+      throw new Deny(
+        "a bare push after push.default or an upstream such as origin/main was configured earlier in the same command line can push to main and needs explicit authorization",
+      );
+    // Configuration from earlier commands (push.default=upstream with origin/main as upstream): git
+    // resolves where a bare push goes as @{push}.
+    if (dependsOnBranch === "bare" && targetSpecs(target, cc).some((spec) => /^refs\/remotes\/[^/]+\/main$/.test(pushDestination(spec, cc) ?? "")))
+      throw new Deny("a bare push whose configured destination (@{push}) is main needs the user's explicit authorization");
+  }
+  // "$X" / "$@" / $(cmd) before `--` may expand to --force or --delete; "$(git branch --show-current)" may not.
+  if (optionLikeArg) throw new Deny("a push argument computed at run time could be an option such as --force and cannot be checked");
+}
+
+/** True when `pattern` (text with run-time parts) could expand to `name`, alone or as refs/heads/name. */
+function couldBe(pattern, name) {
+  const re = new RegExp(`^${pattern.split(UNK).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\S]*")}$`);
+  return [name, `refs/heads/${name}`, `heads/${name}`].some((n) => re.test(n));
+}
+
+/** Where git would look for the repository, per possible shell directory: { cwd, args, env } or UNKNOWN. */
+function targetSpecs(target, cc) {
+  const args = [];
+  for (const d of target.dirs) {
+    if (!d || d.unknown) return [UNKNOWN];
+    args.push("-C", d.text);
+  }
+  for (const [opt, v] of [["--git-dir", target.gitDir], ["--work-tree", target.workTree]]) {
+    if (!v) continue;
+    if (v.unknown) return [UNKNOWN];
+    args.push(`${opt}=${v.text}`);
+  }
+  if (target.bare) args.push("--bare");
+  const env = {};
+  for (const name of ["GIT_DIR", "GIT_WORK_TREE"]) {
+    const v = cc.vars.get(name);
+    if (!v || v.unset) continue;
+    if (v.value === UNKNOWN) return [UNKNOWN];
+    env[name] = v.value;
+  }
+  return [...new Set(cc.cwds)].map((cwd) => (cwd === UNKNOWN ? UNKNOWN : { cwd, args, env }));
+}
+
+/** The repository (its git directory) and branches checked out there when the hook runs; cached. */
+function resolveSpec(spec, cc) {
+  if (spec === UNKNOWN) return { repo: UNKNOWN, branches: [UNKNOWN] };
+  const key = JSON.stringify([spec.cwd, spec.args, spec.env]);
+  if (!cc.ctx.cache.has(key)) cc.ctx.cache.set(key, cc.ctx.resolver(spec));
+  return cc.ctx.cache.get(key);
+}
+
+/** Where a bare push from this repository would go (@{push}), unless the branch changed in this line. */
+function pushDestination(spec, cc) {
+  if (spec === UNKNOWN) return null;
+  const r = resolveSpec(spec, cc);
+  if (r.repo === UNKNOWN || cc.ctx.heads.map.has(r.repo)) return null;
+  const key = `push\0${JSON.stringify([spec.cwd, spec.args, spec.env])}`;
+  if (!cc.ctx.cache.has(key)) cc.ctx.cache.set(key, cc.ctx.pushDest(spec));
+  return cc.ctx.cache.get(key);
+}
+
+/**
+ * Branches possibly checked out in each repository the git command may target: those recorded by a
+ * checkout / switch earlier in the command line, else the branch checked out when the hook runs, plus
+ * branches switched to in repositories that could not be identified. UNKNOWN when unresolvable;
+ * null for a detached HEAD.
+ */
+function targetBranches(target, cc) {
+  const h = cc.ctx.heads;
+  const out = new Set(h.any);
+  for (const spec of targetSpecs(target, cc)) {
+    const r = resolveSpec(spec, cc);
+    for (const b of (r.repo !== UNKNOWN && h.map.get(r.repo)) || r.branches) out.add(b);
+  }
+  return [...out];
+}
+
+/** gh: pr merge, repo delete, merge through gh api, and aliases. `cc` is absent for a speculative check. */
+function analyzeGh(fields, cc) {
+  const t = fields.map((f) => f.text);
+  const positional = [];
+  for (let k = 1; k < t.length; k++) {
+    if (t[k] === "-R" || t[k] === "--repo") k++;
+    else if (!t[k].startsWith("-")) positional.push(t[k]);
+  }
+  const [group, action] = positional;
+  if (cc && (group?.includes(UNK) || (group !== "api" && action?.includes(UNK)))) throw new Deny("a gh command computed at run time cannot be checked");
+  if (cc?.appended && (positional.length < 2 || group === "api" || group === "alias"))
+    throw new Deny("a gh command whose arguments xargs or find supplies at run time cannot be checked");
+  if (group === "pr" && action === "merge") throw new Deny("merging a pull request needs the user's explicit authorization");
+  if (group === "repo" && action === "delete") throw new Deny("deleting a repository needs the user's explicit authorization");
+  if (group === "alias" && action === "set" && positional[3] !== undefined && cc) {
+    const expansion = fields.find((f) => f.text === positional[3]);
+    if (t.includes("--shell") || t.includes("-s") || positional[3].startsWith("!")) return runScript(fieldOf(positional[3].replace(/^!/, "")), cc);
+    return analyzeGh([fieldOf("gh"), ...splitWords(expansion.text, cc)], cc);
+  }
+  // gh pr close --delete-branch deletes the head branch on the remote.
+  if (group === "pr" && action === "close" && t.some((x) => x === "-d" || x === "--delete-branch" || /^--delete-branch=(?!false$)/.test(x)))
+    throw new Deny("deleting a remote branch (gh pr close --delete-branch) needs explicit authorization");
+  // gh pr checkout switches the local branch, like git checkout.
+  if (group === "pr" && action === "checkout" && cc) {
+    const b = t.findIndex((x) => x === "-b" || x === "--branch");
+    const named = b > 0 ? fields[b + 1] : fields.find((f) => f.text.startsWith("--branch="));
+    const value = named && named.text.startsWith("--branch=") ? branchValue(fieldOf(named.text.slice("--branch=".length))) : branchValue(named);
+    recordHead({ dirs: [], gitDir: null, workTree: null, bare: false }, cc, [value], b > 0);
+  }
+  if (group !== "api") return;
+  // gh api [flags] <endpoint>: options that take a value are skipped so their values are not endpoints.
+  const API_VALUES = new Set(["-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header", "--input", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview", "-R", "--repo"]);
+  let method;
+  let body = false;
+  const endpoints = [];
+  const params = [];
+  for (let k = t.indexOf("api") + 1; k > 0 && k < t.length; k++) {
+    const x = t[k];
+    if (x === "-X" || x === "--method") method = t[k + 1] ?? UNK;
+    else if (x.startsWith("--method=")) method = x.slice("--method=".length);
+    else if (/^-X./.test(x)) method = x.slice(2).replace(/^=/, "");
+    if (/^(?:-[fF]|--(?:raw-)?field)$/.test(x)) params.push(t[k + 1] ?? UNK);
+    else if (/^--(?:raw-)?field=/.test(x)) params.push(x.slice(x.indexOf("=") + 1));
+    else if (/^-[fF]./.test(x)) params.push(x.slice(2));
+    if (x === "--input" || x.startsWith("--input=")) body = true;
+    if (API_VALUES.has(x)) k++;
+    else if (!x.startsWith("-")) endpoints.push(x);
+  }
+  // GraphQL mutations that merge, delete or rewrite refs, or weaken protection.
+  const endpoint = endpoints[0];
+  if (endpoint === undefined) return;
+  if (endpoint === "graphql" || endpoint.includes(UNK)) {
+    const mutation = params.find((x) => GRAPHQL_DENY.test(x));
+    if (mutation) throw new Deny(`the GraphQL mutation ${GRAPHQL_DENY.exec(mutation)[0]} needs the user's explicit authorization`);
+  }
+  // gh sends GET unless parameters or a body are given (then POST) or -X/--method says otherwise.
+  const methods =
+    method === undefined ? [params.length > 0 || body ? "POST" : "GET"] : method.includes(UNK) ? ["POST", "PATCH", "PUT", "DELETE"] : [method.toUpperCase()];
+  if (methods.every((m) => m === "GET" || m === "HEAD")) return;
+  if (endpoint === "graphql") {
+    const query = params.find((p) => p.startsWith("query="));
+    if (body || (query && (query.includes(UNK) || query.startsWith("query=@"))) || params.some((p) => p.split("=")[0].includes(UNK)))
+      throw new Deny("a GraphQL request whose query is computed at run time or read from a file cannot be checked");
+    return;
+  }
+  const fieldMap = new Map();
+  let unknownFields = body;
+  for (const p of params) {
+    const eq = p.indexOf("=");
+    const key = eq < 0 ? p : p.slice(0, eq);
+    const value = eq < 0 ? "" : p.slice(eq + 1);
+    if (key.includes(UNK)) unknownFields = true;
+    else fieldMap.set(key, value.startsWith("@") ? UNK : value); // -F key=@file reads the value from a file
+  }
+  // The endpoint is matched without host, query string or fragment (pulls/1/merge?x=1 is still a merge);
+  // gh's {branch} placeholder is the current branch. A run-time part is tried with values that would
+  // complete a prohibited endpoint (…/pulls/$N/merge, repos/o/r/git/refs/heads/$B, "$ENDPOINT").
+  let path = endpoint
+    .replace(/^https?:\/\/[^/]+\//, "")
+    .replace(/^\/+/, "")
+    .replace(/^api\/v3\//, "")
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .replaceAll("{branch}", UNK);
+  if (path.includes(UNK) && !cc) path = path.replaceAll(UNK, "x");
+  const paths = path.includes(UNK) ? API_CANDIDATES.map((c) => path.replaceAll(UNK, c).replace(/\/+$/, "")) : [path];
+  for (const m of methods) {
+    for (const p of paths) {
+      const reason = apiDanger(m, p, fieldMap, unknownFields);
+      if (reason) throw new Deny(reason);
+    }
+  }
+  if (t.some((x) => /pulls\/[^/\s?#]+\/merge(?:[/?#]|$)/.test(x))) throw new Deny("merging a pull request needs the user's explicit authorization");
+}
+
+const GRAPHQL_DENY =
+  /\b(?:mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|deleteRef|updateRefs?|deleteRepository|deleteRepositoryRuleset|updateRepositoryRuleset|createRepositoryRuleset|deleteBranchProtectionRule|updateBranchProtectionRule)\b/;
+// Values tried for a run-time part of a gh api endpoint.
+const API_CANDIDATES = [
+  "x",
+  "1",
+  "",
+  "main",
+  "heads/main",
+  "git/refs/heads/main",
+  "merges",
+  "rulesets",
+  "rulesets/1",
+  "pulls/1/merge",
+  "branches/main/protection",
+  "o/r",
+  "repos/o/r",
+  "repos/o/r/git/refs/heads/main",
+  "repos/o/r/merges",
+  "repos/o/r/rulesets/1",
+  "repos/o/r/pulls/1/merge",
+  "repos/o/r/branches/main/protection",
+  "orgs/o/rulesets",
+];
+
+/**
+ * Why a gh api request maps to an operation NEXORA-OP-1 §3 prohibits, else null: deleting the
+ * repository or a ref, force-updating a ref or updating main, merging into main (merges, pulls/N/merge),
+ * changing main's branch settings (protection, rename) and changing rulesets.
+ */
+function apiDanger(method, path, fields, unknownFields) {
+  const field = (key) => (unknownFields && !fields.has(key) ? UNK : fields.get(key));
+  const mayBe = (value, re) => value === undefined || value.includes(UNK) || re.test(value);
+  if (/^orgs\/[^/]+\/rulesets(\/|$)/.test(path)) return "changing or deleting rulesets needs the user's explicit authorization";
+  const m = /^repos\/[^/]+\/[^/]+(?:\/(.*))?$/.exec(path);
+  if (!m) return null;
+  const rest = m[1] ?? "";
+  if (rest === "") return method === "DELETE" ? "deleting a repository needs the user's explicit authorization" : null;
+  if (/^pulls\/[^/]+\/merge$/.test(rest)) return "merging a pull request needs the user's explicit authorization";
+  if (/^git\/refs(\/|$)/.test(rest)) {
+    if (method === "DELETE") return "deleting a branch or tag through the API needs explicit authorization";
+    const force = field("force");
+    if (force !== undefined && (force.includes(UNK) || /^(true|1)$/i.test(force))) return "force-updating a ref through the API needs the user's explicit authorization";
+    const ref = rest === "git/refs" ? (field("ref") ?? UNK) : rest.slice("git/refs/".length);
+    if (ref.includes(UNK) || /^(refs\/)?heads\/main$/.test(ref)) return "updating main through the API needs the user's explicit authorization (merge through a pull request)";
     return null;
   }
-  if (sub === "reset" && flags.includes("--hard")) return "git reset --hard discards work and needs explicit authorization";
-  if (sub === "clean" && (shorts.includes("f") || flags.includes("--force"))) return "git clean -f deletes untracked files and needs explicit authorization";
-  if (sub === "branch" && (shorts.includes("D") || (flags.includes("--delete") && (flags.includes("--force") || shorts.includes("f")))))
-    return "force-deleting a branch needs explicit authorization";
-  if (sub === "filter-branch" || sub === "filter-repo") return "rewriting history needs explicit authorization";
-  if (sub === "update-ref" && (flags.includes("-d") || /refs\/heads\/main\b/.test(simple))) return "changing refs directly needs explicit authorization";
+  if (rest === "merges" && mayBe(field("base"), /^(refs\/heads\/)?main$/)) return "merging into main through the API needs the user's explicit authorization";
+  if (/^branches\/main(\/|$)/.test(rest)) return "changing main's branch settings (protection, rename) needs the user's explicit authorization";
+  if (/^rulesets(\/|$)/.test(rest)) return "changing or deleting rulesets needs the user's explicit authorization";
   return null;
 }
 
-/** Returns the first prohibition reason for a full Bash command, else null. */
-export function checkCommand(command, opts = {}) {
-  for (const simple of splitCommands(command)) {
-    const reason = checkSimpleCommand(simple, opts);
-    if (reason) return reason;
+// ---------------------------------------------------------------------------------------------
+// Entry points.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The repository git would use (its per-worktree git directory, which holds HEAD) and the branches
+ * that may be checked out there: [branch], [null] when detached, plus the branch a rebase or bisect in
+ * progress returns to (`git rebase --continue && git push`). UNKNOWN when unresolvable.
+ */
+function gitTarget({ cwd, args, env }) {
+  const unknown = { repo: UNKNOWN, branches: [UNKNOWN] };
+  if (!existsSync(cwd)) return unknown;
+  const run = (extra) =>
+    spawnSync("git", [...args, ...extra], { cwd, env: { ...process.env, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+  const dir = run(["rev-parse", "--absolute-git-dir"]);
+  if (dir.error || dir.status !== 0 || !dir.stdout.trim()) return unknown; // not a repository, or -C / --git-dir points nowhere
+  const repo = dir.stdout.trim();
+  const r = run(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  if (r.error) return { repo, branches: [UNKNOWN] };
+  if (r.status === 0) return { repo, branches: [r.stdout.trim()] };
+  if (r.status !== 1) return { repo, branches: [UNKNOWN] };
+  // Detached HEAD: a bare push names no branch, unless a rebase or bisect in progress returns to one.
+  const branches = [null];
+  for (const file of ["rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START"]) {
+    try {
+      const text = readFileSync(resolvePath(repo, file), "utf8").trim();
+      if (text) branches.push(text.replace(/^refs\/heads\//, ""));
+    } catch {
+      // not in progress
+    }
   }
-  return null;
+  return { repo, branches };
+}
+
+/** The full ref a bare push would update on the remote (refs/remotes/<remote>/<branch>), else null. */
+function gitPushDestination({ cwd, args, env }) {
+  if (!existsSync(cwd)) return null;
+  const r = spawnSync("git", [...args, "rev-parse", "--symbolic-full-name", "@{push}"], {
+    cwd,
+    env: { ...process.env, ...env },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 5000,
+  });
+  return !r.error && r.status === 0 ? r.stdout.trim() : null;
+}
+
+function newCtx(cwd, resolver, pushDest = gitPushDestination) {
+  return { cwds: [cwd], vars: new Map(), depth: 0, resolver, pushDest, cache: new Map(), writes: { paths: new Set(), unknown: false }, heads: newHeads() };
+}
+
+/**
+ * Returns the first prohibition reason for a full Bash command, else null.
+ * Options: `cwd` (the shell's directory), `branch` (fixed branch for every repository, for tests),
+ * `resolveBranch` ({ cwd, args, env } → branch | null | UNKNOWN; each target counts as its own repository).
+ */
+export function checkCommand(command, opts = {}) {
+  const custom = opts.resolveBranch ?? ("branch" in opts ? () => opts.branch ?? null : null);
+  const resolver = custom ? (spec) => ({ repo: JSON.stringify([spec.cwd, spec.args, spec.env]), branches: [custom(spec)] }) : gitTarget;
+  const ctx = newCtx(opts.cwd ?? process.cwd(), resolver, custom ? () => null : gitPushDestination);
+  try {
+    let nodes;
+    try {
+      nodes = new Parser(command).parse();
+    } catch (e) {
+      if (!(e instanceof ParseError)) throw e;
+      crude(command, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { strict: true });
+      return null;
+    }
+    evaluate(nodes, ctx);
+    return null;
+  } catch (e) {
+    if (e instanceof Deny) return e.reason;
+    if (e instanceof RangeError) return "the command is too deeply nested to be checked"; // stack exhausted
+    throw e;
+  }
 }
 
 function main() {
@@ -154,8 +2706,19 @@ function main() {
   }
   const command = input?.tool_input?.command;
   if (typeof command !== "string") return;
-  const needsBranch = /\bgit\b[^\n;&|]*\bpush\b/.test(command);
-  const reason = checkCommand(command, { branch: needsBranch ? currentBranch(input.cwd || process.cwd()) : null });
+  const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();
+  let reason;
+  try {
+    reason = checkCommand(command, { cwd });
+  } catch {
+    // Internal error: fall back to the fail-closed scan rather than giving up silently.
+    const ctx = newCtx(cwd, gitTarget);
+    try {
+      crude(command, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { strict: true });
+    } catch (e) {
+      reason = e instanceof Deny ? e.reason : null;
+    }
+  }
   if (!reason) return;
   process.stdout.write(
     JSON.stringify({
