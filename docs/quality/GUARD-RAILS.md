@@ -151,12 +151,25 @@ are removed.
   (`readonly`, `declare`/`typeset`/`local -r`) may keep its value through `unset` and a `for` loop over it.
   `coproc CMD` runs CMD in a subshell, and a program (`env`, `nohup`, `sudo`, `xargs`, `nice`, `timeout`,
   `exec` …) cannot run a shell builtin, so `env unset F`, `nohup cd x` or `nice export B=x` change nothing in the
-  shell; only `command`, `builtin` and `time` run one. A `select` variable comes from a reply read at run time
+  shell; only `command`, `builtin` and the `time` keyword run one. `time` is the keyword only as the unquoted first
+  word of a command without prefix assignments and with no option but `-p`: `\time`, `"time"`, `X=1 time`,
+  `command time` and `time -f x` run the `time` program (or, for `time -f`, the option word as the command), so
+  `\time unset B` leaves `B` as it was. `eval` under a program (`nohup eval '…'`, `timeout 5 eval '…'`) cannot
+  run at all: its script is still checked, but what it would change here (`unset B`, a `for` loop) does not
+  happen. A prefix assignment on `eval` (also `command eval`) stays in effect while the script runs, as in bash:
+  `X='a-main'; IFS=- eval 'git push origin claude/x$X'` splits at `-` and is denied. The positional parameters
+  follow `set -- …`, `set ARG…` and `shift` (they become run-time values) and a function call's arguments (`$1`
+  in the body is the call's first argument). `${X:=word}` and `${X=word}` also assign `word` to `X` when `X` is
+  unset (or, with `:`, empty), so `B=; : ${B:=main}; git push origin "$B"` is denied. A `select` variable comes from a reply read at run time
   (empty for an invalid one) and keeps its old value at end of input: it is a run-time value. Namerefs
   (`declare`/`typeset`/`local -n r=B`, where `$r` reads and assigns `B`) are not modelled and are denied, and so
   is a `declare`/`typeset`/`local` option computed at run time (it may be `-n`); a run-time operand
   (`declare $V`, `export "$V"` with `V=B=main`) may assign any variable, which then holds a run-time value.
   `env "NAME=$x"` assigns a run-time value; an `env` option computed at run time (it may be `-S`) is denied.
+  An `env` or `sudo` operand `BASH_FUNC_NAME%%=…` (a shell function passed to a bash the command runs) is denied,
+  also when it holds a run-time part (`"BASH_FUNC_f%%=() { …; }$E"`). A run-time operand without a literal `=`
+  before the command (`env A=1 "$X" cmd`) may be an assignment (a `BASH_FUNC_` function, `GIT_DIR` …) for the
+  command after it: that command must be one that runs nothing else (`echo`, `test`, `ls` …), else it is denied.
   A `trap` action (`trap '…' EXIT`, `ERR`, `DEBUG`, `RETURN`, any other signal, or a function: `trap f EXIT`)
   runs later than the `trap` command, in the state the shell is in then. It is checked when it is set and again
   after every later command of that shell and its subshells (EXIT can also run after any command, through
@@ -232,6 +245,20 @@ are removed.
   `GIT_EDITOR`/`GIT_PAGER`/…, and the commands run by `git submodule foreach`, `git rebase -x/--exec`,
   `git bisect run` and `git difftool -x/--extcmd`. `git send-pack` and `git http-push` get the same refspec and
   force checks as `git push`.
+- **Command names computed at run time.** A quoted run-time command name (`"$X" args…`, `"$G" api …`) may be any
+  builtin or program. Besides `git`, `gh`, a wrapper (the line is re-analysed from every later word that can run
+  a command) and any function defined so far, it is checked as each of: `eval` and `source` (the arguments are a
+  script), `trap` and `mapfile -C` (an argument is an action), `alias`, `command`/`builtin`, `cd`/`pushd`/`popd`
+  (and `command cd`), the builtins that assign, unset or declare the variables their arguments name
+  (`declare B=main`, `printf -v B …`, `read B`, `unset B` …), `set`/`shift`, a shell (`sh -c '…'`, a script on
+  standard input) and the interpreters (`python -c`, `node -e`, `perl`, `ruby`, `php`, `awk`); every argument is
+  also checked as a script run in this shell. A deny in any reading is final, and the state after the command is
+  the union of what the readings may leave (so the directory may be unknown, and a variable an argument names
+  holds a run-time value), unless the name is run by a program (`nohup "$X" …`) or is a path (`"$ROOT/x.sh"`),
+  neither of which can be a builtin. An
+  unquoted run-time argument of such a name (`"$X" $Y`) may be a whole command line for `eval` and is denied; so
+  is a quoted run-time argument, since `eval` of text computed at run time is (rule 1). `mapfile`/`readarray -C`
+  callbacks are checked as scripts run in this shell, and `flock FILE -c '…'` like `bash -c`.
 - **Unknown wrappers.** For a command the hook does not model, it re-analyses the line from every later word that
   can run a command: a shell, `eval`, `env`, `sudo`/`su`/`runuser`/`doas`, `xargs`, `find`, `watch`, `script`,
   `flock`, `screen`, `tmux`, `unshare`, `strace`, `parallel`, an interpreter, or `git`/`gh`/`hub`. This covers
@@ -246,8 +273,10 @@ content:
 1. **Scripts computed at run time and then executed.** This covers `bash`/`sh`/`zsh`/… `-c` whose script contains
    a variable or command substitution; `eval` of anything that is not fully literal; a pipe, here-string,
    here-document or process substitution **into** a shell, `source`/`.` (including `/dev/stdin`) or `at`;
-   `bash <(…)`, `source <(…)` and `. <(…)`; `env -S "$X"`; `trap "$X"`; `npx -c "$X"`; and an unquoted `$VAR`,
-   `$(…)`, `"$@"`, `"${@:N}"` or `"${ARR[@]}"` used as the command name. A **literal, fully static** script is
+   `bash <(…)`, `source <(…)` and `. <(…)`; `env -S "$X"`; `trap "$X"`; `npx -c "$X"`; an unquoted `$VAR`,
+   `$(…)`, `"$@"`, `"${@:N}"` or `"${ARR[@]}"` used as the command name; a quoted run-time command name with a
+   run-time argument (`"$X" $Y`, `"$X" "$Y"`: it may be `eval`); and a command name with an unquoted wildcard
+   (`/usr/bin/gi? …`, which the shell expands to file names). A **literal, fully static** script is
    still analysed recursively, so `bash -c 'git status'` and `bash -c 'npm test'` stay allowed.
 2. **xargs, find -exec and parallel.** These are denied when they feed a shell `-c` without a literal script,
    when the script contains the replacement string (`{}`, `-I R`), when they put the git subcommand or command
@@ -274,13 +303,21 @@ content:
    it with the last (`git push origin claude/x$X` and `gh api repos/o/r$X` are denied, since `X=' --force'` or
    `X=' -XDELETE'` adds an option). Such an expansion among the operands of `git checkout`/`switch`/
    `symbolic-ref`/`rebase`/`worktree add` may also be no word or several, so the branch they leave counts as
-   unknown. Exceptions
+   unknown. An unquoted run-time expansion that an option parser would take as one option value or operand
+   before the command (`git -C $X status`, `git -c $X …`, `--git-dir`/`--work-tree`/`--namespace $X`,
+   `timeout $X cmd`, `nice -n $X`, `env -u $X`, `sudo -u $X`, `xargs -n $X`, `exec -a $X`, `flock $X cmd`,
+   `watch -n $X`, `bash $X`, `python3 $X`, `npx $X`, `git push --repo $X`, any unquoted run-time argument of
+   `find` or of a command runner the hook has no parser for, such as `chroot`, `strace` or `unshare`) is denied:
+   it may be several words, or none, and shift the command that runs (`X='. push --force origin main'; git -C $X
+   status` runs `git push`). The quoted form (`git -C "$X" status`, `timeout "$X" cmd`) stays allowed. Exceptions
    that stay allowed: `"$(git branch --show-current)"` and similar ref-printing substitutions; a variable
    assigned exactly such a substitution (`B=$(git branch --show-current); git push -u origin "$B"`) as long as
    it is not reassigned, `read`, `printf -v`'d, `let`-assigned, assigned in an arithmetic expression or exposed
    to a `source`d file; and a `for` loop over literal words, whose values are known. A push refspec `src:dst` whose destination is computed at run
    time is denied. For `${X:-word}`, `${X:=word}`, `${X-word}` and `${X:+word}`, the literal word counts as a
-   possible value, so `git push origin ${UNSET:-main}` is denied. A variable assigned two different values (for
+   possible value, so `git push origin ${UNSET:-main}` is denied. A push refspec with an unquoted wildcard
+   (`ma[i]n`, `ma?n`, `claude/*`) is denied: the shell may expand it to a file name (a file called `main`), and
+   git reads `*` as a pattern refspec. A variable assigned two different values (for
    example in `cond && X=…`) counts as unknown.
 5. **Git configuration that cannot be known.** `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` and
    `GIT_CONFIG_PARAMETERS` are read like `-c` entries. A key or value computed at run time, an unreadable or
@@ -429,12 +466,17 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `IFS` only known at run time makes the value a run-time one); the empty words a non-blank `IFS` character can
   produce (`a::b` with `IFS=:`) are dropped. After `command` or `builtin`, a declaration command's
   `NAME=$X` arguments are split like any other command's (bash outside POSIX mode does), so `command export
-  A=$X` may assign other variables. Pathname expansion is modelled only where it can produce an
-  option or several words in a checked position: an unquoted pattern that starts with a wildcard, or with `-`
-  and holds one (`git reset *`, `git clean -n -*`), counts as a possible option, also when the pattern comes
-  from an unquoted known value or positional parameter (`X='?-hard'; git reset $X`,
-  `bash -c 'git reset $1' _ '[-]-hard'`); a pattern with a literal start (`src/*.ts`) is checked as written.
-  `set -f`, `shopt -s nullglob`/`failglob` and `GLOBIGNORE` are not modelled.
+  A=$X` may assign other variables. Pathname expansion is approximated: an unquoted pattern that starts with
+  a wildcard, or with `-` and holds one (`git reset *`, `git clean -n -*`), counts as a possible option, also when
+  the pattern comes from an unquoted known value or positional parameter (`X='?-hard'; git reset $X`,
+  `bash -c 'git reset $1' _ '[-]-hard'`); a pattern whose last path component could match `main` (`ma[i]n`,
+  `ma?n`, `origin/ma*`, `*`) counts as a run-time value wherever it stands (a `git checkout` operand, a `for`
+  word, a `cd` or `-C` directory), since with a file called `main` it expands to that; a push refspec or a command
+  name with any wildcard is denied. Any other pattern (`src/*.ts`, `x/ma?n`) is checked as written: the file
+  names it may expand to (possibly several words) are not `main` and do not start with `-`. A bracket expression is matched as any one character (a `[` without a closing
+  `]`, as in `[ -f x ]`, is literal). `set -f`, `shopt -s nullglob`/`failglob`/`nocaseglob`/`dotglob`/`globstar`
+  and `GLOBIGNORE` are not modelled, and extended-glob patterns (`@(main)`, with `shopt -s extglob`) outside a
+  `case` pattern do not parse and fall back to rule 7.
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
   and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
@@ -446,7 +488,14 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   are not followed, except when the local command line itself contains a shell, `eval` or git word (for example
   `docker exec c bash -c '…'`).
 - **Executables and `PATH`.** A different `git` earlier on `PATH`, `GIT_EXEC_PATH`, or a renamed copy of the git
-  binary is not modelled (dashed `git-<subcommand>` names are).
+  binary is not modelled (dashed `git-<subcommand>` names are). Nor are the builtins that change what a command
+  name runs: `hash -p FILE NAME`, `enable -f`/`-n` (loading or disabling builtins), and `shopt`/`set` options
+  other than `allexport` (for example `expand_aliases` off, which makes the guard's alias check stricter than
+  the shell).
+- **Command names computed at run time are read as a fixed list.** A quoted run-time command name (`"$X" …`) is
+  checked as the builtins and programs listed under "Command names computed at run time"; a builtin outside that
+  list that changes how later commands run (`hash -p`, `enable`, `bind -x`, `fc`) is not considered. The readings
+  over-approximate: a bare push after `"$EDITOR" notes.txt` is denied, because `"$EDITOR"` may be `popd`.
 - **False positives by design.** Fail-closed rules also deny some honest commands. Examples are
   `eval "$(ssh-agent -s)"`, `bash -c "npm test $ARGS"`, `cat script | bash`, `bash <<'EOF' … EOF`,
   `cat > s.mjs <<'EOF' … EOF` followed by `node s.mjs` in the same command, `node` or `python` code that shells
@@ -462,7 +511,15 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   that would push while the line switches branches, `gh api $EP` with an unquoted run-time endpoint,
   `gh repo sync "$X"`, `gh pr close "$N"` (a run-time argument may be `--delete-branch`; a quoted `--comment`
   or `--repo` value is allowed), a command run in the background (or in a pipeline) that pushes HEAD while
-  a later command of the line switches branches, even after `wait`, a nameref (`declare -n`), `declare $OPTS x`
+  a later command of the line switches branches, even after `wait`, a quoted run-time command name with a
+  run-time argument (`"$EDITOR" "$FILE"`) or with an argument whose text names a prohibited command
+  (`"$G" pr create --body '… git push --force …'`: it may be `eval`), a bare or `HEAD` push after a quoted
+  run-time command name that is not a path (it may be `cd`), `"$PAGER"` reading a pipe or file (it may be a
+  shell), a quoted run-time command name inside `xargs` or
+  `find -exec`, unquoted run-time option values and operands (`git -C $DIR status`, `find $DIR -name x`,
+  `timeout $T cmd`), `env A=1 "$X" npm test`, a refspec or command name with an unquoted wildcard, a function
+  body that pushes `"$1"` at the top level (the body is checked where it is defined, with run-time positional
+  parameters), a nameref (`declare -n`), `declare $OPTS x`
   with run-time options, a definition of `command_not_found_handle`, `env "$X" cmd`, a push of a variable that was made readonly and then unset, an
   unquoted run-time part in a word with literal text where it could add an option or words
   (`git push -u origin claude/$TOPIC`, `gh api repos/o/r/pulls/$N`, `git -c user.name=$NAME push`,
