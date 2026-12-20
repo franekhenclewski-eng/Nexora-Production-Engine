@@ -1469,12 +1469,14 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened without the user's go-ahead (NEXORA-OP-1 §2.5), so there is no go-ahead comment to post, look up or reuse (recordGoAhead, findGoAheadComment and the issue-comment reads are gone); the gate's only write is the merge request. GET user is still read once per run, now for pr-author, and a failed read stops the run (exit 2) with nothing merged.",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened without the user's go-ahead (NEXORA-OP-1 §2.5), so there is no go-ahead comment to post, look up or reuse (recordGoAhead, findGoAheadComment and the issue-comment reads are gone); the gate's only write is the merge request. GET user is still read, now for pr-author, on each evaluation: once with --dry-run, and twice in a merge (the first evaluation and the pinned re-check right before the merge request, so pr-author is checked again just before merging); a failed read stops the run (exit 2) with nothing merged.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › the CLI exports no recordGoAhead",
         "test:tests/merge-readiness.test.ts › the CLI exports no findGoAheadComment",
         "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request",
-        "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the account the gate runs as cannot be read"
+        "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the account the gate runs as cannot be read",
+        "test:tests/merge-readiness.test.ts › reads GET user on each evaluation: once with --dry-run, twice in a merge (the first read and the pinned re-check)",
+        "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the re-check cannot read the account the gate runs as"
       ]
     },
     {

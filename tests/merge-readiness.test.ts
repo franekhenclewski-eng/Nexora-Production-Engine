@@ -959,6 +959,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     mergeRequest?: "ok" | "lost" | "refused" | "not-merged" | "unreadable" | "unreadable-unmerged" | "gateway-timeout" | "reset";
     /** The account `gh api user` reports (default VIEWER, the PR's author), or an API error. */
     viewer?: string | "error";
+    /** What `gh api user` reports from its second read on (the re-check right before merging); default: `viewer`. */
+    viewerOnRecheck?: string | "error";
     /** How main answers for the gate files: the same content (default), 404 (bootstrap) or a network error. */
     mainGate?: "same" | "missing" | "error";
     /** What `git/ref/heads/main` answers (default: main's commit MAIN_SHA). */
@@ -992,6 +994,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     const output: string[] = [];
     const prs = options.prs ?? [pr()];
     let prReads = 0;
+    let userReads = 0;
     let merged = false;
     let putSent = false;
     const io: MergePrIo = {
@@ -1017,8 +1020,10 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         // The gate writes nothing but the merge request: no comment, no label, no other method.
         if (args.some((a) => ["POST", "PATCH", "DELETE"].includes(a))) throw new Error(`unexpected write ${args.join(" ")}`);
         if (endpoint === "user") {
-          if (options.viewer === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 401: Bad credentials" });
-          return JSON.stringify({ login: options.viewer ?? VIEWER });
+          userReads += 1;
+          const viewer = userReads > 1 && "viewerOnRecheck" in options ? options.viewerOnRecheck : options.viewer;
+          if (viewer === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 401: Bad credentials" });
+          return JSON.stringify({ login: viewer ?? VIEWER });
         }
         if (endpoint === `repos/${REPO}/pulls/${N}`) {
           if (putSent) {
@@ -1545,6 +1550,35 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
 
     it("stops (exit 2, no merge) when the account the gate runs as cannot be read", () => {
       const f = fake({ viewer: "error" });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/Bad credentials/);
+    });
+
+    it("reads GET user on each evaluation: once with --dry-run, twice in a merge (the first read and the pinned re-check)", () => {
+      const userReads = (f: Fake) => f.calls.filter((c) => c.at(-1) === "user").length;
+      const dry = fake();
+      expect(runMergePr([String(N), "--dry-run"], dry.io)).toBe(0);
+      expect(userReads(dry)).toBe(1);
+      const merge = fake();
+      expect(runMergePr([String(N)], merge.io)).toBe(0);
+      expect(userReads(merge)).toBe(2);
+      // The second read comes after the first evaluation and before the merge request.
+      const putAt = merge.calls.findIndex((c) => c.includes("PUT"));
+      const reads = merge.calls.flatMap((c, i) => (c.at(-1) === "user" ? [i] : []));
+      expect(reads[1]).toBeLessThan(putAt);
+      expect(reads[1]).toBeGreaterThan(merge.calls.findIndex((c) => c.at(-1) === `repos/${REPO}/pulls/${N}`));
+    });
+
+    it("checks pr-author again in the re-check: an account change just before merging refuses (exit 1, no merge)", () => {
+      const f = fake({ viewerOnRecheck: "someone-else" });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/re-check before merging failed[\s\S]*✗ pr-author/);
+    });
+
+    it("stops (exit 2, no merge) when the re-check cannot read the account the gate runs as", () => {
+      const f = fake({ viewerOnRecheck: "error" });
       expect(runMergePr([String(N)], f.io)).toBe(2);
       expect(puts(f)).toEqual([]);
       expect(f.output.join("\n")).toMatch(/Bad credentials/);
