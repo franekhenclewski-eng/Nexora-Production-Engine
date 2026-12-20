@@ -86,10 +86,15 @@ R's review; GF-0047), because Graphify does not review a merged PR ("Not reviewe
 first"). Otherwise wait for Graphify's review of H (about 30 minutes after the last push); nothing else stands in for
 it (NEXORA-OP-1 §2.5, §11).
 
-1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from a checkout that is up to date
-   with `main`: the gate itself always runs from a fresh checkout of `main` (`main`'s files and lockfile), and what
-   still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`, the `merge-pr` script, the local git
-   and npm configuration and the `sh` that `npm run` starts the script with (the first on its PATH, which begins
+1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it (and step 2) from a
+   checkout of `main`'s commit with no local change, never from the PR branch: for example `git fetch origin main`,
+   then `git worktree add --detach <dir> origin/main` (before a later run, fetch and check out `origin/main` detached
+   there again), and run the command in `<dir>`; it needs no `npm ci` there. The wrapper of that checkout runs the gate
+   from a fresh checkout of `main` (`main`'s files and lockfile), and gate integrity compares only the three gate
+   files with `main`'s: a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch
+   its own wrapper and `merge-pr` script would decide which gate runs, so a PR that changes them is checked by its
+   own copies (NEXORA-OP-1 §2.5). What still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`,
+   the `merge-pr` script, the local git and npm configuration and the `sh` that `npm run` starts the script with (the first on its PATH, which begins
    with the local `node_modules/.bin`; `check:policy`, run with plain `node` as CI runs it, refuses a lockfile or
    `node_modules/.bin` with a bin npm links as `sh`, `node`, `npm`, `git` or `gh` (through `npm run` a planted `sh`
    or `node` would run in its place), and `node scripts/merge-pr.mjs <n> …` runs the same wrapper with no shell

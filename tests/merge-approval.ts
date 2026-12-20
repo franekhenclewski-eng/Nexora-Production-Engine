@@ -1,7 +1,14 @@
 // Detector for the per-PR approval removed by the full-merge-autonomy amendment (NEXORA-OP-1 §2.5, 2026-12-20): a
-// rule that ties a merge (or a PR's head) to the user's approval, confirmation, authorization, consent or go-ahead,
-// whatever the wording. It does not look for fixed phrases: any such word near "merge" or "head", in either order, is
-// a finding, except in these cases, checked clause by clause:
+// rule that ties a merge (or a PR's head) to the user's say. What it covers is a word list, not every wording:
+//   - an approval word (APPROVAL: approv*, confirm*, authori[sz]*, consent*, go-ahead, sign-off, signs off, OK/okay
+//     with or without an ending, permission (singular, and not permission-core or permission keys, settings, modes,
+//     rules or prompts), agreement, agree(s/d) to, say(s) yes, say-so) within 80 characters of "merg*" or "head", either order;
+//   - a phrase that leaves the merge to the user (USER_DECIDES): "only the user may/can/... merge", "merged only by
+//     the user", "ask(s/ed/ing) the user" within 40 characters of "merg*" (either order), and "the user (may/must/...)
+//     merge(s) a/any/every PR that/which/changing/touching ...".
+// A sentence that ties a merge to the user in other words (one with none of these words or phrases) is not caught;
+// each wording added here comes with self-tests (tests/merge-gate-policy-text.test.ts). A match is a finding, except
+// in these cases, checked clause by clause:
 //   - the approval is denied ("with no go-ahead", "needs no approval", "not a confirmation") in a clause that is not an
 //     exception ("except ...", "unless ...", "but ...", "still ...") and not a prohibition ("never ... without");
 //   - the clause hands a PR opened by another account to the user, and names nothing of the permission core;
@@ -10,14 +17,31 @@
 // A denial in one clause never excuses another, so "no go-ahead is needed, except ...: that one still needs the user's
 // approval for its head" is a finding. Used by tests/graphify-ledger.test.ts and tests/merge-gate-policy-text.test.ts.
 
-/** A word that asks for someone's say: approval, confirmation, authorization, consent, go-ahead, sign-off. */
-const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?s)`;
+/**
+ * A word that asks for someone's say: approval, confirmation, authorization, consent, go-ahead, sign-off, OK,
+ * permission (not the "permission core", permission keys, settings, modes, rules or prompts), agreement, saying yes.
+ */
+const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?(?:s|'?d|ed)?\b|permission(?!s|[- ](?:core|keys?|settings?|modes?|rules?|prompts?|system|checks?))|agreement|agree[sd]? to|says? yes|say-so)`;
 /** What the approval would be for: a merge or a PR's head. */
 const MERGE = String.raw`(?:merg\w*|head)`;
 const NEAR = [
   new RegExp(String.raw`\b${APPROVAL}.{0,80}?\b${MERGE}\b`, "i"),
   new RegExp(String.raw`\b${MERGE}\b.{0,80}?\b${APPROVAL}`, "i"),
 ];
+/**
+ * A phrase that leaves the merge to the user without an approval word: "only the user may merge", "merged only by the
+ * user", "ask the user before merging" (either order, within 40 characters), "the user merges a PR that changes ...".
+ */
+const USER_DECIDES = [
+  /\bonly the user\b(?:\s+\w+){0,3}?\s+merg\w*/i,
+  /\bmerg\w*\s+only\s+by\s+the\s+user\b/i,
+  /\bask\w*\s+the\s+user\b.{0,40}?\bmerg\w*/i,
+  /\bmerg\w*.{0,40}?\bask\w*\s+the\s+user\b/i,
+  /\bthe user\s+(?:(?:may|must|can|should|will|has to|needs? to|still|always|alone)\s+)*merges?\s+(?:a|any|every|each|the)\s+(?:PR|pull request)s?\s+(?:that|which|changing|touching)\b/i,
+];
+/** A denial of a USER_DECIDES phrase: "no need to ask the user before merging", "never asks the user". */
+const USER_DECIDES_DENIED = /\b(?:no need to|never|not|no longer|without|don't|do not|does not|doesn't)\s+(?:\w+\s+){0,1}?ask\w*\s+the\s+user\b/i;
+
 /** A denial right before the approval word: "no go-ahead", "not a confirmation", "without the user's approval". */
 const DENIED = new RegExp(
   String.raw`\b(?:no|not an?|nor an?|nor|without(?: an?| the| any)?)\s+(?:(?:user|owner)'s\s+|(?:explicit|separate|further|written|prior|per-PR)\s+)*${APPROVAL}`,
@@ -76,10 +100,14 @@ function clausesOf(sentence: string): Array<{ text: string; exception: boolean }
  */
 function clauseTiesMergeToApproval(clause: { text: string; exception: boolean }, handOff: boolean): boolean {
   const text = clause.text;
-  if (!NEAR.some((re) => re.test(text))) return false;
+  const near = NEAR.some((re) => re.test(text));
+  // "merge without asking the user" is a prohibition that requires the asking: only a plain denial excuses it.
+  const userDecides =
+    USER_DECIDES.some((re) => re.test(text)) && !(USER_DECIDES_DENIED.test(text) && !/\b(?:never|not|only)\b[^.]*\bwithout\b/i.test(text));
+  if (!near && !userDecides) return false;
   const aboutOthers = OTHER_ACCOUNT.test(text) || (handOff && /\b(?:those|them|such (?:a )?PRs?)\b/i.test(text));
   if (aboutOthers && !PERMISSION_CORE.test(text)) return false;
-  if (clause.exception) return true;
+  if (clause.exception || userDecides) return true;
   // Excused only when every approval word in the clause is denied and nothing turns the denial into a requirement.
   const approvals = text.match(new RegExp(String.raw`\b${APPROVAL}`, "gi")) ?? [];
   const denials = text.match(DENIED) ?? [];
@@ -87,7 +115,7 @@ function clauseTiesMergeToApproval(clause: { text: string; exception: boolean },
   return /\bwithout\b/i.test(denials.join(" ")) && PROHIBITION.test(text);
 }
 
-/** The sentences of `text` that tie a merge (or a PR's head) to the user's approval in any wording. */
+/** The sentences of `text` that tie a merge (or a PR's head) to the user's say in the wordings listed at the top. */
 export function mergeApprovals(text: string): string[] {
   return sentencesOf(text).filter((sentence) => {
     const plain = OTHER_SENSES.reduce((rest, [re, by]) => rest.replace(re, by), sentence);

@@ -63,12 +63,15 @@ through one command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squ
 [`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). Since the full-merge-autonomy amendment of
 2026-12-20 that includes PRs that change the permission core (the policy, the hook, the gate, CI, `.claude`
 settings, `package.json` scripts), with no go-ahead from the user; the go-ahead option, its PR comment, the
-permission-core ("protected-paths") condition and the ledger's independent-review records were removed, because
-they served only the go-ahead rule. It merges only when the PR is open, targets `main` from this repository, was
+permission-core ("protected-paths") condition and the ledger's independent-review records were removed. With them
+went what kept a PR's own `ci.yml`, `check:policy`, wrapper and `merge-pr` script from checking that PR: a PR that
+changes them is checked by its own copies (its Verify run is its own `ci.yml` and `check:policy`), so the agent runs
+`npm run merge-pr` from a checkout of `main`'s commit, never from the PR branch (NEXORA-OP-1 §2.5). It merges only when the PR is open, targets `main` from this repository, was
 opened by the account the gate runs as (the PR's `user.login` against `GET /user`: a PR opened by anyone else is
 left to the user, so third-party code in this public repository does not reach `main` through the agent), and has
-the expected head; the gate that runs equals `main`'s copy, so a PR is judged by the gate already on `main`, never
-by one it changed; `main`'s server rules are in place; every check on the head has completed (except the Graphify
+the expected head; the three gate files that run (`src/github/merge-readiness.ts`, `src/github/merge-pr-cli.ts`,
+`src/quality/graphify-ledger.ts`) equal `main`'s copy, so a PR is never judged by gate files it changed (gate
+integrity covers only those three files); `main`'s server rules are in place; every check on the head has completed (except the Graphify
 app's own run, which is not a required check and may still be queued or in progress), every Verify run (from the app
 the ruleset pins) succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a
 same-named check run from another app — reviewed the PR under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes),
@@ -623,7 +626,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   directives the package read. A local `npm run verify` proves nothing about such a bin. Until 2026-12-20
   `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR
   needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5), and what keeps such a bin out of `main` is
-  `check:policy` in CI's required Verify check, which covers only the tool names above (`sh`, `bash`, `node`,
+  `check:policy` in CI's required Verify check (the PR's own copy, run by the PR's own `ci.yml`: a PR that changes
+  either is checked by its own versions, NEXORA-OP-1 §2.5), which covers only the tool names above (`sh`, `bash`, `node`,
   `npm`, `npx`, `git`, `gh`), not the provider of another tool a script runs (`tsx`, `tsc`, `eslint`, `vitest`).
   It does not cover a `node_modules` installed by hand or from another lockfile, an ancestor directory's
   `node_modules/.bin` or a local `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
@@ -650,8 +654,10 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
   fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
   `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a
-  mismatch stops the run. What remains local, and can still decide what runs, is the wrapper itself (kept in place
-  by `check:policy`), the caller's environment and npm configuration (`npm run` turns a local,
+  mismatch stops the run. What remains local, and can still decide what runs, is the wrapper itself (the copy in the
+  checkout the command is started in; `check:policy` checks only that it still names `main`'s gate, and a PR's CI
+  runs the PR's own `check:policy`, so the command runs from a checkout of `main`'s commit, never from the PR
+  branch, NEXORA-OP-1 §2.5), the caller's environment and npm configuration (`npm run` turns a local,
   even uncommitted, `.npmrc` `node-options` into `NODE_OPTIONS` before the wrapper starts, so that code runs in the
   wrapper's own process; only its children are cleaned), `git` with the repository's `origin` URL (which `main` is
   fetched from) and local git configuration, `npm` with the user's npm configuration (packages are checked against

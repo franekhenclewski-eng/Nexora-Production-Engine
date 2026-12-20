@@ -1298,24 +1298,25 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
    */
   const HISTORY_PASSAGES: Record<string, string[]> = {
     "docs/policy/OPERATING-POLICY.md": [
-      "**Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that only served the go-ahead rule and is gone: the gate has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the ledger has no independent-review records.",
+      "**Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that is gone: the gate has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the ledger has no independent-review records.",
     ],
     "docs/quality/GRAPHIFY-LEDGER.md": [
       "**No independent-review records** (NEXORA-OP-1 §2.5, user decision of 2026-12-20). The ledger used to hold an `independentReviews` array: an independent review of R..T that, only together with the user's go-ahead for the PR and head, could cover a head Graphify did not review. Nothing reads it since the go-ahead was removed, so the array, its schema and its procedure are gone.",
     ],
     "docs/quality/GUARD-RAILS.md": [
-      'the go-ahead option, its PR comment, the permission-core ("protected-paths") condition and the ledger\'s independent-review records were removed, because they served only the go-ahead rule.',
+      'the go-ahead option, its PR comment, the permission-core ("protected-paths") condition and the ledger\'s independent-review records were removed.',
       "Until 2026-12-20 `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5),",
     ],
     "docs/STATUS.md": [
-      'Removed with the go-ahead, because they served only that rule: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
+      'Removed with the go-ahead: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
     ],
   };
   /**
    * A statement that offers the removed go-ahead route (an independent review in the ledger, or the go-ahead) in the
-   * old fixed phrases. Any other wording of a per-PR approval (the user's approval, confirmation, authorization or
-   * go-ahead tied to a merge or a head, in either order) is caught by mergeApprovals (tests/merge-approval.ts), which
-   * does not depend on the word "go-ahead" and lets no denial excuse an exception that follows it.
+   * old fixed phrases. Other wordings of a per-PR approval are caught by mergeApprovals (tests/merge-approval.ts) when
+   * they use a word or phrase it lists (approval, confirmation, authorization, go-ahead, permission, "only the user may
+   * merge", "ask the user before merging", ... tied to a merge or a head); it does not depend on the word "go-ahead"
+   * and lets no denial excuse an exception that follows it. A wording it does not list is not caught.
    */
   const GO_AHEAD_ROUTE = [
     /--user-authorized/,
@@ -1466,7 +1467,8 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(offersGoAheadRoute("The ledger used to hold an `independentReviews` array; it is gone.")).toHaveLength(1);
     expect(offersGoAheadRoute("- removed: the old flag\n- merge with `--user-authorized`")).toHaveLength(1);
     expect(offersGoAheadRoute("The old flags were removed. Merge with `--user-authorized` after that.")).toHaveLength(1);
-    // A per-PR approval in any wording, not only "go-ahead"; a denial before "except"/"still" excuses nothing after it.
+    // A per-PR approval in the wordings mergeApprovals lists, not only "go-ahead"; a denial before "except"/"still"
+    // excuses nothing after it.
     expect(
       offersGoAheadRoute(
         "No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",

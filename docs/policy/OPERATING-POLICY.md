@@ -19,7 +19,7 @@
 | Amended   | 2026-12-20 — §2.5/§7/§11 (GF-0047): an `independentReviews` record is written by the PR itself, so on its own it never lets a head merge. The head counts as reviewed through Graphify's review of an older commit only when that commit is an ancestor of the head and the ledger is the only path that differs between their trees; otherwise the gate waits while Graphify's run on the head is queued or in progress and then refuses, and a record covering the changes counts only with the user's explicit go-ahead for that PR and head (`--user-authorized`), and only once that run is no longer queued or in progress — on the user's explicit instruction — its go-ahead route superseded by the full-merge-autonomy amendment of 2026-12-20 below |
 | Amended   | 2026-12-20 — §2.5 step 4 (GF-0052, GF-0053): the gate's PR comment records the user's go-ahead (the words, the full head SHA, the UTC time) and that the merge request follows, and never states that the PR is merged; a run again for the same PR, head and words reuses it instead of posting a second one; nothing is merged unless the comment is confirmed on the PR — made in PR #2, which changes the permission core and so takes effect only when the user merges it — superseded by the full-merge-autonomy amendment of 2026-12-20 below |
 | Amended   | 2026-12-20 — §2.3/§8a (§11 is referenced, not amended): one concrete topic per PR, a review of the whole PR diff before pushing, the guard hook frozen after PR #2, and a one-sentence PR-split statement when a new topic starts, on the user's explicit instruction |
-| Amended   | 2026-12-20 — §2.3/§2.5/§3/§7/§8a/§11: **full merge autonomy**, on the user's explicit instruction (given in Polish: full autonomy, change §2.5 to achieve it and remove what was there only to cover the go-ahead rule, so that the user's confirmation is not needed). The agent merges every ready PR it opened into `main` itself through `npm run merge-pr`, permission-core PRs included, with no go-ahead from the user; the go-ahead machinery is removed (the permission-core condition and its protected paths, the `--user-authorized` option, the go-ahead PR comment, the ledger's `independentReviews` and the report's go-ahead paragraph); a new gate condition: the PR was opened by the account the gate runs as (a PR opened by anyone else is left to the user). PR #2 is the last PR the user merges by hand |
+| Amended   | 2026-12-20 — §2.3/§2.5/§3/§7/§8a/§11: **full merge autonomy**, on the user's explicit instruction (given in Polish: full autonomy, change §2.5 to achieve it and remove what was there only to cover the go-ahead rule, so that the user's confirmation is not needed). The agent merges every ready PR it opened into `main` itself through `npm run merge-pr`, permission-core PRs included, with no go-ahead from the user; the go-ahead machinery is removed (the permission-core condition and its protected paths, the `--user-authorized` option, the go-ahead PR comment, the ledger's `independentReviews` and the report's go-ahead paragraph); a new gate condition: the PR was opened by the account the gate runs as (a PR opened by anyone else is left to the user). PR #2 is the last PR opened by the agent that the user merges by hand. Gate integrity compares only the three gate files with `main`'s, so a PR that changes `ci.yml`, `check:policy`, the wrapper `scripts/merge-pr.mjs` or the `merge-pr` script is checked by its own copies of them, and the agent runs `npm run merge-pr` only from a checkout of `main`'s commit |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -100,12 +100,13 @@ investigate runner limitations; optimize execution time **without reducing verif
 ### 2.5 Merging into `main` (gated; full merge autonomy since the user's decision of 2026-12-20)
 
 The agent merges every ready pull request it opened into `main` itself, without asking, **only** through the gated
-command `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]` (`scripts/merge-pr.mjs` runs
-`main`'s gate, `src/github/merge-pr-cli.ts`, from a fresh checkout of `main`), and only after the §11 verification of
-the PR's current head on GitHub (its checks, mergeability and reviews). That includes PRs that change the policy, the
-guard hook, the gate, CI, `.claude` settings or `package.json` scripts: **no go-ahead from the user is needed or asked
-for** (user decision, 2026-12-20: full merge autonomy; PR #2 is the last PR the user merges by hand). The command
-merges only when every gate condition holds:
+command `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`, run from a checkout of
+`main`'s commit and never from the PR branch (`scripts/merge-pr.mjs` of that checkout runs `main`'s gate,
+`src/github/merge-pr-cli.ts`, from a fresh checkout of `main`; below: what a PR's own copies decide), and only after
+the §11 verification of the PR's current head on GitHub (its checks, mergeability and reviews). That includes PRs
+that change the policy, the guard hook, the gate, CI, `.claude` settings or `package.json` scripts: **no go-ahead
+from the user is needed or asked for** (user decision, 2026-12-20: full merge autonomy; PR #2 is the last PR opened
+by the agent that the user merges by hand). The command merges only when every gate condition holds:
 
 - the PR is open, not a draft and not merged; its base is `main`; its head branch is in this repository (no forks);
 - the PR was **opened by the account the gate runs as** (the PR's `user.login` equals the login `GET /user`
@@ -116,8 +117,10 @@ merges only when every gate condition holds:
 - the head is the expected one (`--head`), and exactly that head SHA is merged (GitHub refuses if it moved);
 - `main` is protected on the server (deletion, non-fast-forward, pull-request and required-status-check rules,
   with the Verify check required);
-- gate integrity: the gate that runs is `main`'s own (its files equal `main`'s copy), so a PR is always judged by
-  the gate already on `main`, never by one it changed; a change to the gate takes effect only once it is merged;
+- gate integrity: the gate that runs is `main`'s own: its three files (`src/github/merge-readiness.ts`,
+  `src/github/merge-pr-cli.ts`, `src/quality/graphify-ledger.ts`) equal `main`'s copy, so a PR is never judged by
+  gate files it changed, and a change to them takes effect only once it is merged. Gate integrity covers only those
+  three files, not CI, `check:policy`, the wrapper or the `merge-pr` script (below);
 - every check on the head has completed — except the Graphify app's own run, which is not a required check and may
   still be queued or in progress (below); every Verify run (from the app the ruleset requires) succeeded; no check
   failed, was cancelled or timed out (a Graphify run that failed still refuses);
@@ -150,6 +153,23 @@ merges only when every gate condition holds:
 - GitHub reports the PR mergeable and clean (unstable only when the sole non-green check is the Graphify app's run:
   queued, in progress or neutral).
 
+**What a PR's own copies decide.** Only the three gate files are compared with `main`'s. The Verify check runs on
+the `pull_request` event, so a PR's Verify run is the PR's own `ci.yml` running the PR's own
+`scripts/check-policy.mjs`; and `npm run merge-pr` runs the `merge-pr` script and the wrapper `scripts/merge-pr.mjs`
+of the checkout it is started in, and that wrapper decides which gate runs. So a PR that changes `ci.yml`,
+`scripts/check-policy.mjs`, `scripts/merge-pr.mjs` or the `merge-pr` script is checked by its own versions of them:
+what binds such a change is §3 (required checks are never weakened, skipped or disabled) and the review before every
+push (§2.3), not the gate. To keep at least the wrapper and the `merge-pr` script `main`'s, the agent runs
+`npm run merge-pr` only from a checkout of `main`'s commit with no local change, never from the PR branch: for
+example a detached worktree at `origin/main` (`git fetch origin main`, then `git worktree add --detach <dir>
+origin/main`; fetch and check out `origin/main` detached there again before a later run). It needs no `npm ci`: the
+wrapper uses Node's built-ins only and installs `main`'s lockfile in its own temporary directory. `check:policy`, in
+the Verify check, refuses a lockfile or `node_modules/.bin` with a bin npm links as `sh`, `bash`, `node`, `npm`,
+`npx`, `git` or `gh`, a lockfile package that is not a registry tarball or bundled, a tracked file under
+`node_modules`, and a `ci.yml` whose policy steps do not come first and in order (details in
+[`docs/quality/GUARD-RAILS.md`](../quality/GUARD-RAILS.md#known-limitations)); like the rest of the Verify run, it is
+the PR's own copy that runs.
+
 After the merge request the gate reads the PR again and reports the state it reads, never a guess (GF-0051): exit 0
 merged at the evaluated head; exit 1 not merged — a condition failed, or GitHub definitely refused the request;
 exit 2 nothing merged before the request (a usage, network or API error), or, after it, a state the gate cannot
@@ -174,14 +194,18 @@ the ledger changed), and the report names which (§11).
 **Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the
 policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed
 the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded
-in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that only served the
-go-ahead rule and is gone: the gate has no permission-core condition (no protected path list, no `package.json` or
-`package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a
-PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the
-ledger has no independent-review records. Where a piece of that code is also needed for gate integrity, the
+in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that is gone: the gate
+has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no
+tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links,
+submodules or other file modes), no go-ahead option and no go-ahead comment, and the
+ledger has no independent-review records. The protected paths also did something else: they kept the
+agent from merging on its own a PR that changes `ci.yml`, `check:policy`, the wrapper or the `merge-pr` script and
+is checked by its own changed copies of them; that went with them (above: what a PR's own copies decide).
+`check:policy`'s own bin, lockfile and `ci.yml` checks stay. Where a piece of the removed code is also needed for gate integrity, the
 ledger-only comparison above or the outcome check, it stays under that condition. What protects `main` now: the
-server ruleset (the Verify check required), gate integrity, the author condition, the Graphify and ledger conditions
-above and the denied raw merge commands. The user may still merge any PR themselves.
+server ruleset (the Verify check required, run from the PR's own `ci.yml`), gate integrity (the three gate files),
+the run from a checkout of `main`'s commit, the author condition, the Graphify and ledger conditions above, §3 and
+the review before every push, and the denied raw merge commands. The user may still merge any PR themselves.
 
 ## 3. Prohibited without explicit authorization
 

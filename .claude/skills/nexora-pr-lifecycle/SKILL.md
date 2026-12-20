@@ -29,10 +29,12 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
    follows them.
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): every ready PR you opened, permission-core PRs included (the policy,
     the hook, the gate, CI, `.claude` settings, `package.json` scripts), with no go-ahead from the user — only through
-    `npm run merge-pr -- <n> --head <sha>` (run it with `--dry-run` first; exit 3 = wait and retry; exit 1 = fix, or
-    not merged after GitHub definitely refused the merge request; exit 2 after the merge request = state unknown:
-    check the PR by hand, never report it merged or not merged blindly). Never a raw merge command, the merge API, the
-    UI or an admin bypass. The gate merges only a PR opened by the account it runs as; leave a PR opened by anyone
+    `npm run merge-pr -- <n> --head <sha>`, run from a checkout of `main`'s commit (a detached worktree at
+    `origin/main`, PR-LIFECYCLE §8), never from the PR branch: gate integrity compares only the three gate files, so
+    a PR's own CI, `check:policy`, wrapper and `merge-pr` script check that PR (run it with `--dry-run` first;
+    exit 3 = wait and retry; exit 1 = fix, or not merged after GitHub definitely refused the merge request; exit 2
+    after the merge request = state unknown: check the PR by hand, never report it merged or not merged blindly).
+    Never a raw merge command, the merge API, the UI or an admin bypass. The gate merges only a PR opened by the account it runs as; leave a PR opened by anyone
     else to the user.
     The merge needs a settled Graphify review made for this PR (of the head, or of an older commit with only the
     ledger changed since) with all its findings resolved; a completed head review, clean or with findings, is never
