@@ -1,0 +1,47 @@
+# CLAUDE.md — NEXORA Production Engine
+
+NEXORA is an autonomous website-production engine: a concise project brief in → analysed requirements,
+documented assumptions, stack, external dependencies and an adaptive workflow plan out — then the
+development lifecycle proceeds autonomously.
+
+## Governing documents (read before non-trivial work)
+
+| ID | Document | Scope |
+| --- | --- | --- |
+| `NEXORA-OP-1` | [docs/policy/OPERATING-POLICY.md](docs/policy/OPERATING-POLICY.md) | **Authoritative** autonomy, Git, GitHub, PR and CI/CD policy |
+| `NEXORA-PR-1` | [docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md](docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md) | Minimal intake and adaptive workflows |
+| — | [docs/workflows/PR-LIFECYCLE.md](docs/workflows/PR-LIFECYCLE.md) | PR and CI procedure |
+| — | [docs/standards/DEVELOPMENT-STANDARDS.md](docs/standards/DEVELOPMENT-STANDARDS.md) | Engineering standards |
+| — | [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) | Architecture and ADRs |
+| — | [docs/integrations/MICROSOFT-365.md](docs/integrations/MICROSOFT-365.md) | "Nexora documents" folder (client document templates) |
+| — | [docs/STATUS.md](docs/STATUS.md) | Current project status |
+
+## Always-on rules (summary of NEXORA-OP-1 — the policy file wins on any conflict)
+
+- **Autonomous by default.** Do not ask approval for ordinary, reversible engineering or GitHub operations
+  (branch, commit, push feature branches, open/update PRs, fix CI, answer reviews). Document assumptions and continue.
+- **Never without explicit authorization:** force-push, history rewrite, merge into `main`, deleting important
+  branches/data, destructive cleanup, weakening required checks.
+- **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
+  external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
+  Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
+- **Before every push:** right branch, only intended changes, no secrets or sensitive data.
+- **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
+  End PR reports with a status from NEXORA-OP-1 §7.
+
+## Commands
+
+```bash
+npm run verify          # lint + typecheck + tests + policy integrity + build (run before pushing)
+npm run nexora -- plan examples/briefs/pl-bakery-website.yaml   # brief → project plan (markdown)
+npm run nexora -- workflows                                    # adaptive workflow catalog
+npm run nexora -- documents                                    # Microsoft 365 client-document registry
+```
+
+## Repository conventions
+
+- TypeScript strict, ESM (`.js` suffix in relative imports), zod for every external input.
+- Shared domain contract: `src/types.ts`. Workflow catalog: `workflows/catalog/<id>.yaml` (file stem = id).
+- Agents: `.claude/agents/`. Skills: `.claude/skills/`. Both reference NEXORA-OP-1 instead of restating it.
+- Client-document templates live in Microsoft 365 OneDrive folder **"Nexora documents"**, registered in
+  `integrations/microsoft365/nexora-documents.json`. Never commit client documents or personal data to the repo.

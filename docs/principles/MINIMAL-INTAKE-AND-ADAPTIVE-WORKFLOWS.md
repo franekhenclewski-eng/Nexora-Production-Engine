@@ -1,0 +1,77 @@
+# NEXORA Principle — Minimal Project Intake and Adaptive Autonomous Workflows
+
+| Field     | Value                                                                       |
+| --------- | --------------------------------------------------------------------------- |
+| Status    | **Permanent product principle**                                             |
+| Principle ID | `NEXORA-PR-1`                                                            |
+| Adopted   | 2026-12-19                                                                  |
+| Relation  | Operates within the autonomy boundaries of [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md). |
+
+## 1. Goal
+
+Starting a new website project requires only a **concise brief** from the user. NEXORA performs the analysis
+and preparation, and the majority of the development lifecycle then proceeds autonomously.
+
+Optimize for **minimal user involvement, maximum practical automation, project-specific adaptability and
+consistently high production quality** — not automation for its own sake.
+
+## 2. Minimal brief
+
+Required (and nothing else):
+
+| Field | Meaning |
+| --- | --- |
+| `project.name` | Working name of the project |
+| `project.purpose` | Why the website exists |
+| `goals.primaryOutcome` | The result the site must deliver (leads, sales, sign-ups, bookings…) |
+| `audience.primary` | Who the site is for |
+| `features[]` | Essential functionality, in free text (Polish or English) |
+
+Optional context (business, brand, existing website, locales, budget tier, deadline, preferred stack, hosting,
+assets) improves the plan but is never mandatory. Schema: [`src/brief/schema.ts`](../../src/brief/schema.ts).
+Examples: [`examples/briefs/`](../../examples/briefs/).
+
+## 3. What NEXORA does independently from the brief
+
+| Responsibility | Implemented by |
+| --- | --- |
+| Normalize free-text features into canonical capabilities (EN + PL) | `src/analysis/features.ts` |
+| Classify the project archetype | `src/analysis/classify.ts` |
+| Identify missing but necessary requirements | `src/analysis/gaps.ts` |
+| Make and **document** reasonable assumptions for non-critical details | `src/analysis/gaps.ts` → plan `assumptions` |
+| Select technology stack and architecture | `src/stack/select.ts` |
+| Identify infrastructure, account, access and external dependencies **early** | `src/dependencies/detect.ts` |
+| Select workflows, agents, Skills, templates and automation | `src/workflows/planner.ts` + `workflows/catalog/` |
+| Establish implementation and validation plan | `src/plan/build.ts` |
+| Attach the client documents needed at each stage | `src/integrations/documents.ts` (Microsoft 365 "Nexora documents") |
+| Start productive work without repeated clarification | plan readiness: `ready-to-start` / `ready-with-assumptions` |
+
+Only **blocking** gaps — those NEXORA must not assume because they involve money, legal commitments,
+credentials or fundamental product direction (`NEXORA-OP-1 §4`) — are turned into questions for the user.
+Everything else proceeds on documented assumptions.
+
+## 4. Adaptive workflows — foundations, not templates
+
+Every catalog workflow (`workflows/catalog/*.yaml`) is evaluated per project and receives one mode:
+
+| Mode | Meaning |
+| --- | --- |
+| `reuse` | The shared workflow fits as is. |
+| `configure` | Reused with project-specific configuration (rules in `adaptation.configure`). |
+| `custom` | Substantially redesigned for this project (rules in `adaptation.redesign`). |
+
+Where the catalog has no fitting workflow (e.g. a bespoke feature), NEXORA **generates** a custom workflow.
+When a workflow proves insufficient, extend, combine or rebuild it in the catalog while preserving shared
+capabilities — never fork parallel copies.
+
+Lifecycle coverage: intake and requirements · audits and modernization · architecture and technology selection ·
+design system · content and assets · component and page development · responsive implementation ·
+SEO and accessibility · testing and visual validation · performance · deployment preparation ·
+post-delivery maintenance.
+
+## 5. Evolution rules
+
+1. Add automation where a step is **repeatable across projects**; keep project-specific steps explicit.
+2. Every new workflow needs: conditions (`appliesWhen`), adaptation rules, validation checks and tests.
+3. A rule that produced a wrong plan gets a regression test with the brief that exposed it.
+4. Review the catalog after each delivered project (maintenance workflow) and record learnings in an ADR when they change architecture.

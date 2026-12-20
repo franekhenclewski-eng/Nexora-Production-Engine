@@ -1,0 +1,63 @@
+# NEXORA Architecture Overview
+
+## 1. System shape
+
+NEXORA has two layers:
+
+1. **Deterministic planning engine** (this repository, TypeScript) — turns a minimal brief into a reproducible
+   `ProjectPlan`. Rule-based, pure, fully tested ([ADR-0001](adr/0001-deterministic-planning-engine.md)).
+2. **Autonomous execution layer** — Claude Code agents and Skills (`.claude/`) that read the plan and execute
+   the selected workflows under the operating policy [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md).
+
+```text
+brief.yaml ──► validate (zod) ──► normalize features ──► classify ──► resolve locales ──► profile
+                                                                                        │
+          ┌──────────────── analyzeGaps ◄──────────────────────────────────────────────┤
+          │                 selectStack ◄──────────────────────────────────────────────┤
+          │                 detectDependencies ◄───────────────────────────────────────┤
+          │                 planWorkflows (catalog YAML, adaptation modes) ◄────────────┘
+          │                 documentsForWorkflows (Microsoft 365 registry)
+          ▼
+     ProjectPlan ──► renderPlanMarkdown / JSON ──► agents & Skills execute workflows
+```
+
+## 2. Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `src/types.ts` | Shared domain contract (the only cross-module coupling) |
+| `src/brief/` | Brief schema (`schema.ts`) and file loading (`load.ts`) |
+| `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
+| `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
+| `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
+| `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner |
+| `src/integrations/` | Microsoft 365 client-document registry |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict |
+| `src/report/` | Markdown rendering |
+| `src/cli.ts` | `nexora plan | validate | workflows | documents` |
+| `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
+| `integrations/microsoft365/` | Registry of the "Nexora documents" OneDrive folder |
+| `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
+
+## 3. Key design decisions
+
+| ADR | Decision |
+| --- | --- |
+| [0001](adr/0001-deterministic-planning-engine.md) | Deterministic, rule-based TypeScript planning engine; LLM agents execute, not plan-generate |
+| [0002](adr/0002-adaptive-workflow-catalog.md) | YAML workflow catalog with condition DSL and reuse/configure/custom adaptation modes |
+| [0003](adr/0003-client-documents-in-microsoft-365.md) | Client document templates live in Microsoft 365; repository holds only a registry |
+| [0004](adr/0004-toolchain-pinning.md) | Toolchain pinned to TypeScript 6.0.x for typescript-eslint compatibility |
+
+## 4. Readiness model
+
+| Readiness | Condition | Next step |
+| --- | --- | --- |
+| `ready-to-start` | No gaps | Execute workflows |
+| `ready-with-assumptions` | Only non-blocking gaps, each with a documented assumption | Execute workflows; assumptions visible in plan |
+| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction) | Ask only the blocking questions (CLI exit code 2) |
+
+## 5. Extension points
+
+- New capability → add to `CAPABILITIES`, keyword dictionary, stack/dependency rules, workflow conditions, tests.
+- New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order).
+- New client document → registry entry + reference from a workflow's `clientDocuments`.
