@@ -1479,7 +1479,9 @@ describe("guard-git: loop analysis is bounded and the hook always decides in tim
         }
       },
     },
-    { name: "a backtracking regular expression", fn: () => /^(a+)+$/.test(`${"a".repeat(64)}b`) },
+    // Polynomial backtracking (about n^6 steps: 80 characters take about 1 s, 400 would take hours) keeps the run
+    // inside the regular-expression engine without an exponential pattern; the input is a fixed test string.
+    { name: "a backtracking regular expression", fn: () => /^a*a*a*a*a*a*b$/.test("a".repeat(400)) },
   ])("the in-thread stage's hard time limit stops $name", ({ fn }) => {
     const start = Date.now();
     expect(withHardLimit(fn, 50)).toEqual({ done: false });
