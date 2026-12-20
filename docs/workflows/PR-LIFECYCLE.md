@@ -92,8 +92,8 @@ it (NEXORA-OP-1 §2.5, §11).
    there again), and run the command in `<dir>`; it needs no `npm ci` there. The wrapper of that checkout runs the gate
    from a fresh checkout of `main` (`main`'s files and lockfile), and gate integrity compares only the three gate
    files with `main`'s: a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch
-   its own wrapper and `merge-pr` script would decide which gate runs, so a PR that changes them is checked by its
-   own copies (NEXORA-OP-1 §2.5). What still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`,
+   its own wrapper and `merge-pr` script would decide which gate runs, which is why the command runs from `main`'s
+   commit (NEXORA-OP-1 §2.5). What still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`,
    the `merge-pr` script, the local git and npm configuration and the `sh` that `npm run` starts the script with (the first on its PATH, which begins
    with the local `node_modules/.bin`; `check:policy`, run with plain `node` as CI runs it, refuses a lockfile or
    `node_modules/.bin` with a bin npm links as `sh`, `node`, `npm`, `git` or `gh` (through `npm run` a planted `sh`

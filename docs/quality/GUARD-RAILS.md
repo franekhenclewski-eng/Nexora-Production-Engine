@@ -64,9 +64,10 @@ through one command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squ
 2026-12-20 that includes PRs that change the permission core (the policy, the hook, the gate, CI, `.claude`
 settings, `package.json` scripts), with no go-ahead from the user; the go-ahead option, its PR comment, the
 permission-core ("protected-paths") condition and the ledger's independent-review records were removed. With them
-went what kept a PR's own `ci.yml`, `check:policy`, wrapper and `merge-pr` script from checking that PR: a PR that
-changes them is checked by its own copies (its Verify run is its own `ci.yml` and `check:policy`), so the agent runs
-`npm run merge-pr` from a checkout of `main`'s commit, never from the PR branch (NEXORA-OP-1 §2.5). It merges only when the PR is open, targets `main` from this repository, was
+went what kept a PR that changes `ci.yml`, `check:policy`, the wrapper or the `merge-pr` script from being merged on
+the agent's own: its Verify run is its own `ci.yml` and `check:policy`, and run from the PR branch its own wrapper and
+`merge-pr` script would decide which gate runs, so the agent runs `npm run merge-pr` from a checkout of `main`'s
+commit, never from the PR branch (NEXORA-OP-1 §2.5). It merges only when the PR is open, targets `main` from this repository, was
 opened by the account the gate runs as (the PR's `user.login` against `GET /user`: a PR opened by anyone else is
 left to the user, so third-party code in this public repository does not reach `main` through the agent), and has
 the expected head; the three gate files that run (`src/github/merge-readiness.ts`, `src/github/merge-pr-cli.ts`,

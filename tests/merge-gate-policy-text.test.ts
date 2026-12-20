@@ -3,8 +3,8 @@
 // go-ahead machinery (the permission-core condition, --user-authorized, the go-ahead PR comment, the ledger's
 // independent-review records) is gone; the quality conditions stay and a PR opened by another account is left to the
 // user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
-// per-PR approval in the other wordings tests/merge-approval.ts covers (approval, confirmation, authorization,
-// consent, go-ahead, sign-off, the user's permission, asking the user, a merge only the user may do).
+// per-PR approval in the other wordings tests/merge-approval.ts covers (its APPROVAL and USER_DECIDES lists; a wording
+// outside them is not caught).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,7 +106,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(text).not.toMatch(/independentReviews/);
     expect(text).not.toMatch(/\(b\) report the head to the user/);
     // Nowhere in the rules (outside the amendment history) is the go-ahead route still offered in its old phrases; any
-    // other wording of a per-PR approval is checked by "the policy body ... asks for no go-ahead" (mergeApprovals).
+    // other wording tests/merge-approval.ts covers is checked by "the policy body ... asks for no go-ahead" (mergeApprovals).
     const body = norm(policyBody(POLICY));
     expect(body).not.toMatch(/--user-authorized/);
     expect(body).not.toMatch(/independentReviews/);
@@ -294,14 +294,14 @@ describe("NEXORA-OP-1 §2.5: what gate integrity covers, and what a PR's own cop
     expect(text).toMatch(/Gate integrity covers only those three files, not CI, `check:policy`, the wrapper or the `merge-pr` script/);
   });
 
-  it("§2.5 says a PR that changes CI, check:policy, the wrapper or the merge-pr script is checked by its own copies", () => {
+  it("§2.5 says a PR that changes CI or check:policy is checked by its own copies, and the wrapper or merge-pr script would be from the PR branch", () => {
     const text = norm(s25(POLICY));
     // The premises: CI runs on pull_request (the PR's own ci.yml), and `npm run merge-pr` runs the checkout's wrapper.
     expect(read(".github/workflows/ci.yml")).toMatch(/^\s+pull_request:/m);
     expect(JSON.parse(read("package.json")).scripts["merge-pr"]).toBe('"$npm_node_execpath" scripts/merge-pr.mjs');
     expect(text).toMatch(/\*\*What a PR's own copies decide\.\*\* Only the three gate files are compared with `main`'s/);
     expect(text).toMatch(/a PR's Verify run is the PR's own `ci\.yml` running the PR's own `scripts\/check-policy\.mjs`/);
-    expect(text).toMatch(/So a PR that changes `ci\.yml`, `scripts\/check-policy\.mjs`, `scripts\/merge-pr\.mjs` or the `merge-pr` script is checked by its own versions of them/);
+    expect(text).toMatch(/So a PR that changes `ci\.yml` or `scripts\/check-policy\.mjs` is checked by its own versions of them, and one that changes `scripts\/merge-pr\.mjs` or the `merge-pr` script would be, if the command ran from the PR branch/);
     expect(text).toMatch(/what binds such a change is §3 \(required checks are never weakened, skipped or disabled\) and the review before every push \(§2\.3\), not the gate/);
   });
 
@@ -372,6 +372,9 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     // A denial of one "ask the user" phrase excuses no other phrase in the same clause.
     "The agent does not ask the user about tests, and it asks the user before merging a PR that changes the hook.",
     "The agent never asks the user for docs PRs and always asks the user before it merges a hook PR.",
+    "The agent does not ask the user, and only the user merges hook PRs.",
+    "It does not ask the user and the user merges a PR that changes the hook.",
+    "Never merge a hook PR without the user's OK.",
   ])("catches: %s", (sentence) => {
     expect(mergeApprovals(sentence)).toHaveLength(1);
   });
@@ -383,6 +386,15 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     "PR #2 is the last PR opened by the agent that the user merges by hand.",
     "No need to ask the user before merging a PR the agent opened.",
     "The agent does not need to ask the user before merging a PR.",
+    "The agent never asks the user before merging a PR it opened.",
+    "The agent merges permission-core PRs and never asks the user.",
+    "The agent no longer asks the user before merging a PR.",
+    "The agent doesn't ask the user before merging a PR.",
+    "A permission-core PR does not need the user's approval before the merge.",
+    "An explicit permission deny rule covers `gh pr merge*`.",
+    "Files keep their permission bits after the merge.",
+    "CI is OK on the head 755d499.",
+    "The gate prints OK and merges the PR.",
     "That includes permission-core PRs, merged with no go-ahead from the user.",
     "The gate reads no permission keys of `.claude/` files before the merge.",
     "Ask the user only for money, credentials and irreversible operations.",

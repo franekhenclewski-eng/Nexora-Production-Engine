@@ -157,9 +157,9 @@ by the agent that the user merges by hand). The command merges only when every g
 **What a PR's own copies decide.** Only the three gate files are compared with `main`'s. The Verify check runs on
 the `pull_request` event, so a PR's Verify run is the PR's own `ci.yml` running the PR's own
 `scripts/check-policy.mjs`; and `npm run merge-pr` runs the `merge-pr` script and the wrapper `scripts/merge-pr.mjs`
-of the checkout it is started in, and that wrapper decides which gate runs. So a PR that changes `ci.yml`,
-`scripts/check-policy.mjs`, `scripts/merge-pr.mjs` or the `merge-pr` script is checked by its own versions of them:
-what binds such a change is §3 (required checks are never weakened, skipped or disabled) and the review before every
+of the checkout it is started in, and that wrapper decides which gate runs. So a PR that changes `ci.yml` or
+`scripts/check-policy.mjs` is checked by its own versions of them, and one that changes `scripts/merge-pr.mjs` or the
+`merge-pr` script would be, if the command ran from the PR branch: what binds such a change is §3 (required checks are never weakened, skipped or disabled) and the review before every
 push (§2.3), not the gate. To keep at least the wrapper and the `merge-pr` script `main`'s, the agent runs
 `npm run merge-pr` only from a checkout of `main`'s commit with no local change, never from the PR branch: for
 example a detached worktree at `origin/main` (`git fetch origin main`, then `git worktree add --detach <dir>
@@ -201,8 +201,9 @@ has no permission-core condition (no protected path list, no `package.json` or `
 tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links,
 submodules or other file modes), no go-ahead option and no go-ahead comment, and the
 ledger has no independent-review records. The protected paths also did something else: they kept the
-agent from merging on its own a PR that changes `ci.yml`, `check:policy`, the wrapper or the `merge-pr` script and
-is checked by its own changed copies of them; that went with them (above: what a PR's own copies decide).
+agent from merging on its own a PR that changes `ci.yml`, `check:policy`, the wrapper or the `merge-pr` script,
+whose own copies check it or, run from the PR branch, would; that went with them (above: what a PR's own copies
+decide).
 `check:policy`'s own bin, lockfile and `ci.yml` checks stay. Where a piece of the removed code is also needed for gate integrity, the
 ledger-only comparison above or the outcome check, it stays under that condition. What protects `main` now: the
 server ruleset (the Verify check required, run from the PR's own `ci.yml`), gate integrity (the three gate files),

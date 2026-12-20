@@ -18,7 +18,7 @@
  * not the "permission core", "permission keys" or "permission deny rules", which name files and settings), asking the
  * user, and a merge only the user may do.
  */
-const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?(?:s|'?d|ed)?\b|agreement|agree[sd]? to|says? yes|say-so|(?:(?:user|owner)'s|their|explicit|written|prior|separate) permission|permission (?:of|from) the (?:user|owner)|ask(?:s|ed|ing)? the user|only the user (?:may|can|should|must|is allowed to))`;
+const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|(?:(?:user|owner)'s|their|an?) OK\b|OK'?d\b|OKs\b|okays?\b|okayed\b|to OK\b|agreement|agree[sd]? to|says? yes|say-so|(?:(?:user|owner)'s|their|explicit|written|prior|separate) permission(?!s?[- ](?:core|keys?|deny|rules?|bits?|modes?|settings?|prompts?|system|checks?))\b|permission (?:of|from) the (?:user|owner)|ask(?:s|ed|ing)? the user|only the user (?:may|can|should|must|is allowed to))`;
 /** What the approval would be for: a merge or a PR's head. */
 const MERGE = String.raw`(?:merg\w*|head)`;
 const NEAR = [
@@ -37,17 +37,20 @@ const USER_DECIDES = [
   /\bthe user\s+(?:(?:may|must|can|should|will|has to|needs? to|still|always|alone)\s+)*merges?\s+(?:a|any|every|each|the)\s+(?:PR|pull request)s?\s+(?:that|which|changing|touching)\b/i,
 ];
 /**
- * A denial of a USER_DECIDES phrase, checked on that phrase's own span and the words right before it: "no need to ask
- * the user before merging", "never asks the user", "does not need to ask the user". A denial elsewhere in the clause
- * excuses nothing ("does not ask the user about tests, and it asks the user before merging" is a finding).
+ * The words that deny an "ask the user" right after them: "no need to ask", "never asks", "does not need to ask",
+ * "without asking". Only the "ask" of the matched phrase itself can be denied, so a phrase with no "ask" ("only the
+ * user merges ...") never is, and a denial of another "ask the user" in the clause excuses nothing ("does not ask the
+ * user about tests, and it asks the user before merging" is a finding).
  */
-const USER_DECIDES_DENIED = /\b(?:no need to|never|not|no longer|without|don't|do not|does not|doesn't)\s+(?:\w+\s+){0,2}?ask\w*\s+the\s+user\b/i;
-/** Some USER_DECIDES phrase in the clause is not denied on its own span ("never ... without asking" is no denial). */
+const DENIES_ASK = /\b(?:no need to|never|not|no longer|without|don't|do not|does not|doesn't)\s+(?:\w+\s+){0,2}?$/i;
+/** Some USER_DECIDES phrase in the clause is not denied right before its own "ask" ("never ... without asking" is no denial). */
 function userDecidesIn(text: string): boolean {
   return USER_DECIDES.some((re) => {
     for (const m of text.matchAll(new RegExp(re.source, "gi"))) {
-      const span = text.slice(Math.max(0, m.index - 30), m.index + m[0].length);
-      const denied = USER_DECIDES_DENIED.test(span) && !/\b(?:never|not|only)\b[^.]*\bwithout\b/i.test(span);
+      const ask = /\bask\w*\s+the\s+user\b/i.exec(m[0]);
+      if (ask === null) return true;
+      const before = text.slice(0, m.index + ask.index);
+      const denied = DENIES_ASK.test(before) && !(/\bwithout\s+(?:\w+\s+){0,2}?$/i.test(before) && /\b(?:never|not|only)\b[^.]*$/i.test(before.replace(/\bwithout\s+(?:\w+\s+){0,2}?$/i, "")));
       if (!denied) return true;
     }
     return false;
@@ -56,7 +59,7 @@ function userDecidesIn(text: string): boolean {
 
 /** A denial right before the approval word: "no go-ahead", "not a confirmation", "without the user's approval". */
 const DENIED = new RegExp(
-  String.raw`\b(?:no|not an?|nor an?|nor|without(?: an?| the| any)?|(?:does|do|need|needs) not(?: need to)?|never needs? to|no need to)\s+(?:(?:user|owner)'s\s+|(?:explicit|separate|further|written|prior|per-PR)\s+)*${APPROVAL}`,
+  String.raw`\b(?:no|not an?|nor an?|nor|without(?: an?| the| any)?|(?:(?:does|do|need|needs) not|doesn't|don't|need not|never|no longer)(?: needs?(?: to| the| an?)?)?|no need to)\s+(?:(?:user|owner)'s\s+|(?:explicit|separate|further|written|prior|per-PR)\s+)*${APPROVAL}`,
   "gi",
 );
 /** Words that open an exception or a remaining requirement: a denial before them excuses nothing after them. */
