@@ -29,8 +29,9 @@
 // Threat model and limitations: docs/quality/GUARD-RAILS.md.
 //
 // Claude Code runs a command whose PreToolUse hook times out or crashes, so the analysis is bounded (steps,
-// time, loop passes, function calls) and runs in a worker thread under a watchdog: when it cannot decide in
-// time, the command is denied.
+// time, loop passes, function calls) and runs under hard limits: first in this thread inside a vm context
+// with a hard timeout, then, when that cannot decide in time, in a worker thread under a watchdog. When
+// neither decides in time, the command is denied (see fastDecision and main).
 //
 // It only denies; it never allows anything the permission rules would ask about.
 // Input: the PreToolUse JSON on stdin. Output: a deny decision as JSON, or nothing (no opinion).
@@ -42,6 +43,7 @@ import { homedir } from "node:os";
 import { basename, resolve as resolvePath } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 const PROTECTED = new Set(["main"]);
@@ -60,7 +62,12 @@ const SPLIT = "\uE004";
 const ALT_L = "\uE005";
 const ALT_SEP = "\uE006";
 const ALT_R = "\uE007";
-const MARKERS = /[\uE001-\uE007]/;
+// An unquoted run-time expansion (UNK on both sides of SOFT) that the shell may split into several words.
+const SOFT = "\uE008";
+const MAY_SPLIT = UNK + SOFT + UNK;
+// Put before an unquoted wildcard (* ? [) while a word is being expanded: the word may be a glob pattern.
+const GLOB = "\uE009";
+const MARKERS = /[\uE001-\uE009]/;
 const MAX_DEPTH = 32;
 const MAX_FIELDS = 1024;
 const MAX_ALIAS_DEPTH = 8;
@@ -72,6 +79,8 @@ class Deny extends Error {
   }
 }
 class ParseError extends Error {}
+/** The in-thread check (fastDecision) cannot decide within its limits: the worker under the watchdog decides. */
+class Escalate extends Error {}
 
 // ---------------------------------------------------------------------------------------------
 // Parser: shell source → list of nodes. A node is a simple command { type: "cmd", words, redirs,
@@ -596,7 +605,8 @@ class Parser {
         const after = src[this.i + 1 + name.length];
         if (after === undefined || after === "/" || WORD_END.includes(after)) {
           flush();
-          segs.push(name === "" ? { k: "var", name: "HOME", q: true, tilde: true } : { k: "unk" });
+          // The result of tilde expansion is not split.
+          segs.push(name === "" ? { k: "var", name: "HOME", q: true, tilde: true } : { k: "unk", tilde: true });
           this.i += 1 + name.length;
         } else {
           lit += c;
@@ -677,7 +687,7 @@ class Parser {
       if (src[j] !== ")" || src[j + 1] !== ")") throw new ParseError("unterminated arithmetic expansion");
       const inner = new Parser(src.slice(this.i + 3, j)).readDq(null);
       this.i = j + 2;
-      return [{ k: "unk", inner, q: quoted }];
+      return [{ k: "unk", inner, q: quoted, noBlank: true }];
     }
     if (d === "(") {
       this.i += 2;
@@ -732,8 +742,9 @@ class Parser {
       return [{ k: "pos", n: d, q: quoted }];
     }
     if (d !== undefined && /[#?$!-]/.test(d)) {
+      // $# $? $$ $! are numbers and $- is option letters: no blanks to split at (with the default IFS).
       this.i += 2;
-      return [{ k: "unk", q: quoted }];
+      return [{ k: "unk", q: quoted, noBlank: true }];
     }
     this.i++;
     return [{ k: "lit", v: "$", q: quoted }];
@@ -773,7 +784,8 @@ function altWord(text, quoted) {
   while (p.i < text.length) {
     const before = p.i;
     p.skipBlanks();
-    if (p.i > before && segs.length) segs.push({ k: "lit", v: " ", q: true });
+    // A blank between words: kept (q) for the value, a split point when the expansion is unquoted (sep).
+    if (p.i > before && segs.length) segs.push({ k: "lit", v: " ", q: true, sep: true });
     if (p.i >= text.length) break;
     const start = p.i;
     const w = p.readWord();
@@ -903,10 +915,17 @@ const BUDGET_MS = 4000;
 /** Counts one unit of evaluation work; denies once the step or time budget is spent (fail closed). */
 function step(ctx) {
   const b = ctx.loops;
-  if (++b.steps > MAX_STEPS || ((b.steps & 63) === 0 && Date.now() > b.deadline)) {
-    throw new Deny("the command needs too much analysis to be checked within the hook's time limit");
+  if (++b.steps > MAX_STEPS) throw new Deny(TOO_MUCH_ANALYSIS);
+  if ((b.steps & 63) !== 0) return;
+  const now = Date.now();
+  if (now > b.deadline) throw new Deny(TOO_MUCH_ANALYSIS);
+  // The in-thread check hands over to the worker once its own (shorter) limits are reached.
+  if (fast.active && (now > fast.deadline || ((b.steps & 4095) === 0 && process.memoryUsage().heapUsed - fast.heapBase > FAST_HEAP_GROWTH))) {
+    throw new Escalate();
   }
 }
+
+const TOO_MUCH_ANALYSIS = "the command needs too much analysis to be checked within the hook's time limit";
 
 function evaluate(nodes, ctx) {
   enter(ctx);
@@ -1008,7 +1027,7 @@ function commandInput(node, ctx, piped) {
   let stdin = null;
   let own = node.heredocs.length > 0;
   for (const r of node.redirs) {
-    const fields = expandWord(r.word, ctx).fields;
+    const fields = expandWord(r.word, ctx, { redirect: true }).fields;
     if (INPUT_OPS.has(r.op)) own = true;
     if (r.op === "<<<") stdin = { text: fields.map((f) => f.text).join(" ") };
     // `< <(producer)`: standard input is produced by a command at run time.
@@ -1049,8 +1068,10 @@ function evalNode(node, ctx, piped, unconditional = false) {
     // cannot tell apart from one it can: a line that defines it is not checked.
     if (node.defines === NOT_FOUND_HOOK) throw new Deny(NOT_FOUND_HOOK_REASON);
     // NAME() compound: the body is checked where it is defined, but it does not run there: what it would
-    // change (unset B, cd, git checkout) is put back. Calls check it again in the state where they run.
+    // change (unset B, cd, git checkout, a trap it sets) is put back. Calls check it again in the state
+    // where they run, so a trap set in the body counts from the first place the function may be called.
     const saved = saveState(ctx);
+    const traps = [...ctx.traps];
     ctx.jumps.push([]);
     ctx.conditional = (ctx.conditional ?? 0) + 1;
     try {
@@ -1059,6 +1080,8 @@ function evalNode(node, ctx, piped, unconditional = false) {
       ctx.jumps.pop();
       ctx.conditional--;
       restoreState(ctx, saved);
+      ctx.traps.clear();
+      for (const [text, action] of traps) ctx.traps.set(text, action);
     }
     defineFunction(ctx, node);
     return;
@@ -1069,7 +1092,9 @@ function evalNode(node, ctx, piped, unconditional = false) {
   let k = 0;
   const assigns = [];
   while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
-  const rest = expanded.slice(k);
+  let rest = expanded.slice(k);
+  // export A=$X, local A=$X …: assignments, not split (an ordinary command's A=$X argument is split).
+  if (isDeclaration(rest)) rest = rest.map((e) => (e.assign ? { ...e, variants: e.assignVariants } : e));
   if (rest.every((e) => e.variants.every((v) => v.length === 0))) {
     for (const a of assigns) setVar(ctx.vars, a.name, a.value, false, a.refSafe, unconditional);
     return;
@@ -1547,48 +1572,98 @@ function tildeHome(vars) {
   return !v || v.unset ? homedir() : v.value;
 }
 
-/** Value of a positional parameter ($0…$9, $@, $*): known only inside `bash -c 'script' args…`. */
-function positional(ctx, n, quoted) {
+/**
+ * Value of a positional parameter ($0…$9, $@, $*): known only inside `bash -c 'script' args…`. "$@", and
+ * $@ / $* where they are split, give one word per parameter (SPLIT between them, whatever IFS is).
+ */
+function positional(ctx, n, quoted, noSplit = false) {
   if (!ctx.positional) return UNKNOWN;
   if (n === "@" || n === "*") {
     const args = ctx.positional.slice(1);
-    return n === "@" && quoted ? args.join(SPLIT) : args.join(" ");
+    return (n === "@" && quoted) || (!quoted && !noSplit) ? args.join(SPLIT) : args.join(" ");
   }
   return ctx.positional[Number(n)] ?? "";
 }
 
-/** Text of one segment; runs the checks on command substitutions it contains. */
-function segText(seg, ctx, noSplit) {
+const DEFAULT_IFS = " \t\n";
+
+/** IFS as the command line leaves it: the default when never assigned (bash ignores an inherited one) or unset. */
+function ifsOf(ctx) {
+  const v = ctx.vars.get("IFS");
+  return !v || v.unset ? DEFAULT_IFS : v.value;
+}
+
+/**
+ * A known value as an unquoted expansion leaves it: split at IFS characters (SPLIT), as the shell does.
+ * Runs of separators give one split point (the empty fields a non-blank IFS character can make are
+ * dropped). With IFS only known at run time the value may split anywhere: MAY_SPLIT.
+ */
+function splitValue(value, ctx) {
+  const ifs = ifsOf(ctx);
+  if (ifs === UNKNOWN) return value === "" ? "" : MAY_SPLIT;
+  if (ifs === "") return value;
+  const chars = [...new Set(ifs)].map((c) => c.replace(/[\\\]^-]/g, "\\$&")).join("");
+  return value.replace(new RegExp(`[${chars}]+`, "g"), SPLIT);
+}
+
+/** True when a run-time value without blanks ($((…)), $?, $#) may still split: IFS holds other characters. */
+function blanklessMaySplit(ctx) {
+  const ifs = ifsOf(ctx);
+  return ifs === UNKNOWN || /[^ \t\n]/.test(ifs);
+}
+
+/**
+ * Text of one segment; runs the checks on command substitutions it contains (not when `pure`: the text
+ * only, for a second reading of a word whose checks already ran). Unless `noSplit`, the text of an unquoted
+ * expansion holds its split points: SPLIT where a known value splits, MAY_SPLIT for a run-time value
+ * (the shell splits it at IFS characters it may hold, so one word may become several, or none).
+ */
+function segText(seg, ctx, noSplit, pure = false) {
   switch (seg.k) {
     case "lit":
-      return seg.q || noSplit ? seg.v : seg.v.replace(/[{,}]/g, (c) => ({ "{": LBRACE, ",": COMMA, "}": RBRACE })[c]);
+      if (seg.q || noSplit) return seg.v;
+      return seg.v.replace(/[{,}]/g, (c) => ({ "{": LBRACE, ",": COMMA, "}": RBRACE })[c]).replace(/[*?[]/g, (c) => GLOB + c);
     case "var":
     case "pos": {
-      const value = seg.k === "var" ? (seg.tilde ? tildeHome(ctx.vars) : lookupVar(ctx, seg.name)) : positional(ctx, seg.n, seg.q);
-      if (value === UNKNOWN) return UNK;
-      return seg.q || noSplit ? value : value.replace(/[ \t\n]+/g, SPLIT);
+      const value = seg.k === "var" ? (seg.tilde ? tildeHome(ctx.vars) : lookupVar(ctx, seg.name)) : positional(ctx, seg.n, seg.q, noSplit);
+      // "$@" is split into the positional parameters even when quoted.
+      if (value === UNKNOWN) return noSplit || (seg.q && seg.n !== "@") ? UNK : MAY_SPLIT;
+      if (seg.q || noSplit) return value;
+      // A value with run-time parts (an argument of `bash -c '…' _ "$X"`) may split there too.
+      return splitValue(value.replaceAll(UNK, MAY_SPLIT), ctx);
     }
     case "sub":
-      evaluate(seg.body, forkCtx(ctx));
-      return UNK;
+      if (!pure) evaluate(seg.body, forkCtx(ctx));
+      if (noSplit || seg.q) return UNK;
+      // A ref name or object id ($(git branch --show-current)) has no blanks to split at.
+      return !blanklessMaySplit(ctx) && isRefCommand(seg.body) ? UNK : MAY_SPLIT;
     case "alt": {
-      // The word is always checked (it may hold a command substitution), whichever value is used.
-      const word = seg.word.map((s) => segText(s, ctx, true)).join("");
-      const value = /^[A-Za-z_]/.test(seg.name) ? lookupVar(ctx, seg.name) : positional(ctx, seg.name, seg.q);
+      // The word is always checked (it may hold a command substitution), whichever value is used. Unquoted,
+      // both the value and the word are split.
+      const splits = !noSplit && !seg.q;
+      const word = seg.word.map((s) => (s.sep ? (splits ? SPLIT : s.v) : s.k === "lit" ? s.v : segText(s, ctx, !splits, pure))).join("");
+      const value = /^[A-Za-z_]/.test(seg.name) ? lookupVar(ctx, seg.name) : positional(ctx, seg.name, seg.q, !splits);
       if (value === UNKNOWN) {
-        if (seg.op === "?") return UNK;
-        return `${ALT_L}${seg.op === "+" ? "" : UNK}${ALT_SEP}${word}${ALT_R}`;
+        const runtime = splits ? MAY_SPLIT : UNK;
+        if (seg.op === "?") return runtime;
+        return `${ALT_L}${seg.op === "+" ? "" : runtime}${ALT_SEP}${word}${ALT_R}`;
       }
       const set = value !== "";
+      const shown = splits ? splitValue(value.replaceAll(UNK, MAY_SPLIT), ctx) : value;
       if (seg.op === "+") return set ? word : "";
-      if (seg.op === "?") return value;
-      return set ? value : word;
+      if (seg.op === "?") return shown;
+      return set ? shown : word;
     }
     default:
-      for (const s of seg.inner ?? []) segText(s, ctx, true);
-      // $(( … )) and ${a[i]}, ${x:off:len}: arithmetic that can evaluate subscripts.
-      if (seg.inner) checkSubscripts([arithText(seg.inner)], scanCc(ctx), true);
-      return UNK;
+      if (!pure) {
+        for (const s of seg.inner ?? []) segText(s, ctx, true);
+        // $(( … )) and ${a[i]}, ${x:off:len}: arithmetic that can evaluate subscripts.
+        if (seg.inner) checkSubscripts([arithText(seg.inner)], scanCc(ctx), true);
+      }
+      // ~user is not split; "${ARR[@]}" is, even when quoted.
+      if (noSplit || seg.tilde || (seg.q && !seg.array)) return UNK;
+      if (seg.noBlank) return blanklessMaySplit(ctx) ? MAY_SPLIT : UNK;
+      return MAY_SPLIT;
   }
 }
 
@@ -1658,14 +1733,27 @@ function braceExpand(s) {
   return [s];
 }
 
-/** Expands a word into fields { text, unknown }; leading NAME=value words also yield `assign`. */
-function expandWord(word, ctx) {
+/**
+ * Expands a word into fields { text, unknown, … }. A word in NAME=value form also yields `assign` (its
+ * value, not split) and `assignVariants` (the word as one field): what it is as a prefix assignment or as
+ * an argument of a declaration command (export, declare, local …), where the shell does not split it.
+ * Elsewhere such a word is an ordinary argument and is split like any other (`git push o a=$X`).
+ *
+ * An unquoted run-time expansion may split into several words, or none, wherever it is in the word
+ * (`claude/x$X` with X=' --force'). A word made only of run-time parts stays one field flagged `split`
+ * (it may be any number of words); a word that also has literal text is split there, the literal text
+ * before it going with the first field and the text after it with the last (`claude/x$X` gives the fields
+ * `claude/x…` and `…`, the second of which may be an option), and its fields are flagged `split` too. With
+ * `redirect` (a redirection target, which the shell does not let become several words) a run-time
+ * expansion is not split.
+ */
+function expandWord(word, ctx, { redirect = false } = {}) {
   const first = word.segs[0];
   const m = first && first.k === "lit" && !first.q ? /^([A-Za-z_][A-Za-z0-9_]*)\+?=/.exec(first.v) : null;
   let s = "";
   let quoted = false;
   for (const seg of word.segs) {
-    s += segText(seg, ctx, !!m);
+    s += segText(seg, ctx, false);
     if (seg.q) quoted = true;
   }
   const proc = word.segs.some((seg) => seg.proc);
@@ -1679,34 +1767,63 @@ function expandWord(word, ctx) {
   const toplevel = only?.k === "sub" && !only.proc && /^git rev-parse --show-(?:toplevel|cdup)$/.test(literalCommand(only.body) ?? "");
   // A word made only of expansions (no literal text) that the shell may split into several words,
   // e.g. an unquoted $CMD, "$@" or "${ARR[@]}": as a command name it is a command line computed at run time.
+  // So is a word with literal text and an unquoted run-time expansion (SOFT).
   const split =
-    word.segs.length > 0 && word.segs.every((seg) => seg.k !== "lit") && word.segs.some((seg) => !seg.q || seg.n === "@" || seg.n === "*" || seg.array);
-  if (m) {
-    const value = s.slice(m[0].length);
-    const unknown = value.includes(UNK) || MARKERS.test(value);
-    const variants = altExpand(s).map((t) => [{ text: t, unknown: t.includes(UNK) }]);
-    const assignRefSafe =
-      !m[0].includes("+") &&
-      word.segs.length === 2 &&
-      word.segs[0].k === "lit" &&
-      word.segs[0].v === m[0] &&
-      word.segs[1].k === "sub" &&
-      !word.segs[1].proc &&
-      isRefCommand(word.segs[1].body);
-    return { assign: { name: m[1], value: unknown ? UNKNOWN : value, refSafe: assignRefSafe }, fields: variants.flat(), variants };
-  }
+    (word.segs.length > 0 && word.segs.every((seg) => seg.k !== "lit") && word.segs.some((seg) => !seg.q || seg.n === "@" || seg.n === "*" || seg.array)) ||
+    (!redirect && s.includes(SOFT));
+  const resolve = (w) => {
+    if (!w.includes(SOFT)) return w;
+    // Only run-time parts (and split points): one field, as before. A redirection target: not split.
+    if (redirect || w.replace(/[\uE000\uE004\uE008]/g, "") === "") return w.replaceAll(MAY_SPLIT, UNK).replaceAll(SOFT, "");
+    return w.replaceAll(SOFT, SPLIT);
+  };
   const back = (t) => t.replace(/[\uE001-\uE003]/g, (c) => ({ [LBRACE]: "{", [COMMA]: ",", [RBRACE]: "}" })[c]);
   const variants = [];
   for (const variant of altExpand(s)) {
     const fields = [];
     for (const w of braceExpand(variant)) {
-      const pieces = back(w).split(SPLIT);
-      for (const p of pieces) if (p || (pieces.length === 1 && quoted)) fields.push({ text: p, unknown: p.includes(UNK), proc, split, refSafe, toplevel });
+      const pieces = back(resolve(w)).split(SPLIT);
+      for (const piece of pieces) {
+        // Pathname expansion: a pattern that starts with a wildcard, or with "-" and holds one, may expand
+        // to file names that are options (a file called --force), or to several words.
+        const glob = piece.startsWith(GLOB) || (piece.startsWith("-") && piece.includes(GLOB));
+        const p = piece.replaceAll(GLOB, "");
+        if (p || (pieces.length === 1 && quoted)) fields.push({ text: p, unknown: p.includes(UNK), proc, split, refSafe, toplevel, glob });
+      }
       if (fields.length > MAX_FIELDS) throw new Deny("the command expands to too many words to be checked");
     }
     variants.push(fields);
   }
-  return { fields: variants.flat(), variants };
+  const expanded = { fields: variants.flat(), variants };
+  if (!m) return expanded;
+  // As an assignment: the same segments read again, without splitting (their checks ran above).
+  const a = word.segs.map((seg) => segText(seg, ctx, true, true)).join("");
+  const value = a.slice(m[0].length);
+  const unknown = value.includes(UNK) || MARKERS.test(value);
+  const assignVariants = altExpand(a).map((t) => [{ text: t, unknown: t.includes(UNK) }]);
+  const assignRefSafe =
+    !m[0].includes("+") &&
+    word.segs.length === 2 &&
+    word.segs[0].k === "lit" &&
+    word.segs[0].v === m[0] &&
+    word.segs[1].k === "sub" &&
+    !word.segs[1].proc &&
+    isRefCommand(word.segs[1].body);
+  return { ...expanded, assign: { name: m[1], value: unknown ? UNKNOWN : value, refSafe: assignRefSafe }, assignVariants };
+}
+
+/** Declaration commands: their arguments in NAME=value form are assignments, which the shell does not split. */
+const DECLARATION_COMMANDS = new Set(["export", "declare", "typeset", "local", "readonly", "alias"]);
+
+/** True when the words (after any prefix assignments) run a declaration command, also after `command` / `builtin`. */
+function isDeclaration(rest) {
+  for (const e of rest) {
+    const only = e.variants.length === 1 && e.variants[0].length === 1 ? e.variants[0][0] : null;
+    if (!only || only.unknown) return false;
+    if (only.text === "command" || only.text === "builtin") continue;
+    return DECLARATION_COMMANDS.has(only.text);
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2099,8 +2216,16 @@ function loopVariable(fields, cc) {
   else maybeSet(cc.ctx.vars, name.text, entry);
 }
 
-/** True for an argument computed at run time that may begin with "-" (and so be an option such as --force). */
-const optionLike = (a) => a.unknown && a.text.startsWith(UNK) && !a.refSafe;
+/**
+ * True for an argument computed at run time that may begin with "-" (and so be an option such as --force),
+ * or a glob pattern that may expand to such a file name.
+ */
+const optionLike = (a) => (a.unknown && a.text.startsWith(UNK) && !a.refSafe) || !!a.glob;
+
+/** True for a field of an unquoted run-time expansion: it may stand for any number of words, none included. */
+const mayBeNone = (a) => a.unknown && a.split && !a.refSafe;
+/** … or for several words (also a glob pattern, which may expand to options: a file called -b). */
+const mayBeWords = (a) => mayBeNone(a) || !!a.glob;
 
 /**
  * True when `cd NAME` may search CDPATH: NAME is relative and does not start with ./ or ../ (nor is . or
@@ -2142,7 +2267,7 @@ function toplevelOf(cwd, cc) {
   if (!cc.ctx.cache.has(key)) {
     let top = UNKNOWN;
     if (existsSync(cwd)) {
-      const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+      const r = gitSync(["rev-parse", "--show-toplevel"], { cwd });
       if (!r.error && r.status === 0 && r.stdout.trim()) top = r.stdout.trim();
     }
     cc.ctx.cache.set(key, top);
@@ -2892,7 +3017,7 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
   if (cc.appended && APPENDED_RISK.has(name)) throw new Deny(`git ${name} with arguments that xargs or find supplies at run time cannot be checked`);
   if (args.some((a) => /^ext::/i.test(a.text))) throw new Deny("an ext:: remote runs an arbitrary command and cannot be checked");
   if (["reset", "clean", "branch", "update-ref"].includes(name) && dashArgs(args).some(optionLike))
-    throw new Deny(`git ${name} with an argument computed at run time, which could be an option such as --hard, -f or -D, cannot be checked`);
+    throw new Deny(`git ${name} with an argument computed at run time or a file-name pattern, which could be an option such as --hard, -f or -D, cannot be checked`);
 
   const known = args.filter((a) => !a.unknown).map((a) => a.text);
   const flags = known.filter((a) => a.startsWith("-"));
@@ -2941,7 +3066,9 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
         if (!a.unknown && (a.text === "-m" || a.text === "--message")) k++;
         else if (a.unknown || !a.text.startsWith("-")) pos.push(a);
       }
-      if (pos.length >= 2 && (pos[0].unknown || pos[0].text === "HEAD")) recordHead(target, cc, [branchValue(pos[1])], true);
+      // A run-time expansion may be several words (HEAD refs/heads/main).
+      if (pos.some(mayBeWords)) recordHead(target, cc, [UNKNOWN], false);
+      else if (pos.length >= 2 && (pos[0].unknown || pos[0].text === "HEAD")) recordHead(target, cc, [branchValue(pos[1])], true);
       return;
     }
     case "worktree":
@@ -2960,7 +3087,8 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
       scanExecOption(args, cc, { long: "--exec", letter: "x", values: "sXC", what: "git rebase --exec" });
       // git rebase <upstream> <branch> first switches to <branch>.
       const pos = positionals(args, { long: ["--onto", "--strategy", "--strategy-option", "--exec"], letters: "sXxC" });
-      if (pos.length >= 2) recordHead(target, cc, [branchValue(pos[1])], true);
+      if (pos.some(mayBeWords)) recordHead(target, cc, [UNKNOWN], false);
+      else if (pos.length >= 2) recordHead(target, cc, [branchValue(pos[1])], true);
       return;
     }
     case "difftool":
@@ -3069,6 +3197,10 @@ function checkoutEffect(name, args, target, cc) {
       else if (ch === "p" && !isSwitch) pathMode = true;
     }
   }
+  // A run-time expansion before `--` may be no word, several, or options (-b main): any branch may result.
+  // After `--`, paths that may all be no words leave `git checkout <branch> --`.
+  const before = paths ? args.slice(0, args.length - paths.length - 1) : args;
+  if (before.some(mayBeWords) || (paths && paths.length > 0 && paths.every(mayBeNone) && !pathMode)) return { values: [UNKNOWN], exact: false };
   if (pathMode || (paths && paths.length > 0 && !created)) return null;
   if (!isSwitch && !paths && !created && pos.length >= 2) return null; // git checkout <tree-ish> <paths>
   if (created) {
@@ -3105,6 +3237,8 @@ function worktreeEffects(args, cc) {
     if (sub) h.any.add(UNKNOWN);
     return;
   }
+  // A run-time expansion may be several words or options (-B main).
+  if (args.some(mayBeWords)) h.any.add(UNKNOWN);
   let created = null;
   let detach = false;
   let track = false;
@@ -3269,7 +3403,7 @@ function configFileEntries(file, cc) {
   if (cwd === UNKNOWN && !file.startsWith("/")) return unknown;
   const path = resolvePath(cwd === UNKNOWN ? "/" : cwd, file);
   if (!existsSync(path)) return unknown;
-  const r = spawnSync("git", ["config", "--file", path, "--includes", "--null", "--list"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+  const r = gitSync(["config", "--file", path, "--includes", "--null", "--list"], {});
   if (r.error || r.status !== 0) return unknown;
   return r.stdout
     .split("\0")
@@ -3478,7 +3612,7 @@ function checkPush(args, target, cc, { plumbing = false } = {}) {
       throw new Deny("a bare push whose configured destination (@{push}) is main needs the user's explicit authorization");
   }
   // "$X" / "$@" / $(cmd) before `--` may expand to --force or --delete; "$(git branch --show-current)" may not.
-  if (optionLikeArg) throw new Deny("a push argument computed at run time could be an option such as --force and cannot be checked");
+  if (optionLikeArg) throw new Deny("a push argument computed at run time (or a file-name pattern) could be an option such as --force and cannot be checked");
 }
 
 /** True when `pattern` (text with run-time parts) could expand to `name`, alone or as refs/heads/name. */
@@ -3804,6 +3938,21 @@ function apiDanger(method, path, fields, unknownFields) {
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * Runs git for the repository state the check reads (stdout only, 5 s at most). In the in-thread check
+ * it may block only until that check's deadline: a git that is slower hands the decision to the worker.
+ */
+function gitSync(args, { cwd, env }) {
+  let timeout = 5000;
+  if (fast.active) {
+    timeout = Math.min(timeout, fast.deadline - Date.now());
+    if (timeout <= 0) throw new Escalate();
+  }
+  const r = spawnSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout });
+  if (fast.active && r.error?.code === "ETIMEDOUT") throw new Escalate();
+  return r;
+}
+
+/**
  * The repository git would use (its per-worktree git directory, which holds HEAD) and the branches
  * that may be checked out there: [branch], [null] when detached, plus the branch a rebase or bisect in
  * progress returns to (`git rebase --continue && git push`). UNKNOWN when unresolvable.
@@ -3811,8 +3960,7 @@ function apiDanger(method, path, fields, unknownFields) {
 function gitTarget({ cwd, args, env }) {
   const unknown = { repo: UNKNOWN, branches: [UNKNOWN] };
   if (!existsSync(cwd)) return unknown;
-  const run = (extra) =>
-    spawnSync("git", [...args, ...extra], { cwd, env: { ...process.env, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+  const run = (extra) => gitSync([...args, ...extra], { cwd, env: { ...process.env, ...env } });
   const dir = run(["rev-parse", "--absolute-git-dir"]);
   if (dir.error || dir.status !== 0 || !dir.stdout.trim()) return unknown; // not a repository, or -C / --git-dir points nowhere
   const repo = dir.stdout.trim();
@@ -3836,13 +3984,7 @@ function gitTarget({ cwd, args, env }) {
 /** The full ref a bare push would update on the remote (refs/remotes/<remote>/<branch>), else null. */
 function gitPushDestination({ cwd, args, env }) {
   if (!existsSync(cwd)) return null;
-  const r = spawnSync("git", [...args, "rev-parse", "--symbolic-full-name", "@{push}"], {
-    cwd,
-    env: { ...process.env, ...env },
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: 5000,
-  });
+  const r = gitSync([...args, "rev-parse", "--symbolic-full-name", "@{push}"], { cwd, env: { ...process.env, ...env } });
   return !r.error && r.status === 0 ? r.stdout.trim() : null;
 }
 
@@ -3893,7 +4035,11 @@ export function checkCommand(command, opts = {}) {
     return null;
   } catch (e) {
     if (e instanceof Deny) return e.reason;
-    if (e instanceof RangeError) return "the command is too deeply nested to be checked"; // stack exhausted
+    // Stack exhausted. The main thread has a smaller stack than the worker: there, the worker decides.
+    if (e instanceof RangeError) {
+      if (fast.active) throw new Escalate();
+      return "the command is too deeply nested to be checked";
+    }
     throw e;
   }
 }
@@ -3902,7 +4048,8 @@ export function checkCommand(command, opts = {}) {
 function decide(command, cwd, budgetMs) {
   try {
     return checkCommand(command, { cwd, budgetMs });
-  } catch {
+  } catch (e) {
+    if (e instanceof Escalate) throw e;
     return crudeDecision(command, cwd);
   }
 }
@@ -3913,17 +4060,73 @@ function crudeDecision(command, cwd) {
   try {
     crude(command, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { strict: true });
   } catch (e) {
+    if (e instanceof Escalate || (fast.active && !(e instanceof Deny))) throw new Escalate();
     return e instanceof Deny ? e.reason : null;
   }
   return null;
 }
 
-// Claude Code runs the command when a PreToolUse hook times out or crashes (a non-blocking error), so the
-// check runs in a worker thread under a watchdog that denies when the worker has not decided in time
-// (well within the 10 s hook timeout), runs out of memory or exits without a decision: fail closed,
-// whatever the input. The evaluation budget (BUDGET_MS, MAX_STEPS) normally stops it first.
+// Claude Code runs the command when a PreToolUse hook times out or crashes (a non-blocking error), so every
+// decision is made under a hard time limit that denies (fails closed) when it is reached, whatever the input:
+//
+// 1. The check first runs in the hook's own thread (fastDecision) inside a vm context with a hard timeout
+//    of FAST_MS: V8 interrupts the running code, loops and regular expressions included, when it is
+//    reached. It also stops, cooperatively, at that deadline (step), when the heap has grown by
+//    FAST_HEAP_GROWTH, when a git call it makes would outlast it (gitSync), or when the stack runs out.
+//    Nearly every command is decided here, without the cost of starting a worker thread.
+// 2. Whatever the first stage could not decide in time is decided again from scratch in a worker thread,
+//    with the full evaluation budget (BUDGET_MS, MAX_STEPS), a heap limit (WORKER_HEAP_MB) and a watchdog:
+//    when the worker has not decided by WATCHDOG_MS after the hook started, runs out of memory or stops
+//    without a decision, the command is denied. Both stages together stay well within the 10 s hook timeout.
+const FAST_MS = 750;
+const FAST_HEAP_GROWTH = 256 * 1024 * 1024;
 const WATCHDOG_MS = 7000;
 const WORKER_HEAP_MB = 1024;
+/** State of the in-thread check: its deadline and the heap size it started with. */
+const fast = { active: false, deadline: 0, heapBase: 0 };
+let fastContext = null;
+
+/**
+ * The guard's decision for `command` run in `cwd`, made in this thread under a hard time limit: { reason }
+ * (null when there is nothing to deny), or null when it could not decide within `fastMs` (at most FAST_MS)
+ * or its other limits; the caller then decides in the worker. `budgetMs` lowers the evaluation budget.
+ */
+export function fastDecision(command, cwd, { budgetMs, fastMs = FAST_MS } = {}) {
+  const limit = Math.min(FAST_MS, Number(fastMs));
+  if (!(limit >= 1)) return null;
+  fast.active = true;
+  fast.deadline = Date.now() + limit;
+  fast.heapBase = process.memoryUsage().heapUsed;
+  try {
+    const run = withHardLimit(() => decide(command, cwd, budgetMs), limit);
+    // Escalate, or the hard limit was reached: the worker decides.
+    return run.done ? { reason: run.value } : null;
+  } finally {
+    fast.active = false;
+  }
+}
+
+/**
+ * Runs `fn` synchronously, stopping it when it has run for `ms` milliseconds: V8 terminates the running
+ * code wherever it is (a loop, a regular expression, a function defined outside the vm context). Returns
+ * { done: true, value } or { done: false } when it was stopped or threw.
+ */
+export function withHardLimit(fn, ms) {
+  fastContext ??= vm.createContext({});
+  fastContext.run = fn;
+  try {
+    return { done: true, value: vm.runInContext("run()", fastContext, { timeout: ms }) };
+  } catch {
+    return { done: false };
+  } finally {
+    fastContext.run = undefined;
+  }
+}
+
+/** The deny message the hook gives for `reason`. */
+export function denyMessage(reason) {
+  return `NEXORA-OP-1 §3: ${reason}. Do not work around this guard; ask the user.`;
+}
 
 function respond(reason) {
   if (!reason) process.exit(0);
@@ -3931,7 +4134,7 @@ function respond(reason) {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
-      permissionDecisionReason: `NEXORA-OP-1 §3: ${reason}. Do not work around this guard; ask the user.`,
+      permissionDecisionReason: denyMessage(reason),
     },
   });
   process.stdout.write(out, () => process.exit(0));
@@ -3950,6 +4153,12 @@ function main() {
   // These variables can only lower the limits (tests of the fail-closed paths).
   const budgetMs = Number(process.env.NEXORA_GUARD_BUDGET_MS) || undefined;
   const watchdogMs = Math.min(WATCHDOG_MS, Number(process.env.NEXORA_GUARD_WATCHDOG_MS) || WATCHDOG_MS);
+  // NEXORA_GUARD_FAST_MS=0 skips the in-thread stage (every command is decided in the worker).
+  const fastEnv = process.env.NEXORA_GUARD_FAST_MS;
+  const fastMs = fastEnv !== undefined && fastEnv !== "" && Number.isFinite(Number(fastEnv)) ? Math.min(FAST_MS, Number(fastEnv)) : FAST_MS;
+  const started = Date.now();
+  const first = fastDecision(command, cwd, { budgetMs, fastMs });
+  if (first) return respond(first.reason);
   let worker;
   try {
     worker = new Worker(fileURLToPath(import.meta.url), {
@@ -3966,7 +4175,8 @@ function main() {
     clearTimeout(timer);
     respond(reason);
   };
-  const timer = setTimeout(() => finish("the command could not be checked within the hook's time limit"), watchdogMs);
+  // The watchdog counts from the start of the hook: the in-thread stage's time is part of the limit.
+  const timer = setTimeout(() => finish("the command could not be checked within the hook's time limit"), Math.max(0, watchdogMs - (Date.now() - started)));
   worker.once("message", (reason) => finish(reason));
   // A worker that fails outside checkCommand (it cannot start, or runs out of memory): the scan alone.
   worker.once("error", (e) =>

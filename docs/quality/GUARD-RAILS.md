@@ -160,6 +160,11 @@ are removed.
   after every later command of that shell and its subshells (EXIT can also run after any command, through
   `exit`, `set -e` or a signal), and what it may change (`trap 'git checkout main' DEBUG`) applies to the
   commands after it. So `trap 'git push origin HEAD' EXIT; git checkout main` is denied.
+  A trap set inside a function body counts from the first place the function may be called: any call,
+  including one in a loop, a branch, another function or a trap action, and a call through a command name or
+  script only known at run time (`"$F"`, `eval`). A function that is never called sets no trap, so
+  `f() { trap 'git push origin HEAD' EXIT; }; git checkout main` is allowed and
+  `f() { trap 'git push origin HEAD' EXIT; }; f; git checkout main` is denied.
   `cd` without an operand and `~` use `HOME` as the command line sets it (`HOME=/x; cd`, `HOME=/x cd`, and in
   a nested `bash -c`, since `HOME` comes from the environment and stays exported). A
   relative `cd`/`pushd` operand that does not start with `./` or `../` makes the directory unknown when
@@ -239,7 +244,13 @@ content:
    argument computed at run time that could start with `-` (such as `--force` or `--hard`) is denied. For
    `gh api`, a short-flag group with a run-time part (`-i$X`), and a run-time argument that may be an option
    (an unquoted `$X` that may split into words, or one followed by another endpoint candidate:
-   `gh api $X repos/o/r`), are denied, since either may be `-X DELETE`. Exceptions
+   `gh api $X repos/o/r`), are denied, since either may be `-X DELETE`. An unquoted run-time expansion may
+   split into several words wherever it stands in a word, so a partly literal word counts too: it is checked
+   as the words it may become, the literal text before the expansion going with the first and the text after
+   it with the last (`git push origin claude/x$X` and `gh api repos/o/r$X` are denied, since `X=' --force'` or
+   `X=' -XDELETE'` adds an option). Such an expansion among the operands of `git checkout`/`switch`/
+   `symbolic-ref`/`rebase`/`worktree add` may also be no word or several, so the branch they leave counts as
+   unknown. Exceptions
    that stay allowed: `"$(git branch --show-current)"` and similar ref-printing substitutions; a variable
    assigned exactly such a substitution (`B=$(git branch --show-current); git push -u origin "$B"`) as long as
    it is not reassigned, `read`, `printf -v`'d, `let`-assigned, assigned in an arithmetic expression or exposed
@@ -334,16 +345,25 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   Readonly variables are tracked by name for the whole command line (a variable made readonly anywhere, also in
   a subshell or only on one branch, counts as possibly readonly), which is stricter than the shell.
 - **Trap actions are over-approximated.** A trap is never removed (`trap - EXIT` and `trap '' EXIT` keep the
-  earlier action checked), a trap set in a function body counts from the function's definition, subshells keep
-  their parent's traps, and every action is checked after every later command (so a branch the line leaves only
-  briefly counts: `trap 'git push origin HEAD' EXIT; git checkout main && git checkout claude/x` is denied).
+  earlier action checked), subshells keep their parent's traps, and every action is checked after every later
+  command (so a branch the line leaves only briefly counts: `trap 'git push origin HEAD' EXIT; git checkout main
+  && git checkout claude/x` is denied). A trap set in a function body counts from the first place the function
+  may be called; every call counts as possible (one in an `if` branch that never runs, a call through a command
+  name or script known only at run time, which may be any function defined so far), and a function defined
+  inside another function's body counts as defined even if that function is never called.
 - **`HOME` and `CDPATH` from outside the command line.** They are read from the command line and from the hook's
   own environment. A `CDPATH` (or `HOME`) set only in the user's shell profile, which the Bash tool may load, is
   not seen.
-- **Word splitting of partly literal words.** Only a word made entirely of expansions (an unquoted `$X`,
-  `$(…)`) counts as one that may split into several words. A partly literal unquoted word whose run-time part
-  holds spaces (`git push origin claude/x$X` or `gh api repos/o/r$X` with `X=' --force'` or `X=' -XDELETE'`)
-  is checked as one word. Quote such words.
+- **Word splitting and pathname expansion are approximated.** Every unquoted run-time expansion counts as one
+  that may split (also one whose value never holds a blank), except `$((…))`, `$?`, `$#`, `$$`, `$!`, `$-`,
+  `~user` and ref-printing substitutions while `IFS` holds only blanks; so `git push origin claude/x$N` is
+  denied even when `N` is a number (quote it). A known value is split at `IFS` as the command line sets it (an
+  `IFS` only known at run time makes the value a run-time one); the empty words a non-blank `IFS` character can
+  produce (`a::b` with `IFS=:`) are dropped. Pathname expansion is modelled only where it can produce an
+  option or several words in a checked position: an unquoted pattern that starts with a wildcard, or with `-`
+  and holds one (`git reset *`, `git clean -n -*`), counts as a possible option; a pattern with a literal start
+  (`src/*.ts`) is checked as written. `set -f`, `shopt -s nullglob`/`failglob` and `GLOBIGNORE` are not
+  modelled.
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
   and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
@@ -370,5 +390,11 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   variable set) only conditionally or inside a called function and then used as a push argument, a trap action
   that would push while the line switches branches, `gh api $EP` with an unquoted run-time endpoint,
   `gh repo sync "$X"`, a nameref (`declare -n`), `declare $OPTS x` with run-time options, a definition of
-  `command_not_found_handle`, `env "$X" cmd`, and a push of a variable that was made readonly and then unset.
+  `command_not_found_handle`, `env "$X" cmd`, a push of a variable that was made readonly and then unset, an
+  unquoted run-time part in a word with literal text where it could add an option or words
+  (`git push -u origin claude/$TOPIC`, `gh api repos/o/r/pulls/$N`, `git -c user.name=$NAME push`,
+  `env A=$X cmd`, `git checkout -b claude/$X && git push`) or in a command name
+  (`$(git rev-parse --show-toplevel)/scripts/x.sh`), and an unquoted pattern that starts with a wildcard in a
+  push, reset, clean, branch or update-ref argument (`git reset HEAD *`). Quote run-time parts
+  (`"claude/$TOPIC"`) and write patterns with a literal start (`./*`).
   Write these with literal values, use `&&`, push an explicit refspec, run a script file, or ask the user.
