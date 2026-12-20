@@ -117,7 +117,9 @@ const isoDateOrDateTime = z.union([isoDate, z.iso.datetime({ offset: true })]);
  * so before the merge the changes R..T were reviewed by the agent's review workflow (review dimensions and
  * adversarial verification) and every defect found was fixed. `reviewedThrough` (T) is the last commit the
  * review covered; the gate accepts it for the head H when T is H, or when T is an ancestor of H and only the
- * ledger itself changed after T (recording the review changes the head).
+ * ledger itself changed after T (recording the review changes the head). The PR writes the ledger itself, so the
+ * gate consults a record only on the user's explicit go-ahead for the PR and its head (`--user-authorized`): a
+ * record alone never lets a head merge (GF-0047, NEXORA-OP-1 §2.5).
  */
 export const IndependentReviewSchema = z
   .strictObject({

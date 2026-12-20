@@ -377,10 +377,29 @@ export type PackageJsonPair = FilePair;
  */
 export const GitTreeSchema = z.object({
   truncated: z.boolean(),
-  tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string() })),
+  tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string(), sha: z.string() })),
 });
 /** The git file modes of the head's tree (path → mode), or why they could not be read (the PR is then refused). */
 export type HeadTree = { modes: ReadonlyMap<string, string> } | { error: string };
+/** One entry of a commit's recursive tree: git file mode, object type (blob, tree, commit) and object id. */
+export interface TreeEntry {
+  mode: string;
+  type: string;
+  sha: string;
+}
+/** A commit's full recursive tree (path → entry), or why it could not be read (fail closed). */
+export type CommitTree = { commit: string; entries: ReadonlyMap<string, TreeEntry> } | { commit: string; error: string };
+/**
+ * What changed between T, the PR's latest commit with a settled Graphify review made for this PR, and the head H,
+ * read only when T is not H: GitHub's compare T...H (is T an ancestor of H?) and the full trees of both commits
+ * (which paths differ). The head counts as reviewed when the ledger is the only path that differs
+ * (onlyLedgerChangedSince).
+ */
+export interface SinceReviewed {
+  compare: RangeCompare;
+  reviewedTree: CommitTree;
+  headTree: CommitTree;
+}
 /** Git file modes of ordinary files; any other mode on a changed path (120000 symlink, 160000 submodule) is refused. */
 export const REGULAR_FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
 /** A changed file under .claude/ as of the PR head, or why it could not be read (the PR is then refused). */
@@ -491,17 +510,24 @@ export interface MergeReadinessInput {
   /** The Graphify findings ledger as of the PR's head. */
   ledger: Ledger;
   /**
-   * For each independent review in the ledger for this PR whose last commit T is not the head: T compared with
-   * the head (T...H) and Graphify's reviewed commit R compared with T (R...T); needed only when Graphify's
-   * counted review is of an older commit; a missing one refuses.
+   * What changed between the PR's latest commit with a settled Graphify review made for this PR (T) and the head;
+   * needed only when T is not the head (missing → the head does not count as reviewed through T).
+   */
+  sinceReviewed?: SinceReviewed | undefined;
+  /**
+   * For each independent review in the ledger for this PR whose last commit is not the head: that commit compared
+   * with the head and Graphify's reviewed commit compared with it; used only with the user's go-ahead
+   * (`userAuthorization`), when Graphify's counted review is of an older commit; a missing one refuses.
    */
   reviewCompares?: RangeCompare[] | undefined;
   /**
    * The user's explicit go-ahead for this PR and this head, given in the conversation and quoted verbatim
-   * (`--user-authorized`, NEXORA-OP-1 §2.5): with it (and `expectedHead` equal to the full head SHA, not a
-   * prefix), a PR that changes the permission core
-   * passes protected-paths; every other condition is unchanged. GitHub cannot tell the agent from the user (the
-   * agent acts with the user's account), so the go-ahead lives in the conversation; the CLI records it on the PR.
+   * (`--user-authorized`, NEXORA-OP-1 §2.5), valid only with `expectedHead` equal to the full head SHA (not a
+   * prefix). It lifts exactly two refusals: protected-paths (a PR that changes the permission core) and, in
+   * graphify-reviewed, the head without a Graphify review of its own, which an independent review recorded in the
+   * ledger then covers (a record never counts without it: the PR writes the ledger itself, GF-0047). Every other
+   * condition is unchanged. GitHub cannot tell the agent from the user (the agent acts with the user's account),
+   * so the go-ahead lives in the conversation; the CLI records it on the PR.
    */
   userAuthorization?: string | undefined;
   /** The time of the evaluation (Graphify's settle period is measured against it). */
@@ -520,9 +546,10 @@ export interface MergeReadiness {
   /** Not ready, but only for reasons that can clear by waiting (checks or GitHub still computing). */
   retryable: boolean;
   /**
-   * Which commit's Graphify review counted (null: none) and whether it is the head's. When it is not, the
-   * PR is ready only with an independent review of the changes since in the ledger (NEXORA-OP-1 §11):
-   * Graphify does not review a merged PR, so its review of the head can no longer come after the merge.
+   * Which commit's Graphify review counted (null: none) and whether it is the head's. When it is not, the PR is
+   * ready only when the ledger is the only path changed since that commit, or on the user's explicit go-ahead
+   * with an independent review of the changes since recorded in the ledger (NEXORA-OP-1 §2.5, §11): Graphify does
+   * not review a merged PR, so its review of the head can no longer come after the merge.
    */
   graphify: { reviewedCommit: string | null; headReviewed: boolean };
 }
@@ -676,9 +703,78 @@ export function graphifyOfHead(
   return { state, olderMayCount: !completed, retryable: state.reviewed ? false : state.retryable };
 }
 
+/** The directories that hold the ledger (`docs`, `docs/quality`): their tree objects change with it. */
+const LEDGER_DIRS: readonly string[] = LEDGER_PATH.split("/")
+  .slice(0, -1)
+  .map((_, k, parts) => parts.slice(0, k + 1).join("/"));
+
+/**
+ * Whether the head H counts as reviewed through T, the PR's latest commit with a settled Graphify review made for
+ * this PR (NEXORA-OP-1 §2.5, §11): T is an ancestor of H (compare T...H: status "ahead", behind_by 0, ahead_by > 0,
+ * merge base T) and the ONLY path that differs between T's tree and H's tree is the ledger (recording the triage of
+ * T's review changes the head). The trees are compared, not commit messages or GitHub's file list: every path of
+ * either tree must be the same entry (mode, type, object id) on both sides, except the ledger, which must be an
+ * ordinary file of the same mode on both sides, and the directories that hold it, which must stay directories
+ * (their object ids change with the ledger). Any other added, removed, modified or mode-changed path, a rename
+ * (the ledger's included), a symbolic link or a submodule breaks it. A tree that could not be read, a comparison
+ * that failed or was made for other commits refuses (fail closed).
+ */
+export function onlyLedgerChangedSince(reviewed: string, head: string, since: SinceReviewed | undefined): { ok: boolean; detail: string } {
+  const r = reviewed.slice(0, 7);
+  if (since === undefined) return { ok: false, detail: `what changed after ${r} was not read` };
+  const c = since.compare;
+  if (c.base !== reviewed || c.head !== head) return { ok: false, detail: `${r} was not compared with the head` };
+  if ("error" in c) return { ok: false, detail: `comparing ${r} with the head failed (${c.error})` };
+  const { compare } = c;
+  if (compare.status !== "ahead" || compare.behind_by !== 0 || compare.ahead_by === 0 || compare.merge_base_commit.sha !== reviewed)
+    return { ok: false, detail: `${r} is not an ancestor of the head (compare status ${compare.status}, ahead ${compare.ahead_by}, behind ${compare.behind_by})` };
+  const trees: ReadonlyMap<string, TreeEntry>[] = [];
+  for (const [tree, commit, name] of [
+    [since.reviewedTree, reviewed, r],
+    [since.headTree, head, "the head"],
+  ] as const) {
+    if (tree.commit !== commit) return { ok: false, detail: `the tree of ${name} was not read` };
+    if ("error" in tree) return { ok: false, detail: `the tree of ${name} could not be read (${tree.error})` };
+    trees.push(tree.entries);
+  }
+  const [before = new Map<string, TreeEntry>(), after = new Map<string, TreeEntry>()] = trees;
+  const differing: string[] = [];
+  let ledgerChanged = false;
+  for (const path of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+    const a = before.get(path);
+    const b = after.get(path);
+    if (a !== undefined && b !== undefined && a.mode === b.mode && a.type === b.type && a.sha === b.sha) continue;
+    if (a === undefined || b === undefined) {
+      differing.push(`${path} (${a === undefined ? "added" : "removed"})`);
+      continue;
+    }
+    if (a.mode !== b.mode || a.type !== b.type) {
+      differing.push(`${path} (mode ${a.mode} ${a.type} → ${b.mode} ${b.type})`);
+      continue;
+    }
+    if (path === LEDGER_PATH && a.type === "blob" && REGULAR_FILE_MODES.has(a.mode)) {
+      ledgerChanged = true;
+      continue;
+    }
+    if (LEDGER_DIRS.includes(path) && a.type === "tree") continue;
+    differing.push(`${path} (modified)`);
+  }
+  if (differing.length > 0)
+    return {
+      ok: false,
+      detail: `paths other than ${LEDGER_PATH} differ between ${r} and the head: ${differing.slice(0, 5).join(", ")}${differing.length > 5 ? `, … (${differing.length})` : ""}`,
+    };
+  return {
+    ok: true,
+    detail: ledgerChanged ? `the only path that differs between ${r}'s tree and the head's is ${LEDGER_PATH}` : `the head's tree is identical to ${r}'s`,
+  };
+}
+
 /**
  * Whether the ledger at the head records an independent review that covers the changes Graphify did not
- * review (NEXORA-OP-1 §11): Graphify's counted review is of `reviewed` (R), the head `head` (H) has none of
+ * review (NEXORA-OP-1 §11). Such a record is written by the PR itself, so on its own it proves nothing (GF-0047):
+ * the gate consults it only on the user's explicit go-ahead for the PR and its head (`--user-authorized`).
+ * Graphify's counted review is of `reviewed` (R), the head `head` (H) has none of
  * its own. It needs a record for this PR with graphifyReviewedCommit R (verdict clean, by the schema) and
  * reviewedThrough T, where T is H, or T is an ancestor of H (GitHub's compare T...H: status "ahead",
  * behind_by 0, merge base T) and the only file changed between T and H is the ledger itself (recording the
@@ -826,7 +922,9 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // protected-paths: PRs that change the permission core (the policy, the permission settings, the guard
   // hook, check:policy, the Verify workflow, the gate and what decides which code it runs, the scripts Verify
   // and the gate run, permission keys in .claude/ files) need the user's explicit go-ahead for the PR and its
-  // head (userAuthorization with expectedHead); it lifts this condition only.
+  // head (userAuthorization with expectedHead). It lifts this condition and, in graphify-reviewed, lets an
+  // independent review recorded in the ledger cover a head Graphify did not review (a record alone never counts,
+  // GF-0047); nothing else.
   const paths = [...new Set(input.changedFiles.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]))];
   const touched = paths.filter(isProtectedPath);
   const notes: string[] = [];
@@ -983,8 +1081,10 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // as retryable while it settles; after that, missing inline findings or a review made only for another PR
   // refuse. When R is not H, the changes R..H must be covered BEFORE the merge: Graphify does not review a
   // merged PR ("Not reviewed: the pull request was merged first"), so a head merged without its own review
-  // never gets one. Either wait for Graphify's review of the head (it then counts as above), or record an
-  // independent review of R..H in the ledger (independentReviewCovers). A "Graphify" run from another app
+  // never gets one. The head counts as reviewed through R when the ledger is the only path changed since R
+  // (onlyLedgerChangedSince); otherwise wait for Graphify's review of the head (retryable while it is queued or
+  // in progress), or, only on the user's explicit go-ahead for this PR and head, an independent review of R..H
+  // recorded in the ledger covers it (independentReviewCovers; GF-0047). A "Graphify" run from another app
   // never counts (and one on the head refuses); a Graphify run on the head that concluded anything but
   // success/neutral refuses.
   const graphifyImpostors = checkRuns.filter((r) => r.name === GRAPHIFY_CHECK && !isGraphifyRun(r));
@@ -1022,17 +1122,42 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   else if (reviewedAt !== undefined && headReviewed)
     add("graphify-reviewed", true, `Graphify reviewed ${reviewedAt.sha.slice(0, 7)} (the head) (${reviewedAt.state.detail})${truncatedNote}`);
   else if (reviewedAt !== undefined) {
+    // The head has no review of its own; T (reviewedAt) is the PR's latest commit with one (NEXORA-OP-1 §2.5, §11):
+    //  1. the ledger is the only path changed since T: the head counts as reviewed;
+    //  2. otherwise, while Graphify's run on the head is queued or in progress: wait (retryable);
+    //  3. otherwise refuse, unless the user gave an explicit go-ahead for this PR and head and the ledger records
+    //     an independent review covering T..head. A record alone never counts: the PR writes the ledger (GF-0047).
     const r = reviewedAt.sha.slice(0, 7);
     const h = head.slice(0, 7);
-    const covered = independentReviewCovers(pr.number, reviewedAt.sha, head, ledger, input.reviewCompares ?? []);
     const what = `Graphify reviewed ${r} (${reviewedAt.state.detail}), not the head ${h} (${headState?.detail ?? "unknown"})`;
-    if (covered.ok) add("graphify-reviewed", true, `${what}; the changes ${r}..${h} are covered by the independent review in the ledger: ${covered.detail} (NEXORA-OP-1 §11)${truncatedNote}`);
-    else
-      add(
-        "graphify-reviewed",
-        false,
-        `${what}, and no independent review of ${r}..${h} in the ledger covers the head (${covered.detail}): Graphify does not review a merged PR, so before merging either wait for Graphify's review of the head ${h} (about 30 minutes after the last push) or record an independent review of ${r}..${h} in the ledger's independentReviews (NEXORA-OP-1 §11)${truncatedNote}`,
-      );
+    const ledgerOnly = onlyLedgerChangedSince(reviewedAt.sha, head, input.sinceReviewed);
+    const goAhead = input.userAuthorization;
+    const goAheadProblem =
+      goAhead === undefined
+        ? "no go-ahead given"
+        : (userAuthorizationProblem(goAhead) ?? (expected !== head ? `a go-ahead binds to one head, so --head must be the full head SHA (${head})` : null));
+    const ask = `Graphify does not review a merged PR, so before merging wait for Graphify's review of the head ${h} (about 30 minutes after the last push), or report the head to the user, get their explicit go-ahead for PR #${pr.number} at head ${head}, record an independent review of ${r}..${h} in the ledger's independentReviews and re-run with --head ${head} --user-authorized '<their words, verbatim>' (${USER_AUTHORIZATION_QUOTING}); a record in the ledger without the user's go-ahead never counts (NEXORA-OP-1 §2.5, §11)`;
+    if (ledgerOnly.ok)
+      add("graphify-reviewed", true, `${what}; the head counts as reviewed: ${ledgerOnly.detail}, and ${r} is an ancestor of the head (NEXORA-OP-1 §2.5, §11)${truncatedNote}`);
+    else if (headRetryable)
+      add("graphify-reviewed", false, `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): waiting for Graphify's review of the head${truncatedNote}`, true);
+    else if (goAheadProblem !== null)
+      add("graphify-reviewed", false, `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}); ${goAheadProblem}: ${ask}${truncatedNote}`);
+    else {
+      const covered = independentReviewCovers(pr.number, reviewedAt.sha, head, ledger, input.reviewCompares ?? []);
+      if (covered.ok)
+        add(
+          "graphify-reviewed",
+          true,
+          `${what}; the changes ${r}..${h} are covered by the independent review in the ledger: ${covered.detail}; accepted on the user's explicit go-ahead for PR #${pr.number} at head ${head}, given in the conversation: ${JSON.stringify(goAhead)} (NEXORA-OP-1 §2.5, §11)${truncatedNote}`,
+        );
+      else
+        add(
+          "graphify-reviewed",
+          false,
+          `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}); the user's go-ahead was given, but no independent review of ${r}..${h} in the ledger covers the head (${covered.detail}): ${ask}${truncatedNote}`,
+        );
+    }
   } else
     add(
       "graphify-reviewed",

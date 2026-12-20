@@ -1300,4 +1300,93 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(row).toMatch(/every finding resolved/);
     expect(row).toMatch(/independent review in the ledger/);
   });
+
+  it("GF-0047: no governing document lets an independent review record alone unlock a merge", () => {
+    const docs = [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+    ];
+    for (const doc of docs) {
+      const text = read(doc).replace(/\s+/g, " ");
+      // Every document that states the merge rule says that a record the PR wrote does not count on its own...
+      expect(text, doc).toMatch(/a record alone never/i);
+      // ...and none offers the record as an alternative to Graphify's review of the head on its own.
+      expect(text, doc).not.toMatch(/wait for Graphify's review of the head, or record an independent review/i);
+      expect(text, doc).not.toMatch(/or record an independent review of (them|those changes) in the ledger/i);
+    }
+    // The CI-signals row ties the independent review to the user's go-ahead.
+    const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
+    expect(row).toMatch(/only on the user's explicit go-ahead for that PR and head — by an independent review in the ledger/);
+  });
+
+  it("GF-0047: no document or gate comment says the go-ahead lifts only the protected-paths condition", () => {
+    // Since GF-0047 the go-ahead (--user-authorized) also lets a covering independent-review record stand in for
+    // Graphify's review of the head, so "lifts only the protected-paths condition" under-states what it does.
+    const files = [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+      "src/github/merge-readiness.ts",
+      "src/github/merge-pr-cli.ts",
+    ];
+    for (const file of files) {
+      const text = read(file).replace(/\s*(\/\/|\*)\s*/g, " ").replace(/\s+/g, " ");
+      expect(text, file).not.toMatch(/lifts only (the protected-paths|that|this) condition/i);
+      expect(text, file).not.toMatch(/lifts (the protected-paths|that|this) condition only/i);
+    }
+    // CLAUDE.md, loaded into every session, names both effects and ties the record to the go-ahead.
+    const claude = read("CLAUDE.md").replace(/\s+/g, " ");
+    expect(claude).toMatch(/lifts the protected-paths condition and lets an independent review recorded in the ledger cover a head Graphify did not review/);
+  });
+
+  it("the go-ahead plus a ledger record never stands in for Graphify's run on the head while it is queued or in progress (the gate waits, exit 3)", () => {
+    const norm = (path: string): string => read(path).replace(/\s+/g, " ");
+    const policy = norm("docs/policy/OPERATING-POLICY.md");
+    // §7: only the ledger-only case may leave the head's own review queued or in progress.
+    const ready = read("docs/policy/OPERATING-POLICY.md")
+      .split("\n")
+      .find((line) => line.startsWith("| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED`"));
+    expect(ready).toBeDefined();
+    const [ledgerOnly, goAhead] = (ready ?? "").split(/ — or, on the user's explicit go-ahead/);
+    expect(goAhead, "the §7 row names the go-ahead route").toBeDefined();
+    expect(ledgerOnly).toMatch(/only the ledger changed since it \(the head's own review may then still be queued or in progress\)/);
+    expect(goAhead).not.toMatch(/may then still be queued or in progress/);
+    expect(goAhead).toMatch(/no longer queued or in progress/);
+    // §2.5 "Never": the queued/in-progress exception covers only the ledger-only case.
+    const start = policy.indexOf("(the one exception:");
+    const end = policy.indexOf('there is no review "after the merge"', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const exception = policy.slice(start, end);
+    expect(exception).not.toMatch(/go-ahead for that PR and head, an independent review recorded in the ledger covers it/);
+    expect(exception).toMatch(/no longer queued or in progress/);
+    // §2.5 (b), the go-ahead paragraph and §11 (b) say the same.
+    expect(policy.match(/no longer queued or in progress/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    // GRAPHIFY-LEDGER.md Limitations: a pending head review is not covered by the go-ahead route.
+    const ledgerDoc = norm("docs/quality/GRAPHIFY-LEDGER.md");
+    expect(ledgerDoc).not.toMatch(/reported as pending until it arrives, or until only the ledger changed since the last reviewed commit, or, on the user's go-ahead/);
+    expect(ledgerDoc).toMatch(/no longer queued or in progress/);
+    for (const doc of [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+    ])
+      expect(norm(doc), doc).not.toMatch(/independent review recorded in the ledger \(the head's own review may then still be queued or in progress\)/);
+  });
 });

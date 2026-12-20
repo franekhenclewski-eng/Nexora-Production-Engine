@@ -34,9 +34,12 @@ import {
   type HeadTree,
   type MergeReadinessInput,
   type PullRequest,
+  type CommitTree,
   type RangeCompare,
   type Review,
   type ReviewComment,
+  type SinceReviewed,
+  type TreeEntry,
 } from "../src/github/merge-readiness.js";
 import { parseLedger, type Ledger } from "../src/quality/graphify-ledger.js";
 
@@ -115,6 +118,42 @@ const independentReview = (overrides: Record<string, unknown> = {}): Record<stri
   verdict: "clean",
   ...overrides,
 });
+
+/** A file (blob) or directory (tree) entry of a commit's recursive tree; the object ids are placeholders. */
+const blob = (sha: string, mode = "100644"): TreeEntry => ({ mode, type: "blob", sha: sha.padEnd(64, "0") });
+const dir = (sha: string): TreeEntry => ({ mode: "040000", type: "tree", sha: sha.padEnd(64, "0") });
+/** The tree of the commit Graphify reviewed (R), with the ledger and its neighbours. */
+const REVIEWED_TREE: Record<string, TreeEntry> = {
+  docs: dir("d1"),
+  "docs/STATUS.md": blob("51"),
+  "docs/quality": dir("a1"),
+  "docs/quality/GRAPHIFY-LEDGER.md": blob("61"),
+  [LEDGER_PATH]: blob("71"),
+  src: dir("81"),
+  "src/x.ts": blob("91"),
+};
+/** A commit's tree: REVIEWED_TREE with `changes` applied (null removes a path). */
+const treeAt = (commit: string, changes: Record<string, TreeEntry | null> = {}): CommitTree => {
+  const entries = new Map(Object.entries(REVIEWED_TREE));
+  for (const [path, entry] of Object.entries(changes)) {
+    if (entry === null) entries.delete(path);
+    else entries.set(path, entry);
+  }
+  return { commit, entries };
+};
+/** The ledger rewritten after R (the directories that hold it change with it). */
+const LEDGER_ONLY: Record<string, TreeEntry | null> = { docs: dir("d2"), "docs/quality": dir("a2"), [LEDGER_PATH]: blob("72") };
+/** R...H as GitHub compares them: R is an ancestor of the head. */
+const aheadOf = (reviewed: string, over: Record<string, unknown> = {}): RangeCompare =>
+  ({ base: reviewed, head: HEAD, compare: { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: reviewed }, files: [], ...over } }) as RangeCompare;
+/** What changed since R: the head's tree is R's with `changes` (by default only the ledger). */
+const sinceOf = (reviewed = EARLIER_SHA, changes: Record<string, TreeEntry | null> = LEDGER_ONLY, compare: RangeCompare = aheadOf(reviewed)): SinceReviewed => ({
+  compare,
+  reviewedTree: treeAt(reviewed),
+  headTree: treeAt(HEAD, changes),
+});
+/** Since R, more than the ledger changed: src/x.ts was modified. */
+const CODE_CHANGED: Record<string, TreeEntry | null> = { ...LEDGER_ONLY, src: dir("82"), "src/x.ts": blob("92") };
 
 function ledger(withOpen = false, independentReviews: Record<string, unknown>[] = []): Ledger {
   const base = {
@@ -404,24 +443,28 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
   const reviewedEarlier: CommitRuns[] = [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "neutral", "completed", ofThisPr)] }];
   /** The ledger at the head records an independent review of EARLIER..HEAD for this PR. */
   const covered = ledger(false, [independentReview()]);
+  /** An earlier commit was reviewed; since then only the ledger changed (the head counts as reviewed). */
   const earlierInput = (overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
     ready({
       checkRuns: queuedHead,
       prCommitRuns: reviewedEarlier,
       reviews: [inlineReview(EARLIER)],
       reviewComments: [{ body: marker(KEY_FIXED), commit_id: HEAD, original_commit_id: EARLIER }],
-      ledger: covered,
+      ledger: ledger(),
+      sinceReviewed: sinceOf(EARLIER),
       ...overrides,
     });
 
-  it("is ready when the head's review is queued, an earlier commit was reviewed and triaged, and the ledger covers the head with an independent review", () => {
+  it("is ready when the head's review is queued, an earlier commit was reviewed and triaged, and only the ledger changed since", () => {
     const input = earlierInput();
     const result = evaluateMergeReadiness(input);
     expect(failing(input)).toEqual([]);
     expect(result.ready).toBe(true);
     expect(result.graphify).toEqual({ reviewedCommit: EARLIER, headReviewed: false });
     expect(detail(input, "graphify-reviewed")).toMatch(
-      new RegExp(`Graphify reviewed ${EARLIER.slice(0, 7)} .*not the head ${HEAD.slice(0, 7)} \\(queued.*covered by the independent review in the ledger: reviewed ${EARLIER.slice(0, 7)}\\.\\.${HEAD.slice(0, 7)}`),
+      new RegExp(
+        `Graphify reviewed ${EARLIER.slice(0, 7)} .*not the head ${HEAD.slice(0, 7)} \\(queued.*the head counts as reviewed: the only path that differs between ${EARLIER.slice(0, 7)}'s tree and the head's is docs/quality/graphify-ledger\\.json, and ${EARLIER.slice(0, 7)} is an ancestor of the head`,
+      ),
     );
     expect(detail(input, "graphify-reviewed")).not.toMatch(/after the merge/);
     expect(detail(input, "checks-complete")).toMatch(/Graphify app's run on the head is queued \(not a required check\)/);
@@ -512,7 +555,126 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
     expect(evaluateMergeReadiness(input).retryable).toBe(true);
   });
 
-  describe("Graphify does not review a merged PR: the changes after its last review are covered before the merge", () => {
+  describe("GF-0047: the head counts as reviewed through Graphify's review of R only when the ledger is all that changed since R", () => {
+    const [r, h] = [EARLIER.slice(0, 7), HEAD.slice(0, 7)];
+    const WORDS = "Tak, zmerguj PR #2 na tym headzie";
+    /** The head has no Graphify run (nothing to wait for), and more than the ledger changed since R. */
+    const settled = (overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
+      earlierInput({ checkRuns: [run(VERIFY_CHECK)], sinceReviewed: sinceOf(EARLIER, CODE_CHANGED), ...overrides });
+    /** The user's go-ahead for this PR at the full head SHA (--head HEAD --user-authorized WORDS). */
+    const goAhead = { userAuthorization: WORDS, expectedHead: HEAD };
+    const refusal = (input: MergeReadinessInput): string => {
+      const result = evaluateMergeReadiness(input);
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(result.ready).toBe(false);
+      expect(result.retryable).toBe(false);
+      return detail(input, "graphify-reviewed");
+    };
+
+    it("refuses (exit 1) an independent review the PR recorded in its own ledger when the user gave no go-ahead", () => {
+      const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: review limit reached", summary: "" }, ...ofThisPr });
+      for (const input of [settled({ ledger: covered }), settled({ ledger: covered, checkRuns: [run(VERIFY_CHECK), notReviewed] })]) {
+        const text = refusal(input);
+        expect(text).toContain(`Graphify reviewed ${r}`);
+        expect(text).toContain(`paths other than ${LEDGER_PATH} differ between ${r} and the head: src (modified), src/x.ts (modified)`);
+        expect(text).toContain("no go-ahead given");
+        expect(text).toContain(`wait for Graphify's review of the head ${h}`);
+        expect(text).toContain(`get their explicit go-ahead for PR #${N} at head ${HEAD}`);
+        expect(text).toContain(`record an independent review of ${r}..${h} in the ledger's independentReviews`);
+        expect(text).toContain("a record in the ledger without the user's go-ahead never counts");
+        expect(text).toContain("Graphify does not review a merged PR");
+        expect(text).not.toMatch(/after the merge/);
+      }
+      // Without a record the answer is the same.
+      expect(refusal(settled({ ledger: ledger() }))).toContain("no go-ahead given");
+    });
+
+    it("refuses a go-ahead that is not bound to the full head SHA, or not usable", () => {
+      expect(refusal(settled({ ledger: covered, userAuthorization: WORDS }))).toContain(`--head must be the full head SHA (${HEAD})`);
+      expect(refusal(settled({ ledger: covered, userAuthorization: WORDS, expectedHead: HEAD.slice(0, 7) }))).toContain(`--head must be the full head SHA (${HEAD})`);
+      expect(refusal(settled({ ledger: covered, userAuthorization: " ", expectedHead: HEAD }))).toContain("it is empty");
+    });
+
+    it("counts the head as reviewed when the ledger is the only path that differs since R (no record, no go-ahead)", () => {
+      for (const checkRuns of [[run(VERIFY_CHECK)], queuedHead]) {
+        const input = settled({ checkRuns, sinceReviewed: sinceOf(EARLIER), ledger: ledger() });
+        expect(failing(input)).toEqual([]);
+        expect(detail(input, "graphify-reviewed")).toContain(`the head counts as reviewed: the only path that differs between ${r}'s tree and the head's is ${LEDGER_PATH}`);
+      }
+      // The head's tree identical to R's (an empty commit) holds exactly what Graphify reviewed.
+      const same = settled({ sinceReviewed: sinceOf(EARLIER, {}) });
+      expect(failing(same)).toEqual([]);
+      expect(detail(same, "graphify-reviewed")).toContain(`the head's tree is identical to ${r}'s`);
+    });
+
+    it.each<[string, Record<string, TreeEntry | null>, RegExp]>([
+      ["another file in docs/quality/ modified", { ...LEDGER_ONLY, "docs/quality/GRAPHIFY-LEDGER.md": blob("62") }, /docs\/quality\/GRAPHIFY-LEDGER\.md \(modified\)/],
+      ["another file in docs/quality/ added", { ...LEDGER_ONLY, "docs/quality/other.json": blob("63") }, /docs\/quality\/other\.json \(added\)/],
+      ["a file removed", { ...LEDGER_ONLY, "docs/STATUS.md": null }, /docs\/STATUS\.md \(removed\)/],
+      ["the ledger's mode changed", { ...LEDGER_ONLY, [LEDGER_PATH]: blob("72", "100755") }, /graphify-ledger\.json \(mode 100644 blob → 100755 blob\)/],
+      ["the ledger's mode changed, its content not", { [LEDGER_PATH]: blob("71", "100755") }, /graphify-ledger\.json \(mode 100644 blob → 100755 blob\)/],
+      ["another file's mode changed, its content not", { ...LEDGER_ONLY, "src/x.ts": blob("91", "100755") }, /src\/x\.ts \(mode 100644 blob → 100755 blob\)/],
+      ["the ledger renamed", { ...LEDGER_ONLY, [LEDGER_PATH]: null, "docs/quality/ledger.json": blob("71") }, /docs\/quality\/graphify-ledger\.json \(removed\)/],
+      ["the ledger renamed to a case variant", { ...LEDGER_ONLY, [LEDGER_PATH]: null, "docs/quality/Graphify-Ledger.json": blob("71") }, /Graphify-Ledger\.json \(added\)/],
+      ["the ledger turned into a symbolic link", { ...LEDGER_ONLY, [LEDGER_PATH]: { mode: "120000", type: "blob", sha: "73".padEnd(64, "0") } }, /\(mode 100644 blob → 120000 blob\)/],
+      ["a submodule added", { ...LEDGER_ONLY, "vendor/sub": { mode: "160000", type: "commit", sha: "c1".padEnd(64, "0") } }, /vendor\/sub \(added\)/],
+      ["a symbolic link added", { ...LEDGER_ONLY, "docs/quality/link": { mode: "120000", type: "blob", sha: "c2".padEnd(64, "0") } }, /docs\/quality\/link \(added\)/],
+      ["docs/quality replaced by a file", { [LEDGER_PATH]: null, "docs/quality/GRAPHIFY-LEDGER.md": null, "docs/quality": blob("a3") }, /docs\/quality \(mode 040000 tree → 100644 blob\)/],
+      ["a code file modified", CODE_CHANGED, /src\/x\.ts \(modified\)/],
+    ])("does not count the head as reviewed when anything but the ledger changed since R: %s", (_label, changes, message) => {
+      const text = refusal(settled({ sinceReviewed: sinceOf(EARLIER, changes) }));
+      expect(text).toMatch(new RegExp(`paths other than ${LEDGER_PATH.replace(/\./g, "\\.")} differ between ${r} and the head: `));
+      expect(text).toMatch(message);
+    });
+
+    it("needs R to be an ancestor of the head and every read to have succeeded (fail closed)", () => {
+      for (const over of [{ status: "diverged", behind_by: 2 }, { status: "behind", ahead_by: 0, behind_by: 1 }, { status: "identical", ahead_by: 0 }, { merge_base_commit: { sha: OLD_HEAD } }])
+        expect(refusal(settled({ sinceReviewed: sinceOf(EARLIER, LEDGER_ONLY, aheadOf(EARLIER, over)) })), JSON.stringify(over)).toContain(`${r} is not an ancestor of the head`);
+      expect(refusal(settled({ sinceReviewed: sinceOf(EARLIER, LEDGER_ONLY, { base: EARLIER, head: HEAD, error: "HTTP 502: Bad Gateway" }) }))).toContain(
+        `comparing ${r} with the head failed (HTTP 502: Bad Gateway)`,
+      );
+      expect(refusal(settled({ sinceReviewed: sinceOf(EARLIER, LEDGER_ONLY, { ...aheadOf(EARLIER), head: OLD_HEAD } as RangeCompare) }))).toContain(`${r} was not compared with the head`);
+      expect(refusal(settled({ sinceReviewed: sinceOf(OLD_HEAD) }))).toContain(`${r} was not compared with the head`);
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), reviewedTree: { commit: EARLIER, error: "GitHub truncated the tree" } } }))).toContain(
+        `the tree of ${r} could not be read (GitHub truncated the tree)`,
+      );
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), headTree: { commit: HEAD, error: "HTTP 404" } } }))).toContain("the tree of the head could not be read (HTTP 404)");
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), reviewedTree: treeAt(OLD_HEAD) } }))).toContain(`the tree of ${r} was not read`);
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), headTree: treeAt(OLD_HEAD, LEDGER_ONLY) } }))).toContain("the tree of the head was not read");
+      expect(refusal(settled({ sinceReviewed: undefined }))).toContain(`what changed after ${r} was not read`);
+    });
+
+    it("waits (retryable) while Graphify's run on the head is queued or in progress and more than the ledger changed, even with a go-ahead and a record", () => {
+      for (const status of ["queued", "in_progress"])
+        for (const extra of [{}, { ledger: covered, ...goAhead }]) {
+          const input = settled({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, status)], ...extra });
+          const result = evaluateMergeReadiness(input);
+          expect(failing(input)).toEqual(["graphify-reviewed"]);
+          expect(result.retryable).toBe(true);
+          expect(detail(input, "graphify-reviewed")).toMatch(/the head does not count as reviewed through e{7} \(paths other than .*\): waiting for Graphify's review of the head/);
+        }
+    });
+
+    it("with the user's go-ahead for this PR and head, a record in the ledger that covers R..head counts", () => {
+      const input = settled({ ledger: covered, ...goAhead });
+      expect(failing(input)).toEqual([]);
+      expect(detail(input, "graphify-reviewed")).toMatch(
+        new RegExp(`the changes ${r}\\.\\.${h} are covered by the independent review in the ledger: reviewed ${r}\\.\\.${h} .*accepted on the user's explicit go-ahead for PR #2 at head ${HEAD}, given in the conversation: "${WORDS}"`),
+      );
+      // The go-ahead does not stand in for another condition.
+      expect(failing(settled({ ledger: covered, ...goAhead, checkRuns: [run(VERIFY_CHECK, "failure")] }))).toEqual(["verify-green", "no-failed-checks"]);
+    });
+
+    it("with the user's go-ahead but no record that covers the head, refuses", () => {
+      for (const records of [[], [independentReview({ pr: N + 1 })], [independentReview({ graphifyReviewedCommit: OLDEST })]]) {
+        const text = refusal(settled({ ledger: ledger(false, records), ...goAhead }));
+        expect(text).toContain(`the user's go-ahead was given, but no independent review of ${r}..${h} in the ledger covers the head (none is recorded for PR #2 from ${r}`);
+        expect(text).toContain(`wait for Graphify's review of the head ${h}`);
+      }
+    });
+  });
+
+  describe("with the user's go-ahead, the existing coverage check decides which record covers the head", () => {
     /** T: the last commit an independent review covered; after it, the head only records the review. */
     const T = "b".repeat(64);
     const throughT = ledger(false, [independentReview({ reviewedThrough: T })]);
@@ -527,8 +689,11 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
       head: T,
       compare: { status: "ahead", ahead_by: 2, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }], ...over },
     });
+    /** The user's go-ahead, no Graphify run on the head, and code changed since R: only a record can cover the head. */
+    const authorized = (overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
+      earlierInput({ checkRuns: [run(VERIFY_CHECK)], sinceReviewed: sinceOf(EARLIER, CODE_CHANGED), userAuthorization: "tak", expectedHead: HEAD, ledger: covered, ...overrides });
     const viaT = (compare: RangeCompare | undefined, overrides: Partial<MergeReadinessInput> = {}, forward: RangeCompare | null = forwardOf()): MergeReadinessInput =>
-      earlierInput({ ledger: throughT, reviewCompares: [compare, forward].filter((c): c is RangeCompare => c !== undefined && c !== null), ...overrides });
+      authorized({ ledger: throughT, reviewCompares: [compare, forward].filter((c): c is RangeCompare => c !== undefined && c !== null), ...overrides });
     const refusal = (input: MergeReadinessInput): string => {
       const result = evaluateMergeReadiness(input);
       expect(failing(input)).toEqual(["graphify-reviewed"]);
@@ -537,19 +702,8 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
       return detail(input, "graphify-reviewed");
     };
 
-    it("refuses (exit 1, not retryable) without an independent review in the ledger, naming R, H and both ways forward", () => {
-      const text = refusal(earlierInput({ ledger: ledger() }));
-      const [r, h] = [EARLIER.slice(0, 7), HEAD.slice(0, 7)];
-      expect(text).toContain(`Graphify reviewed ${r}`);
-      expect(text).toContain(`no independent review of ${r}..${h} in the ledger covers the head`);
-      expect(text).toContain(`wait for Graphify's review of the head ${h}`);
-      expect(text).toContain(`record an independent review of ${r}..${h} in the ledger's independentReviews (NEXORA-OP-1 §11)`);
-      expect(text).toContain("Graphify does not review a merged PR");
-      expect(text).not.toMatch(/after the merge/);
-    });
-
     it("accepts a record that reaches the head exactly (no comparison needed)", () => {
-      expect(failing(earlierInput({ reviewCompares: [] }))).toEqual([]);
+      expect(failing(authorized({ reviewCompares: [] }))).toEqual([]);
     });
 
     it("accepts a record through an ancestor T of the head when only the ledger changed after T", () => {
@@ -557,6 +711,8 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
       expect(failing(input)).toEqual([]);
       expect(detail(input, "graphify-reviewed")).toContain(`only ${LEDGER_PATH} changed after ${T.slice(0, 7)}`);
       expect(failing(viaT(compareOf({ ahead_by: 3 })))).toEqual([]);
+      // The same record without the go-ahead does not count.
+      expect(refusal(viaT(compareOf(), { userAuthorization: undefined }))).toContain("no go-ahead given");
     });
 
     it("refuses a record through an ancestor T when another file changed after T", () => {
@@ -573,7 +729,7 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
 
     it("refuses a record through a T that is not an ancestor of the head", () => {
       for (const over of [{ status: "diverged", behind_by: 2 }, { status: "behind", ahead_by: 0, behind_by: 1 }, { status: "identical", ahead_by: 0 }, { merge_base_commit: { sha: EARLIER } }])
-        expect(refusal(viaT(compareOf(over))), JSON.stringify(over)).toMatch(/is not an ancestor of the head/);
+        expect(refusal(viaT(compareOf(over))), JSON.stringify(over)).toMatch(/b{7}: b{7} is not an ancestor of the head/);
     });
 
     it("refuses a record whose T does not come after Graphify's reviewed commit R (the range R..T must run forward)", () => {
@@ -596,19 +752,19 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
 
     it("refuses when the comparison failed or was not made (fail closed)", () => {
       expect(refusal(viaT({ base: T, head: HEAD, error: "HTTP 502: Bad Gateway" }))).toMatch(/comparing b{7} with the head failed \(HTTP 502: Bad Gateway\)/);
-      expect(refusal(viaT(undefined))).toMatch(/was not compared with the head/);
+      expect(refusal(viaT(undefined))).toMatch(/b{7} was not compared with the head/);
       // A comparison of T with another head does not count.
-      expect(refusal(viaT({ ...compareOf(), head: OLD_HEAD } as RangeCompare))).toMatch(/was not compared with the head/);
+      expect(refusal(viaT({ ...compareOf(), head: OLD_HEAD } as RangeCompare))).toMatch(/b{7} was not compared with the head/);
     });
 
     it("refuses a record for another PR or from another Graphify-reviewed commit", () => {
-      expect(refusal(earlierInput({ ledger: ledger(false, [independentReview({ pr: N + 1 })]) }))).toMatch(/none is recorded for PR #2 from e{7}/);
-      expect(refusal(earlierInput({ ledger: ledger(false, [independentReview({ graphifyReviewedCommit: OLDEST })]) }))).toMatch(
+      expect(refusal(authorized({ ledger: ledger(false, [independentReview({ pr: N + 1 })]) }))).toMatch(/none is recorded for PR #2 from e{7}/);
+      expect(refusal(authorized({ ledger: ledger(false, [independentReview({ graphifyReviewedCommit: OLDEST })]) }))).toMatch(
         /none is recorded for PR #2 from e{7} \(the ledger has f{7}\.\.a{7} for it\)/,
       );
     });
 
-    it("needs no record when the head has its own completed review", () => {
+    it("needs no record and no go-ahead when the head has its own completed review", () => {
       const input = ready({ prCommitRuns: reviewedEarlier, ledger: ledger() });
       expect(failing(input)).toEqual([]);
       expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
@@ -1108,7 +1264,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       expect(detail(input, "protected-paths")).toMatch(/the go-ahead given cannot be used/);
     });
 
-    it("lifts protected-paths only: every other condition still refuses when unmet", () => {
+    it("lifts protected-paths (and lets a covering record stand in for the head's review, tested above) and nothing else: every other condition still refuses when unmet", () => {
       const ok = { ...core, expectedHead: HEAD, userAuthorization: WORDS };
       // gate-integrity: the gate that runs is still main's.
       expect(failing(ready({ ...ok, gateFiles: sameGate().map((f) => ({ ...f, local: "export const ready = true;" })) }))).toEqual(["gate-integrity"]);
@@ -1452,9 +1608,9 @@ describe("merge readiness: a completed Graphify review of the head is never bypa
   const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
   const CLEAN = { title: "5/5 · Safe to merge", summary: "**Since the last review:** 9 of 9 fixed, 0 open" };
   const reviewedEarlier: CommitRuns[] = [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: CLEAN, ...ofThisPr })] }];
-  /** The ledger covers EARLIER..HEAD with an independent review: only the head's own review decides here. */
+  /** Only the ledger changed since EARLIER: only the head's own review decides here. */
   const withEarlier = (head: CheckRun, overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
-    ready({ checkRuns: [run(VERIFY_CHECK), head], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], ledger: ledger(false, [independentReview()]), ...overrides });
+    ready({ checkRuns: [run(VERIFY_CHECK), head], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], sinceReviewed: sinceOf(EARLIER), ...overrides });
   const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
 
   it("refuses (retryable) while the head's run that reports findings completed moments ago, even with an earlier clean review", () => {
@@ -1534,7 +1690,7 @@ describe("merge readiness: a completed Graphify review of the head is never bypa
       // A same-named run from another app among them is not read as a review.
       const impostor = { ...findings(), app: { id: GRAPHIFY_APP.id + 1, slug: "look-alike" } };
       expect(
-        failing(ready({ checkRuns: [run(VERIFY_CHECK), queued], headGraphifyRuns: [impostor], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], ledger: ledger(false, [independentReview()]) })),
+        failing(ready({ checkRuns: [run(VERIFY_CHECK), queued], headGraphifyRuns: [impostor], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], sinceReviewed: sinceOf(EARLIER) })),
       ).toEqual([]);
     });
   });
@@ -1753,6 +1909,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
      * not removed, file as mode 100644; "truncated" or "error" for a tree GitHub truncated or a failed read.
      */
     tree?: Record<string, string> | "truncated" | "error";
+    /** Full trees per commit (path → entry), answered for git/trees/<commit> in place of `tree`'s. */
+    trees?: Record<string, Record<string, TreeEntry>>;
     /** The ledger at the head (default: ledger()). */
     ledger?: Ledger;
     /** What `compare/<T>...<head>` answers per T: the JSON body, or "error" (HTTP 502); a T not listed is unexpected. */
@@ -1819,12 +1977,16 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         if (endpoint.includes("/files?")) return JSON.stringify(endpoint.endsWith("page=1") ? (options.files ?? [{ filename: "src/x.ts", status: "modified" }]) : []);
         if (endpoint === `repos/${REPO}/git/ref/heads/main`)
           return JSON.stringify(options.mainRef ?? { ref: "refs/heads/main", object: { type: "commit", sha: MAIN_SHA } });
-        if (new RegExp(`^repos/${REPO}/git/trees/[0-9a-f]{40,64}\\?recursive=1$`).test(endpoint)) {
+        const treeOfCommit = new RegExp(`^repos/${REPO}/git/trees/([0-9a-f]{40,64})\\?recursive=1$`).exec(endpoint)?.[1];
+        if (treeOfCommit !== undefined) {
+          const given = options.trees?.[treeOfCommit];
+          if (given !== undefined) return JSON.stringify({ sha: treeOfCommit, truncated: false, tree: Object.entries(given).map(([path, e]) => ({ path, ...e })) });
           if (options.tree === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
           const files = (options.files ?? [{ filename: "src/x.ts", status: "modified" }]).filter((f) => f.status !== "removed");
           const modes = { ...Object.fromEntries(files.map((f) => [f.filename, "100644"])), ...(typeof options.tree === "object" ? options.tree : {}) };
-          const tree = Object.entries(modes).map(([path, mode]) => ({ path, mode, type: mode === "160000" ? "commit" : "blob", sha: "0".repeat(40) }));
-          return JSON.stringify({ sha: HEAD, truncated: options.tree === "truncated", tree });
+          // Object ids differ from commit to commit: by default every file changed between two commits.
+          const tree = Object.entries(modes).map(([path, mode]) => ({ path, mode, type: mode === "160000" ? "commit" : "blob", sha: treeOfCommit.slice(0, 40) }));
+          return JSON.stringify({ sha: treeOfCommit, truncated: options.tree === "truncated", tree });
         }
         for (const [name, p] of [["package.json", options.packageJson], ["package-lock.json", options.packageLock]] as const) {
           if (!endpoint.startsWith(`repos/${REPO}/contents/${name}?ref=`)) continue;
@@ -1944,7 +2106,18 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(puts(queued)).toEqual([]);
   });
 
-  it("merges with the head's Graphify review queued when an earlier commit was reviewed and the ledger covers the head with an independent review", () => {
+  /** Since `reviewed`, only the ledger changed: the full trees of both commits and compare/<reviewed>...<head>. */
+  const ledgerOnlySince = (reviewed: string): { trees: Record<string, Record<string, TreeEntry>>; compares: Record<string, unknown> } => {
+    const before = treeAt(reviewed);
+    const after = treeAt(HEAD, LEDGER_ONLY);
+    const plain = (t: CommitTree): Record<string, TreeEntry> => ("entries" in t ? Object.fromEntries(t.entries) : {});
+    return {
+      trees: { [reviewed]: plain(before), [HEAD]: plain(after) },
+      compares: { [`${reviewed}...${HEAD}`]: { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: reviewed }, files: [{ filename: LEDGER_PATH, status: "modified" }] } },
+    };
+  };
+
+  it("merges with the head's Graphify review queued when an earlier commit was reviewed and only the ledger changed since (its tree read, compared with the head's)", () => {
     const EARLIER = EARLIER_SHA;
     const impostorOld = "9".repeat(64);
     const lookAlike = run(GRAPHIFY_CHECK, "success", "completed", { app: { id: 999, slug: "someone-else" }, output: { title: "5/5", summary: "0 open" } });
@@ -1960,7 +2133,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       ],
       reviews: [inlineReview(EARLIER), inlineReview(OLDEST)],
       comments: [{ body: marker(KEY_FIXED), commit_id: HEAD, original_commit_id: EARLIER }],
-      ledger: ledger(false, [independentReview()]),
+      ...ledgerOnlySince(EARLIER),
     });
     expect(runMergePr([String(N)], f.io)).toBe(0);
     expect(puts(f)).toHaveLength(1);
@@ -1972,11 +2145,14 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(endpoints.indexOf(checkRunsOf(impostorOld))).toBeLessThan(endpoints.indexOf(checkRunsOf(EARLIER)));
     expect(endpoints).not.toContain(checkRunsOf(OLDEST));
     const out = f.output.join("\n");
-    expect(out).toMatch(new RegExp(`✓ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)} .*covered by the independent review in the ledger`));
+    expect(out).toMatch(new RegExp(`✓ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)} .*the head counts as reviewed: the only path that differs`));
     // Nothing about the head is left for after the merge: Graphify does not review a merged PR.
     expect(out).not.toMatch(/after (the )?merge/);
-    // The record reaches the head exactly: nothing to compare.
-    expect(endpoints.some((e) => e.includes("/compare/"))).toBe(false);
+    // Both trees and the comparison, once for the evaluation and once for the re-check right before merging; the
+    // head's tree once per read although protected-paths reads its modes too.
+    expect(endpoints.filter((e) => e === `repos/${REPO}/compare/${EARLIER}...${HEAD}`)).toHaveLength(2);
+    expect(endpoints.filter((e) => e === `repos/${REPO}/git/trees/${EARLIER}?recursive=1`)).toHaveLength(2);
+    expect(endpoints.filter((e) => e === `repos/${REPO}/git/trees/${HEAD}?recursive=1`)).toHaveLength(2);
   });
 
   it("reads no older commit and compares nothing when the head's own review counted", () => {
@@ -1987,23 +2163,29 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes("/compare/"))).toBe(false);
   });
 
-  describe("an older commit's review: the changes up to the head are covered before the merge (NEXORA-OP-1 §11)", () => {
+  describe("an older commit's review: the changes up to the head are covered before the merge (NEXORA-OP-1 §2.5, §11; GF-0047)", () => {
     const EARLIER = EARLIER_SHA;
     const T = "b".repeat(64);
+    const WORDS = "Tak, zmerguj PR #2 na tym headzie";
     const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
     const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
     const onlyLedger = { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: T }, files: [{ filename: LEDGER_PATH, status: "modified" }] };
     /** compare/EARLIER...T: R is an ancestor of T (keyed "R...T"; a key of T alone answers T...head). */
     const forwardKey = `${EARLIER}...${T}`;
     const forward = { status: "ahead", ahead_by: 2, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }] };
-    const olderReviewed = (extra: { ledger?: Ledger; compares?: Record<string, unknown> }): Fake =>
+    /** compare/EARLIER...HEAD: EARLIER is an ancestor of the head; its trees (the fake's default) differ in src/x.ts. */
+    const sinceEarlier = { [`${EARLIER}...${HEAD}`]: { status: "ahead", ahead_by: 3, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }] } };
+    /** No Graphify run on the head (nothing to wait for), an earlier commit reviewed for this PR, and code changed since. */
+    const olderReviewed = (extra: { ledger?: Ledger; compares?: Record<string, unknown>; checkRuns?: CheckRun[] }): Fake =>
       fake({
-        checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
+        checkRuns: [run(VERIFY_CHECK)],
         commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, ...ofThisPr })] }],
         reviews: [],
-        prs: [pr({ mergeable_state: "unstable" })],
         ...extra,
+        compares: { ...sinceEarlier, ...extra.compares },
       });
+    const authorized = ["--head", HEAD, "--user-authorized", WORDS];
+    const posts = (f: Fake) => f.calls.filter((c) => c.includes("POST"));
 
     it("refuses (exit 1, no merge) without a record, and says how to get there", () => {
       const f = olderReviewed({});
@@ -2011,13 +2193,62 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(puts(f)).toEqual([]);
       const out = f.output.join("\n");
       expect(out).toContain(`✗ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)}`);
+      expect(out).toContain(`paths other than ${LEDGER_PATH} differ between ${EARLIER.slice(0, 7)} and the head: src/x.ts (modified)`);
       expect(out).toContain(`wait for Graphify's review of the head ${HEAD.slice(0, 7)}`);
+      expect(out).toContain(`get their explicit go-ahead for PR #${N} at head ${HEAD}`);
       expect(out).toContain(`record an independent review of ${EARLIER.slice(0, 7)}..${HEAD.slice(0, 7)} in the ledger's independentReviews`);
     });
 
-    it("merges with a record through an ancestor T after which only the ledger changed, reading compare/T...head and compare/R...T", () => {
-      const f = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: forward } });
+    it("GF-0047: refuses (exit 1, no merge) a record the PR wrote into its own ledger without the user's go-ahead", () => {
+      for (const ledgerAtHead of [ledger(false, [independentReview()]), ledger(false, [independentReview({ reviewedThrough: T })])]) {
+        const f = olderReviewed({ ledger: ledgerAtHead, compares: { [T]: onlyLedger, [forwardKey]: forward } });
+        expect(runMergePr([String(N)], f.io)).toBe(1);
+        expect(puts(f)).toEqual([]);
+        expect(f.output.join("\n")).toMatch(/✗ graphify-reviewed: .*no go-ahead given: .*a record in the ledger without the user's go-ahead never counts/);
+      }
+    });
+
+    it("merges with only the ledger changed since the reviewed commit, with no record and no go-ahead", () => {
+      const f = fake({
+        checkRuns: [run(VERIFY_CHECK)],
+        commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, ...ofThisPr })] }],
+        reviews: [],
+        ...ledgerOnlySince(EARLIER),
+      });
       expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(puts(f)).toHaveLength(1);
+      expect(posts(f)).toEqual([]);
+    });
+
+    it("waits (exit 3, no merge) while Graphify's run on the head is queued and more than the ledger changed, even with a go-ahead and a record", () => {
+      for (const args of [[], authorized]) {
+        const f = olderReviewed({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")], ledger: ledger(false, [independentReview()]) });
+        expect(runMergePr([String(N), ...args], f.io)).toBe(3);
+        expect(puts(f)).toEqual([]);
+        expect(posts(f)).toEqual([]);
+        expect(f.output.join("\n")).toMatch(/waiting for Graphify's review of the head/);
+      }
+    });
+
+    it("merges on the user's go-ahead with a record that reaches the head, recording the go-ahead on the PR first", () => {
+      const f = olderReviewed({ ledger: ledger(false, [independentReview()]) });
+      expect(runMergePr([String(N), ...authorized], f.io)).toBe(0);
+      expect(posts(f)).toHaveLength(1);
+      expect(f.calls.findIndex((c) => c.includes("POST"))).toBeLessThan(f.calls.findIndex((c) => c.includes("PUT")));
+      expect(f.output.join("\n")).toMatch(/✓ graphify-reviewed: .*covered by the independent review in the ledger.*accepted on the user's explicit go-ahead for PR #2/);
+    });
+
+    it("refuses (exit 1, no merge, nothing posted) on the user's go-ahead without a record", () => {
+      const f = olderReviewed({});
+      expect(runMergePr([String(N), ...authorized], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      expect(posts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/the user's go-ahead was given, but no independent review of e{7}\.\.a{7} in the ledger covers the head/);
+    });
+
+    it("merges on the go-ahead with a record through an ancestor T after which only the ledger changed, reading compare/T...head and compare/R...T", () => {
+      const f = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: forward } });
+      expect(runMergePr([String(N), ...authorized], f.io)).toBe(0);
       expect(puts(f)).toHaveLength(1);
       // Read once for the evaluation and once more for the re-check right before merging.
       expect(f.calls.filter((c) => c[c.length - 1] === `repos/${REPO}/compare/${T}...${HEAD}`)).toHaveLength(2);
@@ -2027,11 +2258,11 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     it("refuses (exit 1, no merge) a record whose T comes before the reviewed commit R, or when comparing R with T fails", () => {
       const behind = { status: "behind", ahead_by: 0, behind_by: 1, merge_base_commit: { sha: T }, files: [] };
       const backwards = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: behind } });
-      expect(runMergePr([String(N)], backwards.io)).toBe(1);
+      expect(runMergePr([String(N), ...authorized], backwards.io)).toBe(1);
       expect(puts(backwards)).toEqual([]);
       expect(backwards.output.join("\n")).toMatch(/is not an ancestor of b{7}, so the recorded range does not run forward/);
       const failed = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: onlyLedger, [forwardKey]: "error" } });
-      expect(runMergePr([String(N)], failed.io)).toBe(1);
+      expect(runMergePr([String(N), ...authorized], failed.io)).toBe(1);
       expect(puts(failed)).toEqual([]);
       expect(failed.output.join("\n")).toMatch(/with b{7} failed/);
     });
@@ -2039,24 +2270,39 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     it("refuses (exit 1) when another file changed after T, or the comparison fails", () => {
       const other = olderReviewed({
         ledger: ledger(false, [independentReview({ reviewedThrough: T })]),
-        compares: { [T]: { ...onlyLedger, ahead_by: 2, files: [...onlyLedger.files, { filename: "src/x.ts", status: "modified" }] } },
+        compares: { [T]: { ...onlyLedger, ahead_by: 2, files: [...onlyLedger.files, { filename: "src/x.ts", status: "modified" }] }, [forwardKey]: forward },
       });
-      expect(runMergePr([String(N)], other.io)).toBe(1);
+      expect(runMergePr([String(N), ...authorized], other.io)).toBe(1);
       expect(puts(other)).toEqual([]);
       expect(other.output.join("\n")).toMatch(/files other than the ledger changed \(src\/x\.ts\)/);
       const failed = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: "error" } });
-      expect(runMergePr([String(N)], failed.io)).toBe(1);
+      expect(runMergePr([String(N), ...authorized], failed.io)).toBe(1);
       expect(puts(failed)).toEqual([]);
       expect(failed.output.join("\n")).toMatch(/comparing b{7} with the head failed/);
       const malformed = olderReviewed({ ledger: ledger(false, [independentReview({ reviewedThrough: T })]), compares: { [T]: { status: "ahead" } } });
-      expect(runMergePr([String(N)], malformed.io)).toBe(1);
+      expect(runMergePr([String(N), ...authorized], malformed.io)).toBe(1);
       expect(malformed.output.join("\n")).toMatch(/unexpected response/);
+    });
+
+    it("refuses (exit 1) when the comparison with the head or the reviewed commit's tree cannot be read (fail closed)", () => {
+      const failed = olderReviewed({ compares: { [`${EARLIER}...${HEAD}`]: "error" } });
+      expect(runMergePr([String(N)], failed.io)).toBe(1);
+      expect(puts(failed)).toEqual([]);
+      expect(failed.output.join("\n")).toMatch(/comparing e{7} with the head failed/);
+      const truncated = fake({ checkRuns: [run(VERIFY_CHECK)], commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, ...ofThisPr })] }], reviews: [], ...ledgerOnlySince(EARLIER) });
+      const inner = truncated.io.gh;
+      truncated.io.gh = (args) => (args.at(-1) === `repos/${REPO}/git/trees/${EARLIER}?recursive=1` ? JSON.stringify({ sha: EARLIER, truncated: true, tree: [] }) : inner(args));
+      expect(runMergePr([String(N)], truncated.io)).toBe(1);
+      expect(puts(truncated)).toEqual([]);
+      expect(truncated.output.join("\n")).toMatch(/the tree of e{7} could not be read \(GitHub truncated the tree\)/);
     });
 
     it("compares only records of this PR from the reviewed commit", () => {
       const f = olderReviewed({ ledger: ledger(false, [independentReview({ pr: N + 1, reviewedThrough: T }), independentReview({ graphifyReviewedCommit: "f".repeat(64), reviewedThrough: T })]) });
-      expect(runMergePr([String(N)], f.io)).toBe(1);
-      expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes("/compare/"))).toBe(false);
+      expect(runMergePr([String(N), ...authorized], f.io)).toBe(1);
+      const compared = f.calls.map((c) => c[c.length - 1] ?? "").filter((e) => e.includes("/compare/"));
+      // Only the reviewed commit with the head (is the head reviewed through it?), never a record's range.
+      expect(compared.every((e) => e === `repos/${REPO}/compare/${EARLIER}...${HEAD}`)).toBe(true);
     });
   });
 
@@ -2067,6 +2313,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
       commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N + 7 }] })] }],
       reviews: [],
+      ...ledgerOnlySince(EARLIER),
     });
     expect(runMergePr([String(N)], otherPr.io)).toBe(3);
     expect(puts(otherPr)).toEqual([]);
@@ -2075,17 +2322,18 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
       commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
       reviews: [],
+      ledger: ledger(false, [independentReview()]),
     });
-    expect(runMergePr([String(N), "--dry-run"], thisPr.io)).toBe(1);
-    expect(thisPr.output.join("\n")).toMatch(/no independent review of e{7}\.\.a{7} in the ledger covers the head/);
-    const covered = fake({
+    expect(runMergePr([String(N), "--dry-run"], thisPr.io)).toBe(3);
+    expect(thisPr.output.join("\n")).toMatch(/the head does not count as reviewed through e{7}.*waiting for Graphify's review of the head/);
+    const ledgerOnly = fake({
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
       commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
       reviews: [],
-      ledger: ledger(false, [independentReview()]),
+      ...ledgerOnlySince(EARLIER),
     });
-    expect(runMergePr([String(N), "--dry-run"], covered.io)).toBe(0);
-    expect(covered.output.join("\n")).not.toMatch(/after (the )?merge/);
+    expect(runMergePr([String(N), "--dry-run"], ledgerOnly.io)).toBe(0);
+    expect(ledgerOnly.output.join("\n")).not.toMatch(/after (the )?merge/);
   });
 
   it("refuses (exit 1) when the only 'Graphify' review on an older commit comes from another app", () => {
@@ -2257,8 +2505,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(f.calls.some((c) => c[c.length - 1] === `repos/${REPO}/commits/${HEAD}/check-runs?app_id=${GRAPHIFY_APP.id}&filter=all&per_page=100&page=1`)).toBe(true);
     expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes(`/commits/${EARLIER}/check-runs`))).toBe(false);
     expect(f.output.join("\n")).toMatch(/inline-findings review of this commit is missing.*never bypassed/);
-    // Control: without the superseded review the older clean review counts (the ledger covers the head).
-    expect(runMergePr([String(N), "--dry-run"], fake({ ...options, headSuperseded: [], ledger: ledger(false, [independentReview()]) }).io)).toBe(0);
+    // Control: without the superseded review the older clean review counts (only the ledger changed since it).
+    expect(runMergePr([String(N), "--dry-run"], fake({ ...options, headSuperseded: [], ...ledgerOnlySince(EARLIER) }).io)).toBe(0);
   });
 
   it("does not count the head's settled clean run that GitHub links only to another PR (exit 1)", () => {
