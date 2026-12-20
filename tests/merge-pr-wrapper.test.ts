@@ -1039,4 +1039,90 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     for (const name of ["sh", "NPM", "gh.cmd"]) expect(result.output).toContain(`node_modules/.bin/${name} stands in for that tool`);
     expect(result.output).not.toContain("node_modules/.bin/tsx");
   });
+
+  // `npm ci --ignore-scripts` still runs a git (or packed directory) dependency's prepare script (pacote prepares
+  // it whatever ignore-scripts says), between CI's first and second policy check: that script can plant
+  // node_modules/.bin/sh after the install, and npm run starts every later script with it. So the first check,
+  // which reads only the lockfile, refuses every package npm would fetch from anything but a registry tarball.
+  const SOURCE = "not a registry tarball";
+  const REGISTRY = "https://registry.npmjs.org/dep/-/dep-1.0.0.tgz";
+  const INTEGRITY = "sha512-AAAA";
+  it.each<[string, string, Record<string, unknown>, string]>([
+    ["a git+file URL (round-3 probe)", "node_modules/gitdep", { version: "1.0.0", resolved: "git+file:///tmp/dep#0123456789abcdef0123456789abcdef01234567", dev: true }, SOURCE],
+    ["a git+ssh URL", "node_modules/dep", { version: "1.0.0", resolved: "git+ssh://git@github.com/o/r.git#0123456789abcdef0123456789abcdef01234567" }, SOURCE],
+    ["a git+https URL", "node_modules/dep", { version: "1.0.0", resolved: "git+https://github.com/o/r.git#0123456789abcdef0123456789abcdef01234567" }, SOURCE],
+    ["a github: shorthand", "node_modules/a/node_modules/dep", { version: "1.0.0", resolved: "github:o/r#0123456789abcdef0123456789abcdef01234567" }, SOURCE],
+    ["an https URL of a hosted repository", "node_modules/dep", { version: "1.0.0", resolved: "https://github.com/o/r", integrity: INTEGRITY }, SOURCE],
+    ["a directory packed with install-links", "node_modules/dep", { version: "1.0.0", resolved: "file:../dep" }, SOURCE],
+    ["a tarball on another host", "node_modules/dep", { version: "1.0.0", resolved: "https://example.com/dep-1.0.0.tgz", integrity: INTEGRITY }, SOURCE],
+    ["a registry URL with a fragment", "node_modules/dep", { version: "1.0.0", resolved: `${REGISTRY}#x`, integrity: INTEGRITY }, SOURCE],
+    ["plain http to the registry", "node_modules/dep", { version: "1.0.0", resolved: REGISTRY.replace("https:", "http:"), integrity: INTEGRITY }, SOURCE],
+    ["no resolved (npm fetches it by its version, any spec)", "node_modules/dep", { version: "git+file:///tmp/dep" }, SOURCE],
+    ["a bundled package whose version is a spec", "node_modules/a/node_modules/dep", { version: "git+file:///tmp/dep", inBundle: true }, "is bundled with a version"],
+    ["a registry tarball without an integrity", "node_modules/dep", { version: "1.0.0", resolved: REGISTRY }, "has no valid integrity"],
+    ["a link to a git URL", "node_modules/dep", { link: true, resolved: "git+file:///tmp/dep" }, "is a link whose resolved"],
+    ["a local package folder with a resolved source", "packages/dep", { version: "1.0.0", resolved: "git+file:///tmp/dep" }, "is a local package folder with a resolved source"],
+    ["an entry that is not an object", "node_modules/dep", "git+file:///tmp/dep" as unknown as Record<string, unknown>, "is not an object"],
+  ])("refuses a lockfile package from %s (its prepare script would run despite --ignore-scripts)", (_label, key, entry, expected) => {
+    const problem = expected === SOURCE ? `resolves to ${JSON.stringify(entry.resolved ?? null)}, ${SOURCE}` : expected;
+    for (const file of ["package-lock.json", "npm-shrinkwrap.json"]) {
+      const root = copy();
+      withPackages(root, file, { [key]: entry });
+      const result = policy(root);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`${file}: ${JSON.stringify(key)} ${problem}`);
+      expect(result.output).toContain("npm ci runs a git or directory dependency's prepare script even with --ignore-scripts");
+    }
+  });
+
+  it("accepts registry tarballs, bundled packages, links and local package folders", () => {
+    const root = copy();
+    withPackages(root, "package-lock.json", {
+      "node_modules/@s/dep": { version: "1.0.0", resolved: "https://registry.npmjs.org/@s/dep/-/dep-1.0.0.tgz", integrity: `${INTEGRITY} sha1-BBBB` },
+      "node_modules/@s/dep/node_modules/inner": { version: "2.0.0-rc.1", inBundle: true },
+      "node_modules/local": { link: true, resolved: "packages/local" },
+      "packages/local": { version: "0.0.0" },
+    });
+    expect(policy(root)).toMatchObject({ status: 0 });
+  });
+
+  // The premise, with the real npm: offline, a git+file dependency whose prepare script records that it ran.
+  it("npm ci --ignore-scripts runs a git dependency's prepare script, and check:policy refuses its lockfile entry", () => {
+    const base = mkdtempSync(join(tmpdir(), "nexora-gitdep-"));
+    try {
+      const run = (command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): void => {
+        const r = spawnSync(command, args, { cwd, env, encoding: "utf8", timeout: 60000 });
+        if (r.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${r.stdout}${r.stderr}`);
+      };
+      const dep = join(base, "dep");
+      const app = join(base, "app");
+      const marker = join(base, "prepare-ran.txt");
+      mkdirSync(dep);
+      mkdirSync(app);
+      writeFileSync(join(dep, "package.json"), JSON.stringify({ name: "gitdep", version: "1.0.0", scripts: { prepare: "node prep.cjs" } }));
+      writeFileSync(join(dep, "prep.cjs"), 'require("node:fs").appendFileSync(process.env.NEXORA_PREPARE_MARKER, "prepare ran\\n");\n');
+      const git = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
+      run("git", ["init", "-q", "--object-format=sha1", "-b", "main"], dep);
+      run("git", [...git, "add", "-A"], dep);
+      run("git", [...git, "commit", "-q", "-m", "dep"], dep);
+      const sha = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dep, encoding: "utf8" }).stdout.trim();
+      const spec = `git+file://${dep}`;
+      const key = "node_modules/gitdep";
+      const entry = { version: "1.0.0", resolved: `${spec}#${sha}` };
+      writeFileSync(join(app, "package.json"), JSON.stringify({ name: "app", version: "1.0.0", dependencies: { gitdep: spec } }));
+      writeFileSync(join(app, "package-lock.json"), JSON.stringify({ name: "app", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "app", version: "1.0.0", dependencies: { gitdep: spec } }, [key]: entry } }));
+      const env: NodeJS.ProcessEnv = { ...process.env, NEXORA_PREPARE_MARKER: marker, npm_config_offline: "true", npm_config_update_notifier: "false", npm_config_cache: join(base, "cache") };
+      run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], app, env);
+      expect(existsSync(join(app, "node_modules/gitdep/package.json"))).toBe(true);
+      expect(readFileSync(marker, "utf8")).toContain("prepare ran");
+
+      const root = copy();
+      withPackages(root, "package-lock.json", { [key]: entry });
+      const result = policy(root);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`package-lock.json: ${JSON.stringify(key)} resolves to ${JSON.stringify(entry.resolved)}, ${SOURCE}`);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }, 90000);
 });

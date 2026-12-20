@@ -17,6 +17,9 @@
  *    gate from a fresh checkout of main, its code and tests) is removed;
  *  - a lockfile package declares, or the local node_modules/.bin holds, a bin named sh, bash, node, npm, npx,
  *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
+ *  - a lockfile package comes from anything but a registry tarball with an integrity (or is not a bundled
+ *    package, a link or a local package folder): npm ci runs a git or directory dependency's prepare script
+ *    even with --ignore-scripts, so it could plant such a bin between CI's two policy checks;
  *  - CI's verify job does not run this check with plain node before anything that could run such a bin: right
  *    after actions/checkout and actions/setup-node, then `npm ci --ignore-scripts`, then this check again, before
  *    any other step (a bin that has run can hide itself, so only a check before it counts);
@@ -318,8 +321,9 @@ if (existsSync(join(root, CI_WORKFLOW)) && !/^[ \t]*(?:-[ \t]+)?run:[ \t]*node[ 
 // Where it runs matters as much: a planted bin that has run (npm ci runs dependencies' install scripts with that
 // sh, npm run starts every script with it) can delete itself and its lockfile entry, and a later check passes.
 // So the verify job must run, in this order: only actions/checkout and actions/setup-node; the check; the install
-// `npm ci --ignore-scripts` (no install script runs); the check again (now over the installed node_modules/.bin);
-// only then anything else. See ciVerifySteps for how the workflow is read (no YAML package: this script runs
+// `npm ci --ignore-scripts` (no preinstall/install/postinstall script runs; a git or directory dependency's prepare
+// script would, which section 9e refuses in the lockfile); the check again (now over the installed
+// node_modules/.bin); only then anything else. See ciVerifySteps for how the workflow is read (no YAML package: this script runs
 // before anything is installed).
 if (existsSync(join(root, CI_WORKFLOW))) {
   for (const problem of ciPolicyOrderProblems(read(CI_WORKFLOW))) {
@@ -519,6 +523,38 @@ const lockfileBinNames = (key, entry) => {
     : [];
   return [...new Set(raw.map(linkedBinName))].filter(Boolean);
 };
+// 9e. Where each package comes from (NEXORA-OP-1 §2.5). `--ignore-scripts` does not keep npm ci from running
+//     code: npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
+//     hosted repository) and a directory dependency that is packed rather than linked (file:<dir>, install-links)
+//     by running its prepare script, whatever ignore-scripts says. In CI that runs between the first and the
+//     second policy check, so a bin it plants (node_modules/.bin/sh) runs every later npm script and can hide
+//     itself first. So every lockfile package must come from where npm runs none of its scripts at install time:
+//       - an installed package (a key with a node_modules/ segment): `resolved` is a registry tarball
+//         https://registry.npmjs.org/<name>/-/<file>.tgz with an `integrity`, or it is bundled in its parent's
+//         tarball (`inBundle`, no `resolved`, a plain version);
+//       - a link (`link: true`): its `resolved` is a path, not a URL or other spec;
+//       - a local package folder (a workspace or link target: no node_modules/ segment): no `resolved`.
+//     Anything else, an entry with no `resolved` included (npm would fetch it by its `version`, which can be any
+//     spec), is refused: it fails closed.
+const REGISTRY_TARBALL = /^https:\/\/registry\.npmjs\.org\/(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-]*\/-\/[\w.~-]+\.tgz$/;
+const INTEGRITY = /^sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2}(?: sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2})*$/;
+const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** Why npm could run a lockfile package's code at install time even with --ignore-scripts (null when it cannot). */
+function lockfileSourceProblem(key, entry) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return "is not an object";
+  const { resolved } = entry;
+  const shown = JSON.stringify(resolved ?? null);
+  if (entry.link === true) {
+    return typeof resolved === "string" && resolved !== "" && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(resolved) ? null : `is a link whose resolved ${shown} is not a path`;
+  }
+  if (!/(?:^|\/)node_modules\//.test(key)) return resolved === undefined ? null : `is a local package folder with a resolved source ${shown}`;
+  if (resolved === undefined && entry.inBundle === true) {
+    return typeof entry.version === "string" && PLAIN_VERSION.test(entry.version) ? null : `is bundled with a version ${JSON.stringify(entry.version ?? null)} that is not a plain version`;
+  }
+  if (typeof resolved !== "string" || !REGISTRY_TARBALL.test(resolved)) return `resolves to ${shown}, not a registry tarball`;
+  if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `has no valid integrity for ${shown}`;
+  return null;
+}
 for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
   if (!existsSync(join(root, lockfile))) continue;
   let packages;
@@ -535,6 +571,11 @@ for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
   for (const [key, entry] of Object.entries(packages)) {
     for (const name of lockfileBinNames(key, entry).filter(reservedBin)) {
       errors.push(`${lockfile}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}, which npm links into node_modules/.bin, first on every npm script's PATH, in place of that tool (NEXORA-OP-1 §2.5)`);
+    }
+    if (key === "") continue;
+    const problem = lockfileSourceProblem(key, entry);
+    if (problem) {
+      errors.push(`${lockfile}: ${JSON.stringify(key)} ${problem}: only registry tarballs (https://registry.npmjs.org/…/-/….tgz with an integrity), bundled packages, links and local package folders may be installed, because npm ci runs a git or directory dependency's prepare script even with --ignore-scripts, before CI's second policy check (NEXORA-OP-1 §2.5)`);
     }
   }
 }

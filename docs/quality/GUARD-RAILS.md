@@ -447,9 +447,17 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   every script with it) can hide itself, deleting itself and its lockfile entry, so a later check passes. Only a
   check before any such step counts. CI's verify job therefore starts, right after actions/checkout and
   actions/setup-node, with `node scripts/check-policy.mjs` run by the runner's node (the lockfile check needs no
-  `node_modules`), then installs with `npm ci --ignore-scripts` (no install script runs), then runs
+  `node_modules`), then installs with `npm ci --ignore-scripts`, then runs
   `node scripts/check-policy.mjs` again over the installed `node_modules/.bin`, and only then `npm run` and every
-  other step. `check:policy` refuses a `ci.yml` that does not keep this order, that gives those three steps
+  other step. `--ignore-scripts` keeps npm from running dependencies' `preinstall`, `install` and `postinstall`
+  scripts, but not a git dependency's (or a packed directory dependency's) `prepare` script: npm prepares such a
+  source whatever `ignore-scripts` says, so it could plant a bin between the two checks. The first check therefore
+  also refuses every lockfile package that does not come from a registry tarball
+  (`https://registry.npmjs.org/<name>/-/<file>.tgz` with an `integrity`), a parent's bundle (`inBundle`, a plain
+  version), a link whose target is a path, or a local package folder: git URLs, `github:` and other host
+  shorthands, `file:` directories, tarballs on other hosts and entries without `resolved` (npm would fetch them
+  by their `version`) are refused, so the install runs no dependency code. `check:policy` refuses a `ci.yml` that
+  does not keep this order, that gives those three steps
   anything but a name (an `if:`, `continue-on-error`, `env`, a `shell`) or that sets `defaults`, `NODE_OPTIONS`,
   `NODE_PATH` or `BASH_ENV`. A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
