@@ -27,6 +27,7 @@ import {
   staleLockAsideFor,
   tempFileFor,
 } from "../src/quality/graphify-triage-cli.js";
+import { mergeApprovals } from "./merge-approval.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HEAD_A = "a".repeat(64);
@@ -1270,119 +1271,287 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, ()
 
 describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §11)", () => {
   const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+  const norm = (text: string): string => text.replace(/\s+/g, " ");
+  const GOVERNING = [
+    "CLAUDE.md",
+    "docs/policy/OPERATING-POLICY.md",
+    "docs/workflows/PR-LIFECYCLE.md",
+    "docs/quality/GRAPHIFY-LEDGER.md",
+    "docs/quality/GUARD-RAILS.md",
+    "docs/STATUS.md",
+    ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+    ".claude/agents/nexora-pr-steward.md",
+  ];
+
+  /** The text in units a statement lives in: paragraphs, each list item and each table row on its own. */
+  function units(text: string): string[] {
+    return text
+      .split(/\n\s*\n/)
+      .flatMap((paragraph) => paragraph.split(/\n(?=\s*(?:[-*] |\d+\. |\|))/))
+      .map((unit) => norm(unit).trim())
+      .filter((unit) => unit.length > 0);
+  }
+  /**
+   * The only text that may describe the removed go-ahead route, besides the policy's Amended rows: these passages,
+   * exactly (whitespace normalized), each once, in these documents. A word such as "removed", "gone" or "superseded"
+   * elsewhere excuses nothing; a passage that is changed no longer matches, so the change is reported.
+   */
+  const HISTORY_PASSAGES: Record<string, string[]> = {
+    "docs/policy/OPERATING-POLICY.md": [
+      "**Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that only served the go-ahead rule and is gone: the gate has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the ledger has no independent-review records.",
+    ],
+    "docs/quality/GRAPHIFY-LEDGER.md": [
+      "**No independent-review records** (NEXORA-OP-1 §2.5, user decision of 2026-12-20). The ledger used to hold an `independentReviews` array: an independent review of R..T that, only together with the user's go-ahead for the PR and head, could cover a head Graphify did not review. Nothing reads it since the go-ahead was removed, so the array, its schema and its procedure are gone.",
+    ],
+    "docs/quality/GUARD-RAILS.md": [
+      'the go-ahead option, its PR comment, the permission-core ("protected-paths") condition and the ledger\'s independent-review records were removed, because they served only the go-ahead rule.',
+      "Until 2026-12-20 `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5),",
+    ],
+    "docs/STATUS.md": [
+      'Removed with the go-ahead, because they served only that rule: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
+    ],
+  };
+  /**
+   * A statement that offers the removed go-ahead route (an independent review in the ledger, or the go-ahead) in the
+   * old fixed phrases. Any other wording of a per-PR approval (the user's approval, confirmation, authorization or
+   * go-ahead tied to a merge or a head, in either order) is caught by mergeApprovals (tests/merge-approval.ts), which
+   * does not depend on the word "go-ahead" and lets no denial excuse an exception that follows it.
+   */
+  const GO_AHEAD_ROUTE = [
+    /--user-authorized/,
+    /independentReviews/,
+    /independent review[^.]{0,80}(?:in|recorded in) the ledger/i,
+    /go-ahead for (?:that|the|this) PR (?:number )?and (?:that |the )?head/i,
+    /lifts (?:only )?(?:the )?(?:`?protected-paths`?|that|this) condition/i,
+    // Any go-ahead that is not denied ("no go-ahead", "not a go-ahead", "without a go-ahead"): a merge needs none.
+    /(?<!\b(?:no|not a|nor a|without(?: a| the| any)?) )go-ahead/i,
+  ];
+  /**
+   * The units of `text` (the document `doc`) that offer the go-ahead route, preceded by a note for each of the
+   * document's history passages that is not there exactly once. Only the policy's Amended rows and the passages in
+   * HISTORY_PASSAGES are history; everything else is checked.
+   */
+  function offersGoAheadRoute(text: string, doc = ""): string[] {
+    const passages = HISTORY_PASSAGES[doc] ?? [];
+    const whole = norm(text);
+    const changed = passages
+      .filter((passage) => whole.split(passage).length !== 2)
+      .map((passage) => `history passage changed or repeated: ${passage.slice(0, 60)}…`);
+    const offers = units(text)
+      .filter((unit) => !(doc === "docs/policy/OPERATING-POLICY.md" && /^\|\s*Amended\s*\|/.test(unit)))
+      .map((unit) => passages.reduce((rest, passage) => rest.split(passage).join(" "), unit))
+      .filter((unit) => GO_AHEAD_ROUTE.some((re) => re.test(unit)) || mergeApprovals(unit).length > 0);
+    return [...changed, ...offers];
+  }
 
   it("docs/STATUS.md gives the ledger's real number of findings", () => {
-    const ledger = parseLedger(JSON.parse(read(DEFAULT_LEDGER)));
-    const stated = /Ledger at (\d+) findings/.exec(read("docs/STATUS.md"));
-    expect(stated?.[1]).toBeDefined();
-    expect(Number(stated?.[1])).toBe(ledger.entries.length);
+    const entries: Array<{ status: string }> = JSON.parse(read(DEFAULT_LEDGER)).entries;
+    const status = norm(read("docs/STATUS.md"));
+    const stated = [...status.matchAll(/Ledger at (\d+) findings/g)].map((m) => Number(m[1]));
+    expect(stated.length).toBeGreaterThanOrEqual(2);
+    for (const n of stated) expect(n).toBe(entries.length);
+    // The counts by status are the ledger's own: every entry fixed and none open, or the real open count.
+    const fixed = entries.filter((e) => e.status === "fixed").length;
+    const open = entries.filter((e) => e.status === "open").length;
+    if (open === 0 && fixed === entries.length) {
+      expect(status).toContain(`all ${fixed} \`fixed\` and none open`);
+      expect(status).toContain(`all ${fixed} are \`fixed\`, none is open`);
+    } else {
+      expect(status).not.toMatch(/none (?:is )?open/);
+      expect(status).toMatch(new RegExp(`\\b${open} open\\b`));
+    }
+    // The old forms counted findings the ledger did not show as such.
+    expect(status).not.toMatch(/\d+\/\d+ findings resolved/);
+    expect(status).not.toMatch(/are open until their fixes land/);
   });
 
   it("no governing document says one finished Graphify review of the PR is enough on its own to merge", () => {
-    const docs = [
-      "CLAUDE.md",
-      "docs/policy/OPERATING-POLICY.md",
-      "docs/workflows/PR-LIFECYCLE.md",
-      "docs/quality/GRAPHIFY-LEDGER.md",
-      "docs/quality/GUARD-RAILS.md",
-      "docs/STATUS.md",
-      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
-      ".claude/agents/nexora-pr-steward.md",
-    ];
-    for (const doc of docs) expect(read(doc), doc).not.toMatch(/review of the PR is enough/i);
+    for (const doc of GOVERNING) expect(read(doc), doc).not.toMatch(/review of the PR is enough/i);
     // The CI-signals row names how the changes after an older commit's review are covered before the merge.
     const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
     expect(row).toBeDefined();
     expect(row).toMatch(/every finding resolved/);
-    expect(row).toMatch(/independent review in the ledger/);
+    expect(row).toMatch(/of an older commit with only the ledger changed since — otherwise wait for Graphify's review of the head/);
+    expect(row).not.toMatch(/independent review/);
   });
 
   it("GF-0047: no governing document lets an independent review record alone unlock a merge", () => {
-    const docs = [
-      "CLAUDE.md",
-      "docs/policy/OPERATING-POLICY.md",
-      "docs/workflows/PR-LIFECYCLE.md",
-      "docs/quality/GRAPHIFY-LEDGER.md",
-      "docs/quality/GUARD-RAILS.md",
-      "docs/STATUS.md",
-      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
-      ".claude/agents/nexora-pr-steward.md",
-    ];
-    for (const doc of docs) {
-      const text = read(doc).replace(/\s+/g, " ");
-      // Every document that states the merge rule says that a record the PR wrote does not count on its own...
-      expect(text, doc).toMatch(/a record alone never/i);
-      // ...and none offers the record as an alternative to Graphify's review of the head on its own.
-      expect(text, doc).not.toMatch(/wait for Graphify's review of the head, or record an independent review/i);
-      expect(text, doc).not.toMatch(/or record an independent review of (them|those changes) in the ledger/i);
+    // Since the full-merge-autonomy amendment (2026-12-20) no record unlocks a merge at all, with or without a
+    // go-ahead: the ledger-only comparison of the trees is the only way past Graphify's review of the head.
+    for (const doc of GOVERNING) {
+      expect(offersGoAheadRoute(read(doc), doc), doc).toEqual([]);
+      expect(norm(read(doc)), doc).toMatch(/ledger is the only path/);
     }
-    // The CI-signals row ties the independent review to the user's go-ahead.
-    const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
-    expect(row).toMatch(/only on the user's explicit go-ahead for that PR and head — by an independent review in the ledger/);
   });
 
   it("GF-0047: no document or gate comment says the go-ahead lifts only the protected-paths condition", () => {
-    // Since GF-0047 the go-ahead (--user-authorized) also lets a covering independent-review record stand in for
-    // Graphify's review of the head, so "lifts only the protected-paths condition" under-states what it does.
-    const files = [
-      "CLAUDE.md",
-      "docs/policy/OPERATING-POLICY.md",
-      "docs/workflows/PR-LIFECYCLE.md",
-      "docs/quality/GRAPHIFY-LEDGER.md",
-      "docs/quality/GUARD-RAILS.md",
-      "docs/STATUS.md",
-      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
-      ".claude/agents/nexora-pr-steward.md",
-      "src/github/merge-readiness.ts",
-      "src/github/merge-pr-cli.ts",
-    ];
-    for (const file of files) {
+    // The documents no longer describe a go-ahead that lifts any condition (the rule is gone); the gate's own
+    // comments never said it lifts only that one.
+    for (const doc of GOVERNING) {
+      const text = norm(read(doc));
+      expect(text, doc).not.toMatch(/lifts (?:only )?(?:the )?`?protected-paths`?/i);
+      expect(text, doc).not.toMatch(/lifts the protected-paths condition and lets an independent review/);
+    }
+    for (const file of ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts"]) {
       const text = read(file).replace(/\s*(\/\/|\*)\s*/g, " ").replace(/\s+/g, " ");
       expect(text, file).not.toMatch(/lifts only (the protected-paths|that|this) condition/i);
       expect(text, file).not.toMatch(/lifts (the protected-paths|that|this) condition only/i);
     }
-    // CLAUDE.md, loaded into every session, names both effects and ties the record to the go-ahead.
-    const claude = read("CLAUDE.md").replace(/\s+/g, " ");
-    expect(claude).toMatch(/lifts the protected-paths condition and lets an independent review recorded in the ledger cover a head Graphify did not review/);
   });
 
-  it("the go-ahead plus a ledger record never stands in for Graphify's run on the head while it is queued or in progress (the gate waits, exit 3)", () => {
-    const norm = (path: string): string => read(path).replace(/\s+/g, " ");
-    const policy = norm("docs/policy/OPERATING-POLICY.md");
-    // §7: only the ledger-only case may leave the head's own review queued or in progress.
-    const ready = read("docs/policy/OPERATING-POLICY.md")
-      .split("\n")
-      .find((line) => line.startsWith("| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED`"));
+  it("a queued or in-progress Graphify run on the head is passed over only when the ledger alone changed since the reviewed commit", () => {
+    const policyText = read("docs/policy/OPERATING-POLICY.md");
+    const policy = norm(policyText);
+    // §7: only the ledger-only case may leave the head's own review queued or in progress; there is no go-ahead route.
+    const ready = policyText.split("\n").find((line) => line.startsWith("| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED`"));
     expect(ready).toBeDefined();
-    const [ledgerOnly, goAhead] = (ready ?? "").split(/ — or, on the user's explicit go-ahead/);
-    expect(goAhead, "the §7 row names the go-ahead route").toBeDefined();
-    expect(ledgerOnly).toMatch(/only the ledger changed since it \(the head's own review may then still be queued or in progress\)/);
-    expect(goAhead).not.toMatch(/may then still be queued or in progress/);
-    expect(goAhead).toMatch(/no longer queued or in progress/);
+    expect(ready).toMatch(/of an older commit of the PR after which only the ledger changed \(the head's own review may then still be queued or in progress\)/);
+    expect(ready).not.toMatch(/on the user's explicit go-ahead/);
     // §2.5 "Never": the queued/in-progress exception covers only the ledger-only case.
     const start = policy.indexOf("(the one exception:");
     const end = policy.indexOf('there is no review "after the merge"', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const exception = policy.slice(start, end);
-    expect(exception).not.toMatch(/go-ahead for that PR and head, an independent review recorded in the ledger covers it/);
-    expect(exception).toMatch(/no longer queued or in progress/);
-    // §2.5 (b), the go-ahead paragraph and §11 (b) say the same.
-    expect(policy.match(/no longer queued or in progress/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
-    // GRAPHIFY-LEDGER.md Limitations: a pending head review is not covered by the go-ahead route.
-    const ledgerDoc = norm("docs/quality/GRAPHIFY-LEDGER.md");
-    expect(ledgerDoc).not.toMatch(/reported as pending until it arrives, or until only the ledger changed since the last reviewed commit, or, on the user's go-ahead/);
-    expect(ledgerDoc).toMatch(/no longer queued or in progress/);
-    for (const doc of [
-      "CLAUDE.md",
-      "docs/policy/OPERATING-POLICY.md",
-      "docs/workflows/PR-LIFECYCLE.md",
-      "docs/quality/GRAPHIFY-LEDGER.md",
+    expect(exception).toMatch(/only when the head counts as reviewed through Graphify's review of an older commit after which only the ledger changed/);
+    expect(exception).not.toMatch(/go-ahead|independent review/);
+    // GRAPHIFY-LEDGER.md Limitations: with more than the ledger changed, the gate waits and then refuses.
+    const ledgerDoc = norm(read("docs/quality/GRAPHIFY-LEDGER.md"));
+    const limitations = ledgerDoc.slice(ledgerDoc.indexOf("## Limitations"));
+    expect(limitations).toMatch(/When more than the ledger changed after the reviewed commit, it waits while Graphify's run on the head is queued or in progress and then refuses/);
+    expect(limitations).not.toMatch(/go-ahead|independentReviews/);
+    for (const doc of GOVERNING)
+      expect(norm(read(doc)), doc).not.toMatch(/independent review recorded in the ledger \(the head's own review may then still be queued or in progress\)/);
+  });
+
+  it("GRAPHIFY-LEDGER.md describes the ledger without independent-review records", () => {
+    const ledgerDoc = read("docs/quality/GRAPHIFY-LEDGER.md");
+    expect(ledgerDoc).not.toMatch(/^## Independent reviews$/m);
+    expect(ledgerDoc).toMatch(/^## A head Graphify has not reviewed$/m);
+    expect(norm(ledgerDoc)).toMatch(/Nothing recorded in this ledger stands in for that review/);
+    expect(ledgerDoc).not.toMatch(/\| `reviewedThrough` \|/);
+    // Every link to the ledger guide's sections points at a heading that exists.
+    for (const doc of GOVERNING)
+      for (const [, anchor] of read(doc).matchAll(/GRAPHIFY-LEDGER\.md#([a-z0-9-]+)/g))
+        expect(ledgerDoc.split("\n").some((line) => line.startsWith("## ") && line.slice(3).toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-") === anchor), `${doc} → #${anchor}`).toBe(true);
+  });
+
+  it("GUARD-RAILS.md names one check that keeps a planted tool bin out of main (the gate's bin check is gone)", () => {
+    const text = norm(read("docs/quality/GUARD-RAILS.md"));
+    expect(text).not.toMatch(/Two checks keep such a bin out of `main`/);
+    expect(text).toMatch(/One check keeps such a bin out of `main`, `check:policy` \(CI runs it twice, see below\), comparing bin names as npm links them/);
+    expect(text).toMatch(/that check went with the go-ahead \(NEXORA-OP-1 §2\.5\), and what keeps such a bin out of `main` is `check:policy` in CI's required Verify check/);
+    expect(text).not.toMatch(/SHADOWABLE_BINS|linkedBinNames/);
+  });
+
+  it("README.md offers no go-ahead route either", () => {
+    expect(offersGoAheadRoute(read("README.md"), "README.md")).toEqual([]);
+  });
+
+  it("flags the go-ahead route and lets only the named history stand (the detectors themselves)", () => {
+    expect(offersGoAheadRoute("- wait for Graphify's review of the head, or get the user's explicit go-ahead for that PR and head")).toHaveLength(1);
+    expect(offersGoAheadRoute("merge with `--user-authorized` once the run is no longer queued")).toHaveLength(1);
+    expect(offersGoAheadRoute("an independent review of the changes recorded in the ledger's `independentReviews` covers it")).toHaveLength(1);
+    expect(offersGoAheadRoute("The go-ahead lifts the protected-paths condition and lets an independent review cover it.")).toHaveLength(1);
+    expect(offersGoAheadRoute("- a PR that changes the policy still needs the user's go-ahead")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the head counts as reviewed when the ledger is the only path changed since")).toEqual([]);
+    expect(offersGoAheadRoute("- the agent merges it with no go-ahead from the user; not a go-ahead, nor a go-ahead comment")).toEqual([]);
+    // Only the policy's Amended rows are history; a history word anywhere else excuses nothing.
+    const row = "| Amended | the go-ahead for that PR and head — superseded by the full-merge-autonomy amendment below |";
+    // (The policy's history passage is absent from this sample, which is reported on its own; the row is not.)
+    expect(offersGoAheadRoute(row, "docs/policy/OPERATING-POLICY.md")).toEqual([
+      expect.stringMatching(/^history passage changed or repeated: \*\*Removed with the go-ahead\*\*/),
+    ]);
+    expect(offersGoAheadRoute(row, "docs/STATUS.md")).not.toEqual([]);
+    expect(offersGoAheadRoute("The ledger used to hold an `independentReviews` array; it is gone.")).toHaveLength(1);
+    expect(offersGoAheadRoute("- removed: the old flag\n- merge with `--user-authorized`")).toHaveLength(1);
+    expect(offersGoAheadRoute("The old flags were removed. Merge with `--user-authorized` after that.")).toHaveLength(1);
+    // A per-PR approval in any wording, not only "go-ahead"; a denial before "except"/"still" excuses nothing after it.
+    expect(
+      offersGoAheadRoute(
+        "No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",
+      ),
+    ).toHaveLength(1);
+    expect(offersGoAheadRoute("A PR that changes the permission core is merged only after the user confirms its head in the conversation.")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the agent merges a hook change once the user has authorized it")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the user's sign-off is required before the merge of a CI change")).toHaveLength(1);
+    expect(offersGoAheadRoute("- never merge a policy PR without the user's approval of its head")).toHaveLength(1);
+    expect(offersGoAheadRoute("- the agent merges it with no go-ahead, unless the user has not approved the head")).toHaveLength(1);
+    // Not a per-PR approval: a denied one, the hand-off of another account's PR, the gate confirming the outcome, a
+    // merge outside the gate (which stays prohibited).
+    expect(offersGoAheadRoute("- the agent merges every ready PR it opened itself, permission-core PRs included, with no go-ahead")).toEqual([]);
+    expect(offersGoAheadRoute("- a PR opened by another account is left to the user; the user approves and merges those")).toEqual([]);
+    expect(offersGoAheadRoute("- a PR opened by anyone else is left to the user; a policy PR still needs the user's approval for its head")).toHaveLength(1);
+    expect(offersGoAheadRoute("- `npm run merge-pr -- <n>` merges exactly that head SHA and confirms the PR is merged.")).toEqual([]);
+    expect(offersGoAheadRoute("- **Never without explicit authorization:** force-push, merge into `main` except through the gated `npm run merge-pr`")).toEqual([]);
+    // A named history passage that is changed or missing is reported.
+    expect(offersGoAheadRoute("nothing here", "docs/quality/GRAPHIFY-LEDGER.md")).toEqual([
+      expect.stringMatching(/^history passage changed or repeated: \*\*No independent-review records\*\*/),
+    ]);
+  });
+
+  // Old wording put back into the real documents, beside text that says "removed", "gone" or "superseded": each must
+  // be caught (they once passed, because a history word anywhere in the paragraph excused the whole paragraph).
+  it.each([
+    [
+      "the old gate synopsis in GUARD-RAILS.md",
       "docs/quality/GUARD-RAILS.md",
+      "[--method merge|squash] [--dry-run]`\n(",
+      "[--method merge|squash] [--dry-run] [--user-authorized '<their words>']`\n(",
+    ],
+    [
+      "an independent-review route in the STATUS §2.5 bullet",
       "docs/STATUS.md",
-      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      "Raw merge commands stay denied, including",
+      "On the user's go-ahead (`--user-authorized`) an independent review recorded in the ledger's `independentReviews` covers a head Graphify did not review. Raw merge commands stay denied, including",
+    ],
+    [
+      "a go-ahead exception in policy §11",
+      "docs/policy/OPERATING-POLICY.md",
+      "not a review the agent records, not a go-ahead (that route was removed on 2026-12-20, §2.5).",
+      "not a review the agent records, not a go-ahead (that route was removed on 2026-12-20, §2.5), except an independent review recorded in the ledger with the user's go-ahead.",
+    ],
+    [
+      "a policy go-ahead in the pr-steward agent",
       ".claude/agents/nexora-pr-steward.md",
-    ])
-      expect(norm(doc), doc).not.toMatch(/independent review recorded in the ledger \(the head's own review may then still be queued or in progress\)/);
+      "leave a PR opened by anyone else to the user",
+      "leave a PR opened by anyone else to the user; a PR that changes the policy still needs the user's go-ahead",
+    ],
+    [
+      "a protected-path go-ahead in CLAUDE.md",
+      "CLAUDE.md",
+      "as; a PR opened by anyone else is left to the user.",
+      "as; a PR opened by anyone else is left to the user. A PR that changes `docs/policy/` still needs the user's go-ahead (`--user-authorized`).",
+    ],
+    [
+      "a go-ahead added inside the policy's own history passage",
+      "docs/policy/OPERATING-POLICY.md",
+      "ledger has no independent-review records.",
+      "ledger has no independent-review records, except that a permission-core PR still needs the user's go-ahead.",
+    ],
+    // Reworded per-PR approvals that never say "go-ahead" (or deny it first and add an exception after).
+    [
+      "an approval for permission-core heads in CLAUDE.md, after a denied go-ahead",
+      "CLAUDE.md",
+      "as; a PR opened by anyone else is left to the user.",
+      "as; a PR opened by anyone else is left to the user. No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",
+    ],
+    [
+      "a confirmation of the head inside policy §2.5",
+      "docs/policy/OPERATING-POLICY.md",
+      "The user may still merge any PR themselves.",
+      "The user may still merge any PR themselves. A PR that changes the permission core is merged only after the user confirms its head in the conversation.",
+    ],
+    [
+      "an authorization before merging a CI change in the PR-lifecycle procedure",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "\n## 9. CI pipelines",
+      "\nA PR that changes `ci.yml` is merged once the user has authorized it.\n\n## 9. CI pipelines",
+    ],
+  ])("catches %s", (_name, doc, from, to) => {
+    const original = read(doc);
+    expect(original.split(from).length, `${doc} no longer holds the text the probe replaces`).toBe(2);
+    expect(offersGoAheadRoute(original, doc)).toEqual([]);
+    expect(offersGoAheadRoute(original.replace(from, to), doc)).not.toEqual([]);
   });
 });

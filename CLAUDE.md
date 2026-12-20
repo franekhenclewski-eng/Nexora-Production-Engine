@@ -24,23 +24,12 @@ development lifecycle proceeds autonomously.
   (branch, commit, push feature branches, open/update PRs, fix CI, answer reviews). Document assumptions and continue.
 - **Never without explicit authorization:** force-push, history rewrite, merge into `main` except through the gated
   `npm run merge-pr` (NEXORA-OP-1 §2.5), deleting important branches/data, destructive cleanup, weakening required checks.
-- **Merging:** the agent merges its own ready PRs into `main` itself, only with `npm run merge-pr -- <n>` after the §11
-  verification of the head; never raw merge commands, the UI or an admin bypass (NEXORA-OP-1 §2.5). Ordinary changes
-  (dependencies, other workflows, agents, skills, docs, code) are merged by the agent; PRs not created by the agent, or
-  changing the permission core (`docs/policy/`, `.claude/settings*.json` in any directory, the hook, `check:policy`,
-  `ci.yml`, the gate and what decides the code it runs, Verify/gate scripts in `package.json`, symbolic links and
-  submodules, permission keys in `.claude/` files; full list in NEXORA-OP-1 §2.5) need the user's explicit go-ahead
-  for that PR number and that head, given in the conversation after the agent reported the final head — never
-  inferred from autonomy grants, notes, memory, earlier go-aheads or anything on GitHub; a new push needs a new one.
-  Then only `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<their words, verbatim>'` (`--head` the
-  full 64-character SHA, never a prefix; single quotes, each `'`
-  written `'\''` — double quotes let the shell change `$`, backticks and `\`; words that begin with `-` as
-  `--user-authorized='<their words>'`; compare the words the command echoes with the user's message), which records the
-  words in a PR comment before merging. The go-ahead lifts the protected-paths condition and lets an independent
-  review recorded in the ledger cover a head Graphify did not review (only together with `--user-authorized`; a
-  record alone never counts), nothing else. The gate refuses the
-  permission-core ones without it; it does not check who opened a PR, so the authorship rule binds through the
-  policy alone.
+- **Merging:** the agent merges every ready PR it opened into `main` itself, only with `npm run merge-pr -- <n>` after
+  the §11 verification of the head; never raw merge commands, the UI or an admin bypass (they stay denied; NEXORA-OP-1
+  §2.5). That includes PRs that change the permission core (the policy, the hook, the gate, CI, `.claude` settings,
+  `package.json` scripts): no go-ahead from the user is needed or asked for (user decision, 2026-12-20: full merge
+  autonomy; PR #2 is the last PR the user merges by hand). The gate merges only a PR opened by the account it runs
+  as; a PR opened by anyone else is left to the user.
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
@@ -53,22 +42,17 @@ development lifecycle proceeds autonomously.
   other variants as known limitations (NEXORA-OP-1 §2.3).
 - **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current
   head once it arrives) and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11,
-  `npm run graphify:triage`). A merge needs one finished Graphify review of the PR (made for this PR) with every
-  finding resolved; a completed head review (clean or with findings) is never passed over for an older one. Graphify
-  does not review a merged PR, so when the commit it last reviewed is not the head, the changes since are covered
-  **before** the merge: the head counts as reviewed only when that commit is its ancestor and the ledger is the only
-  path changed since (the gate compares the trees); otherwise wait for Graphify's review of the head, or get the
-  user's explicit go-ahead for that PR and head, with which (and only with which: `--user-authorized`) an independent
-  review of those changes recorded in the ledger (`independentReviews`) covers it once Graphify's run on the head
-  is no longer queued or in progress. A record alone never lets the agent merge: the PR
-  writes the ledger itself (GF-0047; §2.5, §11).
+  `npm run graphify:triage`). A merge needs a settled Graphify review made for this PR with every finding resolved;
+  a completed head review (clean or with findings) is never passed over for an older one. Graphify does not review a
+  merged PR, so when the commit it last reviewed is not the head, the head counts as reviewed only when that commit
+  is its ancestor and the ledger is the only path changed since (the gate compares the trees; GF-0047); otherwise
+  wait for Graphify's review of the head (§2.5, §11).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
-  End PR reports with a status from NEXORA-OP-1 §7.
+  Give every PR report one status from NEXORA-OP-1 §7, in its body, before the closing sections.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,
   configuration change or blocker ends with a detailed report to the user (outcome, changes and reasons, evidence,
-  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task.
-  When a PR needs the user's go-ahead to merge, a separate last paragraph after those asks for it, naming the PR
-  number, its head commit and in one sentence what it changes.
+  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task;
+  nothing follows them.
 
 ## Commands
 
