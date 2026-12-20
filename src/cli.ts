@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { realpathSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { loadBriefFile } from "./brief/load.js";
@@ -61,7 +62,19 @@ export function summarizeCondition(cond: WorkflowCondition | undefined): string 
   if (cond.multiLocale !== undefined) parts.push(cond.multiLocale ? "multiple locales" : "single locale");
   if (cond.budgetTiers) parts.push(`budget in [${cond.budgetTiers.join(", ")}]`);
   if (cond.contentReadiness) parts.push(`content in [${cond.contentReadiness.join(", ")}]`);
+  if (cond.dynamic !== undefined) parts.push(cond.dynamic ? "dynamic (server runtime)" : "static");
   return parts.length > 0 ? parts.join(" and ") : "always";
+}
+
+/** True when two paths name the same file (also through symlinks when both exist). */
+function samePath(a: string, b: string): boolean {
+  if (resolve(a) === resolve(b)) return true;
+  if (!existsSync(a) || !existsSync(b)) return false;
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
 }
 
 function runPlan(args: string[], io: CliIo): number {
@@ -77,6 +90,10 @@ function runPlan(args: string[], io: CliIo): number {
   }
   if (values.format !== "md" && values.format !== "json") {
     io.stderr(`Unknown --format "${values.format}" (use md or json).\n`);
+    return EXIT_ERROR;
+  }
+  if (values.out !== undefined && samePath(values.out, briefPath)) {
+    io.stderr(`Refusing to write the plan to ${values.out}: it is the input brief and would be overwritten.\n`);
     return EXIT_ERROR;
   }
   const loaded = loadBriefFile(briefPath);
@@ -116,9 +133,9 @@ function runValidate(args: string[], io: CliIo): number {
 }
 
 /**
- * Order a (validated, acyclic) catalog for humans: by phase, then by the number of same-phase
- * workflows it transitively depends on (core-development before the integrations built on it),
- * then by id.
+ * Order a (validated, acyclic) catalog for humans: by phase, then by the length of the longest
+ * chain of same-phase dependencies (so a workflow always follows the same-phase workflows it
+ * depends on, e.g. core-development before the integrations built on it), then by id.
  */
 function lifecycleOrder(catalog: WorkflowDefinition[]): WorkflowDefinition[] {
   const byId = new Map(catalog.map((def) => [def.id, def]));

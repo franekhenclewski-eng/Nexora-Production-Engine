@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability } from "../types.js";
-import { containsTerm, normalizeText } from "./features.js";
+import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
 
@@ -81,11 +81,61 @@ export function detectPolish(brief: ProjectBrief): boolean {
   return hits >= POLISH_WORD_THRESHOLD;
 }
 
+/** Language names (EN + PL, normalized stems) mapped to their BCP 47 tag. */
+const LANGUAGE_NAMES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["en", ["english", "angielsk*"]],
+  ["pl", ["polish", "polsk*"]],
+  ["de", ["german", "niemieck*"]],
+  ["fr", ["french", "francusk*"]],
+  ["es", ["spanish", "hiszpansk*"]],
+  ["it", ["italian", "wlosk*"]],
+  ["uk", ["ukrainian", "ukrainsk*"]],
+  ["ru", ["russian", "rosyjsk*"]],
+  ["cs", ["czech", "czesk*"]],
+  ["sk", ["slovak", "slowack*"]],
+  ["lt", ["lithuanian", "litewsk*"]],
+  ["nl", ["dutch", "niderlandzk*", "holendersk*"]],
+  ["pt", ["portuguese", "portugalsk*"]],
+  ["sv", ["swedish", "szwedzk*"]],
+  ["no", ["norwegian", "norwesk*"]],
+  ["da", ["danish", "dunsk*"]],
+  ["fi", ["finnish", "finsk*"]],
+  ["hu", ["hungarian", "wegiersk*"]],
+  ["ro", ["romanian", "rumunsk*"]],
+  ["zh", ["chinese", "chinsk*"]],
+  ["ja", ["japanese", "japonsk*"]],
+  ["ar", ["arabic", "arabsk*"]],
+];
+
+/** Canonical BCP 47 form of a tag ("EN" -> "en", "en-gb" -> "en-GB"); lower case when invalid. */
+export function canonicalLocale(tag: string): string {
+  try {
+    return Intl.getCanonicalLocales(tag.trim())[0] ?? tag.trim().toLowerCase();
+  } catch {
+    return tag.trim().toLowerCase();
+  }
+}
+
+/** Languages named in the multilingual features, in order of first mention. */
+function namedLanguages(brief: ProjectBrief): string[] {
+  const words = normalizeFeatures(brief.features)
+    .filter((feature) => feature.capabilities.includes("multilingual"))
+    .flatMap((feature) => normalizeText(feature.source).split(/[^a-z0-9]+/));
+  const tags: string[] = [];
+  for (const word of words) {
+    const tag = LANGUAGE_NAMES.find(([, names]) => containsTerm(word, names))?.[0];
+    if (tag !== undefined && !tags.includes(tag)) tags.push(tag);
+  }
+  return tags;
+}
+
 /**
- * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given;
- * otherwise Polish is detected from the brief, falling back to English. A multilingual site with a
- * single locale gets a second one ("en", or "pl" when English is primary). `assumed` is true
- * whenever any locale was inferred rather than given.
+ * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given
+ * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale); otherwise
+ * Polish is detected from the brief, falling back to English. A multilingual site with a single
+ * locale gets the languages its multilingual features name ("English, French and German" -> en,
+ * fr, de); when none is named, a second locale is assumed: "en", or — when English is primary —
+ * "pl" only for a Polish brief/audience. `assumed` is true whenever any locale was inferred.
  */
 export function resolveLocales(
   brief: ProjectBrief,
@@ -94,16 +144,27 @@ export function resolveLocales(
   const given = brief.project.locales;
   let assumed = false;
   let locales: string[];
+  const polish = detectPolish(brief);
   if (given && given.length > 0) {
-    locales = [...new Set(given)];
+    locales = [...new Set(given.map(canonicalLocale))];
   } else {
-    locales = [detectPolish(brief) ? "pl" : "en"];
+    locales = [polish ? "pl" : "en"];
     assumed = true;
   }
 
   if (capabilities.includes("multilingual") && locales.length === 1) {
     const primary = locales[0] ?? "en";
-    locales.push(primary.toLowerCase().startsWith("en") ? "pl" : "en");
+    const language = (tag: string): string => tag.split("-")[0] ?? tag;
+    const named = namedLanguages(brief).filter((tag) => tag !== language(primary));
+    if (named.length > 0) {
+      locales.push(...named);
+    } else if (language(primary) !== "en") {
+      locales.push("en");
+    } else if (polish) {
+      locales.push("pl");
+    }
+    // English primary, no other language named and nothing Polish: the second language stays an
+    // open question (locales gap) rather than a guess.
     assumed = true;
   }
   return { locales, assumed };

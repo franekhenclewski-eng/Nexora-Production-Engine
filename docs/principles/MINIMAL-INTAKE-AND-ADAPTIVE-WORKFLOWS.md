@@ -61,6 +61,8 @@ Every catalog workflow (`workflows/catalog/*.yaml`) is evaluated per project and
 | `custom` | Substantially redesigned for this project (rules in `adaptation.redesign`). |
 
 Where the catalog has no fitting workflow (e.g. a bespoke feature), NEXORA **generates** a custom workflow.
+Ordinary content pages (pricing, about us, team, FAQ, careers, legal pages, contact details, ...) are not bespoke:
+they are standard pages built by `core-development` and never get a generated workflow.
 When a workflow proves insufficient, extend, combine or rebuild it in the catalog while preserving shared
 capabilities — never fork parallel copies.
 

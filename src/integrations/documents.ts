@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { stripBom } from "../brief/load.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { ClientDocumentTemplate, DocumentsRegistry, PlannedWorkflow } from "../types.js";
 
@@ -80,7 +81,7 @@ export type _DocumentsRegistryContractCheck = AssertAssignable<
 export function loadDocumentsRegistry(path: string = DEFAULT_REGISTRY_PATH): DocumentsRegistry {
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
+    raw = JSON.parse(stripBom(readFileSync(path, "utf8")));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Cannot read documents registry ${path}: ${message}`, { cause: error });

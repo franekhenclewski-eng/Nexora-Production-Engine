@@ -3,7 +3,7 @@ import { collectCapabilities, normalizeFeatures } from "../analysis/features.js"
 import { analyzeGaps, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
-import type { ProjectBrief } from "../brief/schema.js";
+import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
 import { selectStack } from "../stack/select.js";
@@ -34,8 +34,15 @@ export interface BuildPlanOptions {
  * external dependencies → adaptive workflow plan → client documents.
  *
  * Deterministic: the same brief, catalog and registry always produce the same plan.
+ *
+ * The brief is re-validated at runtime because buildPlan is public API: JavaScript callers can pass
+ * unvalidated data (e.g. an unknown project type), which must fail loudly instead of producing a
+ * plan with undefined fields. Throws an Error listing the validation issues.
  */
-export function buildPlan(brief: ProjectBrief, options: BuildPlanOptions = {}): ProjectPlan {
+export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): ProjectPlan {
+  const validated = validateBrief(input);
+  if (!validated.ok) throw new Error(`Invalid project brief:\n${validated.pretty}`);
+  const brief = validated.brief;
   const features = normalizeFeatures(brief.features);
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);

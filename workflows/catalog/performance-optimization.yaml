@@ -23,8 +23,10 @@ skills:
   - nexora-pr-lifecycle
 adaptation:
   configure:
+    # Capability-based, not type-based: also covers modernized shops/apps and content sites with
+    # accounts or payments (same predicate as the stack's server runtime).
     - when:
-        projectTypes: [e-commerce, web-application]
+        dynamic: true
       note: >-
         Dynamic application — add performance budgets for data fetching and interaction-heavy
         views (listing, search, checkout or dashboards) and test them under realistic data volume.

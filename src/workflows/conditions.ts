@@ -1,3 +1,4 @@
+import { isDynamicProfile } from "../analysis/profile.js";
 import type { ProjectProfile, WorkflowCondition } from "../types.js";
 
 /**
@@ -6,6 +7,8 @@ import type { ProjectProfile, WorkflowCondition } from "../types.js";
  * - `undefined` (no condition) always matches.
  * - Every key that is present must hold (logical AND); absent keys are unconstrained.
  * - `multiLocale` compares against "more than one locale".
+ * - `dynamic` compares against isDynamicProfile (the same predicate stack selection and the
+ *   hosting gap use).
  * - List keys use membership: `anyCapability` needs at least one, `allCapabilities` needs all.
  */
 export function matchesCondition(cond: WorkflowCondition | undefined, profile: ProjectProfile): boolean {
@@ -27,5 +30,6 @@ export function matchesCondition(cond: WorkflowCondition | undefined, profile: P
   if (cond.contentReadiness !== undefined && !cond.contentReadiness.includes(profile.contentReadiness)) {
     return false;
   }
+  if (cond.dynamic !== undefined && cond.dynamic !== isDynamicProfile(profile)) return false;
   return true;
 }

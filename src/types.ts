@@ -43,7 +43,16 @@ export interface NormalizedFeature {
   source: string;
   /** Matched canonical capabilities (may be several, e.g. "online shop with card payments"). */
   capabilities: Capability[];
-  /** True when no canonical capability matched — needs a bespoke (custom) workflow. */
+  /**
+   * True when the feature is an ordinary content page (pricing, about us, team, FAQ, services,
+   * testimonials, careers, legal pages, contact details, ...) built by core-development. Only set
+   * when no capability matched; `custom` is then false.
+   */
+  standardPage: boolean;
+  /**
+   * True when neither a canonical capability nor a standard page matched — needs a bespoke
+   * (custom) workflow.
+   */
   custom: boolean;
 }
 
@@ -59,21 +68,25 @@ export interface Classification {
 
 export type GapSeverity = "blocking" | "important" | "optional";
 
-/** A missing or underspecified requirement. */
-export interface RequirementGap {
+interface RequirementGapBase {
   /** Stable identifier, kebab-case, e.g. "payment-provider". */
   id: string;
   /** Dot path into the brief the gap refers to, e.g. "constraints.deadline". */
   field: string;
-  severity: GapSeverity;
   /** Question to put to the user if the assumption is not acceptable. */
   question: string;
-  /**
-   * The assumption NEXORA proceeds with. Absent only for `blocking` gaps that cannot be
-   * reasonably assumed (NEXORA-OP-1 §4.5: never invent credentials/permissions/capabilities).
-   */
-  assumption?: string;
 }
+
+/**
+ * A missing or underspecified requirement.
+ *
+ * Non-blocking gaps MUST carry the assumption NEXORA proceeds with. Blocking gaps carry none: they
+ * cover what cannot be reasonably assumed (NEXORA-OP-1 §4.5: never invent credentials, permissions,
+ * money or legal commitments). The union enforces this at compile time.
+ */
+export type RequirementGap =
+  | (RequirementGapBase & { severity: "blocking"; assumption?: undefined })
+  | (RequirementGapBase & { severity: Exclude<GapSeverity, "blocking">; assumption: string });
 
 export interface StackRecommendation {
   framework: string;
@@ -128,6 +141,12 @@ export interface WorkflowCondition {
   multiLocale?: boolean;
   budgetTiers?: Array<"low" | "medium" | "high">;
   contentReadiness?: Array<"ready" | "partial" | "none">;
+  /**
+   * Compares against "served by a server/serverless runtime" (see isDynamicProfile in
+   * analysis/profile): e-commerce or web-application type, or the e-commerce, user-accounts or
+   * payments capability. One predicate shared by stack selection, hosting gap and workflow rules.
+   */
+  dynamic?: boolean;
 }
 
 export const WORKFLOW_PHASES = [

@@ -25,7 +25,9 @@ const CUSTOM_FEATURE_NOTE =
  * 2. Decide the adaptation mode per workflow: "custom" when any redesign rule matches, else
  *    "configure" when any configure rule matches, else "reuse". Notes list the matched rules
  *    (redesign notes first).
- * 3. Generate a bespoke "custom-feature-*" workflow for every feature no capability matched.
+ * 3. Generate a bespoke "custom-feature-*" workflow for every custom feature (no capability and
+ *    no standard page matched). Standard pages get no workflow of their own: they are listed in a
+ *    configure note of core-development, which builds them.
  * 4. Order the result topologically by `dependsOn`; ties are broken by phase (WORKFLOW_PHASES order)
  *    and then by catalog order, with generated workflows placed right after core-development.
  *
@@ -41,6 +43,8 @@ export function planWorkflows(
   const selectedIds = new Set(selected.map((def) => def.id));
 
   const planned = selected.map((def) => adaptWorkflow(def, profile, selectedIds));
+  const core = planned.find((wf) => wf.id === CORE_DEVELOPMENT_ID);
+  if (core) addStandardPages(core, features);
   const generated = generateCustomFeatureWorkflows(features, selectedIds);
 
   // Sequence used for tie-breaking: catalog order, generated workflows right after core-development.
@@ -60,13 +64,27 @@ function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, selecte
     name: def.name,
     phase: def.phase,
     mode,
-    notes: [...redesign, ...configure].map((rule) => rule.note),
+    // Rules with the same note (e.g. one per alternative condition) are reported once.
+    notes: [...new Set([...redesign, ...configure].map((rule) => rule.note))],
     steps: [...def.steps],
     validation: [...def.validation],
     dependsOn: def.dependsOn.filter((dep) => selectedIds.has(dep)),
     clientDocuments: [...def.clientDocuments],
     generated: false,
   };
+}
+
+/**
+ * List the brief's standard pages (pricing, about us, FAQ, ...) on core-development, which builds
+ * them from the sitemap: a project-specific configuration, so a reused workflow becomes "configure".
+ */
+function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]): void {
+  const pages = features.filter((feature) => feature.standardPage).map((feature) => `"${feature.source}"`);
+  if (pages.length === 0) return;
+  core.notes.push(
+    `Standard pages: ${pages.join(", ")} — ordinary content pages built here from the sitemap (no bespoke workflow).`,
+  );
+  if (core.mode === "reuse") core.mode = "configure";
 }
 
 function generateCustomFeatureWorkflows(features: NormalizedFeature[], selectedIds: Set<string>): PlannedWorkflow[] {

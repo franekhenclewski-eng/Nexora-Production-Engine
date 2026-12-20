@@ -30,8 +30,10 @@ skills:
   - nexora-intake
 adaptation:
   redesign:
+    # Capability-based, not type-based: a shop or app migration is classified as "modernization".
     - when:
-        projectTypes: [e-commerce, web-application]
+        dynamic: true
       note: >-
-        Existing data must be migrated (product catalog, customers, orders or application data):
+        Existing data must be migrated (product catalog, customers, orders, payment records or
+        application data):
         plan a dedicated data/catalog migration with mapping, dry runs and reconciliation.

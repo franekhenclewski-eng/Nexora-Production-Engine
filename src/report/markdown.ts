@@ -1,6 +1,7 @@
 import type {
   ClientDocumentTemplate,
   ExternalDependency,
+  NormalizedFeature,
   PlannedWorkflow,
   ProjectPlan,
   Readiness,
@@ -19,9 +20,36 @@ const READINESS_BANNERS: Record<Readiness, string> = {
     "the unaffected preparation, but the blocked work starts only after the blocking questions are answered.",
 };
 
-/** Escape a value for a Markdown table cell: pipes are escaped, line breaks flattened. */
+/** Runs of line terminators CommonMark (CR, LF, CRLF) or JavaScript (U+2028/2029) recognises. */
+const LINE_BREAKS = /(?:\r\n|[\r\n\u2028\u2029])+/g;
+
+/** Block-level Markdown markers that take effect at the start of a line (or of a list item). */
+const LEADING_BLOCK_MARKER = /^(\s*)([#>+*=~`-]|\d+[.)])/;
+
+/**
+ * Escape brief-derived text for inline use outside tables (headings, bullets, the title and the
+ * purpose line): line breaks are flattened so the text cannot start new blocks, a leading block
+ * marker (#, >, -, +, *, 1.) is backslash-escaped, and "<" is HTML-encoded so raw HTML is shown,
+ * not rendered.
+ */
+export function inline(value: string): string {
+  return value
+    .replace(LINE_BREAKS, " ")
+    .replace(/</g, "&lt;")
+    .trim()
+    .replace(LEADING_BLOCK_MARKER, (_match, space: string, marker: string) =>
+      /^\d/.test(marker) ? `${space}${marker.slice(0, -1)}\\${marker.slice(-1)}` : `${space}\\${marker}`,
+    );
+}
+
+/** Escape a value for a Markdown table cell: pipes are escaped, line breaks flattened, "<" encoded. */
 function cell(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(LINE_BREAKS, " ")
+    .replace(/</g, "&lt;")
+    .trim();
 }
 
 function table(headers: string[], rows: string[][]): string[] {
@@ -33,7 +61,14 @@ function table(headers: string[], rows: string[][]): string[] {
 }
 
 function bullets(items: string[], empty: string): string[] {
-  return items.length > 0 ? items.map((item) => `- ${item}`) : [`_${empty}_`];
+  return items.length > 0 ? items.map((item) => `- ${inline(item)}`) : [`_${empty}_`];
+}
+
+/** How a feature is delivered: catalog workflows (capabilities), a standard page, or custom. */
+function featureHandling(feature: NormalizedFeature): string {
+  if (feature.custom) return "**custom** (bespoke workflow)";
+  if (feature.standardPage) return "standard page (core-development)";
+  return "catalog workflows";
 }
 
 function percent(confidence: number): string {
@@ -76,17 +111,17 @@ function renderDependencies(dependencies: ExternalDependency[]): string[] {
 }
 
 function renderWorkflowSteps(workflow: PlannedWorkflow, index: number): string[] {
-  const lines = [`### ${index + 1}. ${workflow.name} (\`${workflow.id}\`)`, ""];
+  const lines = [`### ${index + 1}. ${inline(workflow.name)} (\`${workflow.id}\`)`, ""];
   const meta = [`Phase: ${workflow.phase}`, `Mode: ${workflow.mode}`];
   if (workflow.generated) meta.push("generated for a custom feature");
   if (workflow.dependsOn.length > 0) meta.push(`Depends on: ${workflow.dependsOn.join(", ")}`);
   lines.push(`_${meta.join(" · ")}_`, "");
   if (workflow.notes.length > 0) {
-    lines.push("Adaptation notes:", "", ...workflow.notes.map((note) => `- ${note}`), "");
+    lines.push("Adaptation notes:", "", ...bullets(workflow.notes, ""), "");
   }
-  lines.push("Steps:", "", ...workflow.steps.map((step, i) => `${i + 1}. ${step}`), "");
+  lines.push("Steps:", "", ...workflow.steps.map((step, i) => `${i + 1}. ${inline(step)}`), "");
   if (workflow.validation.length > 0) {
-    lines.push("Validation:", "", ...workflow.validation.map((check) => `- ${check}`), "");
+    lines.push("Validation:", "", ...bullets(workflow.validation, ""), "");
   }
   if (workflow.clientDocuments.length > 0) {
     lines.push(`Client documents: ${workflow.clientDocuments.map((id) => `\`${id}\``).join(", ")}`, "");
@@ -126,9 +161,9 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
   const { classification, profile, stack } = plan;
   const lines: string[] = [];
 
-  lines.push(`# NEXORA project plan: ${plan.project.name}`, "");
+  lines.push(`# NEXORA project plan: ${inline(plan.project.name)}`, "");
   lines.push(`> ${READINESS_BANNERS[plan.readiness]}`, "");
-  lines.push(`**Purpose:** ${plan.project.purpose}`, "");
+  lines.push(`**Purpose:** ${inline(plan.project.purpose)}`, "");
 
   lines.push("## Classification", "");
   lines.push(
@@ -148,11 +183,11 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
   lines.push("## Features", "");
   lines.push(
     ...table(
-      ["Feature (from brief)", "Capabilities", "Custom"],
+      ["Feature (from brief)", "Capabilities", "Built as"],
       plan.features.map((feature) => [
         feature.source,
         feature.capabilities.length > 0 ? feature.capabilities.join(", ") : "—",
-        feature.custom ? "**yes** (bespoke workflow)" : "no",
+        featureHandling(feature),
       ]),
     ),
     "",

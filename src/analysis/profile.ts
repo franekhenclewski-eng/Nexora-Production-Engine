@@ -29,6 +29,23 @@ export function buildProfile(
   };
 }
 
+/** Capabilities that need server-side endpoints whatever the project type. */
+const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];
+
+/**
+ * True when the project needs a server/serverless runtime rather than static hosting: shop and
+ * application types, and any project (a content site, a modernization) whose capabilities need
+ * server endpoints — e-commerce, user accounts, or payments (checkout sessions and webhooks).
+ * Single source of truth for stack selection, the hosting gap and the `dynamic` workflow condition.
+ */
+export function isDynamicProfile(profile: Pick<ProjectProfile, "type" | "capabilities">): boolean {
+  return (
+    profile.type === "e-commerce" ||
+    profile.type === "web-application" ||
+    DYNAMIC_CAPABILITIES.some((capability) => profile.capabilities.includes(capability))
+  );
+}
+
 function profileCapabilities(classification: Classification, features: NormalizedFeature[]): Capability[] {
   const capabilities = new Set(collectCapabilities(features));
   if (classification.type === "e-commerce") {

@@ -1,3 +1,4 @@
+import { isDynamicProfile } from "../analysis/profile.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, ProjectProfile, StackRecommendation } from "../types.js";
 
@@ -22,6 +23,8 @@ const STATIC_HOSTING =
   "Static hosting with free tier (Cloudflare Pages / Netlify / Vercel) — final choice and account owned by client";
 const GIT_CMS = "Git-based CMS (Decap CMS / Keystatic) — free";
 const HEADLESS_CMS = "Headless CMS for editorial content (Sanity free tier / Payload, open-source)";
+const SERVERLESS_HOSTING =
+  "Serverless hosting with free tier (Cloudflare Pages / Netlify / Vercel functions) — final choice and account owned by client";
 const NEXT = "Next.js (App Router)";
 
 /** Mutable working copy of the recommendation while rules are applied. */
@@ -128,47 +131,48 @@ function webAppStack(profile: ProjectProfile): Draft {
   };
 }
 
-/** Base stack for a project; modernization delegates to the stack matching its capabilities. */
+/**
+ * Content site that takes payments (donations, deposits, vouchers) without a shop or accounts:
+ * Astro stays, but checkout-session and webhook endpoints need on-demand (server) routes, so the
+ * site is deployed with a serverless adapter instead of as purely static output.
+ */
+function serverContentStack(profile: ProjectProfile): Draft {
+  const draft = contentSiteStack(profile);
+  draft.hosting = SERVERLESS_HOSTING;
+  draft.rationale[1] =
+    "Payments need server endpoints (checkout session, provider webhooks, refunds): Astro with a serverless adapter renders those routes on demand while content pages stay prerendered.";
+  return draft;
+}
+
+/**
+ * Base stack for a project. The capabilities decide whether a server runtime is needed (the same
+ * isDynamicProfile predicate as the hosting gap and the `dynamic` workflow condition), so a
+ * content type with accounts or payments never gets a static-only stack.
+ */
 function baseStack(profile: ProjectProfile): Draft {
-  switch (profile.type) {
-    case "landing-page":
-    case "marketing-site":
-    case "portfolio":
-    case "blog-content":
-      return contentSiteStack(profile);
-    case "e-commerce":
-      return commerceStack(profile);
-    case "web-application":
-      return webAppStack(profile);
-    case "modernization": {
-      const draft = has(profile, "e-commerce")
-        ? commerceStack(profile)
-        : has(profile, "user-accounts")
-          ? webAppStack(profile)
-          : contentSiteStack(profile);
-      draft.rationale.push(
-        "Final stack confirmed after the audit workflow; content migration from existing site.",
-      );
-      draft.alternatives.push(
-        "Keep existing platform and modernize theme if audit shows migration is not justified",
-      );
-      return draft;
-    }
+  let draft: Draft;
+  if (profile.type === "e-commerce" || has(profile, "e-commerce")) draft = commerceStack(profile);
+  else if (profile.type === "web-application" || has(profile, "user-accounts")) draft = webAppStack(profile);
+  else if (isDynamicProfile(profile)) draft = serverContentStack(profile);
+  else draft = contentSiteStack(profile);
+
+  if (profile.type === "modernization") {
+    draft.rationale.push("Final stack confirmed after the audit workflow; content migration from existing site.");
+    draft.alternatives.push("Keep existing platform and modernize theme if audit shows migration is not justified");
   }
+  return draft;
+}
+
+/** i18n routing solution for a framework name (rule-based or client-preferred). */
+function i18nLibrary(framework: string): string {
+  if (/astro/i.test(framework)) return "Astro i18n";
+  if (/next/i.test(framework)) return "next-intl";
+  return `${framework}'s i18n routing (confirmed in the architecture workflow)`;
 }
 
 /** Select the recommended stack for a project. Pure and deterministic. */
 export function selectStack(brief: ProjectBrief, profile: ProjectProfile): StackRecommendation {
   const draft = baseStack(profile);
-
-  // Multilingual sites need locale-aware routing; the solution depends on the base framework.
-  // Several locales imply multilingual even if the capability was not listed explicitly.
-  if (has(profile, "multilingual") || profile.locales.length > 1) {
-    const i18n = draft.framework === "Astro" ? "Astro i18n" : "next-intl";
-    draft.rationale.push(
-      `Multilingual: i18n routing with ${i18n}, locale-prefixed URLs and hreflang alternates.`,
-    );
-  }
 
   const preferred = brief.constraints?.preferredStack;
   if (preferred !== undefined) {
@@ -181,6 +185,14 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     if (preferred !== original) {
       draft.alternatives.unshift(`${original} (rule-based recommendation)`);
     }
+  }
+
+  // Multilingual sites need locale-aware routing; the solution depends on the FINAL framework
+  // (after any client override). Several locales imply multilingual even without the capability.
+  if (has(profile, "multilingual") || profile.locales.length > 1) {
+    draft.rationale.push(
+      `Multilingual: i18n routing with ${i18nLibrary(draft.framework)}, locale-prefixed URLs and hreflang alternates.`,
+    );
   }
 
   const hosting = brief.constraints?.hosting;

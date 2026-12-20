@@ -9,20 +9,25 @@
  *  - a relative Markdown link points to a missing file;
  *  - an agent/Skill lacks valid frontmatter (Skill name must equal its directory);
  *  - the Microsoft 365 registry is malformed;
- *  - an obvious secret pattern is present in a tracked text file.
+ *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
+ *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
+ *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
+ *
+ * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
 const errors = [];
-const read = (p) => readFileSync(join(root, p), "utf8");
+// Line endings are normalized so a Windows checkout (core.autocrlf=true, CRLF) checks the same.
+const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
 const rel = (p) => relative(root, p);
 
 const POLICY = "docs/policy/OPERATING-POLICY.md";
 const PRINCIPLE = "docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md";
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -74,7 +79,7 @@ for (const file of mdFiles.map(rel)) {
 // 4. Relative Markdown links resolve
 const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g;
 for (const file of mdFiles) {
-  const text = readFileSync(file, "utf8").replace(/```[\s\S]*?```/g, "");
+  const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/```[\s\S]*?```/g, "");
   for (const m of text.matchAll(linkRe)) {
     const target = m[1];
     if (/^(https?:|mailto:|#)/.test(target)) continue;
@@ -86,12 +91,13 @@ for (const file of mdFiles) {
 
 // 5. Agent / Skill frontmatter
 for (const file of mustReference.filter((f) => f.startsWith(".claude/"))) {
-  const fm = /^---\n([\s\S]*?)\n---/.exec(read(file));
+  const fm = /^---\n([\s\S]*?)\n---/.exec(read(file)); // read() normalizes CRLF
   if (!fm) {
     errors.push(`${file}: missing frontmatter`);
     continue;
   }
-  const name = /^name:\s*(\S+)/m.exec(fm[1])?.[1];
+  const nameMatch = /^name:\s*(?:"([^"]+)"|'([^']+)'|(\S+))/m.exec(fm[1]);
+  const name = nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3];
   const description = /^description:\s*(.+)/m.exec(fm[1])?.[1];
   if (!name || !description) errors.push(`${file}: frontmatter needs name and description`);
   const skillDir = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(file)?.[1];
@@ -109,17 +115,31 @@ try {
   errors.push(`registry: ${e.message}`);
 }
 
-// 7. Secret patterns
+// 7. No client project data in the repository (ADR-0003): briefs and plans live in git-ignored
+//    out/projects/ locally and in the client's Microsoft 365 folder.
+if (existsSync(join(root, "projects"))) {
+  errors.push("projects/: client briefs and plans must not be stored in the repository (ADR-0003) — use out/projects/");
+}
+
+// 8. Secret patterns, in every text file whatever its extension (binary files are skipped).
 const secretRes = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{50,}\b/,
+  /\bnpm_[A-Za-z0-9]{36}\b/,
   /\bsk-[A-Za-z0-9_-]{20,}\b/,
   /\bAKIA[0-9A-Z]{16}\b/,
   /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/,
+  // Microsoft Entra ID (Azure AD) client secrets: 3 characters, a digit, "Q~", 31-34 more.
+  /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~.-])/,
+  // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "...").
+  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?[A-Za-z0-9_\-+/=.~]{16,}/i,
 ];
-const textExt = /\.(md|ts|js|mjs|json|ya?ml|txt)$/;
-for (const file of allFiles.filter((f) => textExt.test(f) && !f.endsWith("package-lock.json"))) {
-  const text = readFileSync(file, "utf8");
+const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
+for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
+  const buffer = readFileSync(file);
+  if (isBinary(buffer)) continue;
+  const text = buffer.toString("utf8");
   for (const re of secretRes) if (re.test(text)) errors.push(`${rel(file)}: possible secret (${re.source})`);
 }
 

@@ -60,6 +60,15 @@ function expectConsistentPlan(plan: ProjectPlan): void {
   const customCount = plan.features.filter((feature) => feature.custom).length;
   expect(plan.workflows.filter((workflow) => workflow.generated)).toHaveLength(customCount);
   expect(gapIds(plan).includes("custom-features")).toBe(customCount > 0);
+  // A feature is exactly one of: capability-backed, standard page, custom.
+  for (const feature of plan.features) {
+    const kinds = [feature.capabilities.length > 0, feature.standardPage, feature.custom].filter(Boolean);
+    expect(kinds, feature.source).toHaveLength(1);
+  }
+  // Standard pages are built by core-development (listed in its notes), never by a generated workflow.
+  const standardPages = plan.features.filter((feature) => feature.standardPage);
+  const coreNotes = plan.workflows.find((workflow) => workflow.id === "core-development")?.notes.join(" ") ?? "";
+  for (const page of standardPages) expect(coreNotes).toContain(`"${page.source}"`);
   // Privacy: the DPA document is listed exactly when the legal-documents dependency is.
   expect(docIds(plan).includes("data-processing-agreement")).toBe(depIds(plan).includes("legal-documents"));
   // Commerce capabilities always bring the commerce workflow.

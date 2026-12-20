@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, ProjectType } from "../types.js";
-import { containsTerm } from "./features.js";
+import { containsTerm, normalizeText } from "./features.js";
 
 /** Modernization intent (EN + PL stems). Only counts when an existing website is referenced. */
 const MODERNIZATION_TERMS = [
@@ -16,6 +16,57 @@ const MODERNIZATION_TERMS = [
   "migrac*",
   "nowa wersja",
   "nowej wersji",
+] as const;
+
+const MODERNIZATION_STEMS = "(?:redesign|moderni|refresh|migrat|migrac|rebuild|revamp|przebudow|odswiez)";
+
+/**
+ * Remove negated modernization statements ("no migration needed", "we do not plan a redesign",
+ * "bez przebudowy", "migracja nie jest potrzebna") so they do not count as modernization intent.
+ * Works on normalized text (lowercase, no diacritics).
+ */
+export function stripNegatedModernization(text: string): string {
+  const normalized = normalizeText(text);
+  const before = new RegExp(
+    `\\b(?:no|not|without|never|nie|bez|zadnej|zadnego|zadna)\\b(?:\\s+\\S+){0,3}?\\s+${MODERNIZATION_STEMS}\\S*`,
+    "g",
+  );
+  const after = new RegExp(
+    `\\b${MODERNIZATION_STEMS}\\S*(?:\\s+\\S+){0,2}?\\s+(?:is\\s+|are\\s+)?(?:not\\s+(?:needed|planned|required|necessary)|unnecessary|niepotrzebn\\S*|nie\\s+(?:jest|sa)\\s+potrzebn\\S*|nie\\s+planujemy)`,
+    "g",
+  );
+  return normalized.replace(after, " ").replace(before, " ");
+}
+
+/**
+ * Wording that refers to the client's current website ("obecnej strony", "our existing site",
+ * "the old WordPress"). Together with MODERNIZATION_TERMS it reveals an existing site even when
+ * the brief gives no URL; on its own ("current offers") it does not.
+ */
+const EXISTING_SITE_TERMS = [
+  "existing",
+  "current",
+  "old",
+  "outdated",
+  "legacy",
+  "our website",
+  "our site",
+  "our store",
+  "our shop",
+  "obecn*",
+  "istniejac*",
+  "dotychczasow*",
+  "stara",
+  "starej",
+  "stary",
+  "starego",
+  "starym",
+  "przestarzal*",
+  "naszej strony",
+  "nasza strone",
+  "naszego sklepu",
+  "aktualnej strony",
+  "aktualna strone",
 ] as const;
 
 const BLOG_TERMS = [
@@ -65,20 +116,28 @@ function result(
  * otherwise ordered rules are evaluated and the first match wins (confidence 0.5..0.9).
  */
 export function classifyProject(brief: ProjectBrief, capabilities: Capability[]): Classification {
-  const hasExistingSite = Boolean(brief.business?.existingWebsite);
+  const purpose = brief.project.purpose;
+  const purposeAndNotes = `${purpose}\n${brief.notes ?? ""}`;
+  const modernizationIntent = containsTerm(stripNegatedModernization(purposeAndNotes), MODERNIZATION_TERMS);
+  const hasUrl = Boolean(brief.business?.existingWebsite);
+  // Without a URL, an existing site is still evident from "rebuild/migrate" + "current/old site".
+  const describedSite = !hasUrl && modernizationIntent && containsTerm(purposeAndNotes, EXISTING_SITE_TERMS);
+  const hasExistingSite = hasUrl || describedSite;
   const reasons: string[] = [];
 
   if (brief.project.type) {
     return result(brief.project.type, 1, [`Project type given explicitly in the brief: ${brief.project.type}.`], hasExistingSite);
   }
 
-  const purpose = brief.project.purpose;
-  const purposeAndNotes = `${purpose}\n${brief.notes ?? ""}`;
   const has = (capability: Capability): boolean => capabilities.includes(capability);
 
   if (hasExistingSite) {
-    if (containsTerm(purposeAndNotes, MODERNIZATION_TERMS)) {
-      reasons.push("Existing website referenced and the purpose/notes describe a redesign or migration.");
+    if (modernizationIntent) {
+      reasons.push(
+        describedSite
+          ? "The purpose/notes describe redesigning or migrating the current website (no URL given in business.existingWebsite)."
+          : "Existing website referenced and the purpose/notes describe a redesign or migration.",
+      );
       return result("modernization", 0.9, reasons, hasExistingSite);
     }
     reasons.push("Existing website referenced, but no redesign/migration intent found — treated as a new build.");

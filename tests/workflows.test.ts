@@ -68,8 +68,8 @@ function def(id: string, overrides: Partial<WorkflowDefinition> = {}): WorkflowD
   };
 }
 
-function feature(source: string, custom = true): NormalizedFeature {
-  return { source, capabilities: [], custom };
+function feature(source: string, custom = true, standardPage = false): NormalizedFeature {
+  return { source, capabilities: [], standardPage, custom };
 }
 
 const tempDirs: string[] = [];
@@ -547,5 +547,46 @@ describe("slugify", () => {
     expect(long.length).toBeLessThanOrEqual(40);
     expect(long).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(slugify("  --  ")).toBe("feature");
+  });
+});
+
+describe("dynamic condition and standard pages", () => {
+  const catalog = loadCatalog();
+
+  it("matches `dynamic` against the shared isDynamicProfile predicate", () => {
+    expect(WorkflowConditionSchema.safeParse({ dynamic: true }).success).toBe(true);
+    expect(matchesCondition({ dynamic: true }, profile({ type: "web-application" }))).toBe(true);
+    expect(matchesCondition({ dynamic: true }, profile({ type: "modernization", capabilities: ["user-accounts"] }))).toBe(true);
+    expect(matchesCondition({ dynamic: true }, profile({ capabilities: ["payments"] }))).toBe(true);
+    expect(matchesCondition({ dynamic: true }, profile({ capabilities: ["contact-form"] }))).toBe(false);
+    expect(matchesCondition({ dynamic: false }, profile())).toBe(true);
+  });
+
+  it("redesigns the audit and configures performance for a modernized shop (type modernization)", () => {
+    const plan = planWorkflows(
+      catalog,
+      profile({ type: "modernization", hasExistingSite: true, capabilities: ["e-commerce", "payments", "user-accounts"] }),
+      [],
+    );
+    expect(plan.find((wf) => wf.id === "site-audit")?.mode).toBe("custom");
+    expect(plan.find((wf) => wf.id === "performance-optimization")?.mode).toBe("configure");
+    const brochure = planWorkflows(catalog, profile({ type: "modernization", hasExistingSite: true }), []);
+    expect(brochure.find((wf) => wf.id === "site-audit")?.mode).toBe("reuse");
+  });
+
+  it("lists standard pages on core-development without generating workflows for them", () => {
+    const plan = planWorkflows(catalog, profile(), [feature("Cennik", false, true), feature("FAQ", false, true)]);
+    expect(plan.some((wf) => wf.generated)).toBe(false);
+    const core = plan.find((wf) => wf.id === "core-development");
+    expect(core?.mode).toBe("configure");
+    expect(core?.notes).toEqual([
+      'Standard pages: "Cennik", "FAQ" — ordinary content pages built here from the sitemap (no bespoke workflow).',
+    ]);
+  });
+
+  it("reports identical notes of several matched rules once", () => {
+    const rule = { when: { budgetTiers: ["medium" as const] }, note: "Same note" };
+    const plan = planWorkflows([def("x", { adaptation: { configure: [rule, { ...rule, when: {} }], redesign: [] } })], profile(), []);
+    expect(plan[0]?.notes).toEqual(["Same note"]);
   });
 });

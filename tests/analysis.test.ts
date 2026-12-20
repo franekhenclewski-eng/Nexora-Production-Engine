@@ -85,7 +85,7 @@ describe("normalizeFeatures", () => {
 
   it("marks unmatched features as custom with no capabilities", () => {
     const [feature] = normalizeFeatures(["Kalkulator kosztów remontu"]);
-    expect(feature).toEqual({ source: "Kalkulator kosztów remontu", capabilities: [], custom: true });
+    expect(feature).toEqual({ source: "Kalkulator kosztów remontu", capabilities: [], standardPage: false, custom: true });
   });
 
   it("returns an empty list for no features", () => {
@@ -195,7 +195,13 @@ describe("resolveLocales", () => {
   });
 
   it("adds a second locale for multilingual sites", () => {
-    expect(resolveLocales(makeBrief(), ["multilingual"]).locales).toEqual(["en", "pl"]);
+    // English primary with no other language named and nothing Polish: the second language stays open.
+    expect(resolveLocales(makeBrief(), ["multilingual"])).toEqual({ locales: ["en"], assumed: true });
+    expect(
+      resolveLocales(makeBrief({ audience: { primary: "Tourists", regions: ["Poland"] }, project: { locales: ["en"] } }), [
+        "multilingual",
+      ]).locales,
+    ).toEqual(["en", "pl"]);
     expect(resolveLocales(makeBrief({ notes: "Strona dla firmy" }), ["multilingual"]).locales).toEqual(["pl", "en"]);
     expect(resolveLocales(makeBrief({ project: { locales: ["de"] } }), ["multilingual"])).toEqual({
       locales: ["de", "en"],

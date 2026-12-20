@@ -39,6 +39,29 @@ brief.yaml ──► validate (zod) ──► normalize features ──► class
 | `integrations/microsoft365/` | Registry of the "Nexora documents" OneDrive folder |
 | `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
 
+### Feature contract (`NormalizedFeature`)
+
+Every free-text feature from the brief is normalized (EN + PL keywords, deduplicated case/whitespace-insensitively)
+into exactly one of three classes:
+
+| Class | Fields | Delivered by |
+| --- | --- | --- |
+| Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
+| Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
+| Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
+
+Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
+AI, dashboard, ...) stay custom.
+
+### Shared predicates
+
+- `isDynamicProfile` (`src/analysis/profile.ts`) — the project needs a server/serverless runtime (e-commerce or
+  web-application type, or the e-commerce, user-accounts or payments capability). Used by stack selection, the
+  hosting gap and the `dynamic` workflow condition, so they never disagree.
+- `PERSONAL_DATA_CAPABILITIES` (`src/analysis/gaps.ts`) — drives the legal-documents dependency, the DPA client
+  document and the privacy gap (the gap additionally scopes the GDPR/UK GDPR regime to EU/UK, worldwide and
+  unspecified audiences).
+
 ## 3. Key design decisions
 
 | ADR | Decision |

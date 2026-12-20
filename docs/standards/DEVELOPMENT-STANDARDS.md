@@ -6,7 +6,7 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 
 ## 1. NEXORA engine code
 
-- **Language:** TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node ≥ 22.12.
+- **Language:** TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node ≥ 22.13 (ESLint 10 requirement).
 - **Validation:** every external input (briefs, catalog YAML, registry JSON, CLI args) is validated with zod
   before use. Domain logic receives typed data only.
 - **Determinism:** planning functions are pure and deterministic — same brief, same plan. No clock or
@@ -44,3 +44,6 @@ Deviations are allowed when justified by the project and recorded in the project
 - Client documents, contracts and personal data are stored in the Microsoft 365 "Nexora documents" folder
   (see [MICROSOFT-365.md](../integrations/MICROSOFT-365.md)), **never** in this repository.
 - The repository stores only identifiers and template metadata.
+- A client's brief and generated plan are client data too: work on them in the git-ignored `out/projects/<slug>/`
+  and keep them in the client's subfolder of "Nexora documents". `npm run check:policy` fails when a `projects/`
+  folder exists in the repository.

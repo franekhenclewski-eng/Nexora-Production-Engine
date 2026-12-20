@@ -1,4 +1,4 @@
-import { namedProviders, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import { namedProviders, PERSONAL_DATA_CAPABILITIES, unrecognizedMustUse } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import type {
   Capability,
@@ -201,6 +201,7 @@ export function detectDependencies(
   }
   if (has(profile, "booking")) {
     const named = namedProviders(brief, "booking");
+    const candidates = unrecognizedMustUse(brief);
     add({
       id: "booking-provider",
       kind: "account",
@@ -208,7 +209,9 @@ export function detectDependencies(
       reason:
         named.length > 0
           ? `Online booking uses the scheduling service named in the brief (${named.join("; ")}), connected to the client's calendar; the client grants NEXORA integration access.`
-          : "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
+          : candidates.length > 0
+            ? `Online booking presumably uses the system named in constraints.mustUse (${candidates.join("; ")}); the client confirms it and grants NEXORA integration access.`
+            : "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -282,6 +285,7 @@ export function detectDependencies(
   }
   if (has(profile, "payments")) {
     const named = namedProviders(brief, "payments");
+    const candidates = unrecognizedMustUse(brief);
     add({
       id: "payment-provider-account",
       kind: "account",
@@ -289,7 +293,9 @@ export function detectDependencies(
       reason:
         named.length > 0
           ? `Online payments via the provider named in the brief (${named.join("; ")}) need a merchant account verified in the client's legal name; transaction fees apply.`
-          : "Online payments need a merchant account (e.g. Stripe / PayU / Przelewy24) verified in the client's legal name; transaction fees apply.",
+          : candidates.length > 0
+            ? `Online payments presumably via the provider named in constraints.mustUse (${candidates.join("; ")}) need a merchant account verified in the client's legal name; transaction fees apply.`
+            : "Online payments need a merchant account (e.g. Stripe / PayU / Przelewy24) verified in the client's legal name; transaction fees apply.",
       cost: "paid",
       requiresUser: true,
       neededBy: "commerce-integration",

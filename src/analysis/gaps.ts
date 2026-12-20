@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, GapSeverity, ProjectProfile, RequirementGap } from "../types.js";
-import { containsTerm, normalizeFeatures } from "./features.js";
+import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
+import { isDynamicProfile } from "./profile.js";
 
 /**
  * Payment providers (merchant accounts) recognised in constraints.mustUse and in payment features
@@ -23,6 +24,20 @@ export const PAYMENT_PROVIDER_TERMS = [
   "braintree",
   "klarna",
   "shopify payments",
+  "paddle",
+  "lemon squeezy",
+  "lemonsqueezy",
+  "checkout com",
+  "worldpay",
+  "sumup",
+  "zettle",
+  "gocardless",
+  "revolut",
+  "payoneer",
+  "dotpay",
+  "hotpay",
+  "blue media",
+  "bluemedia",
 ] as const;
 
 /** Scheduling/booking providers recognised in constraints.mustUse and in booking features. */
@@ -38,7 +53,29 @@ export const BOOKING_PROVIDER_TERMS = [
   "znanylekarz",
   "doctolib",
   "versum",
+  "profitroom",
+  "hotres",
+  "kwhotel",
+  "cloudbeds",
+  "mews",
+  "booking com",
+  "fresha",
+  "reservio",
+  "bookero",
+  "zoho bookings",
+  "opentable",
+  "thefork",
+  "resy",
 ] as const;
+
+/**
+ * Words that make a constraints.mustUse entry name the provider for a capability even when the
+ * provider itself is unknown to NEXORA ("Booking engine from Profitroom", "Payments via Acme Pay").
+ */
+const PROVIDER_ROLE_TERMS: Readonly<Record<"payments" | "booking", readonly string[]>> = {
+  payments: ["payment*", "merchant*", "platnos*", "platnic*", "bramk*"],
+  booking: ["booking*", "reservation*", "scheduling", "scheduler*", "calendar*", "rezerwac*", "kalendarz*"],
+};
 
 /**
  * Capabilities that collect or process personal data (GDPR/RODO relevant). Single source of truth
@@ -115,33 +152,140 @@ const EU_REGION_TERMS = [
 ] as const;
 
 /**
- * Projects served by a server/serverless runtime rather than static hosting: shop and application
- * types, and any project (e.g. a modernization) whose capabilities select the commerce/app stack.
- */
-function isDynamic(profile: ProjectProfile): boolean {
-  return (
-    profile.type === "e-commerce" ||
-    profile.type === "web-application" ||
-    profile.capabilities.includes("e-commerce") ||
-    profile.capabilities.includes("user-accounts")
-  );
-}
-
-/**
- * Entries of the brief that name a provider for a capability: constraints.mustUse entries, plus
- * features that map to that capability (e.g. "Payments via Stripe"). Restricting the feature check
- * to features of the capability avoids false hits such as "square photos" for Square.
+ * Entries of the brief that name a provider for a capability: constraints.mustUse entries that name
+ * a known provider or describe the role ("Booking engine from Profitroom"), plus features that map
+ * to that capability and name a known provider (e.g. "Payments via Stripe"). Restricting the
+ * feature check to features of the capability avoids false hits such as "square photos" for Square.
  */
 export function namedProviders(
   brief: ProjectBrief,
   capability: Extract<Capability, "payments" | "booking">,
 ): string[] {
   const terms = capability === "payments" ? PAYMENT_PROVIDER_TERMS : BOOKING_PROVIDER_TERMS;
-  const fromMustUse = (brief.constraints?.mustUse ?? []).filter((entry) => containsTerm(entry, terms));
+  const fromMustUse = (brief.constraints?.mustUse ?? []).filter(
+    (entry) =>
+      containsTerm(entry, terms) ||
+      (containsTerm(entry, PROVIDER_ROLE_TERMS[capability]) && !containsTerm(entry, PAYMENT_METHOD_TERMS)),
+  );
   const fromFeatures = normalizeFeatures(brief.features)
     .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
     .map((feature) => feature.source);
   return [...new Set([...fromMustUse, ...fromFeatures])];
+}
+
+/**
+ * Payment *methods* (offered through a provider): naming one in constraints.mustUse ("BLIK",
+ * "Card payments") neither names nor hints at the provider.
+ */
+const PAYMENT_METHOD_TERMS = [
+  "blik",
+  "card*",
+  "karta*",
+  "karty",
+  "kartami",
+  "apple pay",
+  "google pay",
+  "bank transfer*",
+  "przelew*",
+  "cash*",
+  "gotowk*",
+  "pobrani*",
+  "cod",
+] as const;
+
+/** Common mustUse tools that are certainly not payment/booking providers (CMS, frameworks, hosting...). */
+const NON_PROVIDER_TOOL_TERMS = [
+  "wordpress",
+  "wix",
+  "squarespace",
+  "webflow",
+  "drupal",
+  "joomla",
+  "sanity",
+  "contentful",
+  "strapi",
+  "payload",
+  "decap",
+  "keystatic",
+  "next*",
+  "astro",
+  "react",
+  "vue*",
+  "nuxt",
+  "svelte*",
+  "angular",
+  "tailwind*",
+  "typescript",
+  "node*",
+  "php",
+  "laravel",
+  "django",
+  "netlify",
+  "vercel",
+  "cloudflare",
+  "aws",
+  "azure",
+  "google analytics",
+  "google workspace",
+  "microsoft 365",
+  "office 365",
+  "mailchimp",
+  "mailerlite",
+  "brevo",
+  "hubspot",
+  "salesforce",
+  "github",
+  "gitlab",
+  "figma",
+  "canva",
+] as const;
+
+/**
+ * constraints.mustUse entries NEXORA does not recognise as any payment/booking provider or role
+ * (e.g. "Paddle" before it was listed, "Acme Pay"): when no provider is named, one of them may well
+ * be the client's provider, so the gap is downgraded to an assumption instead of blocking the plan.
+ */
+export function unrecognizedMustUse(brief: ProjectBrief): string[] {
+  const known = [
+    ...PAYMENT_PROVIDER_TERMS,
+    ...BOOKING_PROVIDER_TERMS,
+    ...PROVIDER_ROLE_TERMS.payments,
+    ...PROVIDER_ROLE_TERMS.booking,
+    ...PAYMENT_METHOD_TERMS,
+    ...NON_PROVIDER_TOOL_TERMS,
+  ];
+  return (brief.constraints?.mustUse ?? []).filter((entry) => !containsTerm(entry, known));
+}
+
+/**
+ * Regions that mean a worldwide or international audience — which includes EU/UK visitors, so
+ * GDPR/UK GDPR applies as well.
+ */
+const GLOBAL_REGION_TERMS = [
+  "worldwide",
+  "world",
+  "global*",
+  "international*",
+  "everywhere",
+  "all",
+  "all countries",
+  "emea",
+  "caly swiat",
+  "swiat",
+  "miedzynarodow*",
+  "globaln*",
+] as const;
+
+/** First number written before a product word ("800 products", "ok. 1 200 produktów", "2,500 SKUs"). */
+const PRODUCT_COUNT = /(\d{1,3}(?:[ ,.]\d{3})+|\d+)\s*\+?\s*(?:products?|produkt\w*|items?|skus?|artikel\w*|towar\w*)\b/;
+
+/** Product count stated in the features, if any. */
+export function statedProductCount(brief: ProjectBrief): number | undefined {
+  for (const feature of brief.features) {
+    const match = PRODUCT_COUNT.exec(normalizeText(feature));
+    if (match?.[1]) return Number(match[1].replace(/[ ,.]/g, ""));
+  }
+  return undefined;
 }
 
 /** Healthcare signals (industry/purpose): health data is special-category data under GDPR Art. 9. */
@@ -192,6 +336,17 @@ function deriveKpis(brief: ProjectBrief, profile: ProjectProfile): string {
   );
 }
 
+/** Product-catalog assumption: the stated product count when the brief gives one, else ~100. */
+function productCatalogAssumption(brief: ProjectBrief, classification: Classification): string {
+  const count = statedProductCount(brief);
+  const source = classification.hasExistingSite
+    ? "imported from the existing store during migration and managed in the commerce platform's admin panel"
+    : "entered and managed in the commerce platform's admin panel";
+  return count !== undefined
+    ? `About ${count} products (as stated in the brief), ${source}${count > 500 ? "; bulk import (CSV/API) is planned rather than manual entry" : ""}.`
+    : `Up to ~100 products, ${source}.`;
+}
+
 /**
  * Identify missing but necessary requirements. Every non-blocking gap carries an explicit
  * assumption NEXORA proceeds with; blocking gaps (decisions only the client can make, e.g.
@@ -217,7 +372,16 @@ export function analyzeGaps(
     });
   }
 
-  if (!brief.project.locales || brief.project.locales.length === 0) {
+  const secondLanguageOpen = has("multilingual") && profile.locales.length === 1;
+  if (secondLanguageOpen) {
+    gaps.push({
+      id: "locales",
+      field: "project.locales",
+      severity: "important",
+      question: "The site should be multilingual: which languages besides the primary one?",
+      assumption: `Primary language ${profile.locales.join(", ")}; the additional language(s) are not named in the brief and are confirmed before the translation work starts (i18n routing is prepared from the start).`,
+    });
+  } else if (!brief.project.locales || brief.project.locales.length === 0) {
     gaps.push({
       id: "locales",
       field: "project.locales",
@@ -286,15 +450,23 @@ export function analyzeGaps(
     });
   }
 
+  const unrecognized = unrecognizedMustUse(brief);
   if (has("payments") && namedProviders(brief, "payments").length === 0) {
-    // Blocking: opening a payment account is the client's financial and legal decision (NEXORA-OP-1).
-    gaps.push({
-      id: "payment-provider",
-      field: "constraints.mustUse",
-      severity: "blocking",
-      question:
-        "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?",
-    });
+    const question =
+      "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
+    if (unrecognized.length > 0) {
+      // The client named tools NEXORA does not recognise: one of them is most likely the provider.
+      gaps.push({
+        id: "payment-provider",
+        field: "constraints.mustUse",
+        severity: "important",
+        question: `Is ${unrecognized.map((entry) => `"${entry}"`).join(" or ")} the payment provider, with a merchant account in the client's name?`,
+        assumption: `The payment provider is the one named in constraints.mustUse (${unrecognized.join("; ")}); the merchant account is opened and verified by the client.`,
+      });
+    } else {
+      // Blocking: opening a payment account is the client's financial and legal decision (NEXORA-OP-1).
+      gaps.push({ id: "payment-provider", field: "constraints.mustUse", severity: "blocking", question });
+    }
   }
 
   if (has("e-commerce")) {
@@ -303,7 +475,7 @@ export function analyzeGaps(
       field: "features",
       severity: "important",
       question: "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
-      assumption: "Up to ~100 products, entered and managed in the commerce platform's admin panel.",
+      assumption: productCatalogAssumption(brief, classification),
     });
   }
 
@@ -313,15 +485,21 @@ export function analyzeGaps(
       field: "constraints.mustUse",
       severity: "important",
       question: "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?",
-      assumption: "An external scheduling provider is embedded; the provider is chosen during architecture.",
+      assumption:
+        unrecognized.length > 0
+          ? `The booking/scheduling system is the one named in constraints.mustUse (${unrecognized.join("; ")}), embedded or integrated.`
+          : "An external scheduling provider is embedded; the provider is chosen during architecture.",
     });
   }
 
   const processesPersonalData = PERSONAL_DATA_CAPABILITIES.some(has);
   const regions = brief.audience.regions ?? [];
+  // The legal-documents dependency (privacy policy, DPA) follows the personal-data capabilities
+  // alone; this gap additionally asks about the GDPR/UK GDPR regime, which applies to EU/UK and to
+  // worldwide/international audiences (they include EU visitors).
   const euRelevant =
     regions.length === 0 ||
-    regions.some((region) => containsTerm(region, EU_REGION_TERMS)) ||
+    regions.some((region) => containsTerm(region, EU_REGION_TERMS) || containsTerm(region, GLOBAL_REGION_TERMS)) ||
     profile.locales.some((locale) => locale.toLowerCase().split("-")[0] === "pl");
   if (processesPersonalData && euRelevant) {
     const healthContext = `${brief.business?.industry ?? ""}\n${brief.project.purpose}`;
@@ -336,6 +514,17 @@ export function analyzeGaps(
       assumption:
         "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review." +
         healthNote,
+    });
+  }
+
+  if (classification.hasExistingSite && !brief.business?.existingWebsite) {
+    gaps.push({
+      id: "existing-site-url",
+      field: "business.existingWebsite",
+      severity: "important",
+      question: "What is the address (URL) of the current website?",
+      assumption:
+        "The brief describes rebuilding or migrating an existing website without giving its address: the URL is requested at the start of the audit, which until then works from material the client supplies.",
     });
   }
 
@@ -359,9 +548,9 @@ export function analyzeGaps(
       id: "custom-features",
       field: "features",
       severity: "important",
-      question: `What exactly should ${list} do (acceptance criteria), and do they rely on third-party services or data?`,
+      question: `What exactly should ${list} do (acceptance criteria), do they rely on third-party services or data, and do they collect personal data?`,
       assumption:
-        `A bespoke workflow is planned for ${list}: NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use.`,
+        `A bespoke workflow is planned for ${list}: NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.`,
     });
   }
 
@@ -379,7 +568,7 @@ export function analyzeGaps(
     const domain = classification.hasExistingSite
       ? "The existing domain is reused"
       : "The client owns or will purchase the domain";
-    const hosting = isDynamic(profile)
+    const hosting = isDynamicProfile(profile)
       ? "managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
       : "free-tier static hosting is used where the stack allows it";
     gaps.push({

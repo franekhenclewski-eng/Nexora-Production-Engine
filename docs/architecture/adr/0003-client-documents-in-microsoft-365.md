@@ -13,6 +13,9 @@ The user created the OneDrive folder "Nexora documents" for them.
 - The repository holds `integrations/microsoft365/nexora-documents.json`: folder identifiers + template registry
   (id, stage, expected file name, status), validated in code and CI.
 - Workflows reference templates by id (`clientDocuments`); plans list the documents needed per stage.
+- Client briefs and generated plans are client data as well: they are produced in the git-ignored
+  `out/projects/<slug>/` and kept in the client's subfolder of "Nexora documents"; the policy check rejects a
+  `projects/` folder in the repository.
 
 ## Consequences
 + Documents stay editable in Word and out of Git; client data never enters the repository.

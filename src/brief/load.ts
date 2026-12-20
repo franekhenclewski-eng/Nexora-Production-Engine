@@ -10,11 +10,17 @@ function failure(message: string): BriefValidationResult {
   return { ok: false, errors: [message], pretty: `✖ ${message}` };
 }
 
+/** Drop a leading UTF-8 byte order mark (added by Windows editors and PowerShell). */
+export function stripBom(text: string): string {
+  return text.startsWith("\uFEFF") ? text.slice(1) : text;
+}
+
 /** Parse brief text in the given format and validate it. Never throws. */
 export function parseBrief(text: string, format: BriefFormat): BriefValidationResult {
   let data: unknown;
+  const content = stripBom(text);
   try {
-    data = format === "json" ? JSON.parse(text) : parseYaml(text);
+    data = format === "json" ? JSON.parse(content) : parseYaml(content);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return failure(`${format.toUpperCase()} syntax error: ${message}`);
