@@ -3,103 +3,75 @@
  * The gated merge (NEXORA-OP-1 §2.5): the only way the agent merges a pull request into `main`.
  *
  *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
- *   npm run merge-pr -- <pr-number> --head <full-sha> --user-authorized '<their words, verbatim>' [--method …] [--dry-run]
  *
- * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
- * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
- * one holds a settled review, and only when the head has no completed review made for this PR), the rules active on `main`, main's commit (refs/heads/main, never the ambiguous
- * `main`) and the gate files at that commit, the Graphify findings ledger as of the head commit, only
- * when the PR changes them package.json and package-lock.json at the head and at main's commit,
- * every changed file under .claude/ at the head and the head's tree (git file modes: a changed symbolic link
- * or submodule is refused), and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
- * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
- * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
- * `merged: true`. When the Graphify review that counts is of an older commit T (the head H has no completed
- * review of its own), it compares T with H (`compare/T...H`) and reads the full trees of T and H: H counts as
- * reviewed when T is an ancestor of H and the ledger is the only path that differs between the two trees.
- * Otherwise the merge waits (exit 3) while Graphify's run on H is queued or in progress, and is refused (exit 1)
- * after that, unless the user gave an explicit go-ahead for this PR and head (`--user-authorized`) and the ledger
- * at the head records an independent review that covers the changes (for this PR from T: through H, or through
- * an ancestor T' of H with only the ledger changed after it and that T is an ancestor of; the CLI reads
- * `compare/T'...H` and `compare/T...T'`). A record without the go-ahead never counts: the PR writes the ledger
- * itself (GF-0047; NEXORA-OP-1 §2.5, §11). Graphify does not review a merged PR, so nothing about the head is
- * left for after the merge.
+ * The agent merges every ready PR it opened with this command, a PR that changes the permission core (policy,
+ * guard hook, gate, CI, .claude settings, package scripts, ...) included: since 2026-12-20, on the user's explicit
+ * instruction, there is no per-PR go-ahead, no `--user-authorized` option (it is an unknown option now) and no
+ * comment that records one. A PR opened by anyone but the account the gate runs as is refused (pr-author): the
+ * user merges those.
  *
- * A PR that changes the permission core is refused ("protected-paths") unless the user gave an explicit go-ahead
- * for this PR and this head in the conversation: `--user-authorized '<their words>'`, verbatim (single quotes keep
- * them as typed: USER_AUTHORIZATION_QUOTING), one line, at most 500 characters, and only with `--head` set to the
- * full head SHA (64 hex characters; a prefix could match a commit pushed after the go-ahead)
- * (NEXORA-OP-1 §2.5). Every run echoes the words as received, to be compared with the user's message. It lifts
- * protected-paths and lets an independent review in the ledger cover a head without a Graphify review of its own
- * (above); every other condition, gate-integrity included, still holds. GitHub cannot tell the agent from the user, so before the merge
- * call the CLI records the go-ahead in a comment on the PR (the words, the full head SHA, the UTC time, and that
- * the merge request follows; it never says the PR is merged, so it stays true whatever the merge's outcome). The
- * comment opens with a hidden marker (goAheadMarker: PR, full head SHA, SHA-256 of the words): a run that finds
- * its own comment with that marker reuses it instead of posting a second one, and a POST whose answer is lost or
- * unreadable is followed by a re-read of the comments. Without a confirmed comment nothing is merged (exit 2).
- * `--dry-run` prints the comment instead.
+ * It reads the PR, the account the gate runs as (`GET user`), the check runs and commit statuses of its head,
+ * the PR's reviews and review comments, the Graphify app's check runs on the PR's earlier commits (newest first,
+ * only until one holds a settled review, and only when the head has no completed review made for this PR), the
+ * rules active on `main`, main's commit (refs/heads/main, never the ambiguous `main`) and the gate files at that
+ * commit, and the Graphify findings ledger as of the head commit, and evaluates every condition of
+ * src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads everything, re-evaluates
+ * with the head pinned to the SHA it evaluated, and asks GitHub to merge exactly that SHA (GitHub refuses if the
+ * head moved). When the Graphify review that counts is of an older commit T (the head H has no completed review of
+ * its own), it compares T with H (`compare/T...H`) and reads the full trees of T and H: H counts as reviewed when
+ * T is an ancestor of H and the ledger is the only path that differs between the two trees (GF-0047). Otherwise
+ * the merge waits (exit 3) while Graphify's run on H is queued or in progress, and is refused (exit 1) after that:
+ * wait for Graphify's review of the head. Graphify does not review a merged PR, so nothing about the head is left
+ * for after the merge.
  *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
  *
  * Whatever the merge request answers (accepted, an error, an unexpected answer), the CLI reads the PR again and
- * reports the state it reads (MERGE_OUTCOME_EXIT): merged at the evaluated head (by this request or a concurrent
- * one) exits 0; not merged after GitHub definitely refused the request (an HTTP 4xx status, or merged: false)
- * exits 1; anything it cannot vouch for (the read fails; an accepted request, an unreadable answer, or a call that
- * failed without a definite answer, such as a 5xx, a timeout or a reset connection, reads unmerged, since GitHub
- * may still be applying it; or the PR reads merged at another head) exits 2 with "check PR #N by hand".
+ * reports the state it reads (MERGE_OUTCOME_EXIT, GF-0051): merged at the evaluated head (by this request or a
+ * concurrent one) exits 0; not merged after GitHub definitely refused the request (an HTTP 4xx status, or merged:
+ * false) exits 1; anything it cannot vouch for (the read fails; an accepted request, an unreadable answer, or a
+ * call that failed without a definite answer, such as a 5xx, a timeout or a reset connection, reads unmerged, since
+ * GitHub may still be applying it; or the PR reads merged at another head) exits 2 with "check PR #N by hand".
  *
  * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready, or not merged after GitHub definitely refused the
- * merge request (HTTP 4xx or merged: false; the PR read again says so); 3 not ready only for reasons that clear by waiting (checks running,
- * no finished Graphify review of the PR yet while one is queued, running or settling, mergeability being
- * computed); 2 usage, network or API error (nothing was requested), or, once the merge request was sent, a merge
- * state the CLI cannot vouch for: check the PR by hand before reporting or running again.
+ * merge request (HTTP 4xx or merged: false; the PR read again says so); 3 not ready only for reasons that clear by
+ * waiting (checks running, no finished Graphify review of the PR yet while one is queued, running or settling,
+ * mergeability being computed); 2 usage, network or API error (nothing was requested), or, once the merge request
+ * was sent, a merge state the CLI cannot vouch for: check the PR by hand before reporting or running again.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { parseLedger, type Ledger } from "../quality/graphify-ledger.js";
 import {
   BranchRuleSchema,
-  ChangedFileSchema,
   CompareSchema,
   CheckRunsPageSchema,
   CombinedStatusPageSchema,
-  ContentsFileSchema,
   GATE_FILES,
   GitTreeSchema,
   GRAPHIFY_APP,
   LEDGER_PATH,
   MainRefSchema,
-  PACKAGE_JSON,
-  PACKAGE_LOCK,
   PullCommitSchema,
   PullRequestSchema,
   ReviewCommentSchema,
   ReviewSchema,
+  ViewerSchema,
   evaluateMergeReadiness,
-  foldPath,
   graphifyOfHead,
   graphifyReviewOf,
-  isClaudeFile,
   isGraphifyRun,
   renderConditions,
-  USER_AUTHORIZATION_QUOTING,
-  userAuthorizationProblem,
   type BranchRule,
-  type ChangedFile,
   type CheckRun,
-  type ClaudeFile,
   type CommitRuns,
   type CommitStatus,
   type CommitTree,
-  type FilePair,
   type GateFile,
-  type HeadTree,
   type MergeReadiness,
-  type PackageJsonPair,
   type PullRequest,
   type RangeCompare,
   type Review,
@@ -107,7 +79,7 @@ import {
   type SinceReviewed,
 } from "./merge-readiness.js";
 
-export const USAGE = 'usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run] [--user-authorized \'<the user\'\\\'\'s words>\' (needs --head with the full head SHA; single quotes, each \' written \'\\\'\', or --user-authorized=<words> when they begin with -)]';
+export const USAGE = "usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]";
 export const MERGE_METHODS = ["merge", "squash"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 /** The ledger path in the repository; it is read from the PR's head commit. */
@@ -122,12 +94,7 @@ export interface MergePrArgs {
   head?: string;
   method: MergeMethod;
   dryRun: boolean;
-  /** The user's explicit go-ahead for this PR and head, quoted verbatim (`--user-authorized`; needs `--head`). */
-  userAuthorized?: string;
 }
-
-/** A full head commit id (the repository's object format is SHA-256): what `--head` must be with `--user-authorized`. */
-export const FULL_HEAD_SHA = /^[0-9a-f]{64}$/;
 
 /** Parses the CLI arguments; throws UsageError on anything unexpected. */
 export function parseArgs(argv: readonly string[]): MergePrArgs {
@@ -135,7 +102,6 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
   let head: string | undefined;
   let method: MergeMethod | undefined;
   let dryRun = false;
-  let userAuthorized: string | undefined;
   const valueOf = (flag: string, k: number): [string, number] => {
     const arg = argv[k] ?? "";
     if (arg.startsWith(`${flag}=`)) return [arg.slice(flag.length + 1), k];
@@ -157,13 +123,6 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
       if (!(MERGE_METHODS as readonly string[]).includes(value)) throw new UsageError(`--method must be merge or squash, got "${value}"\n${USAGE}`);
       method = value as MergeMethod;
       k = next;
-    } else if (arg === "--user-authorized" || arg.startsWith("--user-authorized=")) {
-      if (userAuthorized !== undefined) throw new UsageError(`--user-authorized given twice\n${USAGE}`);
-      const [value, next] = valueOf("--user-authorized", k);
-      const problem = userAuthorizationProblem(value);
-      if (problem !== null) throw new UsageError(`--user-authorized must quote the user's go-ahead verbatim, but ${problem}\n${USAGE}`);
-      userAuthorized = value;
-      k = next;
     } else if (arg === "--dry-run") {
       dryRun = true;
     } else if (arg.startsWith("-")) {
@@ -175,12 +134,7 @@ export function parseArgs(argv: readonly string[]): MergePrArgs {
     }
   }
   if (pr === undefined) throw new UsageError(`missing PR number\n${USAGE}`);
-  if (userAuthorized !== undefined && head === undefined)
-    throw new UsageError(`--user-authorized needs --head: the user's go-ahead is for one head, the one reported to them\n${USAGE}`);
-  // A short --head is a prefix that a later commit could share: the go-ahead binds to the full object id.
-  if (userAuthorized !== undefined && head !== undefined && !FULL_HEAD_SHA.test(head))
-    throw new UsageError(`--user-authorized needs the full head SHA (64 hex characters) in --head, got "${head}": the user's go-ahead is for that one head\n${USAGE}`);
-  return { pr, ...(head !== undefined ? { head } : {}), method: method ?? "merge", dryRun, ...(userAuthorized !== undefined ? { userAuthorized } : {}) };
+  return { pr, ...(head !== undefined ? { head } : {}), method: method ?? "merge", dryRun };
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -270,22 +224,17 @@ function paged<T>(io: MergePrIo, endpoint: string, page: (n: number) => T[]): T[
 
 interface Gathered {
   pr: PullRequest;
+  viewer: string;
   checkRuns: CheckRun[];
   headGraphifyRuns: CheckRun[];
   prCommitRuns: CommitRuns[];
   statuses: CommitStatus[];
   reviews: Review[];
   reviewComments: ReviewComment[];
-  changedFiles: ChangedFile[];
   gateFiles: GateFile[];
-  packageJson: PackageJsonPair | undefined;
-  packageLock: FilePair | undefined;
-  claudeFiles: ClaudeFile[];
-  headTree: HeadTree;
   rules: BranchRule[];
   ledger: Ledger;
   sinceReviewed: SinceReviewed | undefined;
-  reviewCompares: RangeCompare[];
 }
 
 /** main's commit, through the fully qualified refs/heads/main (a tag named `main` cannot stand in for it). */
@@ -312,36 +261,6 @@ const describeError = (error: unknown): string => {
   return `${error instanceof Error ? error.message : String(error)}${stderr ? ` (${stderr})` : ""}`;
 };
 
-/** A file's text at a commit, through the contents API (base64; files over 1 MB come without content and fail the schema). */
-function readAt(io: MergePrIo, repo: string, path: string, ref: string): string {
-  const file = apiJson(io, ContentsFileSchema, `repos/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`);
-  return Buffer.from(file.content.replace(/\s+/g, ""), "base64").toString("utf8");
-}
-
-/**
- * A file at the head and at main's commit. Any failure (network, 404 because the PR deletes or renames
- * it, a file too large for the API) is returned as `error`, and the evaluation then refuses the PR: fail closed.
- */
-function filePair(io: MergePrIo, repo: string, path: string, head: string, main: string): FilePair {
-  try {
-    return { head: readAt(io, repo, path, head), main: readAt(io, repo, path, main) };
-  } catch (error) {
-    return { error: `reading ${path} failed: ${describeError(error)}` };
-  }
-}
-
-/** Every changed, not removed, file under .claude/ at the head (checked for permission keys; a failed read refuses). */
-function claudeFiles(io: MergePrIo, repo: string, changed: ChangedFile[], head: string): ClaudeFile[] {
-  const paths = [...new Set(changed.filter((f) => f.status !== "removed" && isClaudeFile(f.filename)).map((f) => f.filename))];
-  return paths.map((path) => {
-    try {
-      return { path, text: readAt(io, repo, path, head) };
-    } catch (error) {
-      return { path, error: describeError(error) };
-    }
-  });
-}
-
 /**
  * A commit's full tree (one recursive read): every path with its git file mode, object type and object id. Any
  * failure, or a tree GitHub truncated, is returned as `error`, and the evaluation then refuses: fail closed.
@@ -354,11 +273,6 @@ function commitTree(io: MergePrIo, repo: string, commit: string): CommitTree {
   } catch (error) {
     return { commit, error: describeError(error) };
   }
-}
-
-/** The git file modes of the head's tree (see commitTree; an error refuses the PR). */
-function modesOf(tree: CommitTree): HeadTree {
-  return "error" in tree ? { error: tree.error } : { modes: new Map([...tree.entries].map(([path, e]) => [path, e.mode])) };
 }
 
 /** `compare/<base>...<head>`, or why it failed (the evaluation then refuses: fail closed). */
@@ -393,28 +307,11 @@ function graphifyHistory(io: MergePrIo, repo: string, number: number, head: stri
   }
   return history;
 }
-
-/**
- * For each independent review that the ledger (at the head) records for this PR from one of the PR's older
- * commits read for Graphify's review (`history`), and that ends before the head: its last commit T compared
- * with the head (`compare/T...H`), and its Graphify-reviewed commit R compared with T (`compare/R...T`, so
- * that the reviewed range runs forward). Read only when an older commit's review may count (the history is
- * read only then). A failed read is returned as `error`, and the evaluation then refuses: fail closed.
- */
-function independentReviewCompares(io: MergePrIo, repo: string, number: number, head: string, history: CommitRuns[], ledger: Ledger): RangeCompare[] {
-  const older = new Set(history.map((c) => c.sha));
-  const records = ledger.independentReviews.filter((r) => r.pr === number && older.has(r.graphifyReviewedCommit) && r.reviewedThrough !== head);
-  const pairs = new Map<string, { base: string; head: string }>();
-  for (const r of records) {
-    pairs.set(`${r.reviewedThrough}...${head}`, { base: r.reviewedThrough, head });
-    pairs.set(`${r.graphifyReviewedCommit}...${r.reviewedThrough}`, { base: r.graphifyReviewedCommit, head: r.reviewedThrough });
-  }
-  return [...pairs.values()].map(({ base, head: to }) => rangeCompare(io, repo, base, to));
-}
-
 function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const pr = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${number}`);
   const head = pr.head.sha;
+  // The account the gate runs as: the agent acts with it, so the PRs it opened are this account's (pr-author).
+  const viewer = apiJson(io, ViewerSchema, "user").login;
   const checkRuns = paged(io, "check-runs", (n) => apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${head}/check-runs?per_page=${PAGE_SIZE}&page=${n}`).check_runs);
   // The Graphify app's runs on the head, superseded ones included: GitHub's default (`filter=latest`) may list
   // only a re-run (queued, or "Not reviewed") and hide an earlier completed review of the head.
@@ -426,20 +323,14 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const reviews = paged(io, "reviews", (n) => apiJson(io, ReviewSchema.array(), `repos/${repo}/pulls/${number}/reviews?per_page=${PAGE_SIZE}&page=${n}`));
   const reviewComments = paged(io, "comments", (n) => apiJson(io, ReviewCommentSchema.array(), `repos/${repo}/pulls/${number}/comments?per_page=${PAGE_SIZE}&page=${n}`));
   const prCommitRuns = graphifyHistory(io, repo, number, head, [...checkRuns, ...headGraphifyRuns.filter(isGraphifyRun)], reviews);
-  const changedFiles = paged(io, "files", (n) => apiJson(io, ChangedFileSchema.array(), `repos/${repo}/pulls/${number}/files?per_page=${PAGE_SIZE}&page=${n}`));
   const main = mainSha(io, repo);
-  const touches = (name: string): boolean => changedFiles.some((f) => [f.filename, f.previous_filename].some((p) => p !== undefined && foldPath(p) === name));
-  const packageJson = touches(PACKAGE_JSON) ? filePair(io, repo, PACKAGE_JSON, head, main) : undefined;
-  const packageLock = touches(PACKAGE_LOCK) ? filePair(io, repo, PACKAGE_LOCK, head, main) : undefined;
-  const claude = claudeFiles(io, repo, changedFiles, head);
-  // The head's full tree, read at most once: its file modes (protected-paths) and its paths since T (graphify-reviewed).
-  let headFull: CommitTree | undefined;
-  const headFullTree = (): CommitTree => (headFull ??= commitTree(io, repo, head));
-  const tree: HeadTree = changedFiles.some((f) => f.status !== "removed") ? modesOf(headFullTree()) : { modes: new Map<string, string>() };
   // T: the PR's latest older commit with a settled Graphify review made for this PR (the history stops there).
+  // Only then are T and the head compared, and their full trees read (graphify-reviewed, onlyLedgerChangedSince).
   const reviewed = prCommitRuns.find((c) => graphifyReviewOf(c.sha, c.checkRuns, reviews, io.now(), { number, repo }).reviewed)?.sha;
   const sinceReviewed: SinceReviewed | undefined =
-    reviewed === undefined ? undefined : { compare: rangeCompare(io, repo, reviewed, head), reviewedTree: commitTree(io, repo, reviewed), headTree: headFullTree() };
+    reviewed === undefined
+      ? undefined
+      : { compare: rangeCompare(io, repo, reviewed, head), reviewedTree: commitTree(io, repo, reviewed), headTree: commitTree(io, repo, head) };
   const rules = apiJson(io, BranchRuleSchema.array(), `repos/${repo}/rules/branches/main`);
   // The ledger as of the head commit: that is the ledger the merge brings into main.
   const ledgerEndpoint = `repos/${repo}/contents/${LEDGER_PATH}?ref=${head}`;
@@ -450,153 +341,24 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   } catch (error) {
     throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  const reviewCompares = independentReviewCompares(io, repo, number, head, prCommitRuns, ledger);
   return {
     pr,
+    viewer,
     checkRuns,
     headGraphifyRuns,
     prCommitRuns,
     statuses,
     reviews,
     reviewComments,
-    changedFiles,
     gateFiles: gateFiles(io, repo, main),
-    packageJson,
-    packageLock,
-    claudeFiles: claude,
-    headTree: tree,
     rules,
     ledger,
     sinceReviewed,
-    reviewCompares,
   };
 }
 
-function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined, userAuthorization: string | undefined): MergeReadiness {
-  return evaluateMergeReadiness({ ...g, expectedHead, userAuthorization, now: io.now() });
-}
-
-/** The footer of every comment the agent posts on GitHub. */
-export const COMMENT_FOOTER = "---\n_Generated by [Claude Code](https://claude.ai/code)_";
-
-/**
- * The first line of every go-ahead comment, hidden when GitHub renders it: it binds the comment to the PR, the full
- * head SHA and the user's words (their SHA-256), so that a later run for the same go-ahead finds the comment
- * (findGoAheadComment) and reuses it instead of posting a second one. A new push changes the head, and with it the
- * marker: a new go-ahead gets a new record.
- */
-export function goAheadMarker(pr: number, head: string, words: string): string {
-  return `<!-- nexora-merge-go-ahead:v1 pr=${pr} head=${head} words-sha256=${createHash("sha256").update(words, "utf8").digest("hex")} -->`;
-}
-
-/**
- * The PR comment that records the user's go-ahead (NEXORA-OP-1 §2.5): the marker, the words verbatim in a code
- * block (no Markdown is rendered and no @-mention notifies anyone), the full head SHA and the UTC time. It is
- * posted before the merge request and says only what is true then, and stays true whatever the merge's outcome:
- * the go-ahead was given and the merge request follows. It never says that the PR is merged; the PR's own state
- * (and the CLI's exit code and log) say whether it was.
- */
-export function goAheadComment(pr: number, head: string, words: string, at: Date): string {
-  const longest = Math.max(0, ...[...words.matchAll(/`+/g)].map((m) => m[0].length));
-  const fence = "`".repeat(Math.max(3, longest + 1));
-  return [
-    goAheadMarker(pr, head, words),
-    `The user gave an explicit go-ahead, in the conversation (NEXORA-OP-1 §2.5), to merge PR #${pr} into \`main\` at the head below. The gated \`npm run merge-pr\` records it here; the merge request follows this comment. This comment does not confirm the merge: the PR's own state shows whether it was merged.`,
-    "",
-    `- Head: \`${head}\``,
-    `- Recorded (UTC): ${at.toISOString().replace(/\.\d{3}Z$/, "Z")}`,
-    "",
-    "The user's words, quoted verbatim:",
-    "",
-    `${fence}text`,
-    words,
-    fence,
-    "",
-    COMMENT_FOOTER,
-  ].join("\n");
-}
-
-const IssueCommentSchema = z.object({
-  id: z.number().int(),
-  html_url: z.string(),
-  body: z.string().nullable().optional(),
-  user: z.object({ login: z.string() }).nullable().optional(),
-});
-type IssueComment = z.infer<typeof IssueCommentSchema>;
-const ViewerSchema = z.object({ login: z.string() });
-
-/**
- * The go-ahead comment with this marker that the account running the gate already posted on the PR, if any. Only
- * that account's own comments count, and only with the marker as their first line: someone else's look-alike, or
- * the marker quoted further down a comment, never stands in for the record. `login` is that account (`gh api
- * user`, read once by recordGoAhead). Throws when reading the comments fails.
- */
-function findGoAheadComment(io: MergePrIo, repo: string, pr: number, marker: string, login: string): IssueComment | undefined {
-  const comments = paged(io, "issue comments", (n) => apiJson(io, IssueCommentSchema.array(), `repos/${repo}/issues/${pr}/comments?per_page=${PAGE_SIZE}&page=${n}`));
-  return comments.find((c) => c.user?.login === login && (c.body ?? "").split(/\r?\n/, 1)[0] === marker);
-}
-
-/**
- * Records the user's go-ahead on the PR before the merge request: reuses this run's kind of comment for this PR,
- * head and words when it is already there, posts it otherwise, and confirms a POST whose answer is lost or
- * unreadable by reading the comments again. Returns true when the comment is confirmed on the PR; otherwise it
- * logs what is known and returns false, and nothing is merged: "not posted" only when GitHub definitely refused the
- * POST (an HTTP 4xx, isDefiniteRefusal) and reading the comments again does not find it; "unknown" when the POST
- * failed without a definite answer (a 5xx, a timeout, a reset connection) or its answer was unreadable, and the
- * re-read does not find it (GitHub may still create or show it), or when the re-read fails.
- */
-function recordGoAhead(io: MergePrIo, repo: string, pr: number, head: string, words: string): boolean {
-  const marker = goAheadMarker(pr, head, words);
-  let login: string;
-  try {
-    login = apiJson(io, ViewerSchema, "user").login;
-  } catch (error) {
-    io.log(
-      `merge-pr: reading the account the gate runs as (gh api user, needed to find its own earlier record of this go-ahead on PR #${pr}) failed, so PR #${pr}'s comments were not read, nothing was posted and nothing was merged (${describeError(error)})`,
-    );
-    return false;
-  }
-  let existing: IssueComment | undefined;
-  try {
-    existing = findGoAheadComment(io, repo, pr, marker, login);
-  } catch (error) {
-    io.log(`merge-pr: reading PR #${pr}'s comments (to find an earlier record of this go-ahead) failed, so nothing was posted and nothing was merged (${describeError(error)})`);
-    return false;
-  }
-  if (existing !== undefined) {
-    io.log(`the user's go-ahead for this head is already recorded on PR #${pr}, reused (no second comment): ${existing.html_url}`);
-    return true;
-  }
-  const body = goAheadComment(pr, head, words, io.now());
-  let postError: unknown;
-  try {
-    const endpoint = `repos/${repo}/issues/${pr}/comments`;
-    const posted = parseAnswer(IssueCommentSchema, io.gh(["api", "-X", "POST", endpoint, "-f", `body=${body}`]), `POST ${endpoint}`);
-    io.log(`recorded the user's go-ahead on PR #${pr}: ${posted.html_url}`);
-    return true;
-  } catch (error) {
-    postError = error;
-  }
-  // The request failed or its answer is unreadable: GitHub may have created the comment all the same. Look.
-  let found: IssueComment | undefined;
-  try {
-    found = findGoAheadComment(io, repo, pr, marker, login);
-  } catch (error) {
-    io.log(
-      `merge-pr: whether the go-ahead comment was posted on PR #${pr} is unknown: the request failed or its answer was unreadable (${describeError(postError)}), and reading the comments again failed (${describeError(error)}). Nothing was merged; a run again at this head reuses the comment if it was posted.`,
-    );
-    return false;
-  }
-  if (found === undefined) {
-    io.log(
-      isDefiniteRefusal(postError)
-        ? `merge-pr: the go-ahead comment was not posted on PR #${pr}: GitHub refused the request (${describeError(postError)}), and reading the comments again does not find it. Nothing was merged.`
-        : `merge-pr: whether the go-ahead comment was posted on PR #${pr} is unknown: the request failed without a definite answer from GitHub or its answer was unreadable (${describeError(postError)}), and reading the comments again does not find it yet. Nothing was merged; a run again at this head reuses the comment if it was posted.`,
-    );
-    return false;
-  }
-  io.log(`recorded the user's go-ahead on PR #${pr} (the answer to the request was lost or unreadable: ${describeError(postError)}; reading the comments again found it): ${found.html_url}`);
-  return true;
+function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
+  return evaluateMergeReadiness({ ...g, expectedHead, now: io.now() });
 }
 
 /**
@@ -658,7 +420,7 @@ function requestMerge(io: MergePrIo, repo: string, pr: number, sha: string, meth
  * follows only a definite refusal (HTTP 4xx or merged: false); after a 5xx, a timeout or a reset connection an
  * unmerged PR may still be merging, so its state is unknown (exit 2).
  */
-function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, method: MergeMethod, authorized: boolean): number {
+function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, method: MergeMethod): number {
   const request = requestMerge(io, repo, pr, sha, method);
   const sent =
     request.kind === "accepted"
@@ -669,7 +431,6 @@ function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, m
           ? `the merge request for ${sha} failed without a definite answer from GitHub (${request.detail}; GitHub may have received it and may still be applying it)`
           : `the merge request for ${sha} got an answer this CLI cannot read (${request.detail})`;
   const byHand = `Check PR #${pr} by hand (gh api repos/${repo}/pulls/${pr}) before reporting it merged or not merged, or running again.`;
-  const comment = authorized ? " The go-ahead comment stays true: it records the go-ahead, not a merge; a run again at this head reuses it." : "";
   let after: PullRequest;
   try {
     after = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${pr}`);
@@ -685,10 +446,10 @@ function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, m
   }
   if (!after.merged) {
     if (request.kind === "refused") {
-      io.log(`merge-pr: ${sent}; PR #${pr} read again: not merged (${state}). Nothing was merged.${comment}`);
+      io.log(`merge-pr: ${sent}; PR #${pr} read again: not merged (${state}). Nothing was merged.`);
       return MERGE_OUTCOME_EXIT.notMerged;
     }
-    io.log(`merge-pr: ${sent}, but PR #${pr} read again is not merged (${state}): whether it is merged is unknown.${comment} ${byHand}`);
+    io.log(`merge-pr: ${sent}, but PR #${pr} read again is not merged (${state}): whether it is merged is unknown. ${byHand}`);
     return MERGE_OUTCOME_EXIT.unknown;
   }
   if (request.kind !== "accepted") io.log(`merge-pr: ${sent}, but PR #${pr} read again is merged at ${sha} (by this request or a concurrent one: GitHub does not say which)`);
@@ -709,35 +470,26 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
   try {
     const repo = repoFromRemoteUrl(io.originUrl());
     io.log(`merge-pr: ${repo} PR #${args.pr} (method ${args.method}${args.dryRun ? ", dry run" : ""})`);
-    // The words as the shell delivered them: a misquoted go-ahead ($, backticks, \ in double quotes) shows here.
-    if (args.userAuthorized !== undefined)
-      io.log(`the user's go-ahead as received (it must be their message, word for word; ${USER_AUTHORIZATION_QUOTING}):\n  ${args.userAuthorized}`);
     const first = gather(io, repo, args.pr);
-    const result = evaluate(io, first, args.head, args.userAuthorized);
+    const result = evaluate(io, first, args.head);
     io.log(renderConditions(result));
     if (!result.ready) {
       io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
       return result.retryable ? 3 : 1;
     }
     if (args.dryRun) {
-      if (args.userAuthorized !== undefined) {
-        io.log("the comment that would be posted on the PR before merging (or reused, when this run's comment for this head and these words is already there):");
-        io.log(goAheadComment(args.pr, first.pr.head.sha, args.userAuthorized, io.now()));
-      }
       io.log("ready (dry run, nothing merged)");
       return 0;
     }
     // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
     const sha = first.pr.head.sha;
-    const second = evaluate(io, gather(io, repo, args.pr), sha, args.userAuthorized);
+    const second = evaluate(io, gather(io, repo, args.pr), sha);
     if (!second.ready) {
       io.log("re-check before merging failed:");
       io.log(renderConditions(second));
       return second.retryable ? 3 : 1;
     }
-    // Record the go-ahead on the PR before merging; without a confirmed record, nothing is merged.
-    if (args.userAuthorized !== undefined && !recordGoAhead(io, repo, args.pr, sha, args.userAuthorized)) return 2;
-    return mergeAndConfirm(io, repo, args.pr, sha, args.method, args.userAuthorized !== undefined);
+    return mergeAndConfirm(io, repo, args.pr, sha, args.method);
   } catch (error) {
     const stderr = typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "").trim() : "";
     io.log(`merge-pr: ${error instanceof Error ? error.message : String(error)}${stderr ? `\n${stderr}` : ""}`);

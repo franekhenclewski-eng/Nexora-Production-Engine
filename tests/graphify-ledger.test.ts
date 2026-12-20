@@ -130,70 +130,47 @@ describe("ledger schema", () => {
   });
 });
 
-describe("ledger schema: independent reviews of what Graphify did not review before a merge (NEXORA-OP-1 §11)", () => {
-  const record = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+describe("ledger schema: independentReviews was removed on 2026-12-20 with the rule that merges need Graphify's review (NEXORA-OP-1 §2.5, §11)", () => {
+  const record = {
     pr: 2,
     graphifyReviewedCommit: HEAD_A,
     reviewedThrough: HEAD_B,
     reviewedAt: "2026-12-20",
-    reviewer: "agent review workflow: review dimensions and adversarial verification",
+    reviewer: "agent review workflow",
     scope: "every file changed between the two commits",
-    findings: 1,
-    resolution: "the one defect is fixed in the range",
+    findings: 0,
+    resolution: "nothing to resolve",
     verdict: "clean",
-    ...overrides,
-  });
-  const withReviews = (independentReviews: unknown) => parseLedger({ version: 1, repository: "r", entries: [], independentReviews });
+  };
 
-  it("is optional (absent means none) and keeps the records it is given", () => {
-    expect(parseLedger({ version: 1, repository: "r", entries: [] }).independentReviews).toEqual([]);
-    expect(withReviews([record()]).independentReviews).toEqual([record()]);
-    expect(withReviews([record({ reviewedAt: "2026-12-20T10:15:00Z", findings: 0 })]).independentReviews).toHaveLength(1);
-    expect(withReviews([record({ reviewedAt: "2026-12-20T10:15:00+01:00" })]).independentReviews).toHaveLength(1);
+  it("refuses a ledger that still carries independentReviews, empty or not (an unknown key)", () => {
+    expect(Object.keys(parseLedger({ version: 1, repository: "r", entries: [] }))).toEqual(["version", "repository", "entries"]);
+    for (const independentReviews of [[], [record]]) expect(() => parseLedger({ version: 1, repository: "r", entries: [], independentReviews })).toThrow(/independentReviews/);
   });
 
-  it.each<[string, Record<string, unknown>]>([
-    ["a PR number that is not a positive integer", { pr: 0 }],
-    ["a fractional PR number", { pr: 1.5 }],
-    ["an abbreviated Graphify-reviewed commit", { graphifyReviewedCommit: "a".repeat(7) }],
-    ["a 40-hex commit (this repository's ids are SHA-256)", { reviewedThrough: "b".repeat(40) }],
-    ["an upper-case commit", { reviewedThrough: "B".repeat(64) }],
-    ["an impossible date", { reviewedAt: "2026-02-31" }],
-    ["a date-time without a time zone", { reviewedAt: "2026-12-20T10:15:00" }],
-    ["an empty reviewer", { reviewer: " " }],
-    ["an empty scope", { scope: "" }],
-    ["a negative finding count", { findings: -1 }],
-    ["an empty resolution", { resolution: "" }],
-    ["a verdict other than clean", { verdict: "issues" }],
-    ["an unknown key", { extra: true }],
-    ["an empty range (reviewedThrough is the Graphify-reviewed commit)", { reviewedThrough: HEAD_A }],
-  ])("rejects %s", (_label, overrides) => {
-    expect(() => withReviews([record(overrides)])).toThrow();
-  });
-
-  it("rejects a record missing a field, and a list that is not an array", () => {
-    for (const key of ["pr", "graphifyReviewedCommit", "reviewedThrough", "reviewedAt", "reviewer", "scope", "findings", "resolution", "verdict"]) {
-      const { [key]: _omitted, ...rest } = record();
-      expect(() => withReviews([rest]), key).toThrow();
-    }
-    expect(() => withReviews({})).toThrow();
-  });
-
-  it("is kept when a review is recorded (npm run graphify:triage -- --update)", () => {
-    const ledger = withReviews([record()]);
-    expect(recordReview(ledger, review([finding()]), "2026-12-20").independentReviews).toEqual([record()]);
-  });
-
-  it("is validated by check:ledger (the ledger schema) in the CLI", () => {
+  it("check:ledger refuses a ledger file that still carries independentReviews", () => {
     const cwd = mkdtempSync(join(tmpdir(), "nexora-ledger-ir-"));
     try {
-      writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [], independentReviews: [record({ verdict: "issues" })] }));
-      expect(() => run(["--check-evidence", "--ledger", "ledger.json"], cwd)).toThrow(/verdict/);
-      writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [], independentReviews: [record()] }));
+      writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [], independentReviews: [] }));
+      expect(() => run(["--check-evidence", "--ledger", "ledger.json"], cwd)).toThrow(/independentReviews/);
+      writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [] }));
       expect(run(["--check-evidence", "--ledger", "ledger.json"], cwd).ok).toBe(true);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
+  });
+
+  it("the repository's ledger carries no independentReviews", () => {
+    expect(Object.keys(JSON.parse(readFileSync(join(ROOT, "docs/quality/graphify-ledger.json"), "utf8")) as object)).not.toContain("independentReviews");
+  });
+
+  it("every resolution in the repository's ledger that names a piece removed on 2026-12-20 says it was removed", () => {
+    // The go-ahead machinery, the lockfile/bin refusal and independentReviews were removed with the rule (NEXORA-OP-1 §2.5);
+    // a resolution that names them must not describe them as current.
+    const REMOVED = /go-ahead|goAhead|recordGoAhead|user-authorized|SHADOWABLE_BINS|changedGateRuntimeLock|independentReviews|§2\.5 step 4/;
+    const { entries } = JSON.parse(readFileSync(join(ROOT, "docs/quality/graphify-ledger.json"), "utf8")) as { entries: { id: string; resolution: string | null }[] };
+    const stale = entries.filter((e) => e.resolution !== null && REMOVED.test(e.resolution) && !/removed on 2026-12-20/.test(e.resolution)).map((e) => e.id);
+    expect(stale).toEqual([]);
   });
 });
 
