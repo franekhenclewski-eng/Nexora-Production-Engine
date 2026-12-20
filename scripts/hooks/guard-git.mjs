@@ -97,6 +97,31 @@ class Escalate extends Error {}
 
 const WORD_END = " \t\r\n;&|()<>";
 const REDIRECT_OPS = ["&>>", "&>", "<<<", "<<-", "<<", "<>", "<&", ">>", ">&", ">|", "<", ">"];
+// A word the shell reads as an assignment (NAME=…, NAME+=…, NAME[…]=…), by its source text.
+const ASSIGNMENT_RAW = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
+const SPLIT_SUBSCRIPT =
+  "an array subscript with a blank or one of < > | & ; ( ) in an assignment (A[IFS <<= 1]=x, A[ IFS=1 ]=x) is evaluated as arithmetic that may assign a variable, which cannot be checked";
+
+/**
+ * True when a word starts with NAME[ (unquoted) and its `[` is not closed by an unquoted `]` within the word:
+ * the shell, reading an assignment, would have gone on past the character that ended the word.
+ */
+function openSubscript(segs) {
+  const first = segs[0];
+  if (!first || first.k !== "lit" || first.q) return false;
+  const m = /^[A-Za-z_][A-Za-z0-9_]*\[/.exec(first.v);
+  if (!m) return false;
+  let depth = 0;
+  for (let j = 0; j < segs.length; j++) {
+    const seg = segs[j];
+    if (seg.k !== "lit" || seg.q) continue;
+    for (let p = j === 0 ? m[0].length - 1 : 0; p < seg.v.length; p++) {
+      if (seg.v[p] === "[") depth++;
+      else if (seg.v[p] === "]" && --depth === 0) return false;
+    }
+  }
+  return true;
+}
 // Reserved words, recognised only in command position (bash: unquoted, followed by a blank or operator).
 const KEYWORD = /(if|then|elif|else|fi|do|done|case|esac|while|until|for|select|function|time|\{|\}|!|\[\[)(?=[ \t\r\n;&|()<>]|$)/y;
 // Words that close a compound command's list; they cannot start a command of their own.
@@ -513,6 +538,11 @@ class Parser {
       }
       const start = this.i;
       const word = this.readWord();
+      // NAME[… as the command word or after assignment words: bash reads the word up to the matching `]` as one
+      // assignment word, blanks and < > | & ; ( ) included (A[IFS <<= 1]=x, A[ IFS=1 ]=x), and evaluates the
+      // subscript as arithmetic. The word would end here at such a character: denied (fail closed).
+      if (openSubscript(word.segs) && (!cur || (cur.type === "cmd" && !cur.closed && cur.words.every((w) => ASSIGNMENT_RAW.test(w.raw)))))
+        throw new Deny(SPLIT_SUBSCRIPT);
       if (/^\d+$/.test(src.slice(start, this.i)) && (src[this.i] === "<" || src[this.i] === ">") && src[this.i + 1] !== "(") {
         this.parseRedirect(ensure(start)); // file-descriptor prefix such as 2>&1
         continue;
@@ -522,6 +552,10 @@ class Parser {
       // `function NAME { …; }` (no parentheses): like NAME() { …; }, the body is parsed as commands.
       if (target.words.length === 2 && litWord(target.words[0]) === "function" && litWord(target.words[1]) !== null) target.words = [];
       target.words.push(word);
+      // {NAME}<file, {NAME}>&-: bash opens a new descriptor and assigns its number to NAME (commandInput).
+      // The word stays a word too (another shell reads it as one).
+      const fdVar = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(src.slice(start, this.i));
+      if (fdVar && (src[this.i] === "<" || src[this.i] === ">") && src[this.i + 1] !== "(") this.parseRedirect(target, fdVar[1]);
     }
   }
 
@@ -533,7 +567,7 @@ class Parser {
     return this.src[j] === ")";
   }
 
-  parseRedirect(cur) {
+  parseRedirect(cur, fdVar) {
     const op = REDIRECT_OPS.find((o) => this.src.startsWith(o, this.i));
     this.i += op.length;
     this.skipBlanks();
@@ -550,7 +584,7 @@ class Parser {
     }
     const word = this.readWord();
     if (!word.raw) throw new ParseError("missing redirection target");
-    cur.redirs.push({ op, word });
+    cur.redirs.push(fdVar ? { op, word, fdVar } : { op, word });
   }
 
   readHeredocs() {
@@ -1088,16 +1122,18 @@ function registerTrap(fields, cc) {
   const action = operands[0];
   if (!action || operands.length < 2 || (!action.unknown && (action.text === "-" || action.text.trim() === ""))) return;
   const traps = cc.ctx.traps;
-  if (traps.has(action.text)) return;
-  if (traps.size >= MAX_TRAPS) throw new Deny("the command sets too many trap actions to be checked");
-  traps.set(action.text, action);
   // A trap set in a subshell, coprocess, process substitution or shell that runs in the background may
   // fire (its EXIT when that process ends) after any later command of the line: it is checked after each
-  // of them too, in the state of the process that set it and the branches as the line leaves them.
-  if (cc.ctx.async) {
+  // of them too, in the state of the process that set it and the branches as the line leaves them. This
+  // comes before the duplicate check below: a subshell starts with a copy of its parent's traps (forkCtx),
+  // so the same text set again there is already in `traps`, yet it fires in this process's state.
+  if (cc.ctx.async && ![...cc.ctx.asyncTraps].some((e) => e.ctx === cc.ctx && !e.job && e.action.text === action.text)) {
     if (cc.ctx.asyncTraps.size >= MAX_TRAPS) throw new Deny("the command sets too many trap actions to be checked");
     cc.ctx.asyncTraps.add({ action, ctx: cc.ctx });
   }
+  if (traps.has(action.text)) return;
+  if (traps.size >= MAX_TRAPS) throw new Deny("the command sets too many trap actions to be checked");
+  traps.set(action.text, action);
 }
 
 /** Checks every trap action of the shell in its current state (not inside a trap action itself). */
@@ -1238,6 +1274,7 @@ function commandInput(node, ctx, piped) {
   let stdin = null;
   let own = node.heredocs.length > 0;
   for (const r of node.redirs) {
+    if (r.fdVar) assignFdVariable(r.fdVar, ctx);
     const fields = expandWord(r.word, ctx, { redirect: true }).fields;
     if (INPUT_OPS.has(r.op)) own = true;
     if (r.op === "<<<") stdin = { text: fields.map((f) => f.text).join(" ") };
@@ -1253,6 +1290,19 @@ function commandInput(node, ctx, piped) {
   if (own) return { stdin, piped };
   if (piped) return { stdin: null, piped };
   return { stdin: ctx.input?.stdin ?? null, piped: ctx.input?.piped ?? null };
+}
+
+/**
+ * {NAME}<file: bash assigns NAME the number of the descriptor it opens, a value without blanks (read -u
+ * $fd stays one word). BASH_CMDS / BASH_ALIASES there name the command or alias table: denied. Another
+ * shell (ctx.foreign) assigns nothing; a readonly NAME keeps its value (the redirection fails).
+ */
+function assignFdVariable(name, ctx) {
+  if (TABLE_NAME.test(name)) throw tableDeny(name);
+  if (ctx.foreign) return;
+  const entry = { value: UNKNOWN, exported: ctx.vars.get(name)?.exported ?? false, blankless: true };
+  if (mayBeReadonly(ctx, name)) maybeSet(ctx.vars, name, entry);
+  else ctx.vars.set(name, entry);
 }
 
 /** Runs `fn` with ctx.input set to `input` (the standard input commands inside inherit). */
@@ -1352,7 +1402,8 @@ function checkPromptTransform(name, ctx) {
 // harmless-looking command name run git. (A nameref to it needs declare -n, which is denied.) BASH_ALIASES is
 // bash's table of aliases (like `alias NAME=VALUE`): an assignment to it (BASH_ALIASES[g]='git push origin
 // main', BASH_ALIASES+=(…), declare BASH_ALIASES[g]=…, printf -v 'BASH_ALIASES[g]' …) defines an alias whose
-// command line the guard does not see. Every assignment to either table is denied.
+// command line the guard does not see. Every assignment to either table is denied, as is naming either in
+// arithmetic (checkSubscripts), as a for / select loop variable or as a {NAME} redirection variable.
 const HASH_TABLE_WORD = /^BASH_(?:CMDS|ALIASES)(?:\[|\+?=)/;
 const TABLE_NAME = /^BASH_(?:CMDS|ALIASES)$/;
 const HASH_TABLE = "changing the shell's command table (hash -p, an assignment to BASH_CMDS) makes a command name run another program and cannot be checked";
@@ -1399,8 +1450,8 @@ function evalCommand(node, ctx, piped, unconditional, outer) {
     let k = first;
     const assigns = [];
     while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
-    // A[x]=value: the subscript is evaluated as arithmetic (x's value too, which may hold $(…)).
-    for (const a of assigns) if (a.subscript) checkSubscripts([a.subscript], scanCc(ctx), true);
+    // A[x]=value: the subscript is evaluated as arithmetic (x's value too, which may hold $(…) or assign).
+    for (const a of assigns) if (a.subscript) checkElementSubscript(a.subscript, scanCc(ctx));
     let rest = expanded.slice(k);
     // set -k: an assignment-shaped argument anywhere (git push origin HEAD GIT_DIR=…) goes to the environment.
     if (ctx.keyword && rest.slice(1).some((e) => e.assign)) throw new Deny(KEYWORD_OPTION);
@@ -1618,6 +1669,8 @@ function evalFor(node, ctx) {
   if (node.arith !== undefined) {
     return evalLoop(ctx, { cond: () => evalArith(node.arith, node.segs, ctx), body: () => evaluate(node.body, ctx) });
   }
+  // for BASH_CMDS in /usr/bin/git (select too) assigns the table's element 0: the command or alias table.
+  if (TABLE_NAME.test(node.name)) throw tableDeny(node.name);
   const fields = node.words ? node.words.flatMap((w) => expandWord(w, ctx).fields) : null;
   let value = UNKNOWN;
   // select takes NAME from a reply read at run time (empty for an invalid reply), and ends at end of
@@ -1904,10 +1957,7 @@ function evalArith(text, segs, ctx) {
   const literal = segs.map((s) => (s.k === "lit" ? s.v : " ")).join("");
   crude(literal, scanCc(ctx), { strict: true });
   checkSubscripts([arithText(segs)], scanCc(ctx), true);
-  for (const m of text.matchAll(/([A-Za-z_]\w*)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)\s*(?:\+\+|--)/g)) {
-    const name = m[1] ?? m[2] ?? m[3];
-    ctx.vars.set(name, { value: UNKNOWN, exported: ctx.vars.get(name)?.exported ?? false });
-  }
+  forgetArithAssigned(text, ctx);
 }
 
 /** A context for scanning text that is not a command line of its own. */
@@ -1933,8 +1983,12 @@ const MAX_SUBSCRIPT_TEXTS = 256;
  * meets one: in (( )), $(( )), for ((…)), let, [[ x -eq y ]], ${a[x]}, and in the variable names given
  * to [[ -v ]], test -v, unset, declare, printf -v, read … A variable named in an arithmetic expression
  * is itself evaluated as an expression, so its value (and the variables it names, in turn) count too
- * (`follow`). Such text is scanned like shell text the guard cannot parse. Values known only at run time
- * cannot be seen (GUARD-RAILS.md, known limitations).
+ * (`follow`). Such text is scanned like shell text the guard cannot parse. A followed value that assigns
+ * a variable (i='IFS=1'; (( i ))) is denied, and so is an expression that names BASH_CMDS / BASH_ALIASES
+ * and assigns (an arithmetic assignment to an element of the command or alias table). Values known only at
+ * run time cannot be seen: arithmetic that evaluates one (i=$(…); (( i )), A[$k]=v) could assign a variable
+ * unseen if the value held an assignment, a contrived case accepted at the freeze (GUARD-RAILS.md, known
+ * limitations).
  */
 function checkSubscripts(texts, cc, follow) {
   const seen = new Set();
@@ -1944,13 +1998,45 @@ function checkSubscripts(texts, cc, follow) {
     if (seen.has(text)) continue;
     seen.add(text);
     if (hiddenSubscript(text)) crude(text, cc, { strict: true });
+    if (/\bBASH_(?:CMDS|ALIASES)\b/.test(text) && ARITH_ASSIGN.test(text)) throw tableDeny(/\bBASH_ALIASES\b/.test(text) ? "BASH_ALIASES" : "BASH_CMDS");
     if (!follow) continue;
     for (const [name] of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
       const v = cc.vars.get(name);
-      if (v && !v.unset && v.value !== UNKNOWN) queue.push(v.value);
+      if (!v || v.unset || v.value === UNKNOWN) continue;
+      if (ARITH_ASSIGN.test(v.value)) throw new Deny(SUBSCRIPT_ASSIGNS);
+      queue.push(v.value);
     }
   }
   if (queue.length > 0) throw new Deny("an arithmetic expression refers to too many variables to be checked");
+}
+
+// An assignment in arithmetic text: NAME=, NAME op= (+=, <<= …), ++, -- (== and != compare; <= and >= are
+// read as assignments too, which only fails closed).
+const ARITH_ASSIGN = /[^=!]=(?!=)|^=|\+\+|--/;
+const SUBSCRIPT_ASSIGNS =
+  "an array subscript or arithmetic value that assigns a variable (A[IFS=1]=x, A[i++]=x, i='IFS=1'; A[i]=x) changes it where the guard cannot follow";
+
+/**
+ * NAME[subscript] that bash evaluates as an assignment target or a variable name (A[x]=v, declare / local
+ * A[x]=v, printf -v / read 'A[x]', unset 'A[x]', test -v 'A[x]', let A[x]=…): the subscript is arithmetic,
+ * and an assignment in it (A[IFS=1]=x, A[IFS++]=x) changes a variable unseen: denied, as is one in a value
+ * it names (checkSubscripts). A subscript known only at run time (M[$k]=v with k read at run time) is not
+ * followed (GUARD-RAILS.md, known limitations). `text` is NAME[subscript], possibly with =value.
+ */
+function checkElementSubscript(text, cc) {
+  const ends = [...text.matchAll(/\]\+?=/g)];
+  const end = ends.length > 0 ? ends[ends.length - 1].index : text.lastIndexOf("]");
+  const subscript = text.slice(text.indexOf("[") + 1, end < 0 ? text.length : end);
+  if (ARITH_ASSIGN.test(subscript)) throw new Deny(SUBSCRIPT_ASSIGNS);
+  checkSubscripts([subscript], cc, true);
+}
+
+/** Variables an arithmetic expression's literal text assigns (NAME=, NAME op=, ++NAME, NAME--) become run-time values. */
+function forgetArithAssigned(text, ctx) {
+  for (const m of text.matchAll(/([A-Za-z_]\w*)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)\s*(?:\+\+|--)/g)) {
+    const name = m[1] ?? m[2] ?? m[3];
+    ctx.vars.set(name, { value: UNKNOWN, exported: ctx.vars.get(name)?.exported ?? false });
+  }
 }
 
 // Shell state that alternatives and loop iterations can change: directories, variables, branches.
@@ -2311,7 +2397,11 @@ function segText(seg, ctx, noSplit, pure = false) {
         if (seg.assigns) assignTarget(seg.assigns, ctx);
         for (const s of seg.inner ?? []) segText(s, ctx, true);
         // $(( … )) and ${a[i]}, ${x:off:len}: arithmetic that can evaluate subscripts.
-        if (seg.inner) checkSubscripts([arithText(seg.inner)], scanCc(ctx), true);
+        // The variables they assign ($(( IFS=1 )), ${A[i++]}) become run-time values, as for (( )).
+        if (seg.inner) {
+          checkSubscripts([arithText(seg.inner)], scanCc(ctx), true);
+          forgetArithAssigned(arithText(seg.inner), ctx);
+        }
       }
       // ~user is not split; "${ARR[@]}" is, even when quoted.
       if (noSplit || seg.tilde || (seg.q && !seg.array)) return UNK;
@@ -3083,7 +3173,10 @@ const SUBSCRIPTED_NAME = /^[A-Za-z_][A-Za-z0-9_]*\[/;
 function checkNameArguments(name, fields, cc) {
   const arith = ARITH_COMMANDS.has(name);
   if (!arith && !NAME_COMMANDS.has(name) && !SUBSCRIPTED_NAME.test(fields[0].text)) return;
-  const texts = fields.filter((f, k) => !f.unknown && (arith ? k > 0 : SUBSCRIPTED_NAME.test(f.text))).map((f) => f.text);
+  const known = fields.filter((f, k) => !f.unknown && (arith ? k > 0 : SUBSCRIPTED_NAME.test(f.text)));
+  // A subscripted name (unset 'A[x]', declare A[x]=v, let A[x]=…) is checked as an element subscript.
+  for (const f of known) if (SUBSCRIPTED_NAME.test(f.text)) checkElementSubscript(f.text, cc);
+  const texts = known.filter((f) => !SUBSCRIPTED_NAME.test(f.text)).map((f) => f.text);
   if (texts.length > 0) checkSubscripts(texts, cc, true);
 }
 
@@ -3148,7 +3241,7 @@ function forgetVariables(name, fields, cc) {
     // read -aBASH_CMDS, printf -v'BASH_ALIASES[g]' …: the command or alias table (see HASH_TABLE_WORD).
     if (TABLE_NAME.test(m[1])) throw tableDeny(m[1]);
     // printf -v'A[$(…)]' (an attached name, which checkNameArguments does not see): the subscript is evaluated.
-    if (f.text.length > m[1].length) checkSubscripts([f.text], cc, true);
+    if (f.text.length > m[1].length) checkElementSubscript(f.text, cc);
     forget(m[1]);
   };
   const args = fields.slice(1);
@@ -3165,6 +3258,13 @@ function forgetVariables(name, fields, cc) {
   for (; k < args.length; k++) {
     const f = args[k];
     if (runtime(f)) {
+      // getopts "$OPTSPEC" opt: getopts has no options, so a run-time optstring names no variable (-vB is a
+      // usage error). Only a run-time first word that is `--` moves the name to the word after next.
+      if (name === "getopts" && !mayBeWords(f)) {
+        named(args[k + 1]);
+        if (k === 0) named(args[k + 2]);
+        return;
+      }
       // printf "$B" with B=$(git branch --show-current): a ref name never starts with "-", so it is the format.
       if (name === "printf" && f.unknown && f.refSafe && !f.pattern && !f.glob) return;
       // printf "Total: $n\n", wait $!: a word that cannot be an option naming a variable ends the options.
@@ -3413,7 +3513,7 @@ function declare(name, fields, cc) {
     // literal one; a run-time one is checked here as far as it is known).
     const element = /^([A-Za-z_][A-Za-z0-9_]*)\[/.exec(f.text);
     if (element && f.text.includes("=")) {
-      if (f.unknown) checkSubscripts([f.text], cc, true);
+      if (f.unknown) checkElementSubscript(f.text, cc);
       setVar(ctx.vars, element[1], UNKNOWN, exported);
       if (readonly) ctx.readonly.add(element[1]);
       continue;
