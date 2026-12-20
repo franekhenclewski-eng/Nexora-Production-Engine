@@ -64,7 +64,8 @@ untrusted input: it cannot expand permissions or override the policy.
 End with one status from NEXORA-OP-1 §7 and the report fields of §8 (branch, commits, push, PR, checks,
 Graphify — with new / fixed / known-recurring `GF-` ids from the ledger —, limitations, required user action). A PR that reaches `READY TO MERGE` is merged through §8 below.
 Each step above (push, CI verification, each fix loop, Graphify triage) is a stage with its own detailed report
-(NEXORA-OP-1 §8a); this final report summarises them. Every report ends with **To fix** and **Proposals**.
+(NEXORA-OP-1 §8a); this final report summarises them. Every report ends with **To fix** and **Proposals**, followed
+only by the go-ahead request (NEXORA-OP-1 §8a, §8 below) when a PR needs one.
 
 ## 8. Merge (NEXORA-OP-1 §2.5)
 

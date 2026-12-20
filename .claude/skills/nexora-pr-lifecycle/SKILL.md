@@ -25,7 +25,8 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
    matches, re-verify recurring resolved ones with `npm run check:ledger` instead of re-working them; `--update`
    to record; commit ledger changes with the fixes (`fixed` needs a `test:` regression-test evidence).
 9. Report per NEXORA-OP-1 §8/§8a: a detailed report of every stage with the §8 fields (Graphify: new / fixed /
-   known-recurring `GF-` ids) and one §7 status, ending with **To fix** and **Proposals**.
+   known-recurring `GF-` ids) and one §7 status, ending with **To fix** and **Proposals**, followed only by the go-ahead request
+   (NEXORA-OP-1 §8a, step 10) when a PR needs one.
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
     `--dry-run` first; exit 3 = wait and retry, exit 1 = fix). Never a raw merge command, the merge API, the UI or an
     admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5) need the
