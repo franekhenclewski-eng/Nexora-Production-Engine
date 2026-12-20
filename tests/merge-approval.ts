@@ -12,20 +12,50 @@
 // approval for its head" is a finding. Used by tests/graphify-ledger.test.ts and tests/merge-gate-policy-text.test.ts.
 
 /**
- * A word or phrase that asks for someone's say: approval, confirmation, authorization, consent, go-ahead, sign-off,
- * someone's permission ("the user's permission", "permission from the user"; not the "permission core", "permission
- * keys" or "permission deny rules", which name files and settings), asking the user, and a merge only the user may do.
+ * A word or phrase that asks for someone's say: approval, confirmation, authorization, consent, go-ahead, sign-off, OK,
+ * agreement, agreeing to it, saying yes, someone's permission ("the user's permission", "permission from the user";
+ * not the "permission core", "permission keys" or "permission deny rules", which name files and settings), asking the
+ * user, and a merge only the user may do.
  */
-const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?s|(?:(?:user|owner)'s|their|explicit|written|prior|separate) permission|permission (?:of|from) the (?:user|owner)|ask(?:s|ed|ing)? the user|only the user (?:may|can|should|must|is allowed to))`;
+const APPROVAL = String.raw`(?:approv\w*|confirm\w*|authori[sz]\w*|consent\w*|go-ahead|sign-off|signs? off|ok(?:ay)?(?:s|'?d|ed)?\b|agreement|agree[sd]? to|says? yes|say-so|(?:(?:user|owner)'s|their|explicit|written|prior|separate) permission|permission (?:of|from) the (?:user|owner)|ask(?:s|ed|ing)? the user|only the user (?:may|can|should|must|is allowed to))`;
 /** What the approval would be for: a merge or a PR's head. */
 const MERGE = String.raw`(?:merg\w*|head)`;
 const NEAR = [
   new RegExp(String.raw`\b${APPROVAL}.{0,80}?\b${MERGE}\b`, "i"),
   new RegExp(String.raw`\b${MERGE}\b.{0,80}?\b${APPROVAL}`, "i"),
 ];
+/**
+ * A phrase that leaves the merge to the user without an approval word: "only the user may merge", "merged only by the
+ * user", "ask the user before merging" (either order, within 40 characters), "the user merges a PR that changes ...".
+ */
+const USER_DECIDES = [
+  /\bonly the user\b(?:\s+\w+){0,3}?\s+merg\w*/i,
+  /\bmerg\w*\s+only\s+by\s+the\s+user\b/i,
+  /\bask\w*\s+the\s+user\b.{0,40}?\bmerg\w*/i,
+  /\bmerg\w*.{0,40}?\bask\w*\s+the\s+user\b/i,
+  /\bthe user\s+(?:(?:may|must|can|should|will|has to|needs? to|still|always|alone)\s+)*merges?\s+(?:a|any|every|each|the)\s+(?:PR|pull request)s?\s+(?:that|which|changing|touching)\b/i,
+];
+/**
+ * A denial of a USER_DECIDES phrase, checked on that phrase's own span and the words right before it: "no need to ask
+ * the user before merging", "never asks the user", "does not need to ask the user". A denial elsewhere in the clause
+ * excuses nothing ("does not ask the user about tests, and it asks the user before merging" is a finding).
+ */
+const USER_DECIDES_DENIED = /\b(?:no need to|never|not|no longer|without|don't|do not|does not|doesn't)\s+(?:\w+\s+){0,2}?ask\w*\s+the\s+user\b/i;
+/** Some USER_DECIDES phrase in the clause is not denied on its own span ("never ... without asking" is no denial). */
+function userDecidesIn(text: string): boolean {
+  return USER_DECIDES.some((re) => {
+    for (const m of text.matchAll(new RegExp(re.source, "gi"))) {
+      const span = text.slice(Math.max(0, m.index - 30), m.index + m[0].length);
+      const denied = USER_DECIDES_DENIED.test(span) && !/\b(?:never|not|only)\b[^.]*\bwithout\b/i.test(span);
+      if (!denied) return true;
+    }
+    return false;
+  });
+}
+
 /** A denial right before the approval word: "no go-ahead", "not a confirmation", "without the user's approval". */
 const DENIED = new RegExp(
-  String.raw`\b(?:no|not an?|nor an?|nor|without(?: an?| the| any)?)\s+(?:(?:user|owner)'s\s+|(?:explicit|separate|further|written|prior|per-PR)\s+)*${APPROVAL}`,
+  String.raw`\b(?:no|not an?|nor an?|nor|without(?: an?| the| any)?|(?:does|do|need|needs) not(?: need to)?|never needs? to|no need to)\s+(?:(?:user|owner)'s\s+|(?:explicit|separate|further|written|prior|per-PR)\s+)*${APPROVAL}`,
   "gi",
 );
 /** Words that open an exception or a remaining requirement: a denial before them excuses nothing after them. */
@@ -90,10 +120,11 @@ function clauseTiesMergeToApproval(clause: { text: string; exception: boolean },
     /\b(?:user|owner)\b/i.test(text) &&
     new RegExp(String.raw`\b${APPROVAL}`, "i").test(text) &&
     new RegExp(String.raw`\b${MERGE}\b.{0,40}$`, "i").test(before);
-  if (!forMergeBefore && !NEAR.some((re) => re.test(text))) return false;
+  const userDecides = userDecidesIn(text);
+  if (!forMergeBefore && !userDecides && !NEAR.some((re) => re.test(text))) return false;
   const aboutOthers = OTHER_ACCOUNT.test(text) || (handOff && /\b(?:those|them|such (?:a )?PRs?)\b/i.test(text));
   if (aboutOthers && !PERMISSION_CORE.test(text)) return false;
-  if (clause.exception) return true;
+  if (clause.exception || userDecides) return true;
   // Excused only when every approval word in the clause is denied and nothing turns the denial into a requirement.
   const approvals = text.match(new RegExp(String.raw`\b${APPROVAL}`, "gi")) ?? [];
   const denials = text.match(DENIED) ?? [];

@@ -1298,17 +1298,17 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
    */
   const HISTORY_PASSAGES: Record<string, string[]> = {
     "docs/policy/OPERATING-POLICY.md": [
-      "**Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that only served the go-ahead rule and is gone: the gate has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the ledger has no independent-review records.",
+      "**Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that is gone: the gate has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the ledger has no independent-review records.",
     ],
     "docs/quality/GRAPHIFY-LEDGER.md": [
       "**No independent-review records** (NEXORA-OP-1 §2.5, user decision of 2026-12-20). The ledger used to hold an `independentReviews` array: an independent review of R..T that, only together with the user's go-ahead for the PR and head, could cover a head Graphify did not review. Nothing reads it since the go-ahead was removed, so the array, its schema and its procedure are gone.",
     ],
     "docs/quality/GUARD-RAILS.md": [
-      'the go-ahead option, its PR comment, the permission-core ("protected-paths") condition and the ledger\'s independent-review records were removed, because they served only the go-ahead rule.',
+      'the go-ahead option, its PR comment, the permission-core ("protected-paths") condition and the ledger\'s independent-review records were removed.',
       "Until 2026-12-20 `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5),",
     ],
     "docs/STATUS.md": [
-      'Removed with the go-ahead, because they served only that rule: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
+      'Removed with the go-ahead: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
     ],
   };
   /**
