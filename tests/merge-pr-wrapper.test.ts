@@ -903,6 +903,24 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).toContain(`${file}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}`);
   });
 
+  // npm links a bin under its key's last segment, with `\` and `:` read as `/` (npm-normalize-package-bin), and a
+  // string bin under the package's name, which for a key outside node_modules/ (a workspace or link target) is the
+  // key's last segment: the raw keys below are not reserved names, but npm ci links sh, gh, git, npm and node.
+  it.each([
+    ["node_modules/dep-a", { version: "1.0.0", bin: { "x/sh": "cli.js" } }, "sh"],
+    ["node_modules/dep-b", { version: "1.0.0", bin: { "a:gh": "cli.js" } }, "gh"],
+    ["node_modules/dep-c", { version: "1.0.0", bin: { "y\\git": "cli.js" } }, "git"],
+    ["node_modules/dep-d", { version: "1.0.0", bin: { "./npm": "cli.js" } }, "npm"],
+    ["node_modules/dep-e", { version: "1.0.0", bin: ["bin/node"] }, "node"],
+    ["w/sh", { version: "1.0.0", bin: "cli.js" }, "sh"],
+  ])("refuses %s whose bin npm links under a reserved name after normalizing it", (key, entry, name) => {
+    const root = copy();
+    withPackages(root, "package-lock.json", { [key]: entry });
+    const result = policy(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`package-lock.json: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}`);
+  });
+
   it("refuses a local node_modules/.bin holding sh, npm or a Windows shim of gh", () => {
     const root = copy();
     mkdirSync(join(root, "node_modules/.bin"), { recursive: true });

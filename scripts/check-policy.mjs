@@ -24,7 +24,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
@@ -331,8 +331,23 @@ if (existsSync(join(root, MERGE_PR_WRAPPER))) {
 //     No package in the lockfile (package-lock.json, npm-shrinkwrap.json) may declare such a bin, and the local
 //     node_modules/.bin may not hold one. Names are compared case-insensitively and without a Windows shim
 //     extension (`SH`, `gh.cmd`), as a case-insensitive file system or PATHEXT would find them.
+//     A lockfile's bin names are compared as npm links them, not as written: npm (npm-normalize-package-bin)
+//     treats `\` and `:` as `/` and keeps only the last segment, so `x/sh`, `a:gh` and `y\git` link as sh, gh
+//     and git. A string bin is linked under the package's name: both its `name` and the last segment of its
+//     lockfile key (whatever the prefix: `node_modules/@s/node`, or `w/sh` for a workspace or link target) are
+//     checked. An array bin is linked under each entry's basename.
 const RESERVED_BINS = ["sh", "bash", "node", "npm", "npx", "git", "gh"];
 const reservedBin = (name) => RESERVED_BINS.includes(String(name).toLowerCase().replace(/\.(?:cmd|ps1|exe|bat|com)$/, ""));
+const linkedBinName = (raw) => posix.join("/", posix.basename(String(raw).replace(/[\\:]/g, "/"))).slice(1);
+const lockfileBinNames = (key, entry) => {
+  const bin = entry?.bin;
+  const raw =
+    typeof bin === "string" ? [entry.name ?? "", key]
+    : Array.isArray(bin) ? bin
+    : bin && typeof bin === "object" ? Object.keys(bin)
+    : [];
+  return [...new Set(raw.map(linkedBinName))].filter(Boolean);
+};
 for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
   if (!existsSync(join(root, lockfile))) continue;
   let packages;
@@ -347,10 +362,7 @@ for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
     continue;
   }
   for (const [key, entry] of Object.entries(packages)) {
-    const bin = entry?.bin;
-    // A string bin is linked under the package's own name (the last part of `@scope/name`).
-    const names = typeof bin === "string" ? [(entry.name ?? key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length)).split("/").pop()] : bin && typeof bin === "object" ? Object.keys(bin) : [];
-    for (const name of names.filter(reservedBin)) {
+    for (const name of lockfileBinNames(key, entry).filter(reservedBin)) {
       errors.push(`${lockfile}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}, which npm links into node_modules/.bin, first on every npm script's PATH, in place of that tool (NEXORA-OP-1 §2.5)`);
     }
   }
