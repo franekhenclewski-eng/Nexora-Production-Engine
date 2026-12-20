@@ -162,13 +162,28 @@ are removed.
   commands after it. So `trap 'git push origin HEAD' EXIT; git checkout main` is denied.
   A trap set inside a function body counts from the first place the function may be called: any call,
   including one in a loop, a branch, another function or a trap action, through a shell alias (`alias g=f; g`,
-  `eval g`), and a call through a command name or script only known at run time (`"$F"`, `eval`). A function
-  that is never called sets no trap, so `f() { trap 'git push origin HEAD' EXIT; }; git checkout main` is
-  allowed and `f() { trap 'git push origin HEAD' EXIT; }; f; git checkout main` is denied. A trap set in a
-  subshell or shell that may still be running when the next commands run (`( … ) &`, `( … ) | …`,
-  `coproc`, `<(…)`/`>(…)`, `bash -c '…' &`) fires when that process ends, so it is also checked after every
-  later command of the line, in that process's state: `(f) & git checkout main`, `coproc f; git checkout main`
-  and `bash -c f & git checkout main` are denied.
+  `eval g`), and a call through a command name or script only known at run time (`"$F"`, `eval`). A file
+  sourced into the shell (`source FILE`, `. FILE`, whatever the file) may call any function defined so far,
+  and a script or program run as a new process (`./x.sh`, `bash x.sh`, `python3 x.py`, `nohup ./x.sh`, any
+  command other than a few builtins and file utilities) may call any exported one (`export -f`,
+  `declare`/`typeset -fx`, `set -a`/`set -o allexport`, `bash -a`; a run-time operand of `export`/`declare`
+  may export any function): each such function counts as called there. A function that is never called sets
+  no trap, so `f() { trap 'git push origin HEAD' EXIT; }; git checkout main` is allowed and
+  `f() { trap 'git push origin HEAD' EXIT; }; f; git checkout main`, `…; source ./x.sh; git checkout main` and
+  `…; export -f f; git checkout main; ./x.sh` are denied. A trap set in a subshell or shell that may still be
+  running when the next commands run (`( … ) &`, `( … ) | …`, `coproc`, `<(…)`/`>(…)`, `bash -c '…' &`) fires
+  when that process ends, so it is also checked after every later command of the line, in that process's
+  state: `(f) & git checkout main`, `coproc f; git checkout main` and `bash -c f & git checkout main` are
+  denied.
+  A command that runs in the background (`cmd &`, and every command of an and-or list that ends in `&`:
+  `a && b &`), in a pipeline (whose commands run at the same time), a coprocess or a process substitution may
+  run its commands, and fire the traps it sets, after any later command of the line. It is checked where it
+  stands and again after every later command, from the state it started in (its directories and variables)
+  with the branches as the line leaves them, wherever it is: in a subshell, a command substitution, a nested
+  shell or a function (`git push origin HEAD & git checkout main`, `(f &); git checkout main`,
+  `bash -c 'f &'; git checkout main`, `{ (trap '…' EXIT; sleep 5); } & git checkout main` and
+  `git push origin HEAD | git checkout main` are denied). The earlier commands of a pipeline that is not in
+  the background are checked again once after its last command.
   A shell alias (`alias g='git push origin'`) is checked where it is defined and again wherever a command word
   names it (also inside `eval`, and the next word when its value ends in a blank), with its value put in place
   of the word as bash does: `alias g='git push origin'; eval g --force x` is denied.
@@ -364,11 +379,22 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   && git checkout claude/x` is denied). A trap set in a function body counts from the first place the function
   may be called; every call counts as possible (one in an `if` branch that never runs, a call through a command
   name or script known only at run time, which may be any function defined so far, or through an alias used
-  on the line that defines it, where bash does not yet expand it), and a function defined inside another
-  function's body counts as defined even if that function is never called. A trap set in a background
-  subshell, a subshell piped into another command, a coprocess, process substitution or background shell is
-  checked after every later command of the line, even when that process has long ended (`(trap '…' EXIT; …) |
-  cat; git checkout main` counts).
+  on the line that defines it, where bash does not yet expand it; a sourced file may call any function, and a
+  script or program any exported one, whether or not it does), and a function defined inside another
+  function's body counts as defined even if that function is never called. A function that is already running
+  when a file it sources (or a script it runs) could call it again is not checked a second time from there
+  (that would be a recursion through the file; an explicit recursion is denied). An exported function called
+  by git or gh themselves (a hook or an alias in a configuration file) or by one of the builtins and file
+  utilities the guard treats as running no scripts (`set`, `sleep`, `ls`, `cp`, `jq` …) is not seen. A trap set
+  in a background subshell, a subshell piped into another command, a coprocess, process substitution or
+  background shell is checked after every later command of the line, even when that process has long ended
+  (`(trap '…' EXIT; …) | cat; git checkout main` counts).
+- **Background and pipeline commands are over-approximated.** A command run in the background (also inside a
+  subshell, substitution, nested shell or function), a coprocess or a process substitution is checked again
+  after every later command of the line, even when it has long ended (`git push origin HEAD & wait; git
+  checkout main` is denied); each of them counts as starting from the state where it stands. A line that
+  starts more than 256 distinct background commands, or makes more than 256 function calls (also the
+  possible calls of a sourced file or script, one per function), is denied.
 - **Shell aliases are over-approximated.** Every alias defined earlier in the command line counts as defined
   (also one defined in a nested shell, a subshell or only on one branch, and one removed with `unalias`), and a
   command word that names one is checked both expanded and as written. An alias used together with a
@@ -415,8 +441,10 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `if`/`case` alternatives set to different values and then used as a push argument, a variable unset (or a loop
   variable set) only conditionally or inside a called function and then used as a push argument, a trap action
   that would push while the line switches branches, `gh api $EP` with an unquoted run-time endpoint,
-  `gh repo sync "$X"`, a nameref (`declare -n`), `declare $OPTS x` with run-time options, a definition of
-  `command_not_found_handle`, `env "$X" cmd`, a push of a variable that was made readonly and then unset, an
+  `gh repo sync "$X"`, `gh pr close "$N"` (a run-time argument may be `--delete-branch`; a quoted `--comment`
+  or `--repo` value is allowed), a command run in the background (or in a pipeline) that pushes HEAD while
+  a later command of the line switches branches, even after `wait`, a nameref (`declare -n`), `declare $OPTS x`
+  with run-time options, a definition of `command_not_found_handle`, `env "$X" cmd`, a push of a variable that was made readonly and then unset, an
   unquoted run-time part in a word with literal text where it could add an option or words
   (`git push -u origin claude/$TOPIC`, `gh api repos/o/r/pulls/$N`, `git -c user.name=$NAME push`,
   `env A=$X cmd`, `git checkout -b claude/$X && git push`) or in a command name

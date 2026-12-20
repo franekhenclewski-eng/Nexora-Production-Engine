@@ -1940,6 +1940,126 @@ describe("guard-git: a trap set in a process that may outlive the next commands 
   });
 });
 
+describe("guard-git: a sourced file or a script may call a function that sets a trap (verifier round 2, finding 1)", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; }";
+  const SET_EXIT_SLOW = "f() { trap 'git push origin HEAD' EXIT; sleep 5; }";
+  it.each([
+    // a sourced file runs in this shell and may call any function defined so far
+    `${SET_EXIT}; source "$S"; git checkout main`,
+    `${SET_EXIT}; . ./x.sh; git checkout main`,
+    `${SET_EXIT}; source ./x.sh; git checkout main`,
+    `${SET_EXIT}; source /nonexistent/y.sh; git checkout main`,
+    `${SET_EXIT}; git checkout main; source ./x.sh`,
+    // a script run as a new process may call an exported function (its EXIT trap fires when it ends)
+    `${SET_EXIT_SLOW}; export -f f; bash ./x.sh & git checkout main`,
+    `${SET_EXIT_SLOW}; export -f f; ./x.sh & git checkout main`,
+    `${SET_EXIT}; export -f f; git checkout main; bash ./x.sh`,
+    `${SET_EXIT}; export -f f; git checkout main; ./x.sh`,
+    `${SET_EXIT}; export -f f; git checkout main; nohup ./x.sh`,
+    `${SET_EXIT}; export -f f; git checkout main; python3 x.py`,
+    `${SET_EXIT}; declare -fx f; git checkout main; ./x.sh`,
+    `${SET_EXIT}; typeset -f -x f; git checkout main; ./x.sh`,
+    `set -a; ${SET_EXIT}; git checkout main; ./x.sh`,
+    `set -o allexport; ${SET_EXIT}; git checkout main; ./x.sh`,
+    // a run-time operand of export may be -f and name any function
+    `${SET_EXIT}; export $X; git checkout main; ./x.sh`,
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    // not exported: a script cannot call it
+    `${SET_EXIT}; ./x.sh; git checkout main`,
+    `${SET_EXIT}; bash ./x.sh; git checkout main`,
+    // called, but on a feature branch
+    `${SET_EXIT}; source ./x.sh`,
+    `${SET_EXIT}; export -f f; ./x.sh`,
+    // a function that sources a file is not called again through it
+    "load() { source ./env.sh; }; load; git status",
+    "f() { echo hi; }; export -f f; for i in 1 2 3; do ./x.sh $i; done; git checkout main",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: a background or pipeline command may run after the commands that follow it (verifier round 2, findings 2-4)", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; sleep 5; }";
+  it.each([
+    // a function call or compound command run in the background inside a subshell or nested shell
+    `${SET_EXIT}; ( f & ); git checkout main`,
+    `${SET_EXIT}; x=$(f > /dev/null &); git checkout main`,
+    `${SET_EXIT}; ( { f; } & ); git checkout main`,
+    `${SET_EXIT}; ( if :; then f; fi & ); git checkout main`,
+    `${SET_EXIT}; ( f | cat & ); git checkout main`,
+    `${SET_EXIT}; export -f f; bash -c 'f &'; git checkout main`,
+    `${SET_EXIT}; ( f; f & ); git checkout main`,
+    // a background compound command that contains a shell or subshell
+    `{ bash -c "trap 'git push origin HEAD' EXIT; sleep 5"; } & git checkout main`,
+    "{ (trap 'git push origin HEAD' EXIT; sleep 5); } & git checkout main",
+    `if true; then bash -c "trap 'git push origin HEAD' EXIT; sleep 5"; fi & git checkout main`,
+    `for i in 1; do bash -c "trap 'git push origin HEAD' EXIT; sleep 5"; done & git checkout main`,
+    `bash -c "{ trap 'git push origin HEAD' EXIT; sleep 5; } &"; git checkout main`,
+    `bash -c "f() { trap 'git push origin HEAD' EXIT; sleep 5; }; f &"; git checkout main`,
+    // a plain background command racing a later checkout
+    "(sleep 5; git push origin HEAD) & git checkout main",
+    "bash -c 'sleep 5; git push origin HEAD' & git checkout main",
+    "nohup sh -c 'sleep 5; git push origin HEAD' & git checkout main",
+    "{ sleep 5; git push origin HEAD; } & git checkout main",
+    "git push origin HEAD & git checkout main",
+    // `wait` is not modelled: a background command counts as running until the line ends (over-approximation)
+    "git push origin HEAD & wait; git checkout main",
+    // `&` puts the whole and-or list in the background
+    "git push origin HEAD && sleep 5 & git checkout main",
+    "sleep 5 && git push origin HEAD & git checkout main",
+    // the commands of a pipeline run at the same time
+    "git push origin HEAD | git checkout main",
+    "echo <(sleep 5; git push origin HEAD); git checkout main",
+    "coproc git push origin HEAD; git checkout main",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    `${SET_EXIT.replace("git push origin HEAD", "echo hi")}; ( f & ); git checkout main`,
+    "git push origin HEAD & git status",
+    "(sleep 1; git push origin HEAD) & git status; wait",
+    "npm test & git status",
+    "git log | head -5; git checkout main",
+    "while read b; do echo $b; done < <(git branch); git status",
+    // a loop that starts background commands on each pass reaches its fixed point
+    "for i in 1 2 3; do git push origin claude/x & done; wait; git status",
+    `for i in 1 2 3; do bash -c "trap 'echo hi' EXIT" & done; ls`,
+    "while read x; do ( trap 'echo $x' EXIT; sleep 1 ) & done < f.txt; git status",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // A background command is checked again after later commands only when the state they share has changed.
+  it("checks a line with many background commands and branch switches within the time budget", () => {
+    const jobs = Array.from({ length: 60 }, (_, i) => `git status ${i} &`).join(" ");
+    const switches = Array.from({ length: 100 }, (_, i) => `git checkout -b t${i};`).join(" ");
+    const { reason, ms } = timedDecision(`${jobs} ${switches} git push origin claude/x`);
+    expect(reason).toBeNull();
+    expect(ms).toBeLessThan(3000);
+  });
+});
+
+describe("guard-git: a gh pr close argument computed at run time may be --delete-branch (verifier round 2, finding 5)", () => {
+  it.each(["gh pr close 1$X", "gh pr close 1 $X", "gh pr close $X", 'gh pr close 1 "$X"', "gh pr close 1 --comment $MSG", "gh -R o/r pr close $X"])(
+    "denies %s",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/could be --delete-branch/);
+    },
+  );
+
+  it.each(["gh pr close 1", 'gh pr close 1 --comment "$MSG"', 'gh pr close 1 -c "$MSG"', 'gh pr close 1 -R "$REPO"', "X=12; gh pr close $X"])(
+    "allows %s",
+    (command) => {
+      expect(hookDecision(command)).toBeNull();
+    },
+  );
+});
+
 describe("guard-git: `command` / `builtin` before a declaration command split its arguments (verifier round 1, finding 3)", () => {
   it.each([
     'B=claude/feature; X=$(cat f); command export A=$X; git push origin "$B"',

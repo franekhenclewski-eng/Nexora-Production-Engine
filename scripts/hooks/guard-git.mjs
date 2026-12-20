@@ -968,16 +968,39 @@ function step(ctx) {
 
 const TOO_MUCH_ANALYSIS = "the command needs too much analysis to be checked within the hook's time limit";
 
+/**
+ * For each node, the operator that ends the and-or list it belongs to (`a && b | c &`: "&" for all three):
+ * bash runs the whole list in the background when that operator is `&`.
+ */
+function listEnds(nodes) {
+  const ends = new Array(nodes.length);
+  let end = null;
+  for (let n = nodes.length - 1; n >= 0; n--) {
+    const op = nodes[n].op;
+    if (op !== "&&" && op !== "||" && op !== "|") end = op;
+    ends[n] = end;
+  }
+  return ends;
+}
+
 function evaluate(nodes, ctx) {
   enter(ctx);
   let listStart = ctx.cwds.slice();
   let headStart = snapshotHeads(ctx);
   let piped = null;
   let prevOp = null;
-  for (const node of nodes) {
+  const ends = listEnds(nodes);
+  // The earlier commands of the pipeline being evaluated (jobs: see backgroundJob).
+  let members = [];
+  for (let n = 0; n < nodes.length; n++) {
+    const node = nodes[n];
+    const background = ends[n] === "&";
+    // A command of a background list, or of a pipeline (whose commands run at the same time), may still
+    // run after the commands that follow it: it is checked again after them, from the state it started in.
+    const job = background || node.op === "|" ? backgroundJob(ctx, node, piped) : null;
     // An assignment that runs whatever came before it: not after && / ||, not in a pipeline or in the
     // background, and not inside a compound command or function that itself runs only conditionally.
-    const unconditional = !ctx.conditional && prevOp !== "&&" && prevOp !== "||" && !piped && node.op !== "|" && node.op !== "&";
+    const unconditional = !ctx.conditional && prevOp !== "&&" && prevOp !== "||" && !piped && node.op !== "|" && !background;
     if (unconditional || node.type === "cmd") evalNode(node, ctx, piped, unconditional);
     else {
       ctx.conditional = (ctx.conditional ?? 0) + 1;
@@ -986,6 +1009,13 @@ function evaluate(nodes, ctx) {
       } finally {
         ctx.conditional--;
       }
+    }
+    if (background) addJob(ctx, job);
+    else if (node.op === "|") members.push(job);
+    if (node.op !== "|") {
+      // The earlier commands of a pipeline may still be running when its last one has run.
+      if (members.length > 0 && !background) runJobs(ctx, members);
+      members = [];
     }
     prevOp = node.op;
     piped = node.op === "|" ? `${piped ? `${piped} | ` : ""}${node.raw ?? ""}` : null;
@@ -1004,6 +1034,8 @@ function evaluate(nodes, ctx) {
 }
 
 const MAX_TRAPS = 64;
+// Background commands (jobs, see backgroundJob) and traps of background processes recorded for one line.
+const MAX_JOBS = 256;
 
 /**
  * trap ACTION SIGNAL…: the action runs later, when the signal comes. EXIT runs it when the shell ends
@@ -1058,14 +1090,19 @@ function runTraps(ctx) {
  * A trap a background process set, checked in that process's own state (its directory and variables;
  * the branch state is shared, so it sees the checkouts made since). What the action changes in that
  * process's directories and variables is put back; a checkout it makes stays (joined by runTraps).
+ * A job (see backgroundJob) starts from a fixed state, so it is checked again only when the state the
+ * line shares (branches, written files, functions, aliases, readonly variables, exports) has changed.
  */
-function runAsyncTrap({ action, ctx }) {
+function runAsyncTrap(entry) {
+  const { action, ctx, job } = entry;
+  if (job && entry.checked && sameShared(ctx, entry.checked)) return;
   const cwds = ctx.cwds.slice();
   const vars = new Map(ctx.vars);
   ctx.inTrap = true;
   ctx.conditional = (ctx.conditional ?? 0) + 1;
   try {
-    runScript(action, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { sameShell: true });
+    if (job) job(ctx);
+    else runScript(action, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { sameShell: true });
   } finally {
     ctx.inTrap = false;
     ctx.conditional--;
@@ -1073,6 +1110,74 @@ function runAsyncTrap({ action, ctx }) {
     ctx.vars.clear();
     for (const [k, v] of vars) ctx.vars.set(k, v);
   }
+  if (job) entry.checked = sharedState(ctx);
+}
+
+/** The part of the state that every context of the line shares (what a job's check depends on besides its own). */
+function sharedState(ctx) {
+  const w = ctx.writes;
+  const key = [w.paths.size, w.names.size, w.unknown, aliasCount(ctx), functionCount(ctx), ctx.readonly.size, ctx.exports.all, ctx.exports.names.size, [...ctx.calling].join(" ")].join(":");
+  return { heads: cloneHeads(ctx.heads), key };
+}
+
+function sameShared(ctx, saved) {
+  const now = sharedState(ctx);
+  return now.key === saved.key && headsWithin(ctx, now.heads, saved.heads) && headsWithin(ctx, saved.heads, now.heads);
+}
+
+const jobKeys = new WeakMap();
+let jobCount = 0;
+
+/** A number that names a node (or other parsed object) in job signatures. */
+function jobKey(obj) {
+  let key = jobKeys.get(obj);
+  if (key === undefined) {
+    key = ++jobCount;
+    jobKeys.set(obj, key);
+  }
+  return key;
+}
+
+/**
+ * A command that runs in the background (`cmd &`, every command of `a && b &`) or in a pipeline runs in a
+ * process of its own that may still run its commands, and fire the traps it sets, after any later command
+ * of the line: `git push origin HEAD & git checkout main` may push main. A job is that command and a copy of
+ * the shell state it starts from (a subshell: its directories and variables; the branch state is shared, so
+ * it sees the checkouts made since). runTraps checks it again, like an async trap, after every later command.
+ */
+function backgroundJob(ctx, node, piped) {
+  const command = { ...node, op: null };
+  return laterJob(ctx, jobKey(node), (c) => evalNode(command, c, piped));
+}
+
+/** A job that runs `run(ctx)` in a copy of the state of `ctx` now; `key` names what it runs. */
+function laterJob(ctx, key, run) {
+  return { ctx: { ...forkCtx(ctx), inTrap: false, trapChecked: null }, key, job: run };
+}
+
+/**
+ * Records a job (or any other run-later check: `job(ctx)` re-runs it in `ctx`) to be checked after every
+ * later command of the line. One that would be checked exactly like one already recorded (same command,
+ * directories and variables) is not added again, so a loop that starts it on each iteration reaches its
+ * fixed point.
+ */
+function addJob(ctx, entry) {
+  entry.sig = trapSignature({ action: { text: `\0job ${entry.key}` }, ctx: entry.ctx });
+  for (const e of ctx.asyncTraps) if (e.sig === entry.sig) return;
+  if (ctx.asyncTraps.size >= MAX_JOBS) throw new Deny("the command starts too many background commands to be checked");
+  ctx.asyncTraps.add(entry);
+}
+
+/** Checks jobs once more now (the earlier commands of a pipeline, after its last one). */
+function runJobs(ctx, jobs) {
+  const before = saveState(ctx);
+  ctx.conditional = (ctx.conditional ?? 0) + 1;
+  try {
+    for (const entry of jobs) if (!entry.ctx.inTrap) runAsyncTrap(entry);
+  } finally {
+    ctx.conditional--;
+  }
+  restoreState(ctx, joinStates(ctx, [before, saveState(ctx)]));
 }
 
 /** True when two saved states hold the same directories, branches, variables, writes and functions. */
@@ -1446,6 +1551,77 @@ function callFunction(name, cc) {
   } finally {
     ctx.calling.delete(name);
     ctx.conditional--;
+  }
+}
+
+/**
+ * A call of any of the functions `names` that the guard cannot see (a command name known only at run time,
+ * a sourced file, a script that may call an exported function): each may run here, or none, so the state
+ * after it is the union of those outcomes.
+ */
+function mayCallFunctions(names, cc) {
+  if (names.length === 0) return;
+  const { ctx } = cc;
+  const start = saveState(ctx);
+  const outcomes = [start];
+  for (const name of names) {
+    restoreState(ctx, start);
+    callFunction(name, cc);
+    outcomes.push(saveState(ctx));
+  }
+  restoreState(ctx, joinStates(ctx, outcomes));
+}
+
+/**
+ * Functions a sourced file or a script may call without the command line showing the call: every function
+ * defined so far for a file sourced into this shell, only the exported ones (`export -f`, `declare -fx`,
+ * `set -a`) for a script run as a new process. A function that is running already (the call would be a
+ * recursion through the file) is checked from where it was called, not again.
+ */
+function hiddenCalls(ctx, exportedOnly) {
+  const names = [...ctx.functions.keys()].filter((name) => !ctx.calling.has(name));
+  return exportedOnly && !ctx.exports.all ? names.filter((name) => ctx.exports.names.has(name)) : names;
+}
+
+/**
+ * A script file or program run as a new process (`./x.sh`, `bash x.sh`, `python x.py` …) may call any
+ * exported function defined so far: each is checked as a possible call in a new shell, which shares the
+ * branch state (a trap the function sets fires when that shell ends, so `export -f f; git checkout main;
+ * ./x.sh` with f setting an EXIT trap that pushes HEAD is denied).
+ */
+function scriptMayCallExported(cc) {
+  const names = hiddenCalls(cc.ctx, true);
+  if (names.length === 0) return;
+  const nested = nestedCtx(cc);
+  mayCallFunctions(names, { ...cc, ctx: nested, vars: nested.vars, cwds: nested.cwds });
+}
+
+/**
+ * export -f NAME…, declare/typeset -fx NAME…: the functions are exported (a script run later may call
+ * them). A run-time operand may be an option or name any function, so then every function counts.
+ */
+function exportFunctions(name, fields, options, ctx) {
+  const fnOption = options.some((f) => f.text.includes("f"));
+  if (fnOption && (name === "export" || options.some((f) => f.text.includes("x")))) {
+    for (const f of fields.slice(1)) {
+      if (f.unknown) ctx.exports.all = true;
+      else if (!f.text.startsWith("-")) ctx.exports.names.add(f.text);
+    }
+  }
+  if (name !== "local" && name !== "readonly" && fields.slice(1).some((f) => f.unknown && !/^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(f.text))) ctx.exports.all = true;
+}
+
+/** set -a / set -o allexport (and a run-time option, which may be either): every function is exported. */
+function setOptions(fields, ctx) {
+  for (let k = 1; k < fields.length; k++) {
+    const f = fields[k];
+    if (f.unknown) {
+      if (f.text.startsWith(UNK) || f.split) ctx.exports.all = true;
+      continue;
+    }
+    if (f.text === "--" || !/^[-+]/.test(f.text)) break;
+    if (/^-[A-Za-z]*a/.test(f.text)) ctx.exports.all = true;
+    if (/^-[A-Za-z]*o$/.test(f.text) && (fields[k + 1]?.unknown || fields[k + 1]?.text === "allexport")) ctx.exports.all = true;
   }
 }
 
@@ -1839,8 +2015,12 @@ function segText(seg, ctx, noSplit, pure = false) {
       if (!pure) {
         const sub = forkCtx(ctx);
         // <(…) / >(…) run alongside the command (and what follows it); $(…) is waited for.
-        if (seg.proc) inAsync(sub, () => evaluate(seg.body, sub));
-        else evaluate(seg.body, sub);
+        if (seg.proc) {
+          // It may also run its commands after any later command of the line (a job, like `cmd &`).
+          const job = laterJob(ctx, jobKey(seg), (c) => evaluate(seg.body, c));
+          inAsync(sub, () => evaluate(seg.body, sub));
+          addJob(ctx, job);
+        } else evaluate(seg.body, sub);
       }
       if (noSplit || seg.q) return UNK;
       // A ref name or object id ($(git branch --show-current)) has no blanks to split at.
@@ -2048,6 +2228,8 @@ const NOT_A_COMMAND = new Set(["for", "select", "case", "[[", "(("]);
 const SHELLS = new Set(["sh", "bash", "rbash", "zsh", "dash", "ksh", "mksh", "ash", "fish", "yash", "tcsh", "csh"]);
 const JS_RUNNERS = ["node", "nodejs", "deno", "bun", "tsx", "ts-node", "ts-node-esm", "ts-node-script", "vite-node", "esno", "esr"];
 const INTERPRETERS = new Set([...JS_RUNNERS, "python", "pypy", "perl", "ruby", "php", "awk", "gawk", "mawk", "nawk", "osascript"]);
+// Shell builtins and programs that do not run other programs (a script among them cannot call an exported function).
+const NO_SCRIPTS = new Set(["set", "shift", "wait", "exit", "return", "break", "continue", "umask", "ulimit", "shopt", "jobs", "kill", "disown", "times", "pwd", "dirs", "sleep", "ls", "mkdir", "rmdir", "rm", "touch", "cp", "mv", "ln", "chmod", "wc", "sort", "uniq", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "mktemp", "stat", "du", "df", "diff", "cmp", "jq", "seq", "tac", "nl", "od", "xxd", "base64", "sha256sum", "md5sum", "file", "id", "whoami", "hostname", "uname", "unalias", "read", "mapfile", "readarray", "getopts", "let", "local", "unset"]);
 // Commands that never execute their arguments: a `git` word among their arguments is just text.
 const NON_EXECUTING = new Set(["echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "ack", "cat", "head", "tail", "less", "more", "man", "info", "which", "whereis", "type", "whatis", "apropos", "test", "[", "true", "false", ":", "hash", "help"]);
 
@@ -2182,8 +2364,11 @@ function analyze(fields, cc) {
     // coproc CMD runs CMD in a subshell: what it changes in the shell (unset, cd, a variable) stays there,
     // while a checkout it makes changes the repository (the branch state is shared).
     const sub = forkCtx(cc.ctx);
-    // The coprocess runs alongside the commands that follow it.
-    return inAsync(sub, () => analyze(fields, { ...cc, ctx: sub, vars: new Map(cc.vars), cwds: sub.cwds, unconditional: false }));
+    // The coprocess runs alongside the commands that follow it (and may run its command after them: a job).
+    const run = (c) => analyze(fields, { ...cc, ctx: c, vars: new Map(cc.vars), cwds: c.cwds, unconditional: false });
+    const job = laterJob(cc.ctx, `coproc ${JSON.stringify(fields.map((f) => f.text))}`, run);
+    inAsync(sub, () => run(sub));
+    return addJob(cc.ctx, job);
   }
   if (cc.replace != null && head.text.includes(cc.replace))
     throw new Deny("a command name that xargs, find or parallel fills in at run time cannot be checked");
@@ -2202,17 +2387,7 @@ function analyze(fields, cc) {
       if (k > 0 && !f.unknown && isSpecial(f.text)) analyze(fields.slice(k), { ...cc, external: true });
     });
     // It may also name any function defined so far ("$F"): each may run here, or none.
-    if (cc.ctx.functions.size > 0) {
-      const start = saveState(cc.ctx);
-      const outcomes = [start];
-      for (const name of cc.ctx.functions.keys()) {
-        restoreState(cc.ctx, start);
-        callFunction(name, cc);
-        outcomes.push(saveState(cc.ctx));
-      }
-      restoreState(cc.ctx, joinStates(cc.ctx, outcomes));
-    }
-    return;
+    return mayCallFunctions([...cc.ctx.functions.keys()], cc);
   }
   const name = head.text.replace(/^.*\//, "");
   if (name === "function") return analyze(fields.slice(2), cc); // function NAME { body
@@ -2283,8 +2458,14 @@ function analyze(fields, cc) {
   }
   if (PACKAGE_RUNNERS.has(name)) runPackageRunner(name, fields, cc);
   else if (name === "at" || name === "batch") runAt(fields, cc);
-  else if (isInterpreter(name)) return runInterpreter(name, fields, cc);
+  else if (isInterpreter(name)) {
+    scriptMayCallExported(cc);
+    return runInterpreter(name, fields, cc);
+  }
   if (NON_EXECUTING.has(name)) return;
+  if (name === "set") setOptions(fields, cc.ctx);
+  // Any other program may run a script that calls an exported function (./x.sh, make, npm run …).
+  if (!NO_SCRIPTS.has(name)) scriptMayCallExported(cc);
   // An unknown command may be a wrapper the guard does not model (unshare -r, strace -f, docker exec
   // c, …): re-analyse the command line from every later word that can run a command.
   fields.forEach((f, k) => {
@@ -2511,6 +2692,7 @@ function declare(name, fields, cc) {
   if (nameref && options.some((f) => f.text.includes("n"))) throw new Deny(`a nameref (${name} -n) cannot be checked`);
   const exported = name === "export" || options.some((f) => f.text.includes("x"));
   const readonly = name === "readonly" || (nameref && options.some((f) => f.text.includes("r")));
+  exportFunctions(name, fields, options, ctx);
   // readonly -f / declare -f / -F: functions, not variables.
   if (options.some((f) => /[fF]/.test(f.text))) return;
   for (const f of fields.slice(1)) {
@@ -2622,6 +2804,8 @@ function runSource(fields, cc) {
   if (cc.appended && fields.length === 1) throw new Deny("a script supplied at run time (xargs, find -exec) cannot be checked");
   // The sourced file may reassign any variable: none keeps the ref-name guarantee.
   for (const [name, v] of cc.ctx.vars) if (v.refSafe) cc.ctx.vars.set(name, { ...v, refSafe: false });
+  // It may call any function defined so far, in this shell (a trap that function sets counts from here).
+  mayCallFunctions(hiddenCalls(cc.ctx, false), cc);
 }
 
 function runShell(fields, cc) {
@@ -2651,6 +2835,7 @@ function runShell(fields, cc) {
       for (const ch of t.slice(1)) {
         if (ch === "c") dashC = true;
         else if (ch === "s") readsStdin = true;
+        else if (ch === "a" && t.startsWith("-")) cc.ctx.exports.all = true; // allexport
         else if (ch === "o" || ch === "O") i++;
       }
       continue;
@@ -2667,7 +2852,8 @@ function runShell(fields, cc) {
   if (file) {
     if (file.proc) throw new Deny("a shell script produced by a process substitution (bash <(…)) is computed at run time and cannot be checked");
     if (writtenEarlier(cc, file)) throw new Deny(WRITTEN_SCRIPT);
-    if (file.unknown || !STDIN_PATH.test(file.text)) return; // a script file on disk: its contents are not on the command line
+    // A script file on disk: its contents are not on the command line, but it may call exported functions.
+    if (file.unknown || !STDIN_PATH.test(file.text)) return scriptMayCallExported(cc);
   }
   if (cc.stdin || cc.piped) throw new Deny(STDIN_SCRIPT);
   if (cc.appended) throw new Deny("a shell script supplied at run time (xargs, find -exec, parallel) cannot be checked");
@@ -3899,6 +4085,9 @@ function targetBranches(target, cc) {
   return [...out];
 }
 
+// gh pr close options that take a value.
+const PR_CLOSE_VALUES = new Set(["-c", "--comment", "-R", "--repo"]);
+
 /**
  * gh: pr merge, repo delete, merge through gh api, and aliases. `speculative`: the command name is a
  * quoted run-time word ("$G") that may be gh; the rules for run-time parts still apply (a "$G" api -i$X
@@ -3932,6 +4121,17 @@ function analyzeGh(fields, cc, { speculative = false } = {}) {
   // gh pr close --delete-branch deletes the head branch on the remote.
   if (group === "pr" && action === "close" && t.some((x) => x === "-d" || x === "--delete-branch" || /^--delete-branch=(?!false$)/.test(x)))
     throw new Deny("deleting a remote branch (gh pr close --delete-branch) needs explicit authorization");
+  // A run-time argument may be --delete-branch (`gh pr close $X`, `gh pr close 1$X` with X=' -d'), except a
+  // quoted value of an option that takes one (gh reads the next word as that value whatever it holds).
+  if (group === "pr" && action === "close") {
+    const at = t.indexOf("close", t.indexOf("pr") + 1);
+    for (let k = at + 1; k < fields.length; k++) {
+      const prev = fields[k - 1];
+      const value = k > at + 1 && !prev.unknown && PR_CLOSE_VALUES.has(prev.text);
+      if (value ? mayBeWords(fields[k]) : optionLike(fields[k]) || mayBeWords(fields[k]))
+        throw new Deny("a gh pr close argument computed at run time could be --delete-branch and cannot be checked");
+    }
+  }
   // gh pr checkout switches the local branch, like git checkout.
   if (group === "pr" && action === "checkout" && cc) {
     const b = t.findIndex((x) => x === "-b" || x === "--branch");
@@ -4232,8 +4432,11 @@ function newCtx(cwd, resolver, pushDest = gitPushDestination, budgetMs = BUDGET_
     // Whether this context may still run when the commands after it in its parent run (a background
     // subshell or shell, a coprocess, a process substitution); inherited by the contexts inside it.
     async: false,
-    // Traps set in such contexts: { action, ctx } (shared by every context of the line).
+    // Traps set in such contexts ({ action, ctx }) and background commands ({ job, ctx }, see backgroundJob):
+    // checked after every later command of the line (shared by every context of the line).
     asyncTraps: new Set(),
+    // Exported functions: names given to export -f / declare -fx, or all (set -a, a run-time operand); shared.
+    exports: { all: false, names: new Set() },
     // Shell aliases defined so far: name → set of values (only grows; shared by every context: fail closed).
     aliases: new Map(),
     // Aliases being expanded (bash does not expand an alias again inside its own expansion).
