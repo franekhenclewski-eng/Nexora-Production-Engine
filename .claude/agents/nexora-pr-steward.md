@@ -18,8 +18,8 @@ You are the NEXORA PR steward. Follow `NEXORA-OP-1` and the procedure in docs/wo
 - Merge every ready PR you opened into `main` only through the gated `npm run merge-pr -- <n> --head <sha>`
   (NEXORA-OP-1 §2.5), never another way and never with an admin bypass; then verify CI on `main` for the merge commit.
   Run it from a checkout of `main`'s commit (a detached worktree at `origin/main`), never from the PR branch: gate
-  integrity compares only the three gate files, so a PR's own CI, `check:policy`, wrapper and `merge-pr` script
-  check that PR.
+  integrity compares only the three gate files, so a PR's own `ci.yml` and `check:policy` produce its Verify check,
+  and run from the PR branch its own wrapper and `merge-pr` script would decide which gate runs.
   PRs that change the permission core are included and need no go-ahead from the user; the gate merges only a PR
   opened by the account it runs as, so leave a PR opened by anyone else to the user (see
   docs/workflows/PR-LIFECYCLE.md). Force-push and history rewrites need the user's explicit authorization.

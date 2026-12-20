@@ -572,7 +572,6 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
     it.each([
       ["Not reviewed: review limit reached"],
       ["Not reviewed: a newer commit was pushed"],
-      ["Review started for this commit"],
     ])("when Graphify's run on the head completed without a review (%s), says a new push gets a new run, not to wait (NEXORA-OP-1 §2.5)", (title) => {
       const completed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title, summary: "" }, ...ofThisPr });
       for (const input of [settled({ checkRuns: [run(VERIFY_CHECK), completed] }), settled({ headGraphifyRuns: [completed] })]) {
@@ -580,6 +579,18 @@ describe("merge readiness: one settled Graphify review of the PR, and the head's
         expect(text).toContain(`Graphify's run on the head ${h} completed without a review, and waiting brings none: push a new commit to the PR's branch to get a new Graphify run`);
         expect(text).not.toMatch(/wait for Graphify's review of the head/);
       }
+    });
+
+    it("with only the placeholder \"Review started for this commit\" completed on the head, says to wait (the review runs in a newer run), not to push", () => {
+      const started = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Review started for this commit", summary: "" }, ...ofThisPr });
+      for (const input of [settled({ checkRuns: [run(VERIFY_CHECK), started] }), settled({ headGraphifyRuns: [started] })]) {
+        const text = refusal(input);
+        expect(text).toContain(`wait for Graphify's review of the head ${h} (its run "Review started for this commit" completed; the review itself runs in a newer Graphify run of the head)`);
+        expect(text).not.toMatch(/push a new commit/);
+      }
+      // A "Not reviewed: …" run beside the placeholder did end without a review: push advice.
+      const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: review limit reached", summary: "" }, ...ofThisPr });
+      expect(refusal(settled({ headGraphifyRuns: [started, notReviewed] }))).toContain("waiting brings none: push a new commit");
     });
 
     it("counts the head as reviewed when the ledger is the only path that differs since R", () => {

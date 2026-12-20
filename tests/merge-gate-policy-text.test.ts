@@ -330,7 +330,7 @@ describe("NEXORA-OP-1 §2.5: what gate integrity covers, and what a PR's own cop
     }
   });
 
-  it("§2.5 describes the check:policy rules whose messages cite it (bins, lockfile sources, tracked node_modules, ci.yml order)", () => {
+  it("§2.5 describes the check:policy rules whose messages cite it (bins, lockfile sources, tracked node_modules, ci.yml order, other workflows reporting Verify)", () => {
     const text = norm(s25(POLICY));
     const checkPolicy = read("scripts/check-policy.mjs");
     const reserved = /const RESERVED_BINS = (\[[^\]]*\]);/.exec(checkPolicy);
@@ -339,10 +339,19 @@ describe("NEXORA-OP-1 §2.5: what gate integrity covers, and what a PR's own cop
     expect(text).toContain(`with a bin npm links as ${bins.slice(0, -1).map((b) => `\`${b}\``).join(", ")} or \`${bins.at(-1)}\``);
     expect(text).toMatch(/a lockfile package that is not a registry tarball or bundled/);
     expect(text).toMatch(/a tracked file under `node_modules`/);
-    expect(text).toMatch(/a `ci\.yml` whose policy steps do not come first and in order/);
+    expect(text).toMatch(/a `ci\.yml` whose policy steps do not come first and in order \(or that cannot be parsed\)/);
+    expect(text).toMatch(/any other workflow file with a job that reports, or could report, the required Verify check/);
     expect(text).toMatch(/`check:policy`'s own bin, lockfile and `ci\.yml` checks stay/);
     // The messages that cite §2.5 for these rules are still there (so the section and the messages stay together).
-    for (const needle of ["declares a bin named", "only registry tarballs", "is tracked under node_modules", "the verify job must start with actions/checkout"])
+    for (const needle of [
+      "declares a bin named",
+      "only registry tarballs",
+      "is tracked under node_modules",
+      "the verify job must start with actions/checkout",
+      "the policy step cannot be checked",
+      "cannot be checked for a job that reports the required check",
+      "problems.push(`${file}: ${text}",
+    ])
       expect(checkPolicy, needle).toMatch(new RegExp(`${needle.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}[^\\n]*NEXORA-OP-1 §2\\.5`));
   });
 });

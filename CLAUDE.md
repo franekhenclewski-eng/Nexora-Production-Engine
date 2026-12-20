@@ -31,8 +31,8 @@ development lifecycle proceeds autonomously.
   autonomy; PR #2 is the last PR opened by the agent that the user merges by hand). The gate merges only a PR opened
   by the account it runs as; a PR opened by anyone else is left to the user. Run `npm run merge-pr` from a checkout
   of `main`'s commit, never from the PR branch: gate integrity compares only the three gate files with `main`'s, so a
-  PR that changes `ci.yml`, `check:policy`, the wrapper or the `merge-pr` script is checked by its own copies of them
-  (NEXORA-OP-1 §2.5).
+  PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and
+  `merge-pr` script would decide which gate runs (NEXORA-OP-1 §2.5).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.

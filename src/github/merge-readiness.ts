@@ -300,6 +300,8 @@ const FINDING_COUNT = /\b[1-9]\d*\s+(?:open|P\d|issues?|findings?|bugs?|problems
 const FIX_VERDICT = /\bfix before merg/i;
 /** The title of a Graphify run that did not review the commit ("Not reviewed: a newer commit was pushed"). */
 const NOT_REVIEWED = /^not reviewed\b/i;
+/** The title of the placeholder Graphify completes when its wait ends; the review runs in a newer run of the commit. */
+const REVIEW_STARTED = /^\s*review started for this commit\b/i;
 /**
  * The title of a completed Graphify run that carries its review verdict, a merge-confidence score out of 5
  * ("2/5 · Fix before merging · High impact", "5/5 · Safe to merge"). Only such a run is a finished review. Every
@@ -694,12 +696,17 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     else if (headRetryable)
       add("graphify-reviewed", false, `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): waiting for Graphify's review of the head${truncatedNote}`, true);
     else {
-      // headRetryable is false, so nothing on the head is queued or in progress: a completed Graphify run there
-      // ended without a review, and only a new push starts another (NEXORA-OP-1 §2.5).
-      const headRunCompleted = headRuns.some((run) => isGraphifyRun(run) && run.status === "completed");
-      const next = headRunCompleted
+      // headRetryable is false, so nothing on the head is queued or in progress. A completed Graphify run there
+      // other than the placeholder ended without a review, and only a new push starts another (NEXORA-OP-1 §2.5).
+      // The placeholder "Review started for this commit" alone is no such end: the review runs in a newer run of
+      // the same commit that is not listed yet, and a push would only restart Graphify's wait.
+      const headGraphifyDone = headRuns.filter((run) => isGraphifyRun(run) && run.status === "completed");
+      const headRunEnded = headGraphifyDone.some((run) => !REVIEW_STARTED.test(run.output?.title ?? ""));
+      const next = headRunEnded
         ? `Graphify's run on the head ${h} completed without a review, and waiting brings none: push a new commit to the PR's branch to get a new Graphify run, and merge after Graphify's review of that head (it starts about 30 minutes after the last push)`
-        : `wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push)`;
+        : headGraphifyDone.length > 0
+          ? `wait for Graphify's review of the head ${h} (its run "Review started for this commit" completed; the review itself runs in a newer Graphify run of the head)`
+          : `wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push)`;
       add(
         "graphify-reviewed",
         false,

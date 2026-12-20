@@ -1,8 +1,9 @@
 // Detector for the per-PR approval removed by the full-merge-autonomy amendment (NEXORA-OP-1 §2.5, 2026-12-20): a
 // rule that ties a merge (or a PR's head) to the user's approval, confirmation, authorization, consent, go-ahead,
 // sign-off or permission, to asking the user, or to a merge only the user may do. It covers the words and phrases in
-// APPROVAL below, not every possible wording: any of them near "merge" or "head", in either order (or in an exception
-// clause right after a clause that names the merge), is a finding, except in these cases, checked clause by clause:
+// APPROVAL and USER_DECIDES below, not every possible wording: any of them near "merge" or "head", in either order (or
+// in an exception clause right after a clause that names the merge), is a finding, except in these cases, checked
+// clause by clause (a USER_DECIDES phrase is excused only by a denial on its own span):
 //   - the approval is denied ("with no go-ahead", "needs no approval", "not a confirmation") in a clause that is not an
 //     exception ("except ...", "unless ...", "but ...", "still ...") and not a prohibition ("never ... without");
 //   - the clause hands a PR opened by another account to the user, and names nothing of the permission core;

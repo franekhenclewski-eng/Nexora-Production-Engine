@@ -93,7 +93,9 @@ gate counts H as reviewed only when R is an ancestor of H and this ledger is the
 tree and H's tree (it compares the trees, so the commit that records the triage of R's review needs nothing more;
 any other change, a mode change, a rename, a symbolic link or a submodule breaks it; GF-0047). Otherwise the gate
 waits (exit 3) while Graphify's run on H is queued or in progress, then refuses (exit 1): wait for Graphify's review
-of H (about 30 minutes after the last push). Nothing recorded in this ledger stands in for that review.
+of H (about 30 minutes after the last push); when its run on H completed without a review ("Not reviewed: …"), a new
+push gets a new run (the placeholder "Review started for this commit" alone is no such end: its review runs in a newer
+run). Nothing recorded in this ledger stands in for that review.
 
 **No independent-review records** (NEXORA-OP-1 §2.5, user decision of 2026-12-20). The ledger used to hold an
 `independentReviews` array: an independent review of R..T that, only together with the user's go-ahead for the PR

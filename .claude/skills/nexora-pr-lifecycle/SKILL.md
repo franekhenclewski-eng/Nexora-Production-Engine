@@ -31,7 +31,8 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     the hook, the gate, CI, `.claude` settings, `package.json` scripts), with no go-ahead from the user — only through
     `npm run merge-pr -- <n> --head <sha>`, run from a checkout of `main`'s commit (a detached worktree at
     `origin/main`, PR-LIFECYCLE §8), never from the PR branch: gate integrity compares only the three gate files, so
-    a PR's own CI, `check:policy`, wrapper and `merge-pr` script check that PR (run it with `--dry-run` first;
+    a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and
+    `merge-pr` script would decide which gate runs (run it with `--dry-run` first;
     exit 3 = wait and retry; exit 1 = fix, or not merged after GitHub definitely refused the merge request; exit 2
     after the merge request = state unknown: check the PR by hand, never report it merged or not merged blindly).
     Never a raw merge command, the merge API, the UI or an admin bypass. The gate merges only a PR opened by the account it runs as; leave a PR opened by anyone
