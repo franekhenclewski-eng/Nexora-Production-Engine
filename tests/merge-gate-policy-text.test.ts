@@ -339,7 +339,7 @@ describe("NEXORA-OP-1 §2.5: what gate integrity covers, and what a PR's own cop
     expect(text).toContain(`with a bin npm links as ${bins.slice(0, -1).map((b) => `\`${b}\``).join(", ")} or \`${bins.at(-1)}\``);
     expect(text).toMatch(/a lockfile package that is not a registry tarball or bundled/);
     expect(text).toMatch(/a tracked file under `node_modules`/);
-    expect(text).toMatch(/a `ci\.yml` whose policy steps do not come first and in order \(or that cannot be parsed\)/);
+    expect(text).toMatch(/a `ci\.yml` whose policy steps do not come first and in order \(or that cannot be parsed\) or whose token asks for more than `contents: read`/);
     expect(text).toMatch(/any other workflow file with a job that reports, or could report, the required Verify check/);
     expect(text).toMatch(/`check:policy`'s own bin, lockfile and `ci\.yml` checks stay/);
     // The messages that cite §2.5 for these rules are still there (so the section and the messages stay together).

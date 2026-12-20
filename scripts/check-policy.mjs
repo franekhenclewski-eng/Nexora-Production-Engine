@@ -593,12 +593,24 @@ function ciWorkflowProblems(workflow) {
   const keysOutside = (map, allowed, where) => {
     for (const k of Object.keys(map)) if (!allowed.includes(k)) say(`${where} sets ${k}, which is not one of ${allowed.join(", ")}`);
   };
+  // The token the Verify run gets: at most contents: read (other scopes only "none"), at the workflow and job level.
+  // A PR's own ci.yml asking for write-all, read-all or a write scope is refused (Graphify, PR #2).
+  const readOnlyPermissions = (permissions, where) => {
+    if (permissions === undefined) return;
+    if (!isMap(permissions)) say(`${where} sets permissions ${JSON.stringify(permissions)}, not a mapping with at most contents: read`);
+    else
+      for (const [scope, access] of Object.entries(permissions))
+        if (!(scope === "contents" && access === "read") && access !== "none")
+          say(`${where} sets permissions ${scope}: ${JSON.stringify(access)}; only contents: read (and none for other scopes) is allowed`);
+  };
+  readOnlyPermissions(workflow.permissions, "the workflow");
   keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
   if (!isMap(workflow.jobs)) return [...problems, { text: "the workflow has no jobs mapping" }];
   const job = workflow.jobs[VERIFY_JOB];
   if (!isMap(job)) return [...problems, { text: `the workflow has no job ${VERIFY_JOB}` }];
   if (job.name !== VERIFY_CHECK) say(`job ${VERIFY_JOB} is named ${JSON.stringify(job.name)}, not ${JSON.stringify(VERIFY_CHECK)}`);
   for (const text of requiredCheckImpostors(workflow, VERIFY_JOB)) say(text);
+  readOnlyPermissions(job.permissions, `job ${VERIFY_JOB}`);
   keysOutside(job, ["name", "runs-on", "timeout-minutes", "permissions", "steps"], `job ${VERIFY_JOB}`);
   const steps = Array.isArray(job.steps) ? job.steps : [];
   if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);

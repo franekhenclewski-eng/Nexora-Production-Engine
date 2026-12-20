@@ -1387,6 +1387,21 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       `${AS_PARSED}job Verify has a strategy, so it reports "Verify (…)" with its matrix values`,
     ],
     [
+      "with a write-all token for the workflow",
+      (t) => t.replace("permissions:\n  contents: read\n", "permissions: write-all\n"),
+      `${AS_PARSED}the workflow sets permissions "write-all", not a mapping with at most contents: read`,
+    ],
+    [
+      "with a write scope added at the workflow level",
+      (t) => t.replace("permissions:\n  contents: read\n", "permissions:\n  contents: read\n  pull-requests: write\n"),
+      `${AS_PARSED}the workflow sets permissions pull-requests: "write"; only contents: read (and none for other scopes) is allowed`,
+    ],
+    [
+      "with contents: write for the verify job",
+      (t) => t.replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    permissions:\n      contents: write\n"),
+      `${AS_PARSED}job verify sets permissions contents: "write"; only contents: read (and none for other scopes) is allowed`,
+    ],
+    [
       "in a workflow that uses aliases",
       (t) => t.replace("    runs-on: ubuntu-latest\n", "    runs-on: &r ubuntu-latest\n").replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    permissions: *r\n"),
       ".github/workflows/ci.yml: the policy step cannot be checked: it does not parse cleanly as one YAML 1.2 document",

@@ -167,7 +167,8 @@ origin/main`; fetch and check out `origin/main` detached there again before a la
 wrapper uses Node's built-ins only and installs `main`'s lockfile in its own temporary directory. `check:policy`, in
 the Verify check, refuses a lockfile or `node_modules/.bin` with a bin npm links as `sh`, `bash`, `node`, `npm`,
 `npx`, `git` or `gh`, a lockfile package that is not a registry tarball or bundled, a tracked file under
-`node_modules`, a `ci.yml` whose policy steps do not come first and in order (or that cannot be parsed), and any other
+`node_modules`, a `ci.yml` whose policy steps do not come first and in order (or that cannot be parsed) or whose
+token asks for more than `contents: read`, and any other
 workflow file with a job that reports, or could report, the required Verify check (details in
 [`docs/quality/GUARD-RAILS.md`](../quality/GUARD-RAILS.md#known-limitations)); like the rest of the Verify run, it is
 the PR's own copy that runs.

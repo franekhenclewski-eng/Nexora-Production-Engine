@@ -1510,6 +1510,60 @@
         "test:tests/merge-readiness.test.ts › the gate exports no changedGateRuntimeLock",
         "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request"
       ]
+    },
+    {
+      "id": "GF-0055",
+      "title": "The policy check accepts workflow edits that widen CI token permissions",
+      "aliases": [],
+      "graphifyKeys": [
+        "ad130039205ca0e2b2073aea6638a3f7d3ef00f6af9e8969f052481bbc305163"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4995388269"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "5fa82a29f7803043665bf81c0ac3d4ddcd5c600913122f08447687fa73f2eb4b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write-all token for the workflow",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write scope added at the workflow level",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with contents: write for the verify job"
+      ],
+      "resolution": "ciWorkflowProblems (scripts/check-policy.mjs) now checks the value of permissions at the workflow and the verify job level: only contents: read is allowed, and any other scope only as none; write-all, read-all, a write scope or a non-mapping value is refused (NEXORA-OP-1 §2.5 names the rule). The three new cases fail on the checker without the fix. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0056",
+      "title": "A finding title with a backslash before a pipe (\\\\|) splits its row in the triage table",
+      "aliases": [],
+      "graphifyKeys": [
+        "567af4d39a369be2d8f9f36084dc714675ccb5312e94b17ac52d410c583b488b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4995388282"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "5fa82a29f7803043665bf81c0ac3d4ddcd5c600913122f08447687fa73f2eb4b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › a finding title with a backslash or a pipe stays in its own table cell"
+      ],
+      "resolution": "In JavaScript source the regex literal /\\\\/g is one escaped backslash, so it matches a single backslash, and the replacement string \"\\\\\\\\\" is two backslashes: renderTriage's cell() turns a title's a\\|b into a\\\\\\|b (an escaped backslash, then an escaped pipe), which stays in one cell. The finding reads the source as if the regex matched two backslashes. The regression test feeds a title with a backslash before a pipe and checks the escaped cell and that no unescaped pipe splits it. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0."
     }
   ]
 }
