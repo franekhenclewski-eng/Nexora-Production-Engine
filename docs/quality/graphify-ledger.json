@@ -1161,12 +1161,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "The policy walk reads every file the repository tracks (git ls-files -z, no pathspec): a directory with its own .git entry, .claude/worktrees/, or one named node_modules, .git, dist, coverage or out is skipped only when the repository tracks nothing under it, and one that holds tracked files is read in tracked-only mode, so neither a .git entry nor a directory name (a ':'-named one included) hides a tracked file from the secret scan and the link checks; untracked build output and nested checkouts stay out (round 2 independent review R-other-0, R-other-3). In a git checkout a failing git ls-files (git missing, a refused repository such as dubious ownership, a broken index) fails the check instead of falling back to the plain-copy walk that skips those directories.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan",
         "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory",
         "test:tests/graphify-ledger.test.ts › fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)"
-      ],
-      "resolution": "The policy walk reads every file the repository tracks (git ls-files -z, no pathspec): a directory with its own .git entry, .claude/worktrees/, or one named node_modules, .git, dist, coverage or out is skipped only when the repository tracks nothing under it, and one that holds tracked files is read in tracked-only mode, so neither a .git entry nor a directory name (a ':'-named one included) hides a tracked file from the secret scan and the link checks; untracked build output and nested checkouts stay out (round 2 independent review R-other-0, R-other-3). In a git checkout a failing git ls-files (git missing, a refused repository such as dubious ownership, a broken index) fails the check instead of falling back to the plain-copy walk that skips those directories."
+      ]
     },
     {
       "id": "GF-0044",
@@ -1215,11 +1215,11 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, the reason appended to its notes, an earlier note kept), instead of throwing and recording nothing; a dismissal the user decided stands. The triage report shows the reopened entry as open and blocking with the reason (\"Reopened by this update\"), and without --update says that recording the review reopens it (round 2 independent review R-other-2).",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording",
         "test:tests/graphify-ledger.test.ts › R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note"
-      ],
-      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, the reason appended to its notes, an earlier note kept), instead of throwing and recording nothing; a dismissal the user decided stands. The triage report shows the reopened entry as open and blocking with the reason (\"Reopened by this update\"), and without --update says that recording the review reopens it (round 2 independent review R-other-2)."
+      ]
     },
     {
       "id": "GF-0046",
@@ -1265,6 +1265,167 @@
       "status": "open",
       "heads": [
         "b88500bb7591277197d319607b369ab0b54f25f4244f464dd590a8be6e256cec"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0048",
+      "title": "A background subshell's trap is not re-checked in its own directory when a trap with the same text already exists",
+      "aliases": [],
+      "graphifyKeys": [
+        "411fec0157689a101384f4b2f9a5118b6811e9a270d45c909167186b6ade4597"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443461"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0049",
+      "title": "On Windows, npm resolved to npm.cmd is spawned without a shell and fails before `npm ci` runs",
+      "aliases": [],
+      "graphifyKeys": [
+        "e0a970752c065d1b9f7bd1332658ef04daaef67d4ed928518737977964f68b7b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443536"
+      ],
+      "file": "scripts/merge-pr.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0050",
+      "title": "CI check passes when any line reads `run: node scripts/check-policy.mjs`, even if that line is not an active step",
+      "aliases": [],
+      "graphifyKeys": [
+        "a8cd590cfe692b740a18cd8c7c2f574f3635a6174d493ac36468b699a007744c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443538"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0051",
+      "title": "A failed merge request is reported as \"not merged by this run\" without checking whether GitHub actually merged the PR",
+      "aliases": [],
+      "graphifyKeys": [
+        "17983e826e595baf81c5469636a76e889b7eb92f3a0de3e090964b7dd75dd9f3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443541"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0052",
+      "title": "A failed merge leaves a comment saying the PR was merged",
+      "aliases": [],
+      "graphifyKeys": [
+        "2dfae4660baec3ae07f98dc9e245f31e7ad4ecc48b53e635a65a3878978df881"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443547"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0053",
+      "title": "A go-ahead comment whose response cannot be parsed makes the run exit with nothing merged, and a rerun posts a second comment",
+      "aliases": [],
+      "graphifyKeys": [
+        "bd79c476704c98d51b854a14cf4318577580ca750ddaa18935c3ccd2b1360530"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443556"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
+    },
+    {
+      "id": "GF-0054",
+      "title": "Test named for a 'vitest-like' package actually uses @​x/eslint, so the case label misdescribes what is tested",
+      "aliases": [],
+      "graphifyKeys": [
+        "d6902f53370444a755c9d7da125f12224894c7a0a2a15575e6dce1906edc0072"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443559"
+      ],
+      "file": "tests/merge-readiness.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
