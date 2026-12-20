@@ -121,7 +121,35 @@ if (existsSync(join(root, "projects"))) {
   errors.push("projects/: client briefs and plans must not be stored in the repository (ADR-0003) — use out/projects/");
 }
 
-// 8. Secret patterns, in every text file whatever its extension (binary files are skipped).
+// 8. Guard-rail deny rules (NEXORA-OP-1 §3) stay in .claude/settings.json and are not weakened.
+const SETTINGS = ".claude/settings.json";
+const REQUIRED_DENY = [
+  "Bash(git push --force*)",
+  "Bash(git push * --force*)",
+  "Bash(git push -f *)",
+  "Bash(git push * main)",
+  "Bash(git push * *:main)",
+  "Bash(git push * --delete *)",
+  "Bash(git reset --hard*)",
+  "Bash(git branch -D *)",
+  "Bash(git filter-repo*)",
+  "Bash(git filter-branch*)",
+  "Bash(gh pr merge*)",
+  "Bash(gh api *pulls/*/merge*)",
+];
+if (!existsSync(join(root, SETTINGS))) errors.push(`missing ${SETTINGS} (guard-rail deny rules)`);
+else {
+  try {
+    const settings = JSON.parse(read(SETTINGS));
+    const deny = new Set(settings.permissions?.deny ?? []);
+    for (const rule of REQUIRED_DENY) if (!deny.has(rule)) errors.push(`${SETTINGS}: missing deny rule ${rule}`);
+    if (settings.permissions?.defaultMode === "bypassPermissions") errors.push(`${SETTINGS}: must not set bypassPermissions`);
+  } catch (e) {
+    errors.push(`${SETTINGS}: ${e.message}`);
+  }
+}
+
+// 9. Secret patterns, in every text file whatever its extension (binary files are skipped).
 const secretRes = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,

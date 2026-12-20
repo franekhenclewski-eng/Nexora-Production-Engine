@@ -25,5 +25,6 @@ _Last updated: 2026-12-20_
 
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
-- NEXORA subagents have explicit tool lists without MCP tools; Graphify, PR-activity subscription, Context7 and Microsoft 365 steps run in the main session until the tool lists are extended (needs the user's approval).
+- NEXORA subagents get only read-only MCP tools (Graphify review, Context7, Microsoft 365 folder read) plus the PR-activity subscription; Microsoft 365 writes stay in the main session.
+- `.claude/settings.json` deny rules block force-push, pushes to `main`, remote branch deletion, history rewrites and PR merges (NEXORA-OP-1 §3). Prefix rules are a guard rail, not a complete sandbox: the policy itself still binds.
 - No website has been produced end-to-end yet; execution layer is defined (agents, Skills, workflows) but not automated beyond planning.

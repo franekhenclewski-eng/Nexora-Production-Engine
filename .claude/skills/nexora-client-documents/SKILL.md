@@ -7,9 +7,10 @@ description: Work with NEXORA client-document templates (Word) in the Microsoft 
 
 Folder and access: docs/integrations/MICROSOFT-365.md. Registry: `integrations/microsoft365/nexora-documents.json`.
 Permissions: `NEXORA-OP-1` — sending documents to clients or signing anything requires the user's authorization (§4.4).
-Tools: the steps below need the Microsoft 365 connector (`mcp__Microsoft_365__*`). The NEXORA subagents'
-tool lists contain no MCP tools, so these steps run in the orchestrating main session; a subagent working on
-a workflow that lists this Skill prepares the content and hands the Microsoft 365 step back to the main session.
+Tools: the steps below need the Microsoft 365 connector (`mcp__Microsoft_365__*`). Subagents get only the
+read-only tools (`sharepoint_folder_search`, `read_resource`; granted to `nexora-intake-analyst`), so they can
+verify the folder and read templates. Every write (upload, copy, rename) runs in the orchestrating main
+session: a subagent prepares the content and hands the Microsoft 365 write back to the main session.
 
 ## Verify / sync the folder
 1. `sharepoint_folder_search(name: "Nexora documents")` → confirm the item id matches the registry.
