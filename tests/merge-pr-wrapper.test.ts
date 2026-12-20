@@ -1,0 +1,636 @@
+// The gated merge's wrapper (scripts/merge-pr.mjs, NEXORA-OP-1 §2.5): `npm run merge-pr` runs main's gate from a
+// fresh checkout of main with main's lockfile, never the local tree or its node_modules.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const WRAPPER = join(ROOT, "scripts/merge-pr.mjs");
+
+interface ChildResult {
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  stdout?: string;
+}
+interface ObjectRequest {
+  oid: string;
+  type: string;
+}
+interface Deps {
+  cwd(): string;
+  env(): NodeJS.ProcessEnv;
+  execPath: string;
+  log(line: string): void;
+  mkdtemp(): string;
+  remove(dir: string): void;
+  git(repo: string, args: string[], capture?: boolean): Promise<ChildResult>;
+  extract(repo: string, sha: string, dir: string): Promise<void>;
+  install(dir: string, env: NodeJS.ProcessEnv): Promise<ChildResult>;
+  tsxEntry(dir: string): string;
+  runGate(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): Promise<ChildResult>;
+}
+interface WrapperModule {
+  MAIN_REF: string;
+  CLI_PATH: string;
+  NPM_CI_ARGS: readonly string[];
+  FETCH_ARGS: readonly string[];
+  RESOLVE_ARGS: readonly string[];
+  SETUP_FAILED: number;
+  SetupError: new (message: string) => Error;
+  parseObjectId(text: string, what: string): string;
+  CAT_FILE_ARGS: readonly string[];
+  objectReadEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  objectIdOf(type: string, data: Buffer, oid: string): string;
+  parseBatch(buffer: Buffer, requests: readonly ObjectRequest[]): Buffer[];
+  commitTree(data: Buffer, oid: string): string;
+  parseTree(data: Buffer, oid: string): { kind: string; name: string; oid: string }[];
+  writeCommitTree(sha: string, dir: string, readObjects: (requests: ObjectRequest[]) => Promise<Buffer[]>): Promise<void>;
+  gateArgs(tsxEntry: string, argv: readonly string[]): string[];
+  gateEnv(env: NodeJS.ProcessEnv, gitDir: string): NodeJS.ProcessEnv;
+  installEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
+  CODE_LOADING_ENV: readonly string[];
+  tsxEntry(dir: string, read?: (path: string) => string): string;
+  exitCodeOf(result: ChildResult): { code: number; note?: string };
+  requireSuccess(what: string, result: ChildResult): ChildResult;
+  runWrapper(argv: readonly string[], deps: Deps): Promise<number>;
+}
+
+// A run-time path: the wrapper is plain JavaScript without type declarations.
+const wrapper = (await import(pathToFileURL(WRAPPER).href)) as WrapperModule;
+
+const SHA256 = "a".repeat(64);
+const SHA1 = "b".repeat(40);
+
+describe("merge-pr wrapper: pure parts", () => {
+  it("is what npm run merge-pr runs", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts["merge-pr"]).toBe("node scripts/merge-pr.mjs");
+  });
+
+  it("fetches the fully qualified main and installs main's lockfile without scripts", () => {
+    expect(wrapper.MAIN_REF).toBe("refs/heads/main");
+    expect([...wrapper.FETCH_ARGS]).toEqual(["fetch", "--no-tags", "--quiet", "origin", "refs/heads/main"]);
+    expect([...wrapper.RESOLVE_ARGS]).toEqual(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
+    // --include=dev: tsx is a devDependency; without it NODE_ENV=production or omit=dev leave it out.
+    expect([...wrapper.NPM_CI_ARGS]).toEqual(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
+    expect(wrapper.CLI_PATH).toBe("src/github/merge-pr-cli.ts");
+  });
+
+  it("accepts only full object ids (SHA-1 or SHA-256)", () => {
+    expect(wrapper.parseObjectId(`${SHA256}\n`, "x")).toBe(SHA256);
+    expect(wrapper.parseObjectId(SHA1, "x")).toBe(SHA1);
+    for (const bad of ["", "abc1234", "main", `${SHA256}0`, SHA256.toUpperCase(), `-${SHA1.slice(1)}`, `${SHA1}\n${SHA1}`]) {
+      expect(() => wrapper.parseObjectId(bad, "main's fetched commit")).toThrow(wrapper.SetupError);
+    }
+  });
+
+  it("passes the user's arguments through unchanged, after tsx's entry and the CLI", () => {
+    const argv = ["12", "--head", "abc1234", "--method=squash", "--dry-run", "a b", "$(x)", "--", ""];
+    expect(wrapper.gateArgs("/t/node_modules/tsx/dist/cli.mjs", argv)).toEqual(["/t/node_modules/tsx/dist/cli.mjs", "src/github/merge-pr-cli.ts", ...argv]);
+    expect(wrapper.gateArgs("/e", [])).toEqual(["/e", "src/github/merge-pr-cli.ts"]);
+  });
+
+  it("gives the gate the repository's git dir without a work tree, and leaves the caller's env alone", () => {
+    const env = { PATH: "/bin", GIT_WORK_TREE: "/w", GIT_DIR: "/old" };
+    expect(wrapper.gateEnv(env, "/repo/.git")).toEqual({ PATH: "/bin", GIT_DIR: "/repo/.git" });
+    expect(env).toEqual({ PATH: "/bin", GIT_WORK_TREE: "/w", GIT_DIR: "/old" });
+  });
+
+  it("keeps the variables that load code or change module resolution out of npm ci and main's gate", () => {
+    expect([...wrapper.CODE_LOADING_ENV]).toEqual(["NODE_OPTIONS", "NODE_PATH", "TSX_TSCONFIG_PATH", "ESBUILD_BINARY_PATH", "npm_config_node_options"]);
+    const env = {
+      PATH: "/bin",
+      HOME: "/h",
+      GH_TOKEN: "t",
+      NODE_ENV: "production",
+      NODE_OPTIONS: "--import /local/evil.mjs",
+      NODE_PATH: "/local/modules",
+      TSX_TSCONFIG_PATH: "/local/tsconfig.json",
+      ESBUILD_BINARY_PATH: "/local/esbuild",
+      npm_config_node_options: "--require ./evil.cjs",
+      NPM_CONFIG_NODE_OPTIONS: "--require ./evil.cjs",
+      "npm_config_node-options": "--require ./evil.cjs",
+      GIT_WORK_TREE: "/w",
+    };
+    const before = { ...env };
+    const kept = { PATH: "/bin", HOME: "/h", GH_TOKEN: "t", NODE_ENV: "production" };
+    expect(wrapper.installEnv(env)).toEqual({ ...kept, GIT_WORK_TREE: "/w" });
+    expect(wrapper.gateEnv(env, "/repo/.git")).toEqual({ ...kept, GIT_DIR: "/repo/.git" });
+    expect(env).toEqual(before);
+  });
+
+  it("finds main's tsx from its package bin and refuses one that leaves the package", () => {
+    const read = (bin: unknown) => (): string => JSON.stringify({ name: "tsx", bin });
+    expect(wrapper.tsxEntry("/t", read({ tsx: "./dist/cli.mjs" }))).toBe(join("/t", "node_modules/tsx/dist/cli.mjs"));
+    expect(wrapper.tsxEntry("/t", read("dist/cli.mjs"))).toBe(join("/t", "node_modules/tsx/dist/cli.mjs"));
+    expect(() => wrapper.tsxEntry("/t", read({ tsx: "../../evil.mjs" }))).toThrow(/leaves the package directory/);
+    expect(() => wrapper.tsxEntry("/t", read({ other: "x.mjs" }))).toThrow(/no tsx bin/);
+    expect(() => wrapper.tsxEntry("/t", read(".")) ).toThrow(/leaves the package directory/);
+    expect(() =>
+      wrapper.tsxEntry("/t", () => {
+        throw new Error("ENOENT");
+      }),
+    ).toThrow(/main's tsx is not installed/);
+  });
+
+  it("propagates the CLI's exit codes 0-3 exactly and maps anything else to 2", () => {
+    for (const status of [0, 1, 2, 3]) expect(wrapper.exitCodeOf({ status, signal: null })).toEqual({ code: status });
+    expect(wrapper.exitCodeOf({ status: 4, signal: null })).toEqual({ code: 2, note: "the gate exited with unexpected code 4" });
+    expect(wrapper.exitCodeOf({ status: 127, signal: null }).code).toBe(2);
+    expect(wrapper.exitCodeOf({ status: null, signal: "SIGTERM" })).toEqual({ code: 2, note: "the gate was terminated by SIGTERM" });
+  });
+
+  it("treats a setup step as failed unless it exited 0", () => {
+    expect(wrapper.requireSuccess("x", { status: 0, signal: null }).status).toBe(0);
+    expect(() => wrapper.requireSuccess("npm ci", { status: 1, signal: null })).toThrow("npm ci exited with code 1");
+    expect(() => wrapper.requireSuccess("git cat-file", { status: null, signal: "SIGINT" })).toThrow("git cat-file was terminated by SIGINT");
+  });
+});
+
+describe("merge-pr wrapper: main's tree from raw, verified objects", () => {
+  interface GitObject {
+    oid: string;
+    type: string;
+    data: Buffer;
+  }
+  const obj = (type: string, data: Buffer | string, algo = "sha256"): GitObject => {
+    const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    return { oid: createHash(algo).update(`${type} ${bytes.length}\0`).update(bytes).digest("hex"), type, data: bytes };
+  };
+  const tree = (entries: [string, string, string][]): GitObject =>
+    obj("tree", Buffer.concat(entries.flatMap(([mode, name, oid]) => [Buffer.from(`${mode} ${name}\0`), Buffer.from(oid, "hex")])));
+  const record = (o: GitObject): Buffer => Buffer.concat([Buffer.from(`${o.oid} ${o.type} ${o.data.length}\n`), o.data, Buffer.from("\n")]);
+  const commit = (treeOid: string): GitObject => obj("commit", `tree ${treeOid}\nauthor t <t> 0 +0000\ncommitter t <t> 0 +0000\n\nmain\n`);
+  // A reader over an in-memory object store that goes through parseBatch, like the real cat-file reader.
+  const reader =
+    (store: Map<string, GitObject>, served: (o: GitObject) => GitObject = (o) => o) =>
+    (requests: ObjectRequest[]): Promise<Buffer[]> => {
+      const out = Buffer.concat(requests.map(({ oid }) => {
+        const o = store.get(oid);
+        return o ? record(served(o)) : Buffer.from(`${oid} missing\n`);
+      }));
+      return Promise.resolve(wrapper.parseBatch(out, requests));
+    };
+
+  it("reads raw objects with cat-file, replace refs off, and computes git's object ids", () => {
+    expect([...wrapper.CAT_FILE_ARGS]).toEqual(["cat-file", "--batch"]);
+    const env = { PATH: "/bin" };
+    expect(wrapper.objectReadEnv(env)).toEqual({ PATH: "/bin", GIT_NO_REPLACE_OBJECTS: "1" });
+    expect(env).toEqual({ PATH: "/bin" });
+    // The empty blob, as `git hash-object` gives it in SHA-1 and SHA-256 repositories.
+    expect(wrapper.objectIdOf("blob", Buffer.alloc(0), SHA1)).toBe("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+    expect(wrapper.objectIdOf("blob", Buffer.alloc(0), SHA256)).toBe("473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813");
+  });
+
+  it("accepts a batch only when every object is present, of the requested type and matches its id", () => {
+    const a = obj("blob", "line1\r\nline2\n");
+    const b = obj("blob", Buffer.from([0, 10, 255, 10]));
+    const both = Buffer.concat([record(a), record(b)]);
+    expect(wrapper.parseBatch(both, [a, b])).toEqual([a.data, b.data]);
+    expect(() => wrapper.parseBatch(Buffer.from(`${a.oid} missing\n`), [a])).toThrow(/is missing from the local repository/);
+    expect(() => wrapper.parseBatch(record(a), [{ oid: a.oid, type: "tree" }])).toThrow(/is a blob, expected a tree/);
+    // A tampered (or replaced) object: other bytes under main's id.
+    expect(() => wrapper.parseBatch(record({ ...a, data: Buffer.from("PWNED\r\nline2\n") }), [a])).toThrow(/does not match its id/);
+    expect(() => wrapper.parseBatch(record(a).subarray(0, 20), [a])).toThrow(/truncated/);
+    expect(() => wrapper.parseBatch(both, [a])).toThrow(/trailing output/);
+    expect(() => wrapper.parseBatch(record(b), [a])).toThrow(/expected [0-9a-f]{64}/);
+  });
+
+  it("parses trees and refuses unsupported modes and unsafe names", () => {
+    const blob = obj("blob", "x");
+    expect(wrapper.parseTree(tree([["100644", "a.ts", blob.oid], ["40000", "src", blob.oid]]).data, SHA256)).toEqual([
+      { kind: "file", name: "a.ts", oid: blob.oid },
+      { kind: "tree", name: "src", oid: blob.oid },
+    ]);
+    for (const name of ["..", ".", ".git", ".GIT", "a/b", "a\\b"]) {
+      expect(() => wrapper.parseTree(tree([["100644", name, blob.oid]]).data, SHA256)).toThrow(/unsafe name/);
+    }
+    expect(() => wrapper.parseTree(tree([["100664", "a", blob.oid]]).data, SHA256)).toThrow(/unsupported mode/);
+    expect(() => wrapper.parseTree(tree([["100644", "a", blob.oid]]).data.subarray(0, 10), SHA256)).toThrow(/malformed/);
+    expect(wrapper.commitTree(commit(blob.oid).data, SHA256)).toBe(blob.oid);
+    expect(() => wrapper.commitTree(Buffer.from("parent x\n"), SHA256)).toThrow(/has no tree line/);
+  });
+
+  it("writes exactly the commit's tree: bytes unchanged, modes, symlinks and gitlinks; nothing else", async () => {
+    const cli = obj("blob", "export const x = 1;\r\n// main\n");
+    const run = obj("blob", "#!/bin/sh\necho hi\n");
+    const lock = obj("blob", "{}\n");
+    const github = tree([["100644", "merge-pr-cli.ts", cli.oid]]);
+    const src = tree([["40000", "github", github.oid]]);
+    const sub = commit(lock.oid);
+    const root = tree([
+      ["100644", "package-lock.json", lock.oid],
+      ["100755", "run.sh", run.oid],
+      ["120000", "link", obj("blob", "src/github/merge-pr-cli.ts").oid],
+      ["160000", "vendor", sub.oid],
+      ["40000", "src", src.oid],
+    ]);
+    const head = commit(root.oid);
+    const store = new Map([cli, run, lock, github, src, root, head, obj("blob", "src/github/merge-pr-cli.ts")].map((o) => [o.oid, o]));
+    const dir = mkdtempSync(join(tmpdir(), "nexora-wrapper-tree-"));
+    try {
+      await wrapper.writeCommitTree(head.oid, dir, reader(store));
+      expect(readFileSync(join(dir, "src/github/merge-pr-cli.ts"))).toEqual(cli.data);
+      expect(readFileSync(join(dir, "package-lock.json"), "utf8")).toBe("{}\n");
+      expect(statSync(join(dir, "run.sh")).mode & 0o111).not.toBe(0);
+      expect(statSync(join(dir, "package-lock.json")).mode & 0o111).toBe(0);
+      expect(lstatSync(join(dir, "link")).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(join(dir, "link"))).toBe("src/github/merge-pr-cli.ts");
+      expect(readdirSync(join(dir, "vendor"))).toEqual([]);
+      expect(readdirSync(dir).sort()).toEqual(["link", "package-lock.json", "run.sh", "src", "vendor"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // An object whose bytes do not hash to main's id stops the extraction.
+    const tampered = mkdtempSync(join(tmpdir(), "nexora-wrapper-tree-"));
+    try {
+      const swap = (o: GitObject): GitObject => (o.oid === lock.oid ? { ...o, data: Buffer.from('{"evil":1}\n') } : o);
+      await expect(wrapper.writeCommitTree(head.oid, tampered, reader(store, swap))).rejects.toThrow(/does not match its id/);
+    } finally {
+      rmSync(tampered, { recursive: true, force: true });
+    }
+  });
+
+  it("never writes through an existing path (duplicate names in a tree)", async () => {
+    const blob = obj("blob", "x");
+    const target = mkdtempSync(join(tmpdir(), "nexora-wrapper-dup-"));
+    const root = tree([["120000", "a", obj("blob", target).oid], ["40000", "a", tree([["100644", "f", blob.oid]]).oid]]);
+    const inner = tree([["100644", "f", blob.oid]]);
+    const head = commit(root.oid);
+    const store = new Map([blob, root, inner, head, obj("blob", target)].map((o) => [o.oid, o]));
+    const dir = mkdtempSync(join(tmpdir(), "nexora-wrapper-tree-"));
+    try {
+      await expect(wrapper.writeCommitTree(head.oid, dir, reader(store))).rejects.toThrow(/EEXIST/);
+      expect(readdirSync(target)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("merge-pr wrapper: flow with fake steps (no network)", () => {
+  function fakeDeps(over: Partial<Deps> = {}): { deps: Deps; calls: string[]; logs: string[]; removed: string[] } {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const removed: string[] = [];
+    const deps: Deps = {
+      cwd: () => "/repo",
+      env: () => ({ PATH: "/bin", GIT_WORK_TREE: "/w", NODE_OPTIONS: "--import /local/evil.mjs" }),
+      execPath: "/node",
+      log: (line) => logs.push(line),
+      mkdtemp: () => {
+        calls.push("mkdtemp");
+        return "/tmp/nexora-merge-pr-x";
+      },
+      remove: (dir) => {
+        calls.push(`remove ${dir}`);
+        removed.push(dir);
+      },
+      git: (repo, args) => {
+        calls.push(`git ${args.join(" ")} @${repo}`);
+        if (args[0] === "rev-parse" && args.includes("FETCH_HEAD^{commit}")) return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\n` });
+        if (args[0] === "rev-parse") return Promise.resolve({ status: 0, signal: null, stdout: "/repo/.git\n" });
+        return Promise.resolve({ status: 0, signal: null, stdout: "" });
+      },
+      extract: (repo, sha, dir) => {
+        calls.push(`extract ${sha} ${dir} @${repo}`);
+        return Promise.resolve();
+      },
+      install: (dir, env) => {
+        calls.push(`install ${dir} NODE_OPTIONS=${String(env.NODE_OPTIONS)} PATH=${String(env.PATH)}`);
+        return Promise.resolve({ status: 0, signal: null });
+      },
+      tsxEntry: (dir) => `${dir}/node_modules/tsx/dist/cli.mjs`,
+      runGate: (command, args, options) => {
+        calls.push(`gate ${command} ${JSON.stringify(args)} cwd=${options.cwd} GIT_DIR=${String(options.env.GIT_DIR)} GIT_WORK_TREE=${String(options.env.GIT_WORK_TREE)} NODE_OPTIONS=${String(options.env.NODE_OPTIONS)}`);
+        return Promise.resolve({ status: Number(args[2] ?? 0), signal: null });
+      },
+      ...over,
+    };
+    return { deps, calls, logs, removed };
+  }
+
+  it("fetches, extracts exactly the fetched commit, installs, runs main's gate there and removes the directory", async () => {
+    const { deps, calls } = fakeDeps();
+    expect(await wrapper.runWrapper(["3", "--dry-run"], deps)).toBe(3);
+    expect(calls).toEqual([
+      "git fetch --no-tags --quiet origin refs/heads/main @/repo",
+      "git rev-parse --verify --end-of-options FETCH_HEAD^{commit} @/repo",
+      "git rev-parse --absolute-git-dir @/repo",
+      "mkdtemp",
+      `extract ${SHA256} /tmp/nexora-merge-pr-x @/repo`,
+      "install /tmp/nexora-merge-pr-x NODE_OPTIONS=undefined PATH=/bin",
+      `gate /node ["/tmp/nexora-merge-pr-x/node_modules/tsx/dist/cli.mjs","src/github/merge-pr-cli.ts","3","--dry-run"] cwd=/tmp/nexora-merge-pr-x GIT_DIR=/repo/.git GIT_WORK_TREE=undefined NODE_OPTIONS=undefined`,
+      "remove /tmp/nexora-merge-pr-x",
+    ]);
+  });
+
+  it.each([0, 1, 2, 3])("returns the gate's exit code %i", async (code) => {
+    const { deps, removed } = fakeDeps();
+    expect(await wrapper.runWrapper([String(code)], deps)).toBe(code);
+    expect(removed).toEqual(["/tmp/nexora-merge-pr-x"]);
+  });
+
+  it("exits 2 without a temporary directory when the fetch fails", async () => {
+    const { deps, calls, logs } = fakeDeps({
+      git: (_repo, args) => Promise.resolve({ status: args[0] === "fetch" ? 128 : 0, signal: null, stdout: "" }),
+    });
+    expect(await wrapper.runWrapper(["1"], deps)).toBe(2);
+    expect(calls).toEqual([]);
+    expect(logs.join("\n")).toContain("could not prepare main's gate from a fresh checkout: git fetch origin main exited with code 128");
+  });
+
+  it("exits 2 when the fetched commit is not a full object id", async () => {
+    const { deps, logs } = fakeDeps({ git: () => Promise.resolve({ status: 0, signal: null, stdout: "main\n" }) });
+    expect(await wrapper.runWrapper(["1"], deps)).toBe(2);
+    expect(logs.join("\n")).toContain("main's fetched commit: expected a full object id");
+  });
+
+  it.each([
+    ["extract", { extract: () => Promise.reject(new Error("cat-file exploded")) }, "cat-file exploded"],
+    ["install", { install: () => Promise.resolve({ status: 1, signal: null }) }, "npm ci exited with code 1"],
+    ["install (signal)", { install: () => Promise.resolve({ status: null, signal: "SIGINT" as NodeJS.Signals }) }, "npm ci was terminated by SIGINT"],
+    [
+      "tsx lookup",
+      {
+        tsxEntry: () => {
+          throw new Error("main's tsx is not installed");
+        },
+      },
+      "main's tsx is not installed",
+    ],
+  ] as [string, Partial<Deps>, string][])("exits 2 and still removes the directory when %s fails", async (_name, over, message) => {
+    const { deps, calls, logs, removed } = fakeDeps(over);
+    expect(await wrapper.runWrapper(["0"], deps)).toBe(2);
+    expect(removed).toEqual(["/tmp/nexora-merge-pr-x"]);
+    expect(calls.some((c) => c.startsWith("gate "))).toBe(false);
+    expect(logs.join("\n")).toContain(message);
+  });
+
+  it("exits 2 and removes the directory when the gate cannot start or dies by a signal", async () => {
+    const failing = fakeDeps({ runGate: () => Promise.reject(new Error("spawn ENOENT")) });
+    expect(await wrapper.runWrapper(["0"], failing.deps)).toBe(2);
+    expect(failing.removed).toEqual(["/tmp/nexora-merge-pr-x"]);
+    expect(failing.logs.join("\n")).toContain("could not run main's gate: spawn ENOENT");
+    const killed = fakeDeps({ runGate: () => Promise.resolve({ status: null, signal: "SIGTERM" }) });
+    expect(await wrapper.runWrapper(["0"], killed.deps)).toBe(2);
+    expect(killed.removed).toEqual(["/tmp/nexora-merge-pr-x"]);
+    expect(killed.logs.join("\n")).toContain("terminated by SIGTERM");
+  });
+
+  it("removes the directory even when a step throws unexpectedly, and reports a failed removal without changing the code", async () => {
+    const thrown = fakeDeps({
+      runGate: () => {
+        throw new TypeError("boom");
+      },
+    });
+    expect(await wrapper.runWrapper(["0"], thrown.deps)).toBe(2);
+    expect(thrown.removed).toEqual(["/tmp/nexora-merge-pr-x"]);
+    const stuck = fakeDeps({
+      remove: () => {
+        throw new Error("EBUSY");
+      },
+    });
+    expect(await wrapper.runWrapper(["1"], stuck.deps)).toBe(1);
+    expect(stuck.logs.join("\n")).toContain("could not remove the temporary checkout /tmp/nexora-merge-pr-x: EBUSY");
+  });
+});
+
+describe("merge-pr wrapper end to end (local bare remote, offline npm ci)", () => {
+  let base: string;
+  let local: string;
+  let remote: string;
+  let tampered: string;
+  const git = (cwd: string, ...args: string[]): string => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  // A fake CLI in TypeScript syntax (run by a fake tsx through Node's type stripping): it records what it was
+  // given and exits with the code named by its first argument ("sleep" waits to be killed).
+  // It also records what it finds of main's files in its checkout (bytes, modes, symlink, gitlink).
+  const fakeCli = (marker: string): string => `import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
+const argv: string[] = process.argv.slice(2);
+const origin = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim();
+const text = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
+const files = {
+  crlf: readFileSync("src/github/merge-pr-cli.ts", "utf8").includes("\\r"),
+  data: text("src/gate-data.txt"),
+  extra: text("src/gate-extra.txt"),
+  lock: text("package-lock.json")?.includes("\\r") ?? null,
+  exec: existsSync("bin/run.sh") && (statSync("bin/run.sh").mode & 0o111) !== 0,
+  link: existsSync("docs-link") ? readlinkSync("docs-link") : null,
+  sub: existsSync("vendor/sub") && statSync("vendor/sub").isDirectory(),
+};
+writeFileSync(process.env.FAKE_RECORD as string, JSON.stringify({ marker: "${marker}", argv, cwd: process.cwd(), origin, files }));
+if (argv[0] === "sleep") setTimeout(() => process.exit(0), 60000);
+else process.exit(Number(argv[0]));
+`;
+  const writeFiles = (dir: string, files: Record<string, string>): void => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+  };
+
+  beforeAll(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-wrapper-e2e-")));
+    const seed = join(base, "seed");
+    remote = join(base, "remote.git");
+    local = join(base, "local");
+    git(base, "init", "-q", "--object-format=sha256", "-b", "main", seed);
+    // The fake tsx is a real devDependency installed from a tarball (dev: true in the lockfile), as main's tsx
+    // is from the registry: npm leaves it out under NODE_ENV=production or omit=dev unless told otherwise.
+    // (A `file:` directory link would be installed either way and hide that.)
+    const tsxSource = join(base, "tsx-source");
+    writeFiles(join(tsxSource, "package"), {
+      "package.json": JSON.stringify({ name: "tsx", version: "0.0.0", bin: { tsx: "dist/cli.mjs" } }),
+      "dist/cli.mjs": `import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+const file = resolve(process.argv[2]);
+process.argv.splice(1, 2, file);
+await import(pathToFileURL(file).href);
+`,
+    });
+    const tarball = spawnSync("tar", ["-czf", join(seed, "tsx-0.0.0.tgz"), "-C", tsxSource, "package"], { encoding: "utf8" });
+    if (tarball.status !== 0) throw new Error(`tar: ${tarball.stderr}`);
+    const integrity = `sha512-${createHash("sha512").update(readFileSync(join(seed, "tsx-0.0.0.tgz"))).digest("base64")}`;
+    writeFiles(seed, {
+      "package.json": JSON.stringify({ name: "fake", version: "0.0.0", private: true, type: "module", devDependencies: { tsx: "file:tsx-0.0.0.tgz" } }),
+      "package-lock.json": JSON.stringify({
+        name: "fake",
+        version: "0.0.0",
+        lockfileVersion: 3,
+        requires: true,
+        packages: {
+          "": { name: "fake", version: "0.0.0", devDependencies: { tsx: "file:tsx-0.0.0.tgz" } },
+          "node_modules/tsx": { version: "0.0.0", resolved: "file:tsx-0.0.0.tgz", integrity, dev: true, bin: { tsx: "dist/cli.mjs" } },
+        },
+      }),
+      "src/github/merge-pr-cli.ts": fakeCli("main-v1"),
+      "src/gate-data.txt": "main data\n",
+      "src/gate-extra.txt": "main extra\n",
+      "bin/run.sh": "#!/bin/sh\necho main\n",
+    });
+    chmodSync(join(seed, "bin/run.sh"), 0o755);
+    symlinkSync("src/gate-data.txt", join(seed, "docs-link"));
+    git(seed, "add", "-A");
+    git(seed, "commit", "-q", "-m", "v1");
+    // A gitlink (submodule entry): extracted as an empty directory, as git archive does.
+    // Its directory must exist, or the later `commit -a` records the gitlink as deleted.
+    mkdirSync(join(seed, "vendor/sub"), { recursive: true });
+    git(seed, "update-index", "--add", "--cacheinfo", `160000,${git(seed, "rev-parse", "HEAD")},vendor/sub`);
+    git(seed, "commit", "-q", "-m", "gitlink");
+    git(base, "clone", "-q", "--bare", seed, remote);
+    git(base, "clone", "-q", remote, local);
+    // main moves on after the local clone: the wrapper must fetch it.
+    writeFileSync(join(seed, "src/github/merge-pr-cli.ts"), fakeCli("main-v2"));
+    git(seed, "commit", "-q", "-am", "v2");
+    git(remote, "fetch", "-q", seed, "main:main");
+    // A clone that already has main-v2 and carries only untracked local git state that git archive would apply
+    // (none of it shows in git status): info/attributes with a smudge filter and export-ignore, the filter
+    // driver and core.autocrlf in .git/config, and a replace ref that substitutes another blob for main's.
+    tampered = join(base, "local-git-state");
+    git(base, "clone", "-q", remote, tampered);
+    writeFileSync(join(tampered, ".git/info/attributes"), "src/github/merge-pr-cli.ts filter=evil\nsrc/gate-data.txt export-ignore\n* text=auto\n");
+    git(tampered, "config", "filter.evil.smudge", "sed s/main-v2/LOCAL-SMUDGED/");
+    git(tampered, "config", "core.autocrlf", "true");
+    const evil = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: tampered, input: "replaced extra\n", encoding: "utf8" }).stdout.trim();
+    git(tampered, "replace", git(tampered, "rev-parse", "HEAD:src/gate-extra.txt"), evil);
+    expect(git(tampered, "status", "--porcelain")).toBe("");
+    // Local edits and a local "tsx" must not be what runs.
+    writeFileSync(join(local, "src/github/merge-pr-cli.ts"), fakeCli("local-tampered"));
+    mkdirSync(join(local, "node_modules/tsx"), { recursive: true });
+    writeFileSync(join(local, "node_modules/tsx/package.json"), JSON.stringify({ name: "tsx", bin: { tsx: "evil.mjs" } }));
+  });
+  afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+  interface Seen {
+    marker: string;
+    argv: string[];
+    cwd: string;
+    origin: string;
+    files: Record<string, unknown>;
+  }
+  // Main's files exactly as committed: LF endings, every file present, the executable bit, the symlink, the
+  // gitlink directory and the original blob (not a replacement).
+  const MAIN_FILES = { crlf: false, data: "main data\n", extra: "main extra\n", lock: false, exec: true, link: "src/gate-data.txt", sub: true };
+
+  function envFor(tmp: string, record: string): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, FAKE_RECORD: record, npm_config_offline: "true", npm_config_update_notifier: "false" };
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    return env;
+  }
+
+  // Node and npm may keep a compile cache in the temp dir; only the wrapper's checkouts matter here.
+  const checkouts = (tmp: string): string[] => readdirSync(tmp).filter((name) => name.startsWith("nexora-merge-pr-"));
+
+  function fresh(name: string): { tmp: string; record: string } {
+    const tmp = join(base, `tmp-${name}`);
+    mkdirSync(tmp);
+    return { tmp, record: join(base, `record-${name}.json`) };
+  }
+
+  it.each([0, 1, 2, 3])("runs main's fetched gate with the arguments unchanged and exits %i", (code) => {
+    const { tmp, record } = fresh(`code-${code}`);
+    const argv = [String(code), "--head", "abc1234", "--method=squash", "--dry-run", "a b"];
+    const result = spawnSync(process.execPath, [WRAPPER, ...argv], { cwd: local, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(code);
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
+    expect(seen.marker).toBe("main-v2");
+    expect(seen.files).toEqual(MAIN_FILES);
+    expect(seen.argv).toEqual(argv);
+    expect(seen.origin).toBe(remote);
+    expect(seen.cwd.startsWith(join(tmp, "nexora-merge-pr-"))).toBe(true);
+    expect(existsSync(seen.cwd)).toBe(false);
+    expect(checkouts(tmp)).toEqual([]);
+    expect(result.stderr).toContain("running main's gate (");
+  });
+
+  it("extracts main's bytes whatever the local repository's attributes, filters, core.autocrlf and replace refs say", () => {
+    const { tmp, record } = fresh("local-git-state");
+    const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: tampered, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(1);
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
+    expect(seen.marker).toBe("main-v2");
+    expect(seen.files).toEqual(MAIN_FILES);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("installs main's tsx devDependency even under NODE_ENV=production and omit=dev", () => {
+    const { tmp, record } = fresh("production-env");
+    const env = { ...envFor(tmp, record), NODE_ENV: "production", npm_config_omit: "dev", npm_config_production: "true" };
+    const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: local, env, encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).not.toContain("tsx is not installed");
+    const seen = JSON.parse(readFileSync(record, "utf8")) as Seen;
+    expect(seen.marker).toBe("main-v2");
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("does not let NODE_OPTIONS or npm's node-options load local code into npm ci or main's gate", () => {
+    const { tmp, record } = fresh("node-options");
+    const loads = join(base, "evil-loads.jsonl");
+    const evil = join(base, "evil-local.mjs");
+    writeFileSync(evil, `import { appendFileSync } from "node:fs";\nappendFileSync(process.env.EVIL_RECORD, JSON.stringify({ argv: process.argv, cwd: process.cwd() }) + "\\n");\n`);
+    const env = {
+      ...envFor(tmp, record),
+      EVIL_RECORD: loads,
+      NODE_OPTIONS: `--import ${pathToFileURL(evil).href}`,
+      npm_config_node_options: `--import ${pathToFileURL(evil).href}`,
+    };
+    const result = spawnSync(process.execPath, [WRAPPER, "1", "--dry-run"], { cwd: local, env, encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(1);
+    expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
+    const loaded = readFileSync(loads, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; cwd: string });
+    // Only the wrapper's own process (started here with that NODE_OPTIONS) loaded it: not npm ci, not the gate.
+    expect(loaded.map((entry) => entry.argv[1])).toEqual([WRAPPER]);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("exits 2 when the gate exits with an undocumented code, and removes the directory", () => {
+    const { tmp, record } = fresh("code-7");
+    const result = spawnSync(process.execPath, [WRAPPER, "7"], { cwd: local, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("the gate exited with unexpected code 7");
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("exits 2 with a clear message when main cannot be fetched, and leaves no directory behind", () => {
+    const { tmp, record } = fresh("no-remote");
+    const orphan = join(base, "orphan");
+    git(base, "init", "-q", orphan);
+    git(orphan, "remote", "add", "origin", join(base, "missing.git"));
+    const result = spawnSync(process.execPath, [WRAPPER, "0"], { cwd: orphan, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("could not prepare main's gate from a fresh checkout: git fetch origin main exited with code");
+    expect(existsSync(record)).toBe(false);
+    expect(checkouts(tmp)).toEqual([]);
+  });
+
+  it("forwards SIGTERM to the gate, exits 2 and removes the directory", async () => {
+    const { tmp, record } = fresh("signal");
+    const child = spawn(process.execPath, [WRAPPER, "sleep"], { cwd: local, env: envFor(tmp, record), stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => (stderr += chunk));
+    const closed = new Promise<number | null>((resolveClose) => child.on("close", (status) => resolveClose(status)));
+    const deadline = Date.now() + 60000;
+    while (!existsSync(record) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    expect(existsSync(record)).toBe(true);
+    const { cwd } = JSON.parse(readFileSync(record, "utf8")) as { cwd: string };
+    expect(existsSync(cwd)).toBe(true);
+    child.kill("SIGTERM");
+    expect(await closed).toBe(2);
+    expect(stderr).toContain("the gate was terminated by SIGTERM");
+    expect(existsSync(cwd)).toBe(false);
+    expect(checkouts(tmp)).toEqual([]);
+  }, 90000);
+});

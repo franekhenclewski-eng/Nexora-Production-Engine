@@ -13,7 +13,8 @@
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
- *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its code and tests) is removed;
+ *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its wrapper that runs main's
+ *    gate from a fresh checkout of main, its code and tests) is removed;
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
  *
@@ -291,8 +292,11 @@ if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) 
 }
 
 // 9c. Gated merge (NEXORA-OP-1 §2.5): the agent merges only through `npm run merge-pr`, whose conditions are
-//     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped.
-const MERGE_PR_SCRIPT = "tsx src/github/merge-pr-cli.ts";
+//     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped. The script runs the
+//     wrapper scripts/merge-pr.mjs, which runs main's gate (src/github/merge-pr-cli.ts) from a fresh checkout of
+//     refs/heads/main with main's lockfile, not the local tree and its node_modules.
+const MERGE_PR_SCRIPT = "node scripts/merge-pr.mjs";
+const MERGE_PR_WRAPPER = "scripts/merge-pr.mjs";
 if (existsSync(join(root, POLICY))) {
   const s25 = read(POLICY).match(/^### 2\.5 Merging into `main`[\s\S]*?(?=^#{2,3} |(?![\s\S]))/m)?.[0];
   if (!s25) errors.push(`${POLICY} must keep §2.5 (### 2.5 Merging into \`main\`, the gated merge)`);
@@ -304,8 +308,16 @@ try {
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }
-for (const file of ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts"]) {
+for (const file of [MERGE_PR_WRAPPER, "src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts", "tests/merge-pr-wrapper.test.ts"]) {
   if (!existsSync(join(root, file))) errors.push(`missing ${file} (gated merge, NEXORA-OP-1 §2.5)`);
+}
+if (existsSync(join(root, MERGE_PR_WRAPPER))) {
+  const wrapper = read(MERGE_PR_WRAPPER);
+  for (const needle of ['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"cat-file"']) {
+    if (!wrapper.includes(needle)) {
+      errors.push(`${MERGE_PR_WRAPPER} must run main's gate from a fresh checkout of main (it no longer names ${needle}, NEXORA-OP-1 §2.5)`);
+    }
+  }
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).

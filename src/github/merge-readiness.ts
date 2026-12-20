@@ -47,6 +47,7 @@ export const PROTECTED_PATHS = [
   ".claude/settings*.json",
   "scripts/hooks/",
   "scripts/check-policy.mjs",
+  "scripts/merge-pr.mjs",
   ".github/workflows/ci.yml",
   "src/github/",
   "src/quality/graphify-ledger.ts",

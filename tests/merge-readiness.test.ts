@@ -718,7 +718,7 @@ const SCRIPTS: Record<string, string> = {
   "check:policy": "node scripts/check-policy.mjs",
   "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
   nexora: "tsx src/cli.ts",
-  "merge-pr": "tsx src/github/merge-pr-cli.ts",
+  "merge-pr": "node scripts/merge-pr.mjs",
   verify: "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build",
 };
 
@@ -732,6 +732,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
     "scripts/hooks/guard-git.mjs",
     "scripts/hooks/another-hook.mjs",
     "scripts/check-policy.mjs",
+    "scripts/merge-pr.mjs",
     ".github/workflows/ci.yml",
     "src/github/merge-readiness.ts",
     "src/github/merge-pr-cli.ts",
@@ -759,6 +760,7 @@ describe("merge readiness: protected paths (the permission core) and the gate th
       ".claude/settings*.json",
       "scripts/hooks/",
       "scripts/check-policy.mjs",
+      "scripts/merge-pr.mjs",
       ".github/workflows/ci.yml",
       "src/github/",
       "src/quality/graphify-ledger.ts",

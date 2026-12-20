@@ -331,7 +331,24 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   GitHub's own refusal when the head moved. The hook normalizes `gh api` endpoints (percent-escapes, case, repeated
   slashes) and denies a non-GET pull-request endpoint with a run-time part after `pulls/<n>/`, so spellings such as
   `…/pulls/1/MERGE` or `…/pulls/1/merg$(printf e)` do not reach the merge API around the gate; a run-time pull
-  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed.
+  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed. The gate does not run from the local tree:
+  `npm run merge-pr` runs `scripts/merge-pr.mjs` (Node built-ins only), which fetches `refs/heads/main`, writes
+  exactly that commit's tree into a fresh temporary directory, installs `main`'s lockfile there
+  (`npm ci --include=dev --ignore-scripts`, so NODE_ENV=production or `omit=dev` cannot leave out `main`'s tsx) and
+  runs `main`'s gate with `main`'s tsx, so neither the local tree's files nor the local `node_modules` are the code
+  that judges and merges; the directory is removed afterwards. `npm ci` and the gate get the caller's environment
+  without the variables that load code or change module resolution (`NODE_OPTIONS`, `NODE_PATH`,
+  `TSX_TSCONFIG_PATH`, `ESBUILD_BINARY_PATH`, npm's `node-options`). The tree is written
+  by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
+  fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
+  `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a
+  mismatch stops the run. What remains local, and can still decide what runs, is the wrapper itself (protected,
+  and kept in place by `check:policy`), the caller's environment and npm configuration (`npm run` turns a local,
+  even uncommitted, `.npmrc` `node-options` into `NODE_OPTIONS` before the wrapper starts, so that code runs in the
+  wrapper's own process; only its children are cleaned), `git` with the repository's `origin` URL (which `main` is
+  fetched from) and local git configuration, `npm` with the user's npm configuration (packages are checked against
+  the lockfile's integrity hashes), `node` and `gh`. The wrapper does not stop a local change to any of these;
+  it gives no more than a local edit of the wrapper itself would.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
   targets and Git hooks. In particular a program or script run earlier in the same command line may itself

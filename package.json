@@ -26,7 +26,7 @@
     "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
     "nexora": "tsx src/cli.ts",
     "graphify:triage": "tsx src/quality/graphify-triage-cli.ts",
-    "merge-pr": "tsx src/github/merge-pr-cli.ts",
+    "merge-pr": "node scripts/merge-pr.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build"
   },
   "dependencies": {

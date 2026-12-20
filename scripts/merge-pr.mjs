@@ -1,0 +1,455 @@
+#!/usr/bin/env node
+/**
+ * Entry point of the gated merge (NEXORA-OP-1 §2.5): `npm run merge-pr -- <args>` runs this file.
+ *
+ * The gate (src/github/merge-pr-cli.ts) judges repository content, but the code and the packages that
+ * execute it would otherwise come from the local checkout and its node_modules. This wrapper runs `main`'s
+ * gate instead, from a fresh checkout of `main` with `main`'s lockfile:
+ *
+ *   1. `git fetch --no-tags origin refs/heads/main` (fully qualified: a tag named `main` cannot stand in) and
+ *      the full id of the fetched commit (FETCH_HEAD);
+ *   2. a new temporary directory (mkdtemp under the OS temp dir) holding exactly that commit's tree, written
+ *      by this file from raw objects (`git cat-file --batch`, replace refs off), each checked against its id
+ *      from the commit down. Not `git archive`: that applies the local repository's attributes and
+ *      configuration (.git/info/attributes, filter drivers, core.autocrlf, export-ignore), untracked state
+ *      that would change or drop main's files. No .git, no local file;
+ *   3. `npm ci --include=dev --ignore-scripts --no-audit --no-fund` there (main's package-lock.json; tsx is a
+ *      devDependency, and `--include=dev` wins over NODE_ENV=production or an `omit=dev` in the npm config);
+ *   4. main's tsx (the `bin` of node_modules/tsx) on src/github/merge-pr-cli.ts with the arguments passed
+ *      through unchanged, cwd = that directory, GIT_DIR = this repository's git dir (the CLI reads the
+ *      origin URL from it, the only repository context it uses).
+ *
+ * Steps 3 and 4 get the caller's environment without the variables that load code into node or change how
+ * modules and the TypeScript config resolve (CODE_LOADING_ENV: NODE_OPTIONS, NODE_PATH, TSX_TSCONFIG_PATH,
+ * ESBUILD_BINARY_PATH, npm's node-options), so they cannot inject local code into main's gate or its install.
+ * The wrapper's own process is not covered: `npm run` turns a local .npmrc `node-options` into its
+ * NODE_OPTIONS before this file runs (see docs/quality/GUARD-RAILS.md).
+ *
+ * Exit code: the CLI's own 0, 1, 2 or 3 (0 merged or ready with --dry-run, 1 not ready, 2 usage or API
+ * error, 3 retryable); 2 when steps 1-3 fail, when the CLI is killed by a signal or exits with any other
+ * code. The temporary directory is removed in every case (finally; SIGINT, SIGTERM and SIGHUP are forwarded
+ * to the running child and then handled like any other failure).
+ *
+ * Plain Node ESM with node: built-ins only: it must run before any package is installed. Every child
+ * process is started with an argument array, never through a shell.
+ */
+import { spawn } from "node:child_process";
+import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const MAIN_REF = "refs/heads/main";
+export const CLI_PATH = "src/github/merge-pr-cli.ts";
+/** `--include=dev`: main's tsx is a devDependency, and the flag wins over NODE_ENV=production and omit=dev. */
+export const NPM_CI_ARGS = Object.freeze(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
+export const FETCH_ARGS = Object.freeze(["fetch", "--no-tags", "--quiet", "origin", MAIN_REF]);
+export const RESOLVE_ARGS = Object.freeze(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
+/** Reads raw objects by id from stdin: no filters, no textconv, no end-of-line conversion, no attributes. */
+export const CAT_FILE_ARGS = Object.freeze(["cat-file", "--batch"]);
+export const GIT_DIR_ARGS = Object.freeze(["rev-parse", "--absolute-git-dir"]);
+/** The CLI's documented exit codes, propagated unchanged. */
+export const CLI_EXIT_CODES = Object.freeze([0, 1, 2, 3]);
+/** Exit code for a failure of the wrapper itself (fetch, checkout, install) or an abnormal CLI exit. */
+export const SETUP_FAILED = 2;
+export const FORWARDED_SIGNALS = Object.freeze(["SIGINT", "SIGTERM", "SIGHUP"]);
+
+/** A failure of steps 1-3. */
+export class SetupError extends Error {}
+
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** A full git object id (SHA-1 or SHA-256) from command output; throws SetupError otherwise. */
+export function parseObjectId(text, what) {
+  const id = String(text).trim();
+  if (!OBJECT_ID.test(id)) throw new SetupError(`${what}: expected a full object id, got ${JSON.stringify(id)}`);
+  return id;
+}
+
+/**
+ * The environment of `git cat-file`: the caller's with replace refs (refs/replace/*, local state that would
+ * substitute other objects for main's) switched off. Raw objects are never filtered, smudged or converted, so
+ * no attribute or configuration of the local repository changes what is read; the hashes are checked anyway.
+ */
+export function objectReadEnv(env) {
+  return { ...env, GIT_NO_REPLACE_OBJECTS: "1" };
+}
+
+/** The hash algorithm of a full object id: SHA-256 for 64 hex digits, SHA-1 for 40. */
+export function hashAlgorithmOf(oid) {
+  return parseObjectId(oid, "object").length === 64 ? "sha256" : "sha1";
+}
+
+/** The id git gives an object of `type` with the bytes `data`, with `oid`'s hash algorithm. */
+export function objectIdOf(type, data, oid) {
+  return createHash(hashAlgorithmOf(oid)).update(`${type} ${data.length}\0`).update(data).digest("hex");
+}
+
+/**
+ * Parses the output of `git cat-file --batch` for `oids` (in order): each `<oid> <type> <size>\n<bytes>\n`.
+ * Throws SetupError for a missing object, an object of another type than requested, a malformed record, or
+ * bytes whose hash is not the requested id (a tampered or replaced object in the local object store).
+ */
+export function parseBatch(buffer, requests) {
+  const out = [];
+  let pos = 0;
+  for (const { oid, type } of requests) {
+    const nl = buffer.indexOf(0x0a, pos);
+    if (nl < 0) throw new SetupError(`git cat-file: truncated output before ${oid}`);
+    const header = buffer.toString("utf8", pos, nl).split(" ");
+    if (header[0] !== oid) throw new SetupError(`git cat-file: expected ${oid}, got ${JSON.stringify(header.join(" "))}`);
+    if (header[1] === "missing" || header.length !== 3) throw new SetupError(`main's object ${oid} is missing from the local repository`);
+    if (header[1] !== type) throw new SetupError(`main's object ${oid} is a ${header[1]}, expected a ${type}`);
+    if (!/^(?:0|[1-9][0-9]*)$/.test(header[2])) throw new SetupError(`git cat-file: bad size for ${oid}`);
+    const size = Number(header[2]);
+    const end = nl + 1 + size;
+    if (end >= buffer.length || buffer[end] !== 0x0a) throw new SetupError(`git cat-file: truncated object ${oid}`);
+    const data = buffer.subarray(nl + 1, end);
+    if (objectIdOf(type, data, oid) !== oid) throw new SetupError(`main's object ${oid} does not match its id in the local repository`);
+    out.push(data);
+    pos = end + 1;
+  }
+  if (pos !== buffer.length) throw new SetupError("git cat-file: unexpected trailing output");
+  return out;
+}
+
+/** The root tree id of a commit object (its first line, `tree <id>`). */
+export function commitTree(data, oid) {
+  const match = /^tree ([0-9a-f]+)\n/.exec(data.toString("utf8", 0, Math.min(data.length, 200)));
+  if (!match || match[1].length !== oid.length) throw new SetupError(`main's commit ${oid} has no tree line`);
+  return match[1];
+}
+
+/** The entry kinds of a tree, by git mode; any other mode is refused. */
+export const TREE_MODES = Object.freeze({ 40000: "tree", 100644: "file", 100755: "executable", 120000: "symlink", 160000: "gitlink" });
+
+/**
+ * Parses a tree object: repeated `<mode> <name>\0<raw id>`. Names must be one plain path component
+ * (not empty, `.`, `..` or `.git` in any case, no `/` or `\`, valid UTF-8), as git itself requires to check one out.
+ */
+export function parseTree(data, oid) {
+  const idBytes = oid.length / 2;
+  const entries = [];
+  let pos = 0;
+  while (pos < data.length) {
+    const sp = data.indexOf(0x20, pos);
+    const nul = sp < 0 ? -1 : data.indexOf(0x00, sp + 1);
+    if (sp < 0 || nul < 0 || nul + 1 + idBytes > data.length) throw new SetupError(`main's tree ${oid} is malformed`);
+    const mode = data.toString("latin1", pos, sp);
+    const raw = data.subarray(sp + 1, nul);
+    const name = raw.toString("utf8");
+    const kind = Object.hasOwn(TREE_MODES, mode) ? TREE_MODES[mode] : undefined;
+    if (!kind) throw new SetupError(`main's tree ${oid} has an entry with the unsupported mode ${JSON.stringify(mode)}`);
+    if (!Buffer.from(name, "utf8").equals(raw) || name === "" || name === "." || name === ".." || name.toLowerCase() === ".git" || /[/\\]/.test(name)) {
+      throw new SetupError(`main's tree ${oid} has an entry with the unsafe name ${JSON.stringify(name)}`);
+    }
+    entries.push({ kind, name, oid: data.toString("hex", nul + 1, nul + 1 + idBytes) });
+    pos = nul + 1 + idBytes;
+  }
+  return entries;
+}
+
+/**
+ * Writes exactly the tree of commit `sha` into the empty directory `dir`, reading raw objects with
+ * `readObjects(requests)` (an array of { oid, type } -> their verified bytes, in order) one tree level at a
+ * time. Every object is checked against its id, from the commit down, so the files written are main's bytes:
+ * no filter, smudge, end-of-line conversion, export-ignore or export-subst, and no local object stands in.
+ * Files are created exclusively (never through an existing path); a gitlink becomes an empty directory.
+ */
+export async function writeCommitTree(sha, dir, readObjects) {
+  parseObjectId(sha, "main's commit");
+  const [commit] = await readObjects([{ oid: sha, type: "commit" }]);
+  let level = [{ oid: commitTree(commit, sha), type: "tree", path: dir }];
+  while (level.length > 0) {
+    const objects = await readObjects(level.map(({ oid, type }) => ({ oid, type })));
+    const next = [];
+    level.forEach((item, i) => {
+      const data = objects[i];
+      if (item.type === "blob") {
+        if (item.kind === "symlink") symlinkSync(data.toString("utf8"), item.path);
+        else writeFileSync(item.path, data, { flag: "wx", mode: item.kind === "executable" ? 0o755 : 0o644 });
+        return;
+      }
+      for (const entry of parseTree(data, item.oid)) {
+        const path = join(item.path, entry.name);
+        if (entry.kind === "tree") {
+          mkdirSync(path);
+          next.push({ oid: entry.oid, type: "tree", path });
+        } else if (entry.kind === "gitlink") {
+          mkdirSync(path);
+        } else {
+          next.push({ oid: entry.oid, type: "blob", kind: entry.kind, path });
+        }
+      }
+    });
+    level = next;
+  }
+}
+
+/** The node arguments that run main's gate: tsx's cli entry, the CLI file, then the user's arguments unchanged. */
+export function gateArgs(tsxEntry, argv) {
+  return [tsxEntry, CLI_PATH, ...argv];
+}
+
+/**
+ * Environment variables that load code into a node process or change how its modules or its TypeScript config
+ * resolve: node's preload options and module path, tsx's tsconfig, esbuild's binary, and npm's `node-options`
+ * (npm reads `npm_config_*` in any case, with `-` or `_`). Kept out of npm ci and main's gate.
+ */
+export const CODE_LOADING_ENV = Object.freeze(["NODE_OPTIONS", "NODE_PATH", "TSX_TSCONFIG_PATH", "ESBUILD_BINARY_PATH", "npm_config_node_options"]);
+
+const envKey = (name) => name.toLowerCase().replace(/-/g, "_");
+const CODE_LOADING_KEYS = new Set(CODE_LOADING_ENV.map(envKey));
+
+/** The caller's environment without CODE_LOADING_ENV (compared case-insensitively, `-` as `_`); a new object. */
+export function childEnv(env) {
+  const out = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (!CODE_LOADING_KEYS.has(envKey(name))) out[name] = value;
+  }
+  return out;
+}
+
+/** The environment of `npm ci` in the fresh checkout: the caller's without the code-loading variables. */
+export function installEnv(env) {
+  return childEnv(env);
+}
+
+/**
+ * The environment of the gate: the caller's without the code-loading variables, with GIT_DIR pointing at this
+ * repository's git dir and no GIT_WORK_TREE.
+ */
+export function gateEnv(env, gitDir) {
+  const out = { ...childEnv(env), GIT_DIR: gitDir };
+  delete out.GIT_WORK_TREE;
+  return out;
+}
+
+/**
+ * The absolute path of tsx's cli entry in the checkout `dir`, from the `bin` of node_modules/tsx/package.json.
+ * Refuses a bin that leaves the package directory.
+ */
+export function tsxEntry(dir, read = (path) => readFileSync(path, "utf8")) {
+  const pkgDir = join(dir, "node_modules", "tsx");
+  let pkg;
+  try {
+    pkg = JSON.parse(read(join(pkgDir, "package.json")));
+  } catch (error) {
+    throw new SetupError(`main's tsx is not installed (node_modules/tsx/package.json: ${messageOf(error)})`);
+  }
+  const bin = typeof pkg?.bin === "string" ? pkg.bin : pkg?.bin?.tsx;
+  if (typeof bin !== "string" || bin === "") throw new SetupError("node_modules/tsx/package.json has no tsx bin");
+  const entry = resolve(pkgDir, bin);
+  if (!entry.startsWith(pkgDir + sep)) throw new SetupError(`the tsx bin ${JSON.stringify(bin)} leaves the package directory`);
+  return entry;
+}
+
+/**
+ * The wrapper's exit code for the CLI's result: its own 0-3 unchanged; 2 for a death by signal or any other
+ * code (with the reason in `note`).
+ */
+export function exitCodeOf(result) {
+  const { status, signal } = result;
+  if (typeof status === "number" && CLI_EXIT_CODES.includes(status)) return { code: status };
+  if (signal) return { code: SETUP_FAILED, note: `the gate was terminated by ${signal}` };
+  return { code: SETUP_FAILED, note: `the gate exited with unexpected code ${String(status)}` };
+}
+
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Checks a finished setup child; throws SetupError unless it exited 0. */
+export function requireSuccess(what, result) {
+  if (result.status === 0) return result;
+  const how = result.signal ? `was terminated by ${result.signal}` : `exited with code ${String(result.status)}`;
+  throw new SetupError(`${what} ${how}`);
+}
+
+/**
+ * Children started by this process, the temporary directories it still holds and the first forwarded signal;
+ * used by the default dependencies.
+ */
+const live = { children: new Set(), dirs: new Set(), signal: undefined };
+
+/**
+ * Starts `command` with an argument array (never a shell) and resolves with { status, signal, stdout }
+ * (stdout only when `capture`). stdin may be another child's stdout stream.
+ */
+function spawnChild(command, args, { cwd, env, capture = false, stdin = "ignore", stdout } = {}) {
+  return new Promise((resolvePromise, reject) => {
+    if (live.signal) {
+      reject(new SetupError(`interrupted by ${live.signal}`));
+      return;
+    }
+    const child = spawn(command, args, {
+      cwd,
+      env: env ?? process.env,
+      shell: false,
+      windowsHide: true,
+      stdio: [stdin, capture ? "pipe" : (stdout ?? "inherit"), "inherit"],
+    });
+    live.children.add(child);
+    let out = "";
+    if (capture) {
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        out += chunk;
+      });
+    }
+    child.on("error", (error) => {
+      live.children.delete(child);
+      reject(new SetupError(`${command}: ${messageOf(error)}`));
+    });
+    child.on("close", (status, signal) => {
+      live.children.delete(child);
+      resolvePromise({ status, signal, stdout: out });
+    });
+  });
+}
+
+/**
+ * `git cat-file --batch` for `requests` (an array of { oid, type }) in the repository `repo`, replace refs off;
+ * resolves with each object's bytes, checked against its id (parseBatch).
+ */
+function catFileBatch(repo, requests) {
+  return new Promise((resolvePromise, reject) => {
+    if (live.signal) {
+      reject(new SetupError(`interrupted by ${live.signal}`));
+      return;
+    }
+    const child = spawn("git", [...CAT_FILE_ARGS], {
+      cwd: repo,
+      env: objectReadEnv(process.env),
+      shell: false,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    live.children.add(child);
+    const chunks = [];
+    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    // A git that exits early closes its stdin; the exit status below reports the failure.
+    child.stdin.on("error", () => {});
+    child.on("error", (error) => {
+      live.children.delete(child);
+      reject(new SetupError(`git cat-file: ${messageOf(error)}`));
+    });
+    child.on("close", (status, signal) => {
+      live.children.delete(child);
+      try {
+        requireSuccess("git cat-file", { status, signal });
+        resolvePromise(parseBatch(Buffer.concat(chunks), requests));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    child.stdin.end(requests.map(({ oid }) => `${parseObjectId(oid, "object")}\n`).join(""));
+  });
+}
+
+/** Writes exactly main's commit `sha` from the repository `repo` into `dir` (writeCommitTree over cat-file). */
+function extractTree(repo, sha, dir) {
+  return writeCommitTree(sha, dir, (requests) => catFileBatch(repo, requests));
+}
+
+export const defaultDeps = {
+  cwd: () => process.cwd(),
+  env: () => process.env,
+  execPath: process.execPath,
+  log: (line) => process.stderr.write(`${line}\n`),
+  mkdtemp: () => {
+    const dir = mkdtempSync(join(tmpdir(), "nexora-merge-pr-"));
+    live.dirs.add(dir);
+    return dir;
+  },
+  remove: (dir) => {
+    rmSync(dir, { recursive: true, force: true });
+    live.dirs.delete(dir);
+  },
+  git: (repo, args, capture = false) => spawnChild("git", args, { cwd: repo, capture, stdout: process.stderr }),
+  extract: extractTree,
+  // npm's own output goes to stderr: stdout carries only the gate's report.
+  install: (dir, env) => spawnChild("npm", NPM_CI_ARGS, { cwd: dir, env, stdout: process.stderr }),
+  tsxEntry: (dir) => tsxEntry(dir),
+  runGate: (command, args, options) => spawnChild(command, args, options),
+};
+
+/**
+ * Prepares main's gate in a fresh temporary checkout and runs it with `argv`; returns the exit code.
+ * The temporary directory is removed whatever happens.
+ */
+export async function runWrapper(argv, deps = defaultDeps) {
+  const repo = deps.cwd();
+  let dir;
+  try {
+    let sha;
+    let gitDir;
+    let entry;
+    try {
+      requireSuccess("git fetch origin main", await deps.git(repo, [...FETCH_ARGS]));
+      sha = parseObjectId(requireSuccess("git rev-parse FETCH_HEAD", await deps.git(repo, [...RESOLVE_ARGS], true)).stdout, "main's fetched commit");
+      gitDir = requireSuccess("git rev-parse --absolute-git-dir", await deps.git(repo, [...GIT_DIR_ARGS], true)).stdout.trim();
+      if (gitDir === "") throw new SetupError("git rev-parse --absolute-git-dir printed nothing");
+      dir = deps.mkdtemp();
+      await deps.extract(repo, sha, dir);
+      requireSuccess("npm ci", await deps.install(dir, installEnv(deps.env())));
+      entry = deps.tsxEntry(dir);
+    } catch (error) {
+      deps.log(`merge-pr: could not prepare main's gate from a fresh checkout: ${messageOf(error)}`);
+      return SETUP_FAILED;
+    }
+    deps.log(`merge-pr: running main's gate (${sha}) from a fresh checkout of main`);
+    let result;
+    try {
+      result = await deps.runGate(deps.execPath, gateArgs(entry, argv), { cwd: dir, env: gateEnv(deps.env(), gitDir) });
+    } catch (error) {
+      deps.log(`merge-pr: could not run main's gate: ${messageOf(error)}`);
+      return SETUP_FAILED;
+    }
+    const { code, note } = exitCodeOf(result);
+    if (note) deps.log(`merge-pr: ${note}`);
+    return code;
+  } finally {
+    if (dir !== undefined) {
+      try {
+        deps.remove(dir);
+      } catch (error) {
+        deps.log(`merge-pr: could not remove the temporary checkout ${dir}: ${messageOf(error)}`);
+      }
+    }
+  }
+}
+
+function invokedDirectly() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  // Any way out that is not the normal end below (an exception, an event loop that empties with a step still
+  // pending) exits 2, never 0, and still removes the temporary checkout.
+  process.exitCode = SETUP_FAILED;
+  process.on("exit", () => {
+    for (const dir of live.dirs) rmSync(dir, { recursive: true, force: true });
+  });
+  for (const name of FORWARDED_SIGNALS) {
+    process.on(name, () => {
+      live.signal ??= name;
+      for (const child of live.children) child.kill(name);
+    });
+  }
+  runWrapper(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (error) => {
+      process.stderr.write(`merge-pr: ${messageOf(error)}\n`);
+      process.exit(SETUP_FAILED);
+    },
+  );
+}
