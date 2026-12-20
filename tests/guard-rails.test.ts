@@ -1875,6 +1875,103 @@ describe("guard-git: an unquoted run-time expansion splits into words wherever i
   });
 });
 
+describe("guard-git: shell aliases are expanded where a command word names them (verifier round 1, finding 1)", () => {
+  it.each([
+    // the alias calls a function whose body sets the trap: the trap counts from there
+    'shopt -s expand_aliases\nf() { trap "git push origin HEAD" EXIT; }\nalias g=f\ng\ngit checkout main',
+    "f() { trap 'git push origin HEAD' EXIT; }; alias g='f'; eval g; git checkout main",
+    "alias g=f; f() { trap 'git push origin HEAD' EXIT; }; eval g; git checkout main",
+    // the alias sets the trap itself
+    "alias g='trap \"git push origin HEAD\" EXIT'; eval g; git checkout main",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    // the arguments after the alias go with its value, as bash expands it
+    "alias g='git push origin'; eval g --force x",
+    "shopt -s expand_aliases\nalias g='git push origin'\ng --force x",
+    // a value that ends in a blank makes the next word an alias too
+    "shopt -s expand_aliases\nalias s='sudo '\nalias p='git push origin'\ns p --force x",
+  ])("denies %s (force push through an alias)", (command) => {
+    expect(hookDecision(command)).toMatch(/force-push/);
+  });
+
+  it.each([
+    "alias ll='ls -la'; ll; git push origin claude/x",
+    "alias p='git push origin'; eval p claude/x",
+    // defined, never used: the function is not called
+    "f() { trap 'git push origin HEAD' EXIT; }; alias g=f; git checkout main",
+    // aliases that name each other expand once each
+    "alias a=b; alias b=a; eval a; git push origin claude/x",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: a trap set in a process that may outlive the next commands counts after them (verifier round 1, finding 2)", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; sleep 2; }";
+  it.each([
+    `${SET_EXIT}; coproc f; git checkout main`,
+    `${SET_EXIT}; (f) & git checkout main`,
+    `${SET_EXIT}; (f) | cat & git checkout main`,
+    `${SET_EXIT}; export -f f; bash -c f & git checkout main`,
+    `${SET_EXIT}; echo x > >(f); git checkout main`,
+    "(trap 'git push origin HEAD' EXIT; sleep 2) & git checkout main",
+    // a background process started by a subshell that has ended may still be running
+    "( (trap 'git push origin HEAD' EXIT; sleep 2) & ); git checkout main",
+    "f() { (trap 'git push origin HEAD' EXIT; sleep 2) & }; f; git checkout main",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out|cannot determine the branch|without an explicit branch/);
+  });
+
+  it.each([
+    // a subshell that is waited for has run its EXIT trap before the checkout
+    `${SET_EXIT}; (f); git checkout main`,
+    "(trap 'git push origin HEAD' EXIT; git push origin claude/x); git checkout main",
+    // never called
+    "f() { (trap 'git push origin HEAD' EXIT; sleep 2) & }; git checkout main",
+    "(trap 'echo done' EXIT; npm test) & git push origin claude/x; wait",
+    // a loop that starts such a process on each pass still reaches its fixed point
+    "for i in 1 2 3; do (trap 'rm -f x' EXIT; npm test) & done; wait; git push origin claude/x",
+    "for d in a b c d e f g h; do (cd $d; trap 'rm -f x' EXIT; npm test) & done; wait; git push origin claude/x",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: `command` / `builtin` before a declaration command split its arguments (verifier round 1, finding 3)", () => {
+  it.each([
+    'B=claude/feature; X=$(cat f); command export A=$X; git push origin "$B"',
+    'B=claude/feature; X=$(cat f); builtin export A=$X; git push origin "$B"',
+    'B=claude/feature; X=$(cat f); command declare A=$X; git push origin "$B"',
+  ])("denies %s (X='x B=main' also assigns B)", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each(['B=claude/feature; X=$(cat f); export A=$X; git push origin "$B"', "command export A=1; git push origin claude/x"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: wildcards in unquoted known values are patterns (verifier round 1, finding 4)", () => {
+  it.each([
+    "touch -- --hard; X='?-hard'; git reset $X",
+    "touch -- --force; X='?-force'; git push origin claude/x $X",
+    "touch -- -D; X='?D'; git branch $X claude/old",
+    "X='*'; git reset $X",
+    "bash -c 'git reset $1' _ '[-]-hard'",
+    "X=; git reset ${X:-?-hard}",
+    "X=; Y='?-hard'; git reset ${X:-$Y}",
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/file-name pattern/);
+  });
+
+  it.each(["X='?-hard'; git reset \"$X\"", "X='src/*.ts'; git add $X", "X='src/*.ts'; git reset HEAD $X"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
 describe("guard-git: decisions made in this process are the hook process's decisions", () => {
   it.each([
     ["git push --force origin x", "claude/feature"],

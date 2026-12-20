@@ -305,9 +305,10 @@ class Parser {
     let cur = null;
     // The name of a function whose body (the next compound command) is being read: NAME() / function NAME.
     let fnName = null;
-    const ensure = () => {
+    // `at`: where the command starts in the source (its first word or redirection), for node.raw.
+    const ensure = (at = this.i) => {
       if (!cur) fnName = null;
-      return (cur ??= { type: "cmd", words: [], redirs: [], heredocs: [], start: this.i, op: null });
+      return (cur ??= { type: "cmd", words: [], redirs: [], heredocs: [], start: at, op: null });
     };
     const defines = (node) => {
       if (fnName !== null) node.defines = fnName;
@@ -496,10 +497,10 @@ class Parser {
       const start = this.i;
       const word = this.readWord();
       if (/^\d+$/.test(src.slice(start, this.i)) && (src[this.i] === "<" || src[this.i] === ">") && src[this.i + 1] !== "(") {
-        this.parseRedirect(ensure()); // file-descriptor prefix such as 2>&1
+        this.parseRedirect(ensure(start)); // file-descriptor prefix such as 2>&1
         continue;
       }
-      const target = ensure();
+      const target = ensure(start);
       if (target.type !== "cmd" || target.closed) throw new ParseError("unexpected word after a compound command");
       // `function NAME { …; }` (no parentheses): like NAME() { …; }, the body is parsed as commands.
       if (target.words.length === 2 && litWord(target.words[0]) === "function" && litWord(target.words[1]) !== null) target.words = [];
@@ -618,7 +619,7 @@ class Parser {
       }
     }
     flush();
-    return { segs, raw: src.slice(start, this.i) };
+    return { segs, raw: src.slice(start, this.i), start };
   }
 
   /** Reads double-quoted content up to `term` ('"'), or to the end for heredoc bodies (term null). */
@@ -851,8 +852,48 @@ const union = (a, b) => [...new Set([...a, ...b])];
 
 function forkCtx(ctx) {
   // A subshell starts with the traps of its parent (bash keeps ERR / DEBUG / RETURN under set -E / -T):
-  // they are re-checked after its commands too, but traps it sets itself end with it.
-  return { ...ctx, cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), depth: ctx.depth + 1, traps: new Map(ctx.traps) };
+  // they are re-checked after its commands too. Traps it sets itself end with it, unless it may still be
+  // running when the parent goes on (ctx.async: see registerTrap).
+  return { ...ctx, cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), depth: ctx.depth + 1, traps: new Map(ctx.traps), parentCtx: ctx };
+}
+
+/**
+ * Evaluates `fn` in `child`, a context that may still be running when the commands after it run (a
+ * background subshell or shell, a coprocess, a process substitution): traps set in it or in the contexts
+ * inside it count after those commands too (registerTrap). When it is done, a trap it added that would be
+ * checked exactly like one already recorded (same action, directories and variables) is dropped, so a loop
+ * that starts such a process each time reaches its fixed point.
+ */
+function inAsync(child, fn) {
+  child.async = true;
+  const before = new Set(child.asyncTraps);
+  const result = fn();
+  const seen = new Set([...child.asyncTraps].filter((e) => e.sig !== undefined).map((e) => e.sig));
+  for (const entry of [...child.asyncTraps]) {
+    if (before.has(entry) || entry.sig !== undefined || !within(entry.ctx, child)) continue;
+    const sig = trapSignature(entry);
+    if (seen.has(sig)) child.asyncTraps.delete(entry);
+    else {
+      entry.sig = sig;
+      seen.add(sig);
+    }
+  }
+  return result;
+}
+
+/** True when context `c` is `root` or was created inside it (all of them have finished when `root` has). */
+function within(c, root) {
+  for (let x = c; x; x = x.parentCtx) if (x === root) return true;
+  return false;
+}
+
+/** What checking a trap action in a finished context depends on besides the shared state. */
+function trapSignature({ action, ctx }) {
+  const val = (v) => (v === UNKNOWN ? "?" : `'${v}`);
+  const vars = [...ctx.vars].map(([k, v]) => `${k}=${v.unset ? "!" : val(v.value)}${v.exported ? "x" : ""}${v.refSafe ? "r" : ""}`).sort();
+  const cwds = ctx.cwds.map(val).sort();
+  const positional = ctx.positional ? ctx.positional.map(val) : ["-"];
+  return JSON.stringify([action.text, cwds, vars, positional, !!ctx.appended, ctx.replace ?? null, ctx.feed ?? null, ctx.readonly.size]);
 }
 
 /**
@@ -982,11 +1023,18 @@ function registerTrap(fields, cc) {
   if (traps.has(action.text)) return;
   if (traps.size >= MAX_TRAPS) throw new Deny("the command sets too many trap actions to be checked");
   traps.set(action.text, action);
+  // A trap set in a subshell, coprocess, process substitution or shell that runs in the background may
+  // fire (its EXIT when that process ends) after any later command of the line: it is checked after each
+  // of them too, in the state of the process that set it and the branches as the line leaves them.
+  if (cc.ctx.async) {
+    if (cc.ctx.asyncTraps.size >= MAX_TRAPS) throw new Deny("the command sets too many trap actions to be checked");
+    cc.ctx.asyncTraps.add({ action, ctx: cc.ctx });
+  }
 }
 
 /** Checks every trap action of the shell in its current state (not inside a trap action itself). */
 function runTraps(ctx) {
-  if (ctx.traps.size === 0 || ctx.inTrap) return;
+  if ((ctx.traps.size === 0 && ctx.asyncTraps.size === 0) || ctx.inTrap) return;
   const before = saveState(ctx);
   // Nothing to do when the state (and the traps and functions) are those of the last check.
   if (ctx.trapChecked && sameState(ctx, ctx.trapChecked, before)) return;
@@ -996,6 +1044,7 @@ function runTraps(ctx) {
     for (const action of ctx.traps.values()) {
       runScript(action, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { sameShell: true });
     }
+    for (const entry of ctx.asyncTraps) if (entry.ctx !== ctx && !entry.ctx.inTrap) runAsyncTrap(entry);
   } finally {
     ctx.inTrap = false;
     ctx.conditional--;
@@ -1003,6 +1052,27 @@ function runTraps(ctx) {
   // The action may or may not have run by now.
   restoreState(ctx, joinStates(ctx, [before, saveState(ctx)]));
   ctx.trapChecked = saveState(ctx);
+}
+
+/**
+ * A trap a background process set, checked in that process's own state (its directory and variables;
+ * the branch state is shared, so it sees the checkouts made since). What the action changes in that
+ * process's directories and variables is put back; a checkout it makes stays (joined by runTraps).
+ */
+function runAsyncTrap({ action, ctx }) {
+  const cwds = ctx.cwds.slice();
+  const vars = new Map(ctx.vars);
+  ctx.inTrap = true;
+  ctx.conditional = (ctx.conditional ?? 0) + 1;
+  try {
+    runScript(action, { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null }, { sameShell: true });
+  } finally {
+    ctx.inTrap = false;
+    ctx.conditional--;
+    ctx.cwds = cwds;
+    ctx.vars.clear();
+    for (const [k, v] of vars) ctx.vars.set(k, v);
+  }
 }
 
 /** True when two saved states hold the same directories, branches, variables, writes and functions. */
@@ -1070,8 +1140,11 @@ function evalNode(node, ctx, piped, unconditional = false) {
     // NAME() compound: the body is checked where it is defined, but it does not run there: what it would
     // change (unset B, cd, git checkout, a trap it sets) is put back. Calls check it again in the state
     // where they run, so a trap set in the body counts from the first place the function may be called.
+    // So are the aliases it defines and the traps it sets in a background process.
     const saved = saveState(ctx);
     const traps = [...ctx.traps];
+    const asyncTraps = [...ctx.asyncTraps];
+    const aliases = [...ctx.aliases].map(([name, values]) => [name, new Set(values)]);
     ctx.jumps.push([]);
     ctx.conditional = (ctx.conditional ?? 0) + 1;
     try {
@@ -1082,10 +1155,21 @@ function evalNode(node, ctx, piped, unconditional = false) {
       restoreState(ctx, saved);
       ctx.traps.clear();
       for (const [text, action] of traps) ctx.traps.set(text, action);
+      ctx.asyncTraps.clear();
+      for (const entry of asyncTraps) ctx.asyncTraps.add(entry);
+      ctx.aliases.clear();
+      for (const [name, values] of aliases) ctx.aliases.set(name, values);
     }
     defineFunction(ctx, node);
     return;
   }
+  const aliased = aliasExpansions(node, ctx);
+  if (aliased.length > 0) return evalAliased(node, ctx, piped, aliased);
+  return evalCommand(node, ctx, piped, unconditional, outer);
+}
+
+/** A simple command: expands its words, then checks it (analyzeVariants). */
+function evalCommand(node, ctx, piped, unconditional, outer) {
   const expanded = withInput(ctx, outer, () => node.words.map((w) => expandWord(w, ctx)));
   const { stdin, piped: pipedIn } = withInput(ctx, outer, () => commandInput(node, ctx, piped));
   piped = pipedIn;
@@ -1104,6 +1188,117 @@ function evalNode(node, ctx, piped, unconditional = false) {
   analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op, unconditional });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Shell aliases. `alias NAME=VALUE` defines one; bash replaces an unquoted command word that names an
+// alias by its value (and, when the value ends in a blank, the next word too) before it parses the
+// command, also inside eval and in later lines. A command whose word names an alias defined anywhere
+// earlier in the line is checked both as written and with every value the alias may have: the
+// expanded text is parsed and checked in this shell (a function it calls, a trap it sets, a branch it
+// switches all count from there).
+// ---------------------------------------------------------------------------------------------
+
+const MAX_ALIASES = 64;
+const MAX_ALIAS_TEXTS = 16;
+const ASSIGNMENT_WORD = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+
+function aliasCount(ctx) {
+  let n = 0;
+  for (const values of ctx.aliases?.values() ?? []) n += values.size;
+  return n;
+}
+
+/** Records `alias NAME=VALUE` (every value a name is given is kept). */
+function defineAlias(ctx, name, value) {
+  const values = ctx.aliases.get(name) ?? new Set();
+  if (values.has(value)) return;
+  if (aliasCount(ctx) >= MAX_ALIASES) throw new Deny("the command defines too many shell aliases to be checked");
+  values.add(value);
+  ctx.aliases.set(name, values);
+}
+
+/**
+ * The texts a simple command may become through alias expansion: [{ text, names }] (none when its
+ * command word names no alias). The command word is the first word after any NAME=value words.
+ */
+function aliasExpansions(node, ctx) {
+  if (ctx.aliases.size === 0 || node.raw == null || node.start == null) return [];
+  let k = 0;
+  while (k < node.words.length && node.words[k].segs[0]?.k === "lit" && !node.words[k].segs[0].q && ASSIGNMENT_WORD.test(node.words[k].segs[0].v)) k++;
+  const nameAt = (i, chosen) => {
+    const w = node.words[i];
+    // Only an unquoted word without escapes or expansions is looked up (its source text is its value).
+    if (!w || w.start == null || w.segs.length !== 1 || w.segs[0].k !== "lit" || w.segs[0].q || w.raw !== w.segs[0].v) return null;
+    if (!ctx.aliases.has(w.raw) || ctx.aliasing.has(w.raw) || chosen.some((c) => c.name === w.raw)) return null;
+    return w.raw;
+  };
+  const results = [];
+  const walk = (i, chosen) => {
+    const name = nameAt(i, chosen);
+    if (!name) {
+      if (chosen.length > 0) results.push(chosen);
+      return;
+    }
+    for (const value of ctx.aliases.get(name)) {
+      const next = [...chosen, { i, name, value }];
+      // A value that ends in a blank: the next word is looked up as an alias too.
+      if (/[ \t]$/.test(value)) walk(i + 1, next);
+      else results.push(next);
+      if (results.length > MAX_ALIAS_TEXTS) throw new Deny("a command whose aliases may expand in too many ways cannot be checked");
+    }
+  };
+  walk(k, []);
+  if (results.length > 0 && node.heredocs.length > 0) throw new Deny("an alias used with a here-document cannot be checked");
+  return results.map((chosen) => {
+    let text = node.raw;
+    for (const { i, value } of [...chosen].sort((a, b) => b.i - a.i)) {
+      const w = node.words[i];
+      const at = w.start - node.start;
+      text = text.slice(0, at) + value + text.slice(at + w.raw.length);
+    }
+    return { text, names: chosen.map((c) => c.name) };
+  });
+}
+
+/**
+ * A command whose word names an alias: checked with each expansion and as written (an alias defined
+ * on the same line as its use is not expanded there by bash), from the same state; the state after it
+ * is the union of the outcomes.
+ */
+function evalAliased(node, ctx, piped, aliased) {
+  const start = saveState(ctx);
+  const outcomes = [];
+  ctx.conditional = (ctx.conditional ?? 0) + 1;
+  try {
+    for (const { text, names } of aliased) {
+      restoreState(ctx, start);
+      let nodes;
+      try {
+        nodes = new Parser(text).parse();
+      } catch (e) {
+        if (e instanceof ParseError) throw new Deny("an alias whose expansion cannot be parsed cannot be checked");
+        throw e;
+      }
+      // The operator after the command (& or |) applies to the last command of its expansion.
+      if (nodes.length > 0) nodes[nodes.length - 1].op = node.op;
+      for (const name of names) ctx.aliasing.add(name);
+      ctx.depth++;
+      try {
+        withInput(ctx, piped ? { stdin: null, piped } : (ctx.input ?? { stdin: null, piped: null }), () => evaluate(nodes, ctx));
+      } finally {
+        ctx.depth--;
+        for (const name of names) ctx.aliasing.delete(name);
+      }
+      outcomes.push(saveState(ctx));
+    }
+    restoreState(ctx, start);
+    evalCommand(node, ctx, piped, false, piped ? { stdin: null, piped } : (ctx.input ?? { stdin: null, piped: null }));
+    outcomes.push(saveState(ctx));
+  } finally {
+    ctx.conditional--;
+  }
+  restoreState(ctx, joinStates(ctx, outcomes));
+}
+
 /**
  * Subshells and compound commands. Every command inside is checked like a top-level command, with the
  * standard input of the compound command. Alternatives (if/elif/else, case arms) are each evaluated
@@ -1114,6 +1309,9 @@ function evalCompound(node, ctx, outer, piped) {
   const input = withInput(ctx, outer, () => commandInput(node, ctx, piped));
   if (node.type === "group") {
     const sub = forkCtx(ctx);
+    // ( … ) & and ( … ) | …: the subshell may still be running (and its EXIT trap still to come) while
+    // the commands after it run.
+    if (node.op === "&" || node.op === "|") return inAsync(sub, () => withInput(sub, input, () => evaluate(node.body, sub)));
     return withInput(sub, input, () => evaluate(node.body, sub));
   }
   return withInput(ctx, input, () => {
@@ -1393,7 +1591,7 @@ function saveState(ctx) {
   const w = ctx.writes;
   // `writes` and `fns` only grow (and are capped): the loop fixed point compares them to see new files,
   // functions or trap actions an iteration added.
-  const writes = `${w.paths.size}:${w.names.size}:${w.unknown}:${ctx.traps?.size ?? 0}`;
+  const writes = `${w.paths.size}:${w.names.size}:${w.unknown}:${ctx.traps?.size ?? 0}:${ctx.asyncTraps?.size ?? 0}:${aliasCount(ctx)}`;
   return { cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), heads: cloneHeads(ctx.heads), writes, fns: functionCount(ctx) };
 }
 
@@ -1601,10 +1799,15 @@ function ifsOf(ctx) {
 function splitValue(value, ctx) {
   const ifs = ifsOf(ctx);
   if (ifs === UNKNOWN) return value === "" ? "" : MAY_SPLIT;
-  if (ifs === "") return value;
+  // Pathname expansion follows splitting: a wildcard in the value (X='?-hard') is a pattern, as in literal text.
+  const marked = markGlob(value);
+  if (ifs === "") return marked;
   const chars = [...new Set(ifs)].map((c) => c.replace(/[\\\]^-]/g, "\\$&")).join("");
-  return value.replace(new RegExp(`[${chars}]+`, "g"), SPLIT);
+  return marked.replace(new RegExp(`[${chars}]+`, "g"), SPLIT);
 }
+
+/** Marks the pathname-expansion characters of unquoted text (GLOB before each * ? [). */
+const markGlob = (text) => text.replace(/[*?[]/g, (c) => GLOB + c);
 
 /** True when a run-time value without blanks ($((…)), $?, $#) may still split: IFS holds other characters. */
 function blanklessMaySplit(ctx) {
@@ -1622,7 +1825,7 @@ function segText(seg, ctx, noSplit, pure = false) {
   switch (seg.k) {
     case "lit":
       if (seg.q || noSplit) return seg.v;
-      return seg.v.replace(/[{,}]/g, (c) => ({ "{": LBRACE, ",": COMMA, "}": RBRACE })[c]).replace(/[*?[]/g, (c) => GLOB + c);
+      return markGlob(seg.v.replace(/[{,}]/g, (c) => ({ "{": LBRACE, ",": COMMA, "}": RBRACE })[c]));
     case "var":
     case "pos": {
       const value = seg.k === "var" ? (seg.tilde ? tildeHome(ctx.vars) : lookupVar(ctx, seg.name)) : positional(ctx, seg.n, seg.q, noSplit);
@@ -1633,7 +1836,12 @@ function segText(seg, ctx, noSplit, pure = false) {
       return splitValue(value.replaceAll(UNK, MAY_SPLIT), ctx);
     }
     case "sub":
-      if (!pure) evaluate(seg.body, forkCtx(ctx));
+      if (!pure) {
+        const sub = forkCtx(ctx);
+        // <(…) / >(…) run alongside the command (and what follows it); $(…) is waited for.
+        if (seg.proc) inAsync(sub, () => evaluate(seg.body, sub));
+        else evaluate(seg.body, sub);
+      }
       if (noSplit || seg.q) return UNK;
       // A ref name or object id ($(git branch --show-current)) has no blanks to split at.
       return !blanklessMaySplit(ctx) && isRefCommand(seg.body) ? UNK : MAY_SPLIT;
@@ -1641,7 +1849,8 @@ function segText(seg, ctx, noSplit, pure = false) {
       // The word is always checked (it may hold a command substitution), whichever value is used. Unquoted,
       // both the value and the word are split.
       const splits = !noSplit && !seg.q;
-      const word = seg.word.map((s) => (s.sep ? (splits ? SPLIT : s.v) : s.k === "lit" ? s.v : segText(s, ctx, !splits, pure))).join("");
+      // Unquoted, the word's literal text is a pattern too (${X:-?-hard}).
+      const word = seg.word.map((s) => (s.sep ? (splits ? SPLIT : s.v) : s.k === "lit" ? (splits && !s.q ? markGlob(s.v) : s.v) : segText(s, ctx, !splits, pure))).join("");
       const value = /^[A-Za-z_]/.test(seg.name) ? lookupVar(ctx, seg.name) : positional(ctx, seg.name, seg.q, !splits);
       if (value === UNKNOWN) {
         const runtime = splits ? MAY_SPLIT : UNK;
@@ -1815,15 +2024,15 @@ function expandWord(word, ctx, { redirect = false } = {}) {
 /** Declaration commands: their arguments in NAME=value form are assignments, which the shell does not split. */
 const DECLARATION_COMMANDS = new Set(["export", "declare", "typeset", "local", "readonly", "alias"]);
 
-/** True when the words (after any prefix assignments) run a declaration command, also after `command` / `builtin`. */
+/**
+ * True when the words (after any prefix assignments) run a declaration command directly. After `command`
+ * or `builtin` bash (outside POSIX mode) splits the arguments like any other command's: `command export
+ * A=$X` with X='x B=main' also assigns B.
+ */
 function isDeclaration(rest) {
-  for (const e of rest) {
-    const only = e.variants.length === 1 && e.variants[0].length === 1 ? e.variants[0][0] : null;
-    if (!only || only.unknown) return false;
-    if (only.text === "command" || only.text === "builtin") continue;
-    return DECLARATION_COMMANDS.has(only.text);
-  }
-  return false;
+  const first = rest[0];
+  const only = first && first.variants.length === 1 && first.variants[0].length === 1 ? first.variants[0][0] : null;
+  return !!only && !only.unknown && DECLARATION_COMMANDS.has(only.text);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1973,7 +2182,8 @@ function analyze(fields, cc) {
     // coproc CMD runs CMD in a subshell: what it changes in the shell (unset, cd, a variable) stays there,
     // while a checkout it makes changes the repository (the branch state is shared).
     const sub = forkCtx(cc.ctx);
-    return analyze(fields, { ...cc, ctx: sub, vars: new Map(cc.vars), cwds: sub.cwds, unconditional: false });
+    // The coprocess runs alongside the commands that follow it.
+    return inAsync(sub, () => analyze(fields, { ...cc, ctx: sub, vars: new Map(cc.vars), cwds: sub.cwds, unconditional: false }));
   }
   if (cc.replace != null && head.text.includes(cc.replace))
     throw new Deny("a command name that xargs, find or parallel fills in at run time cannot be checked");
@@ -2031,8 +2241,13 @@ function analyze(fields, cc) {
   if (name === "unset") return unsetVariables(fields, cc);
   if (head.text.includes("/") && writtenEarlier(cc, head)) throw new Deny(WRITTEN_SCRIPT);
   if (name === "alias") {
-    // alias NAME='command': the alias body is a command line (aliases can be expanded later).
-    for (const f of fields.slice(1)) if (f.unknown || f.text.includes("=")) runScript(fieldOf(f.text.slice(f.text.indexOf("=") + 1)), cc);
+    // alias NAME='command': the alias body is a command line, checked here and wherever the alias is used.
+    for (const f of fields.slice(1)) {
+      if (!f.unknown && !f.text.includes("=")) continue;
+      const value = fieldOf(f.text.slice(f.text.indexOf("=") + 1));
+      runScript(value, cc);
+      defineAlias(cc.ctx, f.text.slice(0, f.text.indexOf("=")), value.text);
+    }
     return;
   }
   if (name === "trap") {
@@ -2350,6 +2565,7 @@ function nestedCtx(cc, positional) {
     traps: new Map(),
     inTrap: false,
     trapChecked: null,
+    parentCtx: cc.ctx,
   };
 }
 
@@ -2374,7 +2590,12 @@ function runScript(field, cc, { sameShell = false, positional, fill = true } = {
     if (e instanceof ParseError) return crude(field.text, cc, { strict: true });
     throw e;
   }
-  if (!sameShell) return evaluate(nodes, nestedCtx(cc, positional));
+  if (!sameShell) {
+    const nested = nestedCtx(cc, positional);
+    // bash -c '…' & (or in a pipeline): the shell may still be running when the commands after it run.
+    if (cc.op === "&" || cc.op === "|") return inAsync(nested, () => evaluate(nodes, nested));
+    return evaluate(nodes, nested);
+  }
   cc.ctx.depth++;
   try {
     withInput(cc.ctx, { stdin: cc.stdin ?? null, piped: cc.piped ?? null }, () => evaluate(nodes, cc.ctx));
@@ -4008,6 +4229,15 @@ function newCtx(cwd, resolver, pushDest = gitPushDestination, budgetMs = BUDGET_
     traps: new Map(),
     inTrap: false,
     trapChecked: null,
+    // Whether this context may still run when the commands after it in its parent run (a background
+    // subshell or shell, a coprocess, a process substitution); inherited by the contexts inside it.
+    async: false,
+    // Traps set in such contexts: { action, ctx } (shared by every context of the line).
+    asyncTraps: new Set(),
+    // Shell aliases defined so far: name → set of values (only grows; shared by every context: fail closed).
+    aliases: new Map(),
+    // Aliases being expanded (bash does not expand an alias again inside its own expansion).
+    aliasing: new Set(),
   };
 }
 

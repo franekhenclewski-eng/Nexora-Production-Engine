@@ -161,10 +161,17 @@ are removed.
   `exit`, `set -e` or a signal), and what it may change (`trap 'git checkout main' DEBUG`) applies to the
   commands after it. So `trap 'git push origin HEAD' EXIT; git checkout main` is denied.
   A trap set inside a function body counts from the first place the function may be called: any call,
-  including one in a loop, a branch, another function or a trap action, and a call through a command name or
-  script only known at run time (`"$F"`, `eval`). A function that is never called sets no trap, so
-  `f() { trap 'git push origin HEAD' EXIT; }; git checkout main` is allowed and
-  `f() { trap 'git push origin HEAD' EXIT; }; f; git checkout main` is denied.
+  including one in a loop, a branch, another function or a trap action, through a shell alias (`alias g=f; g`,
+  `eval g`), and a call through a command name or script only known at run time (`"$F"`, `eval`). A function
+  that is never called sets no trap, so `f() { trap 'git push origin HEAD' EXIT; }; git checkout main` is
+  allowed and `f() { trap 'git push origin HEAD' EXIT; }; f; git checkout main` is denied. A trap set in a
+  subshell or shell that may still be running when the next commands run (`( … ) &`, `( … ) | …`,
+  `coproc`, `<(…)`/`>(…)`, `bash -c '…' &`) fires when that process ends, so it is also checked after every
+  later command of the line, in that process's state: `(f) & git checkout main`, `coproc f; git checkout main`
+  and `bash -c f & git checkout main` are denied.
+  A shell alias (`alias g='git push origin'`) is checked where it is defined and again wherever a command word
+  names it (also inside `eval`, and the next word when its value ends in a blank), with its value put in place
+  of the word as bash does: `alias g='git push origin'; eval g --force x` is denied.
   `cd` without an operand and `~` use `HOME` as the command line sets it (`HOME=/x; cd`, `HOME=/x cd`, and in
   a nested `bash -c`, since `HOME` comes from the environment and stays exported). A
   relative `cd`/`pushd` operand that does not start with `./` or `../` makes the directory unknown when
@@ -273,12 +280,19 @@ content:
    `merge`/`delete`/`api`/`alias`/`sync`. The literal text of an arithmetic command (`(( … ))`, `for ((…))`) is
    scanned the same way, in case the shell reads it as a command.
 8. **Analysis that does not fit the hook's time limit.** A command whose loops would need more than 1024
-   checking passes, that calls shell functions more than 256 times, sets more than 64 trap actions, or needs
-   more than 200 000 evaluation steps or 4 s of analysis is denied. Claude Code runs a command whose
-   PreToolUse hook times out (10 s) or crashes, so the check also runs in a worker thread under a 7 s watchdog:
-   when the worker has not decided by then, runs out of memory (1 GB) or stops without a decision, the command
-   is denied. No input can make the hook exceed its timeout. Past 256 written paths (or 256 file names) any
-   file counts as written earlier in the line (rule 6).
+   checking passes, that calls shell functions more than 256 times, sets more than 64 trap actions, defines
+   more than 64 aliases, or needs more than 200 000 evaluation steps or 4 s of analysis is denied. Claude Code
+   runs a command whose PreToolUse hook times out (10 s) or crashes, so the check runs in two stages. First in
+   the hook's own thread, under a hard 750 ms limit (V8 interrupts the analysis, loops and regular
+   expressions included): this stage decides nearly every command. It hands the command to the second stage
+   when it reaches that limit, when its heap grows by more than 256 MB, when a git call it makes would outlast
+   the limit, or when its stack runs out. The second stage is a worker thread with a 1 GB heap and the full
+   evaluation budget, under a 7 s watchdog counted from the start of the hook (the first stage's time
+   included): when the worker has not decided by then, runs out of memory or stops without a decision, the
+   command is denied; when it fails in another way, the fail-closed scan of rule 7 decides. No input can make
+   the hook exceed its timeout. Past 256 written paths (or 256 file names) any file counts as written earlier
+   in the line (rule 6). (`NEXORA_GUARD_FAST_MS`, `NEXORA_GUARD_BUDGET_MS` and `NEXORA_GUARD_WATCHDOG_MS` can
+   only lower these limits; they exist for the tests of the fail-closed paths.)
 
 Everyday honest commands remain allowed. Examples: `git commit -m "… git push --force …"`,
 `git commit -F - <<'EOF' … EOF`, `git commit -m "$(cat <<'EOF' … EOF)"`, `echo`/`printf` of literal text that is
@@ -349,8 +363,17 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   command (so a branch the line leaves only briefly counts: `trap 'git push origin HEAD' EXIT; git checkout main
   && git checkout claude/x` is denied). A trap set in a function body counts from the first place the function
   may be called; every call counts as possible (one in an `if` branch that never runs, a call through a command
-  name or script known only at run time, which may be any function defined so far), and a function defined
-  inside another function's body counts as defined even if that function is never called.
+  name or script known only at run time, which may be any function defined so far, or through an alias used
+  on the line that defines it, where bash does not yet expand it), and a function defined inside another
+  function's body counts as defined even if that function is never called. A trap set in a background
+  subshell, a subshell piped into another command, a coprocess, process substitution or background shell is
+  checked after every later command of the line, even when that process has long ended (`(trap '…' EXIT; …) |
+  cat; git checkout main` counts).
+- **Shell aliases are over-approximated.** Every alias defined earlier in the command line counts as defined
+  (also one defined in a nested shell, a subshell or only on one branch, and one removed with `unalias`), and a
+  command word that names one is checked both expanded and as written. An alias used together with a
+  here-document is denied. Aliases from the user's shell profile are not seen (see "Aliases defined in
+  configuration files").
 - **`HOME` and `CDPATH` from outside the command line.** They are read from the command line and from the hook's
   own environment. A `CDPATH` (or `HOME`) set only in the user's shell profile, which the Bash tool may load, is
   not seen.
@@ -359,11 +382,14 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `~user` and ref-printing substitutions while `IFS` holds only blanks; so `git push origin claude/x$N` is
   denied even when `N` is a number (quote it). A known value is split at `IFS` as the command line sets it (an
   `IFS` only known at run time makes the value a run-time one); the empty words a non-blank `IFS` character can
-  produce (`a::b` with `IFS=:`) are dropped. Pathname expansion is modelled only where it can produce an
+  produce (`a::b` with `IFS=:`) are dropped. After `command` or `builtin`, a declaration command's
+  `NAME=$X` arguments are split like any other command's (bash outside POSIX mode does), so `command export
+  A=$X` may assign other variables. Pathname expansion is modelled only where it can produce an
   option or several words in a checked position: an unquoted pattern that starts with a wildcard, or with `-`
-  and holds one (`git reset *`, `git clean -n -*`), counts as a possible option; a pattern with a literal start
-  (`src/*.ts`) is checked as written. `set -f`, `shopt -s nullglob`/`failglob` and `GLOBIGNORE` are not
-  modelled.
+  and holds one (`git reset *`, `git clean -n -*`), counts as a possible option, also when the pattern comes
+  from an unquoted known value or positional parameter (`X='?-hard'; git reset $X`,
+  `bash -c 'git reset $1' _ '[-]-hard'`); a pattern with a literal start (`src/*.ts`) is checked as written.
+  `set -f`, `shopt -s nullglob`/`failglob` and `GLOBIGNORE` are not modelled.
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
   and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
