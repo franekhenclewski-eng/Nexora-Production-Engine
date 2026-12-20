@@ -535,7 +535,11 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   case-insensitively), not by a name with an expression (`${{ … }}`, which GitHub evaluates), and not by a matrix
   (a job with a `strategy` reports "<name or id> (<matrix values>)"); the
   workflow and the job keep only the keys above; the job starts with actions/checkout and actions/setup-node
-  steps, then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
+  steps (a `name`, `uses` and `with` only; each action at a version tag `vN`, `vN.N` or `vN.N.N`, not a commit
+  SHA, which GitHub also resolves to a commit that exists only in a fork; and only the `with` inputs
+  `fetch-depth` for checkout and `node-version-file`, `node-version` and `cache` for setup-node, so no `ref`,
+  `repository`, `path` or `token` makes the policy steps check another tree while the job reports the required
+  check for the PR's head; both readings check this), then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
   `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass.
   Loading the `yaml` package runs its code with the check's access to the file system: a tampered one could
   delete a planted `node_modules/.bin/sh` or rewrite the lockfile, or misreport the parse. It is harmless only
@@ -549,12 +553,19 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   through `$GITHUB_PATH`; the check then fails closed, and `check:policy` refuses any tracked file under
   `node_modules`, at any depth and in any letter case. So in a fresh checkout the first check runs node's
   built-ins only. The child also gets no GitHub Actions file-command variables (`GITHUB_ENV`, `GITHUB_PATH`,
-  `GITHUB_OUTPUT`, `GITHUB_STATE`, `GITHUB_STEP_SUMMARY`). A local `npm run verify` proves nothing about such a bin. `main`'s gate
+  `GITHUB_OUTPUT`, `GITHUB_STATE`, `GITHUB_STEP_SUMMARY`) and no `RUNNER_*` variable (`RUNNER_TEMP` holds those
+  files). That only raises the bar and is no isolation: the child runs as the same user, the runner keeps the files
+  at a predictable path (`_runner_file_commands` in its temp directory), so code that looks for them can still
+  change every later step's environment and `PATH`, and the later steps (lint, tests, build) run dependency code
+  anyway; what keeps the `yaml` package from changing a check's result is the order above. A `%YAML` or `%TAG`
+  directive is refused also after a byte order mark (which the package skips), and again in the child from the
+  directives the package read. A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
   or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
   `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local
   `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
-  whose PATH has no `node_modules/.bin` entry, the same wrapper runs with no shell and no npm before it. Once the
+  whose PATH has no `node_modules/.bin` entry (on Windows, with an absolute node and not from `cmd.exe` in the
+  checkout, see below), the same wrapper runs with no shell and no npm before it. Once the
   wrapper runs, no program is looked up on npm's PATH: the `merge-pr` script names the node that runs npm
   (`"$npm_node_execpath"`, not a `node` from PATH); the wrapper resolves `git` and `npm` to absolute paths on the
   caller's PATH without relative entries, entries with a `node_modules` component and entries in the local
@@ -567,7 +578,12 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   its own node, provided that file's real path is outside the local checkout, and otherwise stops with a clear
   message before fetching. Unlike `npm.cmd`, it does not switch to a newer npm in the global prefix. `npm run
   merge-pr` itself may not start on Windows, where npm runs scripts with `cmd.exe`, which does not expand
-  `$npm_node_execpath`; start the wrapper there as `node scripts\merge-pr.mjs <n>`. Only Linux runs in CI. The tree is written
+  `$npm_node_execpath`; start the wrapper there with an absolute node, from PowerShell, for example
+  `& "$env:ProgramFiles\nodejs\node.exe" scripts\merge-pr.mjs <n>`, never a bare `node` from `cmd.exe` in the
+  checkout: `cmd.exe` looks a bare command up in the current directory (with PATHEXT) before PATH, so a `node.cmd`,
+  `node.bat` or `node.exe` committed at the root of the checked-out branch would run in place of node, before any
+  of the wrapper's rules apply (`check:policy` refuses tool-named bins only in the lockfile and in
+  `node_modules/.bin`). Only Linux runs in CI. The tree is written
   by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
   fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
   `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a

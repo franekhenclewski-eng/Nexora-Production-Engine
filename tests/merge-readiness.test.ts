@@ -1936,10 +1936,11 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     compares?: Record<string, unknown>;
     /**
      * How posting an issue comment on the PR answers: the created comment (default), an API error with nothing
-     * created, an unexpected body for a comment that was created, or a lost answer (connection reset) for a comment
-     * that was created.
+     * created (HTTP 403), an unexpected body for a comment that was created, a lost answer (connection reset) for a
+     * comment that was created, or an HTTP 502 for a comment that was created but that the first read of the
+     * comments after it does not show yet ("delayed").
      */
-    comment?: "ok" | "error" | "malformed" | "lost";
+    comment?: "ok" | "error" | "malformed" | "lost" | "delayed";
   }
 
   const GATE = "// the gate";
@@ -1956,6 +1957,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     let putSent = false;
     let posted = false;
     const issueComments = [...(options.issueComments ?? [])];
+    let delayed: { id: number; html_url: string; body: string; user: { login: string } } | undefined;
+    let firstPagesSinceDelay = 0;
     const io: MergePrIo = {
       originUrl: () => `https://github.com/${REPO}.git\n`,
       readLocal: () => GATE,
@@ -1983,6 +1986,10 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
           posted = true;
           const id = issueComments.length + 1;
           const created = { id, html_url: `https://github.com/${REPO}/pull/${N}#issuecomment-${id}`, body: (args.find((a) => a.startsWith("body=")) ?? "").slice("body=".length), user: { login: "agent" } };
+          if (options.comment === "delayed") {
+            delayed = created;
+            throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          }
           issueComments.push(created);
           if (options.comment === "malformed") return "{}";
           if (options.comment === "lost") throw Object.assign(new Error("Command failed: gh api"), { stderr: "connection reset" });
@@ -1995,6 +2002,10 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         if (endpoint.startsWith(`repos/${REPO}/issues/${N}/comments?`)) {
           if (options.issueCommentsRead === "error" || (options.issueCommentsRead === "error-after-post" && posted))
             throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          if (delayed !== undefined && endpoint.endsWith("page=1") && firstPagesSinceDelay++ > 0) {
+            issueComments.push(delayed);
+            delayed = undefined;
+          }
           return JSON.stringify(endpoint.endsWith("page=1") ? issueComments : []);
         }
         if (endpoint === `repos/${REPO}/pulls/${N}`) {
@@ -2735,7 +2746,25 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(puts(f)).toEqual([]);
       const post = f.calls.findIndex((c) => c.includes("POST"));
       expect(f.calls.slice(post + 1).some((c) => c.at(-1)?.startsWith(`repos/${REPO}/issues/${N}/comments?`))).toBe(true);
-      expect(f.output.join("\n")).toMatch(/the go-ahead comment was not posted on PR #2: .*HTTP 403.*reading the comments again does not find it\. Nothing was merged\./);
+      expect(f.output.join("\n")).toMatch(/the go-ahead comment was not posted on PR #2: GitHub refused the request \(.*HTTP 403.*\), and reading the comments again does not find it\. Nothing was merged\./);
+    });
+
+    // Round-5 review: a POST that failed with a 5xx (or a timeout, a reset connection) may still have created the
+    // comment, which a re-read moments later may not show yet; "not posted" was logged all the same.
+    it("GF-0053: after a POST that failed without a definite answer (HTTP 502) and a re-read that does not find the comment, says its state is unknown, not 'not posted', and a run again reuses it", () => {
+      const f = fake({ ...core, comment: "delayed" });
+      const argv = [String(N), "--head", HEAD, "--user-authorized", WORDS];
+      expect(runMergePr(argv, f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      const first = f.output.join("\n");
+      expect(first).toMatch(
+        /whether the go-ahead comment was posted on PR #2 is unknown: the request failed without a definite answer from GitHub .*HTTP 502.*reading the comments again does not find it yet\. Nothing was merged; a run again at this head reuses the comment if it was posted\./,
+      );
+      expect(first).not.toMatch(/was not posted/);
+      expect(runMergePr(argv, f.io)).toBe(0);
+      expect(posts(f)).toHaveLength(1);
+      expect(puts(f)).toHaveLength(1);
+      expect(f.output.join("\n")).toMatch(/the user's go-ahead for this head is already recorded on PR #2, reused \(no second comment\)/);
     });
 
     it.each<["malformed" | "lost"]>([["malformed"], ["lost"]])("GF-0053: a comment created with an unreadable or lost answer (%s) is found by reading the comments again, and the merge goes on (one comment)", (comment) => {

@@ -92,7 +92,8 @@ unlocks the merge: the PR writes the ledger itself (GF-0047; NEXORA-OP-1 §2.5, 
    with the local `node_modules/.bin`; `check:policy`, run with plain `node` as CI runs it, refuses a lockfile or
    `node_modules/.bin` with a bin npm links as `sh`, `node`, `npm`, `git` or `gh` (through `npm run` a planted `sh`
    or `node` would run in its place), and `node scripts/merge-pr.mjs <n> …` runs the same wrapper with no shell
-   before it) ([GUARD-RAILS.md](../quality/GUARD-RAILS.md#known-limitations)). A queued or running Graphify review of the head does not hold the
+   before it; on Windows start it with an absolute node from PowerShell, never a bare `node` from `cmd.exe` in the
+   checkout, which runs a `node.cmd` or `node.exe` in the current directory first) ([GUARD-RAILS.md](../quality/GUARD-RAILS.md#known-limitations)). A queued or running Graphify review of the head does not hold the
    merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger is the only
    path that differs between that commit's tree and the head's (that commit an ancestor of the head). When more than
    the ledger changed, `graphify-reviewed` waits (exit 3) while Graphify's run on the head is queued or in progress,
@@ -147,8 +148,11 @@ PR:
    never says the PR is merged, so it stays true whatever the merge's outcome. Its first line is a hidden marker
    (PR, full head SHA, SHA-256 of the words): a run again for the same PR, head and words reuses the gate account's
    own comment with that marker instead of posting a second one, and a POST whose answer is lost or unreadable is
-   checked by reading the comments again. If the comment is not confirmed on the PR (not posted, or unknown because
-   the comments cannot be read), nothing is merged (exit 2); when the gate account (`gh api user`) or the comments
+   checked by reading the comments again. If the comment is not confirmed on the PR, nothing is merged (exit 2):
+   the log says it was not posted only when GitHub refused the POST (an HTTP 4xx) and the re-read does not find it,
+   and says its state is unknown when the POST failed without a definite answer (a 5xx, a timeout, a reset
+   connection) or its answer was unreadable and the re-read does not find it, or when the comments cannot be read
+   again (a run again at that head reuses the comment if it was posted); when the gate account (`gh api user`) or the comments
    cannot be read before posting, nothing is posted either, and the log names the read that failed. `--dry-run` prints that comment instead.
 
 The same three steps apply to a head that Graphify has not reviewed when more than the ledger changed after its last

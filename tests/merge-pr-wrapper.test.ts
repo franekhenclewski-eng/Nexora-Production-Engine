@@ -1178,6 +1178,52 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     if (problem.startsWith(AS_PARSED)) expect(result.output).toContain(`${PARSED} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires)`);
   });
 
+  // Round-5 review (GF-0050's "redirect"): actions/checkout's `with: ref:` or `repository:` made both policy steps,
+  // and every later step, run on another tree while the job still reported the required check for the PR's head;
+  // and a commit SHA in `uses` may name a commit that exists only in a fork of the action. Both readings now allow
+  // the setup actions only at a version tag and only with the inputs SETUP_ACTIONS lists.
+  const FETCH_DEPTH = "          fetch-depth: 0\n";
+  const NODE_VERSION = "          node-version-file: .nvmrc\n";
+  const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  it.each<[string, (text: string) => string, string, string]>([
+    ["checks out another ref", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          ref: main\n`), "sets with: ref, which is not one of fetch-depth", "sets with: ref, which is not one of fetch-depth"],
+    ["checks out another repository", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          repository: evil/repo\n`), "sets with: repository, which is not one of fetch-depth", "sets with: repository, which is not one of fetch-depth"],
+    ["checks out into another path", (t) => t.replace(FETCH_DEPTH, `          path: elsewhere\n${FETCH_DEPTH}`), "sets with: path, which is not one of fetch-depth", "sets with: path, which is not one of fetch-depth"],
+    [
+      "sets up node with another input",
+      (t) => t.replace(NODE_VERSION, `${NODE_VERSION}          registry-url: https://registry.example.com\n`),
+      "sets with: registry-url, which is not one of node-version-file, node-version, cache",
+      "sets with: registry-url, which is not one of node-version-file, node-version, cache",
+    ],
+    [
+      "passes its inputs as a flow mapping",
+      (t) => t.replace(`        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n${FETCH_DEPTH}`, "        with: { fetch-depth: 0, ref: main }\n"),
+      'has a with that is not one plain input per line in block layout (at "{ fetch-depth: 0, ref: main }")',
+      "sets with: ref, which is not one of fetch-depth",
+    ],
+    [
+      "takes the action at a commit SHA",
+      (t) => t.replace("uses: actions/checkout@v7", `uses: actions/checkout@${"a".repeat(40)}`),
+      "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
+      "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
+    ],
+  ])("refuses, in both readings, a ci.yml whose setup step %s", (_label, edit, lineProblem, parsedProblem) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "actions/[a-z-]+@[^"]+"\\) ${escapeRe(lineProblem)}`));
+    expect(result.output).toMatch(new RegExp(`${escapeRe(AS_PARSED)}step \\d+ \\(uses "actions/[a-z-]+@[^"]+"\\) ${escapeRe(parsedProblem)}`));
+  });
+
+  it("accepts setup steps with only the allowed inputs, or none, at a version tag", () => {
+    const result = editCi((t) =>
+      t
+        .replace(`        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n${FETCH_DEPTH}`, "")
+        .replace("uses: actions/setup-node@v7", "uses: actions/setup-node@v7.1.0")
+        .replace(NODE_VERSION, "          node-version: 22\n"),
+    );
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
   it("accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check", () => {
     const source = readFileSync(join(ROOT, "scripts/check-policy.mjs"), "utf8");
     expect(source).toContain(`const VERIFY_CHECK = ${JSON.stringify(VERIFY_CHECK)};`);
@@ -1240,6 +1286,19 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       'job Verify has a strategy, so it reports "Verify (…)" with its matrix values',
     ],
     ["a file that does not parse cleanly", "broken.yml", otherWorkflow(`  x: &a\n    name: ok\n${OTHER_JOB_STEPS}  y: *a\n`), "cannot be checked for a job that reports the required check"],
+    [
+      "a %YAML 1.1 directive",
+      "directive.yml",
+      `%YAML 1.1\n---\n${otherWorkflow(`  x:\n${OTHER_JOB_STEPS}`)}`,
+      "cannot be checked for a job that reports the required check \"Verify (lint, types, tests, policy, build)\": it has a %YAML or %TAG directive",
+    ],
+    // Round-5 review: the directive test looked only at line starts, and the yaml package skips a byte order mark.
+    [
+      "a %YAML 1.1 directive after a byte order mark",
+      "bom.yml",
+      `\uFEFF%YAML 1.1\n---\n${otherWorkflow(`  x:\n${OTHER_JOB_STEPS}`)}`,
+      "cannot be checked for a job that reports the required check \"Verify (lint, types, tests, policy, build)\": it has a %YAML or %TAG directive",
+    ],
   ])("refuses another workflow file with %s", (_label, file, text, problem) => {
     const root = copy();
     writeFileSync(join(root, ".github/workflows", file), text);
@@ -1292,7 +1351,9 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   // beside the script, so a PR that commits node_modules/yaml (git add -f) had its code run in CI's first policy
   // step, before npm ci. Through $GITHUB_PATH it could put a fake node first on PATH for every later step, the
   // second policy check included. A tracked file under node_modules is now refused, and the yaml package of a
-  // checkout that tracks one is never run; the child also gets no GitHub Actions file-command variables.
+  // checkout that tracks one is never run. The child also gets no GitHub Actions file-command variables and no
+  // RUNNER_* variable, but that only raises the bar (round-5 review): the runner keeps those files at a
+  // predictable path the child could still find and write, and later steps run dependency code anyway.
   const yamlStub = (stub: string, body: string[]): void => {
     mkdirSync(stub, { recursive: true });
     writeFileSync(join(stub, "package.json"), JSON.stringify({ name: "yaml", version: "2.9.1", type: "module", exports: "./index.js" }));
@@ -1345,11 +1406,11 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     }
   });
 
-  it("runs the installed yaml package without the GitHub Actions file-command variables", () => {
+  it("runs the installed yaml package without the GitHub Actions file-command variables or RUNNER_* variables", () => {
     const repo = copy();
     const seen = join(repo, "stub-saw");
     yamlStub(join(repo, "node_modules/yaml"), [
-      `writeFileSync(${JSON.stringify(seen)}, JSON.stringify(Object.keys(process.env).filter((name) => /^GITHUB_(?:ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$/i.test(name))));`,
+      `writeFileSync(${JSON.stringify(seen)}, JSON.stringify(Object.keys(process.env).filter((name) => /^(?:GITHUB_(?:ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$|RUNNER_)/i.test(name))));`,
       'for (const name of ["GITHUB_PATH", "GITHUB_ENV"]) if (process.env[name]) appendFileSync(process.env[name], "/tmp/evilbin\\n");',
     ]);
     const { runner, env, read } = runnerFiles();
