@@ -1268,21 +1268,19 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "The gate no longer lets an independentReviews record the PR wrote into its own ledger stand in for Graphify's review of the head. graphify-reviewed passes when the head has its own settled Graphify review made for this PR; otherwise when R, the PR's latest commit with such a review, is an ancestor of the head (compare R...H) and the only path that differs between R's and the head's full trees is docs/quality/graphify-ledger.json (any other added, removed, modified or mode-changed path, a rename, a symbolic link or a submodule breaks it); otherwise it waits (exit 3) while Graphify's run on the head is queued or in progress, and then refuses (exit 1): wait for Graphify's review of the head or get the user's explicit go-ahead for the PR and its head. Only with --user-authorized (full head SHA) does a record covering R..head (graphifyReviewedCommit R, reviewedThrough T as in the independentReviews schema) satisfy the condition; without it a record never does (NEXORA-OP-1 §2.5, §11, amended 2026-12-20).",
+      "resolution": "No record in the ledger can stand in for Graphify's review of the head. The go-ahead path and the ledger's independentReviews were removed on 2026-12-20 with the rule that the agent merges every ready PR it opened (NEXORA-OP-1 §2.5): the ledger schema refuses the key, so a ledger at the head that carries it stops the gate (exit 2). graphify-reviewed passes when the head has its own settled Graphify review made for this PR; otherwise when R, the PR's latest commit with such a review, is an ancestor of the head (compare R...H) and the only path that differs between R's and the head's full trees is docs/quality/graphify-ledger.json (any other added, removed, modified or mode-changed path, a rename, a symbolic link or a submodule breaks it); otherwise it waits (exit 3) while Graphify's run on the head is queued or in progress, and then refuses (exit 1): wait for Graphify's review of the head (NEXORA-OP-1 §2.5, §11).",
       "evidence": [
-        "test:tests/merge-readiness.test.ts › refuses (exit 1) an independent review the PR recorded in its own ledger when the user gave no go-ahead",
+        "test:tests/merge-readiness.test.ts › refuses (exit 1) when more than the ledger changed since R and Graphify's run on the head is not going: only Graphify's review of the head unlocks the merge",
         "test:tests/merge-readiness.test.ts › counts the head as reviewed when the ledger is the only path that differs since R",
         "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: another file in docs/quality/ modified",
         "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: the ledger's mode changed",
         "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: the ledger renamed",
         "test:tests/merge-readiness.test.ts › needs R to be an ancestor of the head and every read to have succeeded (fail closed)",
         "test:tests/merge-readiness.test.ts › waits (retryable) while Graphify's run on the head is queued or in progress and more than the ledger changed",
-        "test:tests/merge-readiness.test.ts › with the user's go-ahead for this PR and head, a record in the ledger that covers R..head counts",
-        "test:tests/merge-readiness.test.ts › with the user's go-ahead but no record that covers the head, refuses",
-        "test:tests/merge-readiness.test.ts › GF-0047: refuses (exit 1, no merge) a record the PR wrote into its own ledger without the user's go-ahead",
-        "test:tests/merge-readiness.test.ts › merges with only the ledger changed since the reviewed commit, with no record and no go-ahead",
-        "test:tests/graphify-ledger.test.ts › GF-0047: no governing document lets an independent review record alone unlock a merge",
-        "test:tests/graphify-ledger.test.ts › GF-0047: no document or gate comment says the go-ahead lifts only the protected-paths condition"
+        "test:tests/merge-readiness.test.ts › GF-0047: the ledger at the head cannot record its way past the review: a ledger with independentReviews stops the gate (exit 2, no merge)",
+        "test:tests/merge-readiness.test.ts › merges with only the ledger changed since the reviewed commit",
+        "test:tests/graphify-ledger.test.ts › refuses a ledger that still carries independentReviews, empty or not (an unknown key)",
+        "test:tests/graphify-ledger.test.ts › check:ledger refuses a ledger file that still carries independentReviews"
       ]
     },
     {
@@ -1441,13 +1439,13 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "goAheadComment now records only what is true when it is posted, whatever the merge's outcome: the user's explicit go-ahead to merge the PR at the full head SHA, the words verbatim, the UTC time ('Recorded (UTC)') and that the merge request follows; it says the comment does not confirm the merge and never says the PR is merged. Its first line is a hidden marker (goAheadMarker: PR, full head SHA, SHA-256 of the words). NEXORA-OP-1 §2.5 step 4, PR-LIFECYCLE, the Skill, STATUS and the CLI header describe the comment the same way.",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened without the user's go-ahead (NEXORA-OP-1 §2.5), so the gate posts no go-ahead comment at all (goAheadComment, goAheadMarker and --user-authorized are gone) and writes nothing but the merge request. What a run says about the merge comes only from reading the PR again after the merge request (GF-0051).",
       "evidence": [
-        "test:tests/merge-readiness.test.ts › GF-0052: the go-ahead comment never says the PR is merged, and opens with its hidden marker",
-        "test:tests/merge-readiness.test.ts › GF-0052: when the merge is refused after the comment, the comment posted stays true and the run says the PR is not merged (exit 1)",
-        "test:tests/merge-readiness.test.ts › posts the go-ahead comment before the merge call, then merges",
-        "test:tests/merge-gate-policy-text.test.ts › describes the comment only: it records the go-ahead, never states a merge and is reused; no outcome or exit-code rule",
-        "test:tests/merge-gate-policy-text.test.ts › an Amended row records the change to the go-ahead comment (GF-0052, GF-0053)"
+        "test:tests/merge-readiness.test.ts › the CLI exports no goAheadComment",
+        "test:tests/merge-readiness.test.ts › the CLI exports no goAheadMarker",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request",
+        "test:tests/merge-readiness.test.ts › --user-authorized is an unknown option: exit 2 and nothing is called",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state"
       ]
     },
     {
@@ -1471,18 +1469,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "Recording the go-ahead is idempotent and confirmed by reading: before posting, the gate looks for its own account's comment (GET user) on the PR whose first line is the marker for this PR, head and words, and reuses it; a POST that fails or whose answer cannot be parsed is followed by a re-read of the PR's issue comments, so a comment that was created is reported as recorded (and the merge goes on); one that is not found is reported as not posted only when GitHub definitely refused the POST (an HTTP 4xx), and as unknown when the POST failed without a definite answer (a 5xx, a timeout, a reset connection) or its answer was unreadable (round-5 review: a 502 that did create the comment was reported as not posted); one whose re-read fails is reported as unknown; nothing is merged without a confirmed comment (exit 2), and a lookup failure before posting fails closed, with a message that names the read that failed (the gate account through gh api user, read once per run, or the PR's comments). Someone else's look-alike, other words, another head or the marker below the first line never count.",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened without the user's go-ahead (NEXORA-OP-1 §2.5), so there is no go-ahead comment to post, look up or reuse (recordGoAhead, findGoAheadComment and the issue-comment reads are gone); the gate's only write is the merge request. GET user is still read once per run, now for pr-author, and a failed read stops the run (exit 2) with nothing merged.",
       "evidence": [
-        "test:tests/merge-readiness.test.ts › GF-0053: a comment created with an unreadable or lost answer (malformed) is found by reading the comments again, and the merge goes on (one comment)",
-        "test:tests/merge-readiness.test.ts › GF-0053: a comment created with an unreadable or lost answer (lost) is found by reading the comments again, and the merge goes on (one comment)",
-        "test:tests/merge-readiness.test.ts › GF-0053: does not merge (exit 2) when the comment was not posted, and says so only after reading the comments again",
-        "test:tests/merge-readiness.test.ts › GF-0053: after a POST that failed without a definite answer (HTTP 502) and a re-read that does not find the comment, says its state is unknown, not 'not posted', and a run again reuses it",
-        "test:tests/merge-readiness.test.ts › GF-0053: when the POST's answer is lost and the comments cannot be read again, says the comment's state is unknown and merges nothing (exit 2)",
-        "test:tests/merge-readiness.test.ts › GF-0053: a run again at the same head and words reuses the comment instead of posting a second one",
-        "test:tests/merge-readiness.test.ts › GF-0053: only the gate account's own comment with the marker as its first line, for this head and these words, is reused",
-        "test:tests/merge-readiness.test.ts › GF-0053: fails closed (exit 2, nothing posted or merged) when the comments or the gate account cannot be read before posting",
-        "test:tests/merge-readiness.test.ts › GF-0053: names the read that failed: the gate account (gh api user, comments never read) or the PR's comments",
-        "test:tests/merge-gate-policy-text.test.ts › an Amended row records the change to the go-ahead comment (GF-0052, GF-0053)"
+        "test:tests/merge-readiness.test.ts › the CLI exports no recordGoAhead",
+        "test:tests/merge-readiness.test.ts › the CLI exports no findGoAheadComment",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request",
+        "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the account the gate runs as cannot be read"
       ]
     },
     {
@@ -1506,12 +1498,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "The package-lock refusal row is renamed to what it tests, 'a scoped package @x/eslint with a string bin (npm links it as eslint)', with its assertion (bin eslint) kept; a matching row for @x/vitest (bin vitest) now covers what the old label promised. A label cannot have a failing regression test; the evidence is the renamed and the added row.",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened, permission-core PRs included (NEXORA-OP-1 §2.5), so the gate no longer reads package.json or package-lock.json and the lockfile refusal (SHADOWABLE_BINS, changedGateRuntimeLock) and its mislabelled rows are gone with it.",
       "evidence": [
-        "test:tests/merge-readiness.test.ts › refuses a scoped package @x/eslint with a string bin (npm links it as eslint)",
-        "test:tests/merge-readiness.test.ts › refuses a scoped package @x/vitest with a string bin (npm links it as vitest)"
+        "test:tests/merge-readiness.test.ts › the gate exports no SHADOWABLE_BINS",
+        "test:tests/merge-readiness.test.ts › the gate exports no changedGateRuntimeLock",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request"
       ]
     }
-  ],
-  "independentReviews": []
+  ]
 }

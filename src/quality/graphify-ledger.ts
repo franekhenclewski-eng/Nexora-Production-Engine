@@ -106,56 +106,11 @@ export const LedgerEntrySchema = z
     if (entry.lastSeenAt < entry.firstSeenAt) issue("lastSeenAt is before firstSeenAt");
   });
 
-/** A full commit id of this repository (its git objects are SHA-256: 64 lowercase hex characters). */
-const fullSha = z.string().regex(/^[0-9a-f]{64}$/, "commit id must be the full 64 lowercase hex characters");
-/** A real calendar date (YYYY-MM-DD) or an ISO 8601 date-time on such a date (with a time zone). */
-const isoDateOrDateTime = z.union([isoDate, z.iso.datetime({ offset: true })]);
-
-/**
- * An independent review of the changes that Graphify's last review of a PR did not cover (NEXORA-OP-1 §11):
- * Graphify reviewed `graphifyReviewedCommit` (R) but not the head, and does not review a PR once it is merged,
- * so before the merge the changes R..T were reviewed by the agent's review workflow (review dimensions and
- * adversarial verification) and every defect found was fixed. `reviewedThrough` (T) is the last commit the
- * review covered. The gate (independentReviewCovers in src/github/merge-readiness.ts; docs/quality/GRAPHIFY-LEDGER.md)
- * accepts it for the head H only when all of these hold: R is the PR's latest commit with a Graphify review, and R
- * is an ancestor of T (compared R...T when T is not H; a commit of the PR is an ancestor of H); T is H, or T is an ancestor of H and only the ledger itself changed after T
- * (recording the review changes the head); and Graphify's run on H is no longer queued or in progress (a pending
- * run is waited for, not replaced by the record). The PR writes the ledger itself, so the
- * gate consults a record only on the user's explicit go-ahead for the PR and its head (`--user-authorized`): a
- * record alone never lets a head merge (GF-0047, NEXORA-OP-1 §2.5).
- */
-export const IndependentReviewSchema = z
-  .strictObject({
-    pr: z.number().int().positive(),
-    /** R: the commit Graphify's counted review of the PR was made of. */
-    graphifyReviewedCommit: fullSha,
-    /** T: the last commit the independent review covered (it reviewed R..T). */
-    reviewedThrough: fullSha,
-    reviewedAt: isoDateOrDateTime,
-    /** How the review was done (workflow, dimensions, adversarial verification). */
-    reviewer: text,
-    /** What the review covered (the range and the files or areas). */
-    scope: text,
-    /** Number of defects the review found. */
-    findings: z.number().int().nonnegative(),
-    /** How each defect was resolved (the fixing commits, inside R..T). */
-    resolution: text,
-    /** Nothing unresolved remains in R..T. */
-    verdict: z.literal("clean"),
-  })
-  .superRefine((record, ctx) => {
-    if (record.reviewedThrough === record.graphifyReviewedCommit)
-      ctx.addIssue({ code: "custom", message: `independent review of PR #${record.pr}: reviewedThrough equals graphifyReviewedCommit (an empty range covers nothing)` });
-  });
-export type IndependentReview = z.infer<typeof IndependentReviewSchema>;
-
 export const LedgerSchema = z
   .strictObject({
     version: z.literal(1),
     repository: text,
     entries: z.array(LedgerEntrySchema),
-    /** Independent reviews of commits Graphify did not review before a merge (absent: none). */
-    independentReviews: z.array(IndependentReviewSchema).default([]),
   })
   .superRefine((ledger, ctx) => {
     // Ids are contiguous from GF-0001: an entry can be resolved, never silently deleted.
