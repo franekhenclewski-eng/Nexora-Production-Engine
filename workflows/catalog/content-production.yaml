@@ -1,0 +1,45 @@
+id: content-production
+name: Content and asset production
+phase: content
+description: >-
+  Organizes texts, images and brand assets for every page in the sitemap, closing gaps between
+  what the client delivers and what the site needs.
+dependsOn:
+  - site-audit
+  - architecture-and-stack
+steps:
+  - Send the content and assets checklist to the client
+  - Map available content and assets to the sitemap
+  - Fill gaps with drafted copy and placeholder assets marked for review
+  - Optimize and organize images (formats, sizes, alt text)
+  - Prepare SEO metadata (titles, descriptions) per page
+  - Obtain client approval of final content
+outputs:
+  - Content inventory mapped to pages
+  - Optimized asset library
+  - Approved page copy and metadata
+validation:
+  - every page in the sitemap has approved content
+  - every image has meaningful alt text or is marked decorative
+agents:
+  - nexora-implementer
+skills:
+  - nexora-client-documents
+clientDocuments:
+  - content-and-assets-checklist
+adaptation:
+  configure:
+    - when:
+        contentReadiness: [partial]
+      note: Content is partially ready — run a gap analysis and draft only the missing pieces.
+    - when:
+        multiLocale: true
+      note: >-
+        Multiple locales — add a translation workflow (source locale first, then translation and
+        native review per locale).
+  redesign:
+    - when:
+        contentReadiness: [none]
+      note: >-
+        No content available — run a full copywriting workstream (messaging, page copy, review
+        rounds) instead of content collection.

@@ -1,0 +1,10 @@
+# Only the five required fields: everything else is analysed and assumed by NEXORA.
+project:
+  name: Flowcast
+  purpose: Landing page collecting a waitlist for a new SaaS forecasting tool.
+goals:
+  primaryOutcome: Collect waitlist sign-ups before launch.
+audience:
+  primary: Finance teams at small and medium software companies
+features:
+  - Waitlist sign-up form

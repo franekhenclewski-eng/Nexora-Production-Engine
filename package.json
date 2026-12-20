@@ -1,0 +1,45 @@
+{
+  "name": "nexora-production-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NEXORA — autonomous website production engine: minimal brief in, analysed requirements, stack, dependencies and an adaptive workflow plan out.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "bin": {
+    "nexora": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "workflows",
+    "integrations"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:policy": "node scripts/check-policy.mjs",
+    "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
+    "nexora": "tsx src/cli.ts",
+    "graphify:triage": "tsx src/quality/graphify-triage-cli.ts",
+    "merge-pr": "tsx src/github/merge-pr-cli.ts",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build"
+  },
+  "dependencies": {
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

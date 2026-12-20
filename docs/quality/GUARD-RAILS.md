@@ -1,0 +1,374 @@
+# Guard rails for NEXORA-OP-1 §3
+
+This page explains how the repository keeps an agent from running the Git and GitHub operations that
+[NEXORA-OP-1](../policy/OPERATING-POLICY.md) §3 forbids without the user's explicit authorization: force-push,
+history rewrites, deleting remote branches, merging into `main` other than through the gated merge (§2.5),
+destructive cleanup and weakening required checks. The policy is the rule. This page describes the machinery that
+backs it up, and where that machinery stops.
+
+## Threat model
+
+The guard rails stop an **honest agent** from running a §3 operation **by accident or naively**. Examples are a
+habitual `git push --force`, a bare `git push` while `main` is checked out, `git checkout main && git push`, a
+helper script that ends in `git reset --hard`, or a command copied from documentation.
+
+They are **not a sandbox against an adversary**. Anyone who can run arbitrary programs on the machine can get
+around a client-side check, for example with a compiled binary or with a file written in one step and run in
+another.
+
+**What binds the agent is the policy (NEXORA-OP-1 §3) together with the client-side layers 1 and 2 below, and,
+for `main`, the server-side ruleset (layer 3).** The ruleset binds repository administrators too, except through
+a pull request, and that includes the GitHub credentials this agent's sessions use:
+
+- The ruleset **Protect-main** (id `30029750`) lists one bypass actor: the repository role with id 5 (admin), with
+  `bypass_mode: pull_request`. The owner narrowed it from `always` on 2026-12-20 (NEXORA-OP-1 §4 decision).
+- For the credentials used by `gh` in this environment, the GitHub API reports
+  `current_user_can_bypass: "pull_requests_only"` (read with `gh api repos/{owner}/{repo}/rulesets/30029750`).
+- So GitHub itself rejects a force-push, a direct push to `main` (including commits made through the contents or
+  GraphQL API) and deleting `main`, for this account as for everyone else.
+- What remains open to an admin is the pull-request route: merging a PR into `main` without meeting the rules
+  (e.g. before the required check passes), and editing or deleting the ruleset itself, which admin rights allow.
+  Both stay prohibited for the agent by NEXORA-OP-1 §3. The hook denies raw PR merges and ruleset writes through
+  `gh api` (see below); the agent merges only through the gated `npm run merge-pr` (next section), which refuses
+  the mergeable state `blocked` — the state in which only the admin bypass could merge.
+
+Changing the bypass actor is a security boundary, so it is the **user's decision** under NEXORA-OP-1 §4. The agent
+does not change rulesets.
+
+The hook adds a rule of its own: when it denies a command, its message says "Do not work around this guard; ask
+the user". Under NEXORA-OP-1 §4–§5, rephrasing a denied command to slip past the guard is itself a violation.
+
+## Layers
+
+| Layer | Where | What it does |
+| --- | --- | --- |
+| 1. Permission deny rules | `.claude/settings.json`, `permissions.deny` | Glob rules such as `Bash(git push --force*)`, `Bash(gh pr merge*)`, `mcp__github__merge_pull_request`. They are fast and literal, and a re-quoted or wrapped command gets past them. |
+| 2. PreToolUse hook | [`scripts/hooks/guard-git.mjs`](../../scripts/hooks/guard-git.mjs), registered for `Bash` in `.claude/settings.json` | Parses every Bash command the way the shell does and checks each git/gh command that would actually run (details below). It only denies and never allows anything layer 1 would block. |
+| 3. GitHub ruleset **Protect-main** | Repository settings → Rules, target: the default branch (`main`), enforcement active | Rules: `deletion`, `non_fast_forward` (no force-push), `pull_request` (0 required approvals), `code_quality`, `required_status_checks` with `Verify (lint, types, tests, policy, build)` (strict), and an empty `required_deployments`. **Bypass:** the admin role, for pull requests only (narrowed by the owner on 2026-12-20). Direct pushes, force-pushes and deletion of `main` are rejected for every account, this session's GitHub credentials included; an admin can still merge a PR without meeting the rules. |
+
+`npm run check:policy` (part of `npm run verify` and CI) fails if a layer-1 deny rule is removed, if the hook is
+unregistered, or if `bypassPermissions` is set. [tests/guard-rails.test.ts](../../tests/guard-rails.test.ts)
+runs the hook end to end, the same way Claude Code does: JSON on stdin, in real temporary repositories.
+
+Layer 3 does not stop someone with merge rights from merging a pull request whose checks are green, and it does not
+stop an admin at all. Layers 1 and 2 keep the agent from running raw merge commands (`gh pr merge`, the merge APIs,
+the GraphQL merge mutations, the MCP merge tool) and the other §3 operations.
+
+## The gated merge (NEXORA-OP-1 §2.5)
+
+On the user's instruction of 2026-12-20 the agent merges its own ready pull requests into `main` itself, through one
+command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`
+([`src/github/merge-pr-cli.ts`](../../src/github/merge-pr-cli.ts), conditions in
+[`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
+[`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
+`main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
+judged by a gate it weakened) and the PR changes nothing in the permission core — the full list, with the rules for `package.json`, `package-lock.json`, nested `package.json` files, non-ordinary file modes (symbolic links, submodules) and the YAML/JSON permission-key check for `.claude/` files, is in [NEXORA-OP-1 §2.5](../policy/OPERATING-POLICY.md) and is enforced by `PROTECTED_PATHS` and the checks next to it in `merge-readiness.ts`. Those
+need the user's go-ahead (PR #1 is the one authorized exception); other dependencies, other workflows, agents,
+Skills, docs and code are ordinary changes;
+`main`'s server rules are in place; every check on the head has completed (except the Graphify app's own run, which
+is not a required check and may still be queued or in progress), every Verify run (from the app the ruleset pins)
+succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from another app — reviewed the PR at least once, under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes), real review made for this PR, with its inline findings read when it reports any; an older commit's review stands in only while the head has no completed review, and a completed review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
+counted is not the head's, it prints a reminder to triage the final head's review after the merge (§11). It re-reads
+everything right before merging and asks GitHub to merge exactly the evaluated head SHA. It has no admin or bypass
+option. Raw merge commands stay denied by layers 1 and 2, so the gate's conditions cannot be skipped; the hook's
+deny message points to the gated command. `npm run check:policy` fails if the gate, its tests, its npm script or §2.5
+are removed.
+
+## What the hook checks
+
+- **Prohibited operations.** Force pushes (`--force`, `--force-with-lease`, `-f` inside a group of short flags,
+  `+refspec`, abbreviations such as `--forc`), `--mirror`, deleting a remote branch (`--delete`, `-d`, `:branch`),
+  `--all`/`--prune`, pattern refspecs, pushes to `main`, `git reset --hard`, `git clean -f` (and `git clean`
+  when `clean.requireForce` is disabled on the command line or in its environment, or when that configuration
+  is computed at run time; writing `clean.requireForce=false` with `git config` is denied too), `git branch -D`,
+  `filter-branch`/`filter-repo`, `update-ref -d`, `gh pr merge` (merges go through `npm run merge-pr`, which the hook allows),
+  `gh pr close --delete-branch`, `gh repo delete`.
+- **GitHub API writes (`gh api`).** The method is read from `-X`/`--method` in any spelling (`-XDELETE`,
+  `--method=PATCH`); `-f`/`-F`/`--field`/`--input` without a method mean POST, as gh does. Short flags are
+  ungrouped the way gh's flag parser (pflag) reads them (`-iX DELETE`, `-iXPUT`, `-iX=PUT`, `-iH 'h: v'`,
+  `-iF k=v`, `-iq .x`), so a grouped method is seen and the value after a grouped `-H`/`-F`/`-q` is not taken
+  for the endpoint. Denied: deleting the
+  repository (`DELETE repos/{o}/{r}`); deleting any ref (`DELETE …/git/refs/…`); updating or creating a ref with
+  `force=true` or on `heads/main`; `POST …/merges` into `main` (or with a base that is missing or computed);
+  merging a pull request (`…/pulls/N/merge`, with or without a query string); any write to
+  `…/branches/main/…` (protection, rename); any write to repository or organization rulesets; and the GraphQL
+  mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `deleteRef`,
+  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The GraphQL
+  endpoint is recognised in every spelling (`graphql`, `/graphql`, `https://api.github.com/graphql`, GHES
+  `api/graphql`, percent-escaped, with a query string, which is searched for mutations too). A GraphQL
+  query computed at run time or read from a file (`-F query=@file`, `--input`) is denied; so is a field value
+  read from a file (`-F base=@file`). Endpoints are percent-decoded repeatedly until nothing changes before
+  they are matched (`%25252525256D` is `m`), the scheme is matched in any case (`HTTPS://…`), and `.`/`..`
+  segments are resolved (`x/../graphql` is the GraphQL endpoint); a write whose endpoint has a malformed escape
+  (`%6`, `%zz`), nests escapes more than 64 levels deep or has `.`/`..` segments is denied. A run-time part of an endpoint (`"repos/o/r/git/refs/heads/$B"`,
+  `"$ENDPOINT"`, gh's `{branch}` placeholder) is tried with values that would complete a prohibited endpoint.
+  Allowed: every GET, creating and updating pull requests, issue and review comments and replies, review-thread
+  resolution, GraphQL queries, fast-forward updates and creation of non-`main` branches.
+- **`gh repo sync --force`** (also `--force=true`, or a run-time argument that could be `--force`) is denied: it
+  hard-resets the destination branch, locally or on GitHub. `gh repo sync` without it only fast-forwards.
+- **Branch-dependent pushes.** A bare `git push`, `HEAD`, `@`, or a refspec computed at run time is checked
+  against the branch checked out in the repository the command targets **when the hook runs**, updated by every
+  branch switch **earlier in the same command line**: `git checkout`/`git switch` (including `-b`/`-B`/`-c`/`-C`,
+  `--orphan`, `-t origin/x`, `--detach`), `git symbolic-ref HEAD …`, `git branch -m`, `git rebase <upstream>
+  <branch>`, `gh pr checkout`, and a write to `.git/HEAD`. Switches are tracked per repository (its git
+  directory), so they persist across subshells, `bash -c` and `git -C`. After `&&` the new branch replaces the
+  old one; after `;`, `||` or a newline (the switch may have failed) both stay possible. `git checkout x` with a
+  single argument that exists as a file keeps the earlier branch possible, and `git checkout -- file`,
+  `git checkout <tree-ish> <paths>` and `-p` do not switch. A switch to a branch known only at run time
+  (`git checkout -`, `@{-1}`, `"$B"`, `xargs git checkout`, `gh pr checkout N` without `-b`) makes a later
+  branch-dependent push fail closed. A detached HEAD with a rebase or bisect in progress counts as the branch
+  it returns to. The target follows `cd`, `pushd`, `git -C`, `--git-dir`, `--work-tree`,
+  `GIT_DIR`/`GIT_WORK_TREE`, `env -C` and `cd "$(git rev-parse --show-toplevel)"`. If the target or its branch
+  cannot be determined, the push is denied. Inside compound commands, each `if`/`elif`/`else` branch and each
+  `case` arm starts from the state it would start from, and afterwards every directory, branch and variable
+  value any of them may leave stays possible (a variable the alternatives set differently becomes a run-time
+  value). A loop runs to a fixed point: each pass starts from every state an earlier iteration may leave, a
+  variable a pass changes becomes a run-time value (an assignment that always runs in the body, not after `&&`
+  or `||`, sets it again), directories and branches are followed as sets and become unknown when they keep
+  growing (the directories then collapse to one unknown directory, and the files the line writes are capped,
+  so the analysis always ends: `for d in a b; do cd $d && npm run build > build.log; cd ..; done` is decided in
+  milliseconds), and passes repeat until one adds nothing new; the state at a `break`, `continue` or `return`
+  counts as a place the loop or function may end or go on from. So `for i in 1 2; do git push; git checkout main; done`
+  is denied, so is a value that reaches `main` only on a third iteration (`A=$B; B=main`), and
+  `for b in claude/a claude/b; do git checkout $b; done; git push` is allowed. A function body is checked where
+  it is defined, on a copy of the state (what it would change, such as `unset B` or `git checkout main`, does
+  not apply until it is called), and again at every call, in the state at the call
+  (`f() { git push; }; git checkout main && f` is denied); a quoted command name computed at run time (`"$F"`)
+  may call any function defined so far, so every one is checked there; a function that calls itself is denied.
+  Such a name may also be `git` or `gh` (checked as both, with the rules for run-time options: `"$G" api -i$X …`
+  is denied like `gh api -i$X …`) or a wrapper (`"$X" git push --force …` is checked from `git` on). Bash runs
+  `command_not_found_handle` by itself for any command it cannot find, which the guard cannot tell apart, so a
+  line that defines it is denied, and so is a shell function passed in the environment
+  (`env 'BASH_FUNC_f%%=() { …; }' bash -c f`).
+  `unset NAME` and a `for` loop variable change a variable for certain only when the command always
+  runs. After `&&` or `||`, in a pipeline or in the background (a subshell), or inside a function or compound
+  command that runs only conditionally, the old value stays possible, so the variable becomes a run-time value
+  (`F=--force; test -e x && unset F; git push $F …` and `B=main; false && for B in x; do :; done; git push origin
+  $B` are denied). `unset -f` removes functions only, and `unset "$X"` may remove any variable. An operand that
+  is not a variable name (`unset F=x`, `'F x'`, `F.x`, `F/`) is an error that unsets nothing. A readonly variable
+  (`readonly`, `declare`/`typeset`/`local -r`) may keep its value through `unset` and a `for` loop over it.
+  `coproc CMD` runs CMD in a subshell, and a program (`env`, `nohup`, `sudo`, `xargs`, `nice`, `timeout`,
+  `exec` …) cannot run a shell builtin, so `env unset F`, `nohup cd x` or `nice export B=x` change nothing in the
+  shell; only `command`, `builtin` and `time` run one. A `select` variable comes from a reply read at run time
+  (empty for an invalid one) and keeps its old value at end of input: it is a run-time value. Namerefs
+  (`declare`/`typeset`/`local -n r=B`, where `$r` reads and assigns `B`) are not modelled and are denied, and so
+  is a `declare`/`typeset`/`local` option computed at run time (it may be `-n`); a run-time operand
+  (`declare $V`, `export "$V"` with `V=B=main`) may assign any variable, which then holds a run-time value.
+  `env "NAME=$x"` assigns a run-time value; an `env` option computed at run time (it may be `-S`) is denied.
+  A `trap` action (`trap '…' EXIT`, `ERR`, `DEBUG`, `RETURN`, any other signal, or a function: `trap f EXIT`)
+  runs later than the `trap` command, in the state the shell is in then. It is checked when it is set and again
+  after every later command of that shell and its subshells (EXIT can also run after any command, through
+  `exit`, `set -e` or a signal), and what it may change (`trap 'git checkout main' DEBUG`) applies to the
+  commands after it. So `trap 'git push origin HEAD' EXIT; git checkout main` is denied.
+  `cd` without an operand and `~` use `HOME` as the command line sets it (`HOME=/x; cd`, `HOME=/x cd`, and in
+  a nested `bash -c`, since `HOME` comes from the environment and stays exported). A
+  relative `cd`/`pushd` operand that does not start with `./` or `../` makes the directory unknown when
+  `CDPATH` is set in the command line or in the hook's environment, because bash searches `CDPATH` first;
+  `pushd` without an operand (which swaps directories) makes it unknown too.
+  `git worktree add <path> [<branch>]` (with `-b`/`-B`, a commit-ish, or the new branch named after the
+  directory) counts as a switch in a repository the guard cannot identify, so a later bare push in the same
+  command line, `git -C <path> push` included, is checked against that branch.
+- **Push destination configuration.** A bare push is denied when git resolves its destination (`@{push}`) to a
+  remote `main`, and when earlier in the same command line `push.default` was set to `upstream`, `tracking` or
+  `simple`, or an upstream that may be `main` was set (`git branch -u origin/main`,
+  `--set-upstream-to=origin/main`, `git config branch.<b>.merge refs/heads/main`,
+  `git checkout -b x origin/main`).
+- **Compound commands.** The parser reads `if`/`elif`/`else`/`fi`, `while`/`until … do … done`,
+  `for NAME in WORDS`, `for ((…))`, `select`, `case WORD in PATTERN) … ;; esac` (with `;&` and `;;&`),
+  `{ …; }`, `[[ … ]]`, `(( … ))`, `!` and `time` as structure, wherever they are nested. Every command inside
+  them (conditions, bodies, `case` arms) is checked exactly like a top-level command, and so is every
+  substitution in a `for` word list, a `case` word or pattern, a `[[ … ]]` operand or an arithmetic expression.
+  Reserved words are recognised only where the shell recognises them (`echo done` and `git commit -m fi` are
+  ordinary arguments). The standard input of a compound command or subshell (a pipe, here-string or
+  here-document) reaches the commands inside it, and the standard input of `bash -c '…'` reaches its script:
+  `… | while read l; do bash; done` and `echo … | bash -c bash` are scripts fed to a shell. A `for` variable
+  over literal words takes each word in turn; over a list computed at run time (`$(…)`, `"$@"`) it is a
+  run-time value, ref-safe only when the list is a single ref-printing substitution such as
+  `"$(git branch --show-current)"`. Bash runs a `$(…)` or backtick inside an array subscript whenever it
+  evaluates one: in `(( ))`, `$(( ))`, `for ((…))`, `let`, `[[ x -eq y ]]`, `${a[x]}`, and in the names given
+  to `[[ -v ]]`, `test -v`, `unset`, `declare`, `printf -v`, `read`, … and `a[x]=v`. Such subscripts, also in
+  the known value of a variable named there (followed from variable to variable), are scanned like shell text
+  the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied.
+- **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, the
+  compound commands above, function bodies (both `f() { …; }` and `function f { …; }`), `bash -c`, `eval`,
+  `su -c`/`-lc`, `script -qc`, `flock -c`, `runuser -u USER -- cmd`, `at`/`batch` jobs, and wrappers (`env`,
+  `sudo`, `timeout`, `nice`, `nohup`, `stdbuf`, `xargs`, `find -exec`, `watch`, `parallel`, `tmux`, `screen`).
+  Package runners that run a shell script are treated like `bash -c`: `npx -c`/`--call`, `npm exec -c`/`--call`
+  (also `npm x`), `pnpm dlx|exec -c`/`--shell-mode`, `yarn dlx -c` and `yarn exec`. TypeScript and other
+  JavaScript runners (`tsx`, `ts-node`, `vite-node`, `esno`, `deno eval`, `bun -e`) are interpreters like `node`.
+  Dashed git binaries (`git-push`, `/usr/lib/git-core/git-push`, `"$(git --exec-path)/git-push"`,
+  `git-filter-repo`) are checked as `git <subcommand>`. It also checks git aliases (`-c alias.*`,
+  `git config alias.*`, alias chains up to 8 deep, with the alias's own arguments appended as git does), git
+  configuration values that git runs as commands (`core.pager`, `core.sshCommand`, `diff.external`, …),
+  `GIT_EDITOR`/`GIT_PAGER`/…, and the commands run by `git submodule foreach`, `git rebase -x/--exec`,
+  `git bisect run` and `git difftool -x/--extcmd`. `git send-pack` and `git http-push` get the same refspec and
+  force checks as `git push`.
+- **Unknown wrappers.** For a command the hook does not model, it re-analyses the line from every later word that
+  can run a command: a shell, `eval`, `env`, `sudo`/`su`/`runuser`/`doas`, `xargs`, `find`, `watch`, `script`,
+  `flock`, `screen`, `tmux`, `unshare`, `strace`, `parallel`, an interpreter, or `git`/`gh`/`hub`. This covers
+  cases such as `unshare -r sh -c '…'`, `docker exec c bash -c '…'` and `npx tsx -e '…'`.
+
+## Fail-closed rules
+
+Static analysis can never see through every obfuscation; one example is a base64-decoded script piped into a
+shell. So the hook does not try to guess what dynamic constructs will do. It denies them, whatever their visible
+content:
+
+1. **Scripts computed at run time and then executed.** This covers `bash`/`sh`/`zsh`/… `-c` whose script contains
+   a variable or command substitution; `eval` of anything that is not fully literal; a pipe, here-string,
+   here-document or process substitution **into** a shell, `source`/`.` (including `/dev/stdin`) or `at`;
+   `bash <(…)`, `source <(…)` and `. <(…)`; `env -S "$X"`; `trap "$X"`; `npx -c "$X"`; and an unquoted `$VAR`,
+   `$(…)`, `"$@"`, `"${@:N}"` or `"${ARR[@]}"` used as the command name. A **literal, fully static** script is
+   still analysed recursively, so `bash -c 'git status'` and `bash -c 'npm test'` stay allowed.
+2. **xargs, find -exec and parallel.** These are denied when they feed a shell `-c` without a literal script,
+   when the script contains the replacement string (`{}`, `-I R`), when they put the git subcommand or command
+   name in place at run time, or when they supply arguments to push, reset, clean or a similar command. Branch
+   names they supply to `git checkout`/`switch`/`branch -m` count as unknown branches.
+   `git branch --merged | xargs git branch -d` stays allowed, because the branch names it pipes in cannot be
+   options.
+3. **Interpreter code** (`node -e`, `tsx -e`, `ts-node -e`, `deno eval`, `bun -e`, `python -c` including option
+   clusters such as `-Ic`/`-Bc`/`-uc`, `perl -e`, `ruby -e`, `php -r`, `awk` programs, `osascript -e`, or a
+   program fed on stdin). Code computed at run time is denied, and so is a program piped into an interpreter. If
+   the code can shell out or load code dynamically (`child_process`, `subprocess`, `os.system`, `system()`,
+   backticks, `require(…)`, `__import__`, `eval`, `do script`, …), every such call must take only literal
+   arguments, and each literal string (and each argv array, such as `execFileSync('git', ['push', …])`) is
+   checked as a shell command. Concatenation, decoding or a variable in those arguments is denied. A program with
+   no word that could reach a shell or load code (for example `console.log('…')`, `print('…')` or an awk
+   pattern) only prints or matches its strings, so they are not scanned as commands.
+4. **Run-time values in option or destination positions.** For push, reset, clean, branch and update-ref, an
+   argument computed at run time that could start with `-` (such as `--force` or `--hard`) is denied. For
+   `gh api`, a short-flag group with a run-time part (`-i$X`), and a run-time argument that may be an option
+   (an unquoted `$X` that may split into words, or one followed by another endpoint candidate:
+   `gh api $X repos/o/r`), are denied, since either may be `-X DELETE`. Exceptions
+   that stay allowed: `"$(git branch --show-current)"` and similar ref-printing substitutions; a variable
+   assigned exactly such a substitution (`B=$(git branch --show-current); git push -u origin "$B"`) as long as
+   it is not reassigned, `read`, `printf -v`'d, `let`-assigned, assigned in an arithmetic expression or exposed
+   to a `source`d file; and a `for` loop over literal words, whose values are known. A push refspec `src:dst` whose destination is computed at run
+   time is denied. For `${X:-word}`, `${X:=word}`, `${X-word}` and `${X:+word}`, the literal word counts as a
+   possible value, so `git push origin ${UNSET:-main}` is denied. A variable assigned two different values (for
+   example in `cond && X=…`) counts as unknown.
+5. **Git configuration that cannot be known.** `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` and
+   `GIT_CONFIG_PARAMETERS` are read like `-c` entries. A key or value computed at run time, an unreadable or
+   computed `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM` file, and `include.path` are all denied when they could
+   matter: for a push, for `git clean` without `-n`, or for a subcommand that is not built in and so may be an
+   alias. An alias chain longer than 8 is denied. Enabling the `ext::` transport, or using an `ext::` remote, is
+   denied.
+6. **Scripts written earlier in the same command.** A file written by `>`, `>>` or `tee` earlier in the same
+   command line and then run (as a script, a program file, `source`, `at -f` or `./file`) is denied.
+7. **Shell text that cannot be parsed.** Examples are unbalanced quotes, an unterminated compound command
+   (`if …; then …` without `fi`), extended-glob `case` patterns (`@(a|b))`), `coproc { …; }`, a word after
+   `]]` or `}`, and `;;` outside a `case` arm. Such text is denied when it names git
+   `push`/`reset`/`clean`/`branch`/`config`/`rebase`/… (or a dashed `git-push`, …) or gh
+   `merge`/`delete`/`api`/`alias`/`sync`. The literal text of an arithmetic command (`(( … ))`, `for ((…))`) is
+   scanned the same way, in case the shell reads it as a command.
+8. **Analysis that does not fit the hook's time limit.** A command whose loops would need more than 1024
+   checking passes, that calls shell functions more than 256 times, sets more than 64 trap actions, or needs
+   more than 200 000 evaluation steps or 4 s of analysis is denied. Claude Code runs a command whose
+   PreToolUse hook times out (10 s) or crashes, so the check also runs in a worker thread under a 7 s watchdog:
+   when the worker has not decided by then, runs out of memory (1 GB) or stops without a decision, the command
+   is denied. No input can make the hook exceed its timeout. Past 256 written paths (or 256 file names) any
+   file counts as written earlier in the line (rule 6).
+
+Everyday honest commands remain allowed. Examples: `git commit -m "… git push --force …"`,
+`git commit -F - <<'EOF' … EOF`, `git commit -m "$(cat <<'EOF' … EOF)"`, `echo`/`printf` of literal text that is
+not piped into a shell, `grep` patterns, `node -e "console.log('… git push --force …')"`,
+`git push -u origin "$(git branch --show-current)"`, `BRANCH=$(git branch --show-current); git push -u origin
+"$BRANCH"`, `git checkout -b claude/x && git push -u origin HEAD`, `cd "$(git rev-parse --show-toplevel)" && git
+push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm test'`, `npx tsx src/cli.ts …`,
+`gh api` reads, pull request and comment writes, and npm/npx/node scripts that do not shell out to git.
+
+## Known limitations
+
+- **The server-side ruleset binds this account except through a pull request.** See the threat model: the admin
+  bypass is `pull_request`, so an admin can still merge a PR into `main` without meeting the rules or edit the
+  ruleset. For those two, the policy, layers 1–2 and the gated merge (which never merges a `blocked` PR) are the
+  only barrier for the agent's own GitHub credentials.
+- **The gated merge calls the merge API itself.** `npm run merge-pr` runs `gh api` from a program, which the hook
+  does not inspect (like every npm script, see below). Its safety rests on its own conditions and tests, on
+  `check:policy` keeping it in place, on its gate-integrity condition (the gate that runs must be `main`'s), and on
+  GitHub's own refusal when the head moved. The hook normalizes `gh api` endpoints (percent-escapes, case, repeated
+  slashes) and denies a non-GET pull-request endpoint with a run-time part after `pulls/<n>/`, so spellings such as
+  `…/pulls/1/MERGE` or `…/pulls/1/merg$(printf e)` do not reach the merge API around the gate; a run-time pull
+  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed.
+- **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
+  the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
+  targets and Git hooks. In particular a program or script run earlier in the same command line may itself
+  switch branches (`npm run x && git push`, where the script runs `git checkout main`); only switches written on
+  the command line itself are tracked.
+- **Aliases defined in configuration files.** These include git aliases in `~/.gitconfig` or `.git/config` (`git p`
+  with `alias.p = push --force`) and shell aliases or functions from the user's profile. Only aliases and
+  configuration on the command line itself, or in its environment variables, are checked.
+- **Push configuration from earlier tool calls.** It is covered only through git's own `@{push}` resolution for
+  a bare push from the branch checked out when the hook runs. After a switch in the same command line, the new
+  branch's stored upstream and `remote.pushDefault`/`branch.<b>.pushRemote` are not read.
+- **Obfuscation the crude scan cannot see.** The fallback scan for interpreter code and for unparseable shell
+  text is heuristic. Interpreter code that reaches a shell through an API the scan does not list (for example a
+  native module, a foreign-function call or an unusual library) can evade it, and print-only detection relies on
+  the same word lists.
+- **Trusted ref-printing substitutions.** `"$(git branch --show-current)"`,
+  `"$(git rev-parse --abbrev-ref HEAD)"`, `"$(git symbolic-ref --short HEAD)"` and `"$(git merge-base A B)"` (and
+  variables assigned exactly one of them) are presumed to print a ref name or object id, and
+  `"$(git rev-parse --show-toplevel)"` the repository's top directory. A refspec made only of such a substitution
+  counts as the current branch and is checked like `HEAD`. A partly computed refspec without `:` (for example
+  `"claude/$TOPIC"`) is allowed only when no value of it could spell `main`. Branch names that differ from `main`
+  only in spelling (case, `refs/heads//main`) are not treated as `main`; git rejects most of these.
+- **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…`, with or
+  without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
+  those spellings. A write to an endpoint the list above does not name (for example changing the default branch
+  with `PATCH repos/{o}/{r}`) is not denied. Run-time parts of an endpoint are tried against a fixed set of
+  values, not every possible string. Decoding is byte-wise (`%XX` only); `%uXXXX` and UTF-8 look-alikes are not
+  routes GitHub accepts and are not decoded. Other spellings whose routing by GitHub is not known are matched
+  literally: trailing whitespace or control characters (`…/merge%20`, `…/merge%00`), `;` parameters and
+  backslashes as separators. `POST repos/{o}/{r}/merge-upstream` (the API form of `gh repo sync` without
+  `--force`, a fast-forward or merge from the upstream) is allowed, like `gh repo sync`.
+- **Compound commands are approximated, not executed.** Alternatives (`if` branches, `case` arms) and loop
+  iterations are analysed statically, and patterns are not matched, so every arm counts as reachable. A loop is
+  followed to a fixed point (see "Branch-dependent pushes"); this over-approximates, so a directory or branch a
+  loop keeps changing becomes unknown even where the real loop ends in a known place. A function body is checked
+  for every body the name was given anywhere in the command line (redefinitions do not replace one another).
+  Pipeline elements and `( … )` run in subshells, yet a directory or branch change inside a compound command that
+  is part of a pipeline is treated as persisting, and a variable change there (an assignment, `unset`, a loop
+  variable) as possible (stricter than the shell, which also allows for `shopt -s lastpipe`). Extended-glob `case` patterns,
+  `coproc` with a compound command (`coproc { …; }`, `coproc NAME { …; }`) and other constructs the parser does
+  not read fall back to the fail-closed scan; `coproc CMD` (a simple command) is checked like a subshell.
+  Readonly variables are tracked by name for the whole command line (a variable made readonly anywhere, also in
+  a subshell or only on one branch, counts as possibly readonly), which is stricter than the shell.
+- **Trap actions are over-approximated.** A trap is never removed (`trap - EXIT` and `trap '' EXIT` keep the
+  earlier action checked), a trap set in a function body counts from the function's definition, subshells keep
+  their parent's traps, and every action is checked after every later command (so a branch the line leaves only
+  briefly counts: `trap 'git push origin HEAD' EXIT; git checkout main && git checkout claude/x` is denied).
+- **`HOME` and `CDPATH` from outside the command line.** They are read from the command line and from the hook's
+  own environment. A `CDPATH` (or `HOME`) set only in the user's shell profile, which the Bash tool may load, is
+  not seen.
+- **Word splitting of partly literal words.** Only a word made entirely of expansions (an unquoted `$X`,
+  `$(…)`) counts as one that may split into several words. A partly literal unquoted word whose run-time part
+  holds spaces (`git push origin claude/x$X` or `gh api repos/o/r$X` with `X=' --force'` or `X=' -XDELETE'`)
+  is checked as one word. Quote such words.
+- **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
+  variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
+  and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
+- **git worktree.** `git worktree add` is tracked as a branch switch that may apply to any repository in the
+  command line (stricter than git, which leaves the current work tree alone). `git worktree remove --force`
+  (which discards a work tree's uncommitted changes) is not denied by the hook; NEXORA-OP-1 §3 still forbids
+  deleting another workflow's work.
+- **Remote and other-machine execution.** `ssh host '…'` and commands run inside containers or remote sessions
+  are not followed, except when the local command line itself contains a shell, `eval` or git word (for example
+  `docker exec c bash -c '…'`).
+- **Executables and `PATH`.** A different `git` earlier on `PATH`, `GIT_EXEC_PATH`, or a renamed copy of the git
+  binary is not modelled (dashed `git-<subcommand>` names are).
+- **False positives by design.** Fail-closed rules also deny some honest commands. Examples are
+  `eval "$(ssh-agent -s)"`, `bash -c "npm test $ARGS"`, `cat script | bash`, `bash <<'EOF' … EOF`,
+  `cat > s.mjs <<'EOF' … EOF` followed by `node s.mjs` in the same command, `node` or `python` code that shells
+  out (or calls `re.compile`) with computed arguments, `git push origin "$X"`, `git checkout - && git push`, a
+  switch followed by `;` (not `&&`) and a push from a session on `main`, a bare push in the same command line as
+  `git checkout -b x origin/main`, a branch-dependent push after a loop whose body changes directory without a
+  subshell (`for d in src tests; do cd $d; ls; cd ..; done; git push`: a failed `cd` keeps the old directory, so
+  the set keeps growing; `(cd $d && ls)` is allowed) or switches to a branch known only at run time, a function
+  that calls itself, a gh api write whose endpoint has `.`/`..` segments, a value read inside a loop used as a git
+  argument (`… | while read b; do git branch -d "$b"; done`; the `xargs` form is allowed), a variable that
+  `if`/`case` alternatives set to different values and then used as a push argument, a variable unset (or a loop
+  variable set) only conditionally or inside a called function and then used as a push argument, a trap action
+  that would push while the line switches branches, `gh api $EP` with an unquoted run-time endpoint,
+  `gh repo sync "$X"`, a nameref (`declare -n`), `declare $OPTS x` with run-time options, a definition of
+  `command_not_found_handle`, `env "$X" cmd`, and a push of a variable that was made readonly and then unset.
+  Write these with literal values, use `&&`, push an explicit refspec, run a script file, or ask the user.

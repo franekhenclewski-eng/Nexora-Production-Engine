@@ -1,0 +1,1248 @@
+{
+  "version": 1,
+  "repository": "franekhenclewski-eng/Nexora-Production-Engine",
+  "entries": [
+    {
+      "id": "GF-0001",
+      "title": "Agent or Skill files saved with CRLF line endings fail the frontmatter check with a false 'missing frontmatter' error",
+      "aliases": [],
+      "graphifyKeys": [
+        "65ab43b3f4db36c0320fc92b2ca1e54a4f5f26cd5143f8e601fdca887527fb38"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734898"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "fm",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "check-policy normalizes CRLF to LF before parsing frontmatter.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › accepts CRLF frontmatter and rejects a projects/ folder with client data"
+      ]
+    },
+    {
+      "id": "GF-0002",
+      "title": "A quoted name in Agent or Skill frontmatter fails the name check even when it matches the file or directory",
+      "aliases": [],
+      "graphifyKeys": [
+        "f83ce0403b31413e34902ed447d5035269b4e41c4e16bb74e6da1bfa8db9aad8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734910"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "name",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Frontmatter names are unquoted (single or double quotes) before comparison.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › quoted agent/Skill names in frontmatter are accepted when they match"
+      ]
+    },
+    {
+      "id": "GF-0003",
+      "title": "A feature mentioning an app store or store locator is tagged as e-commerce and payments",
+      "aliases": [],
+      "graphifyKeys": [
+        "6e1adfa903aae0287444ed4f1c091176e0fd1c3fa3094ddfbf97a0606d104825"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734911"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": "CAPABILITY_KEYWORDS",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "\"store\" alone no longer implies e-commerce; store locator maps to maps only, app store links to nothing.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › \"Store locator\" is not misread",
+        "test:tests/regressions.test.ts › \"App store links\" is not misread"
+      ]
+    },
+    {
+      "id": "GF-0004",
+      "title": "Features like \"order tracking\" or \"package tracking\" are classified as analytics",
+      "aliases": [],
+      "graphifyKeys": [
+        "7a354799980b994f0b0cde0f8e2311e64cd5f49d0bb8fa316f0e06b96c8efd85"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734912"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": "CAPABILITY_KEYWORDS",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Bare \"tracking\" no longer implies analytics; order/package tracking is custom work.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › \"Order tracking for customers\" is not misread",
+        "test:tests/regressions.test.ts › \"Package tracking\" is not misread"
+      ]
+    },
+    {
+      "id": "GF-0005",
+      "title": "\"Store locations\" or \"contact location\" wording is tagged as maps",
+      "aliases": [],
+      "graphifyKeys": [
+        "444aba072b17dc1cf013e0b9659b75498532ac92f9e78645f0895152dd8fbc3d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734917"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": "CAPABILITY_KEYWORDS",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "\"location*\" alone no longer implies maps; only an explicit map/locator does.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › \"Location of our office in the footer\" is not misread",
+        "test:tests/regressions.test.ts › \"Multiple store locations\" is not misread",
+        "test:tests/regressions.test.ts › \"Store locations with opening hours\" is not misread"
+      ]
+    },
+    {
+      "id": "GF-0006",
+      "title": "`nexora workflows` orders workflows by longest dependency chain, not by the count of same-phase workflows the doc comment describes",
+      "aliases": [],
+      "graphifyKeys": [
+        "7b6e9a0ba67c147576a859df6f78a5c7e3907f974c4a4ac02b3a48ae1cecf6e6"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734921"
+      ],
+      "file": "src/cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The ordering (phase, then longest same-phase dependency chain) is intended: it guarantees each workflow follows the workflows it depends on. The doc comment that said otherwise was corrected in c0d0c4a; the ordering itself is covered by the CLI test.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "doc:src/cli.ts › by the length of the longest",
+        "test:tests/cli.test.ts › lists workflows in lifecycle (phase) order"
+      ]
+    },
+    {
+      "id": "GF-0007",
+      "title": "Multilingual rationale names the wrong i18n library when a preferred framework overrides the base stack",
+      "aliases": [],
+      "graphifyKeys": [
+        "80f59b6b89031d7e73188e818f569188a278ca86b629cf97a3d15907559c6b8e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734922"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The multilingual rationale is built after preferredStack is applied, so the i18n library follows the final framework.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › the multilingual rationale names the i18n library of the final (overridden) framework"
+      ]
+    },
+    {
+      "id": "GF-0008",
+      "title": "Notes that say a migration or redesign is not planned still classify an existing-site project as modernization",
+      "aliases": [],
+      "graphifyKeys": [
+        "2d2a72c4f419a4a50918318562302b0626a6f09dbfd2a7157f58cf42f0ef5a10"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734925"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Negated statements are stripped before the modernization check (EN/PL).",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › a negated modernization note (\"No migration needed, we keep the current platform.\")",
+        "test:tests/regressions.test.ts › a real modernization note still classifies as modernization"
+      ]
+    },
+    {
+      "id": "GF-0009",
+      "title": "A lone carriage return splits Markdown table rows",
+      "aliases": [],
+      "graphifyKeys": [
+        "0bfc3b9e8c6362fa6d9cb2ae2547a220d7be0f552353da46bd59a394436df2ba"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734928"
+      ],
+      "file": "src/report/markdown.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Table cells and inline text flatten every line terminator (CR, LF, CRLF, U+2028, U+2029).",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › a lone carriage return cannot split a table row"
+      ]
+    },
+    {
+      "id": "GF-0010",
+      "title": "Stack selection returns undefined for an unrecognised budget tier or project type at runtime",
+      "aliases": [],
+      "graphifyKeys": [
+        "de562437eac645ef17efe5ddc1d56c464df4d70542849e3b390ee31ef4aea5c8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991734932"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "buildPlan re-validates its input with the brief schema and throws a descriptive error; non-blocking gaps must carry an assumption at compile time.",
+      "evidence": [
+        "commit:c0d0c4a",
+        "test:tests/regressions.test.ts › buildPlan rejects unvalidated runtime input instead of returning undefined stack fields"
+      ]
+    },
+    {
+      "id": "GF-0011",
+      "title": "A blank `description:` in a Skill or agent's frontmatter passes when another line follows it",
+      "aliases": [],
+      "graphifyKeys": [
+        "7c3f7d95c1740ce1992b8d12c6c6dfe70a838a19c7f528deaa8205619013a274"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926601"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/check-policy.mjs reads frontmatter values with [ \\t]* instead of \\s*, so a blank name: or description: no longer borrows the next line; a blank value is reported.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0011 a blank description followed by another key is reported"
+      ]
+    },
+    {
+      "id": "GF-0012",
+      "title": "A non-payment tool named in constraints.mustUse is treated as the payment provider and downgrades the blocking payment gap",
+      "aliases": [],
+      "graphifyKeys": [
+        "882a270f600a9da15f4127d9b9c9266a94393605a2f9b57506b2b5745b24f7bf"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926607"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "unrecognizedMustUse takes the capability: the payment-provider gap only considers unrecognised mustUse entries that are not booking-only (hintsBooking without hintsPayments), and common workspace tools (Notion, Slack, Trello, Airtable, Zapier, ...) are known non-providers, so they keep the blocking payment gap. Follow-up: the workspace terms are written as normalizeText leaves them (it keeps the dot, so \"Make.com\" is \"make.com\", not \"make com\"): \"make.com\" and \"monday.com\" are listed next to the spaced spellings, and the common analytics, consent, social and AI tools Hotjar, Cookiebot, Instagram, Facebook, (Meta/Facebook) Pixel, ChatGPT and OpenAI are known non-providers too. An unlisted non-payment tool can still downgrade the gap to an important question (the list is a denylist). Follow-up: these workspace, analytics, consent, social and AI tool names (NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED) are dismissed only when the entry hints at no payments, booking or shop, because they are also part of payment and commerce product names: \"Facebook Pay\", \"Pixel Pay\", \"Instagram Shopping\" or \"Facebook Marketplace\" stay the payment-provider candidate (important question, as before the list existed), while \"Facebook Pixel\", \"Meta Pixel\" and the other plain tool names keep the blocking gap.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0012 a non-payment tool in mustUse does not downgrade the blocking payment-provider gap",
+        "test:tests/regressions-graphify.test.ts › GF-0012 dotted tool names and common analytics, consent, social and AI tools keep the blocking payment-provider gap",
+        "test:tests/regressions-graphify.test.ts › GF-0012 a payment or shop product named after a known non-provider tool stays the payment-provider candidate",
+        "test:tests/regressions-graphify.test.ts › GF-0012 must not regress: a non-payment tool keeps the blocking payment-provider gap next to booking",
+        "test:tests/regressions-graphify.test.ts › GF-0012 must not regress: an unknown payment name next to Make.com keeps the important question next to booking"
+      ]
+    },
+    {
+      "id": "GF-0013",
+      "title": "A non-booking tool in constraints.mustUse is assumed to be the booking system",
+      "aliases": [],
+      "graphifyKeys": [
+        "cd7b507ff5d0959ae8b1247ece23e12d74296d008ca2b19407070a5072f9e987"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926611"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The booking-provider gap uses unrecognizedMustUse(brief, \"booking\"): payment-only entries (\"Acme Pay\", \"Bitpay\", checkout/billing wording) are not offered as the booking system. Follow-up: src/dependencies/detect.ts now calls unrecognizedMustUse(brief, \"booking\") for the booking-provider dependency and unrecognizedMustUse(brief, \"payments\") for the payment-provider-account dependency, so the dependency reasons name the same candidates as the gaps and never present a payment-only entry as the booking system or a booking-only entry as the payment provider.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0013 a payment-only mustUse entry is not assumed to be the booking system",
+        "test:tests/regressions-graphify.test.ts › GF-0013 dependency reasons never name a payment-only entry as booking system or a booking-only entry as payment provider"
+      ]
+    },
+    {
+      "id": "GF-0014",
+      "title": "Booking role phrases that mention card or other payment methods no longer count as naming a booking provider",
+      "aliases": [],
+      "graphifyKeys": [
+        "0282da541d319954ed2bfbea043eb1afa2814e0a5554a7a152ee844ce3abac64"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926614"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "namedProviders applies the PAYMENT_METHOD_TERMS exclusion to the payments role only; a booking role phrase that mentions a payment method (\"Online booking paid by card\") names the booking provider.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0014 a booking role phrase that mentions a payment method still names the booking provider"
+      ]
+    },
+    {
+      "id": "GF-0015",
+      "title": "A 'no'/'nie' in one sentence can erase a redesign request in the next sentence, so the project is misclassified",
+      "aliases": [],
+      "graphifyKeys": [
+        "005d8983e63bdc9b1280a4899a1134efe93a02d0f5050e8eb01d379dae724df1"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926615"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "stripNegatedModernization works per sentence (line breaks and . ! ? ; followed by whitespace end a sentence), so neither the before- nor the after-negation pattern crosses into another sentence or from purpose into notes. Follow-up: the before-negation pattern also stops at a \",\", \":\" or a dash with spaces on both sides (\" - \", \" – \", \" — \"), so \"No budget, redesign of the website\" with an existing site is modernization; the after-negation pattern (\"Migration: not needed\") still crosses them within its sentence.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0015 a negation in one sentence does not erase a redesign request in the next",
+        "test:tests/regressions-graphify.test.ts › GF-0015 a comma, colon or spaced dash ends the scope of a negation before a redesign"
+      ]
+    },
+    {
+      "id": "GF-0016",
+      "title": "Negated 'no existing website' wording still counts as an existing site, so new builds are reported as modernization",
+      "aliases": [],
+      "graphifyKeys": [
+        "939da673833d1263b99a9fd168401b1484462c47f973455135b5e02d1ddb9142"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926620"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "classifyProject checks EXISTING_SITE_TERMS on stripNegatedExistingSite(purpose + notes): a negation directly before the site wording (\"no existing website\", \"don't have a current site\", \"nie mamy obecnej strony\") is removed, while \"not happy with our current site\" still counts.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0016 negated 'no existing website' wording is not an existing site"
+      ]
+    },
+    {
+      "id": "GF-0017",
+      "title": "Writing to a hard link can erase the input brief",
+      "aliases": [],
+      "graphifyKeys": [
+        "bbdfb6670d072777fea0c634363ece6afcacd505e14276676054aaee877f911d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926623"
+      ],
+      "file": "src/cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "samePath in src/cli.ts also compares file identity (statSync dev + ino, bigint) when both paths exist, so a hard-linked --out is refused before anything is written.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0017 a hard-linked --out path to the input brief is refused"
+      ]
+    },
+    {
+      "id": "GF-0018",
+      "title": "Encoded spaces make valid Markdown links fail the policy check",
+      "aliases": [],
+      "graphifyKeys": [
+        "709ba8ea9921019225c0b8bf15d8519ad4373343e973365cb13a7b2741227128"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926626"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "check-policy decodes the link path with decodeURIComponent before resolving it (falling back to the literal path, also for malformed escapes); a link is reported only when neither the decoded nor the literal path exists.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0018 a percent-encoded link to an existing file passes"
+      ]
+    },
+    {
+      "id": "GF-0019",
+      "title": "`assumed` is set to true even when no second locale is added, so an unchanged locale list is reported as inferred",
+      "aliases": [],
+      "graphifyKeys": [
+        "483e9b65fafa3adb3464f8ac85840641fae689e8be0b69220ebb21d17022b803"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4991926629"
+      ],
+      "file": "src/analysis/locale.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b083079a505c0eeaf76dbc869394161f681bb5f100c24cb072a27c8731f00673"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "resolveLocales sets assumed only when a locale is actually added for a multilingual site; English primary with no named language and nothing Polish leaves the list and the flag unchanged (the locales gap still asks).",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0019 explicit locales with nothing added are not reported as assumed"
+      ]
+    },
+    {
+      "id": "GF-0020",
+      "title": "Shell substitutions can bypass the Git guard",
+      "aliases": [],
+      "graphifyKeys": [
+        "e1b9c659af8c75c6f52a477df3bec68c7e4df4835fdc381573d0fca736c36c5f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064857"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/hooks/guard-git.mjs was rewritten as a shell-aware parser and evaluator: command substitutions, backticks, process substitutions, subshells, functions (both forms), nested shells (-c), eval, xargs/find -exec/parallel, su/script/flock -c, package runners (npx -c, npm exec -c) and interpreters (node/tsx -e, python -c) are analysed recursively. A script whose text is computed at run time and then executed (bash -c \"$(...)\", eval of a non-literal, a pipe/here-string/process substitution into a shell or source) fails closed whatever its visible content. Literal text that is never executed (commit messages, echo of quoted text) stays allowed. Threat model and residual limits: docs/quality/GUARD-RAILS.md.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: git commands inside substitutions and nested shells (GF-0020) denies echo \"$(git push --force origin x)\"",
+        "test:tests/guard-rails.test.ts › guard-git: git commands inside substitutions and nested shells (GF-0020) denies echo `git push --force origin x`",
+        "doc:docs/quality/GUARD-RAILS.md › not a sandbox"
+      ]
+    },
+    {
+      "id": "GF-0021",
+      "title": "Refspec-based checks miss the `-C` and `--git-dir` wrapper forms because stripPrefixes discards their values",
+      "aliases": [],
+      "graphifyKeys": [
+        "ad3d66ba5d0fce5fc6d715551f45a57813a897a93e75728cf438999670ff740a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064859"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The hook keeps the repository a git command targets (every -C in order, --git-dir, --work-tree, GIT_DIR/GIT_WORK_TREE from prefixes, env and export) and asks git itself for that repository's current branch, so branch-dependent checks (bare push, HEAD, @) judge the repository the push actually uses. An unresolvable target fails closed for a branch-dependent push; explicit refspec checks apply whatever the target.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push from a feature-branch session",
+        "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push -u origin HEAD from a feature-branch session"
+      ]
+    },
+    {
+      "id": "GF-0022",
+      "title": "An unrelated tool named in constraints.mustUse becomes the booking or payment provider in the gap text",
+      "aliases": [],
+      "graphifyKeys": [
+        "19783e0b7dfb001a32a40f226139304f333ed30393baee4cc9ea46db914fbcfc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064863"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/analysis/gaps.ts providerCandidates() splits the unrecognised constraints.mustUse candidates by whether the entry's own name hints at the capability (pay/checkout/billing/wallet/shop wording for payments, book/appointment wording for booking). Only hinted entries are stated as the provider in an assumption or a dependency reason; an unhinted tool (\"Acme Hub\", or Trello before it was listed) is only offered as a candidate in the question and the dependency reason says it is not assumed. Not a duplicate of GF-0012: GF-0012 is about known non-provider tools downgrading the blocking gap, GF-0022 about unknown tools being asserted as the provider.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a booking feature is only a candidate in the question, not the assumed booking system",
+        "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a payment feature is only a candidate in the question, not the assumed payment provider",
+        "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 must not regress: a booking product named Acme Appointments is still the assumed provider"
+      ],
+      "notes": "Duplicate check against GF-0012 done by hand: different defect (see resolution)."
+    },
+    {
+      "id": "GF-0023",
+      "title": "Two different findings in the same file and symbol can be merged, so a genuinely new defect is reported as already known",
+      "aliases": [],
+      "graphifyKeys": [
+        "ebac8ebc88e5fe846758d7c71522473290f0c97fe215497610ad120a906d6b1a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064865"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Fixed by the rewrite of src/quality/graphify-ledger.ts after 71731a9: matchFinding no longer uses a title-similarity threshold. A finding is known only by its Graphify key, or by an identical normalised title or alias in the same file with a compatible category and symbol; similar titles are reported only as possible-match and recorded as new entries.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › matching: only a Graphify key or an exact title makes a finding known two different findings with null symbols in the same file and category stay distinct (GF-0023)"
+      ]
+    },
+    {
+      "id": "GF-0024",
+      "title": "A required hosted site builder silently drops the rule-based CMS without recording it as an alternative",
+      "aliases": [],
+      "graphifyKeys": [
+        "d697963fbf36638057eeb268e48ff23afc0d85d3a4cd4d948e64e848e82b59e9"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064872"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/stack/select.ts applyMustUsePlatforms: the cms and builder cases share one helper that keeps every replaced CMS visible. A replaced rule-based CMS goes to alternatives as '(rule-based recommendation)', a replaced required CMS or builder as '(required by constraints.mustUse)', and the replacing platform's note names everything it replaces.",
+      "evidence": [
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a required hosted site builder records the CMS it replaces mustUse Wix on a content site with a Git-based CMS keeps that CMS as a rule-based alternative",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a required hosted site builder records the CMS it replaces the builder constraint note names the replaced rule-based CMS",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a requirement that replaces an earlier required CMS or builder says so and keeps it every required CMS and builder stays visible: in the CMS layer or among the alternatives"
+      ]
+    },
+    {
+      "id": "GF-0025",
+      "title": "Standard pages disappear from the plan when core-development is not selected for the project",
+      "aliases": [],
+      "graphifyKeys": [
+        "2b099e884a4495ce3ab0a3189e403864f00549f80f1b1fa3390b9a6dc4e71886"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064875"
+      ],
+      "file": "src/workflows/planner.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/workflows/planner.ts: standard pages always reach the plan. With the bundled catalog core-development is selected for every profile (it has no appliesWhen) and standard pages stay a note on it; when a custom catalog excludes core-development, a generated standard-pages workflow carries them. src/report/markdown.ts labels it as generated for the standard pages.",
+      "evidence": [
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan standard pages get a generated standard-pages workflow when the catalog excludes core-development",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan the bundled catalog selects core-development for every profile (it has no appliesWhen)",
+        "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan markdown label of generated workflows (fixture catalog without core-development) the generated standard-pages workflow is labelled as generated for the standard pages"
+      ]
+    },
+    {
+      "id": "GF-0026",
+      "title": "Bare or HEAD push is judged by the hook's working directory, so `git -C <main checkout> push` or `cd` into it is not blocked",
+      "aliases": [],
+      "graphifyKeys": [
+        "efd8cb18ba68be53e49a8362a9c473fecb1e93772b7c07f9ce64a29bd10448f3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064881"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Same target resolution as GF-0021, plus the effective directory is followed through cd/pushd in the same command line, and a checkout or switch earlier in the line updates the branch a later bare/HEAD push is judged by; a run-time or unknown directory or branch fails closed.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push origin @ from a feature-branch session",
+        "test:tests/guard-rails.test.ts › guard-git: function keyword and alternatives keep tracking the target repository (GF-0020, GF-0021) denies function g { cd {MAIN}; }; g; git push from a feature-branch session"
+      ]
+    },
+    {
+      "id": "GF-0027",
+      "title": "Environment-prefix option flags such as `env -i` stop prefix stripping, so the git command is not recognized",
+      "aliases": [],
+      "graphifyKeys": [
+        "0c7463a60c9d557598a748cce257dd8fa097240162af3c6b8b3e5bae0f1c9ce0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064884"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "A generic wrapper scanner skips wrapper options with and without values (env -i/-u/--unset/-C/-S, command -p, nice -n, timeout, nohup, time -p, sudo/doas, stdbuf, ionice and others), and an unknown wrapper is re-analysed from any later word the guard handles (shells, eval, env, sudo, xargs, find, interpreters, git/gh), so the wrapped command is always checked.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: wrapper options before git (GF-0027) denies env -i git push --force origin x",
+        "test:tests/guard-rails.test.ts › guard-git: wrapper options before git (GF-0027) denies env -u HOME git push -f origin x"
+      ]
+    },
+    {
+      "id": "GF-0028",
+      "title": "Concurrent triage updates can overwrite each other",
+      "aliases": [],
+      "graphifyKeys": [
+        "554a1a3a393b9250a8066b80bfcdab5cc336b924431517024b49892a6c8a5abc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992064889"
+      ],
+      "file": "src/quality/graphify-triage-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "71731a9086a27f7c6cb1c0395b20ca0c352bcab0c2ced11aaff453d1a148a4d1"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/quality/graphify-triage-cli.ts: --update takes an exclusive lock file (O_EXCL, owner pid and token, atomic stale takeover by rename and re-check; release removes only its own lock), re-reads the ledger and compares its SHA-256 before writing, and writes through a temporary file renamed in place; if the ledger changed meanwhile nothing is written and the run asks to re-run. The lock and temporary files are gitignored. Residual: a three-way race on a stale lock has a small documented window.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) an update saved by another process between read and write is not overwritten; a re-run keeps both",
+        "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) a second --update waits for the lock: it fails while another triage holds it and writes nothing",
+        "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) lock ownership and stale takeover (GF-0028 residuals) release does not delete a lock another process holds"
+      ]
+    },
+    {
+      "id": "GF-0029",
+      "title": "`cd -` is treated as a plain `cd` to the home directory, so a push after it is checked against the wrong repository",
+      "aliases": [],
+      "graphifyKeys": [
+        "da925f1f77a7b0348758f8ed072e49c391eb14a376652c6a0ba4a84fa1c4cd6e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638331"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/hooks/guard-git.mjs changeDirectory: the option filter is /^-[LPe@]+$|^--$/, so a bare \"-\" (also after --, -L/-P, and pushd -) reaches the UNKNOWN branch; branch-dependent pushes after cd - fail closed. Plain cd, cd --, cd -L/-P still resolve as before.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › GF-0029 guard-git: `cd -` goes to the previous directory, not HOME"
+      ]
+    },
+    {
+      "id": "GF-0030",
+      "title": "Writes through `>&file` redirections are not recorded, so a later script or HEAD change in that file is not caught",
+      "aliases": [],
+      "graphifyKeys": [
+        "f2a08fab751668182452429bdb5609fe7e14e11234f4f318f83da2c3d888d410"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638402"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": ">& redirections whose target is not a descriptor number or '-' are recorded as writes (HEAD writes and scripts written then run are caught; 2>&1, >&2, >&3-, >&- are not writes). Verifier follow-ups fixed in the same file: redirections on ( subshells ) are recorded, a write to a run-time target makes later scripts fail closed, and HEAD writes through unnormalised or run-time paths are found.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › GF-0030 guard-git: `>&file` redirections are recorded as writes",
+        "test:tests/guard-rails.test.ts › GF-0030 guard-git: subshell redirections are recorded as writes",
+        "test:tests/guard-rails.test.ts › GF-0030 guard-git: writes to run-time targets fail closed for scripts run later"
+      ]
+    },
+    {
+      "id": "GF-0031",
+      "title": "A feature that starts with \"Shopping\" or \"Storefront\" counts as a shop head, so informational pages can be marked as e-commerce",
+      "aliases": [],
+      "graphifyKeys": [
+        "20b19c15f0dd188db8b73a4cc20e78f808ebfe9c5799fc7c288dfeacea36c366"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638495"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/analysis/features.ts SHOP_HEAD takes a whole-word lookahead, so 'Storefront' and 'Shopping guide' no longer head a feature as a shop; whole shop words, their plurals and Polish inflections still do. Classification of every phrase in the regression corpora was compared with the previous head; only the intended cases changed.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › GF-0031 'Storefront' and 'Shopping guide' are not a shop head",
+        "test:tests/regressions-classification.test.ts › GF-0031 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0032",
+      "title": "Deleting the CI workflow removes the check that it runs the ledger check",
+      "aliases": [],
+      "graphifyKeys": [
+        "6353de70bbddbb4826294b57ee845a77bf5ead927eedf42b91c5f1a42c8d8e5e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638500"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/check-policy.mjs: the CI workflow and the lifecycle/agent/skill files that must describe the ledger triage are required unconditionally; a deleted file is an error.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0032 fails when the CI workflow that must run check:ledger is deleted"
+      ]
+    },
+    {
+      "id": "GF-0033",
+      "title": "Blocking status from PR comment reviews is always lost, so blocking findings can be closed as false-positive without user decision",
+      "aliases": [],
+      "graphifyKeys": [
+        "7cdba6ed382072d82696003714431edb216b260bd20efb5d78c6a89c6948bb24"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638505"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Reviews read from PR comments (and inputs without blocking_count) have an unknown gate instead of 0. Entries from such reviews need the same user-decision evidence as blocking ones before they can be dismissed (fail closed). A known gate is kept. A re-posted finding that was already dismissed with evidence does not abort recording.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0033 a review read from PR comments has an unknown blocking state",
+        "test:tests/graphify-ledger.test.ts › GF-0033 a review_status or plain input without blocking_count has an unknown gate, never 0"
+      ]
+    },
+    {
+      "id": "GF-0034",
+      "title": "A finding seen again on a known commit does not update lastSeenAt or firstSeenAt",
+      "aliases": [],
+      "graphifyKeys": [
+        "743855caa968ca0340d33fed781e892c8eab9bd169e96cf2c5bc75da103d461b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638506"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "recordReview widens firstSeenAt/lastSeenAt whether or not the head is already listed.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0034 re-recording a known head with another date still widens firstSeenAt/lastSeenAt"
+      ]
+    },
+    {
+      "id": "GF-0035",
+      "title": "`--date` is not checked against YYYY-MM-DD and overrides each review's own date",
+      "aliases": [],
+      "graphifyKeys": [
+        "e4792f9a0a00baea3fc3a7b7982e48a35fe734bee2f4f71b7707a4d2270c6596"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638511"
+      ],
+      "file": "src/quality/graphify-triage-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "--date must be a real YYYY-MM-DD calendar date (usage error otherwise, also without --update) and is only the fallback for a review that has no date of its own.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0035 --date must be a real YYYY-MM-DD date",
+        "test:tests/graphify-ledger.test.ts › GF-0035 --date is the fallback for a review that carries no date of its own"
+      ]
+    },
+    {
+      "id": "GF-0036",
+      "title": "A book reference can cancel a separate table booking",
+      "aliases": [],
+      "graphifyKeys": [
+        "0eab103fc5a6942ba2a5693cdd927af36c19c4c5ea809241b0abb86c9e31e2c2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638517"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "A book noun (copy, edition, ...) vetoes only a booking phrase it belongs to; it no longer cancels the booking of a place or appointment in the same feature ('Book a table and bring a copy of your ID'). 'Book your copy today' and publisher/pre-order promos stay non-booking. Verifier follow-ups on connector splitting and comma/period clauses fixed; corpus compared with the previous head.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › GF-0036 'Book a table and bring a copy of your ID' keeps the table booking",
+        "test:tests/regressions-classification.test.ts › GF-0036 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0037",
+      "title": "Calendar tools can hide the missing booking system",
+      "aliases": [],
+      "graphifyKeys": [
+        "3d406b917f0033f3c56eda00f57a68a399e45c0949ec47446411138eb90e6230"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638519"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/analysis/gaps.ts: a calendar (Google, Outlook/Microsoft, Apple, iCal, Polish and unlisted calendar names) or an OTA channel (Booking.com, Airbnb, Expedia) in constraints.mustUse is not the booking system: the booking-provider question stays and the channel is noted as an integration. A genuine own booking system named with a channel is still recognised. src/dependencies/detect.ts no longer presents the calendar as the scheduler.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0037 a booking feature naming only a calendar does not name the booking system",
+        "test:tests/regressions-graphify.test.ts › GF-0037 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0038",
+      "title": "The booking imperative \"Book as\" or \"Book your\" also matches \"Book yours\" and \"Book as a gift\", which are not booking",
+      "aliases": [],
+      "graphifyKeys": [
+        "137d81f96918911c532d336955df8f3fc555e8c9aeec1c25c3ab598e74e016ce"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638523"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "compileTerm adds no plural tail to booking imperatives that end in an article or pronoun, so 'Book as a gift card' and 'Book yours today' are not booking; 'Book a table', 'Book your table' and 'Sell yours' keep their outcome.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › GF-0038 'Book as a gift card' and 'Book yours today' are not booking",
+        "test:tests/regressions-classification.test.ts › GF-0038 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0039",
+      "title": "The 8a reporting-requirement check also reads later subsections, so a missing requirement can pass",
+      "aliases": [],
+      "graphifyKeys": [
+        "b9ff2c1335a76c5e383b9eb6faa03af4ae671bf00eb40c8c2a5772c5c4e31129"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770000"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/check-policy.mjs reads §8a only up to the next ## or ### heading, so a later subsection can no longer satisfy the detailed-report, To fix and Proposals requirements.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0039 a later subsection cannot satisfy the §8a report requirements"
+      ]
+    },
+    {
+      "id": "GF-0040",
+      "title": "A paged GitHub list of exactly 5000 items is reported as over the limit, so the merge is refused",
+      "aliases": [],
+      "graphifyKeys": [
+        "9af07b91f711673b3ebf1db8b9c23c28aa4e34e950a6febf05c44f87e33c671d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770014"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/github/merge-pr-cli.ts paged(): after MAX_PAGES full pages it reads one more page and refuses only when that page holds items, so exactly 5000 items is accepted and 5001 still refused.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › reads 5000 comments (50 full pages and an empty 51st) without refusing",
+        "test:tests/merge-readiness.test.ts › still refuses (exit 2) when there are more than 5000"
+      ]
+    },
+    {
+      "id": "GF-0041",
+      "title": "An origin URL with extra path segments after owner/name yields the wrong repository name",
+      "aliases": [],
+      "graphifyKeys": [
+        "4025a69b6f6fd3cc919e6db36b30fc89da0f049436f2edc858d0304f7c7dae03"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770024"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "repoFromRemoteUrl accepts exactly owner/name, or the session proxy's /git/owner/name; any other number of path segments is refused instead of taking the last two.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › rejects \"https://proxy.example/o/r/extra\"",
+        "test:tests/merge-readiness.test.ts › rejects \"git@github.com:a/o/r.git\""
+      ]
+    },
+    {
+      "id": "GF-0042",
+      "title": "The 'alone' look-alike Graphify case never uses another app, so it does not test what its name says",
+      "aliases": [],
+      "graphifyKeys": [
+        "c3303abe438f29b79acbe22f3dd99afe5bb51a25d1c9ef69795cafcc09998a9a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770027"
+      ],
+      "file": "tests/merge-readiness.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The 'alone' case now uses the look-alike's own app (id 999) and asserts it; the Graphify-named run from GitHub Actions is kept as a separate case.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses a 'Graphify' run from another app, alone or next to the real one"
+      ]
+    },
+    {
+      "id": "GF-0043",
+      "title": "Any directory containing a `.git` entry is excluded from the secret scan and the link checks",
+      "aliases": [],
+      "graphifyKeys": [
+        "433ce9a9929bb4931ac348810116f1fbcd5e9d271192a959d401b90f183eb294"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4993019491"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d06c5ce5da6393252a46ba3e857c5690d8107daa1f9a81eacba6dae3b3bcaa2b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan"
+      ],
+      "resolution": "A directory with its own .git entry is skipped by the policy walk only when the repository tracks nothing under it (git ls-files), so a .git placed next to tracked files no longer hides them from the secret scan and the link checks; .claude/worktrees stays skipped."
+    },
+    {
+      "id": "GF-0044",
+      "title": "Graphify run on an older commit can count as reviewed without a review of this PR when pull_requests is absent",
+      "aliases": [],
+      "graphifyKeys": [
+        "89520b2aa48b8cd01948c72ecea86402f309d5c05e17957aedf0d1f2f6f7073e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4993019498"
+      ],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d06c5ce5da6393252a46ba3e857c5690d8107daa1f9a81eacba6dae3b3bcaa2b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › GF-0044 does not count a run whose pull_requests entry names no base repository"
+      ],
+      "resolution": "graphifyRunBelongsTo counts a check run's pull_requests entry only when it names this PR's number AND a base.repo.url of this repository (GitHub always gives it); an entry without a base repository no longer links the run to the PR."
+    },
+    {
+      "id": "GF-0045",
+      "title": "Recording a review throws and writes nothing when a finding dismissed without user decision is now reported as blocking",
+      "aliases": [],
+      "graphifyKeys": [
+        "e7ca85b0f25251b13365eab7e4a5976ed4201918de937a21c9df3de6985aaace"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4993019503"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d06c5ce5da6393252a46ba3e857c5690d8107daa1f9a81eacba6dae3b3bcaa2b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording"
+      ],
+      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, a note), instead of throwing and recording nothing; a dismissal the user decided stands."
+    },
+    {
+      "id": "GF-0046",
+      "title": "Calendar and listing channels from constraints.mustUse are not mentioned when a named booking provider exists",
+      "aliases": [],
+      "graphifyKeys": [
+        "ee6b917c38a6781513bc8945f202d8d30d392523326bc18d0458f51d6382eae9"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4993019507"
+      ],
+      "file": "src/dependencies/detect.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d06c5ce5da6393252a46ba3e857c5690d8107daa1f9a81eacba6dae3b3bcaa2b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0046 a named booking system"
+      ],
+      "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated)."
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**", "feature/**", "fix/**", "docs/**", "ci/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (lint, types, tests, policy, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Policy integrity
+        run: npm run check:policy
+
+      - name: Graphify ledger evidence (NEXORA-OP-1 §11)
+        run: npm run check:ledger
+
+      - name: Build
+        run: npm run build
+
+      - name: CLI smoke test (all example briefs)
+        run: |
+          set -euo pipefail
+          node dist/cli.js workflows
+          node dist/cli.js documents
+          for brief in examples/briefs/*.yaml; do
+            node dist/cli.js validate "$brief"
+            set +e
+            node dist/cli.js plan "$brief" --format json > /tmp/plan.json
+            code=$?
+            set -e
+            # 0 = ready, 2 = blocked (expected for briefs that need a user decision); anything else fails
+            if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then echo "plan failed for $brief ($code)"; exit 1; fi
+            node -e 'const p=JSON.parse(require("fs").readFileSync("/tmp/plan.json","utf8")); if(p.schemaVersion!==1) process.exit(1)'
+            echo "✓ $brief → exit $code"
+          done
+
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high

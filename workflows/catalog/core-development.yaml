@@ -1,0 +1,34 @@
+id: core-development
+name: Core component and page development
+phase: development
+description: >-
+  Implements layouts, components and pages on the chosen stack using the design system and
+  approved content, delivering work in small reviewed pull requests.
+dependsOn:
+  - architecture-and-stack
+  - design-system
+steps:
+  - Implement layouts and shared page sections
+  - Build every page from the sitemap with real or placeholder content
+  - Wire navigation, routing and metadata
+  - Add unit tests for components with logic
+  - Deliver changes in small pull requests with previews
+outputs:
+  - Implemented pages and components
+  - Unit test suite
+validation:
+  - "eslint + tsc"
+  - "vitest"
+  - preview deployment builds successfully
+agents:
+  - nexora-implementer
+  - nexora-pr-steward
+skills:
+  - nexora-pr-lifecycle
+adaptation:
+  configure:
+    - when:
+        customFeatures: true
+      note: >-
+        The project has custom features — reserve integration points and extend the development
+        plan with the generated custom-feature workflows.

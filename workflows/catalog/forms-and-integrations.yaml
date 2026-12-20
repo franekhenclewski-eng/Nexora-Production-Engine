@@ -1,0 +1,27 @@
+id: forms-and-integrations
+name: Forms and third-party integrations
+phase: development
+description: >-
+  Implements contact forms, newsletter sign-up, booking, maps and live chat integrations with
+  validation, spam protection and privacy compliance.
+appliesWhen:
+  anyCapability: [contact-form, newsletter, booking, maps, live-chat]
+dependsOn:
+  - core-development
+steps:
+  - Implement forms with client- and server-side validation
+  - Add spam protection and rate limiting
+  - Connect third-party services (e-mail delivery, newsletter, booking, maps, chat)
+  - Add consent handling and privacy notices for personal data
+  - Test success and failure paths of every integration
+outputs:
+  - Working forms and integrations
+  - Integration configuration documentation
+validation:
+  - "vitest"
+  - "playwright e2e"
+  - consent is collected before personal data is sent to third parties
+agents:
+  - nexora-implementer
+skills:
+  - nexora-pr-lifecycle

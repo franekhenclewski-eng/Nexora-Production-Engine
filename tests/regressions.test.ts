@@ -1,0 +1,535 @@
+/**
+ * Regression tests for adversarially confirmed review findings. Each case documents a brief that
+ * used to produce a wrong or self-contradictory plan (or a robustness defect) and the expected result.
+ */
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { parseBrief, loadBriefFile } from "../src/brief/load.js";
+import { validateBrief } from "../src/brief/schema.js";
+import type { ProjectBrief } from "../src/brief/schema.js";
+import { EXIT_ERROR, main } from "../src/cli.js";
+import type { CliIo } from "../src/cli.js";
+import { DEFAULT_REGISTRY_PATH, loadDocumentsRegistry } from "../src/integrations/documents.js";
+import { buildPlan } from "../src/plan/build.js";
+import { inline, renderPlanMarkdown } from "../src/report/markdown.js";
+import type { Capability, ProjectPlan } from "../src/types.js";
+
+const POLICY_SCRIPT = fileURLToPath(new URL("../scripts/check-policy.mjs", import.meta.url));
+
+function brief(features: string[], overrides: Partial<ProjectBrief> = {}): ProjectBrief {
+  return {
+    project: { name: "Test", purpose: "Company website" },
+    goals: { primaryOutcome: "More customers" },
+    audience: { primary: "Local customers" },
+    features,
+    ...overrides,
+  };
+}
+
+const capsOf = (plan: ProjectPlan, source: string): Capability[] =>
+  plan.features.find((feature) => feature.source === source)?.capabilities ?? [];
+const gap = (plan: ProjectPlan, id: string) => plan.gaps.find((entry) => entry.id === id);
+const gapIds = (plan: ProjectPlan): string[] => plan.gaps.map((entry) => entry.id);
+const depIds = (plan: ProjectPlan): string[] => plan.dependencies.map((dep) => dep.id);
+const workflow = (plan: ProjectPlan, id: string) => plan.workflows.find((entry) => entry.id === id);
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "nexora-regression-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+describe("engine logic regressions", () => {
+  it("a shop migration (type modernization) gets the data-migration audit and dynamic performance budgets", () => {
+    const plan = buildPlan(
+      brief(["Product catalog with 800 products", "Cart and checkout", "Customer accounts with order history"], {
+        project: {
+          name: "Shop",
+          purpose: "Migrate our existing WooCommerce store to a modern platform and redesign the storefront",
+        },
+        business: { existingWebsite: "https://shop.example.com" },
+      }),
+    );
+    expect(plan.classification.type).toBe("modernization");
+    expect(workflow(plan, "site-audit")?.mode).toBe("custom");
+    expect(workflow(plan, "site-audit")?.notes.join(" ")).toMatch(/migrat/);
+    expect(workflow(plan, "performance-optimization")?.mode).toBe("configure");
+    // The stated product count replaces the ~100 products default, and the catalog is not a custom feature.
+    expect(gap(plan, "product-catalog")?.assumption).toMatch(/About 800 products/);
+    expect(gap(plan, "product-catalog")?.assumption).not.toMatch(/~100/);
+    expect(plan.features.find((feature) => feature.source.startsWith("Product catalog"))?.custom).toBe(false);
+    expect(plan.workflows.some((entry) => entry.generated)).toBe(false);
+  });
+
+  it("a volunteer sign-up form is a form, not user accounts", () => {
+    const plan = buildPlan(brief(["Volunteer sign-up form", "Project updates"]));
+    expect(capsOf(plan, "Volunteer sign-up form")).toEqual(["contact-form"]);
+    expect(plan.classification.type).not.toBe("web-application");
+    expect(depIds(plan)).not.toContain("auth-provider");
+    expect(depIds(plan)).not.toContain("database");
+    expect(capsOf(plan, "Project updates")).toEqual(["blog"]);
+  });
+
+  it.each([
+    ["Membership application form", ["contact-form"]],
+    ["Customer sign-up", ["user-accounts"]],
+    ["Membership portal", ["user-accounts"]],
+  ])("sign-up/membership wording: %s", (feature, expected) => {
+    expect(capsOf(buildPlan(brief([feature])), feature)).toEqual(expected);
+  });
+
+  it("a barber shop is a physical shop: no e-commerce, no payments, not blocked", () => {
+    const plan = buildPlan(brief(["Barber shop opening hours and prices", "Photo gallery of haircuts"]));
+    expect(capsOf(plan, "Barber shop opening hours and prices")).toEqual([]);
+    expect(plan.profile.capabilities).toEqual(["gallery"]);
+    expect(plan.classification.type).toBe("marketing-site");
+    expect(plan.readiness).not.toBe("blocked");
+    expect(depIds(plan)).not.toContain("payment-provider-account");
+  });
+
+  it.each<[string, Capability[]]>([
+    ["Shop", ["e-commerce", "payments"]],
+    ["Sklep z płatnościami Przelewy24", ["e-commerce", "payments"]],
+    ["Jewellery shop with 50 products", ["e-commerce", "payments"]],
+    ["Coffee shop menu", []],
+    ["Store hours", []],
+    ["Store locator", ["maps"]],
+    ["Lokalizator sklepów", ["maps"]],
+    ["Online shop with a store locator map", ["e-commerce", "payments", "maps"]],
+  ])("shop/store wording: %s", (feature, expected) => {
+    expect(capsOf(buildPlan(brief([feature])), feature)).toEqual(expected);
+  });
+
+  it("donations and generic forms are recognised, so privacy and payment checks run (PL)", () => {
+    const plan = buildPlan(
+      brief(["Darowizny online (jednorazowe i cykliczne)", "Formularz adopcyjny", "Wolontariat - zgłoszenia", "Aktualności"], {
+        audience: { primary: "Miłośnicy zwierząt", regions: ["Polska"] },
+      }),
+    );
+    expect(capsOf(plan, "Darowizny online (jednorazowe i cykliczne)")).toEqual(["payments"]);
+    expect(capsOf(plan, "Formularz adopcyjny")).toEqual(["contact-form"]);
+    expect(capsOf(plan, "Wolontariat - zgłoszenia")).toEqual(["contact-form"]);
+    expect(gapIds(plan)).toEqual(expect.arrayContaining(["privacy-compliance", "payment-provider"]));
+    expect(depIds(plan)).toEqual(expect.arrayContaining(["payment-provider-account", "legal-documents"]));
+    expect(plan.clientDocuments.map((doc) => doc.id)).toContain("data-processing-agreement");
+    expect(plan.workflows.some((entry) => entry.generated)).toBe(false);
+  });
+
+  it("a consultation request form is a contact form (EN)", () => {
+    const plan = buildPlan(
+      brief(["Consultation request form", "Online donations with recurring monthly giving"], {
+        audience: { primary: "Businesses", regions: ["United Kingdom"] },
+      }),
+    );
+    expect(capsOf(plan, "Consultation request form")).toEqual(["contact-form"]);
+    expect(capsOf(plan, "Online donations with recurring monthly giving")).toEqual(["payments"]);
+    expect(depIds(plan)).toContain("form-email-delivery");
+    expect(workflow(plan, "forms-and-integrations")).toBeDefined();
+    expect(gapIds(plan)).toContain("privacy-compliance");
+  });
+
+  it("a payment provider unknown to NEXORA in mustUse does not block the plan", () => {
+    const plan = buildPlan(brief(["Course checkout with card payments"], { constraints: { mustUse: ["Paddle"] } }));
+    expect(plan.readiness).not.toBe("blocked");
+    expect(plan.dependencies.find((dep) => dep.id === "payment-provider-account")?.reason).toContain("Paddle");
+
+    const unknown = buildPlan(brief(["Pay online"], { constraints: { mustUse: ["Acme Hub"] } }));
+    expect(unknown.readiness).not.toBe("blocked");
+    expect(gap(unknown, "payment-provider")).toMatchObject({ severity: "important" });
+    expect(gap(unknown, "payment-provider")?.assumption).toContain("Acme Hub");
+
+    // Tools that are certainly not payment providers, and payment methods, still leave the decision open.
+    for (const mustUse of [["WordPress"], ["BLIK"], ["Card payments"]]) {
+      expect(buildPlan(brief(["Pay online"], { constraints: { mustUse } })).readiness).toBe("blocked");
+    }
+  });
+
+  it("a booking engine named in mustUse settles the booking provider", () => {
+    const plan = buildPlan(brief(["Room booking"], { constraints: { mustUse: ["Booking engine from Profitroom"] } }));
+    expect(gapIds(plan)).not.toContain("booking-provider");
+    expect(plan.dependencies.find((dep) => dep.id === "booking-provider")?.reason).toContain("Profitroom");
+  });
+
+  it("a worldwide audience gets the GDPR gap, consistent with the legal-documents dependency", () => {
+    for (const region of ["Worldwide", "Global", "International", "Cały świat"]) {
+      const plan = buildPlan(brief(["Newsletter sign-up"], { audience: { primary: "Devs", regions: [region] } }));
+      expect(gapIds(plan), region).toContain("privacy-compliance");
+      expect(depIds(plan), region).toContain("legal-documents");
+    }
+  });
+
+  it("content types with accounts or payments get a server-capable stack matching the hosting gap", () => {
+    const members = buildPlan(
+      brief(["Members area with login", "Contact form"], {
+        project: { name: "Club", purpose: "Club website", type: "marketing-site" },
+      }),
+    );
+    expect(members.stack.framework).toBe("Next.js (App Router)");
+    expect(members.stack.data).not.toBeNull();
+    expect(gap(members, "domain-hosting")?.assumption).toMatch(/serverless/);
+
+    const hotel = buildPlan(brief(["Room booking", "Pay deposit online"], { constraints: { mustUse: ["Stripe"] } }));
+    expect(hotel.profile.capabilities).toContain("payments");
+    expect(hotel.stack.hosting).toMatch(/Serverless/);
+    expect(hotel.stack.hosting).not.toMatch(/^Static hosting/);
+    expect(gap(hotel, "domain-hosting")?.assumption).toMatch(/serverless/);
+    expect(workflow(hotel, "performance-optimization")?.mode).toBe("configure");
+
+    const brochure = buildPlan(brief(["Contact form"]));
+    expect(brochure.stack.hosting).toMatch(/^Static hosting/);
+    expect(gap(brochure, "domain-hosting")?.assumption).toMatch(/static hosting/);
+  });
+
+  it("a language school's course offer is not a multilingual site", () => {
+    const plan = buildPlan(
+      brief(["Oferta kursów języka angielskiego i niemieckiego", "Formularz kontaktowy"], {
+        project: { name: "Szkoła", purpose: "Strona szkoły językowej" },
+      }),
+    );
+    expect(plan.profile.capabilities).not.toContain("multilingual");
+    expect(plan.profile.locales).toEqual(["pl"]);
+    expect(workflow(plan, "seo-accessibility")?.mode).toBe("reuse");
+  });
+
+  it("the second locale comes from the languages a multilingual feature names", () => {
+    const plan = buildPlan(
+      brief(["Multilingual site in English, French and German"], {
+        audience: { primary: "Businesses", regions: ["United Kingdom"] },
+      }),
+    );
+    expect(plan.profile.locales).toEqual(["en", "fr", "de"]);
+    expect(gap(plan, "locales")?.assumption).not.toMatch(/\bpl\b/);
+
+    const unnamed = buildPlan(brief(["Multilingual website"], { audience: { primary: "x", regions: ["United Kingdom"] } }));
+    expect(unnamed.profile.locales).toEqual(["en"]);
+    expect(gap(unnamed, "locales")).toMatchObject({ severity: "important" });
+  });
+
+  it("a brief describing a rebuild of the current site without a URL is a modernization with an audit", () => {
+    const plan = buildPlan(
+      brief(["Formularz kontaktowy"], {
+        project: {
+          name: "Kancelaria",
+          purpose: "Odświeżenie i przebudowa obecnej strony kancelarii, migracja treści ze starego WordPressa.",
+        },
+      }),
+    );
+    expect(plan.classification.type).toBe("modernization");
+    expect(plan.classification.hasExistingSite).toBe(true);
+    expect(workflow(plan, "site-audit")).toBeDefined();
+    expect(gapIds(plan)).toEqual(expect.arrayContaining(["existing-site-url", "existing-site-access"]));
+    expect(depIds(plan)).toContain("existing-content-export");
+
+    // Migration wording without any reference to a current site is not an existing site.
+    const tool = buildPlan(brief(["Contact form"], { project: { name: "M", purpose: "Landing page for our data migration tool" } }));
+    expect(tool.classification.hasExistingSite).toBe(false);
+  });
+
+  it.each<[string, Capability[]]>([
+    ["Order tracking for customers", []],
+    ["Student accounts with progress tracking", ["user-accounts"]],
+    ["Conversion tracking", ["analytics"]],
+    ["Analytics and tracking", ["analytics"]],
+  ])("tracking wording: %s", (feature, expected) => {
+    expect(capsOf(buildPlan(brief([feature])), feature)).toEqual(expected);
+  });
+
+  it("duplicate features (case/whitespace variants) produce one workflow and are listed once", () => {
+    const plan = buildPlan(brief(["3D configurator", "3D Configurator", "3D  configurator "]));
+    expect(plan.features).toHaveLength(1);
+    expect(plan.workflows.filter((entry) => entry.generated).map((entry) => entry.id)).toEqual([
+      "custom-feature-3d-configurator",
+    ]);
+    expect(gap(plan, "custom-features")?.question.match(/3D configurator/gi)).toHaveLength(1);
+  });
+});
+
+describe("standard pages", () => {
+  const PAGES = [
+    "Cennik usług",
+    "O nas",
+    "Zespół",
+    "Oferta",
+    "FAQ",
+    "Pricing page",
+    "About us",
+    "Team",
+    "Services list",
+    "Doctor profiles",
+    "Agenda",
+    "Speaker profiles",
+    "Product pages",
+    "Testimonials",
+    "Opinie klientów",
+    "Realizacje",
+    "Case studies",
+    "Kariera",
+    "Careers",
+    "Regulamin",
+    "Dane kontaktowe",
+    "Contact details",
+  ];
+
+  it.each(PAGES)("%s is a standard page, not a custom feature", (source) => {
+    const [feature] = buildPlan(brief([source])).features;
+    expect(feature).toEqual({ source, capabilities: [], standardPage: true, custom: false });
+  });
+
+  it("contact details with form wording stay a contact form", () => {
+    for (const source of ["Contact details and a message form", "Dane kontaktowe i formularz zapytania"]) {
+      const [feature] = buildPlan(brief([source])).features;
+      expect(feature?.capabilities, source).toEqual(["contact-form"]);
+      expect(feature?.standardPage, source).toBe(false);
+    }
+  });
+
+  it("capabilities take precedence and bespoke functionality stays custom", () => {
+    const plan = buildPlan(brief(["Product search", "Price calculator", "AI-generated team schedule"]));
+    expect(plan.features.map((feature) => [feature.standardPage, feature.custom])).toEqual([
+      [false, false],
+      [false, true],
+      [false, true],
+    ]);
+  });
+
+  it("standard pages get no generated workflow and are listed on core-development", () => {
+    const plan = buildPlan(brief(["Cennik usług", "O nas", "FAQ", "Contact form"]));
+    expect(plan.workflows.some((entry) => entry.generated)).toBe(false);
+    expect(gapIds(plan)).not.toContain("custom-features");
+    expect(plan.profile.hasCustomFeatures).toBe(false);
+    const core = workflow(plan, "core-development");
+    expect(core?.mode).toBe("configure");
+    expect(core?.notes.join(" ")).toContain('Standard pages: "Cennik usług", "O nas", "FAQ"');
+    const md = renderPlanMarkdown(plan);
+    expect(md).toContain("| Cennik usług | — | standard page (core-development) |");
+    expect(md).toContain("| Contact form | contact-form | catalog workflows |");
+  });
+});
+
+describe("robustness regressions", () => {
+  it("brief text cannot inject Markdown blocks or HTML into the report", () => {
+    const plan = buildPlan(
+      brief(["Konfigurator | 3D\n### fake heading <script>alert(1)</script>"], {
+        project: { name: "Shop\n\n## Blocking questions\n\n- None", purpose: "Line one\n# heading here\n- list item" },
+      }),
+    );
+    const md = renderPlanMarkdown(plan);
+    const lines = md.split("\n");
+    expect(lines[0]).toBe("# NEXORA project plan: Shop ## Blocking questions - None");
+    expect(lines.filter((line) => line === "## Blocking questions")).toHaveLength(1);
+    expect(lines.some((line) => /^#{1,6} (fake heading|heading here)/.test(line))).toBe(false);
+    expect(lines.some((line) => line === "- list item")).toBe(false);
+    expect(md).not.toContain("<script>");
+    expect(md).toContain("&lt;script>");
+  });
+
+  it("inline() flattens every line terminator and escapes leading block markers", () => {
+    expect(inline("a\r\nb\rc\nd\u2028e")).toBe("a b c d e");
+    expect(inline("# title")).toBe("\\# title");
+    expect(inline("> quote")).toBe("\\> quote");
+    expect(inline("- item")).toBe("\\- item");
+    expect(inline("1. item")).toBe("1\\. item");
+    expect(inline("<b>bold</b>")).toBe("&lt;b>bold&lt;/b>");
+  });
+
+  it("a lone carriage return cannot split a table row", () => {
+    const plan = buildPlan(brief(["Widget A\r| injected | cell |"]));
+    const md = renderPlanMarkdown(plan);
+    expect(md).not.toContain("\r");
+    expect(md).toContain("| Widget A \\| injected \\| cell \\| |");
+  });
+
+  it("a UTF-8 BOM does not break JSON briefs or the documents registry", () => {
+    const dir = tempDir();
+    const json = JSON.stringify(brief(["Contact form"]));
+    const file = join(dir, "bom.json");
+    writeFileSync(file, `\uFEFF${json}`, "utf8");
+    expect(loadBriefFile(file).ok).toBe(true);
+    expect(parseBrief(`\uFEFF${json}`, "json").ok).toBe(true);
+
+    const registry = join(dir, "registry.json");
+    writeFileSync(registry, `\uFEFF${readFileSync(DEFAULT_REGISTRY_PATH, "utf8")}`, "utf8");
+    expect(loadDocumentsRegistry(registry).folder.name).toBe("Nexora documents");
+  });
+
+  it("existingWebsite accepts addresses without a scheme and rejects non-web URLs", () => {
+    const withSite = (existingWebsite: string) =>
+      validateBrief({ ...brief(["Contact form"]), business: { existingWebsite } });
+    for (const [input, normalized] of <Array<[string, string]>>[
+      ["www.example.com", "https://www.example.com"],
+      ["example.com", "https://example.com"],
+      ["example.com:8080", "https://example.com:8080"],
+      ["http://example.com/path", "http://example.com/path"],
+    ]) {
+      const result = withSite(input);
+      expect(result.ok, input).toBe(true);
+      if (result.ok) expect(result.brief.business?.existingWebsite).toBe(normalized);
+    }
+    for (const input of ["javascript:alert(1)", "mailto:a@b.c", "file:///etc/passwd", "ftp://example.com", "https://user:pw@example.com", "not a url"]) {
+      expect(withSite(input).ok, input).toBe(false);
+    }
+  });
+
+  it("locales are canonical BCP 47 tags: case variants collapse and invalid tags are rejected", () => {
+    const result = validateBrief({ ...brief(["Contact form"]), project: { name: "A", purpose: "B", locales: ["en", "EN", "en-gb"] } });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.brief.project.locales).toEqual(["en", "en", "en-GB"]);
+    if (result.ok) expect(buildPlan(result.brief).profile.locales).toEqual(["en", "en-GB"]);
+
+    const single = validateBrief({ ...brief(["Contact form"]), project: { name: "A", purpose: "B", locales: ["en", "EN"] } });
+    expect(single.ok).toBe(true);
+    if (single.ok) {
+      const plan = buildPlan(single.brief);
+      expect(plan.profile.locales).toEqual(["en"]);
+      expect(workflow(plan, "seo-accessibility")?.mode).toBe("reuse");
+    }
+    expect(validateBrief({ ...brief(["Contact form"]), project: { name: "A", purpose: "B", locales: ["xx-!!"] } }).ok).toBe(false);
+  });
+
+  it("plan --out refuses to overwrite the input brief", async () => {
+    const dir = tempDir();
+    const file = join(dir, "self.yaml");
+    const original = "project:\n  name: A\n  purpose: B\ngoals:\n  primaryOutcome: C\naudience:\n  primary: D\nfeatures: [Contact form]\n";
+    writeFileSync(file, original, "utf8");
+    let stderr = "";
+    const io: CliIo = { stdout: () => undefined, stderr: (text) => (stderr += text) };
+    expect(await main(["plan", file, "--out", join(dir, ".", "self.yaml")], io)).toBe(EXIT_ERROR);
+    expect(stderr).toMatch(/Refusing to write/);
+    expect(readFileSync(file, "utf8")).toBe(original);
+  });
+});
+
+describe("policy check regressions", () => {
+  function runPolicy(root: string): { status: number | null; stderr: string } {
+    const result = spawnSync(process.execPath, [POLICY_SCRIPT, root], { encoding: "utf8" });
+    return { status: result.status, stderr: result.stderr };
+  }
+  function put(root: string, path: string, content: string): void {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content, "utf8");
+  }
+
+  it("scans every text file type, including dotfiles, for secrets", () => {
+    const root = tempDir();
+    // Built at runtime so this test file itself never contains a secret-shaped literal.
+    const npmToken = `npm_${"a1B2c3D4e5".repeat(3)}abcdef`;
+    const githubPat = `github_pat_${"11ABCDEFG0".repeat(6)}`;
+    const awsKey = `AKIA${"ABCDEFGHIJKLMNOP"}`;
+    put(root, ".npmrc", `//registry.npmjs.org/:_authToken=${npmToken}\n`);
+    put(root, "src/leak.ts", `export const token = "${githubPat}";\n`);
+    put(root, "deploy.sh", `export AWS=${awsKey}\n`);
+    put(root, "config.toml", `key = "${awsKey}"\n`);
+    put(root, ".env.example", `CLIENT_SECRET=${"x9Y8z7W6v5U4t3S2r1Q0"}\n`);
+    const { status, stderr } = runPolicy(root);
+    expect(status).toBe(1);
+    for (const file of [".npmrc", "src/leak.ts", "deploy.sh", "config.toml", ".env.example"]) {
+      expect(stderr, file).toContain(`${file}: possible secret`);
+    }
+  });
+
+  it("accepts CRLF frontmatter and rejects a projects/ folder with client data", () => {
+    const root = tempDir();
+    put(
+      root,
+      ".claude/agents/nexora-test.md",
+      "---\r\nname: nexora-test\r\ndescription: Test agent.\r\n---\r\n\r\nFollows NEXORA-OP-1.\r\n",
+    );
+    put(root, "projects/acme/brief.yaml", "project:\n  name: Acme\n");
+    const { stderr } = runPolicy(root);
+    expect(stderr).not.toContain("nexora-test.md: missing frontmatter");
+    expect(stderr).not.toContain("nexora-test.md: frontmatter needs");
+    expect(stderr).toContain("projects/: client briefs and plans must not be stored in the repository");
+  });
+
+  it("passes on the repository itself", () => {
+    expect(runPolicy(fileURLToPath(new URL("..", import.meta.url))).status).toBe(0);
+  });
+});
+
+/** Findings from the Graphify review of PR #1, each reproduced before the fix. */
+describe("Graphify review regressions (PR #1)", () => {
+  it("quoted agent/Skill names in frontmatter are accepted when they match", () => {
+    const root = tempDir();
+    const put = (path: string, content: string) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), content, "utf8");
+    };
+    put(".claude/skills/nexora-quoted/SKILL.md", '---\nname: "nexora-quoted"\ndescription: x\n---\nNEXORA-OP-1\n');
+    put(".claude/agents/nexora-single.md", "---\nname: 'nexora-single'\ndescription: x\n---\nNEXORA-OP-1\n");
+    const result = spawnSync(process.execPath, [POLICY_SCRIPT, root], { encoding: "utf8" });
+    expect(result.stderr).not.toMatch(/nexora-quoted.*must equal/);
+    expect(result.stderr).not.toMatch(/nexora-single.*must equal/);
+  });
+
+  it.each([
+    ["Store locator", ["maps"]],
+    ["App store links", []],
+    ["Order tracking for customers", []],
+    ["Package tracking", []],
+    ["Location of our office in the footer", []],
+    ["Multiple store locations", []],
+    ["Store locations with opening hours", []],
+    ["Interactive location map", ["maps"]],
+  ])("feature %j is not misread (capabilities %j)", (feature, expected) => {
+    const plan = buildPlan(brief([feature, "Contact form"]));
+    expect(capsOf(plan, feature)).toEqual(expected);
+    expect(plan.profile.capabilities).not.toContain("e-commerce");
+  });
+
+  it("the multilingual rationale names the i18n library of the final (overridden) framework", () => {
+    const plan = buildPlan(
+      brief(["Online shop", "Multilingual site in Polish and English"], {
+        project: { name: "Shop", purpose: "Online shop", locales: ["pl", "en"] },
+        constraints: { preferredStack: "Astro", budgetTier: "medium", mustUse: ["Stripe"] },
+      }),
+    );
+    expect(plan.stack.framework).toBe("Astro");
+    const i18nLine = plan.stack.rationale.find((line) => line.startsWith("Multilingual"));
+    expect(i18nLine).toContain("Astro i18n");
+    expect(i18nLine).not.toContain("next-intl");
+  });
+
+  it.each([
+    "No migration needed, we keep the current platform.",
+    "We do not plan a redesign, only new pages.",
+    "Przebudowa nie jest potrzebna.",
+  ])("a negated modernization note (%j) does not make the project a modernization", (notes) => {
+    const plan = buildPlan(
+      brief(["Online shop with cart and checkout"], {
+        business: { existingWebsite: "https://example.com" },
+        constraints: { mustUse: ["Stripe"] },
+        notes,
+      }),
+    );
+    expect(plan.classification.type).toBe("e-commerce");
+  });
+
+  it("a real modernization note still classifies as modernization", () => {
+    const plan = buildPlan(
+      brief(["Contact form"], { business: { existingWebsite: "https://example.com" }, notes: "Full redesign of the site." }),
+    );
+    expect(plan.classification.type).toBe("modernization");
+  });
+
+  it("buildPlan rejects unvalidated runtime input instead of returning undefined stack fields", () => {
+    const invalid = { ...brief(["Contact form"]), project: { name: "X", purpose: "Y", type: "spaceship" } };
+    expect(() => buildPlan(invalid as unknown as ProjectBrief)).toThrow(/Invalid project brief/);
+    const badBudget = { ...brief(["Online shop"]), constraints: { budgetTier: "huge" } };
+    expect(() => buildPlan(badBudget as unknown as ProjectBrief)).toThrow(/Invalid project brief/);
+  });
+
+  it("every non-blocking gap carries an assumption", () => {
+    const plan = buildPlan(brief(["Online shop", "Booking", "Newsletter", "Something bespoke"]));
+    for (const entry of plan.gaps) {
+      if (entry.severity !== "blocking") expect(entry.assumption, entry.id).toMatch(/\S/);
+    }
+  });
+});

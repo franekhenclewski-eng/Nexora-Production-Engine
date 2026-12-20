@@ -1,0 +1,30 @@
+id: seo-accessibility
+name: SEO and accessibility
+phase: seo-accessibility
+description: >-
+  Implements technical SEO and WCAG 2.2 AA accessibility across the site.
+dependsOn:
+  - responsive-implementation
+  - content-production
+steps:
+  - Add titles, meta descriptions, canonical URLs and Open Graph tags
+  - Generate sitemap.xml and robots.txt
+  - Add structured data (Organization, BreadcrumbList and page-specific types)
+  - Fix semantic structure, landmarks, headings and form labels
+  - Run automated accessibility checks and a manual keyboard/screen-reader pass
+outputs:
+  - SEO metadata and structured data
+  - Accessibility report
+validation:
+  - "axe-core: zero serious/critical violations"
+  - "structured data validation"
+  - "Lighthouse: accessibility >= 95, SEO >= 95"
+agents:
+  - nexora-qa-validator
+skills:
+  - nexora-pr-lifecycle
+adaptation:
+  configure:
+    - when:
+        multiLocale: true
+      note: Multiple locales — add hreflang annotations, localized metadata and per-locale sitemaps.

@@ -1,0 +1,34 @@
+id: deployment-preparation
+name: Deployment preparation and handover
+phase: deployment
+description: >-
+  Prepares production infrastructure, performs the launch and formally hands the website over to
+  the client.
+dependsOn:
+  - quality-assurance
+  - performance-optimization
+  - seo-accessibility
+steps:
+  - Confirm production accounts, domain and DNS access provided by the client
+  - Configure production environment variables and secrets with the client
+  - Apply redirects and verify HTTPS
+  - Deploy to production and run smoke tests
+  - Set up uptime monitoring, analytics and backups
+  - Complete the acceptance protocol and handover document with the client
+outputs:
+  - Live production website
+  - Signed acceptance protocol
+  - Handover document
+validation:
+  - production smoke tests pass
+  - "broken-link check"
+  - "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95"
+agents:
+  - nexora-pr-steward
+  - nexora-qa-validator
+skills:
+  - nexora-pr-lifecycle
+  - nexora-client-documents
+clientDocuments:
+  - acceptance-protocol
+  - handover-document

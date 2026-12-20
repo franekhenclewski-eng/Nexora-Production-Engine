@@ -1,0 +1,49 @@
+# Development Standards
+
+Engineering standards for NEXORA and for websites produced by NEXORA. Operating permissions are governed by
+[`NEXORA-OP-1`](../policy/OPERATING-POLICY.md); product principles by
+[`NEXORA-PR-1`](../principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md).
+
+## 1. NEXORA engine code
+
+- **Language:** TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node ≥ 22.13 (ESLint 10 requirement).
+- **Validation:** every external input (briefs, catalog YAML, registry JSON, CLI args) is validated with zod
+  before use. Domain logic receives typed data only.
+- **Determinism:** planning functions are pure and deterministic — same brief, same plan. No clock or
+  randomness inside domain logic.
+- **Contract:** cross-module types live in `src/types.ts`; changing them requires updating
+  `docs/architecture/OVERVIEW.md`.
+- **No duplicate abstractions:** extend existing modules/workflows instead of adding parallel ones.
+- **Tests:** vitest; every rule in analysis/stack/dependencies/planner has a test; bugs get regression tests.
+- **Lint/format:** ESLint (typescript-eslint recommended + `consistent-type-imports`).
+- **Dependencies:** free/open-source, pinned exact versions; justify each new runtime dependency in the PR.
+- **Gate:** `npm run verify` must pass locally and in CI.
+
+## 2. Websites produced by NEXORA (defaults, adaptable per project)
+
+| Area | Default bar |
+| --- | --- |
+| Accessibility | WCAG 2.2 AA; axe-core: zero serious/critical violations |
+| Performance | Lighthouse ≥ 90 performance, Core Web Vitals "good" (LCP < 2.5 s, INP < 200 ms, CLS < 0.1) |
+| SEO | Lighthouse SEO ≥ 95; valid structured data; sitemap, robots, canonical, hreflang for multi-locale |
+| Testing | Unit (vitest), e2e + visual regression (Playwright) on mobile/tablet/desktop viewports |
+| Privacy | GDPR/RODO: privacy policy, consent before non-essential cookies, DPA where personal data is processed |
+| Security | No secrets in repo; dependency audit in CI; security headers; form spam protection |
+| Content | Client-approved copy; images optimized (AVIF/WebP, responsive sizes) |
+
+Deviations are allowed when justified by the project and recorded in the project plan's assumptions.
+
+## 3. Documentation
+
+- Significant architectural decisions → ADR in `docs/architecture/adr/NNNN-title.md` (context, decision, consequences).
+- `docs/STATUS.md` reflects the current state after each meaningful increment.
+- Do not duplicate policy text; reference it by ID (`NEXORA-OP-1 §n`).
+
+## 4. Data handling
+
+- Client documents, contracts and personal data are stored in the Microsoft 365 "Nexora documents" folder
+  (see [MICROSOFT-365.md](../integrations/MICROSOFT-365.md)), **never** in this repository.
+- The repository stores only identifiers and template metadata.
+- A client's brief and generated plan are client data too: work on them in the git-ignored `out/projects/<slug>/`
+  and keep them in the client's subfolder of "Nexora documents". `npm run check:policy` fails when a `projects/`
+  folder exists in the repository.

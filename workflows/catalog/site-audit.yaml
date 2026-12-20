@@ -1,0 +1,39 @@
+id: site-audit
+name: Existing website audit
+phase: audit
+description: >-
+  Audits the client's current website (content, structure, SEO, accessibility, performance,
+  technology) to decide what is kept, migrated or rebuilt during modernization.
+appliesWhen:
+  existingSite: true
+dependsOn:
+  - project-intake
+steps:
+  - Crawl the existing site and build a URL and content inventory
+  - Run baseline Lighthouse and axe-core audits on key templates
+  - Record current SEO signals (rankings, metadata, structured data, backlinks to keep)
+  - Identify the technology stack, hosting and third-party integrations in use
+  - Classify content and features as keep, migrate, rewrite or drop
+  - Produce a 301 redirect map for every URL that changes
+outputs:
+  - Audit report with baseline scores
+  - Content and URL inventory
+  - Redirect map
+validation:
+  - "broken-link check"
+  - every indexed URL has a redirect or a kept equivalent
+  - baseline Lighthouse and axe-core results stored for comparison
+agents:
+  - nexora-intake-analyst
+  - nexora-architect
+skills:
+  - nexora-intake
+adaptation:
+  redesign:
+    # Capability-based, not type-based: a shop or app migration is classified as "modernization".
+    - when:
+        dynamic: true
+      note: >-
+        Existing data must be migrated (product catalog, customers, orders, payment records or
+        application data):
+        plan a dedicated data/catalog migration with mapping, dry runs and reconciliation.

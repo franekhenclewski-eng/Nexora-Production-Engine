@@ -1,0 +1,34 @@
+id: project-intake
+name: Project intake and requirements analysis
+phase: intake
+description: >-
+  Turns the minimal client brief into an analysed project plan: classification, normalized
+  features, requirement gaps with documented assumptions, stack recommendation and early
+  identification of accounts, access and external dependencies.
+dependsOn: []
+steps:
+  - Collect the minimal brief (purpose, outcome, audience, essential features) via the client brief questionnaire
+  - Validate the brief against the NEXORA brief schema
+  - Classify the project type and normalize features into canonical capabilities
+  - Detect requirement gaps and record assumptions for non-critical details
+  - Identify accounts, access, credentials and external dependencies that only the client can provide
+  - Prepare the commercial offer, service agreement and (when personal data is processed) the DPA
+  - Confirm blocking questions with the client before work starts
+outputs:
+  - Validated project brief
+  - Project plan (classification, gaps, assumptions, dependencies, workflows)
+  - Signed commercial offer and service agreement
+validation:
+  - brief schema validation passes
+  - no unresolved blocking gaps
+  - every external dependency has an owner
+agents:
+  - nexora-intake-analyst
+skills:
+  - nexora-intake
+  - nexora-client-documents
+clientDocuments:
+  - client-brief-questionnaire
+  - commercial-offer
+  - service-agreement
+  - data-processing-agreement

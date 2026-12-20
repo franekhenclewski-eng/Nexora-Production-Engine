@@ -1,0 +1,32 @@
+id: performance-optimization
+name: Performance optimization
+phase: performance
+description: >-
+  Optimizes loading and runtime performance to meet Core Web Vitals and Lighthouse budgets.
+dependsOn:
+  - responsive-implementation
+steps:
+  - Measure Lighthouse and Core Web Vitals on key templates
+  - Optimize images, fonts and critical CSS
+  - Reduce and split JavaScript bundles
+  - Configure caching headers and CDN
+  - Re-measure and compare against the budget
+outputs:
+  - Performance report with before/after metrics
+validation:
+  - "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95"
+  - LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on key templates
+agents:
+  - nexora-qa-validator
+  - nexora-implementer
+skills:
+  - nexora-pr-lifecycle
+adaptation:
+  configure:
+    # Capability-based, not type-based: also covers modernized shops/apps and content sites with
+    # accounts or payments (same predicate as the stack's server runtime).
+    - when:
+        dynamic: true
+      note: >-
+        Dynamic application — add performance budgets for data fetching and interaction-heavy
+        views (listing, search, checkout or dashboards) and test them under realistic data volume.

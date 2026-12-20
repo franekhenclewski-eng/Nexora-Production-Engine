@@ -1,0 +1,338 @@
+#!/usr/bin/env node
+/**
+ * Policy integrity check (NEXORA-OP-1 §9).
+ *
+ * Fails when:
+ *  - the authoritative policy or principle documents are missing or lose their IDs;
+ *  - a file that must reference the policy stops referencing NEXORA-OP-1;
+ *  - policy sections are duplicated outside the authoritative file;
+ *  - a relative Markdown link points to a missing file;
+ *  - an agent/Skill lacks valid frontmatter (Skill name must equal its directory);
+ *  - the Microsoft 365 registry is malformed;
+ *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
+ *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
+ *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
+ *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
+ *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its code and tests) is removed;
+ *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
+ *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
+ *
+ * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
+const errors = [];
+// Line endings are normalized so a Windows checkout (core.autocrlf=true, CRLF) checks the same.
+const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
+const rel = (p) => relative(root, p);
+
+const POLICY = "docs/policy/OPERATING-POLICY.md";
+const PRINCIPLE = "docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md";
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
+
+/** True when the repository at root tracks at least one file under `dir` (false when root is not a git checkout). */
+function tracksFilesUnder(dir) {
+  try {
+    return execFileSync("git", ["-C", root, "ls-files", "-z", "--", rel(dir)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (SKIP_DIRS.has(name)) continue;
+    const full = join(dir, name);
+    // A nested checkout — the agents' git worktrees under .claude/worktrees/ (git-ignored), or any directory
+    // with its own .git (a worktree's .git is a file) — is another copy of the tree, checked in its own
+    // checkout: never read as this repository's files. A directory with a .git entry is skipped only when
+    // this repository tracks nothing in it, so a .git placed next to tracked files cannot hide them from the
+    // secret scan and the link checks (GF-0043).
+    if (statSync(full).isDirectory()) {
+      if (rel(full).split(sep).join("/") === ".claude/worktrees") continue;
+      if (existsSync(join(full, ".git")) && !tracksFilesUnder(full)) continue;
+      walk(full, out);
+    } else out.push(full);
+  }
+  return out;
+}
+
+const allFiles = walk(root);
+const mdFiles = allFiles.filter((f) => f.endsWith(".md"));
+
+// 1. Authoritative documents
+for (const [file, id] of [
+  [POLICY, "NEXORA-OP-1"],
+  [PRINCIPLE, "NEXORA-PR-1"],
+]) {
+  if (!existsSync(join(root, file))) errors.push(`missing authoritative document ${file}`);
+  else if (!read(file).includes(id)) errors.push(`${file} must declare ${id}`);
+}
+
+// 2. Required references
+const mustReference = [
+  "CLAUDE.md",
+  "docs/workflows/PR-LIFECYCLE.md",
+  "docs/standards/DEVELOPMENT-STANDARDS.md",
+  PRINCIPLE,
+  "docs/quality/GRAPHIFY-LEDGER.md",
+  ...allFiles
+    .map(rel)
+    .filter((f) => /^\.claude\/agents\/[^/]+\.md$/.test(f) || /^\.claude\/skills\/[^/]+\/SKILL\.md$/.test(f)),
+];
+for (const file of mustReference) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file}`);
+  else if (!read(file).includes("NEXORA-OP-1")) errors.push(`${file} must reference NEXORA-OP-1`);
+}
+
+// 3. No duplicated policy sections outside the authoritative file
+const policyOnlyHeadings = [/^#{1,4}\s.*Prohibited without explicit authorization/im, /^#{1,4}\s.*Critical-blocker protocol/im];
+for (const file of mdFiles.map(rel)) {
+  if (file === POLICY) continue;
+  const text = read(file);
+  for (const re of policyOnlyHeadings) {
+    if (re.test(text)) errors.push(`${file} duplicates a policy section (${re.source}); reference ${POLICY} instead`);
+  }
+}
+
+// 4. Relative Markdown links resolve
+const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g;
+for (const file of mdFiles) {
+  const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/```[\s\S]*?```/g, "");
+  for (const m of text.matchAll(linkRe)) {
+    const target = m[1];
+    if (/^(https?:|mailto:|#)/.test(target)) continue;
+    const path = target.split("#")[0];
+    if (!path) continue;
+    // Link targets are URLs: "guide%20notes.md" names "guide notes.md". A malformed escape cannot be
+    // decoded and is checked literally (and reported when no such file exists).
+    let decoded;
+    try {
+      decoded = decodeURIComponent(path);
+    } catch {
+      decoded = path;
+    }
+    if (!existsSync(resolve(dirname(file), decoded)) && !existsSync(resolve(dirname(file), path))) {
+      errors.push(`${rel(file)}: broken link ${target}`);
+    }
+  }
+}
+
+// 5. Agent / Skill frontmatter
+for (const file of mustReference.filter((f) => f.startsWith(".claude/"))) {
+  const fm = /^---\n([\s\S]*?)\n---/.exec(read(file)); // read() normalizes CRLF
+  if (!fm) {
+    errors.push(`${file}: missing frontmatter`);
+    continue;
+  }
+  // [ \t]* (not \s*): a blank value must not borrow the next line ("description:\ntools: Read").
+  const nameMatch = /^name:[ \t]*(?:"([^"]+)"|'([^']+)'|(\S+))/m.exec(fm[1]);
+  const name = nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3];
+  const description = /^description:[ \t]*(\S.*)/m.exec(fm[1])?.[1];
+  if (!name || !description) errors.push(`${file}: frontmatter needs name and description`);
+  const skillDir = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(file)?.[1];
+  if (skillDir && name !== skillDir) errors.push(`${file}: name "${name}" must equal directory "${skillDir}"`);
+  const agentFile = /^\.claude\/agents\/([^/]+)\.md$/.exec(file)?.[1];
+  if (agentFile && name !== agentFile) errors.push(`${file}: name "${name}" must equal file name "${agentFile}"`);
+}
+
+// 6. Microsoft 365 registry sanity
+try {
+  const reg = JSON.parse(read("integrations/microsoft365/nexora-documents.json"));
+  if (reg.folder?.name !== "Nexora documents") errors.push("registry: folder.name must be 'Nexora documents'");
+  if (!reg.folder?.uri?.endsWith(reg.folder?.itemId ?? "\u0000")) errors.push("registry: folder.uri must end with folder.itemId");
+} catch (e) {
+  errors.push(`registry: ${e.message}`);
+}
+
+// 7. No client project data in the repository (ADR-0003): briefs and plans live in git-ignored
+//    out/projects/ locally and in the client's Microsoft 365 folder.
+if (existsSync(join(root, "projects"))) {
+  errors.push("projects/: client briefs and plans must not be stored in the repository (ADR-0003) — use out/projects/");
+}
+
+// 8. Guard-rail deny rules (NEXORA-OP-1 §3) stay in .claude/settings.json and are not weakened.
+const SETTINGS = ".claude/settings.json";
+const REQUIRED_DENY = [
+  "Bash(git push --force*)",
+  "Bash(git push * --force*)",
+  "Bash(git push -f *)",
+  "Bash(git push -fu *)",
+  "Bash(git push -uf *)",
+  "Bash(git push * -f)",
+  "Bash(git push * -f *)",
+  "Bash(git push * +*)",
+  "Bash(git push --mirror*)",
+  "Bash(git push * --mirror*)",
+  "Bash(git push --delete *)",
+  "Bash(git push -d *)",
+  "Bash(git push * --delete *)",
+  "Bash(git push * -d *)",
+  "Bash(git push * main)",
+  "Bash(git push * main *)",
+  "Bash(git push * *:main)",
+  "Bash(git push * *:refs/heads/main)",
+  "Bash(git push * refs/heads/main)",
+  "Bash(git reset --hard*)",
+  "Bash(git reset * --hard*)",
+  "Bash(git branch -D *)",
+  "Bash(git branch --delete --force *)",
+  "Bash(git filter-repo*)",
+  "Bash(git filter-branch*)",
+  "Bash(git clean -f *)",
+  "Bash(git clean -fd*)",
+  "Bash(git clean -df*)",
+  "Bash(git clean -fdx*)",
+  "Bash(git clean -xdf*)",
+  "Bash(git clean -xfd*)",
+  "Bash(git clean -dfx*)",
+  "Bash(gh pr merge*)",
+  "Bash(gh api *pulls/*/merge*)",
+  "Bash(gh repo delete*)",
+  "mcp__github__merge_pull_request",
+  "mcp__github__delete_repository",
+];
+const GUARD_HOOK = "scripts/hooks/guard-git.mjs";
+if (!existsSync(join(root, SETTINGS))) errors.push(`missing ${SETTINGS} (guard-rail deny rules)`);
+else {
+  try {
+    const settings = JSON.parse(read(SETTINGS));
+    const deny = new Set(settings.permissions?.deny ?? []);
+    for (const rule of REQUIRED_DENY) if (!deny.has(rule)) errors.push(`${SETTINGS}: missing deny rule ${rule}`);
+    if (settings.permissions?.defaultMode === "bypassPermissions") errors.push(`${SETTINGS}: must not set bypassPermissions`);
+    // Glob rules cannot express refspec deletions or pushes that reach main without naming it:
+    // the PreToolUse guard hook covers those and must stay registered for Bash.
+    const hookCommands = (settings.hooks?.PreToolUse ?? [])
+      .filter((h) => h.matcher === "Bash")
+      .flatMap((h) => h.hooks ?? [])
+      .map((h) => h.command ?? "");
+    if (!hookCommands.some((c) => c.includes(GUARD_HOOK))) errors.push(`${SETTINGS}: PreToolUse Bash hook ${GUARD_HOOK} must be registered`);
+    if (!existsSync(join(root, GUARD_HOOK))) errors.push(`missing ${GUARD_HOOK}`);
+  } catch (e) {
+    errors.push(`${SETTINGS}: ${e.message}`);
+  }
+}
+
+// 9. Compatibility verification (NEXORA-OP-1 §11): the rule and its Graphify findings ledger stay in place.
+//    The ledger's content is validated by tests/graphify-ledger.test.ts (zod schema, evidence paths).
+const LEDGER = "docs/quality/graphify-ledger.json";
+const LEDGER_DOC = "docs/quality/GRAPHIFY-LEDGER.md";
+if (existsSync(join(root, POLICY))) {
+  const policy = read(POLICY);
+  const s11 = policy.match(/^## 11\. Mandatory compatibility verification[\s\S]*?(?=^## \d+\.|(?![\s\S]))/m)?.[0];
+  if (!s11) errors.push(`${POLICY} must keep §11 (mandatory GitHub and Graphify compatibility verification)`);
+  else {
+    for (const phrase of ["graphify-ledger.json", "graphify:triage", "check:ledger", "VALIDATION IN PROGRESS"]) {
+      if (!s11.includes(phrase)) errors.push(`${POLICY} §11 must keep "${phrase}"`);
+    }
+  }
+}
+for (const file of [LEDGER_DOC, "tests/graphify-ledger.test.ts", "src/quality/graphify-ledger.ts", "src/quality/graphify-triage-cli.ts"]) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file} (Graphify findings ledger, NEXORA-OP-1 §11)`);
+}
+if (!existsSync(join(root, LEDGER))) errors.push(`missing ${LEDGER} (Graphify findings ledger, NEXORA-OP-1 §11)`);
+else {
+  try {
+    const ledger = JSON.parse(read(LEDGER));
+    if (ledger.version !== 1 || !Array.isArray(ledger.entries)) errors.push(`${LEDGER}: expected { version: 1, entries: [...] }`);
+    else {
+      ledger.entries.forEach((e, i) => {
+        const want = `GF-${String(i + 1).padStart(4, "0")}`;
+        if (e?.id !== want) errors.push(`${LEDGER}: entry ${i + 1} has id ${JSON.stringify(e?.id)}, expected ${want} (ids are contiguous, never reused)`);
+      });
+    }
+  } catch (e) {
+    errors.push(`${LEDGER}: ${e.message}`);
+  }
+}
+try {
+  const scripts = JSON.parse(read("package.json")).scripts ?? {};
+  if (!/\bcheck:ledger\b/.test(scripts.verify ?? "")) errors.push(`package.json: "verify" must run check:ledger (NEXORA-OP-1 §11)`);
+  if (!scripts["graphify:triage"]) errors.push(`package.json must keep the graphify:triage script (NEXORA-OP-1 §11)`);
+} catch (e) {
+  errors.push(`package.json: ${e.message}`);
+}
+// Required, not optional: deleting the file must not silently drop the requirement it carries.
+const CI_WORKFLOW = ".github/workflows/ci.yml";
+if (!existsSync(join(root, CI_WORKFLOW))) errors.push(`missing ${CI_WORKFLOW} (CI must run npm run check:ledger, NEXORA-OP-1 §11)`);
+else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW} must run npm run check:ledger (NEXORA-OP-1 §11)`);
+for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
+  if (!existsSync(join(root, file))) {
+    errors.push(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);
+  } else if (!read(file).includes("graphify:triage")) {
+    errors.push(`${file} must describe the Graphify ledger triage (npm run graphify:triage, NEXORA-OP-1 §11)`);
+  }
+}
+
+// 9b. Stage reports (NEXORA-OP-1 §8a): the recurring rule and its always-on summary stay in place.
+if (existsSync(join(root, POLICY)) && !/^### 8a\. A report after every stage/m.test(read(POLICY))) {
+  errors.push(`${POLICY} must keep §8a (a report after every stage)`);
+}
+// Every report is detailed and closes with "To fix" and "Proposals" (user's instruction, 2026-12-20).
+if (existsSync(join(root, POLICY))) {
+  // §8a ends at the next level-2 or level-3 heading (GF-0039), so a later subsection cannot satisfy it.
+  const s8a = (read(POLICY).split(/^### 8a\./m)[1] ?? "").split(/^#{2,3} /m)[0];
+  for (const needle of ["**detailed**", "**To fix**", "**Proposals**"]) {
+    if (!s8a.includes(needle)) errors.push(`${POLICY} §8a must require ${needle} in every report`);
+  }
+}
+if (existsSync(join(root, "CLAUDE.md"))) {
+  const claude = read("CLAUDE.md");
+  if (!claude.includes("**To fix**") || !claude.includes("**Proposals**")) {
+    errors.push(`CLAUDE.md must keep the closing "To fix" and "Proposals" sections of every report (NEXORA-OP-1 §8a)`);
+  }
+}
+if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) {
+  errors.push(`CLAUDE.md must keep the stage-report rule (NEXORA-OP-1 §8a)`);
+}
+
+// 9c. Gated merge (NEXORA-OP-1 §2.5): the agent merges only through `npm run merge-pr`, whose conditions are
+//     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped.
+const MERGE_PR_SCRIPT = "tsx src/github/merge-pr-cli.ts";
+if (existsSync(join(root, POLICY))) {
+  const s25 = read(POLICY).match(/^### 2\.5 Merging into `main`[\s\S]*?(?=^#{2,3} |(?![\s\S]))/m)?.[0];
+  if (!s25) errors.push(`${POLICY} must keep §2.5 (### 2.5 Merging into \`main\`, the gated merge)`);
+  else if (!s25.includes("npm run merge-pr")) errors.push(`${POLICY} §2.5 must name the gated command npm run merge-pr`);
+}
+try {
+  const scripts = JSON.parse(read("package.json")).scripts ?? {};
+  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly "${MERGE_PR_SCRIPT}" (NEXORA-OP-1 §2.5)`);
+} catch (e) {
+  errors.push(`package.json: ${e.message}`);
+}
+for (const file of ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts"]) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file} (gated merge, NEXORA-OP-1 §2.5)`);
+}
+
+// 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
+const secretRes = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{50,}\b/,
+  /\bnpm_[A-Za-z0-9]{36}\b/,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/,
+  // Microsoft Entra ID (Azure AD) client secrets: 3 characters, a digit, "Q~", 31-34 more.
+  /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~.-])/,
+  // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "...").
+  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?[A-Za-z0-9_\-+/=.~]{16,}/i,
+];
+const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
+for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
+  const buffer = readFileSync(file);
+  if (isBinary(buffer)) continue;
+  const text = buffer.toString("utf8");
+  for (const re of secretRes) if (re.test(text)) errors.push(`${rel(file)}: possible secret (${re.source})`);
+}
+
+if (errors.length) {
+  console.error(`Policy integrity check FAILED (${errors.length}):`);
+  for (const e of errors) console.error(`  ✖ ${e}`);
+  process.exit(1);
+}
+console.log(`Policy integrity check passed (${mustReference.length} referencing files, ${mdFiles.length} Markdown files).`);

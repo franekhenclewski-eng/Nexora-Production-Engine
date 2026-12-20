@@ -1,0 +1,48 @@
+# NEXORA — Project Status
+
+_Last updated: 2026-12-20_
+
+## Current phase: Foundation (v0.1.0)
+
+| Area | State |
+| --- | --- |
+| Operating policy `NEXORA-OP-1` | ✅ Adopted, persisted, referenced from CLAUDE.md, workflow docs, standards, agents, Skills; enforced by `npm run check:policy` |
+| Principle `NEXORA-PR-1` (minimal intake, adaptive workflows) | ✅ Adopted and implemented by the planning engine |
+| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, CLI (deadline checked against the planning date, `--today`) |
+| Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
+| Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
+| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, CLI smoke test, prod dependency audit) |
+| Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
+
+## Next steps
+
+1. Upload Word templates to "Nexora documents"; sync registry statuses (`nexora-client-documents` Skill).
+2. Project scaffolding: generate a starter repository per plan (Astro / Next.js templates) from `nexora plan`.
+3. Execution automation: per-workflow runbooks that agents execute (audit, design system, QA with Playwright/axe/Lighthouse).
+4. Feedback loop: record delivered-project learnings into catalog rules and regression briefs.
+
+## Known limitations
+
+- Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
+  Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
+  stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
+  misreadings, versus the pushed head 71731a9:
+  - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online, free brochure included");
+  - a booking followed by an ordered non-sale item (medical documents, free items, shuttles, floor plans, transcripts) can
+    become e-commerce;
+  - "taksówkarz" (taxi-driver) wording, driving-school "przejazd" rides, and "Zamów stolik" followed by goods wording
+    (assembly, warranty, collection, cash on delivery) can be misread as rides or bookings;
+  - in-kind food-bank donations outside the listed items (time, skills, clothes, toys, blankets) count as payments;
+  - "Reserve a book" (a library hold) is booking; a required sign-up before a bare booking verb loses user accounts;
+    "Discount voucher shop" loses payments.
+- Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
+- NEXORA subagents get only read-only MCP tools (Graphify review, Context7, Microsoft 365 folder read) plus the PR-activity subscription; Microsoft 365 writes stay in the main session.
+- Guard rails for NEXORA-OP-1 §3, in two layers:
+  - **Deny rules** in `.claude/settings.json` block force-push, pushes to `main`, remote branch deletion, hard reset, destructive `git clean`, history rewrites and raw PR merges.
+  - **`scripts/hooks/guard-git.mjs`**, a PreToolUse hook, parses each Bash command with a shell-aware parser and follows substitutions, nested shells, `eval`, wrappers, package runners, interpreters, the repository a command targets (`-C`, `cd`) and branch switches earlier in the same line; scripts computed at run time and then executed fail closed. It also denies `gh api` writes that delete or force-update refs, merge into `main` or change rulesets.
+  - `check:policy` fails if any deny rule or the hook registration is removed.
+  - Limits: these are guard rails, not a sandbox ([threat model and residual limits](quality/GUARD-RAILS.md)): a script written to a file and run later, and aliases in configuration files, are not seen; some honest commands are denied by design (e.g. `eval "$(ssh-agent -s)"`). The policy itself still binds.
+  - Server side: the GitHub ruleset **Protect-main** binds everyone on `main`. The admin bypass was narrowed to *pull requests only* by the owner on 2026-12-20, so a direct push, force-push or deletion of `main` is rejected by GitHub for this session's credentials too. An admin can still merge a PR without meeting the rules or edit the ruleset; the policy, the hook and the gated merge (which never merges a `blocked` PR) cover those ([details](quality/GUARD-RAILS.md)).
+- NEXORA-OP-1 §2.5 (2026-12-20, on the user's instruction): the agent merges its own ready PRs into `main` itself, only through the gated `npm run merge-pr -- <n>` ([`src/github/`](../src/github/merge-pr-cli.ts)). It merges exactly the evaluated head SHA, and only when the PR is open, from this repository, judged by `main`'s own gate and changing nothing in the permission core (`docs/policy/`, `.claude/settings*.json` in any directory, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs — `tsconfig.json`, `npm-shrinkwrap.json`, `.npmrc`, `.mcp.json`, `.gitattributes`, `node_modules/`, a `package.json` on the path of a gate file, the `zod`/`yaml`/`tsx` entries and resolution fields of `package.json`, the gate-relevant entries of `package-lock.json`, symbolic links, submodules and any other non-ordinary file mode — `package.json` scripts that Verify or the gate runs, and permission keys in a `.claude/` file's YAML frontmatter or JSON (a file that does not parse is refused too); full list in NEXORA-OP-1 §2.5; paths compared case-folded, main read at the commit `refs/heads/main` resolves to — those need the user's go-ahead; PR #1 is the authorized exception; narrowed to this core on 2026-12-20 so other dependencies, other workflows, agents, skills, docs and code merge without the user), with `main`'s server rules in place, every check completed, every Verify run (from the pinned app) green, no failed check, at least one settled Graphify review of a commit of the PR, made for this PR — the head included (Graphify's own app, completed at least 5 minutes ago, its inline findings posted) with every finding posted on the PR, on any commit, resolved in the ledger, and GitHub reporting it `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). Since 2026-12-20 (on the user's explicit instruction) a queued or running review of the final head is not awaited — each push restarts Graphify's 30-minute wait, so the loop might never converge — but triaged after the merge, with its findings fixed in a follow-up PR; the command prints a reminder when that review is pending. A head review that has completed — clean or with findings, made for this PR or for another — is never passed over for an older one: the gate waits (exit 3) only during the 5 minutes after it completes, then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for another PR only, and needs its findings resolved. Raw merge commands stay denied, including endpoint spellings that only GitHub's routing or the shell completes; `check:policy` keeps the gate in place. Not yet used for a real merge (dry runs against PR #1 work end to end; under the rule before this amendment one reported the then-queued Graphify review of the head as retryable — the current rule no longer waits for it once an earlier review of the PR counts).
+- NEXORA-OP-1 §11 (2026-12-20): GitHub and Graphify compatibility is verified after every push and every error is fixed. Graphify findings are recorded in [`docs/quality/graphify-ledger.json`](quality/graphify-ledger.json) and triaged with `npm run graphify:triage` ([procedure](quality/GRAPHIFY-LEDGER.md)), so a finding that recurs after it was fixed is re-verified by its evidence instead of re-worked. Ledger at 42 findings, all fixed (among them 10 fixed in c0d0c4a, 9 from the review of b083079, 9 from the review of 71731a9 and GF-0029–GF-0042 in d06c5ce); no entry is open (the gate refuses a merge while any entry is open); `npm run check:ledger` re-runs every cited test and checks every cited document on each `verify` and in CI, and `check:policy` keeps §11, the ledger, its tests and the evidence check wired in.
+- No website has been produced end-to-end yet; execution layer is defined (agents, Skills, workflows) but not automated beyond planning.

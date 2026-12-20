@@ -1,0 +1,990 @@
+import type { ProjectBrief } from "../brief/schema.js";
+import type { Capability, Classification, GapSeverity, ProjectProfile, RequirementGap } from "../types.js";
+import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
+import { migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
+import { isDynamicProfile } from "./profile.js";
+
+/**
+ * Payment providers (merchant accounts) recognised in constraints.mustUse and in payment features
+ * (normalized keyword notation). Payment *methods* such as BLIK or cards are deliberately absent:
+ * they are offered through a provider, so naming one does not settle the provider decision.
+ */
+export const PAYMENT_PROVIDER_TERMS = [
+  "stripe",
+  "payu",
+  "przelewy24",
+  "p24",
+  "tpay",
+  "paypal",
+  "adyen",
+  "mollie",
+  "imoje",
+  "paynow",
+  "autopay",
+  "square",
+  "braintree",
+  "klarna",
+  "shopify payments",
+  "paddle",
+  "lemon squeezy",
+  "lemonsqueezy",
+  "checkout com",
+  "worldpay",
+  "sumup",
+  "zettle",
+  "gocardless",
+  "revolut",
+  "payoneer",
+  "dotpay",
+  "hotpay",
+  "blue media",
+  "bluemedia",
+] as const;
+
+/**
+ * Scheduling/booking providers recognised in constraints.mustUse and in booking features. Calendars and
+ * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS).
+ */
+export const BOOKING_PROVIDER_TERMS = [
+  "calendly",
+  // normalizeText keeps the dot ("Cal.com" -> "cal.com"); "cal com" covers the spaced spelling.
+  "cal.com",
+  "cal com",
+  "booksy",
+  "acuity*",
+  "simplybook*",
+  "setmore",
+  "microsoft bookings",
+  "znanylekarz",
+  "doctolib",
+  "versum",
+  "profitroom",
+  "hotres",
+  "kwhotel",
+  "cloudbeds",
+  "mews",
+  "fresha",
+  "reservio",
+  "bookero",
+  "zoho bookings",
+  "opentable",
+  "thefork",
+  "resy",
+] as const;
+
+/**
+ * Calendars and OTA listing channels (GF-0037). They hold the client's availability or sell stays on
+ * another site, but they are not the booking system that takes bookings on the website: naming one
+ * neither implies booking (mustUseCapabilities) nor names the booking provider (namedProviders); it is
+ * integrated with the booking system as a channel (see bookingChannels). Any calendar counts, whoever
+ * makes it and in either language ("Google Calendar", "Kalendarz Google", "Zoho Calendar").
+ */
+const BOOKING_CHANNEL_TERMS = [
+  "calendar*",
+  "kalendarz*",
+  "outlook*",
+  "icloud*",
+  "ical",
+  "booking.com",
+  "booking com",
+  "airbnb",
+  "expedia",
+  "hotels.com",
+  "hotels com",
+  "vrbo",
+  "agoda",
+  "tripadvisor",
+  "trivago",
+] as const;
+
+/**
+ * Normalized `entry` with every calendar or OTA channel name removed, so that the booking role words
+ * are read only from the rest of the entry: "Booking.com" or "Google Calendar" alone describes no
+ * booking system, while "Booking system from Acme synced with Google Calendar" still does (GF-0037).
+ * Same keyword notation and word boundaries as containsTerm.
+ */
+function withoutBookingChannels(entry: string): string {
+  return BOOKING_CHANNEL_TERMS.reduce((text, term) => {
+    const stem = term.endsWith("*");
+    const body = (stem ? term.slice(0, -1) : term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return text.replace(new RegExp(`(?<![a-z0-9])${body}${stem ? "[a-z0-9]*" : "(?:s|es)?(?![a-z0-9])"}`, "g"), " ");
+  }, normalizeText(entry));
+}
+
+/**
+ * Providers that, named in constraints.mustUse, mean the website itself takes bookings even when no
+ * feature says so (see mustUseCapabilities). Calendars and OTA listings are not among them: using
+ * Google Calendar or Booking.com does not put a booking engine on the website.
+ */
+const BOOKING_PROVIDERS_IMPLYING_BOOKING = BOOKING_PROVIDER_TERMS;
+
+/**
+ * Capabilities a constraints.mustUse entry requires although no feature names them: a known payment
+ * provider (e.g. "Stripe") means payments, a known booking engine (e.g. "Calendly") means booking,
+ * and a required CMS or site builder (e.g. "WordPress") means cms. Role or method words alone
+ * ("Payments via Acme", "BLIK") do not imply a capability. Injected into the profile by buildPlan
+ * so the provider or platform is never dropped from the plan.
+ */
+export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
+  const mustUse = brief.constraints?.mustUse ?? [];
+  const capabilities: Capability[] = [];
+  if (mustUse.some((entry) => containsTerm(entry, PAYMENT_PROVIDER_TERMS))) capabilities.push("payments");
+  if (mustUse.some((entry) => containsTerm(entry, BOOKING_PROVIDERS_IMPLYING_BOOKING))) capabilities.push("booking");
+  if (mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
+    capabilities.push("cms");
+  }
+  return capabilities;
+}
+
+/** What is booked online decides which kind of booking system fits (see bookingContext). */
+export type BookingKind = "rooms" | "tables" | "appointments";
+
+/** Accommodation booking (phrases, not a bare "room"; see NON_ACCOMMODATION_ROOM_TERMS). */
+const ROOM_BOOKING_TERMS = [
+  "room booking*",
+  "room reservation*",
+  "book a room",
+  "guest room*",
+  "hotel*",
+  "hostel*",
+  "guest house*",
+  "guesthouse*",
+  "apartment rental*",
+  "holiday rental*",
+  "vacation rental*",
+  "accommodation*",
+  "lodging",
+  // No "hospitality": the industry also covers restaurants, so it must not decide room booking.
+  "nocleg*",
+  "rezerwacja pokoi",
+  "rezerwacje pokoi",
+  "rezerwacji pokoi",
+  "apartament*",
+  "pensjonat*",
+  "zakwaterowan*",
+] as const;
+
+/** Rooms booked by the hour, not for a stay: their booking is an appointment, not accommodation. */
+const NON_ACCOMMODATION_ROOM_TERMS = [
+  "escape room*",
+  "meeting room*",
+  "conference room*",
+  "rehearsal room*",
+  "study room*",
+  "pokoj zagadek",
+  "pokoje zagadek",
+] as const;
+
+/** Restaurant table booking. */
+const TABLE_BOOKING_TERMS = [
+  "table booking*",
+  "table reservation*",
+  "book a table",
+  "reserve a table",
+  "stolik*",
+  "restaurant*",
+  "restauracj*",
+  "gastronomi*",
+  "bistro*",
+] as const;
+
+const BOOKING_EXAMPLES: Readonly<Record<BookingKind, readonly string[]>> = {
+  rooms: ["Profitroom", "Hotres", "Cloudbeds"],
+  tables: ["TheFork", "OpenTable"],
+  appointments: ["Calendly", "Booksy", "Cal.com"],
+};
+
+/**
+ * Kind of online booking and example providers of the right tool class: hotel room inventory needs a
+ * booking engine with a channel manager, restaurant tables a reservation system, everything else an
+ * appointment scheduler. The booking features decide first, then the industry, then the purpose.
+ * Shared by the booking-provider gap and dependency so their examples agree.
+ */
+export function bookingContext(brief: ProjectBrief): { kind: BookingKind; examples: readonly string[] } {
+  const bookingFeatures = normalizeFeatures(brief.features)
+    .filter((feature) => feature.capabilities.includes("booking"))
+    .map((feature) => feature.source)
+    .join("\n");
+  for (const text of [bookingFeatures, brief.business?.industry ?? "", brief.project.purpose]) {
+    const kind: BookingKind | undefined =
+      containsTerm(text, ROOM_BOOKING_TERMS) && !containsTerm(text, NON_ACCOMMODATION_ROOM_TERMS)
+        ? "rooms"
+      : containsTerm(text, TABLE_BOOKING_TERMS)
+        ? "tables"
+        : undefined;
+    if (kind !== undefined) return { kind, examples: BOOKING_EXAMPLES[kind] };
+  }
+  return { kind: "appointments", examples: BOOKING_EXAMPLES.appointments };
+}
+
+/**
+ * Words that make a constraints.mustUse entry name the provider for a capability even when the
+ * provider itself is unknown to NEXORA ("Booking engine from Profitroom", "Payments via Acme Pay").
+ */
+const PROVIDER_ROLE_TERMS: Readonly<Record<"payments" | "booking", readonly string[]>> = {
+  payments: ["payment*", "merchant*", "platnos*", "platnic*", "bramk*"],
+  // Calendar words are not a booking role: a calendar is a channel (BOOKING_CHANNEL_TERMS), not the booking system.
+  booking: ["booking*", "reservation*", "scheduling", "scheduler*", "rezerwac*"],
+};
+
+/**
+ * Capabilities that collect or process personal data (GDPR/RODO relevant). Single source of truth
+ * for both the privacy gap and the legal-documents dependency (re-exported by dependencies/detect).
+ */
+export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
+  "contact-form",
+  "e-commerce",
+  "payments",
+  "booking",
+  "newsletter",
+  "user-accounts",
+  "analytics",
+  "live-chat",
+];
+
+/** Region names that put the audience under GDPR (EU/EEA, with Poland in EN and PL). */
+const EU_REGION_TERMS = [
+  "eu",
+  "eea",
+  "europe*",
+  "unia europejska",
+  "ue",
+  "poland",
+  "polska",
+  "polsce",
+  "pl",
+  "germany",
+  "niemcy",
+  "france",
+  "francja",
+  "austria",
+  "belgium",
+  "bulgaria",
+  "croatia",
+  "cyprus",
+  "czechia",
+  "czech republic",
+  "czechy",
+  "denmark",
+  "estonia",
+  "finland",
+  "greece",
+  "hungary",
+  "ireland",
+  "italy",
+  "latvia",
+  "lithuania",
+  "litwa",
+  "luxembourg",
+  "malta",
+  "netherlands",
+  "portugal",
+  "romania",
+  "slovakia",
+  "slowacja",
+  "slovenia",
+  "spain",
+  "sweden",
+  "norway",
+  "iceland",
+  "liechtenstein",
+  // GDPR-equivalent regimes: UK GDPR and the Swiss FADP.
+  "united kingdom",
+  "uk",
+  "gb",
+  "great britain",
+  "england",
+  "scotland",
+  "wales",
+  "wielka brytania",
+  "switzerland",
+  "szwajcaria",
+] as const;
+
+/**
+ * Entries of the brief that name a provider for a capability: constraints.mustUse entries that name
+ * a known provider or describe the role ("Booking engine from Profitroom"), plus features that map
+ * to that capability and name a known provider (e.g. "Payments via Stripe"). Restricting the
+ * feature check to features of the capability avoids false hits such as "square photos" for Square.
+ */
+export function namedProviders(
+  brief: ProjectBrief,
+  capability: Extract<Capability, "payments" | "booking">,
+): string[] {
+  const terms = capability === "payments" ? PAYMENT_PROVIDER_TERMS : BOOKING_PROVIDER_TERMS;
+  const fromMustUse = (brief.constraints?.mustUse ?? []).filter(
+    (entry) =>
+      containsTerm(entry, terms) ||
+      // A payment method ("Card payments") is not a payment provider; for booking it is merely how the
+      // booking is paid ("Online booking paid by card"), so the booking role still counts. A calendar or
+      // OTA channel ("Google Calendar", "Booking.com") is not the booking system, so the booking role is
+      // read from the rest of the entry only ("Acme booking engine with Airbnb sync" still counts, GF-0037).
+      (capability === "payments"
+        ? containsTerm(entry, PROVIDER_ROLE_TERMS.payments) && !containsTerm(entry, PAYMENT_METHOD_TERMS)
+        : containsTerm(withoutBookingChannels(entry), PROVIDER_ROLE_TERMS.booking)),
+  );
+  const fromFeatures = normalizeFeatures(brief.features)
+    .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
+    .map((feature) => feature.source);
+  return [...new Set([...fromMustUse, ...fromFeatures])];
+}
+
+/**
+ * constraints.mustUse entries that name a calendar or OTA listing channel but no booking system
+ * ("Google Calendar", "Booking.com"): the booking system integrates them, they are not it (GF-0037).
+ */
+export function bookingChannels(brief: ProjectBrief): string[] {
+  const named = new Set(namedProviders(brief, "booking"));
+  return (brief.constraints?.mustUse ?? []).filter(
+    (entry) => containsTerm(entry, BOOKING_CHANNEL_TERMS) && !named.has(entry),
+  );
+}
+
+/**
+ * Payment *methods* (offered through a provider): naming one in constraints.mustUse ("BLIK",
+ * "Card payments") neither names nor hints at the provider.
+ */
+const PAYMENT_METHOD_TERMS = [
+  "blik",
+  "card*",
+  "karta*",
+  "karty",
+  "kartami",
+  "apple pay",
+  "google pay",
+  "bank transfer*",
+  "przelew*",
+  "cash*",
+  "gotowk*",
+  "pobrani*",
+  "cod",
+] as const;
+
+/** Common mustUse tools that are certainly not payment/booking providers (CMS, frameworks, hosting...). */
+const NON_PROVIDER_TOOL_TERMS = [
+  "wordpress",
+  "wix",
+  "squarespace",
+  "webflow",
+  "drupal",
+  "joomla",
+  "sanity",
+  "contentful",
+  "strapi",
+  "payload",
+  "decap",
+  "keystatic",
+  "next.js",
+  "nextjs",
+  "next js",
+  "astro",
+  "react",
+  "vue*",
+  "nuxt",
+  "svelte*",
+  "angular",
+  "tailwind*",
+  "typescript",
+  "node*",
+  "php",
+  "laravel",
+  "django",
+  "netlify",
+  "vercel",
+  "cloudflare",
+  "aws",
+  "azure",
+  "google analytics",
+  "google workspace",
+  "microsoft 365",
+  "office 365",
+  "mailchimp",
+  "mailerlite",
+  "brevo",
+  "hubspot",
+  "salesforce",
+  "github",
+  "gitlab",
+  "figma",
+  "canva",
+] as const;
+
+/**
+ * Common mustUse tools that are not payment/booking providers by themselves, but whose names are
+ * also part of payment or commerce product names ("Facebook Pay", "Pixel Pay", "Instagram Shopping").
+ * Unlike NON_PROVIDER_TOOL_TERMS (whose "Payload" contains "pay"), an entry naming one of them is a
+ * known non-provider only when it hints at no payments, booking or shop: otherwise it stays a
+ * provider candidate (see unrecognizedMustUse).
+ */
+const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED = [
+  // Workspace, collaboration and automation tools (Notion is also used as a headless CMS).
+  "notion",
+  "slack",
+  "trello",
+  "asana",
+  "jira",
+  "confluence",
+  "airtable",
+  "zapier",
+  // normalizeText keeps the dot ("Make.com" -> "make.com"); "make com" covers the spaced spelling.
+  "make.com",
+  "make com",
+  "clickup",
+  "monday.com",
+  "monday com",
+  "basecamp",
+  "miro",
+  "google drive",
+  "google docs",
+  "google sheets",
+  "dropbox",
+  "zoom",
+  "microsoft teams",
+  "discord",
+  // Analytics, consent, social and AI tools.
+  "hotjar",
+  "cookiebot",
+  "instagram",
+  "facebook",
+  "pixel",
+  "chatgpt",
+  "openai",
+] as const;
+
+/** Shop wording that, next to a social/workspace tool name, may name a commerce product ("Instagram Shopping", "Facebook Marketplace"). */
+const SHOP_HINT_TERMS = ["shop*", "store", "sklep*", "marketplace*", "commerce", "ecommerce", "e commerce"] as const;
+
+/**
+ * Hints that an unrecognised mustUse entry is about payments ("Acme Pay", "Bitpay", "Acme Checkout"):
+ * "pay" anywhere in a word, because provider names glue it on ("Tpay", "Paynow").
+ */
+function hintsPayments(entry: string): boolean {
+  return normalizeText(entry).includes("pay") || containsTerm(entry, ["checkout*", "billing*", "wallet*", "invoic*", "faktur*"]);
+}
+
+/** Hints that an unrecognised mustUse entry is about booking ("Acme Book", "Acme Appointments"). */
+function hintsBooking(entry: string): boolean {
+  return containsTerm(entry, ["book*", "appointment*", "termin*", "wizyt*", "grafik*"]);
+}
+
+/**
+ * The unrecognised constraints.mustUse candidates for a capability's provider (see unrecognizedMustUse),
+ * split by whether the entry's own name hints at that capability. Only `hinted` entries ("Acme Pay" for
+ * payments, "Acme Appointments" for booking) may be stated as the provider in an assumption; `unhinted`
+ * ones (a tool such as "Trello" that NEXORA does not list) are only offered as candidates to confirm, so
+ * an unrelated tool is never presented as the booking or payment provider (GF-0022).
+ */
+export function providerCandidates(
+  brief: ProjectBrief,
+  capability: Extract<Capability, "payments" | "booking">,
+): { hinted: string[]; unhinted: string[] } {
+  // Shop products ("Instagram Shopping", "Facebook Marketplace") take the payments, so shop wording counts as a payments hint.
+  const hints =
+    capability === "payments"
+      ? (entry: string) => hintsPayments(entry) || containsTerm(entry, SHOP_HINT_TERMS)
+      : hintsBooking;
+  const candidates = unrecognizedMustUse(brief, capability);
+  return { hinted: candidates.filter(hints), unhinted: candidates.filter((entry) => !hints(entry)) };
+}
+
+/** `"A" or "B"` for a question. */
+function quotedAlternatives(entries: readonly string[]): string {
+  return entries.map((entry) => `"${entry}"`).join(" or ");
+}
+
+/**
+ * constraints.mustUse entries NEXORA does not recognise as any payment/booking provider or role
+ * (e.g. "Paddle" before it was listed, "Acme Pay"): when no provider is named, one of them may well
+ * be the client's provider, so the gap is downgraded to an assumption instead of blocking the plan.
+ * With a `capability`, only the candidates for that capability's provider: an entry that hints at the
+ * other capability only ("Acme Pay" for booking, "Acme Appointments" for payments) is left out.
+ */
+export function unrecognizedMustUse(
+  brief: ProjectBrief,
+  capability?: Extract<Capability, "payments" | "booking">,
+): string[] {
+  const known = [
+    ...PAYMENT_PROVIDER_TERMS,
+    ...BOOKING_PROVIDER_TERMS,
+    ...BOOKING_CHANNEL_TERMS,
+    ...PROVIDER_ROLE_TERMS.payments,
+    ...PROVIDER_ROLE_TERMS.booking,
+    ...PAYMENT_METHOD_TERMS,
+    ...NON_PROVIDER_TOOL_TERMS,
+  ];
+  const isKnownTool = (entry: string): boolean =>
+    containsTerm(entry, NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED) &&
+    !hintsPayments(entry) &&
+    !hintsBooking(entry) &&
+    !containsTerm(entry, SHOP_HINT_TERMS);
+  const unrecognized = (brief.constraints?.mustUse ?? []).filter(
+    (entry) => !containsTerm(entry, known) && !isKnownTool(entry),
+  );
+  if (capability === undefined) return unrecognized;
+  return unrecognized.filter((entry) =>
+    capability === "payments"
+      ? hintsPayments(entry) || !hintsBooking(entry)
+      : hintsBooking(entry) || !hintsPayments(entry),
+  );
+}
+
+/**
+ * Regions that mean a worldwide or international audience — which includes EU/UK visitors, so
+ * GDPR/UK GDPR applies as well.
+ */
+const GLOBAL_REGION_TERMS = [
+  "worldwide",
+  "world",
+  "global*",
+  "international*",
+  "everywhere",
+  "all",
+  "all countries",
+  "emea",
+  "caly swiat",
+  "swiat",
+  "miedzynarodow*",
+  "globaln*",
+] as const;
+
+/** First number written before a product word ("800 products", "ok. 1 200 produktów", "2,500 SKUs"). */
+const PRODUCT_COUNT = /(\d{1,3}(?:[ ,.]\d{3})+|\d+)\s*\+?\s*(?:products?|produkt\w*|items?|skus?|artikel\w*|towar\w*)\b/;
+
+/** Product count stated in the features, if any. */
+export function statedProductCount(brief: ProjectBrief): number | undefined {
+  for (const feature of brief.features) {
+    const match = PRODUCT_COUNT.exec(normalizeText(feature));
+    if (match?.[1]) return Number(match[1].replace(/[ ,.]/g, ""));
+  }
+  return undefined;
+}
+
+/** Healthcare signals (industry/purpose): health data is special-category data under GDPR Art. 9. */
+const HEALTH_TERMS = [
+  "health*",
+  "healthcare",
+  "medical",
+  "medicine",
+  "clinic*",
+  // Whole words only: the stem "hospital*" would also match "hospitality" (hotels).
+  "hospital",
+  "hospitalization",
+  "hospitalisation",
+  "dental*",
+  "dentist*",
+  "patient*",
+  "therap*",
+  "physiotherap*",
+  "klinik*",
+  "przychodni*",
+  "szpital*",
+  "stomatolog*",
+  "lekar*",
+  "medyczn*",
+  "zdrowi*",
+  "pacjen*",
+  "fizjoterap*",
+  "terapi*",
+] as const;
+
+/** Options of {@link analyzeGaps}. */
+export interface AnalyzeGapsOptions {
+  /**
+   * Reference date (ISO YYYY-MM-DD) the deadline is checked against. Without it no
+   * deadline-feasibility gap is produced, so the analysis stays deterministic.
+   */
+  today?: string;
+}
+
+/** Shortest lead time (days) NEXORA plans a website launch in; a closer deadline is flagged. */
+export const MIN_LEAD_TIME_DAYS = 28;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Days from `today` to `deadline` (both ISO YYYY-MM-DD, compared as UTC calendar dates). */
+function daysUntil(deadline: string, today: string): number {
+  return Math.round((Date.parse(`${deadline}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS);
+}
+
+/**
+ * Important gap when the deadline is not after the reference date or is closer than the minimum
+ * lead time; the date is re-agreed at intake rather than silently accepted.
+ */
+function deadlineFeasibilityGap(deadline: string, today: string): RequirementGap | undefined {
+  const days = daysUntil(deadline, today);
+  if (days >= MIN_LEAD_TIME_DAYS) return undefined;
+  if (days <= 0) {
+    return {
+      id: "deadline-feasibility",
+      field: "constraints.deadline",
+      severity: "important",
+      question: `The deadline ${deadline} is not after the planning date ${today}: what is the actual launch date?`,
+      assumption: `The deadline ${deadline} has already passed and is treated as outdated: a new launch date is agreed with the client at intake, and the plan follows a standard timeline until then.`,
+    };
+  }
+  return {
+    id: "deadline-feasibility",
+    field: "constraints.deadline",
+    severity: "important",
+    question: `The deadline ${deadline} is only ${days} day${days === 1 ? "" : "s"} after the planning date ${today} (minimum lead time ${MIN_LEAD_TIME_DAYS} days): is the date fixed, and which features can follow after launch?`,
+    assumption: `The deadline ${deadline} is too close for the planned scope: NEXORA proposes a phased launch (a minimum site by the deadline, the remaining features afterwards) and re-agrees the date with the client at intake.`,
+  };
+}
+
+/** Capabilities that come from the brief's features alone (without mustUse or type inference). */
+function featureCapabilities(brief: ProjectBrief, profile: ProjectProfile): Capability[] {
+  const fromFeatures = new Set(normalizeFeatures(brief.features).flatMap((feature) => feature.capabilities));
+  // An e-commerce project always takes payments (see buildProfile), so that is not mustUse-only either.
+  if (profile.type === "e-commerce" || fromFeatures.has("e-commerce")) fromFeatures.add("payments");
+  return [...fromFeatures];
+}
+
+/** Booking-provider assumption naming the right tool class (see bookingContext). */
+function bookingProviderAssumption(brief: ProjectBrief): string {
+  const { kind } = bookingContext(brief);
+  const provider =
+    kind === "rooms"
+      ? "An external hotel booking engine with a channel manager is integrated"
+      : kind === "tables"
+        ? "An external table reservation system is embedded"
+        : "An external scheduling provider is embedded";
+  return `${provider}; the provider is chosen during architecture.`;
+}
+
+/** Booking-provider question with examples of the right tool class (see bookingContext). */
+function bookingProviderQuestion(brief: ProjectBrief): string {
+  const { kind, examples } = bookingContext(brief);
+  const system =
+    kind === "rooms"
+      ? "a hotel booking engine / channel manager"
+      : kind === "tables"
+        ? "a table reservation system"
+        : "a booking/scheduling system";
+  return `Do you already use ${system} (e.g. ${examples.join(", ")})?`;
+}
+
+const SEVERITY_RANK: Record<GapSeverity, number> = { blocking: 0, important: 1, optional: 2 };
+
+/** Measurable signals per capability, used to derive KPIs from the primary outcome. */
+const KPI_SIGNALS: Partial<Record<Capability, string>> = {
+  "e-commerce": "orders and checkout conversion rate",
+  booking: "completed bookings",
+  "contact-form": "qualified contact-form leads",
+  newsletter: "newsletter sign-ups",
+  "user-accounts": "registered and returning users",
+  "file-downloads": "downloads",
+};
+
+/**
+ * KPI for payments without a shop or bookings (donations, vouchers, plan checkout). A shop always
+ * has payments too and its orders KPI already measures them; payments with bookings are deposits
+ * counted by the bookings KPI.
+ */
+const PAYMENTS_KPI = "completed online payments/donations (count and value)";
+
+function deriveKpis(brief: ProjectBrief, profile: ProjectProfile): string {
+  const paymentsMeasuredElsewhere = profile.capabilities.some((capability) => capability === "e-commerce" || capability === "booking");
+  const signals = profile.capabilities
+    .map((capability) =>
+      capability === "payments" && !paymentsMeasuredElsewhere ? PAYMENTS_KPI : KPI_SIGNALS[capability],
+    )
+    .filter((signal): signal is string => signal !== undefined);
+  const measured = signals.length > 0 ? signals.join(", ") : "goal conversions (key call-to-action clicks)";
+  return (
+    `KPIs are derived from the primary outcome ("${brief.goals.primaryOutcome}"): ${measured}, ` +
+    "plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
+  );
+}
+
+/** Product-catalog assumption: the stated product count when the brief gives one, else ~100. */
+function productCatalogAssumption(brief: ProjectBrief, classification: Classification): string {
+  const count = statedProductCount(brief);
+  const current = migrationSourcePlatforms(brief, { type: classification.type, hasExistingSite: classification.hasExistingSite })
+    .filter((platform) => platform.layer === "commerce")
+    .map((platform) => platform.name);
+  const store = current.length > 0 ? `existing store (${current.join(", ")})` : "existing store";
+  const source = classification.hasExistingSite
+    ? `imported from the ${store} during migration and managed in the commerce platform's admin panel`
+    : "entered and managed in the commerce platform's admin panel";
+  return count !== undefined
+    ? `About ${count} products (as stated in the brief), ${source}${count > 500 ? "; bulk import (CSV/API) is planned rather than manual entry" : ""}.`
+    : `Up to ~100 products, ${source}.`;
+}
+
+/**
+ * Identify missing but necessary requirements. Every non-blocking gap carries an explicit
+ * assumption NEXORA proceeds with; blocking gaps (decisions only the client can make, e.g.
+ * financial/legal) carry none. Result order: blocking, important, optional — stable within each.
+ */
+export function analyzeGaps(
+  brief: ProjectBrief,
+  profile: ProjectProfile,
+  classification: Classification,
+  options: AnalyzeGapsOptions = {},
+): RequirementGap[] {
+  const gaps: RequirementGap[] = [];
+  const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
+
+  // Project type inferred rather than given.
+  if (!brief.project.type) {
+    const percent = Math.round(classification.confidence * 100);
+    gaps.push({
+      id: "project-type",
+      field: "project.type",
+      severity: classification.confidence < 0.7 ? "important" : "optional",
+      question: `The project was classified as "${classification.type}" (confidence ${percent}%). Is this the right archetype?`,
+      assumption: `Project is planned as a ${classification.type} (inferred: ${classification.reasons.join(" ")})`,
+    });
+  }
+
+  const secondLanguageOpen = has("multilingual") && profile.locales.length === 1;
+  if (secondLanguageOpen) {
+    gaps.push({
+      id: "locales",
+      field: "project.locales",
+      severity: "important",
+      question: "The site should be multilingual: which languages besides the primary one?",
+      assumption: `Primary language ${profile.locales.join(", ")}; the additional language(s) are not named in the brief and are confirmed before the translation work starts (i18n routing is prepared from the start).`,
+    });
+  } else if (!brief.project.locales || brief.project.locales.length === 0) {
+    gaps.push({
+      id: "locales",
+      field: "project.locales",
+      severity: "optional",
+      question: "Which language versions should the website have?",
+      assumption: `Website language(s): ${profile.locales.join(", ")} (first is primary), inferred from the brief.`,
+    });
+  }
+
+  if (!brief.constraints?.budgetTier) {
+    gaps.push({
+      id: "budget",
+      field: "constraints.budgetTier",
+      severity: "optional",
+      question: "What budget tier applies (low, medium or high)?",
+      assumption: "Medium budget tier: proven open-source tooling, free or freemium services where adequate.",
+    });
+  }
+
+  const deadline = brief.constraints?.deadline;
+  if (!deadline) {
+    gaps.push({
+      id: "deadline",
+      field: "constraints.deadline",
+      severity: "optional",
+      question: "Is there a fixed launch date or deadline?",
+      assumption: "No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
+    });
+  } else if (options.today !== undefined) {
+    const feasibility = deadlineFeasibilityGap(deadline, options.today);
+    if (feasibility) gaps.push(feasibility);
+  }
+
+  const assets = brief.assets;
+  if (assets?.logo !== true && assets?.brandGuidelines !== true) {
+    gaps.push({
+      id: "brand-assets",
+      field: "assets.logo",
+      severity: "important",
+      question: "Do you have a logo and brand guidelines (colours, typography) we should follow?",
+      assumption:
+        "No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval.",
+    });
+  } else if (assets.brandGuidelines !== true) {
+    gaps.push({
+      id: "brand-guidelines",
+      field: "assets.brandGuidelines",
+      severity: "optional",
+      question: "Are there brand guidelines beyond the logo?",
+      assumption: "Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    });
+  }
+
+  if (profile.contentReadiness === "none") {
+    gaps.push({
+      id: "content-readiness",
+      field: "assets.content",
+      severity: "important",
+      question: "Who provides the website copy and media, and when will it be ready?",
+      assumption:
+        "Content is not ready: a content workstream runs with structured placeholders and NEXORA-drafted copy submitted for client approval.",
+    });
+  } else if (profile.contentReadiness === "partial") {
+    gaps.push({
+      id: "content-completion",
+      field: "assets.content",
+      severity: "optional",
+      question: "Which content is still missing and who will supply it?",
+      assumption: "Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
+    });
+  }
+
+  // A payment provider required by constraints.mustUse adds the payments capability even when no
+  // feature takes payments (mustUseCapabilities); whether the website itself takes them is confirmed.
+  const mustUseProviders = namedProviders(brief, "payments");
+  if (has("payments") && mustUseProviders.length > 0 && !featureCapabilities(brief, profile).includes("payments")) {
+    const providers = mustUseProviders;
+    const list = providers.map((entry) => `"${entry}"`).join(", ");
+    gaps.push({
+      id: "payments-scope",
+      field: "constraints.mustUse",
+      severity: "important",
+      question: `${list} is required (constraints.mustUse) but no feature takes payments: does the website itself take payments (e.g. plan checkout), or does billing happen elsewhere (e.g. inside the product)?`,
+      assumption: `The website takes payments through ${providers.join("; ")} (e.g. a checkout for plans or orders); if billing happens elsewhere, the payments integration is dropped at intake.`,
+    });
+  }
+
+  if (has("payments") && namedProviders(brief, "payments").length === 0) {
+    const { hinted, unhinted } = providerCandidates(brief, "payments");
+    const question =
+      "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
+    if (hinted.length > 0) {
+      // The client named a tool NEXORA does not recognise whose name says it handles payments: most likely the provider.
+      gaps.push({
+        id: "payment-provider",
+        field: "constraints.mustUse",
+        severity: "important",
+        question: `Is ${quotedAlternatives(hinted)} the payment provider, with a merchant account in the client's name?`,
+        assumption: `The payment provider is the one named in constraints.mustUse (${hinted.join("; ")}); the merchant account is opened and verified by the client.`,
+      });
+    } else if (unhinted.length > 0) {
+      // Unknown tools whose names say nothing about payments may still be the provider, but are never
+      // assumed to be it (GF-0022): the question names them as candidates to confirm.
+      gaps.push({
+        id: "payment-provider",
+        field: "constraints.mustUse",
+        severity: "important",
+        question: `Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) the payment provider? If not, ${question.charAt(0).toLowerCase()}${question.slice(1)}`,
+        assumption: `No payment provider is assumed: ${unhinted.join("; ")} is not a known payment provider. The client confirms whether it takes the payments or names the provider, and opens the merchant account in their own name.`,
+      });
+    } else {
+      // Blocking: opening a payment account is the client's financial and legal decision (NEXORA-OP-1).
+      gaps.push({ id: "payment-provider", field: "constraints.mustUse", severity: "blocking", question });
+    }
+  }
+
+  if (has("e-commerce")) {
+    gaps.push({
+      id: "product-catalog",
+      field: "features",
+      severity: "important",
+      question: "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
+      assumption: productCatalogAssumption(brief, classification),
+    });
+  }
+
+  if (has("booking") && namedProviders(brief, "booking").length === 0) {
+    const { hinted, unhinted } = providerCandidates(brief, "booking");
+    const channels = bookingChannels(brief);
+    const channelNote =
+      channels.length === 0
+        ? ""
+        : ` ${channels.map((entry) => `"${entry}"`).join(", ")} (constraints.mustUse) ${
+            channels.length === 1 ? "is integrated as a calendar or listing channel" : "are integrated as calendars or listing channels"
+          }, not as the booking system.`;
+    gaps.push({
+      id: "booking-provider",
+      field: "constraints.mustUse",
+      severity: "important",
+      question:
+        (hinted.length === 0 && unhinted.length > 0
+          ? `${bookingProviderQuestion(brief)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
+          : bookingProviderQuestion(brief)) + channelNote,
+      assumption:
+        hinted.length > 0
+          ? `The booking/scheduling system is the one named in constraints.mustUse (${hinted.join("; ")}), embedded or integrated.`
+          : bookingProviderAssumption(brief),
+    });
+  }
+
+  const processesPersonalData = PERSONAL_DATA_CAPABILITIES.some(has);
+  const regions = brief.audience.regions ?? [];
+  // The legal-documents dependency (privacy policy, DPA) follows the personal-data capabilities
+  // alone; this gap additionally asks about the GDPR/UK GDPR regime, which applies to EU/UK and to
+  // worldwide/international audiences (they include EU visitors).
+  const euRelevant =
+    regions.length === 0 ||
+    regions.some((region) => containsTerm(region, EU_REGION_TERMS) || containsTerm(region, GLOBAL_REGION_TERMS)) ||
+    profile.locales.some((locale) => locale.toLowerCase().split("-")[0] === "pl");
+  if (processesPersonalData && euRelevant) {
+    const healthContext = `${brief.business?.industry ?? ""}\n${brief.project.purpose}`;
+    const healthNote = containsTerm(healthContext, HEALTH_TERMS)
+      ? " Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
+      : "";
+    gaps.push({
+      id: "privacy-compliance",
+      field: "audience.regions",
+      severity: "important",
+      question: "Does the client have a privacy policy, a designated data controller and data processing agreements?",
+      assumption:
+        "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review." +
+        healthNote,
+    });
+  }
+
+  if (classification.hasExistingSite && !brief.business?.existingWebsite) {
+    gaps.push({
+      id: "existing-site-url",
+      field: "business.existingWebsite",
+      severity: "important",
+      question: "What is the address (URL) of the current website?",
+      assumption:
+        "The brief describes rebuilding or migrating an existing website without giving its address: the URL is requested at the start of the audit, which until then works from material the client supplies.",
+    });
+  }
+
+  if (classification.type === "modernization" || classification.hasExistingSite) {
+    gaps.push({
+      id: "existing-site-access",
+      field: "business.existingWebsite",
+      severity: "important",
+      question: "Can you provide access to the current website's CMS, hosting and analytics?",
+      assumption:
+        "A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step.",
+    });
+  }
+
+  // Features no catalog workflow covers get a bespoke workflow; their scope must be pinned down and
+  // any third-party service they need (e.g. an AI API) surfaced before money is spent (NEXORA-OP-1 §4.1).
+  const customFeatures = normalizeFeatures(brief.features).filter((feature) => feature.custom);
+  if (customFeatures.length > 0) {
+    const list = customFeatures.map((feature) => `"${feature.source}"`).join(", ");
+    gaps.push({
+      id: "custom-features",
+      field: "features",
+      severity: "important",
+      question: `What exactly should ${list} do (acceptance criteria), do they rely on third-party services or data, and do they collect personal data?`,
+      assumption:
+        `A bespoke workflow is planned for ${list}: NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.`,
+    });
+  }
+
+  if (!brief.goals.kpis || brief.goals.kpis.length === 0) {
+    gaps.push({
+      id: "kpis",
+      field: "goals.kpis",
+      severity: "optional",
+      question: "How will you measure the website's success?",
+      assumption: deriveKpis(brief, profile),
+    });
+  }
+
+  if (!brief.constraints?.hosting) {
+    const domain = classification.hasExistingSite
+      ? "The existing domain is reused"
+      : "The client owns or will purchase the domain";
+    const hosting = isDynamicProfile(profile)
+      ? "managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
+      : "free-tier static hosting is used where the stack allows it";
+    gaps.push({
+      id: "domain-hosting",
+      field: "constraints.hosting",
+      severity: "important",
+      question: "Do you own a domain, and is there a preferred or existing hosting provider?",
+      assumption: `${domain}; ${hosting}. Any purchase remains the client's decision.`,
+    });
+  }
+
+  // Array.prototype.sort is stable, so the insertion order above is kept within each severity.
+  return gaps.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}

@@ -1,0 +1,35 @@
+id: commerce-integration
+name: Commerce integration
+phase: development
+description: >-
+  Integrates product catalog, cart, checkout and order handling with the selected commerce
+  platform, including the payment provider. Payments without a shop use payments-integration.
+appliesWhen:
+  anyCapability: [e-commerce]
+dependsOn:
+  - core-development
+steps:
+  - Configure the commerce platform and product data model
+  - Implement product listing, product detail, cart and checkout flows
+  - Integrate order confirmation e-mails and order management
+  - Configure taxes, shipping and legal checkout requirements
+  - Test the full purchase flow in sandbox mode
+outputs:
+  - Working catalog, cart and checkout
+  - Commerce configuration documentation
+validation:
+  - "playwright e2e"
+  - end-to-end purchase in sandbox succeeds
+  - "structured data validation"
+agents:
+  - nexora-implementer
+  - nexora-qa-validator
+skills:
+  - nexora-pr-lifecycle
+adaptation:
+  configure:
+    - when:
+        anyCapability: [payments]
+      note: >-
+        Payments required — integrate the payment provider (sandbox first), webhooks and refund
+        handling; live keys are provided by the client only.

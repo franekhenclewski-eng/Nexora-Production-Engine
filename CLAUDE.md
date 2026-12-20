@@ -1,0 +1,67 @@
+# CLAUDE.md — NEXORA Production Engine
+
+NEXORA is an autonomous website-production engine: a concise project brief in → analysed requirements,
+documented assumptions, stack, external dependencies and an adaptive workflow plan out — then the
+development lifecycle proceeds autonomously.
+
+## Governing documents (read before non-trivial work)
+
+| ID | Document | Scope |
+| --- | --- | --- |
+| `NEXORA-OP-1` | [docs/policy/OPERATING-POLICY.md](docs/policy/OPERATING-POLICY.md) | **Authoritative** autonomy, Git, GitHub, PR and CI/CD policy |
+| `NEXORA-PR-1` | [docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md](docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md) | Minimal intake and adaptive workflows |
+| — | [docs/workflows/PR-LIFECYCLE.md](docs/workflows/PR-LIFECYCLE.md) | PR and CI procedure |
+| — | [docs/standards/DEVELOPMENT-STANDARDS.md](docs/standards/DEVELOPMENT-STANDARDS.md) | Engineering standards |
+| — | [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) | Architecture and ADRs |
+| — | [docs/integrations/MICROSOFT-365.md](docs/integrations/MICROSOFT-365.md) | "Nexora documents" folder (client document templates) |
+| — | [docs/quality/GRAPHIFY-LEDGER.md](docs/quality/GRAPHIFY-LEDGER.md) | Graphify findings history (ledger) and triage |
+| — | [docs/STATUS.md](docs/STATUS.md) | Current project status |
+
+## Always-on rules (summary of NEXORA-OP-1 — the policy file wins on any conflict)
+
+- **Autonomous by default.** Do not ask approval for ordinary, reversible engineering or GitHub operations
+  (branch, commit, push feature branches, open/update PRs, fix CI, answer reviews). Document assumptions and continue.
+- **Never without explicit authorization:** force-push, history rewrite, merge into `main` except through the gated
+  `npm run merge-pr` (NEXORA-OP-1 §2.5), deleting important branches/data, destructive cleanup, weakening required checks.
+- **Merging:** the agent merges its own ready PRs into `main` itself, only with `npm run merge-pr -- <n>` after the §11
+  verification of the head; never raw merge commands, the UI or an admin bypass (NEXORA-OP-1 §2.5). Ordinary changes
+  (dependencies, other workflows, agents, skills, docs, code) are merged by the agent; PRs not created by the agent, or
+  changing the permission core (`docs/policy/`, `.claude/settings*.json` in any directory, the hook, `check:policy`,
+  `ci.yml`, the gate and what decides the code it runs, Verify/gate scripts in `package.json`, symbolic links and
+  submodules, permission keys in `.claude/` files; full list in NEXORA-OP-1 §2.5), still need the user's go-ahead. The gate
+  refuses the permission-core ones; it does not check who opened a PR, so the authorship rule binds through the
+  policy alone.
+- **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
+  external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
+  Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
+- **Before every push:** right branch, only intended changes, no secrets or sensitive data.
+- **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current
+  head once it arrives) and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11,
+  `npm run graphify:triage`). A merge needs one finished Graphify review of the PR (made for this PR) with every
+  finding resolved, not a review of every head; a queued or running review of the final head is triaged after the
+  merge and fixed in a follow-up PR, but a completed head review (clean or with findings) is never passed over for an
+  older one and its findings are resolved first (§2.5, §11).
+- **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
+  End PR reports with a status from NEXORA-OP-1 §7.
+- **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,
+  configuration change or blocker ends with a detailed report to the user (outcome, changes and reasons, evidence,
+  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task.
+
+## Commands
+
+```bash
+npm run verify          # lint + typecheck + tests + policy integrity + build (run before pushing)
+npm run nexora -- plan examples/briefs/pl-bakery-website.yaml   # brief → project plan (markdown)
+npm run nexora -- workflows                                    # adaptive workflow catalog
+npm run nexora -- documents                                    # Microsoft 365 client-document registry
+npm run graphify:triage -- /tmp/review.json [--update]         # Graphify review vs findings ledger
+npm run merge-pr -- <n> [--head <sha>] [--dry-run]             # gated merge of PR <n> into main (NEXORA-OP-1 §2.5)
+```
+
+## Repository conventions
+
+- TypeScript strict, ESM (`.js` suffix in relative imports), zod for every external input.
+- Shared domain contract: `src/types.ts`. Workflow catalog: `workflows/catalog/<id>.yaml` (file stem = id).
+- Agents: `.claude/agents/`. Skills: `.claude/skills/`. Both reference NEXORA-OP-1 instead of restating it.
+- Client-document templates live in Microsoft 365 OneDrive folder **"Nexora documents"**, registered in
+  `integrations/microsoft365/nexora-documents.json`. Never commit client documents or personal data to the repo.
