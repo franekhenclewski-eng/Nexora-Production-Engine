@@ -3,7 +3,8 @@
 // go-ahead machinery (the permission-core condition, --user-authorized, the go-ahead PR comment, the ledger's
 // independent-review records) is gone; the quality conditions stay and a PR opened by another account is left to the
 // user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
-// per-PR approval in any other wording (tests/merge-approval.ts).
+// per-PR approval worded with approval, confirmation, authorization, consent, go-ahead, sign-off or "OKs"
+// (tests/merge-approval.ts; a requirement worded without those words is not caught, see the limits test below).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,8 +104,8 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     // The old independent-review route.
     expect(text).not.toMatch(/independentReviews/);
     expect(text).not.toMatch(/\(b\) report the head to the user/);
-    // Nowhere in the rules (outside the amendment history) is the go-ahead route still offered in its old phrases; any
-    // other wording of a per-PR approval is checked by "the policy body ... asks for no go-ahead" (mergeApprovals).
+    // Nowhere in the rules (outside the amendment history) is the go-ahead route still offered in its old phrases; a
+    // per-PR approval in mergeApprovals' other words is checked by "the policy body ... asks for no go-ahead".
     const body = norm(policyBody(POLICY));
     expect(body).not.toMatch(/--user-authorized/);
     expect(body).not.toMatch(/independentReviews/);
@@ -166,7 +167,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(text, file).not.toMatch(/explicit go-ahead for (?:that|the|this) PR (?:number )?and (?:that |the )?head/);
     expect(text, file).not.toMatch(/merge-pr -- <n> --head <full head SHA> --user-authorized/);
     // Direct checks, with no history exemption: none of these restatements describes the removed route at all, and
-    // none ties a merge or a head to the user's approval in any wording (not only "go-ahead"; tests/merge-approval.ts).
+    // none ties a merge or a head to the user's approval in any of mergeApprovals' words (not only "go-ahead").
     expect(mergeApprovals(read(file)), file).toEqual([]);
     expect(text, file).not.toMatch(/--user-authorized/);
     expect(text, file).not.toMatch(/independentReviews/);
@@ -176,7 +177,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
   });
 
   it("the policy body (outside the Amended rows) asks for no go-ahead before a merge", () => {
-    // In any wording: no rule outside the history ties a merge or a head to the user's approval.
+    // In any of mergeApprovals' words: no rule outside the history ties a merge or a head to the user's approval.
     expect(rulesOnly(POLICY)).not.toBe(policyBody(POLICY));
     expect(mergeApprovals(rulesOnly(POLICY))).toEqual([]);
     const body = norm(policyBody(POLICY));
@@ -204,6 +205,15 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     const text = file === "docs/policy/OPERATING-POLICY.md" ? rulesOnly(probe) : probe;
     expect(mergeApprovals(file === "docs/policy/OPERATING-POLICY.md" ? rulesOnly(original) : original)).toEqual([]);
     expect(mergeApprovals(text)).toHaveLength(1);
+  });
+
+  it("mergeApprovals knows only its approval words: the limits its header names are real", () => {
+    // Caught: an approval word near "merge" or "head".
+    expect(mergeApprovals("A PR that changes `docs/policy/` needs the user's sign-off before its merge.")).toHaveLength(1);
+    // Not caught: the same requirement without one of those words (tests/merge-approval.ts says so). If the detector
+    // is widened to catch these, move them to the caught cases and update its header.
+    expect(mergeApprovals("Only the user may merge a PR that changes `docs/policy/`.")).toEqual([]);
+    expect(mergeApprovals("Ask the user before merging a PR that changes the policy.")).toEqual([]);
   });
 
   it("docs/STATUS.md describes PR #2 as the last PR the user merges by hand", () => {

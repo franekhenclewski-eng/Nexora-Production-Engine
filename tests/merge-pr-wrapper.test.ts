@@ -571,8 +571,7 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
         calls.push(`tools PATH=${String(env.PATH)} @${repo}`);
         return { git: "/trusted/git", npm: { command: "/node", args: ["/trusted/npm-cli.js"] }, env: { ...env, PATH: "/trusted" } };
       },
-      git: (tools, repo, args) => {
-        calls.push(`git ${tools.git} ${args.join(" ")} @${repo}`);
+      git: (_tools, _repo, args) => {
         if (args[0] === "ls-remote") return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\trefs/heads/main\n` });
         if (args[0] === "rev-parse" && args.includes(`${SHA256}^{commit}`)) return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\n` });
         if (args[0] === "rev-parse") return Promise.resolve({ status: 0, signal: null, stdout: "/repo/.git\n" });
@@ -593,6 +592,14 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
       },
       ...over,
     };
+    // Every git call is recorded, an overriding fake's too, so a test can tell which git commands ran; a call with
+    // replace refs off (GIT_NO_REPLACE_OBJECTS=1) is marked.
+    const answer = deps.git;
+    deps.git = (tools, repo, args, capture) => {
+      const noReplace = tools.env.GIT_NO_REPLACE_OBJECTS === "1" ? " [no-replace]" : "";
+      calls.push(`git ${tools.git} ${args.join(" ")} @${repo}${noReplace}`);
+      return answer(tools, repo, args, capture);
+    };
     return { deps, calls, logs, removed };
   }
 
@@ -604,7 +611,7 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
       "tools PATH=/bin @/repo",
       "git /trusted/git ls-remote --quiet origin refs/heads/main @/repo",
       `git /trusted/git fetch --no-tags --quiet --no-write-fetch-head origin ${SHA256} @/repo`,
-      `git /trusted/git rev-parse --verify --end-of-options ${SHA256}^{commit} @/repo`,
+      `git /trusted/git rev-parse --verify --end-of-options ${SHA256}^{commit} @/repo [no-replace]`,
       "git /trusted/git rev-parse --absolute-git-dir @/repo",
       "mkdtemp",
       `extract /trusted/git ${SHA256} /tmp/nexora-merge-pr-x @/repo`,
@@ -636,7 +643,12 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
       git: (_tools, _repo, args) => Promise.resolve({ status: args[0] === "fetch" ? 128 : 0, signal: null, stdout: args[0] === "ls-remote" ? `${SHA256}\trefs/heads/main\n` : "" }),
     });
     expect(await wrapper.runWrapper(["1"], deps)).toBe(2);
-    expect(calls).toEqual(["tools PATH=/bin @/repo"]);
+    // ls-remote and the failed fetch, then nothing: no rev-parse, no directory, no extract.
+    expect(calls).toEqual([
+      "tools PATH=/bin @/repo",
+      "git /trusted/git ls-remote --quiet origin refs/heads/main @/repo",
+      `git /trusted/git fetch --no-tags --quiet --no-write-fetch-head origin ${SHA256} @/repo`,
+    ]);
     expect(logs.join("\n")).toContain("could not prepare main's gate from a fresh checkout: git fetch origin main exited with code 128");
   });
 
@@ -646,10 +658,31 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
     expect(logs.join("\n")).toContain("main's fetched commit: expected a full object id");
   });
 
+  it("exits 2 with nothing extracted when the peel of main's advertised id prints another commit (a replace ref)", async () => {
+    const other = "c".repeat(64);
+    const { deps, calls, logs } = fakeDeps({
+      git: (_tools, _repo, args) => {
+        if (args[0] === "ls-remote") return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\trefs/heads/main\n` });
+        // What `git rev-parse <main>^{commit}` prints when refs/replace/<main> names a tag of another commit.
+        if (args[0] === "rev-parse" && args.includes(`${SHA256}^{commit}`)) return Promise.resolve({ status: 0, signal: null, stdout: `${other}\n` });
+        return Promise.resolve({ status: 0, signal: null, stdout: "/repo/.git\n" });
+      },
+    });
+    expect(await wrapper.runWrapper(["0"], deps)).toBe(2);
+    expect(calls).toEqual([
+      "tools PATH=/bin @/repo",
+      "git /trusted/git ls-remote --quiet origin refs/heads/main @/repo",
+      `git /trusted/git fetch --no-tags --quiet --no-write-fetch-head origin ${SHA256} @/repo`,
+      `git /trusted/git rev-parse --verify --end-of-options ${SHA256}^{commit} @/repo [no-replace]`,
+    ]);
+    expect(logs.join("\n")).toContain(`git rev-parse main's fetched commit printed ${other}, not the commit origin advertises (${SHA256})`);
+  });
+
   it("exits 2 before fetching when origin does not advertise exactly one refs/heads/main", async () => {
     const { deps, calls, logs } = fakeDeps({ git: (_tools, _repo, args) => Promise.resolve({ status: 0, signal: null, stdout: args[0] === "ls-remote" ? `${SHA256}\trefs/heads/x/refs/heads/main\n` : `${SHA256}\n` }) });
     expect(await wrapper.runWrapper(["0"], deps)).toBe(2);
-    expect(calls).toEqual(["tools PATH=/bin @/repo"]);
+    // Only ls-remote ran: no fetch, no rev-parse, no directory.
+    expect(calls).toEqual(["tools PATH=/bin @/repo", "git /trusted/git ls-remote --quiet origin refs/heads/main @/repo"]);
     expect(logs.join("\n")).toContain("git ls-remote origin refs/heads/main: expected exactly one refs/heads/main, found 0");
   });
 
@@ -1051,6 +1084,25 @@ await import(pathToFileURL(file).href);
     expect(result.status, result.stderr).toBe(0);
     expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
     expect(readFileSync(join(local, ".git/FETCH_HEAD"), "utf8")).toBe(before);
+  });
+
+  it("runs main's advertised commit even when a local refs/replace/<main> names a tag of another commit", () => {
+    const { tmp, record } = fresh("replace-main");
+    const replaced = join(base, "replaced-main");
+    git(base, "clone", "-q", remote, replaced);
+    const main = git(remote, "rev-parse", "main");
+    const older = git(replaced, "rev-parse", "origin/main~1");
+    // A tag object of main's previous commit (the gate marked main-v1), put in place of main's commit.
+    git(replaced, "tag", "-a", "-m", "older", "older", older);
+    const tag = git(replaced, "rev-parse", "refs/tags/older");
+    git(replaced, "update-ref", `refs/replace/${main}`, tag);
+    // With replace refs on, the peel of main's id prints the older commit: what the wrapper must not run.
+    expect(git(replaced, "rev-parse", "--verify", "--end-of-options", `${main}^{commit}`)).toBe(older);
+    const result = spawnSync(process.execPath, [WRAPPER, "0", "--dry-run"], { cwd: replaced, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(0);
+    expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
+    expect(result.stderr).toContain(`running main's gate (${main})`);
+    expect(checkouts(tmp)).toEqual([]);
   });
 
   it.each([

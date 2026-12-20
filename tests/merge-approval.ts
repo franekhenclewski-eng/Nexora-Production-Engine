@@ -1,7 +1,10 @@
 // Detector for the per-PR approval removed by the full-merge-autonomy amendment (NEXORA-OP-1 §2.5, 2026-12-20): a
-// rule that ties a merge (or a PR's head) to the user's approval, confirmation, authorization, consent or go-ahead,
-// whatever the wording. It does not look for fixed phrases: any such word near "merge" or "head", in either order, is
-// a finding, except in these cases, checked clause by clause:
+// rule that ties a merge (or a PR's head) to the user's approval, confirmation, authorization, consent, go-ahead,
+// sign-off or "OKs". It does not look for fixed phrases, but it knows only those words (APPROVAL): any of them within 80
+// characters of "merg*" or "head", in either order, is a finding. A requirement worded without them is NOT caught,
+// for example "Only the user may merge a PR that changes `docs/policy/`" or "Ask the user before merging a PR that
+// changes the policy" (pinned in tests/merge-gate-policy-text.test.ts, so this list of limits stays true). Excused,
+// clause by clause:
 //   - the approval is denied ("with no go-ahead", "needs no approval", "not a confirmation") in a clause that is not an
 //     exception ("except ...", "unless ...", "but ...", "still ...") and not a prohibition ("never ... without");
 //   - the clause hands a PR opened by another account to the user, and names nothing of the permission core;
@@ -87,7 +90,7 @@ function clauseTiesMergeToApproval(clause: { text: string; exception: boolean },
   return /\bwithout\b/i.test(denials.join(" ")) && PROHIBITION.test(text);
 }
 
-/** The sentences of `text` that tie a merge (or a PR's head) to the user's approval in any wording. */
+/** The sentences of `text` that tie a merge (or a PR's head) to the user's approval, in one of the APPROVAL words. */
 export function mergeApprovals(text: string): string[] {
   return sentencesOf(text).filter((sentence) => {
     const plain = OTHER_SENSES.reduce((rest, [re, by]) => rest.replace(re, by), sentence);

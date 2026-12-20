@@ -1313,9 +1313,10 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
   };
   /**
    * A statement that offers the removed go-ahead route (an independent review in the ledger, or the go-ahead) in the
-   * old fixed phrases. Any other wording of a per-PR approval (the user's approval, confirmation, authorization or
-   * go-ahead tied to a merge or a head, in either order) is caught by mergeApprovals (tests/merge-approval.ts), which
-   * does not depend on the word "go-ahead" and lets no denial excuse an exception that follows it.
+   * old fixed phrases. A per-PR approval in other words (the user's approval, confirmation, authorization, consent,
+   * go-ahead, sign-off or "OKs" tied to a merge or a head, in either order) is caught by mergeApprovals
+   * (tests/merge-approval.ts), which does not depend on the word "go-ahead" and lets no denial excuse an exception
+   * that follows it; a requirement worded without any of those words is not caught (its header names the limits).
    */
   const GO_AHEAD_ROUTE = [
     /--user-authorized/,
@@ -1466,7 +1467,7 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(offersGoAheadRoute("The ledger used to hold an `independentReviews` array; it is gone.")).toHaveLength(1);
     expect(offersGoAheadRoute("- removed: the old flag\n- merge with `--user-authorized`")).toHaveLength(1);
     expect(offersGoAheadRoute("The old flags were removed. Merge with `--user-authorized` after that.")).toHaveLength(1);
-    // A per-PR approval in any wording, not only "go-ahead"; a denial before "except"/"still" excuses nothing after it.
+    // A per-PR approval in mergeApprovals' words, not only "go-ahead"; a denial before "except"/"still" excuses nothing after it.
     expect(
       offersGoAheadRoute(
         "No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",
