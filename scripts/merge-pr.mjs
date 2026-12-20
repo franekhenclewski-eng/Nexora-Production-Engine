@@ -8,11 +8,14 @@
  *
  *   1. main's commit id as origin advertises it (`git ls-remote origin refs/heads/main`, the one line named exactly
  *      refs/heads/main: a tag or another ref whose name ends in `main` cannot stand in), then `git fetch --no-tags
- *      --no-write-fetch-head origin <that id>` and `git rev-parse --verify <id>^{commit}`. The id is never read
- *      back from state shared by the whole repository: FETCH_HEAD (and a remote-tracking ref) is rewritten by any
- *      other fetch in it, such as an editor's auto-fetch or `git fetch origin <branch>` in another terminal, so
- *      reading it after the fetch could pick up another branch's commit and run that branch's gate and lockfile
- *      as main's. The fetch does not write FETCH_HEAD either (git 2.29 or later), so the wrapper does not change
+ *      --no-write-fetch-head origin <that id>` and `git rev-parse --verify <id>^{commit}` with replace refs off,
+ *      which must print that same id (a branch tip on origin is a commit; any other answer exits 2). The id is
+ *      never read back from state shared by the whole repository: FETCH_HEAD (and a remote-tracking ref) is
+ *      rewritten by any other fetch in it, such as an editor's auto-fetch or `git fetch origin <branch>` in another
+ *      terminal, so reading it after the fetch could pick up another branch's commit and run that branch's gate
+ *      and lockfile as main's; a local refs/replace/<id> (say, to a tag of another commit) would make the peel
+ *      print that other commit, so replace refs are off for every object read and the printed id is compared with
+ *      the advertised one. The fetch does not write FETCH_HEAD either (git 2.29 or later), so the wrapper does not change
  *      what a concurrent `git fetch ... && git merge FETCH_HEAD` merges. No ref points at the fetched objects
  *      while the run lasts: a `git gc --prune=now` in between makes step 2 fail (exit 2), never read other bytes;
  *   2. a new temporary directory (mkdtemp under the OS temp dir) holding exactly that commit's tree, written
@@ -137,13 +140,16 @@ export function fetchArgs(oid) {
   return ["fetch", "--no-tags", "--quiet", "--no-write-fetch-head", "origin", parseObjectId(oid, "main's commit on origin")];
 }
 
-/** Checks that the fetched id names a commit in the local object store and prints its id. */
+/**
+ * Checks that the fetched id names a commit in the local object store and prints its id. runWrapper runs it
+ * with objectReadEnv (replace refs off) and requires the printed id to be the advertised one.
+ */
 export function resolveArgs(oid) {
   return ["rev-parse", "--verify", "--end-of-options", `${parseObjectId(oid, "main's commit on origin")}^{commit}`];
 }
 
 /**
- * The environment of `git cat-file`: the caller's with replace refs (refs/replace/*, local state that would
+ * The environment of `git cat-file` and of resolveArgs' `git rev-parse`: the caller's with replace refs (refs/replace/*, local state that would
  * substitute other objects for main's) switched off. Raw objects are never filtered, smudged or converted, so
  * no attribute or configuration of the local repository changes what is read; the hashes are checked anyway.
  */
@@ -608,7 +614,11 @@ export async function runWrapper(argv, deps = defaultDeps) {
       tools = deps.tools(deps.env(), repo);
       const advertised = mainOidFromLsRemote(requireSuccess("git ls-remote origin main", await deps.git(tools, repo, [...LS_REMOTE_ARGS], true)).stdout);
       requireSuccess("git fetch origin main", await deps.git(tools, repo, fetchArgs(advertised)));
-      sha = parseObjectId(requireSuccess("git rev-parse main's fetched commit", await deps.git(tools, repo, resolveArgs(advertised), true)).stdout, "main's fetched commit");
+      // Replace refs off, and the peel must print the advertised id itself: a local refs/replace/<id> naming a tag
+      // of another commit would otherwise make that other commit's gate and lockfile run as main's.
+      const resolved = await deps.git({ ...tools, env: objectReadEnv(tools.env) }, repo, resolveArgs(advertised), true);
+      sha = parseObjectId(requireSuccess("git rev-parse main's fetched commit", resolved).stdout, "main's fetched commit");
+      if (sha !== advertised) throw new SetupError(`git rev-parse main's fetched commit printed ${sha}, not the commit origin advertises (${advertised})`);
       gitDir = requireSuccess("git rev-parse --absolute-git-dir", await deps.git(tools, repo, [...GIT_DIR_ARGS], true)).stdout.trim();
       if (gitDir === "") throw new SetupError("git rev-parse --absolute-git-dir printed nothing");
       dir = deps.mkdtemp();
