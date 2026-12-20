@@ -177,6 +177,11 @@ describe("merge-pr wrapper: pure parts", () => {
       expect(result.status, result.stderr).toBe(2);
       expect(result.stderr).toContain("merge-pr: could not tell whether");
       expect(result.stderr).toContain("nothing was run and nothing was requested");
+      // The advice matches the header's Windows rule: PowerShell with an absolute node path, never a bare `node`
+      // from cmd.exe in the checkout (which may run a node.cmd/node.bat/node.exe committed on the branch).
+      expect(result.stderr).toContain("start it from PowerShell with an absolute path to node.exe");
+      expect(result.stderr).toContain("never with a bare `node` from cmd.exe in the checkout");
+      expect(result.stderr).not.toContain("`node scripts/merge-pr.mjs <n>` from the checkout");
       expect(result.stdout).toBe("");
     } finally {
       rmSync(dir, { recursive: true, force: true });

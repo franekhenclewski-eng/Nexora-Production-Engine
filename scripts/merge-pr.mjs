@@ -669,7 +669,7 @@ const START_MODE = startMode(import.meta.url, process.argv[1], import.meta.main)
 
 if (START_MODE === "unsure") {
   process.stderr.write(
-    `merge-pr: could not tell whether ${process.argv[1]} is this file (${fileURLToPath(import.meta.url)}) started directly, so nothing was run and nothing was requested; start it as \`npm run merge-pr -- <n>\` or \`node scripts/merge-pr.mjs <n>\` from the checkout\n`,
+    `merge-pr: could not tell whether ${process.argv[1]} is this file (${fileURLToPath(import.meta.url)}) started directly, so nothing was run and nothing was requested; start it again as \`npm run merge-pr -- <n>\`, or directly with node from a shell whose PATH has no node_modules/.bin; on Windows, where \`npm run merge-pr\` may not start, start it from PowerShell with an absolute path to node.exe, never with a bare \`node\` from cmd.exe in the checkout (this file's header and docs/quality/GUARD-RAILS.md say why)\n`,
   );
   process.exitCode = SETUP_FAILED;
 } else if (START_MODE === "run") {
