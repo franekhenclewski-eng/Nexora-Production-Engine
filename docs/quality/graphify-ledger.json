@@ -1161,10 +1161,10 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "A directory with its own .git entry is skipped by the policy walk only when the repository tracks nothing under it (git ls-files), so a .git placed next to tracked files no longer hides them from the secret scan and the link checks; .claude/worktrees stays skipped.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan"
-      ],
-      "resolution": "A directory with its own .git entry is skipped by the policy walk only when the repository tracks nothing under it (git ls-files), so a .git placed next to tracked files no longer hides them from the secret scan and the link checks; .claude/worktrees stays skipped."
+      ]
     },
     {
       "id": "GF-0044",
@@ -1187,10 +1187,10 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "graphifyRunBelongsTo counts a check run's pull_requests entry only when it names this PR's number AND a base.repo.url of this repository (GitHub always gives it); an entry without a base repository no longer links the run to the PR.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › GF-0044 does not count a run whose pull_requests entry names no base repository"
-      ],
-      "resolution": "graphifyRunBelongsTo counts a check run's pull_requests entry only when it names this PR's number AND a base.repo.url of this repository (GitHub always gives it); an entry without a base repository no longer links the run to the PR."
+      ]
     },
     {
       "id": "GF-0045",
@@ -1213,10 +1213,10 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, a note), instead of throwing and recording nothing; a dismissal the user decided stands.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording"
-      ],
-      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, a note), instead of throwing and recording nothing; a dismissal the user decided stands."
+      ]
     },
     {
       "id": "GF-0046",
@@ -1239,10 +1239,33 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated).",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0046 a named booking system"
+      ]
+    },
+    {
+      "id": "GF-0047",
+      "title": "A PR can invent the independent review that unlocks merging",
+      "aliases": [],
+      "graphifyKeys": [
+        "9e9b9d293435711cc842b4daea1cec20dc9e782378b75c45c7bd1e10a87be6db"
       ],
-      "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated)."
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994016066"
+      ],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "open",
+      "heads": [
+        "b88500bb7591277197d319607b369ab0b54f25f4244f464dd590a8be6e256cec"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": []
     }
   ],
   "independentReviews": []
