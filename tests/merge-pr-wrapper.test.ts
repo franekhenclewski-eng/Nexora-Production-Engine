@@ -44,8 +44,12 @@ interface WrapperModule {
   MAIN_REF: string;
   CLI_PATH: string;
   NPM_CI_ARGS: readonly string[];
-  FETCH_ARGS: readonly string[];
-  RESOLVE_ARGS: readonly string[];
+  LS_REMOTE_ARGS: readonly string[];
+  mainOidFromLsRemote(text: string): string;
+  fetchArgs(oid: string): string[];
+  resolveArgs(oid: string): string[];
+  startMode(moduleUrl: string, entry: string | undefined, isMain: boolean | undefined, real?: (path: string) => string): "run" | "imported" | "unsure";
+  defaultDeps: Deps;
   SETUP_FAILED: number;
   SetupError: new (message: string) => Error;
   parseObjectId(text: string, what: string): string;
@@ -88,10 +92,31 @@ describe("merge-pr wrapper: pure parts", () => {
     expect(pkg.scripts["merge-pr"]).toBe('"$npm_node_execpath" scripts/merge-pr.mjs');
   });
 
-  it("fetches the fully qualified main and installs main's lockfile without scripts", () => {
+  it("documents the CLI's exit-code meanings and the Windows start, with no go-ahead wording", () => {
+    const source = readFileSync(WRAPPER, "utf8");
+    const header = source.slice(0, source.indexOf("*/"));
+    const flat = header.replace(/\n \* ?/g, " ").replace(/\s+/g, " ");
+    // Round-5 review: the header gave the gate's older one-line meanings of 1 and 2.
+    expect(flat).toContain("0 merged at the evaluated head (or ready, with --dry-run)");
+    expect(flat).toContain("1 not ready, or not merged after GitHub definitely refused the merge request");
+    expect(flat).toContain("a merge state the CLI cannot vouch for (check the PR by hand");
+    expect(flat).toContain("3 not ready only for reasons that clear by waiting");
+    expect(flat).toContain("It never ends with 0 without the CLI's own 0.");
+    // Round-5 review: cmd.exe runs a node.cmd/node.exe from the current directory before PATH.
+    expect(flat).toContain("start it from PowerShell with an absolute node path");
+    expect(flat).toContain("never with a bare `node` from cmd.exe in the checkout");
+    // NEXORA-OP-1 §2.5 (2026-12-20): no go-ahead machinery; the wrapper passes arguments through and adds none.
+    expect(source).not.toMatch(/user-authorized|go-ahead|goAhead|SHADOWABLE_BINS|protected-paths/i);
+  });
+
+  it("fetches main's advertised commit by id, never through FETCH_HEAD, and installs main's lockfile without scripts", () => {
     expect(wrapper.MAIN_REF).toBe("refs/heads/main");
-    expect([...wrapper.FETCH_ARGS]).toEqual(["fetch", "--no-tags", "--quiet", "origin", "refs/heads/main"]);
-    expect([...wrapper.RESOLVE_ARGS]).toEqual(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
+    expect([...wrapper.LS_REMOTE_ARGS]).toEqual(["ls-remote", "--quiet", "origin", "refs/heads/main"]);
+    expect(wrapper.fetchArgs(SHA256)).toEqual(["fetch", "--no-tags", "--quiet", "--no-write-fetch-head", "origin", SHA256]);
+    expect(wrapper.resolveArgs(SHA1)).toEqual(["rev-parse", "--verify", "--end-of-options", `${SHA1}^{commit}`]);
+    for (const args of [wrapper.fetchArgs(SHA256), wrapper.resolveArgs(SHA256)]) expect(args.join(" ")).not.toContain("FETCH_HEAD");
+    expect(() => wrapper.fetchArgs("main")).toThrow(wrapper.SetupError);
+    expect(() => wrapper.resolveArgs("FETCH_HEAD")).toThrow(wrapper.SetupError);
     // --include=dev: tsx is a devDependency; without it NODE_ENV=production or omit=dev leave it out.
     expect([...wrapper.NPM_CI_ARGS]).toEqual(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
     expect(wrapper.CLI_PATH).toBe("src/github/merge-pr-cli.ts");
@@ -102,6 +127,59 @@ describe("merge-pr wrapper: pure parts", () => {
     expect(wrapper.parseObjectId(SHA1, "x")).toBe(SHA1);
     for (const bad of ["", "abc1234", "main", `${SHA256}0`, SHA256.toUpperCase(), `-${SHA1.slice(1)}`, `${SHA1}\n${SHA1}`]) {
       expect(() => wrapper.parseObjectId(bad, "main's fetched commit")).toThrow(wrapper.SetupError);
+    }
+  });
+
+  it("takes main's id only from the ls-remote line named exactly refs/heads/main", () => {
+    expect(wrapper.mainOidFromLsRemote(`${SHA256}\trefs/heads/main\n`)).toBe(SHA256);
+    // ls-remote matches its pattern against the end of a ref name: a longer name ending in refs/heads/main is not main.
+    expect(wrapper.mainOidFromLsRemote(`${SHA1}\trefs/heads/x/refs/heads/main\n${"c".repeat(40)}\trefs/heads/main\r\n`)).toBe("c".repeat(40));
+    for (const bad of ["", `${SHA256}\trefs/heads/x/refs/heads/main\n`, `${SHA256}\trefs/tags/main\n`, `${SHA256}\trefs/heads/main\n${SHA256}\trefs/heads/main\n`, "main\trefs/heads/main\n"]) {
+      expect(() => wrapper.mainOidFromLsRemote(bad)).toThrow(wrapper.SetupError);
+    }
+  });
+
+  it("recognizes its own start by Node's main flag or by real paths on both sides, also through a symlink kept by --preserve-symlinks-main", () => {
+    const real = (path: string): string => (path.startsWith("/link/") ? `/real/${path.slice(6)}` : path);
+    // Before Node 22.18 (no import.meta.main): real paths decide.
+    expect(wrapper.startMode("file:///link/scripts/merge-pr.mjs", "/real/scripts/merge-pr.mjs", undefined, real)).toBe("run");
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", "/link/scripts/merge-pr.mjs", undefined, real)).toBe("run");
+    expect(wrapper.startMode("file:///link/scripts/merge-pr.mjs", "/link/scripts/merge-pr.mjs", undefined, real)).toBe("run");
+    // Node's own flag, and a loader that imports the file it was given (argv[1] = this file, import.meta.main false).
+    expect(wrapper.startMode("file:///link/scripts/merge-pr.mjs", "/elsewhere/cli.mjs", true, real)).toBe("run");
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", "/link/scripts/merge-pr.mjs", false, real)).toBe("run");
+    // Imported by another program (vitest): nothing runs, nothing is said.
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", "/real/node_modules/vitest/vitest.mjs", false, real)).toBe("imported");
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", "/real/src/other.ts", undefined, real)).toBe("imported");
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", undefined, undefined, real)).toBe("imported");
+  });
+
+  it("is unsure, never silently imported, when argv[1] names a merge-pr.mjs it cannot match", () => {
+    const missing = (): string => {
+      throw new Error("ENOENT");
+    };
+    // The misfire the round-5 review found: the comparison fails, and the run used to end with a silent exit 0.
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", "/real/scripts/merge-pr.mjs", undefined, missing)).toBe("unsure");
+    const opaque = (path: string): string => path;
+    expect(wrapper.startMode("file:///link/scripts/merge-pr.mjs", "/real/scripts/merge-pr.mjs", undefined, opaque)).toBe("unsure");
+    expect(wrapper.startMode("file:///link/scripts/merge-pr.mjs", "/real/scripts/merge-pr.mjs", false, opaque)).toBe("unsure");
+    expect(wrapper.startMode("file:///real/scripts/merge-pr.mjs", "/real/scripts/other.mjs", undefined, missing)).toBe("imported");
+  });
+
+  it("on an unsure start says so and exits 2, never 0", () => {
+    // Started through a file named merge-pr.mjs that only imports the wrapper: argv[1] names a merge-pr.mjs, the
+    // real paths differ and import.meta.main is false, the same signals a misfired comparison gives.
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "nexora-wrapper-unsure-")));
+    try {
+      const shim = join(dir, "merge-pr.mjs");
+      writeFileSync(shim, `await import(${JSON.stringify(pathToFileURL(WRAPPER).href)});\n`);
+      const result = spawnSync(process.execPath, [shim, "0", "--dry-run"], { cwd: dir, encoding: "utf8", timeout: 60000 });
+      expect(result.status, result.stderr).toBe(2);
+      expect(result.stderr).toContain("merge-pr: could not tell whether");
+      expect(result.stderr).toContain("nothing was run and nothing was requested");
+      expect(result.stdout).toBe("");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -479,7 +557,8 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
       },
       git: (tools, repo, args) => {
         calls.push(`git ${tools.git} ${args.join(" ")} @${repo}`);
-        if (args[0] === "rev-parse" && args.includes("FETCH_HEAD^{commit}")) return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\n` });
+        if (args[0] === "ls-remote") return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\trefs/heads/main\n` });
+        if (args[0] === "rev-parse" && args.includes(`${SHA256}^{commit}`)) return Promise.resolve({ status: 0, signal: null, stdout: `${SHA256}\n` });
         if (args[0] === "rev-parse") return Promise.resolve({ status: 0, signal: null, stdout: "/repo/.git\n" });
         return Promise.resolve({ status: 0, signal: null, stdout: "" });
       },
@@ -507,8 +586,9 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
     // Every step runs the trusted git or npm and every child gets the trusted PATH.
     expect(calls).toEqual([
       "tools PATH=/bin @/repo",
-      "git /trusted/git fetch --no-tags --quiet origin refs/heads/main @/repo",
-      "git /trusted/git rev-parse --verify --end-of-options FETCH_HEAD^{commit} @/repo",
+      "git /trusted/git ls-remote --quiet origin refs/heads/main @/repo",
+      `git /trusted/git fetch --no-tags --quiet --no-write-fetch-head origin ${SHA256} @/repo`,
+      `git /trusted/git rev-parse --verify --end-of-options ${SHA256}^{commit} @/repo`,
       "git /trusted/git rev-parse --absolute-git-dir @/repo",
       "mkdtemp",
       `extract /trusted/git ${SHA256} /tmp/nexora-merge-pr-x @/repo`,
@@ -537,7 +617,7 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
 
   it("exits 2 without a temporary directory when the fetch fails", async () => {
     const { deps, calls, logs } = fakeDeps({
-      git: (_tools, _repo, args) => Promise.resolve({ status: args[0] === "fetch" ? 128 : 0, signal: null, stdout: "" }),
+      git: (_tools, _repo, args) => Promise.resolve({ status: args[0] === "fetch" ? 128 : 0, signal: null, stdout: args[0] === "ls-remote" ? `${SHA256}\trefs/heads/main\n` : "" }),
     });
     expect(await wrapper.runWrapper(["1"], deps)).toBe(2);
     expect(calls).toEqual(["tools PATH=/bin @/repo"]);
@@ -545,9 +625,16 @@ describe("merge-pr wrapper: flow with fake steps (no network)", () => {
   });
 
   it("exits 2 when the fetched commit is not a full object id", async () => {
-    const { deps, logs } = fakeDeps({ git: () => Promise.resolve({ status: 0, signal: null, stdout: "main\n" }) });
+    const { deps, logs } = fakeDeps({ git: (_tools, _repo, args) => Promise.resolve({ status: 0, signal: null, stdout: args[0] === "ls-remote" ? `${SHA256}\trefs/heads/main\n` : "main\n" }) });
     expect(await wrapper.runWrapper(["1"], deps)).toBe(2);
     expect(logs.join("\n")).toContain("main's fetched commit: expected a full object id");
+  });
+
+  it("exits 2 before fetching when origin does not advertise exactly one refs/heads/main", async () => {
+    const { deps, calls, logs } = fakeDeps({ git: (_tools, _repo, args) => Promise.resolve({ status: 0, signal: null, stdout: args[0] === "ls-remote" ? `${SHA256}\trefs/heads/x/refs/heads/main\n` : `${SHA256}\n` }) });
+    expect(await wrapper.runWrapper(["0"], deps)).toBe(2);
+    expect(calls).toEqual(["tools PATH=/bin @/repo"]);
+    expect(logs.join("\n")).toContain("git ls-remote origin refs/heads/main: expected exactly one refs/heads/main, found 0");
   });
 
   it.each([
@@ -892,9 +979,79 @@ await import(pathToFileURL(file).href);
     git(orphan, "remote", "add", "origin", join(base, "missing.git"));
     const result = spawnSync(process.execPath, [WRAPPER, "0"], { cwd: orphan, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain("could not prepare main's gate from a fresh checkout: git fetch origin main exited with code");
+    expect(result.stderr).toContain("could not prepare main's gate from a fresh checkout: git ls-remote origin main exited with code");
     expect(existsSync(record)).toBe(false);
     expect(checkouts(tmp)).toEqual([]);
+  });
+
+  // Another branch of the remote, at main's first commit (the gate marked main-v1).
+  const withFeatureBranch = (): string => {
+    git(remote, "branch", "-f", "feature", "main~1");
+    return git(remote, "rev-parse", "feature");
+  };
+
+  it("runs main's commit even when another fetch rewrites FETCH_HEAD between the wrapper's own git calls", async () => {
+    const { tmp, record } = fresh("concurrent-fetch");
+    const feature = withFeatureBranch();
+    const main = git(remote, "rev-parse", "main");
+    expect(feature).not.toBe(main);
+    const logs: string[] = [];
+    const extracted: string[] = [];
+    let injected = 0;
+    const deps: Deps = {
+      ...wrapper.defaultDeps,
+      cwd: () => local,
+      env: () => envFor(tmp, record),
+      log: (line) => logs.push(line),
+      // Another process in the same repository (an editor's auto-fetch, `git fetch origin <branch>` in another
+      // terminal) fetches another branch right after each of the wrapper's calls to origin.
+      git: async (tools, repo, args, capture) => {
+        const result = await wrapper.defaultDeps.git(tools, repo, args, capture);
+        if (args[0] === "ls-remote" || args[0] === "fetch") {
+          git(repo, "fetch", "-q", "origin", "feature");
+          injected += 1;
+        }
+        return result;
+      },
+      extract: (tools, repo, sha, dir) => {
+        extracted.push(sha);
+        return wrapper.defaultDeps.extract(tools, repo, sha, dir);
+      },
+    };
+    expect(await wrapper.runWrapper(["0", "--dry-run"], deps), logs.join("\n")).toBe(0);
+    expect(injected).toBe(2);
+    expect(git(local, "rev-parse", "FETCH_HEAD")).toBe(feature);
+    expect(extracted).toEqual([main]);
+    expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
+    expect(logs.join("\n")).toContain(`running main's gate (${main})`);
+  });
+
+  it("leaves the repository's FETCH_HEAD as another fetch wrote it", () => {
+    const { tmp, record } = fresh("fetch-head");
+    withFeatureBranch();
+    git(local, "fetch", "-q", "origin", "feature");
+    const before = readFileSync(join(local, ".git/FETCH_HEAD"), "utf8");
+    const result = spawnSync(process.execPath, [WRAPPER, "0", "--dry-run"], { cwd: local, env: envFor(tmp, record), encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(0);
+    expect((JSON.parse(readFileSync(record, "utf8")) as Seen).marker).toBe("main-v2");
+    expect(readFileSync(join(local, ".git/FETCH_HEAD"), "utf8")).toBe(before);
+  });
+
+  it.each([
+    ["the --preserve-symlinks-main flag", ["--preserve-symlinks-main"], {}],
+    ["NODE_OPTIONS=--preserve-symlinks-main", [], { NODE_OPTIONS: "--preserve-symlinks-main" }],
+  ] as [string, string[], NodeJS.ProcessEnv][])("started through a symlinked checkout with %s, runs (here: exits 2 with its message), never a silent 0", (_name, flags, extra) => {
+    const { tmp, record } = fresh(`symlink-${flags.length}`);
+    const link = join(base, "linked-checkout");
+    if (!existsSync(link)) symlinkSync(ROOT, link);
+    const orphan = join(base, "orphan-symlink");
+    if (!existsSync(orphan)) {
+      git(base, "init", "-q", orphan);
+      git(orphan, "remote", "add", "origin", join(base, "missing.git"));
+    }
+    const result = spawnSync(process.execPath, [...flags, join(link, "scripts/merge-pr.mjs"), "0"], { cwd: orphan, env: { ...envFor(tmp, record), ...extra }, encoding: "utf8", timeout: 60000 });
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stderr).toContain("could not prepare main's gate from a fresh checkout: git ls-remote origin main exited with code");
   });
 
   it("forwards SIGTERM to the gate, exits 2 and removes the directory", async () => {
