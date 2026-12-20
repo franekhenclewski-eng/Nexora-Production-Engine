@@ -125,7 +125,7 @@ that changes the **permission core** — what defines the agent's permissions, t
 the gate runs. The gate refuses ("protected-paths") a PR that changes (or renames away, compared case-folded as a
 case-insensitive checkout sees paths):
 - `docs/policy/`, `.claude/settings.json`, `.claude/settings.local.json`, `scripts/hooks/`,
-  `scripts/check-policy.mjs`, `.github/workflows/ci.yml` (it defines the required Verify check);
+  `scripts/check-policy.mjs`, `scripts/merge-pr.mjs`, `.github/workflows/ci.yml` (it defines the required Verify check);
 - the gate itself (`src/github/`, `src/quality/graphify-ledger.ts`: gate-integrity proves only that the gate which
   runs is `main`'s, so a PR changing the gate is refused here) and what decides which code it runs: `tsconfig.json`
   (tsx honours its `paths`), `npm-shrinkwrap.json`, `.mcp.json`; in any directory every `.claude/settings*.json`

@@ -1048,10 +1048,17 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
   it("fails when the merge-pr script is missing or changed", () => {
     const changed = runPolicyAfter((root) => {
       const path = join(root, "package.json");
-      writeFileSync(path, readFileSync(path, "utf8").replace('"tsx src/github/merge-pr-cli.ts"', '"tsx src/github/merge-pr-cli.ts --no-gate"'));
+      writeFileSync(path, readFileSync(path, "utf8").replace('"node scripts/merge-pr.mjs"', '"node scripts/merge-pr.mjs --no-gate"'));
     });
     expect(changed.status).toBe(1);
-    expect(changed.output).toContain('"merge-pr" must be exactly "tsx src/github/merge-pr-cli.ts"');
+    expect(changed.output).toContain('"merge-pr" must be exactly "node scripts/merge-pr.mjs"');
+    // The old value ran the gate from the local tree and its node_modules: no longer accepted.
+    const local = runPolicyAfter((root) => {
+      const path = join(root, "package.json");
+      writeFileSync(path, readFileSync(path, "utf8").replace('"node scripts/merge-pr.mjs"', '"tsx src/github/merge-pr-cli.ts"'));
+    });
+    expect(local.status).toBe(1);
+    expect(local.output).toContain('"merge-pr" must be exactly "node scripts/merge-pr.mjs"');
     const missing = runPolicyAfter((root) => {
       const path = join(root, "package.json");
       const pkg = JSON.parse(readFileSync(path, "utf8"));
@@ -1062,12 +1069,24 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(missing.output).toContain('"merge-pr" must be exactly');
   });
 
-  it.each(["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts"])(
+  it.each(["scripts/merge-pr.mjs", "src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts", "tests/merge-pr-wrapper.test.ts"])(
     "fails when the gated-merge file %s is removed",
     (file) => {
       const { status, output } = runPolicyAfter((root) => rmSync(join(root, file)));
       expect(status).toBe(1);
       expect(output).toContain(`missing ${file} (gated merge, NEXORA-OP-1 §2.5)`);
+    },
+  );
+
+  it.each(['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"archive"'])(
+    "fails when the merge-pr wrapper stops naming %s (it must run main's gate from a fresh checkout of main)",
+    (needle) => {
+      const { status, output } = runPolicyAfter((root) => {
+        const path = join(root, "scripts/merge-pr.mjs");
+        writeFileSync(path, readFileSync(path, "utf8").replaceAll(needle, '"elsewhere"'));
+      });
+      expect(status).toBe(1);
+      expect(output).toContain(`scripts/merge-pr.mjs must run main's gate from a fresh checkout of main (it no longer names ${needle}`);
     },
   );
 });

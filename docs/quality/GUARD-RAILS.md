@@ -289,7 +289,12 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   GitHub's own refusal when the head moved. The hook normalizes `gh api` endpoints (percent-escapes, case, repeated
   slashes) and denies a non-GET pull-request endpoint with a run-time part after `pulls/<n>/`, so spellings such as
   `…/pulls/1/MERGE` or `…/pulls/1/merg$(printf e)` do not reach the merge API around the gate; a run-time pull
-  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed.
+  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed. The gate does not run from the local tree:
+  `npm run merge-pr` runs `scripts/merge-pr.mjs` (Node built-ins only), which fetches `refs/heads/main`, extracts
+  exactly that commit with `git archive` into a fresh temporary directory, installs `main`'s lockfile there
+  (`npm ci --ignore-scripts`) and runs `main`'s gate with `main`'s tsx, so neither local edits nor the local
+  `node_modules` decide the code that judges and merges; the directory is removed afterwards. What remains local is
+  the wrapper itself (protected, and kept in place by `check:policy`), `git`, `tar`, `npm`, `node` and `gh`.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
   targets and Git hooks. In particular a program or script run earlier in the same command line may itself
