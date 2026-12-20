@@ -155,6 +155,20 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(text, file).toMatch(/opened by the account (?:the gate|it) runs as/);
     expect(text, file).not.toMatch(/explicit go-ahead for (?:that|the|this) PR (?:number )?and (?:that |the )?head/);
     expect(text, file).not.toMatch(/merge-pr -- <n> --head <full head SHA> --user-authorized/);
+    // Direct checks, with no history exemption: none of these restatements describes the removed route at all.
+    expect(text, file).not.toMatch(/--user-authorized/);
+    expect(text, file).not.toMatch(/independentReviews/);
+    expect(text, file).not.toMatch(/independent review[^.]{0,80}(?:in|recorded in) the ledger/i);
+    expect(text, file).not.toMatch(/still needs? the user's (?:explicit )?go-ahead/i);
+    expect(text, file).not.toMatch(/needs? the user's (?:explicit )?go-ahead/i);
+  });
+
+  it("the policy body (outside the Amended rows) asks for no go-ahead before a merge", () => {
+    const body = norm(policyBody(POLICY));
+    expect(body).not.toMatch(/--user-authorized/);
+    expect(body).not.toMatch(/independentReviews/);
+    expect(body).not.toMatch(/needs? the user's (?:explicit )?go-ahead/i);
+    expect(body).not.toMatch(/independent review[^.]{0,80}recorded in the ledger (?!could, with that go-ahead, stand in)/i);
   });
 
   it("docs/STATUS.md describes PR #2 as the last PR the user merges by hand", () => {

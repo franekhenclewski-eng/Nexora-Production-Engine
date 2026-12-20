@@ -1305,10 +1305,7 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     ".claude/agents/nexora-pr-steward.md",
   ];
 
-  /**
-   * The text in units a statement lives in: paragraphs, each list item and each table row on its own. A unit that
-   * says the go-ahead route was removed, gone or superseded is history, not a rule.
-   */
+  /** The text in units a statement lives in: paragraphs, each list item and each table row on its own. */
   function units(text: string): string[] {
     return text
       .split(/\n\s*\n/)
@@ -1316,17 +1313,53 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
       .map((unit) => norm(unit).trim())
       .filter((unit) => unit.length > 0);
   }
-  const HISTORY = /\b(?:removed|gone|superseded|used to|until 2026-12-20)\b|no independent-review records/i;
+  /**
+   * The only text that may describe the removed go-ahead route, besides the policy's Amended rows: these passages,
+   * exactly (whitespace normalized), each once, in these documents. A word such as "removed", "gone" or "superseded"
+   * elsewhere excuses nothing; a passage that is changed no longer matches, so the change is reported.
+   */
+  const HISTORY_PASSAGES: Record<string, string[]> = {
+    "docs/policy/OPERATING-POLICY.md": [
+      "**Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed the user's go-ahead for its head, passed to the gate and recorded in a PR comment, and an independent review recorded in the ledger could, with that go-ahead, stand in for Graphify's review of the head. All of that only served the go-ahead rule and is gone: the gate has no permission-core condition (no protected path list, no `package.json` or `package-lock.json` entries, no tool-bin providers, no permission-key parsing of `.claude/` files, no refusal of a PR for adding symbolic links, submodules or other file modes), no go-ahead option and no go-ahead comment, and the ledger has no independent-review records.",
+    ],
+    "docs/quality/GRAPHIFY-LEDGER.md": [
+      "**No independent-review records** (NEXORA-OP-1 §2.5, user decision of 2026-12-20). The ledger used to hold an `independentReviews` array: an independent review of R..T that, only together with the user's go-ahead for the PR and head, could cover a head Graphify did not review. Nothing reads it since the go-ahead was removed, so the array, its schema and its procedure are gone.",
+    ],
+    "docs/quality/GUARD-RAILS.md": [
+      'the go-ahead option, its PR comment, the permission-core ("protected-paths") condition and the ledger\'s independent-review records were removed, because they served only the go-ahead rule.',
+      "Until 2026-12-20 `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5),",
+    ],
+    "docs/STATUS.md": [
+      'Removed with the go-ahead, because they served only that rule: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger\'s independent-review records.',
+    ],
+  };
   /** A statement that offers the removed go-ahead route (an independent review in the ledger, or the go-ahead). */
   const GO_AHEAD_ROUTE = [
     /--user-authorized/,
-    /`independentReviews`/,
+    /independentReviews/,
     /independent review[^.]{0,80}(?:in|recorded in) the ledger/i,
     /go-ahead for (?:that|the|this) PR (?:number )?and (?:that |the )?head/i,
     /lifts (?:only )?(?:the )?(?:`?protected-paths`?|that|this) condition/i,
+    // Any go-ahead that is not denied ("no go-ahead", "not a go-ahead", "without a go-ahead"): a merge needs none.
+    /(?<!\b(?:no|not a|nor a|without(?: a| the| any)?) )go-ahead/i,
   ];
-  const offersGoAheadRoute = (text: string): string[] =>
-    units(text).filter((unit) => !HISTORY.test(unit) && GO_AHEAD_ROUTE.some((re) => re.test(unit)));
+  /**
+   * The units of `text` (the document `doc`) that offer the go-ahead route, preceded by a note for each of the
+   * document's history passages that is not there exactly once. Only the policy's Amended rows and the passages in
+   * HISTORY_PASSAGES are history; everything else is checked.
+   */
+  function offersGoAheadRoute(text: string, doc = ""): string[] {
+    const passages = HISTORY_PASSAGES[doc] ?? [];
+    const whole = norm(text);
+    const changed = passages
+      .filter((passage) => whole.split(passage).length !== 2)
+      .map((passage) => `history passage changed or repeated: ${passage.slice(0, 60)}…`);
+    const offers = units(text)
+      .filter((unit) => !(doc === "docs/policy/OPERATING-POLICY.md" && /^\|\s*Amended\s*\|/.test(unit)))
+      .map((unit) => passages.reduce((rest, passage) => rest.split(passage).join(" "), unit))
+      .filter((unit) => GO_AHEAD_ROUTE.some((re) => re.test(unit)));
+    return [...changed, ...offers];
+  }
 
   it("docs/STATUS.md gives the ledger's real number of findings", () => {
     const entries: Array<{ status: string }> = JSON.parse(read(DEFAULT_LEDGER)).entries;
@@ -1363,7 +1396,7 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     // Since the full-merge-autonomy amendment (2026-12-20) no record unlocks a merge at all, with or without a
     // go-ahead: the ledger-only comparison of the trees is the only way past Graphify's review of the head.
     for (const doc of GOVERNING) {
-      expect(offersGoAheadRoute(read(doc)), doc).toEqual([]);
+      expect(offersGoAheadRoute(read(doc), doc), doc).toEqual([]);
       expect(norm(read(doc)), doc).toMatch(/ledger is the only path/);
     }
   });
@@ -1420,15 +1453,85 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
         expect(ledgerDoc.split("\n").some((line) => line.startsWith("## ") && line.slice(3).toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-") === anchor), `${doc} → #${anchor}`).toBe(true);
   });
 
-  it("flags the go-ahead route and lets its history stand (the detectors themselves)", () => {
+  it("GUARD-RAILS.md names one check that keeps a planted tool bin out of main (the gate's bin check is gone)", () => {
+    const text = norm(read("docs/quality/GUARD-RAILS.md"));
+    expect(text).not.toMatch(/Two checks keep such a bin out of `main`/);
+    expect(text).toMatch(/One check keeps such a bin out of `main`, `check:policy` \(CI runs it twice, see below\), comparing bin names as npm links them/);
+    expect(text).toMatch(/that check went with the go-ahead \(NEXORA-OP-1 §2\.5\), and what keeps such a bin out of `main` is `check:policy` in CI's required Verify check/);
+    expect(text).not.toMatch(/SHADOWABLE_BINS|linkedBinNames/);
+  });
+
+  it("README.md offers no go-ahead route either", () => {
+    expect(offersGoAheadRoute(read("README.md"), "README.md")).toEqual([]);
+  });
+
+  it("flags the go-ahead route and lets only the named history stand (the detectors themselves)", () => {
     expect(offersGoAheadRoute("- wait for Graphify's review of the head, or get the user's explicit go-ahead for that PR and head")).toHaveLength(1);
     expect(offersGoAheadRoute("merge with `--user-authorized` once the run is no longer queued")).toHaveLength(1);
     expect(offersGoAheadRoute("an independent review of the changes recorded in the ledger's `independentReviews` covers it")).toHaveLength(1);
     expect(offersGoAheadRoute("The go-ahead lifts the protected-paths condition and lets an independent review cover it.")).toHaveLength(1);
-    expect(offersGoAheadRoute("| Amended | the go-ahead for that PR and head — superseded by the full-merge-autonomy amendment below |")).toEqual([]);
-    expect(offersGoAheadRoute("The ledger used to hold an `independentReviews` array; it is gone.")).toEqual([]);
+    expect(offersGoAheadRoute("- a PR that changes the policy still needs the user's go-ahead")).toHaveLength(1);
     expect(offersGoAheadRoute("- the head counts as reviewed when the ledger is the only path changed since")).toEqual([]);
-    // A history unit does not excuse the next list item.
+    expect(offersGoAheadRoute("- the agent merges it with no go-ahead from the user; not a go-ahead, nor a go-ahead comment")).toEqual([]);
+    // Only the policy's Amended rows are history; a history word anywhere else excuses nothing.
+    const row = "| Amended | the go-ahead for that PR and head — superseded by the full-merge-autonomy amendment below |";
+    // (The policy's history passage is absent from this sample, which is reported on its own; the row is not.)
+    expect(offersGoAheadRoute(row, "docs/policy/OPERATING-POLICY.md")).toEqual([
+      expect.stringMatching(/^history passage changed or repeated: \*\*Removed with the go-ahead\*\*/),
+    ]);
+    expect(offersGoAheadRoute(row, "docs/STATUS.md")).not.toEqual([]);
+    expect(offersGoAheadRoute("The ledger used to hold an `independentReviews` array; it is gone.")).toHaveLength(1);
     expect(offersGoAheadRoute("- removed: the old flag\n- merge with `--user-authorized`")).toHaveLength(1);
+    expect(offersGoAheadRoute("The old flags were removed. Merge with `--user-authorized` after that.")).toHaveLength(1);
+    // A named history passage that is changed or missing is reported.
+    expect(offersGoAheadRoute("nothing here", "docs/quality/GRAPHIFY-LEDGER.md")).toEqual([
+      expect.stringMatching(/^history passage changed or repeated: \*\*No independent-review records\*\*/),
+    ]);
+  });
+
+  // Old wording put back into the real documents, beside text that says "removed", "gone" or "superseded": each must
+  // be caught (they once passed, because a history word anywhere in the paragraph excused the whole paragraph).
+  it.each([
+    [
+      "the old gate synopsis in GUARD-RAILS.md",
+      "docs/quality/GUARD-RAILS.md",
+      "[--method merge|squash] [--dry-run]`\n(",
+      "[--method merge|squash] [--dry-run] [--user-authorized '<their words>']`\n(",
+    ],
+    [
+      "an independent-review route in the STATUS §2.5 bullet",
+      "docs/STATUS.md",
+      "Raw merge commands stay denied, including",
+      "On the user's go-ahead (`--user-authorized`) an independent review recorded in the ledger's `independentReviews` covers a head Graphify did not review. Raw merge commands stay denied, including",
+    ],
+    [
+      "a go-ahead exception in policy §11",
+      "docs/policy/OPERATING-POLICY.md",
+      "not a review the agent records, not a go-ahead (that route was removed on 2026-12-20, §2.5).",
+      "not a review the agent records, not a go-ahead (that route was removed on 2026-12-20, §2.5), except an independent review recorded in the ledger with the user's go-ahead.",
+    ],
+    [
+      "a policy go-ahead in the pr-steward agent",
+      ".claude/agents/nexora-pr-steward.md",
+      "leave a PR opened by anyone else to the user",
+      "leave a PR opened by anyone else to the user; a PR that changes the policy still needs the user's go-ahead",
+    ],
+    [
+      "a protected-path go-ahead in CLAUDE.md",
+      "CLAUDE.md",
+      "as; a PR opened by anyone else is left to the user.",
+      "as; a PR opened by anyone else is left to the user. A PR that changes `docs/policy/` still needs the user's go-ahead (`--user-authorized`).",
+    ],
+    [
+      "a go-ahead added inside the policy's own history passage",
+      "docs/policy/OPERATING-POLICY.md",
+      "ledger has no independent-review records.",
+      "ledger has no independent-review records, except that a permission-core PR still needs the user's go-ahead.",
+    ],
+  ])("catches %s", (_name, doc, from, to) => {
+    const original = read(doc);
+    expect(original.split(from).length, `${doc} no longer holds the text the probe replaces`).toBe(2);
+    expect(offersGoAheadRoute(original, doc)).toEqual([]);
+    expect(offersGoAheadRoute(original.replace(from, to), doc)).not.toEqual([]);
   });
 });

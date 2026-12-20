@@ -556,8 +556,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   npm's `node-gyp-bin`: it starts the script line with the first `sh` there, or with the program named by npm's
   `script-shell` setting. A dependency can link a bin named `sh` (or `git`, `gh`, `npm`, `node`) into the local
   `node_modules/.bin`, and a `sh` there runs instead of the wrapper, before any of the wrapper's checks: until the
-  wrapper starts, the local `node_modules` still decides what runs. Two checks keep such a bin out of `main`, both
-  comparing bin names as npm links them (npm-normalize-package-bin: `\` and `:` read as `/`, only the last segment
+  wrapper starts, the local `node_modules` still decides what runs. One check keeps such a bin out of `main`,
+  `check:policy` (CI runs it twice, see below), comparing bin names as npm links them (npm-normalize-package-bin: `\` and `:` read as `/`, only the last segment
   kept, so `x/sh`, `a:node` and `y\git` link as sh, node and git; a string bin under the package's name;
   case-insensitively and without a Windows shim extension). `check:policy` refuses a lockfile
   (`package-lock.json`, `npm-shrinkwrap.json`) in which any package declares a bin linked as `sh`, `bash`, `node`,
