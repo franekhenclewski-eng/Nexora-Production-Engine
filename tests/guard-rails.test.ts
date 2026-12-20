@@ -1,34 +1,26 @@
 // Guard rails for NEXORA-OP-1 §3: the PreToolUse hook (scripts/hooks/guard-git.mjs) and the
 // check:policy rule that keeps the deny rules and the hook registered in .claude/settings.json.
+// Most cases run the hook's decision in this process (tests/guard-hook.ts); the cases that test the hook
+// process itself (output protocol, worker, watchdog, time limits, environment) spawn it.
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { HOOK, ROOT, decideInProcess, escalations, fastDecision, removeRepos, repoOn, spawnHook, withHardLimit } from "./guard-hook.js";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const HOOK = join(ROOT, "scripts/hooks/guard-git.mjs");
 const POLICY_SCRIPT = join(ROOT, "scripts/check-policy.mjs");
 
-/** Runs the hook in a temp git repo on `branch`; returns the deny reason or null. */
+afterAll(() => removeRepos());
+
+/** The hook's decision for `command` in a repository on `branch` (made in this process); deny reason or null. */
 function hookDecision(command: string, branch = "claude/feature"): string | null {
-  const repo = mkdtempSync(join(tmpdir(), "nexora-guard-"));
-  try {
-    spawnSync("git", ["init", "-q", "-b", branch, repo]);
-    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: repo });
-    const result = spawnSync(process.execPath, [HOOK], { input, encoding: "utf8" });
-    expect(result.status).toBe(0);
-    if (!result.stdout.trim()) return null;
-    const out = JSON.parse(result.stdout) as {
-      hookSpecificOutput: { hookEventName: string; permissionDecision: string; permissionDecisionReason: string };
-    };
-    expect(out.hookSpecificOutput.hookEventName).toBe("PreToolUse");
-    expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
-    return out.hookSpecificOutput.permissionDecisionReason;
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
+  return decideInProcess(command, repoOn(branch));
+}
+
+/** Like hookDecision(), but spawns the hook process (end to end: stdin JSON in, deny JSON out). */
+function spawnedDecision(command: string, branch = "claude/feature"): string | null {
+  return spawnHook(command, repoOn(branch));
 }
 
 describe("guard-git PreToolUse hook", () => {
@@ -64,7 +56,7 @@ describe("guard-git PreToolUse hook", () => {
     "cd /tmp && git push origin main",
     "npm test; git push --force origin x",
   ])("denies %s", (command) => {
-    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+    expect(spawnedDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
   });
 
   it.each([
@@ -88,21 +80,21 @@ describe("guard-git PreToolUse hook", () => {
     "npm run merge-pr -- 1 --dry-run",
     "npm run merge-pr -- 1 --head abc1234 --method squash",
   ])("allows %s", (command) => {
-    expect(hookDecision(command)).toBeNull();
+    expect(spawnedDecision(command)).toBeNull();
   });
 
   it.each(["gh pr merge 1 --squash", "gh api -X PUT repos/o/r/pulls/1/merge", "gh api repos/o/r/merges -f base=main -f head=claude/x"])(
     "points a raw merge (%s) to the gated command",
     (command) => {
-      expect(hookDecision(command)).toMatch(/npm run merge-pr -- <n>.*§2\.5/);
+      expect(spawnedDecision(command)).toMatch(/npm run merge-pr -- <n>.*§2\.5/);
     },
   );
 
   it("denies a push that names no refspec while main is checked out, and allows it on a feature branch", () => {
-    expect(hookDecision("git push", "main")).toMatch(/main is checked out/);
-    expect(hookDecision("git push -u origin HEAD", "main")).toMatch(/main is checked out/);
-    expect(hookDecision("git push")).toBeNull();
-    expect(hookDecision("git push -u origin HEAD")).toBeNull();
+    expect(spawnedDecision("git push", "main")).toMatch(/main is checked out/);
+    expect(spawnedDecision("git push -u origin HEAD", "main")).toMatch(/main is checked out/);
+    expect(spawnedDecision("git push")).toBeNull();
+    expect(spawnedDecision("git push -u origin HEAD")).toBeNull();
   });
 
   it("gives no opinion on unreadable input", () => {
@@ -118,15 +110,9 @@ function initRepo(dir: string, branch: string): void {
   spawnSync("git", ["-C", dir, "symbolic-ref", "HEAD", `refs/heads/${branch}`]);
 }
 
-/** Runs the hook with `cwd` as the session directory; returns the deny reason or null. */
+/** The hook's decision with `cwd` as the session directory (made in this process); deny reason or null. */
 function decide(command: string, cwd: string): string | null {
-  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd });
-  const result = spawnSync(process.execPath, [HOOK], { input, encoding: "utf8" });
-  expect(result.status).toBe(0);
-  if (!result.stdout.trim()) return null;
-  const out = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
-  expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
-  return out.hookSpecificOutput.permissionDecisionReason;
+  return decideInProcess(command, cwd);
 }
 
 describe("guard-git: git commands inside substitutions and nested shells (GF-0020)", () => {
@@ -1453,9 +1439,52 @@ describe("guard-git: loop analysis is bounded and the hook always decides in tim
   });
 
   it("denies (fails closed) when the watchdog fires before the check has decided", () => {
-    const { reason, ms } = timedDecision("git status", { env: { NEXORA_GUARD_WATCHDOG_MS: "1" } });
+    // NEXORA_GUARD_FAST_MS=0: no in-thread stage, the worker decides under the watchdog.
+    const { reason, ms } = timedDecision("git status", { env: { NEXORA_GUARD_WATCHDOG_MS: "1", NEXORA_GUARD_FAST_MS: "0" } });
     expect(reason).toMatch(/could not be checked within the hook's time limit/);
     expect(ms).toBeLessThan(2000);
+  });
+
+  it("decides an ordinary command in the hook's own thread, without the worker (the watchdog is not involved)", () => {
+    expect(timedDecision("git status", { env: { NEXORA_GUARD_WATCHDOG_MS: "1" } }).reason).toBeNull();
+    expect(timedDecision("git push --force origin x", { env: { NEXORA_GUARD_WATCHDOG_MS: "1" } }).reason).toMatch(/force-push/);
+  });
+
+  it("hands a command its own thread cannot decide in time to the worker, which decides it from scratch", () => {
+    const heavy = "for a in 1 2; do for b in 1 2; do " + "X=$a$b; ".repeat(3000) + "done; done";
+    expect(fastDecision(heavy, repoOn("claude/feature"), { fastMs: 1 })).toBeNull();
+    expect(timedDecision(heavy, { env: { NEXORA_GUARD_FAST_MS: "1" } }).reason).toBeNull();
+    expect(timedDecision(`${heavy}; git push --force origin x`, { env: { NEXORA_GUARD_FAST_MS: "1" } }).reason).toMatch(/force-push/);
+    // ... and the watchdog still bounds the worker
+    expect(timedDecision(heavy, { env: { NEXORA_GUARD_FAST_MS: "1", NEXORA_GUARD_WATCHDOG_MS: "1" } }).reason).toMatch(
+      /could not be checked within the hook's time limit/,
+    );
+  });
+
+  it("keeps the step and time budgets in the in-thread stage (a deny there is final)", () => {
+    const cwd = repoOn("claude/feature");
+    const heavy = "for a in 1 2; do for b in 1 2; do " + "X=$a$b; ".repeat(3000) + "done; done";
+    expect(fastDecision(heavy, cwd, { budgetMs: 1 })?.reason).toMatch(/needs too much analysis/);
+    // The step budget denies in this thread, or (on a slow machine) the stage hands it on and the worker denies.
+    const steps = fastDecision("true; ".repeat(250000), cwd);
+    if (steps !== null) expect(steps.reason).toMatch(/needs too much analysis/);
+  });
+
+  it.each([
+    {
+      name: "a loop that never yields",
+      fn: () => {
+        for (;;) {
+          // spin
+        }
+      },
+    },
+    { name: "a backtracking regular expression", fn: () => /^(a+)+$/.test(`${"a".repeat(64)}b`) },
+  ])("the in-thread stage's hard time limit stops $name", ({ fn }) => {
+    const start = Date.now();
+    expect(withHardLimit(fn, 50)).toEqual({ done: false });
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(withHardLimit(() => 42, 50)).toEqual({ done: true, value: 42 });
   });
 
   it.each([
@@ -1716,6 +1745,377 @@ describe("guard-git: unset, readonly, namerefs, wrappers and run-time command na
       expect(ms).toBeLessThan(5000);
     },
   );
+});
+
+describe("guard-git: a trap set in a function body counts from the function's first possible call", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; }";
+  it.each([
+    // never called: the body sets no trap (its definition is checked, but does not run)
+    `${SET_EXIT}; git checkout main`,
+    "function f { trap 'git push origin HEAD' EXIT; }; git checkout main",
+    `${SET_EXIT}; g() { f; }; git checkout main`,
+    "f() { trap 'git checkout main' DEBUG; }; git push",
+    `${SET_EXIT}; git checkout main && git checkout claude/feature && git push origin HEAD`,
+  ])("allows %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  it.each([
+    `${SET_EXIT}; f; git checkout main`,
+    `${SET_EXIT}; git checkout main; f`,
+    `${SET_EXIT}; git checkout main && f`,
+    `${SET_EXIT}; for i in 1 2; do f; done; git checkout main`,
+    `${SET_EXIT}; while [ -f x ]; do f; done; git checkout main`,
+    `${SET_EXIT}; [ -f x ] && f; git checkout main`,
+    `${SET_EXIT}; if [ -f x ]; then f; fi; git checkout main`,
+    `${SET_EXIT}; g() { f; }; g; git checkout main`,
+    `${SET_EXIT}; g() { h() { f; }; h; }; g; git checkout main`,
+    // called from a trap action (trap f INT may run f, which sets the EXIT trap)
+    `${SET_EXIT}; trap f INT; git checkout main`,
+    // a command name or script only known at run time may call it
+    `${SET_EXIT}; F=$(echo f); "$F"; git checkout main`,
+    `${SET_EXIT}; eval f; git checkout main`,
+    `${SET_EXIT}; (f; git checkout main)`,
+    "f() { trap 'git checkout main' DEBUG; }; f; git push",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out|can push to main|cannot determine the branch/);
+  });
+});
+
+describe("guard-git: an unquoted run-time expansion splits into words wherever it is in a word", () => {
+  it.each([
+    // X=' --force' / X=' -XDELETE': the literal prefix goes with the first word, the rest are new words
+    "git push origin claude/x$X",
+    "git push origin claude/x${X}",
+    "git push origin claude/x$(cat f)",
+    "git push origin claude/x`cat f`",
+    "git push origin a=$X",
+    "git push origin claude/${X:-a --force}",
+    "X='a --force'; git push origin ${Y:-$X}",
+    "git reset HEAD$X",
+    "git clean -n$X",
+    "git branch claude/x$X",
+    "gh api repos/o/r$X",
+    "gh api repos/o/r${X}/issues",
+    "gh repo sync o/r$X",
+    // a known value with run-time parts, and $@ / $* (one word per parameter, whatever IFS is)
+    "bash -c 'git push origin claude/$1' _ \"$X\"",
+    "bash -c 'git push origin $*' _ a --force",
+    // a known value splits at IFS as the line sets it; an IFS only known at run time may split anywhere
+    "IFS=:; X='a:--force'; git push origin claude/x$X",
+    "IFS=$Z; X='claude/x'; git push origin $X",
+    // NAME=value is an assignment only before the command or for a declaration command
+    "git -c a=$X push origin claude/x",
+    "env A=$X git status",
+    // a literal command name with a run-time part is a command line computed at run time
+    "git$X push",
+    "$(git rev-parse --show-toplevel)/scripts/x.sh",
+  ])("denies %s (the run-time value may hold blanks)", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each(["git reset *", "git reset HEAD *", "git clean -n -*", "git branch -d -*", "touch -- --hard; git reset ?-hard"])(
+    "denies %s (a file-name pattern that may expand to an option such as --hard)",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/file-name pattern/);
+    },
+  );
+
+  it.each(["git checkout * && git push"])("denies %s (the pattern may expand to several words, -b main among them)", (command) => {
+    expect(hookDecision(command)).toMatch(/cannot determine the branch/);
+  });
+
+  it.each(["git add src/*.ts", "git reset HEAD src/*.ts", "git checkout -- *.json && git push", "git status *", "ls -*; git push origin claude/x", "[ -f x ] && git push origin claude/x"])(
+    "allows %s (a pattern with a literal start, or not in an option position)",
+    (command) => {
+      expect(hookDecision(command)).toBeNull();
+    },
+  );
+
+  it.each(["git push origin claude/x$X", "git push origin claude/x$(cat f)"])("denies %s with a deny reason that names the run-time argument", (command) => {
+    expect(hookDecision(command)).toMatch(/push argument computed at run time .*could be an option such as --force/);
+  });
+
+  it.each([
+    // the expansion may be no word, several, or options: the branch git leaves checked out is not known
+    "git checkout claude/x$X && git push",
+    "git checkout main $Y && git push",
+    "git checkout main -- $Y && git push",
+    "git symbolic-ref $X && git push",
+    "git rebase $X && git push",
+    "git worktree add ../w$X && git push",
+  ])("denies %s (the branch it leaves cannot be determined)", (command) => {
+    expect(hookDecision(command)).toMatch(/cannot determine the branch|main is checked out/);
+  });
+
+  it.each([
+    'git push origin "claude/x$X"',
+    'git push -u origin "claude/$TOPIC"',
+    'gh api "repos/o/r/pulls/$N"',
+    "X=abc; git push origin claude/x$X",
+    "X=abc; Y=$X/d; git push origin claude/$Y",
+    "X='a b'; git push origin \"claude/$X\"",
+    // assignments and declaration commands do not split
+    "export A=$X; git push origin claude/x",
+    "B=$X git push origin claude/x",
+    "f() { local A=$X; }; git push origin claude/x",
+    "declare -x A=$X; git push origin claude/x",
+    // numbers, $? and ~user have no blanks to split at; nor does a ref name
+    "git push origin claude/x$((1+2))",
+    "git push origin claude/x$?",
+    "git push -u origin claude/$(git branch --show-current)",
+    // a redirection target is not split
+    "npm test > $LOG_DIR/build.log 2>&1; ./scripts/check.sh",
+    "git checkout -- $F",
+    "echo $X$Y foo$Z",
+    "cd $D/sub && ls",
+    'bash -c \'git push origin "claude/$1"\' _ "$X"',
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: shell aliases are expanded where a command word names them (verifier round 1, finding 1)", () => {
+  it.each([
+    // the alias calls a function whose body sets the trap: the trap counts from there
+    'shopt -s expand_aliases\nf() { trap "git push origin HEAD" EXIT; }\nalias g=f\ng\ngit checkout main',
+    "f() { trap 'git push origin HEAD' EXIT; }; alias g='f'; eval g; git checkout main",
+    "alias g=f; f() { trap 'git push origin HEAD' EXIT; }; eval g; git checkout main",
+    // the alias sets the trap itself
+    "alias g='trap \"git push origin HEAD\" EXIT'; eval g; git checkout main",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    // the arguments after the alias go with its value, as bash expands it
+    "alias g='git push origin'; eval g --force x",
+    "shopt -s expand_aliases\nalias g='git push origin'\ng --force x",
+    // a value that ends in a blank makes the next word an alias too
+    "shopt -s expand_aliases\nalias s='sudo '\nalias p='git push origin'\ns p --force x",
+  ])("denies %s (force push through an alias)", (command) => {
+    expect(hookDecision(command)).toMatch(/force-push/);
+  });
+
+  it.each([
+    "alias ll='ls -la'; ll; git push origin claude/x",
+    "alias p='git push origin'; eval p claude/x",
+    // defined, never used: the function is not called
+    "f() { trap 'git push origin HEAD' EXIT; }; alias g=f; git checkout main",
+    // aliases that name each other expand once each
+    "alias a=b; alias b=a; eval a; git push origin claude/x",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: a trap set in a process that may outlive the next commands counts after them (verifier round 1, finding 2)", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; sleep 2; }";
+  it.each([
+    `${SET_EXIT}; coproc f; git checkout main`,
+    `${SET_EXIT}; (f) & git checkout main`,
+    `${SET_EXIT}; (f) | cat & git checkout main`,
+    `${SET_EXIT}; export -f f; bash -c f & git checkout main`,
+    `${SET_EXIT}; echo x > >(f); git checkout main`,
+    "(trap 'git push origin HEAD' EXIT; sleep 2) & git checkout main",
+    // a background process started by a subshell that has ended may still be running
+    "( (trap 'git push origin HEAD' EXIT; sleep 2) & ); git checkout main",
+    "f() { (trap 'git push origin HEAD' EXIT; sleep 2) & }; f; git checkout main",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out|cannot determine the branch|without an explicit branch/);
+  });
+
+  it.each([
+    // a subshell that is waited for has run its EXIT trap before the checkout
+    `${SET_EXIT}; (f); git checkout main`,
+    "(trap 'git push origin HEAD' EXIT; git push origin claude/x); git checkout main",
+    // never called
+    "f() { (trap 'git push origin HEAD' EXIT; sleep 2) & }; git checkout main",
+    "(trap 'echo done' EXIT; npm test) & git push origin claude/x; wait",
+    // a loop that starts such a process on each pass still reaches its fixed point
+    "for i in 1 2 3; do (trap 'rm -f x' EXIT; npm test) & done; wait; git push origin claude/x",
+    "for d in a b c d e f g h; do (cd $d; trap 'rm -f x' EXIT; npm test) & done; wait; git push origin claude/x",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: a sourced file or a script may call a function that sets a trap (verifier round 2, finding 1)", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; }";
+  const SET_EXIT_SLOW = "f() { trap 'git push origin HEAD' EXIT; sleep 5; }";
+  it.each([
+    // a sourced file runs in this shell and may call any function defined so far
+    `${SET_EXIT}; source "$S"; git checkout main`,
+    `${SET_EXIT}; . ./x.sh; git checkout main`,
+    `${SET_EXIT}; source ./x.sh; git checkout main`,
+    `${SET_EXIT}; source /nonexistent/y.sh; git checkout main`,
+    `${SET_EXIT}; git checkout main; source ./x.sh`,
+    // a script run as a new process may call an exported function (its EXIT trap fires when it ends)
+    `${SET_EXIT_SLOW}; export -f f; bash ./x.sh & git checkout main`,
+    `${SET_EXIT_SLOW}; export -f f; ./x.sh & git checkout main`,
+    `${SET_EXIT}; export -f f; git checkout main; bash ./x.sh`,
+    `${SET_EXIT}; export -f f; git checkout main; ./x.sh`,
+    `${SET_EXIT}; export -f f; git checkout main; nohup ./x.sh`,
+    `${SET_EXIT}; export -f f; git checkout main; python3 x.py`,
+    `${SET_EXIT}; declare -fx f; git checkout main; ./x.sh`,
+    `${SET_EXIT}; typeset -f -x f; git checkout main; ./x.sh`,
+    `set -a; ${SET_EXIT}; git checkout main; ./x.sh`,
+    `set -o allexport; ${SET_EXIT}; git checkout main; ./x.sh`,
+    // a run-time operand of export may be -f and name any function
+    `${SET_EXIT}; export $X; git checkout main; ./x.sh`,
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    // not exported: a script cannot call it
+    `${SET_EXIT}; ./x.sh; git checkout main`,
+    `${SET_EXIT}; bash ./x.sh; git checkout main`,
+    // called, but on a feature branch
+    `${SET_EXIT}; source ./x.sh`,
+    `${SET_EXIT}; export -f f; ./x.sh`,
+    // a function that sources a file is not called again through it
+    "load() { source ./env.sh; }; load; git status",
+    "f() { echo hi; }; export -f f; for i in 1 2 3; do ./x.sh $i; done; git checkout main",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: a background or pipeline command may run after the commands that follow it (verifier round 2, findings 2-4)", () => {
+  const SET_EXIT = "f() { trap 'git push origin HEAD' EXIT; sleep 5; }";
+  it.each([
+    // a function call or compound command run in the background inside a subshell or nested shell
+    `${SET_EXIT}; ( f & ); git checkout main`,
+    `${SET_EXIT}; x=$(f > /dev/null &); git checkout main`,
+    `${SET_EXIT}; ( { f; } & ); git checkout main`,
+    `${SET_EXIT}; ( if :; then f; fi & ); git checkout main`,
+    `${SET_EXIT}; ( f | cat & ); git checkout main`,
+    `${SET_EXIT}; export -f f; bash -c 'f &'; git checkout main`,
+    `${SET_EXIT}; ( f; f & ); git checkout main`,
+    // a background compound command that contains a shell or subshell
+    `{ bash -c "trap 'git push origin HEAD' EXIT; sleep 5"; } & git checkout main`,
+    "{ (trap 'git push origin HEAD' EXIT; sleep 5); } & git checkout main",
+    `if true; then bash -c "trap 'git push origin HEAD' EXIT; sleep 5"; fi & git checkout main`,
+    `for i in 1; do bash -c "trap 'git push origin HEAD' EXIT; sleep 5"; done & git checkout main`,
+    `bash -c "{ trap 'git push origin HEAD' EXIT; sleep 5; } &"; git checkout main`,
+    `bash -c "f() { trap 'git push origin HEAD' EXIT; sleep 5; }; f &"; git checkout main`,
+    // a plain background command racing a later checkout
+    "(sleep 5; git push origin HEAD) & git checkout main",
+    "bash -c 'sleep 5; git push origin HEAD' & git checkout main",
+    "nohup sh -c 'sleep 5; git push origin HEAD' & git checkout main",
+    "{ sleep 5; git push origin HEAD; } & git checkout main",
+    "git push origin HEAD & git checkout main",
+    // `wait` is not modelled: a background command counts as running until the line ends (over-approximation)
+    "git push origin HEAD & wait; git checkout main",
+    // `&` puts the whole and-or list in the background
+    "git push origin HEAD && sleep 5 & git checkout main",
+    "sleep 5 && git push origin HEAD & git checkout main",
+    // the commands of a pipeline run at the same time
+    "git push origin HEAD | git checkout main",
+    "echo <(sleep 5; git push origin HEAD); git checkout main",
+    "coproc git push origin HEAD; git checkout main",
+  ])("denies %s from a feature-branch session", (command) => {
+    expect(hookDecision(command)).toMatch(/main is checked out/);
+  });
+
+  it.each([
+    `${SET_EXIT.replace("git push origin HEAD", "echo hi")}; ( f & ); git checkout main`,
+    "git push origin HEAD & git status",
+    "(sleep 1; git push origin HEAD) & git status; wait",
+    "npm test & git status",
+    "git log | head -5; git checkout main",
+    "while read b; do echo $b; done < <(git branch); git status",
+    // a loop that starts background commands on each pass reaches its fixed point
+    "for i in 1 2 3; do git push origin claude/x & done; wait; git status",
+    `for i in 1 2 3; do bash -c "trap 'echo hi' EXIT" & done; ls`,
+    "while read x; do ( trap 'echo $x' EXIT; sleep 1 ) & done < f.txt; git status",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
+  // A background command is checked again after later commands only when the state they share has changed.
+  it("checks a line with many background commands and branch switches within the time budget", () => {
+    const jobs = Array.from({ length: 60 }, (_, i) => `git status ${i} &`).join(" ");
+    const switches = Array.from({ length: 100 }, (_, i) => `git checkout -b t${i};`).join(" ");
+    const { reason, ms } = timedDecision(`${jobs} ${switches} git push origin claude/x`);
+    expect(reason).toBeNull();
+    expect(ms).toBeLessThan(3000);
+  });
+});
+
+describe("guard-git: a gh pr close argument computed at run time may be --delete-branch (verifier round 2, finding 5)", () => {
+  it.each(["gh pr close 1$X", "gh pr close 1 $X", "gh pr close $X", 'gh pr close 1 "$X"', "gh pr close 1 --comment $MSG", "gh -R o/r pr close $X"])(
+    "denies %s",
+    (command) => {
+      expect(hookDecision(command)).toMatch(/could be --delete-branch/);
+    },
+  );
+
+  it.each(["gh pr close 1", 'gh pr close 1 --comment "$MSG"', 'gh pr close 1 -c "$MSG"', 'gh pr close 1 -R "$REPO"', "X=12; gh pr close $X"])(
+    "allows %s",
+    (command) => {
+      expect(hookDecision(command)).toBeNull();
+    },
+  );
+});
+
+describe("guard-git: `command` / `builtin` before a declaration command split its arguments (verifier round 1, finding 3)", () => {
+  it.each([
+    'B=claude/feature; X=$(cat f); command export A=$X; git push origin "$B"',
+    'B=claude/feature; X=$(cat f); builtin export A=$X; git push origin "$B"',
+    'B=claude/feature; X=$(cat f); command declare A=$X; git push origin "$B"',
+  ])("denies %s (X='x B=main' also assigns B)", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each(['B=claude/feature; X=$(cat f); export A=$X; git push origin "$B"', "command export A=1; git push origin claude/x"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: wildcards in unquoted known values are patterns (verifier round 1, finding 4)", () => {
+  it.each([
+    "touch -- --hard; X='?-hard'; git reset $X",
+    "touch -- --force; X='?-force'; git push origin claude/x $X",
+    "touch -- -D; X='?D'; git branch $X claude/old",
+    "X='*'; git reset $X",
+    "bash -c 'git reset $1' _ '[-]-hard'",
+    "X=; git reset ${X:-?-hard}",
+    "X=; Y='?-hard'; git reset ${X:-$Y}",
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/file-name pattern/);
+  });
+
+  it.each(["X='?-hard'; git reset \"$X\"", "X='src/*.ts'; git add $X", "X='src/*.ts'; git reset HEAD $X"])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
+describe("guard-git: decisions made in this process are the hook process's decisions", () => {
+  it.each([
+    ["git push --force origin x", "claude/feature"],
+    ["git push", "main"],
+    ["git push", "claude/feature"],
+    ["git checkout main && git push", "claude/feature"],
+    ['bash -c "git reset --hard"', "claude/feature"],
+    ["X=$(cat f); bash -c \"$X\"", "claude/feature"],
+    ["trap 'git push origin HEAD' EXIT; git checkout main", "claude/feature"],
+    ["f() { trap 'git push origin HEAD' EXIT; }; git checkout main", "claude/feature"],
+    ["git push origin claude/x$X", "claude/feature"],
+    ['git push origin "claude/x$X"', "claude/feature"],
+    ["gh api -X PUT repos/o/r/pulls/1/merge", "claude/feature"],
+    ["for d in a b; do cd $d; ls; cd ..; done; git push", "claude/feature"],
+    ['git commit -m "$(cat <<\'EOF\'\nmsg git push --force\nEOF\n)"', "claude/feature"],
+    ["npm run verify", "claude/feature"],
+  ])("%s (session on %s)", (command, branch) => {
+    expect(hookDecision(command, branch)).toBe(spawnedDecision(command, branch));
+  });
+
+  afterAll(() => {
+    // Commands the in-process stage handed to the spawned hook (not a failure: it could not decide in time).
+    if (escalations.length > 0) console.warn(`guard: ${escalations.length} decision(s) were handed to the hook process`);
+  });
 });
 
 describe("check:policy guard-rail section", () => {
