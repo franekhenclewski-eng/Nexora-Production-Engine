@@ -6,8 +6,15 @@
  * execute it would otherwise come from the local checkout and its node_modules. This wrapper runs `main`'s
  * gate instead, from a fresh checkout of `main` with `main`'s lockfile:
  *
- *   1. `git fetch --no-tags origin refs/heads/main` (fully qualified: a tag named `main` cannot stand in) and
- *      the full id of the fetched commit (FETCH_HEAD);
+ *   1. main's commit id as origin advertises it (`git ls-remote origin refs/heads/main`, the one line named exactly
+ *      refs/heads/main: a tag or another ref whose name ends in `main` cannot stand in), then `git fetch --no-tags
+ *      --no-write-fetch-head origin <that id>` and `git rev-parse --verify <id>^{commit}`. The id is never read
+ *      back from state shared by the whole repository: FETCH_HEAD (and a remote-tracking ref) is rewritten by any
+ *      other fetch in it, such as an editor's auto-fetch or `git fetch origin <branch>` in another terminal, so
+ *      reading it after the fetch could pick up another branch's commit and run that branch's gate and lockfile
+ *      as main's. The fetch does not write FETCH_HEAD either (git 2.29 or later), so the wrapper does not change
+ *      what a concurrent `git fetch ... && git merge FETCH_HEAD` merges. No ref points at the fetched objects
+ *      while the run lasts: a `git gc --prune=now` in between makes step 2 fail (exit 2), never read other bytes;
  *   2. a new temporary directory (mkdtemp under the OS temp dir) holding exactly that commit's tree, written
  *      by this file from raw objects (`git cat-file --batch`, replace refs off), each checked against its id
  *      from the commit down. Not `git archive`: that applies the local repository's attributes and
@@ -49,16 +56,25 @@
  * prepares such a source whatever ignore-scripts says), nor a link target's (a file:<dir> dependency or a
  * workspace folder), in CI's install and in step 3 above alike, so check:policy also refuses every lockfile
  * package that is not a registry tarball with an integrity or part of its parent's bundle, links and local
- * package folders included: with such a lockfile neither install runs a dependency's script.
- * main's gate refuses a lockfile change that changes which package provides one of them (SHADOWABLE_BINS in
- * src/github/merge-readiness.ts). Started directly
+ * package folders included: with such a lockfile neither install runs a dependency's script. Started directly
  * (`node scripts/merge-pr.mjs <n> ...` from a shell whose PATH has no node_modules/.bin), no shell and no npm
- * run before this file (docs/quality/GUARD-RAILS.md).
+ * run before this file (docs/quality/GUARD-RAILS.md). On Windows, where `npm run merge-pr` may not start (npm
+ * runs scripts with cmd.exe, which does not expand `$npm_node_execpath`), start it from PowerShell with an
+ * absolute node path, for example `& "$env:ProgramFiles\nodejs\node.exe" scripts\merge-pr.mjs <n>`, never with a
+ * bare `node` from cmd.exe in the checkout: cmd.exe looks a bare command up in the current directory (with
+ * PATHEXT) before PATH, so a node.cmd, node.bat or node.exe committed at the root of the checked-out branch would
+ * run in place of node, before anything in this file runs.
  *
- * Exit code: the CLI's own 0, 1, 2 or 3 (0 merged or ready with --dry-run, 1 not ready, 2 usage or API
- * error, 3 retryable); 2 when steps 1-3 fail, when the CLI is killed by a signal or exits with any other
- * code. The temporary directory is removed in every case (finally; SIGINT, SIGTERM and SIGHUP are forwarded
- * to the running child and then handled like any other failure).
+ * Exit code: the CLI's own 0, 1, 2 or 3, unchanged, with the meanings its header gives
+ * (src/github/merge-pr-cli.ts): 0 merged at the evaluated head (or ready, with --dry-run); 1 not ready, or not
+ * merged after GitHub definitely refused the merge request; 2 a usage, network or API error (nothing was
+ * requested), or, once the merge request was sent, a merge state the CLI cannot vouch for (check the PR by hand
+ * before reporting or running again: it may have been merged); 3 not ready only for reasons that clear by waiting
+ * (retry later). The wrapper itself exits 2 when steps 1-3 fail (before anything is requested from GitHub), when
+ * the CLI is killed by a signal or exits with any other code (the merge state is then unknown: check the PR by
+ * hand), and when it cannot tell whether it was started directly (startMode "unsure": it says so and runs
+ * nothing). It never ends with 0 without the CLI's own 0. The temporary directory is removed in every case
+ * (finally; SIGINT, SIGTERM and SIGHUP are forwarded to the running child and then handled like any other failure).
  *
  * Plain Node ESM with node: built-ins only: it must run before any package is installed. Every child
  * process is started with an argument array, never through a shell.
@@ -68,15 +84,15 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { accessSync, constants as fsConstants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const MAIN_REF = "refs/heads/main";
 export const CLI_PATH = "src/github/merge-pr-cli.ts";
 /** `--include=dev`: main's tsx is a devDependency, and the flag wins over NODE_ENV=production and omit=dev. */
 export const NPM_CI_ARGS = Object.freeze(["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
-export const FETCH_ARGS = Object.freeze(["fetch", "--no-tags", "--quiet", "origin", MAIN_REF]);
-export const RESOLVE_ARGS = Object.freeze(["rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}"]);
+/** Asks origin for its refs/heads/main; the answer is parsed by mainOidFromLsRemote, never read back from local state. */
+export const LS_REMOTE_ARGS = Object.freeze(["ls-remote", "--quiet", "origin", MAIN_REF]);
 /** Reads raw objects by id from stdin: no filters, no textconv, no end-of-line conversion, no attributes. */
 export const CAT_FILE_ARGS = Object.freeze(["cat-file", "--batch"]);
 export const GIT_DIR_ARGS = Object.freeze(["rev-parse", "--absolute-git-dir"]);
@@ -96,6 +112,34 @@ export function parseObjectId(text, what) {
   const id = String(text).trim();
   if (!OBJECT_ID.test(id)) throw new SetupError(`${what}: expected a full object id, got ${JSON.stringify(id)}`);
   return id;
+}
+
+/**
+ * The id of origin's refs/heads/main from `git ls-remote origin refs/heads/main`: the one line whose ref name is
+ * exactly refs/heads/main (ls-remote matches its pattern against the end of a ref name, so
+ * refs/heads/x/refs/heads/main matches too). Throws SetupError unless there is exactly one such line.
+ */
+export function mainOidFromLsRemote(text) {
+  const ids = String(text)
+    .split("\n")
+    .map((line) => line.replace(/\r$/, "").split("\t"))
+    .filter((fields) => fields.length === 2 && fields[1] === MAIN_REF)
+    .map(([id]) => id);
+  if (ids.length !== 1) throw new SetupError(`git ls-remote origin ${MAIN_REF}: expected exactly one ${MAIN_REF}, found ${ids.length}`);
+  return parseObjectId(ids[0], "main's commit on origin");
+}
+
+/**
+ * Fetches main's commit by its id (from mainOidFromLsRemote) without writing FETCH_HEAD: the wrapper neither
+ * reads nor writes anything that another fetch in the repository rewrites.
+ */
+export function fetchArgs(oid) {
+  return ["fetch", "--no-tags", "--quiet", "--no-write-fetch-head", "origin", parseObjectId(oid, "main's commit on origin")];
+}
+
+/** Checks that the fetched id names a commit in the local object store and prints its id. */
+export function resolveArgs(oid) {
+  return ["rev-parse", "--verify", "--end-of-options", `${parseObjectId(oid, "main's commit on origin")}^{commit}`];
 }
 
 /**
@@ -562,8 +606,9 @@ export async function runWrapper(argv, deps = defaultDeps) {
     let entry;
     try {
       tools = deps.tools(deps.env(), repo);
-      requireSuccess("git fetch origin main", await deps.git(tools, repo, [...FETCH_ARGS]));
-      sha = parseObjectId(requireSuccess("git rev-parse FETCH_HEAD", await deps.git(tools, repo, [...RESOLVE_ARGS], true)).stdout, "main's fetched commit");
+      const advertised = mainOidFromLsRemote(requireSuccess("git ls-remote origin main", await deps.git(tools, repo, [...LS_REMOTE_ARGS], true)).stdout);
+      requireSuccess("git fetch origin main", await deps.git(tools, repo, fetchArgs(advertised)));
+      sha = parseObjectId(requireSuccess("git rev-parse main's fetched commit", await deps.git(tools, repo, resolveArgs(advertised), true)).stdout, "main's fetched commit");
       gitDir = requireSuccess("git rev-parse --absolute-git-dir", await deps.git(tools, repo, [...GIT_DIR_ARGS], true)).stdout.trim();
       if (gitDir === "") throw new SetupError("git rev-parse --absolute-git-dir printed nothing");
       dir = deps.mkdtemp();
@@ -596,17 +641,38 @@ export async function runWrapper(argv, deps = defaultDeps) {
   }
 }
 
-function invokedDirectly() {
-  const entry = process.argv[1];
-  if (!entry) return false;
+/**
+ * How this module was loaded: "run" when it is the program that was started, "imported" when another program
+ * (a test) imported it, "unsure" when that cannot be told. `moduleUrl` is import.meta.url, `entry` process.argv[1]
+ * and `isMain` import.meta.main (undefined before Node 22.18).
+ *
+ * "run" when Node says it is the main module, or when the real paths of both sides are the same file: with
+ * --preserve-symlinks-main (also from NODE_OPTIONS) import.meta.url keeps a symlinked path, so comparing it with
+ * the real path of argv[1] alone would miss its own start, and a loader that imports the file it was given
+ * (argv[1] = this file) leaves import.meta.main false. "unsure" when neither holds but argv[1] names a file
+ * called like this one (a real path that cannot be read, a link the comparison does not see through): then the
+ * wrapper says so and exits 2 instead of ending with a silent 0, the code callers read as "merged".
+ */
+export function startMode(moduleUrl, entry, isMain, real = realpathSync) {
+  if (isMain === true) return "run";
+  if (!entry) return "imported";
+  const own = fileURLToPath(moduleUrl);
   try {
-    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+    if (real(own) === real(entry)) return "run";
   } catch {
-    return false;
+    // An unreadable path: decided by the name below.
   }
+  return basename(entry) === basename(own) ? "unsure" : "imported";
 }
 
-if (invokedDirectly()) {
+const START_MODE = startMode(import.meta.url, process.argv[1], import.meta.main);
+
+if (START_MODE === "unsure") {
+  process.stderr.write(
+    `merge-pr: could not tell whether ${process.argv[1]} is this file (${fileURLToPath(import.meta.url)}) started directly, so nothing was run and nothing was requested; start it again as \`npm run merge-pr -- <n>\`, or directly with node from a shell whose PATH has no node_modules/.bin; on Windows, where \`npm run merge-pr\` may not start, start it from PowerShell with an absolute path to node.exe, never with a bare \`node\` from cmd.exe in the checkout (this file's header and docs/quality/GUARD-RAILS.md say why)\n`,
+  );
+  process.exitCode = SETUP_FAILED;
+} else if (START_MODE === "run") {
   // Any way out that is not the normal end below (an exception, an event loop that empties with a step still
   // pending) exits 2, never 0, and still removes the temporary checkout.
   process.exitCode = SETUP_FAILED;
