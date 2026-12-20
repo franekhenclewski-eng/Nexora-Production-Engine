@@ -15,6 +15,8 @@
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
  *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its wrapper that runs main's
  *    gate from a fresh checkout of main, its code and tests) is removed;
+ *  - a lockfile package declares, or the local node_modules/.bin holds, a bin named sh, bash, node, npm, npx,
+ *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
  *    and every untracked file outside build output and other checkouts (see walk());
@@ -25,7 +27,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
@@ -303,6 +305,12 @@ try {
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 if (!existsSync(join(root, CI_WORKFLOW))) errors.push(`missing ${CI_WORKFLOW} (CI must run npm run check:ledger, NEXORA-OP-1 §11)`);
 else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW} must run npm run check:ledger (NEXORA-OP-1 §11)`);
+// CI runs this check with the runner's node, not through `npm run check:policy`: npm run starts the script with
+// the first sh on a PATH that begins with node_modules/.bin, so a dependency linking a bin named sh or node there
+// would run in place of the check that refuses it (section 9c) and exit 0 (NEXORA-OP-1 §2.5).
+if (existsSync(join(root, CI_WORKFLOW)) && !/^[ \t]*(?:-[ \t]+)?run:[ \t]*node[ \t]+scripts\/check-policy\.mjs[ \t]*$/m.test(read(CI_WORKFLOW))) {
+  errors.push(`${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs", not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place (NEXORA-OP-1 §2.5)`);
+}
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
   if (!existsSync(join(root, file))) {
     errors.push(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);
@@ -336,8 +344,10 @@ if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) 
 // 9c. Gated merge (NEXORA-OP-1 §2.5): the agent merges only through `npm run merge-pr`, whose conditions are
 //     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped. The script runs the
 //     wrapper scripts/merge-pr.mjs, which runs main's gate (src/github/merge-pr-cli.ts) from a fresh checkout of
-//     refs/heads/main with main's lockfile, not the local tree and its node_modules.
-const MERGE_PR_SCRIPT = "node scripts/merge-pr.mjs";
+//     refs/heads/main with main's lockfile, not the local tree and its node_modules. It starts the wrapper
+//     with the node that runs npm ($npm_node_execpath), not a `node` from PATH, where `npm run` puts the local
+//     node_modules/.bin first.
+const MERGE_PR_SCRIPT = '"$npm_node_execpath" scripts/merge-pr.mjs';
 const MERGE_PR_WRAPPER = "scripts/merge-pr.mjs";
 if (existsSync(join(root, POLICY))) {
   const s25 = read(POLICY).match(/^### 2\.5 Merging into `main`[\s\S]*?(?=^#{2,3} |(?![\s\S]))/m)?.[0];
@@ -346,7 +356,7 @@ if (existsSync(join(root, POLICY))) {
 }
 try {
   const scripts = JSON.parse(read("package.json")).scripts ?? {};
-  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly "${MERGE_PR_SCRIPT}" (NEXORA-OP-1 §2.5)`);
+  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly ${JSON.stringify(MERGE_PR_SCRIPT)} (NEXORA-OP-1 §2.5)`);
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }
@@ -359,6 +369,56 @@ if (existsSync(join(root, MERGE_PR_WRAPPER))) {
     if (!wrapper.includes(needle)) {
       errors.push(`${MERGE_PR_WRAPPER} must run main's gate from a fresh checkout of main (it no longer names ${needle}, NEXORA-OP-1 §2.5)`);
     }
+  }
+}
+
+// 9d. Bins that would stand in for a tool (NEXORA-OP-1 §2.5). `npm run` starts every script line with the `sh`
+//     it finds first on the PATH it builds, whose first entries are the local node_modules/.bin, so a dependency
+//     that links a bin named `sh` there runs instead of `npm run merge-pr`'s wrapper (and of every other
+//     script); one named node, npm, npx, git or gh stands in for that tool in any script that calls it by name.
+//     No package in the lockfile (package-lock.json, npm-shrinkwrap.json) may declare such a bin, and the local
+//     node_modules/.bin may not hold one. Names are compared case-insensitively and without a Windows shim
+//     extension (`SH`, `gh.cmd`), as a case-insensitive file system or PATHEXT would find them.
+//     A lockfile's bin names are compared as npm links them, not as written: npm (npm-normalize-package-bin)
+//     treats `\` and `:` as `/` and keeps only the last segment, so `x/sh`, `a:gh` and `y\git` link as sh, gh
+//     and git. A string bin is linked under the package's name: both its `name` and the last segment of its
+//     lockfile key (whatever the prefix: `node_modules/@s/node`, or `w/sh` for a workspace or link target) are
+//     checked. An array bin is linked under each entry's basename.
+const RESERVED_BINS = ["sh", "bash", "node", "npm", "npx", "git", "gh"];
+const reservedBin = (name) => RESERVED_BINS.includes(String(name).toLowerCase().replace(/\.(?:cmd|ps1|exe|bat|com)$/, ""));
+const linkedBinName = (raw) => posix.join("/", posix.basename(String(raw).replace(/[\\:]/g, "/"))).slice(1);
+const lockfileBinNames = (key, entry) => {
+  const bin = entry?.bin;
+  const raw =
+    typeof bin === "string" ? [entry.name ?? "", key]
+    : Array.isArray(bin) ? bin
+    : bin && typeof bin === "object" ? Object.keys(bin)
+    : [];
+  return [...new Set(raw.map(linkedBinName))].filter(Boolean);
+};
+for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
+  if (!existsSync(join(root, lockfile))) continue;
+  let packages;
+  try {
+    packages = JSON.parse(read(lockfile)).packages;
+  } catch (e) {
+    errors.push(`${lockfile}: ${e.message}`);
+    continue;
+  }
+  if (packages === null || typeof packages !== "object" || Array.isArray(packages)) {
+    errors.push(`${lockfile} has no "packages" map (lockfileVersion 2 or 3 expected): its bins cannot be checked (NEXORA-OP-1 §2.5)`);
+    continue;
+  }
+  for (const [key, entry] of Object.entries(packages)) {
+    for (const name of lockfileBinNames(key, entry).filter(reservedBin)) {
+      errors.push(`${lockfile}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}, which npm links into node_modules/.bin, first on every npm script's PATH, in place of that tool (NEXORA-OP-1 §2.5)`);
+    }
+  }
+}
+const localBin = join(root, "node_modules", ".bin");
+if (existsSync(localBin) && statSync(localBin).isDirectory()) {
+  for (const name of readdirSync(localBin).filter(reservedBin)) {
+    errors.push(`node_modules/.bin/${name} stands in for that tool in every npm script (npm run starts scripts with the first sh on a PATH that begins there; NEXORA-OP-1 §2.5): remove it and the dependency that links it`);
   }
 }
 

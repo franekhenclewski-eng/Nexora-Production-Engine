@@ -42,7 +42,9 @@ jobs:
         run: npm test
 
       - name: Policy integrity
-        run: npm run check:policy
+        # Not `npm run check:policy`: npm run puts node_modules/.bin first on PATH, where a dependency's bin named
+        # sh or node would run in place of the check that refuses it (NEXORA-OP-1 §2.5). This is setup-node's node.
+        run: node scripts/check-policy.mjs
 
       - name: Graphify ledger evidence (NEXORA-OP-1 §11)
         run: npm run check:ledger

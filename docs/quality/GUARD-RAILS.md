@@ -344,7 +344,32 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   runs `main`'s gate with `main`'s tsx, so neither the local tree's files nor the local `node_modules` are the code
   that judges and merges; the directory is removed afterwards. `npm ci` and the gate get the caller's environment
   without the variables that load code or change module resolution (`NODE_OPTIONS`, `NODE_PATH`,
-  `TSX_TSCONFIG_PATH`, `ESBUILD_BINARY_PATH`, npm's `node-options`). The tree is written
+  `TSX_TSCONFIG_PATH`, `ESBUILD_BINARY_PATH`, npm's `node-options`). `npm run` itself still looks one program up
+  on the PATH it builds, whose first entries are the local `node_modules/.bin` (and every ancestor directory's) and
+  npm's `node-gyp-bin`: it starts the script line with the first `sh` there, or with the program named by npm's
+  `script-shell` setting. A dependency can link a bin named `sh` (or `git`, `gh`, `npm`, `node`) into the local
+  `node_modules/.bin`, and a `sh` there runs instead of the wrapper, before any of the wrapper's checks: until the
+  wrapper starts, the local `node_modules` still decides what runs. Two checks keep such a bin out of `main`, both
+  comparing bin names as npm links them (npm-normalize-package-bin: `\` and `:` read as `/`, only the last segment
+  kept, so `x/sh`, `a:node` and `y\git` link as sh, node and git; a string bin under the package's name;
+  case-insensitively and without a Windows shim extension). `check:policy` refuses a lockfile
+  (`package-lock.json`, `npm-shrinkwrap.json`) in which any package declares a bin linked as `sh`, `bash`, `node`,
+  `npm`, `npx`, `git` or `gh`, and a local `node_modules/.bin` that holds one. It can only refuse them when it is
+  not started through `npm run`: `npm run check:policy` (and `npm run verify`) is itself started by the first
+  `sh` on npm's PATH and runs `node` from it, so a planted `sh` or `node` runs in its place and can exit 0. CI's
+  Policy integrity step therefore runs `node scripts/check-policy.mjs` with the runner's node, and `check:policy`
+  refuses a `ci.yml` that does not; a local `npm run verify` proves nothing about such a bin. `main`'s gate
+  refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
+  or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
+  `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local
+  `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
+  whose PATH has no `node_modules/.bin` entry, the same wrapper runs with no shell and no npm before it. Once the
+  wrapper runs, no program is looked up on npm's PATH: the `merge-pr` script names the node that runs npm
+  (`"$npm_node_execpath"`, not a `node` from PATH); the wrapper resolves `git` and `npm` to absolute paths on the
+  caller's PATH without relative entries, entries with a `node_modules` component and entries in the local
+  checkout, runs npm's JavaScript entry with its own node, runs the gate with its own node and gives every child
+  (git, `npm ci`, the gate and the `gh` and `git` the gate starts) that reduced PATH; it stops before fetching
+  when `git` or `npm` is not on it. The tree is written
   by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
   fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
   `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a
@@ -353,8 +378,10 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   even uncommitted, `.npmrc` `node-options` into `NODE_OPTIONS` before the wrapper starts, so that code runs in the
   wrapper's own process; only its children are cleaned), `git` with the repository's `origin` URL (which `main` is
   fetched from) and local git configuration, `npm` with the user's npm configuration (packages are checked against
-  the lockfile's integrity hashes), `node` and `gh`. The wrapper does not stop a local change to any of these;
-  it gives no more than a local edit of the wrapper itself would.
+  the lockfile's integrity hashes), the `node` that runs npm, the `sh` (or `script-shell`) that `npm run` starts
+  the script line with, and the `git`, `npm` and `gh` found on the reduced PATH (the user's own directories outside
+  the checkout). The wrapper does not stop a local change to any of these; it gives no more than a local edit of
+  the wrapper itself would.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
   targets and Git hooks. In particular a program or script run earlier in the same command line may itself

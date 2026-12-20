@@ -8,6 +8,7 @@
  * The gate never proceeds on mergeable state "blocked": that is exactly the state in which only an
  * administrator's bypass of the ruleset could merge.
  */
+import { posix } from "node:path";
 import { isCollection, isPair, isScalar, parseDocument } from "yaml";
 import { z } from "zod";
 import type { Ledger } from "../quality/graphify-ledger.js";
@@ -140,7 +141,7 @@ export const GATE_RUNTIME_MANIFEST_FIELDS = [
   "packageManager",
 ] as const;
 /** Commands the protected scripts and the gate run: a lockfile change in which package provides one of these bins is protected. */
-export const SHADOWABLE_BINS = ["tsx", "node", "npm", "npx", "tsc", "eslint", "vitest", "sh", "bash"] as const;
+export const SHADOWABLE_BINS = ["tsx", "node", "npm", "npx", "tsc", "eslint", "vitest", "sh", "bash", "git", "gh"] as const;
 /**
  * Frontmatter keys through which a file under .claude/ (an agent, a Skill, a command) widens permissions or
  * runs code: pre-approved tools, a permission mode, hooks, MCP servers. Agents and Skills are ordinary
@@ -1259,11 +1260,26 @@ function lockName(key: string, entry: LockEntry | undefined): string {
 }
 
 /**
+ * The names under which npm links a lockfile entry's bins into node_modules/.bin, as a lookup finds them: npm
+ * (npm-normalize-package-bin) treats `\\` and `:` in a bin key as `/` and keeps only the last segment, so `x/sh`,
+ * `a:node` and `y\\git` link as sh, node and git; a string bin is linked under the package's name, so both its
+ * `name` and the last segment of its key are taken. Lower-cased and without a Windows shim extension (`SH`,
+ * `gh.cmd`), as a case-insensitive file system or PATHEXT would find them. Mirrors scripts/check-policy.mjs.
+ */
+export function linkedBinNames(key: string, entry: { name?: string | undefined; bin?: string | Record<string, string> | undefined }): string[] {
+  const bin = entry.bin;
+  const raw = typeof bin === "string" ? [entry.name ?? "", key] : bin === undefined ? [] : Object.keys(bin);
+  const linked = raw.map((k) => posix.join("/", posix.basename(k.replace(/[\\:]/g, "/"))).slice(1));
+  return [...new Set(linked.map((name) => name.toLowerCase().replace(/\.(?:cmd|ps1|exe|bat|com)$/, "")))].filter(Boolean);
+}
+
+/**
  * package-lock.json (lockfileVersion 2/3 `packages`): what differs between the head and main among
  *  - the entries of GATE_RUNTIME_PACKAGES and, transitively, of everything they depend on (by name, on
  *    either side, at any nesting: over-approximating fails closed), and the root's specs for them;
  *  - entries with an install script (`npm ci` runs it and it can rewrite node_modules, the gate's included);
- *  - which entries provide one of SHADOWABLE_BINS (node_modules/.bin comes first on an npm script's PATH).
+ *  - which entries provide one of SHADOWABLE_BINS, by the name npm links it under (linkedBinNames; node_modules/.bin
+ *    comes first on an npm script's PATH).
  */
 export function changedGateRuntimeLock(pair: FilePair | undefined): Changed {
   return refuseTooDeep(PACKAGE_LOCK, () => gateRuntimeLock(pair));
@@ -1303,7 +1319,7 @@ function gateRuntimeLock(pair: FilePair | undefined): Changed {
     }
   const providers = (packages: Record<string, LockEntry>, bin: string): string =>
     Object.entries(packages)
-      .filter(([key, e]) => (typeof e.bin === "string" ? lockName(key, e).split("/").pop() === bin : e.bin !== undefined && Object.hasOwn(e.bin, bin)))
+      .filter(([key, e]) => linkedBinNames(key, e).includes(bin))
       .map(([key]) => key)
       .sort()
       .join(",");
