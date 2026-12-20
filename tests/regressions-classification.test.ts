@@ -2095,3 +2095,91 @@ describe("review round 5, iteration 3 (i3#9): question and form wording before a
     expect(outcome(source)).toBe(expected);
   });
 });
+
+describe("GF-0031 a shop word heads the feature only as a whole word", () => {
+  it("GF-0031 'Storefront' and 'Shopping guide' are not a shop head", () => {
+    expect(kindOf(classify("Storefront photos of the shop"))).toBe("custom");
+    expect(kindOf(classify("Shopping guide to the best store in town"))).toBe("custom");
+    expect(kindOf(classify("Shopping guide: the best shops"))).toBe("custom");
+  });
+
+  it("GF-0031 must not regress: whole shop words and their plurals and Polish inflections still head the feature", () => {
+    for (const source of [
+      "Shop",
+      "Shops",
+      "Stores",
+      "Our shop",
+      "Sklep",
+      "Sklepu",
+      "Sklepy partnerskie",
+      "Sklepie internetowy",
+      "Sklep bez rejestracji",
+      "Shopify store",
+      "Online storefront for our shop",
+    ]) {
+      expect(kindOf(classify(source)), source).toEqual(["e-commerce", "payments"]);
+    }
+    // "Shoppable" sells its items: it still heads the feature.
+    expect(kindOf(classify("Shoppable Instagram gallery linking to our shop"))).toEqual([
+      "e-commerce",
+      "payments",
+      "gallery",
+    ]);
+  });
+});
+
+describe("GF-0036 a book noun does not cancel the booking of a place or appointment", () => {
+  it("GF-0036 'Book a table and bring a copy of your ID' keeps the table booking", () => {
+    for (const source of [
+      "Book a table and bring a copy of your ID",
+      "Book a table, bring a copy of your ID",
+      "Book a table. Bring a copy of your ID",
+      "Reserve a room and read our author interview",
+    ]) {
+      expect(kindOf(classify(source)), source).toEqual(["booking"]);
+    }
+  });
+
+  it("GF-0036 must not regress: a book noun without a booked place or appointment is still not booking", () => {
+    for (const source of [
+      "Book your copy today",
+      "Reserve your copy",
+      "Order the novel and book your signed copy",
+      "Signed copies available, book now",
+      "Signed copies available and book now",
+      "Reserve a signed or unsigned copy",
+      "Book your signed or digital copy",
+      "Reserve your print or ebook edition",
+      "Book a first or second edition copy",
+      "Order the paperback and reserve now",
+      "Read the first chapter and book now",
+      "Reserve now and receive a signed copy",
+    ]) {
+      expect(kindOf(classify(source)), source).toBe("custom");
+    }
+    expect(kindOf(classify("Pre-order the novel and reserve today"))).toEqual([
+      "e-commerce",
+      "payments",
+    ]);
+  });
+});
+
+describe("GF-0038 a booking imperative ending in an article or pronoun takes no plural tail", () => {
+  it("GF-0038 'Book as a gift card' and 'Book yours today' are not booking", () => {
+    expect(classify("Book as a gift card").capabilities).not.toContain("booking");
+    expect(classify("Book yours today").capabilities).not.toContain("booking");
+    expect(classify("Reserve yours now").capabilities).not.toContain("booking");
+  });
+
+  it("GF-0038 must not regress: 'Book a table', 'Book your table' and 'Sell yours' keep their outcome", () => {
+    expect(kindOf(classify("Book a table"))).toEqual(["booking"]);
+    expect(kindOf(classify("Book an appointment"))).toEqual(["booking"]);
+    expect(kindOf(classify("Book your table"))).toEqual(["booking"]);
+    expect(kindOf(classify("Reserve your table"))).toEqual(["booking"]);
+    expect(kindOf(classify("Sell your car online"))).toBe("custom");
+    expect(kindOf(classify("Sell yours online"))).toBe("custom");
+    // A single-word term keeps its plural tail: "our" still covers "ours" (free material).
+    expect(kindOf(classify("Free brochure - order ours online"))).toBe("custom");
+    expect(kindOf(classify("Free brochures - order ours online today"))).toBe("custom");
+  });
+});

@@ -41,16 +41,20 @@ export const PAYMENT_PROVIDER_TERMS = [
   "bluemedia",
 ] as const;
 
-/** Scheduling/booking providers recognised in constraints.mustUse and in booking features. */
+/**
+ * Scheduling/booking providers recognised in constraints.mustUse and in booking features. Calendars and
+ * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS).
+ */
 export const BOOKING_PROVIDER_TERMS = [
   "calendly",
+  // normalizeText keeps the dot ("Cal.com" -> "cal.com"); "cal com" covers the spaced spelling.
+  "cal.com",
   "cal com",
   "booksy",
   "acuity*",
   "simplybook*",
   "setmore",
   "microsoft bookings",
-  "google calendar",
   "znanylekarz",
   "doctolib",
   "versum",
@@ -59,7 +63,6 @@ export const BOOKING_PROVIDER_TERMS = [
   "kwhotel",
   "cloudbeds",
   "mews",
-  "booking com",
   "fresha",
   "reservio",
   "bookero",
@@ -70,13 +73,50 @@ export const BOOKING_PROVIDER_TERMS = [
 ] as const;
 
 /**
- * Providers that, named in constraints.mustUse, mean the website itself takes payments or bookings
- * even when no feature says so (see mustUseCapabilities). Calendars and OTA listings are left out:
- * using Google Calendar or Booking.com does not put a booking engine on the website.
+ * Calendars and OTA listing channels (GF-0037). They hold the client's availability or sell stays on
+ * another site, but they are not the booking system that takes bookings on the website: naming one
+ * neither implies booking (mustUseCapabilities) nor names the booking provider (namedProviders); it is
+ * integrated with the booking system as a channel (see bookingChannels). Any calendar counts, whoever
+ * makes it and in either language ("Google Calendar", "Kalendarz Google", "Zoho Calendar").
  */
-const BOOKING_PROVIDERS_IMPLYING_BOOKING = BOOKING_PROVIDER_TERMS.filter(
-  (term) => term !== "google calendar" && term !== "booking com",
-);
+const BOOKING_CHANNEL_TERMS = [
+  "calendar*",
+  "kalendarz*",
+  "outlook*",
+  "icloud*",
+  "ical",
+  "booking.com",
+  "booking com",
+  "airbnb",
+  "expedia",
+  "hotels.com",
+  "hotels com",
+  "vrbo",
+  "agoda",
+  "tripadvisor",
+  "trivago",
+] as const;
+
+/**
+ * Normalized `entry` with every calendar or OTA channel name removed, so that the booking role words
+ * are read only from the rest of the entry: "Booking.com" or "Google Calendar" alone describes no
+ * booking system, while "Booking system from Acme synced with Google Calendar" still does (GF-0037).
+ * Same keyword notation and word boundaries as containsTerm.
+ */
+function withoutBookingChannels(entry: string): string {
+  return BOOKING_CHANNEL_TERMS.reduce((text, term) => {
+    const stem = term.endsWith("*");
+    const body = (stem ? term.slice(0, -1) : term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return text.replace(new RegExp(`(?<![a-z0-9])${body}${stem ? "[a-z0-9]*" : "(?:s|es)?(?![a-z0-9])"}`, "g"), " ");
+  }, normalizeText(entry));
+}
+
+/**
+ * Providers that, named in constraints.mustUse, mean the website itself takes bookings even when no
+ * feature says so (see mustUseCapabilities). Calendars and OTA listings are not among them: using
+ * Google Calendar or Booking.com does not put a booking engine on the website.
+ */
+const BOOKING_PROVIDERS_IMPLYING_BOOKING = BOOKING_PROVIDER_TERMS;
 
 /**
  * Capabilities a constraints.mustUse entry requires although no feature names them: a known payment
@@ -183,7 +223,8 @@ export function bookingContext(brief: ProjectBrief): { kind: BookingKind; exampl
  */
 const PROVIDER_ROLE_TERMS: Readonly<Record<"payments" | "booking", readonly string[]>> = {
   payments: ["payment*", "merchant*", "platnos*", "platnic*", "bramk*"],
-  booking: ["booking*", "reservation*", "scheduling", "scheduler*", "calendar*", "rezerwac*", "kalendarz*"],
+  // Calendar words are not a booking role: a calendar is a channel (BOOKING_CHANNEL_TERMS), not the booking system.
+  booking: ["booking*", "reservation*", "scheduling", "scheduler*", "rezerwac*"],
 };
 
 /**
@@ -275,14 +316,28 @@ export function namedProviders(
     (entry) =>
       containsTerm(entry, terms) ||
       // A payment method ("Card payments") is not a payment provider; for booking it is merely how the
-      // booking is paid ("Online booking paid by card"), so the booking role still counts.
-      (containsTerm(entry, PROVIDER_ROLE_TERMS[capability]) &&
-        (capability !== "payments" || !containsTerm(entry, PAYMENT_METHOD_TERMS))),
+      // booking is paid ("Online booking paid by card"), so the booking role still counts. A calendar or
+      // OTA channel ("Google Calendar", "Booking.com") is not the booking system, so the booking role is
+      // read from the rest of the entry only ("Acme booking engine with Airbnb sync" still counts, GF-0037).
+      (capability === "payments"
+        ? containsTerm(entry, PROVIDER_ROLE_TERMS.payments) && !containsTerm(entry, PAYMENT_METHOD_TERMS)
+        : containsTerm(withoutBookingChannels(entry), PROVIDER_ROLE_TERMS.booking)),
   );
   const fromFeatures = normalizeFeatures(brief.features)
     .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
     .map((feature) => feature.source);
   return [...new Set([...fromMustUse, ...fromFeatures])];
+}
+
+/**
+ * constraints.mustUse entries that name a calendar or OTA listing channel but no booking system
+ * ("Google Calendar", "Booking.com"): the booking system integrates them, they are not it (GF-0037).
+ */
+export function bookingChannels(brief: ProjectBrief): string[] {
+  const named = new Set(namedProviders(brief, "booking"));
+  return (brief.constraints?.mustUse ?? []).filter(
+    (entry) => containsTerm(entry, BOOKING_CHANNEL_TERMS) && !named.has(entry),
+  );
 }
 
 /**
@@ -451,6 +506,7 @@ export function unrecognizedMustUse(
   const known = [
     ...PAYMENT_PROVIDER_TERMS,
     ...BOOKING_PROVIDER_TERMS,
+    ...BOOKING_CHANNEL_TERMS,
     ...PROVIDER_ROLE_TERMS.payments,
     ...PROVIDER_ROLE_TERMS.booking,
     ...PAYMENT_METHOD_TERMS,
@@ -819,14 +875,21 @@ export function analyzeGaps(
 
   if (has("booking") && namedProviders(brief, "booking").length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "booking");
+    const channels = bookingChannels(brief);
+    const channelNote =
+      channels.length === 0
+        ? ""
+        : ` ${channels.map((entry) => `"${entry}"`).join(", ")} (constraints.mustUse) ${
+            channels.length === 1 ? "is integrated as a calendar or listing channel" : "are integrated as calendars or listing channels"
+          }, not as the booking system.`;
     gaps.push({
       id: "booking-provider",
       field: "constraints.mustUse",
       severity: "important",
       question:
-        hinted.length === 0 && unhinted.length > 0
+        (hinted.length === 0 && unhinted.length > 0
           ? `${bookingProviderQuestion(brief)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
-          : bookingProviderQuestion(brief),
+          : bookingProviderQuestion(brief)) + channelNote,
       assumption:
         hinted.length > 0
           ? `The booking/scheduling system is the one named in constraints.mustUse (${hinted.join("; ")}), embedded or integrated.`

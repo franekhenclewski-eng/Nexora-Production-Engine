@@ -594,13 +594,13 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "src/analysis/gaps.ts providerCandidates() splits the unrecognised constraints.mustUse candidates by whether the entry's own name hints at the capability (pay/checkout/billing/wallet/shop wording for payments, book/appointment wording for booking). Only hinted entries are stated as the provider in an assumption or a dependency reason; an unhinted tool (\"Acme Hub\", or Trello before it was listed) is only offered as a candidate in the question and the dependency reason says it is not assumed. Not a duplicate of GF-0012: GF-0012 is about known non-provider tools downgrading the blocking gap, GF-0022 about unknown tools being asserted as the provider.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a booking feature is only a candidate in the question, not the assumed booking system",
         "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a payment feature is only a candidate in the question, not the assumed payment provider",
         "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 must not regress: a booking product named Acme Appointments is still the assumed provider"
       ],
-      "notes": "Duplicate check against GF-0012 done by hand: different defect (see resolution).",
-      "resolution": "src/analysis/gaps.ts providerCandidates() splits the unrecognised constraints.mustUse candidates by whether the entry's own name hints at the capability (pay/checkout/billing/wallet/shop wording for payments, book/appointment wording for booking). Only hinted entries are stated as the provider in an assumption or a dependency reason; an unhinted tool (\"Acme Hub\", or Trello before it was listed) is only offered as a candidate in the question and the dependency reason says it is not assumed. Not a duplicate of GF-0012: GF-0012 is about known non-provider tools downgrading the blocking gap, GF-0022 about unknown tools being asserted as the provider."
+      "notes": "Duplicate check against GF-0012 done by hand: different defect (see resolution)."
     },
     {
       "id": "GF-0023",
@@ -623,10 +623,10 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "Fixed by the rewrite of src/quality/graphify-ledger.ts after 71731a9: matchFinding no longer uses a title-similarity threshold. A finding is known only by its Graphify key, or by an identical normalised title or alias in the same file with a compatible category and symbol; similar titles are reported only as possible-match and recorded as new entries.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › matching: only a Graphify key or an exact title makes a finding known two different findings with null symbols in the same file and category stay distinct (GF-0023)"
-      ],
-      "resolution": "Fixed by the rewrite of src/quality/graphify-ledger.ts after 71731a9: matchFinding no longer uses a title-similarity threshold. A finding is known only by its Graphify key, or by an identical normalised title or alias in the same file with a compatible category and symbol; similar titles are reported only as possible-match and recorded as new entries."
+      ]
     },
     {
       "id": "GF-0024",
@@ -677,12 +677,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "src/workflows/planner.ts: standard pages always reach the plan. With the bundled catalog core-development is selected for every profile (it has no appliesWhen) and standard pages stay a note on it; when a custom catalog excludes core-development, a generated standard-pages workflow carries them. src/report/markdown.ts labels it as generated for the standard pages.",
       "evidence": [
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan standard pages get a generated standard-pages workflow when the catalog excludes core-development",
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan the bundled catalog selects core-development for every profile (it has no appliesWhen)",
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan markdown label of generated workflows (fixture catalog without core-development) the generated standard-pages workflow is labelled as generated for the standard pages"
-      ],
-      "resolution": "src/workflows/planner.ts: standard pages always reach the plan. With the bundled catalog core-development is selected for every profile (it has no appliesWhen) and standard pages stay a note on it; when a custom catalog excludes core-development, a generated standard-pages workflow carries them. src/report/markdown.ts labels it as generated for the standard pages."
+      ]
     },
     {
       "id": "GF-0026",
@@ -759,12 +759,386 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "src/quality/graphify-triage-cli.ts: --update takes an exclusive lock file (O_EXCL, owner pid and token, atomic stale takeover by rename and re-check; release removes only its own lock), re-reads the ledger and compares its SHA-256 before writing, and writes through a temporary file renamed in place; if the ledger changed meanwhile nothing is written and the run asks to re-run. The lock and temporary files are gitignored. Residual: a three-way race on a stale lock has a small documented window.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) an update saved by another process between read and write is not overwritten; a re-run keeps both",
         "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) a second --update waits for the lock: it fails while another triage holds it and writes nothing",
         "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) lock ownership and stale takeover (GF-0028 residuals) release does not delete a lock another process holds"
+      ]
+    },
+    {
+      "id": "GF-0029",
+      "title": "`cd -` is treated as a plain `cd` to the home directory, so a push after it is checked against the wrong repository",
+      "aliases": [],
+      "graphifyKeys": [
+        "da925f1f77a7b0348758f8ed072e49c391eb14a376652c6a0ba4a84fa1c4cd6e"
       ],
-      "resolution": "src/quality/graphify-triage-cli.ts: --update takes an exclusive lock file (O_EXCL, owner pid and token, atomic stale takeover by rename and re-check; release removes only its own lock), re-reads the ledger and compares its SHA-256 before writing, and writes through a temporary file renamed in place; if the ledger changed meanwhile nothing is written and the run asks to re-run. The lock and temporary files are gitignored. Residual: a three-way race on a stale lock has a small documented window."
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638331"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/hooks/guard-git.mjs changeDirectory: the option filter is /^-[LPe@]+$|^--$/, so a bare \"-\" (also after --, -L/-P, and pushd -) reaches the UNKNOWN branch; branch-dependent pushes after cd - fail closed. Plain cd, cd --, cd -L/-P still resolve as before.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › GF-0029 guard-git: `cd -` goes to the previous directory, not HOME"
+      ]
+    },
+    {
+      "id": "GF-0030",
+      "title": "Writes through `>&file` redirections are not recorded, so a later script or HEAD change in that file is not caught",
+      "aliases": [],
+      "graphifyKeys": [
+        "f2a08fab751668182452429bdb5609fe7e14e11234f4f318f83da2c3d888d410"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638402"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": ">& redirections whose target is not a descriptor number or '-' are recorded as writes (HEAD writes and scripts written then run are caught; 2>&1, >&2, >&3-, >&- are not writes). Verifier follow-ups fixed in the same file: redirections on ( subshells ) are recorded, a write to a run-time target makes later scripts fail closed, and HEAD writes through unnormalised or run-time paths are found.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › GF-0030 guard-git: `>&file` redirections are recorded as writes",
+        "test:tests/guard-rails.test.ts › GF-0030 guard-git: subshell redirections are recorded as writes",
+        "test:tests/guard-rails.test.ts › GF-0030 guard-git: writes to run-time targets fail closed for scripts run later"
+      ]
+    },
+    {
+      "id": "GF-0031",
+      "title": "A feature that starts with \"Shopping\" or \"Storefront\" counts as a shop head, so informational pages can be marked as e-commerce",
+      "aliases": [],
+      "graphifyKeys": [
+        "20b19c15f0dd188db8b73a4cc20e78f808ebfe9c5799fc7c288dfeacea36c366"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638495"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/analysis/features.ts SHOP_HEAD takes a whole-word lookahead, so 'Storefront' and 'Shopping guide' no longer head a feature as a shop; whole shop words, their plurals and Polish inflections still do. Classification of every phrase in the regression corpora was compared with the previous head; only the intended cases changed.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › GF-0031 'Storefront' and 'Shopping guide' are not a shop head",
+        "test:tests/regressions-classification.test.ts › GF-0031 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0032",
+      "title": "Deleting the CI workflow removes the check that it runs the ledger check",
+      "aliases": [],
+      "graphifyKeys": [
+        "6353de70bbddbb4826294b57ee845a77bf5ead927eedf42b91c5f1a42c8d8e5e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638500"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/check-policy.mjs: the CI workflow and the lifecycle/agent/skill files that must describe the ledger triage are required unconditionally; a deleted file is an error.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0032 fails when the CI workflow that must run check:ledger is deleted"
+      ]
+    },
+    {
+      "id": "GF-0033",
+      "title": "Blocking status from PR comment reviews is always lost, so blocking findings can be closed as false-positive without user decision",
+      "aliases": [],
+      "graphifyKeys": [
+        "7cdba6ed382072d82696003714431edb216b260bd20efb5d78c6a89c6948bb24"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638505"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Reviews read from PR comments (and inputs without blocking_count) have an unknown gate instead of 0. Entries from such reviews need the same user-decision evidence as blocking ones before they can be dismissed (fail closed). A known gate is kept. A re-posted finding that was already dismissed with evidence does not abort recording.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0033 a review read from PR comments has an unknown blocking state",
+        "test:tests/graphify-ledger.test.ts › GF-0033 a review_status or plain input without blocking_count has an unknown gate, never 0"
+      ]
+    },
+    {
+      "id": "GF-0034",
+      "title": "A finding seen again on a known commit does not update lastSeenAt or firstSeenAt",
+      "aliases": [],
+      "graphifyKeys": [
+        "743855caa968ca0340d33fed781e892c8eab9bd169e96cf2c5bc75da103d461b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638506"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "recordReview widens firstSeenAt/lastSeenAt whether or not the head is already listed.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0034 re-recording a known head with another date still widens firstSeenAt/lastSeenAt"
+      ]
+    },
+    {
+      "id": "GF-0035",
+      "title": "`--date` is not checked against YYYY-MM-DD and overrides each review's own date",
+      "aliases": [],
+      "graphifyKeys": [
+        "e4792f9a0a00baea3fc3a7b7982e48a35fe734bee2f4f71b7707a4d2270c6596"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638511"
+      ],
+      "file": "src/quality/graphify-triage-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "--date must be a real YYYY-MM-DD calendar date (usage error otherwise, also without --update) and is only the fallback for a review that has no date of its own.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0035 --date must be a real YYYY-MM-DD date",
+        "test:tests/graphify-ledger.test.ts › GF-0035 --date is the fallback for a review that carries no date of its own"
+      ]
+    },
+    {
+      "id": "GF-0036",
+      "title": "A book reference can cancel a separate table booking",
+      "aliases": [],
+      "graphifyKeys": [
+        "0eab103fc5a6942ba2a5693cdd927af36c19c4c5ea809241b0abb86c9e31e2c2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638517"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "A book noun (copy, edition, ...) vetoes only a booking phrase it belongs to; it no longer cancels the booking of a place or appointment in the same feature ('Book a table and bring a copy of your ID'). 'Book your copy today' and publisher/pre-order promos stay non-booking. Verifier follow-ups on connector splitting and comma/period clauses fixed; corpus compared with the previous head.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › GF-0036 'Book a table and bring a copy of your ID' keeps the table booking",
+        "test:tests/regressions-classification.test.ts › GF-0036 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0037",
+      "title": "Calendar tools can hide the missing booking system",
+      "aliases": [],
+      "graphifyKeys": [
+        "3d406b917f0033f3c56eda00f57a68a399e45c0949ec47446411138eb90e6230"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638519"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "src/analysis/gaps.ts: a calendar (Google, Outlook/Microsoft, Apple, iCal, Polish and unlisted calendar names) or an OTA channel (Booking.com, Airbnb, Expedia) in constraints.mustUse is not the booking system: the booking-provider question stays and the channel is noted as an integration. A genuine own booking system named with a channel is still recognised. src/dependencies/detect.ts no longer presents the calendar as the scheduler.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0037 a booking feature naming only a calendar does not name the booking system",
+        "test:tests/regressions-graphify.test.ts › GF-0037 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0038",
+      "title": "The booking imperative \"Book as\" or \"Book your\" also matches \"Book yours\" and \"Book as a gift\", which are not booking",
+      "aliases": [],
+      "graphifyKeys": [
+        "137d81f96918911c532d336955df8f3fc555e8c9aeec1c25c3ab598e74e016ce"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992638523"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a8521d3336a7eb4b934b23911f0ff9c447359a2d418c7f533ebca376e4fe6600"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "compileTerm adds no plural tail to booking imperatives that end in an article or pronoun, so 'Book as a gift card' and 'Book yours today' are not booking; 'Book a table', 'Book your table' and 'Sell yours' keep their outcome.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › GF-0038 'Book as a gift card' and 'Book yours today' are not booking",
+        "test:tests/regressions-classification.test.ts › GF-0038 must not regress"
+      ]
+    },
+    {
+      "id": "GF-0039",
+      "title": "The 8a reporting-requirement check also reads later subsections, so a missing requirement can pass",
+      "aliases": [],
+      "graphifyKeys": [
+        "b9ff2c1335a76c5e383b9eb6faa03af4ae671bf00eb40c8c2a5772c5c4e31129"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770000"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › GF-0039 a later subsection cannot satisfy the §8a report requirements"
+      ],
+      "resolution": "scripts/check-policy.mjs reads §8a only up to the next ## or ### heading, so a later subsection can no longer satisfy the detailed-report, To fix and Proposals requirements."
+    },
+    {
+      "id": "GF-0040",
+      "title": "A paged GitHub list of exactly 5000 items is reported as over the limit, so the merge is refused",
+      "aliases": [],
+      "graphifyKeys": [
+        "9af07b91f711673b3ebf1db8b9c23c28aa4e34e950a6febf05c44f87e33c671d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770014"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › reads 5000 comments (50 full pages and an empty 51st) without refusing",
+        "test:tests/merge-readiness.test.ts › still refuses (exit 2) when there are more than 5000"
+      ],
+      "resolution": "src/github/merge-pr-cli.ts paged(): after MAX_PAGES full pages it reads one more page and refuses only when that page holds items, so exactly 5000 items is accepted and 5001 still refused."
+    },
+    {
+      "id": "GF-0041",
+      "title": "An origin URL with extra path segments after owner/name yields the wrong repository name",
+      "aliases": [],
+      "graphifyKeys": [
+        "4025a69b6f6fd3cc919e6db36b30fc89da0f049436f2edc858d0304f7c7dae03"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770024"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › rejects \"https://proxy.example/o/r/extra\"",
+        "test:tests/merge-readiness.test.ts › rejects \"git@github.com:a/o/r.git\""
+      ],
+      "resolution": "repoFromRemoteUrl accepts exactly owner/name, or the session proxy's /git/owner/name; any other number of path segments is refused instead of taking the last two."
+    },
+    {
+      "id": "GF-0042",
+      "title": "The 'alone' look-alike Graphify case never uses another app, so it does not test what its name says",
+      "aliases": [],
+      "graphifyKeys": [
+        "c3303abe438f29b79acbe22f3dd99afe5bb51a25d1c9ef69795cafcc09998a9a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/1#discussion_r4992770027"
+      ],
+      "file": "tests/merge-readiness.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "31e00bec108163720d6dae023f1b6d50d8a7d6c6079d5df16274f55914b8877e"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses a 'Graphify' run from another app, alone or next to the real one"
+      ],
+      "resolution": "The 'alone' case now uses the look-alike's own app (id 999) and asserts it; the Graphify-named run from GitHub Actions is kept as a separate case."
     }
   ]
 }

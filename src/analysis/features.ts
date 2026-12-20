@@ -29,15 +29,20 @@ function escapeRegExp(value: string): string {
  * plural "s"/"es" ("map" matches "maps" but not "mapping"). A "*" inside a phrase marks a stem
  * word of the phrase ("wirtualn* asystent*" matches "wirtualnym asystentem"). Keywords must already
  * be normalized (no diacritics, spaces instead of hyphens). A match must always start at a word
- * boundary.
+ * boundary. A phrase ending in an article or possessive ("book a", "book your") takes no plural
+ * tail: "Book as a gift card" and "Book yours today" are not "book a"/"book your". A single-word
+ * term ("our", "a") keeps the tail ("ours", "as").
  */
+const NO_PLURAL_LAST_WORD = /\s(?:a|an|the|your|our|my|their)$/;
+
 function compileTerm(term: string): RegExp {
   const stem = term.endsWith("*");
   const body = (stem ? term.slice(0, -1) : term)
     .split("*")
     .map(escapeRegExp)
     .join("[a-z0-9]*");
-  const tail = stem ? "" : "(?:s|es)?(?![a-z0-9])";
+  const plural = stem || NO_PLURAL_LAST_WORD.test(term) ? "" : "(?:s|es)?";
+  const tail = stem ? "" : `${plural}(?![a-z0-9])`;
   return new RegExp(`(?<![a-z0-9])${body}${tail}`);
 }
 
@@ -696,8 +701,10 @@ const SHOP_WORDS = [
   "sklepy",
   "sklepem",
 ] as const;
+// Whole shop words only (SHOP_WORDS with English plurals): "Storefront photos" and "Shopping guide"
+// are not headed by a shop; "Shoppable gallery" sells its items and still is.
 const SHOP_HEAD =
-  /^(?:(?:our|my|the|a|an|nasz|nasza|naszego|wlasny|wlasnego)\s+)?(?:shop|store|sklep)/;
+  /^(?:(?:our|my|the|a|an|nasz|nasza|naszego|wlasny|wlasnego)\s+)?(?:shops?|stores?|shoppable|sklep(?:u|ie|y|em)?)(?![a-z0-9])/;
 const SELLING_TERMS = [
   "product*",
   "produkt*",
@@ -970,6 +977,7 @@ const NON_SHOP_VERB_CONTEXT = [
   "termin*",
   // The visitor sells to the client (car or house buyers): not the client's shop.
   "sell your",
+  "sell yours",
   "sprzedaj swoj*",
   "sprzedaj nam",
 ] as const;
@@ -2084,6 +2092,36 @@ const BOOK_NOUN_CONTEXT = [
 const BOOK_IMPERATIVE_LEAD =
   /(?:^|(?:^|\s)(?:to|please|and|or|then|now|here|can|click|tap|easily|simply|just|quickly|instantly|also|pre)\s)(?:book|reserve)\s/;
 
+/** The word a booking verb takes as its object, past an article or possessive ("book a table" -> "table"). */
+const BOOKED_OBJECT =
+  /(?<![a-z0-9])(?:book|reserve)\s(?:(?:a|an|the|your|our|my)\s)?([a-z0-9]+)/g;
+/** Objects that are booked, never a book: the place or appointment named right after the verb. */
+const BOOKED_OBJECT_TERMS = [
+  "table*",
+  "stolik*",
+  "room*",
+  "pokoj*",
+  "seat*",
+  "miejsc*",
+  "appointment*",
+  "consultation*",
+  "wizyt*",
+  "konsultacj*",
+] as const;
+
+/**
+ * True when book-noun wording (BOOK_NOUN_CONTEXT) makes "book" a noun ("Book your copy today",
+ * "Signed copies available, book now", "Reserve a signed or unsigned copy"), unless a booking verb
+ * names a place or appointment as its object: then the book noun is a separate matter ("Book a table
+ * and bring a copy of your ID", "Book a table. Bring a copy of your ID").
+ */
+function namesBookNoun(feature: string): boolean {
+  if (!containsTerm(feature, BOOK_NOUN_CONTEXT)) return false;
+  return ![...feature.matchAll(BOOKED_OBJECT)].some((match) =>
+    containsTerm(match[1] ?? "", BOOKED_OBJECT_TERMS),
+  );
+}
+
 /**
  * True when the feature names an offline booking channel (OFFLINE_BOOKING_CHANNELS) that is not
  * waived by a negator just before it ("No phone call needed to book" books online).
@@ -2144,7 +2182,7 @@ const BARE_BOOKING_ONLINE = [
  * not a bare booking verb through an offline channel ("Call us to book", OFFLINE_BOOKING_CHANNELS).
  */
 function booksImperatively(feature: string): boolean {
-  if (containsTerm(feature, BOOK_NOUN_CONTEXT)) return false;
+  if (namesBookNoun(feature)) return false;
   const offline =
     usesOfflineChannel(feature) && !containsTerm(feature, BARE_BOOKING_ONLINE);
   // Click and collect reserves products, not a booking ("Reserve online, collect in store"), unless

@@ -12,6 +12,8 @@
 | Amended   | 2026-12-20 — §8a (a report after every stage) added on the user's explicit instruction                                     |
 | Amended   | 2026-12-20 — §2.5 (the agent merges into main through the gated `npm run merge-pr` procedure) added and §2.3, §3 and §7 adjusted, on the user's explicit instruction |
 | Amended   | 2026-12-20 — §8a extended: every report is detailed and ends with "To fix" and "Proposals", on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5 protected paths narrowed to the permission core, on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5/§11: a merge needs one completed Graphify review of the PR with all findings resolved; the final head is triaged after the merge, on the user's explicit instruction |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -74,34 +76,65 @@ investigate runner limitations; optimize execution time **without reducing verif
 
 The agent merges its own pull requests into `main` without asking, **only** through the gated command
 `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash]` (`src/github/merge-pr-cli.ts`), and only after the
-§11 verification of the PR's current head. The command merges only when every gate condition holds:
+§11 verification of the PR's current head on GitHub (its checks, mergeability and reviews). The command merges only
+when every gate condition holds:
 
 - the PR is open, not a draft and not merged; its base is `main`; its head branch is in this repository (no forks);
 - the head is the expected one (`--head`), and exactly that head SHA is merged (GitHub refuses if it moved);
 - `main` is protected on the server (deletion, non-fast-forward, pull-request and required-status-check rules,
   with the Verify check required);
-- the gate that runs is `main`'s own (its files equal `main`'s copy), and the PR changes no protected path (below);
-- every check on the head has completed; every Verify run (from the app the ruleset requires) succeeded; no check
-  failed, was cancelled or timed out;
-- Graphify (its own app, not a same-named check) has actually reviewed this head: the run completed with success
-  or neutral at least 5 minutes ago (its findings are posted after the run), and when it reports findings its
-  inline-findings review of this head exists; every Graphify finding on the head is resolved in the ledger and the
-  ledger has no open entries;
-- GitHub reports the PR mergeable and clean (unstable only because of a neutral Graphify review).
+- the gate that runs is `main`'s own (its files equal `main`'s copy), and the PR changes nothing in the permission
+  core (below);
+- every check on the head has completed — except the Graphify app's own run, which is not a required check and may
+  still be queued or in progress; every Verify run (from the app the ruleset requires) succeeded; no check failed,
+  was cancelled or timed out (a Graphify run that failed still refuses);
+- Graphify (its own app, never a same-named check from another app) has reviewed the PR **at least once**: on some
+  commit of the PR (the newest one with a finished review counts) its run completed with success or neutral at least
+  5 minutes ago (its findings are posted after the run), and when it reports findings its inline-findings review of
+  that commit exists. Only a review made for **this** PR counts: a commit it shares with another PR, reviewed only
+  while Graphify reviewed that other PR, does not. The review of the head itself need not be finished: each push
+  restarts Graphify's 30-minute wait and every re-review can raise new items, so requiring it for every head may
+  never converge;
+- every Graphify finding posted on the PR, on **any** of its commits, is in the ledger with a status other than
+  open, and the ledger has no open entries;
+- GitHub reports the PR mergeable and clean (unstable only when the sole non-green check is the Graphify app's run:
+  queued, in progress or neutral).
 
 Never: an admin bypass of the rules (mergeable state "blocked" means do **not** merge) · raw merge commands, the
-GitHub UI or the MCP merge tool · merging with pending or failed checks or open Graphify findings · force-pushing
-or rewriting history. A failing condition is fixed and the command re-run; a retryable one (checks or Graphify
+GitHub UI or the MCP merge tool · merging with pending or failed checks (the one exception: the Graphify app's own
+run on the head may still be queued or in progress — it is not a required check, and its review is triaged after
+the merge) or with open Graphify findings · force-pushing or rewriting history. A failing condition is fixed and the command re-run; a retryable one (checks or Graphify
 still running, exit code 3) is waited for; an external blocker follows §5.
 
 After the merge: verify CI on `main` for the merge commit, report the stage (§8a) with status `MERGED — VERIFIED`
-(§7), and keep the feature branch (deleting branches still needs authorization, §3).
+(§7), and keep the feature branch (deleting branches still needs authorization, §3). When the review that counted
+was not the head's (the command then prints "Graphify review of <sha> pending: triage it after merge"), triage the
+Graphify review of the final head against the ledger as soon as it arrives and fix its valid findings in a
+follow-up PR (§11).
 
-Still with the user's explicit go-ahead: merging a PR the agent did not create, or one that changes §2.5, §3 or
-the guard rails — safety-relevant changes stay with the owner. The gate refuses ("protected-paths") a PR that
-changes `docs/policy/`, `.claude/`, `scripts/hooks/`, `scripts/check-policy.mjs`, `.github/workflows/`,
-`src/github/`, `src/quality/graphify-ledger.ts` or `package.json`; the user merges such a PR or explicitly authorizes
-it. Exception: PR #1, which introduces this section, is authorized by the user (the only entry of the gate's
+Ordinary changes — dependencies, other workflows, agents, Skills, documentation, code and tests — are merged by
+the agent through the gate. Still with the user's explicit go-ahead: merging a PR the agent did not create, or one
+that changes the **permission core** — what defines the agent's permissions, the checks that bind it, and the code
+the gate runs. The gate refuses ("protected-paths") a PR that changes (or renames away, compared case-folded as a
+case-insensitive checkout sees paths):
+- `docs/policy/`, `.claude/settings.json`, `.claude/settings.local.json`, `scripts/hooks/`,
+  `scripts/check-policy.mjs`, `.github/workflows/ci.yml` (it defines the required Verify check);
+- the gate itself (`src/github/`, `src/quality/graphify-ledger.ts`: gate-integrity proves only that the gate which
+  runs is `main`'s, so a PR changing the gate is refused here) and what decides which code it runs: `tsconfig.json`
+  (tsx honours its `paths`), `npm-shrinkwrap.json`, `.mcp.json`; in any directory `.claude/settings*.json`,
+  `.mcp.json`, `.npmrc` (`node-options`/`script-shell` run code before every npm script), `.gitattributes` and
+  anything under `node_modules/`;
+- `package.json` when a script that the Verify job or the gate runs differs between the PR head and `main`
+  (`verify`, `merge-pr`, `check:policy`, `check:ledger`, `lint`, `typecheck`, `test`, `build`, their `pre`/`post`
+  variants, the install lifecycle scripts and every script these call), or the entries of the gate's runtime
+  packages (`zod`, `tsx`) or a resolution field (`type`, `imports`, `overrides`, `resolutions`, `workspaces`, …);
+- `package-lock.json` when an entry of `zod`, `tsx` or anything they depend on, an entry with an install script, or
+  the provider of a tool's bin (`tsx`, `node`, `tsc`, `eslint`, `vitest`, …) differs;
+- a file under `.claude/` (an agent, a Skill, a command) that carries a permission key (`allowed-tools`,
+  `permissionMode`, `hooks`, `mcpServers`).
+
+Files compared with `main` are read through the contents API at the head and at the commit `refs/heads/main`
+resolves to; a failed read refuses. The user merges such a PR or explicitly authorizes it. Exception: PR #1, which introduces this section, is authorized by the user (the only entry of the gate's
 `USER_AUTHORIZED_PROTECTED_PRS`, which a PR cannot extend for itself because the gate that runs must be `main`'s).
 
 ## 3. Prohibited without explicit authorization
@@ -182,7 +215,7 @@ Every PR report ends with exactly one status:
 | `READY FOR REVIEW` | Implementation complete; validation not yet fully observed. |
 | `VALIDATION IN PROGRESS` | Checks are running. |
 | `CHANGES REQUESTED — ACTIONABLE` | Valid findings exist and are being fixed. |
-| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence; the agent merges it through §2.5. |
+| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, while the head's own review may still be pending (§2.5, §11); the agent merges it through §2.5. |
 | `MERGED — VERIFIED` | Merged through §2.5; CI on the merge commit in `main` verified. |
 | `BLOCKED — EXTERNAL OR CRITICAL DEPENDENCY` | Cannot proceed; §5 protocol applied. |
 | `READY WITH DOCUMENTED LIMITATIONS` | Ready, with checks that could not run listed explicitly. |
@@ -254,10 +287,18 @@ compatible with **GitHub** and with **Graphify**. Verification is part of the ta
 1. **GitHub.** All workflow runs for the head SHA; every required status check of the repository's rulesets and
    branch protection (by name, as GitHub reports it); mergeability and, where required, being up to date with
    the base branch; review comments and reviews.
-2. **Graphify.** The review for the **current** head SHA (a review of an older head is stale and proves nothing
-   about the current one), its verdict, gate, blocking and advisory findings. Until that review exists, Graphify is
-   reported as pending (`VALIDATION IN PROGRESS`), never as passed. Graphify exposes only part of its findings
+2. **Graphify.** The review for the **current** head SHA, its verdict, gate, blocking and advisory findings, once
+   it exists (a review of an older commit proves nothing about the changes after it — which is why the final head's
+   review is still triaged after the merge). Until a finished review of the PR exists, Graphify is reported as
+   pending (`VALIDATION IN PROGRESS`), never as passed. Once one exists with every finding resolved, a review of the
+   head that is still pending does not by itself keep the PR in `VALIDATION IN PROGRESS`: the report names the
+   reviewed commit and states the head's review as pending (it is triaged after the merge, below). Graphify exposes only part of its findings
    (inline PR comments and top findings); the unexposed remainder is reported as a limitation.
+   **Before a merge** (§2.5) Graphify must have reviewed the PR **at least once** (a finished review of any of its
+   commits) with every finding it posted on the PR resolved in the ledger; the review of the final head does not
+   have to exist yet — the GitHub checks of the head are still verified before merging. **After the merge** the
+   review of the final head is triaged against the ledger as soon as it arrives, and its valid findings are fixed in
+   a follow-up PR; until then the merged PR's Graphify status for that head is reported as pending.
 3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening
    checks, skipping tests or bypassing protections). An error that cannot be fixed within this policy (billing,
    permissions, external outage) follows the §5 critical-blocker protocol and is reported as such.

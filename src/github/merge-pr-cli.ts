@@ -5,17 +5,22 @@
  *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
  *
  * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
- * and changed files, the rules active on `main`, main's copy of the gate files and the Graphify
- * findings ledger as of the head commit, and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
+ * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
+ * one holds a settled review, and only when the head's review is not finished), the rules active on `main`, main's commit (refs/heads/main, never the ambiguous
+ * `main`) and the gate files at that commit, the Graphify findings ledger as of the head commit, only
+ * when the PR changes them package.json and package-lock.json at the head and at main's commit, and
+ * every changed file under .claude/ at the head, and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
  * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
  * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
- * `merged: true`.
+ * `merged: true`. When the review that counted was not the head's, it prints a reminder to triage the
+ * Graphify review of the final head after the merge (NEXORA-OP-1 §11).
  *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
  *
  * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready; 3 not ready only for reasons that
- * clear by waiting (checks running, Graphify queued, mergeability being computed); 2 usage, network
+ * clear by waiting (checks running, no finished Graphify review of the PR yet while one is queued, running
+ * or settling, mergeability being computed); 2 usage, network
  * or API error.
  */
 import { execFileSync } from "node:child_process";
@@ -28,18 +33,31 @@ import {
   ChangedFileSchema,
   CheckRunsPageSchema,
   CombinedStatusPageSchema,
+  ContentsFileSchema,
   GATE_FILES,
+  GRAPHIFY_APP,
+  MainRefSchema,
+  PACKAGE_JSON,
+  PACKAGE_LOCK,
+  PullCommitSchema,
   PullRequestSchema,
   ReviewCommentSchema,
   ReviewSchema,
   evaluateMergeReadiness,
+  foldPath,
+  graphifyReviewOf,
+  isClaudeFile,
   renderConditions,
   type BranchRule,
   type ChangedFile,
   type CheckRun,
+  type ClaudeFile,
+  type CommitRuns,
   type CommitStatus,
+  type FilePair,
   type GateFile,
   type MergeReadiness,
+  type PackageJsonPair,
   type PullRequest,
   type Review,
   type ReviewComment,
@@ -119,8 +137,11 @@ export function repoFromRemoteUrl(url: string): string {
     }
   })();
   const parts = path.replace(/\.git\/?$/, "").replace(/\/+$/, "").split("/").filter(Boolean);
+  // Exactly owner/name, or the session proxy's /git/owner/name: any other segment count could name a
+  // different repository than the one meant (GF-0041).
+  const exact = parts.length === 2 || (parts.length === 3 && parts[0] === "git");
   const repo = parts.slice(-2).join("/");
-  if (parts.length < 2 || !REPO.test(repo) || repo.split("/").some((p) => p === "." || p === "..")) {
+  if (!exact || !REPO.test(repo) || repo.split("/").some((p) => p === "." || p === "..")) {
     throw new Error(`cannot derive owner/name from the origin URL ${JSON.stringify(trimmed)}`);
   }
   return repo;
@@ -175,33 +196,103 @@ function paged<T>(io: MergePrIo, endpoint: string, page: (n: number) => T[]): T[
     all.push(...items);
     if (items.length < PAGE_SIZE) return all;
   }
+  // Every page so far was full: exactly MAX_PAGES * PAGE_SIZE items is within the limit, so look at one
+  // more page and refuse only when it holds something (GF-0040).
+  if (page(MAX_PAGES + 1).length === 0) return all;
   throw new Error(`${endpoint}: more than ${MAX_PAGES * PAGE_SIZE} items`);
 }
 
 interface Gathered {
   pr: PullRequest;
   checkRuns: CheckRun[];
+  prCommitRuns: CommitRuns[];
   statuses: CommitStatus[];
   reviews: Review[];
   reviewComments: ReviewComment[];
   changedFiles: ChangedFile[];
   gateFiles: GateFile[];
+  packageJson: PackageJsonPair | undefined;
+  packageLock: FilePair | undefined;
+  claudeFiles: ClaudeFile[];
   rules: BranchRule[];
   ledger: Ledger;
 }
 
-/** Each gate file as this run has it and as main has it (null when main has no such file). */
-function gateFiles(io: MergePrIo, repo: string): GateFile[] {
+/** main's commit, through the fully qualified refs/heads/main (a tag named `main` cannot stand in for it). */
+function mainSha(io: MergePrIo, repo: string): string {
+  return apiJson(io, MainRefSchema, `repos/${repo}/git/ref/heads/main`).object.sha;
+}
+
+/** Each gate file as this run has it and as main's commit has it (null when main has no such file). */
+function gateFiles(io: MergePrIo, repo: string, main: string): GateFile[] {
   return GATE_FILES.map((path) => {
-    let main: string | null;
+    let onMain: string | null;
     try {
-      main = io.gh(["api", "-H", "Accept: application/vnd.github.raw+json", `repos/${repo}/contents/${path}?ref=main`]);
+      onMain = io.gh(["api", "-H", "Accept: application/vnd.github.raw+json", `repos/${repo}/contents/${path}?ref=${main}`]);
     } catch (error) {
       if (!isNotFound(error)) throw error;
-      main = null;
+      onMain = null;
     }
-    return { path, local: io.readLocal(path), main };
+    return { path, local: io.readLocal(path), main: onMain };
   });
+}
+
+const describeError = (error: unknown): string => {
+  const stderr = typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "").trim() : "";
+  return `${error instanceof Error ? error.message : String(error)}${stderr ? ` (${stderr})` : ""}`;
+};
+
+/** A file's text at a commit, through the contents API (base64; files over 1 MB come without content and fail the schema). */
+function readAt(io: MergePrIo, repo: string, path: string, ref: string): string {
+  const file = apiJson(io, ContentsFileSchema, `repos/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`);
+  return Buffer.from(file.content.replace(/\s+/g, ""), "base64").toString("utf8");
+}
+
+/**
+ * A file at the head and at main's commit. Any failure (network, 404 because the PR deletes or renames
+ * it, a file too large for the API) is returned as `error`, and the evaluation then refuses the PR: fail closed.
+ */
+function filePair(io: MergePrIo, repo: string, path: string, head: string, main: string): FilePair {
+  try {
+    return { head: readAt(io, repo, path, head), main: readAt(io, repo, path, main) };
+  } catch (error) {
+    return { error: `reading ${path} failed: ${describeError(error)}` };
+  }
+}
+
+/** Every changed, not removed, file under .claude/ at the head (checked for permission keys; a failed read refuses). */
+function claudeFiles(io: MergePrIo, repo: string, changed: ChangedFile[], head: string): ClaudeFile[] {
+  const paths = [...new Set(changed.filter((f) => f.status !== "removed" && isClaudeFile(f.filename)).map((f) => f.filename))];
+  return paths.map((path) => {
+    try {
+      return { path, text: readAt(io, repo, path, head) };
+    } catch (error) {
+      return { path, error: describeError(error) };
+    }
+  });
+}
+
+/**
+ * The Graphify app's check runs on the PR's commits other than the head, newest first, read only until one
+ * holds a settled review (graphifyReviewOf) and not at all when the head's own review is finished. Runs are
+ * filtered to the Graphify app (`app_id`): a same-named run from another app is never read as a review.
+ */
+function graphifyHistory(io: MergePrIo, repo: string, number: number, head: string, headRuns: CheckRun[], reviews: Review[]): CommitRuns[] {
+  const now = io.now();
+  if (graphifyReviewOf(head, headRuns, reviews, now).reviewed) return [];
+  // GitHub lists at most 250 commits of a PR, the oldest; the evaluation notes it when the PR has more.
+  const commits = paged(io, "commits", (n) => apiJson(io, PullCommitSchema.array(), `repos/${repo}/pulls/${number}/commits?per_page=${PAGE_SIZE}&page=${n}`));
+  const history: CommitRuns[] = [];
+  for (const { sha } of [...commits].reverse()) {
+    if (sha === head) continue;
+    const runs = paged(io, "check-runs", (n) =>
+      apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${sha}/check-runs?app_id=${GRAPHIFY_APP.id}&per_page=${PAGE_SIZE}&page=${n}`).check_runs,
+    );
+    history.push({ sha, checkRuns: runs });
+    // Only a run that belongs to this PR counts (a commit shared with another PR may have been reviewed for it only).
+    if (graphifyReviewOf(sha, runs, reviews, now, { number, repo }).reviewed) break;
+  }
+  return history;
 }
 
 function gather(io: MergePrIo, repo: string, number: number): Gathered {
@@ -212,7 +303,13 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   // Reviews before their comments: a review that is seen has its inline comments in the later read.
   const reviews = paged(io, "reviews", (n) => apiJson(io, ReviewSchema.array(), `repos/${repo}/pulls/${number}/reviews?per_page=${PAGE_SIZE}&page=${n}`));
   const reviewComments = paged(io, "comments", (n) => apiJson(io, ReviewCommentSchema.array(), `repos/${repo}/pulls/${number}/comments?per_page=${PAGE_SIZE}&page=${n}`));
+  const prCommitRuns = graphifyHistory(io, repo, number, head, checkRuns, reviews);
   const changedFiles = paged(io, "files", (n) => apiJson(io, ChangedFileSchema.array(), `repos/${repo}/pulls/${number}/files?per_page=${PAGE_SIZE}&page=${n}`));
+  const main = mainSha(io, repo);
+  const touches = (name: string): boolean => changedFiles.some((f) => [f.filename, f.previous_filename].some((p) => p !== undefined && foldPath(p) === name));
+  const packageJson = touches(PACKAGE_JSON) ? filePair(io, repo, PACKAGE_JSON, head, main) : undefined;
+  const packageLock = touches(PACKAGE_LOCK) ? filePair(io, repo, PACKAGE_LOCK, head, main) : undefined;
+  const claude = claudeFiles(io, repo, changedFiles, head);
   const rules = apiJson(io, BranchRuleSchema.array(), `repos/${repo}/rules/branches/main`);
   // The ledger as of the head commit: that is the ledger the merge brings into main.
   const ledgerEndpoint = `repos/${repo}/contents/${LEDGER_PATH}?ref=${head}`;
@@ -223,7 +320,7 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   } catch (error) {
     throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  return { pr, checkRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo), rules, ledger };
+  return { pr, checkRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, rules, ledger };
 }
 
 function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
@@ -249,8 +346,12 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
       io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
       return result.retryable ? 3 : 1;
     }
+    const pendingReminder = (r: MergeReadiness, sha: string): void => {
+      if (!r.graphify.headReviewed) io.log(`Graphify review of ${sha} pending: triage it after merge (NEXORA-OP-1 §11)`);
+    };
     if (args.dryRun) {
       io.log("ready (dry run, nothing merged)");
+      pendingReminder(result, first.pr.head.sha);
       return 0;
     }
     // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
@@ -274,6 +375,7 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
     }
     if (!after.merged) throw new Error(`GitHub accepted the merge request but PR #${args.pr} is not merged`);
     io.log(`merged PR #${args.pr} at ${sha} into main; merge commit ${after.merge_commit_sha ?? "(not reported)"}`);
+    pendingReminder(second, sha);
     io.log("next: verify CI on main for the merge commit and report the stage (NEXORA-OP-1 §2.5, §8a)");
     return 0;
   } catch (error) {

@@ -62,14 +62,28 @@ command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-
 [`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
 [`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
 `main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
-judged by a gate it weakened) and the PR changes no protected path (the policy, `.claude/`, the hook, `check:policy`,
-CI workflows, the gate, `package.json` — those need the user's go-ahead; PR #1 is the one authorized exception);
-`main`'s server rules are in place; every check on the head has completed, every Verify run (from the app the
-ruleset pins) succeeded and none failed; Graphify — its own app, not a same-named check run — reviewed the head: the
-run completed at least 5 minutes ago (Graphify posts its findings seconds after it completes the run), it is a real
-review (not "Not reviewed: a newer commit was pushed"), and its inline-findings review of the head exists when it
-reports findings; every finding is resolved in the ledger; and GitHub reports the PR `clean` (or `unstable` only
-because of a neutral Graphify review). It re-reads
+judged by a gate it weakened) and the PR changes nothing in the permission core — `docs/policy/`,
+`.claude/settings.json`, `.claude/settings.local.json`, `scripts/hooks/`, `scripts/check-policy.mjs`,
+`.github/workflows/ci.yml`, the gate (`src/github/`, `src/quality/graphify-ledger.ts`) and what decides the code it
+runs (`tsconfig.json`, `npm-shrinkwrap.json`, `.mcp.json`; in any directory `.claude/settings*.json`, `.mcp.json`,
+`.npmrc`, `.gitattributes`, `node_modules/`); `package.json` only when a script the Verify job or the gate runs, a
+`zod`/`tsx` dependency entry or a resolution field (`overrides`, `type`, `imports`, …) differs; `package-lock.json`
+only when an entry of `zod`, `tsx` or their dependencies, an install-script entry or a tool-bin provider differs; a
+`.claude/` file only when it carries a permission key (`allowed-tools`, `permissionMode`, `hooks`, `mcpServers`).
+Paths are compared case-folded and renames by their old name too; files are read through the contents API at the head
+and at the commit `refs/heads/main` resolves to (never the ambiguous `ref=main`), and a failed read refuses. Those
+need the user's go-ahead (PR #1 is the one authorized exception); other dependencies, other workflows, agents,
+Skills, docs and code are ordinary changes;
+`main`'s server rules are in place; every check on the head has completed (except the Graphify app's own run, which
+is not a required check and may still be queued or in progress), every Verify run (from the app the ruleset pins)
+succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from
+another app — reviewed the PR at least once: on some commit of the PR (newest first; a run made for another PR that
+shares the commit does not count) its run completed at least 5
+minutes ago (Graphify posts its findings seconds after it completes the run), it is a real review (not "Not reviewed:
+a newer commit was pushed"), and its inline-findings review of that commit exists when it reports findings; every
+finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR
+`clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
+counted is not the head's, it prints a reminder to triage the final head's review after the merge (§11). It re-reads
 everything right before merging and asks GitHub to merge exactly the evaluated head SHA. It has no admin or bypass
 option. Raw merge commands stay denied by layers 1 and 2, so the gate's conditions cannot be skipped; the hook's
 deny message points to the gated command. `npm run check:policy` fails if the gate, its tests, its npm script or §2.5
@@ -91,12 +105,19 @@ are removed.
   merging a pull request (`…/pulls/N/merge`, with or without a query string); any write to
   `…/branches/main/…` (protection, rename); any write to repository or organization rulesets; and the GraphQL
   mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `deleteRef`,
-  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. A GraphQL
+  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The GraphQL
+  endpoint is recognised in every spelling (`graphql`, `/graphql`, `https://api.github.com/graphql`, GHES
+  `api/graphql`, percent-escaped, with a query string, which is searched for mutations too). A GraphQL
   query computed at run time or read from a file (`-F query=@file`, `--input`) is denied; so is a field value
-  read from a file (`-F base=@file`). A run-time part of an endpoint (`"repos/o/r/git/refs/heads/$B"`,
+  read from a file (`-F base=@file`). Endpoints are percent-decoded repeatedly until nothing changes before
+  they are matched (`%25252525256D` is `m`), the scheme is matched in any case (`HTTPS://…`), and `.`/`..`
+  segments are resolved (`x/../graphql` is the GraphQL endpoint); a write whose endpoint has a malformed escape
+  (`%6`, `%zz`), nests escapes more than 64 levels deep or has `.`/`..` segments is denied. A run-time part of an endpoint (`"repos/o/r/git/refs/heads/$B"`,
   `"$ENDPOINT"`, gh's `{branch}` placeholder) is tried with values that would complete a prohibited endpoint.
   Allowed: every GET, creating and updating pull requests, issue and review comments and replies, review-thread
   resolution, GraphQL queries, fast-forward updates and creation of non-`main` branches.
+- **`gh repo sync --force`** (also `--force=true`, or a run-time argument that could be `--force`) is denied: it
+  hard-resets the destination branch, locally or on GitHub. `gh repo sync` without it only fast-forwards.
 - **Branch-dependent pushes.** A bare `git push`, `HEAD`, `@`, or a refspec computed at run time is checked
   against the branch checked out in the repository the command targets **when the hook runs**, updated by every
   branch switch **earlier in the same command line**: `git checkout`/`git switch` (including `-b`/`-B`/`-c`/`-C`,
@@ -110,14 +131,44 @@ are removed.
   branch-dependent push fail closed. A detached HEAD with a rebase or bisect in progress counts as the branch
   it returns to. The target follows `cd`, `pushd`, `git -C`, `--git-dir`, `--work-tree`,
   `GIT_DIR`/`GIT_WORK_TREE`, `env -C` and `cd "$(git rev-parse --show-toplevel)"`. If the target or its branch
-  cannot be determined, the push is denied.
+  cannot be determined, the push is denied. Inside compound commands, each `if`/`elif`/`else` branch and each
+  `case` arm starts from the state it would start from, and afterwards every directory, branch and variable
+  value any of them may leave stays possible (a variable the alternatives set differently becomes a run-time
+  value). A loop runs to a fixed point: each pass starts from every state an earlier iteration may leave, a
+  variable a pass changes becomes a run-time value (an assignment that always runs in the body, not after `&&`
+  or `||`, sets it again), directories and branches are followed as sets and become unknown when they keep
+  growing, and passes repeat until one adds nothing new; the state at a `break`, `continue` or `return` counts as
+  a place the loop or function may end or go on from. So `for i in 1 2; do git push; git checkout main; done`
+  is denied, so is a value that reaches `main` only on a third iteration (`A=$B; B=main`), and
+  `for b in claude/a claude/b; do git checkout $b; done; git push` is allowed. A function body is checked where
+  it is defined and again at every call, in the state at the call (`f() { git push; }; git checkout main && f`
+  is denied); a function that calls itself is denied.
+  `git worktree add <path> [<branch>]` (with `-b`/`-B`, a commit-ish, or the new branch named after the
+  directory) counts as a switch in a repository the guard cannot identify, so a later bare push in the same
+  command line, `git -C <path> push` included, is checked against that branch.
 - **Push destination configuration.** A bare push is denied when git resolves its destination (`@{push}`) to a
   remote `main`, and when earlier in the same command line `push.default` was set to `upstream`, `tracking` or
   `simple`, or an upstream that may be `main` was set (`git branch -u origin/main`,
   `--set-upstream-to=origin/main`, `git config branch.<b>.merge refs/heads/main`,
   `git checkout -b x origin/main`).
-- **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, `{ …; }`,
-  `if`/`while`/`case` bodies, function bodies (both `f() { …; }` and `function f { …; }`), `bash -c`, `eval`,
+- **Compound commands.** The parser reads `if`/`elif`/`else`/`fi`, `while`/`until … do … done`,
+  `for NAME in WORDS`, `for ((…))`, `select`, `case WORD in PATTERN) … ;; esac` (with `;&` and `;;&`),
+  `{ …; }`, `[[ … ]]`, `(( … ))`, `!` and `time` as structure, wherever they are nested. Every command inside
+  them (conditions, bodies, `case` arms) is checked exactly like a top-level command, and so is every
+  substitution in a `for` word list, a `case` word or pattern, a `[[ … ]]` operand or an arithmetic expression.
+  Reserved words are recognised only where the shell recognises them (`echo done` and `git commit -m fi` are
+  ordinary arguments). The standard input of a compound command or subshell (a pipe, here-string or
+  here-document) reaches the commands inside it, and the standard input of `bash -c '…'` reaches its script:
+  `… | while read l; do bash; done` and `echo … | bash -c bash` are scripts fed to a shell. A `for` variable
+  over literal words takes each word in turn; over a list computed at run time (`$(…)`, `"$@"`) it is a
+  run-time value, ref-safe only when the list is a single ref-printing substitution such as
+  `"$(git branch --show-current)"`. Bash runs a `$(…)` or backtick inside an array subscript whenever it
+  evaluates one: in `(( ))`, `$(( ))`, `for ((…))`, `let`, `[[ x -eq y ]]`, `${a[x]}`, and in the names given
+  to `[[ -v ]]`, `test -v`, `unset`, `declare`, `printf -v`, `read`, … and `a[x]=v`. Such subscripts, also in
+  the known value of a variable named there (followed from variable to variable), are scanned like shell text
+  the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied.
+- **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, the
+  compound commands above, function bodies (both `f() { …; }` and `function f { …; }`), `bash -c`, `eval`,
   `su -c`/`-lc`, `script -qc`, `flock -c`, `runuser -u USER -- cmd`, `at`/`batch` jobs, and wrappers (`env`,
   `sudo`, `timeout`, `nice`, `nohup`, `stdbuf`, `xargs`, `find -exec`, `watch`, `parallel`, `tmux`, `screen`).
   Package runners that run a shell script are treated like `bash -c`: `npx -c`/`--call`, `npm exec -c`/`--call`
@@ -166,8 +217,8 @@ content:
    argument computed at run time that could start with `-` (such as `--force` or `--hard`) is denied. Exceptions
    that stay allowed: `"$(git branch --show-current)"` and similar ref-printing substitutions; a variable
    assigned exactly such a substitution (`B=$(git branch --show-current); git push -u origin "$B"`) as long as
-   it is not reassigned, `read`, `printf -v`'d, `let`-assigned or exposed to a `source`d file; and a `for` loop
-   over literal words, whose values are known. A push refspec `src:dst` whose destination is computed at run
+   it is not reassigned, `read`, `printf -v`'d, `let`-assigned, assigned in an arithmetic expression or exposed
+   to a `source`d file; and a `for` loop over literal words, whose values are known. A push refspec `src:dst` whose destination is computed at run
    time is denied. For `${X:-word}`, `${X:=word}`, `${X-word}` and `${X:+word}`, the literal word counts as a
    possible value, so `git push origin ${UNSET:-main}` is denied. A variable assigned two different values (for
    example in `cond && X=…`) counts as unknown.
@@ -179,9 +230,14 @@ content:
    denied.
 6. **Scripts written earlier in the same command.** A file written by `>`, `>>` or `tee` earlier in the same
    command line and then run (as a script, a program file, `source`, `at -f` or `./file`) is denied.
-7. **Shell text that cannot be parsed.** Examples are `case … ;;` clauses and unbalanced quotes. Such text is
-   denied when it names git `push`/`reset`/`clean`/`branch`/`config`/`rebase`/… (or a dashed `git-push`, …) or
-   gh `merge`/`delete`/`api`/`alias`.
+7. **Shell text that cannot be parsed.** Examples are unbalanced quotes, an unterminated compound command
+   (`if …; then …` without `fi`), extended-glob `case` patterns (`@(a|b))`), `coproc { …; }`, a word after
+   `]]` or `}`, and `;;` outside a `case` arm. Such text is denied when it names git
+   `push`/`reset`/`clean`/`branch`/`config`/`rebase`/… (or a dashed `git-push`, …) or gh
+   `merge`/`delete`/`api`/`alias`/`sync`. The literal text of an arithmetic command (`(( … ))`, `for ((…))`) is
+   scanned the same way, in case the shell reads it as a command.
+8. **Loops nested too deeply.** A command whose loops would need more than 1024 checking passes, or that
+   calls shell functions more than 256 times, is denied.
 
 Everyday honest commands remain allowed. Examples: `git commit -m "… git push --force …"`,
 `git commit -F - <<'EOF' … EOF`, `git commit -m "$(cat <<'EOF' … EOF)"`, `echo`/`printf` of literal text that is
@@ -227,9 +283,29 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `"claude/$TOPIC"`) is allowed only when no value of it could spell `main`. Branch names that differ from `main`
   only in spelling (case, `refs/heads//main`) are not treated as `main`; git rejects most of these.
 - **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…`, with or
-  without host and leading slash). A write to an endpoint the list above does not name (for example changing
-  the default branch with `PATCH repos/{o}/{r}`) is not denied. Run-time parts of an endpoint are tried against
-  a fixed set of values, not every possible string.
+  without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
+  those spellings. A write to an endpoint the list above does not name (for example changing the default branch
+  with `PATCH repos/{o}/{r}`) is not denied. Run-time parts of an endpoint are tried against a fixed set of
+  values, not every possible string. Decoding is byte-wise (`%XX` only); `%uXXXX` and UTF-8 look-alikes are not
+  routes GitHub accepts and are not decoded. Other spellings whose routing by GitHub is not known are matched
+  literally: trailing whitespace or control characters (`…/merge%20`, `…/merge%00`), `;` parameters and
+  backslashes as separators. `POST repos/{o}/{r}/merge-upstream` (the API form of `gh repo sync` without
+  `--force`, a fast-forward or merge from the upstream) is allowed, like `gh repo sync`.
+- **Compound commands are approximated, not executed.** Alternatives (`if` branches, `case` arms) and loop
+  iterations are analysed statically, and patterns are not matched, so every arm counts as reachable. A loop is
+  followed to a fixed point (see "Branch-dependent pushes"); this over-approximates, so a directory or branch a
+  loop keeps changing becomes unknown even where the real loop ends in a known place. A function body is checked
+  for every body the name was given anywhere in the command line (redefinitions do not replace one another).
+  Pipeline elements and `( … )` run in subshells, yet a directory or branch change inside a compound command that
+  is part of a pipeline is treated as persisting (stricter than the shell). Extended-glob `case` patterns,
+  `coproc` and other constructs the parser does not read fall back to the fail-closed scan.
+- **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
+  variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
+  and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
+- **git worktree.** `git worktree add` is tracked as a branch switch that may apply to any repository in the
+  command line (stricter than git, which leaves the current work tree alone). `git worktree remove --force`
+  (which discards a work tree's uncommitted changes) is not denied by the hook; NEXORA-OP-1 §3 still forbids
+  deleting another workflow's work.
 - **Remote and other-machine execution.** `ssh host '…'` and commands run inside containers or remote sessions
   are not followed, except when the local command line itself contains a shell, `eval` or git word (for example
   `docker exec c bash -c '…'`).
@@ -237,8 +313,13 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   binary is not modelled (dashed `git-<subcommand>` names are).
 - **False positives by design.** Fail-closed rules also deny some honest commands. Examples are
   `eval "$(ssh-agent -s)"`, `bash -c "npm test $ARGS"`, `cat script | bash`, `bash <<'EOF' … EOF`,
-  `cat > s.mjs <<'EOF' … EOF` followed by `node s.mjs` in the same command, `case … esac` that names git,
-  `node` or `python` code that shells out (or calls `re.compile`) with computed arguments, `git push origin "$X"`,
-  `git checkout - && git push`, a switch followed by `;` (not `&&`) and a push from a session on `main`, and a
-  bare push in the same command line as `git checkout -b x origin/main`. Write these with literal values, use
-  `&&`, push an explicit refspec, run a script file, or ask the user.
+  `cat > s.mjs <<'EOF' … EOF` followed by `node s.mjs` in the same command, `node` or `python` code that shells
+  out (or calls `re.compile`) with computed arguments, `git push origin "$X"`, `git checkout - && git push`, a
+  switch followed by `;` (not `&&`) and a push from a session on `main`, a bare push in the same command line as
+  `git checkout -b x origin/main`, a branch-dependent push after a loop whose body changes directory without a
+  subshell (`for d in src tests; do cd $d; ls; cd ..; done; git push`: a failed `cd` keeps the old directory, so
+  the set keeps growing; `(cd $d && ls)` is allowed) or switches to a branch known only at run time, a function
+  that calls itself, a gh api write whose endpoint has `.`/`..` segments, a value read inside a loop used as a git
+  argument (`… | while read b; do git branch -d "$b"; done`; the `xargs` form is allowed), a variable that
+  `if`/`case` alternatives set to different values and then used as a push argument, and `gh repo sync "$X"`.
+  Write these with literal values, use `&&`, push an explicit refspec, run a script file, or ask the user.

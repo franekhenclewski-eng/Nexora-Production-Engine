@@ -157,6 +157,26 @@ describe("review input", () => {
   it("reads a plain { head_sha, findings } object", () => {
     expect(triage(emptyLedger(), review([finding()])).partialCoverage).toBe(false);
   });
+
+  it("GF-0033 a review_status or plain input without blocking_count has an unknown gate, never 0", () => {
+    const withoutGate = status({});
+    delete (withoutGate.review as Record<string, unknown>).blocking_count;
+    const fromStatus = parseReview(withoutGate);
+    const plain = review([finding()]);
+    for (const r of [fromStatus, plain]) {
+      expect(r.blockingCount).toBeNull();
+      const ledger = recordReview(emptyLedger(), r, "2026-12-20");
+      expect(ledger.entries[0]!.blocking).toBe("unknown");
+      expect(() => resolveEntry(ledger, "GF-0001", { status: "false-positive", resolution: WHY, evidence: ["test:tests/x.test.ts › y"] })).toThrow(
+        /blocking state is unknown.*needs user-decision/,
+      );
+      expect(renderTriage(triage(emptyLedger(), r))).toContain("blocking: unknown");
+    }
+    // An explicit gate is still read as given.
+    expect(parseReview(status({})).blockingCount).toBe(0);
+    expect(review([finding()], HEAD_A, { blocking_count: 0 }).blockingCount).toBe(0);
+    expect(recordReview(emptyLedger(), review([finding()], HEAD_A, { blocking_count: 0 }), "2026-12-20").entries[0]!.blocking).toBe(false);
+  });
 });
 
 describe("matching: only a Graphify key or an exact title makes a finding known", () => {
@@ -231,7 +251,16 @@ describe("recording reviews", () => {
       ["GF-0001", "open", 1],
       ["GF-0002", "open", 1],
     ]);
-    expect(recordReview(once, r, "2026-12-21")).toEqual(once);
+    expect(recordReview(once, r, "2026-12-20")).toEqual(once);
+  });
+
+  it("GF-0034 re-recording a known head with another date still widens firstSeenAt/lastSeenAt", () => {
+    const once = recordReview(emptyLedger(), review([finding()]), "2026-12-20");
+    const later = recordReview(once, review([finding()]), "2026-12-22");
+    expect(later.entries[0]).toMatchObject({ heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-22" });
+    const earlier = recordReview(later, review([finding()]), "2026-12-18");
+    expect(earlier.entries[0]).toMatchObject({ heads: [HEAD_A], firstSeenAt: "2026-12-18", lastSeenAt: "2026-12-22" });
+    expect(recordReview(earlier, review([finding()]), "2026-12-21")).toEqual(earlier); // a date inside the range changes nothing
   });
 
   it("a possible match becomes its own entry with a note, never an alias", () => {
@@ -311,6 +340,64 @@ describe("Graphify inline PR comments", () => {
     expect(r!.findings).toHaveLength(1);
     const once = recordReview(emptyLedger(), r!, "2026-12-20");
     expect(recordReview(once, r!, "2026-12-20")).toEqual(once);
+  });
+
+  describe("GF-0033 PR comments carry no blocking gate: fail closed", () => {
+    it("GF-0033 a review read from PR comments has an unknown blocking state and its entries need user-decision to be dismissed", () => {
+      const [r] = parseReviews([comment()]);
+      expect(r!.blockingCount).toBeNull();
+      const ledger = recordReview(emptyLedger(), r!, "2026-12-20");
+      expect(ledger.entries[0]!.blocking).toBe("unknown");
+      expect(() => resolveEntry(ledger, "GF-0001", { status: "false-positive", resolution: WHY, evidence: ["test:tests/x.test.ts › y"] })).toThrow(
+        /blocking state is unknown.*needs user-decision/,
+      );
+      expect(() =>
+        resolveEntry(ledger, "GF-0001", { status: "false-positive", resolution: WHY, evidence: ["test:tests/x.test.ts › y", "user-decision:chat 2026-12-20"] }),
+      ).not.toThrow();
+      expect(() => resolveEntry(ledger, "GF-0001", FIXED)).not.toThrow(); // a fix with a regression test needs no user
+      const report = renderTriage(triage(emptyLedger(), r!));
+      expect(report).toContain("blocking: unknown");
+      expect(report).toContain("user-decision");
+    });
+
+    it("GF-0033 an unknown gate upgrades a non-blocking entry, never downgrades a blocking one, and a known gate keeps unknown", () => {
+      const fromStatus = (blocking_count: number, head: string) =>
+        review([{ title: "A non-payment tool is treated as the payment provider", file: "src/analysis/gaps.ts", category: "bug" }], head, { blocking_count });
+      const nonBlocking = recordReview(emptyLedger(), fromStatus(0, HEAD_A), "2026-12-20");
+      expect(nonBlocking.entries[0]!.blocking).toBe(false);
+      const unknown = recordReview(nonBlocking, parseReviews([comment({ original_commit_id: HEAD_B })])[0]!, "2026-12-21");
+      expect(unknown.entries[0]!.blocking).toBe("unknown");
+      expect(recordReview(unknown, fromStatus(0, "c".repeat(64)), "2026-12-22").entries[0]!.blocking).toBe("unknown");
+      const blocking = recordReview(emptyLedger(), fromStatus(1, HEAD_A), "2026-12-20");
+      expect(recordReview(blocking, parseReviews([comment({ original_commit_id: HEAD_B })])[0]!, "2026-12-21").entries[0]!.blocking).toBe(true);
+    });
+
+    it("GF-0033 a re-posted finding already dismissed as false-positive with test evidence does not abort recording: it keeps its state, new findings are recorded and the report flags it", () => {
+      const fromStatus = review([{ title: "A non-payment tool is treated as the payment provider", file: "src/analysis/gaps.ts", category: "bug", key: KEY1 }], HEAD_A, {
+        blocking_count: 0,
+      });
+      const dismissed = resolveEntry(recordReview(emptyLedger(), fromStatus, "2026-12-20"), "GF-0001", {
+        status: "false-positive",
+        resolution: WHY,
+        evidence: ["test:tests/x.test.ts › y"],
+      });
+      const [again] = parseReviews([
+        comment({ original_commit_id: HEAD_B }),
+        comment({ original_commit_id: HEAD_B, body: body("A brand new finding", KEY2), html_url: "https://github.com/o/r/pull/1#discussion_r2" }),
+      ]);
+      const next = recordReview(dismissed, again!, "2026-12-21");
+      expect(next.entries.map((e) => [e.id, e.status, e.blocking, e.heads.length])).toEqual([
+        ["GF-0001", "false-positive", false, 2],
+        ["GF-0002", "open", "unknown", 1],
+      ]);
+      const report = renderTriage(triage(dismissed, again!));
+      expect(report).toContain("GF-0001 is closed as false-positive without user-decision: evidence");
+      expect(report).toContain("review_status");
+      // A dismissal the user already decided is raised to unknown like any other entry: nothing to flag.
+      const decided = resolveEntry(dismissed, "GF-0001", { evidence: ["test:tests/x.test.ts › y", "user-decision:chat 2026-12-20"] });
+      expect(recordReview(decided, again!, "2026-12-21").entries[0]!.blocking).toBe("unknown");
+      expect(renderTriage(triage(decided, again!))).not.toContain("GF-0001 is closed as false-positive without user-decision");
+    });
   });
 
   it("matches by Graphify key even when the wording changes completely, keeping the new wording as an alias", () => {
@@ -452,6 +539,76 @@ describe("graphify-triage CLI", () => {
     const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
     expect(() => run(["--ledger", "ledger.json"], cwd)).toThrow(/usage/);
     expect(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update", "--date", "2026-02-30"], cwd)).toThrow();
+  });
+
+  it("GF-0035 --date must be a real YYYY-MM-DD date (usage error, also without --update) and never overrides a review's own date", () => {
+    const comment = (head: string, createdAt: string, key: string) => ({
+      user: { login: "graphify-labs[bot]" },
+      path: "src/a.ts",
+      original_commit_id: head,
+      line: 1,
+      created_at: createdAt,
+      body: `**Risk** · x\n\n**Finding:** Finding ${key.slice(0, 1)}\n\n<!-- graphify-finding:v1 key=${key} -->`,
+    });
+    const cwd = setup([comment(HEAD_A, "2026-12-18T10:00:00Z", KEY1), comment(HEAD_B, "2026-12-19T10:00:00Z", KEY2)]);
+    for (const bad of ["2026-02-30", "20261220", "2026-12-20T00:00:00Z", "yesterday"]) {
+      for (const extra of [[], ["--update"]]) {
+        expect(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--date", bad, ...extra], cwd), bad).toThrow(
+          /--date must be a real calendar date YYYY-MM-DD[\s\S]*usage/,
+        );
+      }
+    }
+    expect(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8")).entries).toEqual([]);
+    run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-25"], cwd);
+    const saved = parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8")));
+    expect(saved.entries.map((e) => [e.id, e.firstSeenAt, e.lastSeenAt])).toEqual([
+      ["GF-0001", "2026-12-18", "2026-12-18"],
+      ["GF-0002", "2026-12-19", "2026-12-19"],
+    ]);
+  });
+
+  it("GF-0033 --update with PR comments that re-post a finding dismissed with test evidence still records the new findings", () => {
+    const prComment = (key: string, title: string) => ({
+      user: { login: "graphify-labs[bot]" },
+      path: "src/a.ts",
+      original_commit_id: HEAD_B,
+      line: 1,
+      created_at: "2026-12-21T10:00:00Z",
+      body: `**Risk** · x\n\n**Finding:** ${title}\n\n<!-- graphify-finding:v1 key=${key} -->`,
+    });
+    const cwd = setup([prComment(KEY1, "Dismissed earlier"), prComment(KEY2, "Brand new")]);
+    const dismissed = {
+      id: "GF-0001",
+      title: "Dismissed earlier",
+      graphifyKeys: [KEY1],
+      file: "src/a.ts",
+      symbol: null,
+      category: "bug",
+      severity: "risk",
+      blocking: false,
+      status: "false-positive",
+      heads: [HEAD_A],
+      firstSeenAt: "2026-12-20",
+      lastSeenAt: "2026-12-20",
+      resolution: WHY,
+      evidence: ["test:tests/x.test.ts › y"],
+    };
+    writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries: [dismissed] }));
+    const result = run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update"], cwd);
+    expect(result.updated).toBe(true);
+    expect(result.output).toContain("GF-0001 is closed as false-positive without user-decision: evidence");
+    const saved = parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8")));
+    expect(saved.entries.map((e) => [e.id, e.status, e.blocking, e.heads.length])).toEqual([
+      ["GF-0001", "false-positive", false, 2],
+      ["GF-0002", "open", "unknown", 1],
+    ]);
+  });
+
+  it("GF-0035 --date is the fallback for a review that carries no date of its own", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update", "--date", "2026-12-15"], cwd);
+    const saved = parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8")));
+    expect(saved.entries.map((e) => [e.firstSeenAt, e.lastSeenAt])).toEqual([["2026-12-15", "2026-12-15"]]);
   });
 
   describe("concurrent --update (GF-0028)", () => {
@@ -688,11 +845,25 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
 
   function runPolicyAfter(edit: (root: string) => void): { status: number | null; output: string } {
     dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
-    cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) });
+    cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) && !/[\\/]\.claude[\\/]worktrees$/.test(src) });
     edit(dir);
     const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), dir], { encoding: "utf8" });
     return { status: result.status, output: result.stdout + result.stderr };
   }
+
+  it("ignores nested checkouts (.claude/worktrees/, or a directory with its own .git), but not a plain copy", () => {
+    const copyPolicy = (root: string, at: string, withGit: boolean): void => {
+      const wt = join(root, at);
+      mkdirSync(join(wt, "docs/policy"), { recursive: true });
+      writeFileSync(join(wt, "docs/policy/OPERATING-POLICY.md"), readFileSync(join(root, "docs/policy/OPERATING-POLICY.md"), "utf8"));
+      if (withGit) writeFileSync(join(wt, ".git"), "gitdir: /elsewhere/.git/worktrees/wf_x\n");
+    };
+    expect(runPolicyAfter((root) => copyPolicy(root, ".claude/worktrees/wf_x", false)).status).toBe(0);
+    expect(runPolicyAfter((root) => copyPolicy(root, "elsewhere/wf_x", true)).status).toBe(0);
+    const plain = runPolicyAfter((root) => copyPolicy(root, "elsewhere/wf_x", false));
+    expect(plain.status).toBe(1);
+    expect(plain.output).toContain("elsewhere/wf_x/docs/policy/OPERATING-POLICY.md duplicates a policy section");
+  });
 
   it("fails when §11 is removed from the policy", () => {
     const { status, output } = runPolicyAfter((root) => {
@@ -763,6 +934,18 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(claude.output).toContain("CLAUDE.md must keep the stage-report rule");
   });
 
+  it("GF-0039 a later subsection cannot satisfy the §8a report requirements", () => {
+    const result = runPolicyAfter((root) => {
+      const path = join(root, "docs/policy/OPERATING-POLICY.md");
+      const text = readFileSync(path, "utf8")
+        .replace("**Proposals**", "proposals")
+        .replace("## 9. Persistence", "### 8b. Later subsection\n\nIt mentions **Proposals**.\n\n## 9. Persistence");
+      writeFileSync(path, text);
+    });
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("§8a must require **Proposals**");
+  });
+
   it("fails when reports stop being detailed or lose their closing To fix / Proposals sections", () => {
     for (const needle of ["**detailed**", "**To fix**", "**Proposals**"]) {
       const policy = runPolicyAfter((root) => {
@@ -794,6 +977,21 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", () => {
     expect(ci.status).toBe(1);
     expect(ci.output).toContain("ci.yml must run npm run check:ledger");
   });
+
+  it("GF-0032 fails when the CI workflow that must run check:ledger is deleted", () => {
+    const { status, output } = runPolicyAfter((root) => rmSync(join(root, ".github/workflows/ci.yml")));
+    expect(status).toBe(1);
+    expect(output).toContain("missing .github/workflows/ci.yml (CI must run npm run check:ledger, NEXORA-OP-1 §11)");
+  });
+
+  it.each(["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"])(
+    "GF-0032 fails when %s, which must describe the ledger triage, is deleted",
+    (file) => {
+      const { status, output } = runPolicyAfter((root) => rmSync(join(root, file)));
+      expect(status).toBe(1);
+      expect(output).toContain(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);
+    },
+  );
 
   it("fails when §2.5 (the gated merge) is removed or stops naming npm run merge-pr", () => {
     const removed = runPolicyAfter((root) => {

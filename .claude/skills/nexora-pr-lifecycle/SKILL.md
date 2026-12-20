@@ -14,7 +14,9 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
 5. Subscribe to PR activity when the environment supports it; otherwise poll check-runs at sensible intervals.
 6. On failures: root cause → fix → regression test → push → re-check (PR-LIFECYCLE §5).
 7. Compatibility (NEXORA-OP-1 §11), after every push: GitHub — workflow runs, required checks, mergeability; Graphify —
-   `review_status` for the **current** head SHA (older head = stale). Fix every error, then re-check.
+   `review_status` for the **current** head SHA once it arrives (older head = stale for the changes after it). Fix
+   every error, then re-check. Do not hold a ready PR for the head's review: the merge needs one finished review of
+   the PR with all findings resolved (step 10).
 8. Graphify ledger (docs/quality/GRAPHIFY-LEDGER.md): save the review JSON outside the repo, run
    `npm run graphify:triage -- <file>` (current head only; none yet = pending); fix new findings and possible
    matches, re-verify recurring resolved ones with `npm run check:ledger` instead of re-working them; `--update`
@@ -22,5 +24,9 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
 9. Report with NEXORA-OP-1 §8 fields (Graphify: new / fixed / known-recurring `GF-` ids) and one §7 status.
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
     `--dry-run` first; exit 3 = wait and retry, exit 1 = fix). Never a raw merge command, the merge API, the UI or an
-    admin bypass. PRs the agent did not create or that touch §2.5/§3/the guard rails need the user's go-ahead.
-    Afterwards verify CI on `main` for the merge commit and report `MERGED — VERIFIED`.
+    admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5; the
+    gate refuses them) need the user's go-ahead.
+    The merge needs one finished Graphify review of the PR (any commit, made for this PR) with all its findings resolved, not a review
+    of the head. Afterwards verify CI on `main` for the merge commit and report `MERGED — VERIFIED`; if it printed
+    "Graphify review of <sha> pending", triage that head's review when it arrives and fix its findings in a
+    follow-up PR (NEXORA-OP-1 §11).

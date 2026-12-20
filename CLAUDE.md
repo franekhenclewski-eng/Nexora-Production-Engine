@@ -24,14 +24,19 @@ development lifecycle proceeds autonomously.
 - **Never without explicit authorization:** force-push, history rewrite, merge into `main` except through the gated
   `npm run merge-pr` (NEXORA-OP-1 §2.5), deleting important branches/data, destructive cleanup, weakening required checks.
 - **Merging:** the agent merges its own ready PRs into `main` itself, only with `npm run merge-pr -- <n>` after the §11
-  verification of the head; never raw merge commands, the UI or an admin bypass (NEXORA-OP-1 §2.5). PRs not created
-  by the agent, or changing §2.5/§3/guard rails, still need the user's go-ahead (the gate refuses protected paths).
+  verification of the head; never raw merge commands, the UI or an admin bypass (NEXORA-OP-1 §2.5). Ordinary changes
+  (dependencies, other workflows, agents, skills, docs, code) are merged by the agent; PRs not created by the agent, or
+  changing the permission core (`docs/policy/`, `.claude/settings*.json`, the hook, `check:policy`, `ci.yml`, the
+  gate and what decides the code it runs, Verify/gate scripts in `package.json`, permission keys in `.claude/` files;
+  full list in NEXORA-OP-1 §2.5), still need the user's go-ahead (the gate refuses them).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
 - **Before every push:** right branch, only intended changes, no secrets or sensitive data.
-- **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (review of the current head)
-  and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11, `npm run graphify:triage`).
+- **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current
+  head once it arrives) and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11,
+  `npm run graphify:triage`). A merge needs one finished Graphify review of the PR with every finding resolved, not a
+  review of every head; the final head's review is triaged after the merge and fixed in a follow-up PR (§2.5, §11).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
   End PR reports with a status from NEXORA-OP-1 §7.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,

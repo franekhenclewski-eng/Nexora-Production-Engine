@@ -10,7 +10,9 @@
  * `{ head_sha, findings }`. The triage is for the review of the CURRENT head (`git rev-parse HEAD`) unless
  * --head names another commit; without a review of that head it fails, because an older review proves
  * nothing about the current code (report Graphify as pending). --update records every review in the
- * input, oldest first, in the ledger; statuses are never changed by the tool.
+ * input, oldest first, in the ledger; statuses are never changed by the tool. Each review is dated by its
+ * own date (the comments' or review_status's); --date (a real calendar date, YYYY-MM-DD) is only the
+ * fallback for a review that carries none, and today's date is the last resort.
  *
  * --check-evidence runs the tests cited as evidence and fails unless every test:, doc: and commit:
  * evidence holds.
@@ -32,7 +34,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { checkEvidence, citedTestFiles, gitCommitLookup, runCitedTests } from "./graphify-evidence.js";
-import { parseLedger, parseReviews, recordReview, renderTriage, triage } from "./graphify-ledger.js";
+import { isIsoDate, parseLedger, parseReviews, recordReview, renderTriage, triage } from "./graphify-ledger.js";
 
 export const DEFAULT_LEDGER = "docs/quality/graphify-ledger.json";
 
@@ -222,6 +224,9 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     },
   });
   const ledgerPath = resolve(cwd, values.ledger);
+  if (values.date !== undefined && !isIsoDate(values.date)) {
+    throw new Error(`--date must be a real calendar date YYYY-MM-DD, got ${JSON.stringify(values.date)}\n${USAGE}`);
+  }
 
   if (values["check-evidence"]) {
     if (positionals.length > 0) throw new Error(USAGE);
@@ -271,7 +276,8 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     const ledger = parseLedger(JSON.parse(original.toString("utf8")));
     const output = renderTriage(triage(ledger, review));
     const today = new Date().toISOString().slice(0, 10);
-    const next = reviews.reduce((acc, r) => recordReview(acc, r, values.date ?? r.seenAt ?? today), ledger);
+    // A review's own date wins: --date must not re-date every review in the input to one day.
+    const next = reviews.reduce((acc, r) => recordReview(acc, r, r.seenAt ?? values.date ?? today), ledger);
     options.beforeWrite?.();
     writeIfUnchanged(ledgerPath, sha256(original), `${JSON.stringify(next, null, 2)}\n`, values.ledger);
     return { output: `${output}\nLedger updated: ${values.ledger}\n`, updated: true, ok: true };

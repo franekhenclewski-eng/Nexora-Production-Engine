@@ -1,4 +1,4 @@
-import { bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
+import { bookingChannels, bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { managedCommerceExample, migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
 import type {
@@ -227,18 +227,24 @@ export function detectDependencies(
     // Only candidates for the booking system: a payment-only entry ("Acme Pay") is not one (GF-0013), and an
     // entry whose name says nothing about booking ("Trello") is never presumed to be it (GF-0022).
     const { hinted: candidates, unhinted } = providerCandidates(brief, "booking");
+    // A calendar or OTA channel in constraints.mustUse is integrated with the booking system, never presented as it (GF-0037).
+    const channels = bookingChannels(brief);
+    const channelNote =
+      channels.length === 0
+        ? ""
+        : ` ${channels.join("; ")} (constraints.mustUse) ${channels.length === 1 ? "is integrated with it as a calendar or listing channel" : "are integrated with it as calendars or listing channels"}, not as the booking system.`;
     add({
       id: "booking-provider",
       kind: "account",
       title: "Booking / scheduling provider",
       reason:
-        named.length > 0
+        (named.length > 0
           ? `Online booking uses the scheduling service named in the brief (${named.join("; ")}), connected to the client's calendar; the client grants NEXORA integration access.`
           : candidates.length > 0
             ? `Online booking presumably uses the system named in constraints.mustUse (${candidates.join("; ")}); the client confirms it and grants NEXORA integration access.`
             : unhinted.length > 0
               ? `${bookingDependencyReason(brief)} Whether the tool required in constraints.mustUse (${unhinted.join("; ")}) is that system is confirmed with the client; it is not assumed.`
-              : bookingDependencyReason(brief),
+              : bookingDependencyReason(brief)) + (named.length > 0 ? "" : channelNote),
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",

@@ -5,7 +5,8 @@
 // flags, wrappers (`env -i`, `timeout 60`, `sudo -u x`, `git -C <dir>`), or git commands that run inside
 // command substitutions, process substitutions, `bash -c '…'`, `eval`, heredocs fed to a shell or
 // `xargs`. This hook parses each command the way the shell does (quotes, expansions, nesting) and
-// checks every git/gh command that would actually run. Literal text that is never executed (commit
+// checks every git/gh command that would actually run, including inside compound commands (if, while,
+// until, for, select, case, { …; }, [[ … ]], (( … ))). Literal text that is never executed (commit
 // messages, `echo '…'`, quoted heredocs fed to `cat`) is not a command and is allowed.
 //
 // Branch-dependent pushes (no refspec, `HEAD`, or a refspec computed at run time) are judged by the
@@ -34,7 +35,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve as resolvePath } from "node:path";
+import { basename, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROTECTED = new Set(["main"]);
@@ -68,23 +69,206 @@ class ParseError extends Error {}
 
 // ---------------------------------------------------------------------------------------------
 // Parser: shell source → list of nodes. A node is a simple command { type: "cmd", words, redirs,
-// heredocs, op, raw } or a subshell { type: "group", body, redirs, op, raw }; `op` is the operator that
-// follows it (&&, ||, |, ;, &, newline or null). A word is a list of segments: literal text (quoted or
-// not), a variable, a command substitution (parsed body) or an unknown value.
+// heredocs, op, raw }, a subshell { type: "group", body } or a compound command: { type: "brace",
+// body } for `{ …; }`, { type: "if", clauses: [{ cond, body }], elseBody }, { type: "loop", cond, body }
+// for while/until, { type: "for", name, words, body } for for/select over words (words null: "$@"),
+// { type: "for", arith, segs, body } for `for ((…))`, { type: "case", word, arms: [{ patterns, body,
+// term }] } and { type: "arith", text, segs } for `(( … ))`; `[[ … ]]` is a "cmd" whose words are the
+// test's operands. Every node also has redirs, heredocs, op and raw; `op` is the operator that follows
+// it (&&, ||, |, ;, &, newline or null). The compound command after NAME() or `function NAME` has
+// `defines: NAME` (a function body). A word is a list of segments: literal text (quoted or not), a
+// variable, a command substitution (parsed body) or an unknown value.
 // ---------------------------------------------------------------------------------------------
 
 const WORD_END = " \t\r\n;&|()<>";
 const REDIRECT_OPS = ["&>>", "&>", "<<<", "<<-", "<<", "<>", "<&", ">>", ">&", ">|", "<", ">"];
+// Reserved words, recognised only in command position (bash: unquoted, followed by a blank or operator).
+const KEYWORD = /(if|then|elif|else|fi|do|done|case|esac|while|until|for|select|function|time|\{|\}|!|\[\[)(?=[ \t\r\n;&|()<>]|$)/y;
+// Words that close a compound command's list; they cannot start a command of their own.
+const CLOSERS = new Set(["then", "elif", "else", "fi", "do", "done", "esac", "}"]);
 
 class Parser {
   constructor(src) {
     this.src = src;
     this.i = 0;
     this.pending = []; // heredocs whose body starts after the next newline
+    this.stop = null; // the closing word (or ;; ;& ;;&) that ended the last list parsed with `stops`
   }
 
   parse() {
     return this.parseList(null);
+  }
+
+  /** The reserved word at this.i, else null. */
+  keyword() {
+    KEYWORD.lastIndex = this.i;
+    return KEYWORD.exec(this.src)?.[1] ?? null;
+  }
+
+  /** True when the unquoted word `w` starts at this.i and ends there (followed by a blank, operator or the end). */
+  atWord(w) {
+    const after = this.src[this.i + w.length];
+    return this.src.startsWith(w, this.i) && (after === undefined || WORD_END.includes(after));
+  }
+
+  /** Skips blanks, comments and newlines (reading any here-document bodies that start after them). */
+  skipNewlines() {
+    for (;;) {
+      this.skipBlanks();
+      const c = this.src[this.i];
+      if (c === "\n") {
+        this.i++;
+        this.readHeredocs();
+      } else if (c === "#") {
+        while (this.i < this.src.length && this.src[this.i] !== "\n") this.i++;
+      } else return;
+    }
+  }
+
+  /** The text of an arithmetic expression from `from` to its closing `))`; null when there is none. */
+  arithmeticEnd(from) {
+    const src = this.src;
+    let depth = 0;
+    let j = from;
+    for (; j < src.length; j++) {
+      if (src[j] === "(") depth++;
+      else if (src[j] === ")") {
+        if (depth === 0) break;
+        depth--;
+      }
+    }
+    return src[j] === ")" && src[j + 1] === ")" ? j : -1;
+  }
+
+  /** Parses the compound command that starts with reserved word `kw` at this.i. */
+  parseCompound(kw) {
+    const start = this.i;
+    this.i += kw.length;
+    const node = (type, fields) => ({ type, ...fields, redirs: [], heredocs: [], start, op: null });
+    switch (kw) {
+      case "{":
+        return node("brace", { body: this.parseList(null, ["}"]) });
+      case "if": {
+        const clauses = [];
+        let elseBody = null;
+        for (;;) {
+          const cond = this.parseList(null, ["then"]);
+          const body = this.parseList(null, ["elif", "else", "fi"]);
+          clauses.push({ cond, body });
+          if (this.stop === "elif") continue;
+          if (this.stop === "else") elseBody = this.parseList(null, ["fi"]);
+          return node("if", { clauses, elseBody });
+        }
+      }
+      case "while":
+      case "until": {
+        const cond = this.parseList(null, ["do"]);
+        return node("loop", { cond, body: this.parseList(null, ["done"]) });
+      }
+      case "for":
+      case "select": {
+        this.skipBlanks();
+        if (kw === "for" && this.src.startsWith("((", this.i)) {
+          const end = this.arithmeticEnd(this.i + 2);
+          if (end < 0) throw new ParseError("unterminated for ((");
+          const text = this.src.slice(this.i + 2, end);
+          this.i = end + 2;
+          this.loopHead();
+          return node("for", { arith: text, segs: new Parser(text).readDq(null), body: this.parseList(null, ["done"]) });
+        }
+        const name = litWord(this.readWord());
+        if (!name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new ParseError(`invalid ${kw} variable`);
+        this.skipNewlines();
+        let words = null;
+        if (this.atWord("in")) {
+          this.i += 2;
+          words = [];
+          for (;;) {
+            this.skipBlanks();
+            const c = this.src[this.i];
+            if (c === undefined) throw new ParseError(`unterminated ${kw}`);
+            if (c === ";" || c === "\n") break;
+            if (c === "#") {
+              while (this.i < this.src.length && this.src[this.i] !== "\n") this.i++;
+              continue;
+            }
+            const w = this.readWord();
+            if (!w.raw) throw new ParseError(`unexpected ${c} in a ${kw} word list`);
+            words.push(w);
+          }
+        }
+        this.loopHead();
+        return node("for", { name, words, body: this.parseList(null, ["done"]) });
+      }
+      case "case": {
+        this.skipBlanks();
+        const word = this.readWord();
+        if (!word.raw) throw new ParseError("missing case word");
+        this.skipNewlines();
+        if (!this.atWord("in")) throw new ParseError("missing in after the case word");
+        this.i += 2;
+        const arms = [];
+        for (;;) {
+          this.skipNewlines();
+          if (this.src[this.i] === undefined) throw new ParseError("missing esac");
+          if (this.atWord("esac")) {
+            this.i += 4;
+            break;
+          }
+          if (this.src[this.i] === "(") this.i++;
+          const patterns = [];
+          for (;;) {
+            this.skipBlanks();
+            const w = this.readWord();
+            if (!w.raw) throw new ParseError("missing case pattern");
+            patterns.push(w);
+            this.skipBlanks();
+            const c = this.src[this.i++];
+            if (c === ")") break;
+            if (c !== "|") throw new ParseError("unexpected character in a case pattern");
+          }
+          const body = this.parseList(null, ["esac", ";;", ";&", ";;&"]);
+          arms.push({ patterns, body, term: this.stop });
+          if (this.stop === "esac") break;
+        }
+        return node("case", { word, arms });
+      }
+      case "[[": {
+        // The test's operands are words; &&, ||, <, >, ( and ) are its own operators, not the shell's.
+        const words = [{ segs: [{ k: "lit", v: "[[", q: false }], raw: "[[" }];
+        for (;;) {
+          this.skipBlanks();
+          const c = this.src[this.i];
+          if (c === undefined) throw new ParseError("missing ]]");
+          if (c === "\n") {
+            this.i++;
+            this.readHeredocs();
+          } else if (this.atWord("]]")) {
+            this.i += 2;
+            return { type: "cmd", words, redirs: [], heredocs: [], start, op: null, closed: true };
+          } else if ("&|<>()".includes(c)) {
+            const op = (c === "&" || c === "|") && this.src[this.i + 1] === c ? c + c : c;
+            this.i += op.length;
+            words.push({ segs: [{ k: "lit", v: op, q: true }], raw: op });
+          } else {
+            const w = this.readWord();
+            if (!w.raw) throw new ParseError("unexpected character in [[ ]]");
+            words.push(w);
+          }
+        }
+      }
+      default:
+        throw new ParseError(`unexpected ${kw}`);
+    }
+  }
+
+  /** The `;` / newlines and `do` between a for/select head and its body. */
+  loopHead() {
+    this.skipBlanks();
+    if (this.src[this.i] === ";") this.i++;
+    this.skipNewlines();
+    if (!this.atWord("do")) throw new ParseError("missing do");
+    this.i += 2;
   }
 
   skipBlanks() {
@@ -96,12 +280,25 @@ class Parser {
     }
   }
 
-  /** Parses commands until `closer` (")") or the end of the source. */
-  parseList(closer) {
+  /**
+   * Parses commands until `closer` (")") or the end of the source; with `stops`, until one of those
+   * reserved words in command position (or, for a case arm, ;; ;& ;;&), recorded in this.stop.
+   */
+  parseList(closer, stops = null) {
     const src = this.src;
     const nodes = [];
     let cur = null;
-    const ensure = () => (cur ??= { type: "cmd", words: [], redirs: [], heredocs: [], start: this.i, op: null });
+    // The name of a function whose body (the next compound command) is being read: NAME() / function NAME.
+    let fnName = null;
+    const ensure = () => {
+      if (!cur) fnName = null;
+      return (cur ??= { type: "cmd", words: [], redirs: [], heredocs: [], start: this.i, op: null });
+    };
+    const defines = (node) => {
+      if (fnName !== null) node.defines = fnName;
+      fnName = null;
+      return node;
+    };
     const finish = (op) => {
       if (!cur) return;
       cur.op = op;
@@ -115,11 +312,12 @@ class Parser {
       const next = src[this.i + 1];
       if (c === undefined) {
         if (closer) throw new ParseError("unterminated substitution or subshell");
+        if (stops) throw new ParseError(`missing ${stops.join(" or ")}`);
         finish(null);
         return nodes;
       }
       if (c === ")") {
-        if (closer !== ")") throw new ParseError("unexpected )");
+        if (closer !== ")" || stops) throw new ParseError("unexpected )");
         finish(null);
         this.i++;
         return nodes;
@@ -135,7 +333,15 @@ class Parser {
         continue;
       }
       if (c === ";") {
-        if (next === ";" || next === "&") throw new ParseError("case clauses are not parsed");
+        if (next === ";" || next === "&") {
+          // ;; ;& ;;& end a case arm; anywhere else they are a syntax error.
+          if (!stops?.includes(";;")) throw new ParseError("unexpected ;; outside a case arm");
+          finish(";");
+          const term = next === "&" ? ";&" : src[this.i + 2] === "&" ? ";;&" : ";;";
+          this.i += term.length;
+          this.stop = term;
+          return nodes;
+        }
         finish(";");
         this.i++;
         continue;
@@ -160,6 +366,64 @@ class Parser {
           this.i += next === "&" ? 2 : 1;
         }
         continue;
+      }
+      // Command position (nothing read yet, or a compound command just ended): reserved words.
+      const kw = !cur || cur.type !== "cmd" || cur.closed ? this.keyword() : null;
+      if (kw && stops?.includes(kw)) {
+        finish(null);
+        this.i += kw.length;
+        this.stop = kw;
+        return nodes;
+      }
+      if (kw && cur) throw new ParseError(`unexpected ${kw} after a compound command`);
+      if (kw === "!") {
+        this.i++; // pipeline negation: the commands that follow are checked as usual
+        continue;
+      }
+      if (kw === "time") {
+        // `time` before a compound command (time { …; }, time for …); `time cmd` is the wrapper below.
+        let j = this.i + 4;
+        while (src[j] === " " || src[j] === "\t") j++;
+        if (src.startsWith("-p", j) && /[ \t]/.test(src[j + 2] ?? "")) for (j += 2; src[j] === " " || src[j] === "\t"; ) j++;
+        const save = this.i;
+        this.i = j;
+        const following = src[j] === "(" ? "(" : this.keyword();
+        if (following && following !== "time" && following !== "function" && !CLOSERS.has(following)) continue;
+        this.i = save;
+      } else if (kw === "function") {
+        // function NAME [()] compound-command: the body is checked here and again at each call (node.defines).
+        this.i += kw.length;
+        this.skipBlanks();
+        const nameWord = this.readWord();
+        if (!nameWord.raw) throw new ParseError("missing function name");
+        fnName = litWord(nameWord);
+        this.skipBlanks();
+        if (src[this.i] === "(") {
+          this.i++;
+          this.skipBlanks();
+          if (src[this.i] !== ")") throw new ParseError("unexpected (");
+          this.i++;
+        }
+        // The body must be a compound command (anything else is a syntax error the scan below handles).
+        this.skipNewlines();
+        const body = src[this.i] === "(" ? "(" : this.keyword();
+        if (!body || CLOSERS.has(body) || ["!", "time", "function"].includes(body)) throw new ParseError("a function body must be a compound command");
+        continue;
+      } else if (kw && CLOSERS.has(kw)) {
+        throw new ParseError(`unexpected ${kw}`);
+      } else if (kw) {
+        cur = defines(this.parseCompound(kw));
+        continue;
+      }
+      if (!cur && c === "(" && next === "(") {
+        // (( arithmetic )) as a command; without a matching )) it is two nested subshells.
+        const end = this.arithmeticEnd(this.i + 2);
+        if (end >= 0) {
+          const text = src.slice(this.i + 2, end);
+          cur = defines({ type: "arith", text, segs: new Parser(text).readDq(null), redirs: [], heredocs: [], start: this.i, op: null });
+          this.i = end + 2;
+          continue;
+        }
       }
       if (c === "(") {
         const last = cur?.type === "cmd" ? cur.words[cur.words.length - 1] : null;
@@ -188,11 +452,12 @@ class Parser {
           continue;
         }
         if (cur && cur.type === "cmd" && this.isFunctionName(cur)) {
-          // name() compound-command: the body that follows is parsed as ordinary commands.
+          // name() compound-command: the body is checked here and again at each call (node.defines).
           this.i++;
           this.skipBlanks();
           if (src[this.i] !== ")") throw new ParseError("unexpected (");
           this.i++;
+          fnName = litWord(cur.words[cur.words.length - 1]);
           cur = null;
           continue;
         }
@@ -200,12 +465,12 @@ class Parser {
         const start = this.i;
         this.i++;
         const body = this.parseList(")");
-        cur = { type: "group", body, redirs: [], heredocs: [], start, op: null };
+        cur = defines({ type: "group", body, redirs: [], heredocs: [], start, op: null });
         continue;
       }
       if ((c === "<" || c === ">") && next === "(") {
         const target = ensure();
-        if (target.type !== "cmd") throw new ParseError("unexpected word after a subshell");
+        if (target.type !== "cmd" || target.closed) throw new ParseError("unexpected word after a compound command");
         target.words.push(this.readProcessSubstitution());
         continue;
       }
@@ -220,7 +485,7 @@ class Parser {
         continue;
       }
       const target = ensure();
-      if (target.type !== "cmd") throw new ParseError("unexpected word after a subshell");
+      if (target.type !== "cmd" || target.closed) throw new ParseError("unexpected word after a compound command");
       // `function NAME { …; }` (no parentheses): like NAME() { …; }, the body is parsed as commands.
       if (target.words.length === 2 && litWord(target.words[0]) === "function" && litWord(target.words[1]) !== null) target.words = [];
       target.words.push(word);
@@ -574,12 +839,14 @@ function forkCtx(ctx) {
  * Records a shell variable. A variable assigned a second, different value (for example only on one
  * branch of `cond && X=…`) has no single known value: it becomes unknown.
  */
-function setVar(vars, name, value, exported, refSafe = false) {
-  const prev = vars.get(name);
+function setVar(vars, name, value, exported, refSafe = false, unconditional = false) {
+  const old = vars.get(name);
+  // A value an earlier loop iteration may have left (widened) is replaced by an assignment that always runs.
+  const prev = old?.widened && unconditional ? undefined : old;
   const known = prev && !prev.unset ? prev.value : undefined;
   const next = known !== undefined && known !== value ? UNKNOWN : value;
   // `B=$(git branch --show-current)` keeps the ref-name guarantee only while B is never reassigned.
-  vars.set(name, { value: next, exported: exported || (prev?.exported ?? false), refSafe: refSafe && !prev });
+  vars.set(name, { value: next, exported: exported || (old?.exported ?? false), refSafe: refSafe && !prev });
 }
 
 /**
@@ -613,8 +880,21 @@ function evaluate(nodes, ctx) {
   let listStart = ctx.cwds.slice();
   let headStart = snapshotHeads(ctx);
   let piped = null;
+  let prevOp = null;
   for (const node of nodes) {
-    evalNode(node, ctx, piped);
+    // An assignment that runs whatever came before it: not after && / ||, not in a pipeline or in the
+    // background, and not inside a compound command or function that itself runs only conditionally.
+    const unconditional = !ctx.conditional && prevOp !== "&&" && prevOp !== "||" && !piped && node.op !== "|" && node.op !== "&";
+    if (unconditional || node.type === "cmd") evalNode(node, ctx, piped, unconditional);
+    else {
+      ctx.conditional = (ctx.conditional ?? 0) + 1;
+      try {
+        evalNode(node, ctx, piped);
+      } finally {
+        ctx.conditional--;
+      }
+    }
+    prevOp = node.op;
     piped = node.op === "|" ? `${piped ? `${piped} | ` : ""}${node.raw ?? ""}` : null;
     if (node.op === "||") {
       ctx.cwds = union(ctx.cwds, listStart);
@@ -629,37 +909,399 @@ function evaluate(nodes, ctx) {
   }
 }
 
-function evalNode(node, ctx, piped) {
-  if (node.type === "group") {
-    evaluate(node.body, forkCtx(ctx));
-    for (const r of node.redirs) expandWord(r.word, ctx);
-    return;
-  }
-  const expanded = node.words.map((w) => expandWord(w, ctx));
+const INPUT_OPS = new Set(["<", "<<<", "<&", "<>"]);
+
+/**
+ * Standard input of a command or compound command: its own input redirection (a here-string, a
+ * here-document, `< <(producer)`; a file gives { stdin: null }), else the pipe it reads from, else the
+ * input of the enclosing compound command or shell (ctx.input: `… | while read x; do …; done`, `{ …; } <<<
+ * '…'`, `echo … | bash -c '…'`). Expands the redirection words and records the files they write
+ * (also for `( … ) > file` and `>&file`, GF-0030).
+ */
+function commandInput(node, ctx, piped) {
   let stdin = null;
+  let own = node.heredocs.length > 0;
   for (const r of node.redirs) {
     const fields = expandWord(r.word, ctx).fields;
+    if (INPUT_OPS.has(r.op)) own = true;
     if (r.op === "<<<") stdin = { text: fields.map((f) => f.text).join(" ") };
     // `< <(producer)`: standard input is produced by a command at run time.
     else if (r.op === "<" && fields.some((f) => f.proc)) stdin = { text: UNK, proc: true };
-    else if ([">", ">>", ">|", "&>", "&>>", "<>"].includes(r.op)) recordWrites(ctx, fields);
+    else recordRedirect(ctx, r.op, fields);
   }
   for (const doc of node.heredocs) {
     // An unquoted heredoc's $(…) run now; its $var / $(…) parts are unknown (UNK) in the text.
     const text = doc.quoted ? doc.body : doc.segs.map((seg) => segText(seg, ctx, true)).join("");
     stdin = { text };
   }
+  if (own) return { stdin, piped };
+  if (piped) return { stdin: null, piped };
+  return { stdin: ctx.input?.stdin ?? null, piped: ctx.input?.piped ?? null };
+}
+
+/** Runs `fn` with ctx.input set to `input` (the standard input commands inside inherit). */
+function withInput(ctx, input, fn) {
+  const saved = ctx.input;
+  ctx.input = input.stdin || input.piped ? input : null;
+  try {
+    return fn();
+  } finally {
+    ctx.input = saved;
+  }
+}
+
+function evalNode(node, ctx, piped, unconditional = false) {
+  // Substitutions in the words of a pipeline element read that element's standard input.
+  const outer = piped ? { stdin: null, piped } : (ctx.input ?? { stdin: null, piped: null });
+  if (node.type !== "cmd") {
+    evalCompound(node, ctx, outer, piped);
+    // NAME() compound: the body was checked where it is defined; calls check it again where they run.
+    if (node.defines) defineFunction(ctx, node);
+    return;
+  }
+  const expanded = withInput(ctx, outer, () => node.words.map((w) => expandWord(w, ctx)));
+  const { stdin, piped: pipedIn } = withInput(ctx, outer, () => commandInput(node, ctx, piped));
+  piped = pipedIn;
   let k = 0;
   const assigns = [];
   while (k < expanded.length && expanded[k].assign) assigns.push(expanded[k++].assign);
   const rest = expanded.slice(k);
   if (rest.every((e) => e.variants.every((v) => v.length === 0))) {
-    for (const a of assigns) setVar(ctx.vars, a.name, a.value, false, a.refSafe);
+    for (const a of assigns) setVar(ctx.vars, a.name, a.value, false, a.refSafe, unconditional);
     return;
   }
   const vars = new Map(ctx.vars);
   for (const a of assigns) vars.set(a.name, { value: a.value, exported: true });
   analyzeVariants(rest, { ctx, vars, stdin, piped, appended: ctx.appended ?? false, replace: ctx.replace ?? null, feed: ctx.feed ?? null, op: node.op });
+}
+
+/**
+ * Subshells and compound commands. Every command inside is checked like a top-level command, with the
+ * standard input of the compound command. Alternatives (if/elif/else, case arms) are each evaluated
+ * from the state they start in, and the shell state afterwards (directories, variables, branches) is the
+ * union of their outcomes. Loops are run to a fixed point (evalLoop).
+ */
+function evalCompound(node, ctx, outer, piped) {
+  const input = withInput(ctx, outer, () => commandInput(node, ctx, piped));
+  if (node.type === "group") {
+    const sub = forkCtx(ctx);
+    return withInput(sub, input, () => evaluate(node.body, sub));
+  }
+  return withInput(ctx, input, () => {
+    switch (node.type) {
+      case "brace":
+        return evaluate(node.body, ctx);
+      case "arith":
+        return evalArith(node.text, node.segs, ctx);
+      case "if": {
+        const outcomes = [];
+        for (const { cond, body } of node.clauses) {
+          evaluate(cond, ctx);
+          const tested = saveState(ctx);
+          evaluate(body, ctx);
+          outcomes.push(saveState(ctx));
+          restoreState(ctx, tested); // the next elif / else runs after this condition failed
+        }
+        if (node.elseBody) evaluate(node.elseBody, ctx);
+        outcomes.push(saveState(ctx));
+        return restoreState(ctx, joinStates(ctx, outcomes));
+      }
+      case "loop":
+        return evalLoop(ctx, { cond: () => evaluate(node.cond, ctx), body: () => evaluate(node.body, ctx) });
+      case "for":
+        return evalFor(node, ctx);
+      case "case":
+        return evalCase(node, ctx);
+      default:
+        throw new Error(`unknown node type ${node.type}`);
+    }
+  });
+}
+
+/** case WORD in PATTERN) LIST ;; …: each arm from the state its patterns are tested in; ;& and ;;& carry on. */
+function evalCase(node, ctx) {
+  expandWord(node.word, ctx);
+  let tested = saveState(ctx);
+  let carried = null; // the state after an arm that ended with ;& (the next body runs too)
+  const outcomes = [];
+  for (const arm of node.arms) {
+    restoreState(ctx, tested);
+    for (const p of arm.patterns) expandWord(p, ctx);
+    tested = saveState(ctx);
+    restoreState(ctx, carried ? joinStates(ctx, [tested, carried]) : tested);
+    evaluate(arm.body, ctx);
+    const after = saveState(ctx);
+    outcomes.push(after);
+    carried = arm.term === ";&" ? after : null;
+    if (arm.term === ";;&") tested = joinStates(ctx, [tested, after]); // the remaining patterns are tested too
+  }
+  outcomes.push(tested); // no pattern matched
+  restoreState(ctx, joinStates(ctx, outcomes));
+}
+
+/**
+ * for NAME in WORDS; do …; done (and select): NAME takes each word in turn (alternatives); words or a
+ * list computed at run time ($(…), "$@", globs aside) make it a run-time value, ref-safe only when the
+ * list is a single ref-printing substitution. for ((init; cond; step)) checks its expressions.
+ */
+function evalFor(node, ctx) {
+  if (node.arith !== undefined) {
+    return evalLoop(ctx, { cond: () => evalArith(node.arith, node.segs, ctx), body: () => evaluate(node.body, ctx) });
+  }
+  const fields = node.words ? node.words.flatMap((w) => expandWord(w, ctx).fields) : null;
+  let value = UNKNOWN;
+  if (fields && fields.length > 0 && !fields.some((f) => f.unknown)) {
+    value = fields.length === 1 ? fields[0].text : `${ALT_L}${fields.map((f) => f.text).join(ALT_SEP)}${ALT_R}`;
+  }
+  const refSafe = value === UNKNOWN && fields?.length === 1 && fields[0].refSafe === true;
+  const bind = () => ctx.vars.set(node.name, { value, exported: ctx.vars.get(node.name)?.exported ?? false, refSafe });
+  evalLoop(ctx, { bind, body: () => evaluate(node.body, ctx), zero: value === UNKNOWN });
+}
+
+const MAX_LOOP_PASSES = 1024;
+const MAX_FUNCTION_CALLS = 256;
+const JUMPS = new Set(["break", "continue", "return"]);
+const MAX_CONCRETE_PASSES = 4;
+const MAX_LOOP_CWDS = 16;
+
+/** Number of function bodies defined so far (definitions only accumulate). */
+function functionCount(ctx) {
+  let n = 0;
+  for (const bodies of ctx.functions.values()) n += bodies.size;
+  return n;
+}
+
+/** Records a function body. A name defined more than once (on different branches) keeps every body. */
+function defineFunction(ctx, node) {
+  const bodies = ctx.functions.get(node.defines) ?? new Set();
+  bodies.add(node);
+  ctx.functions.set(node.defines, bodies);
+}
+
+/**
+ * A call of a shell function defined earlier in the command line: every body the name may have is
+ * checked again in the state at the call (the branch or directory may have changed since the
+ * definition), with the call's standard input. A function that calls itself is denied: its recursion
+ * would need the same fixed point as a loop.
+ */
+function callFunction(name, cc) {
+  const { ctx } = cc;
+  if (ctx.calling.has(name)) throw new Deny("a shell function that calls itself cannot be checked");
+  if (++ctx.loops.calls > MAX_FUNCTION_CALLS) throw new Deny("the command calls shell functions too many times to be checked");
+  ctx.calling.add(name);
+  ctx.conditional = (ctx.conditional ?? 0) + 1;
+  try {
+    const start = saveState(ctx);
+    const outcomes = [];
+    // States at a return (or a break/continue that leaves the function's loops) are outcomes too.
+    const jumps = [];
+    ctx.jumps.push(jumps);
+    try {
+      for (const body of ctx.functions.get(name)) {
+        restoreState(ctx, start);
+        evalCompound(body, ctx, { stdin: cc.stdin ?? null, piped: cc.piped ?? null }, null);
+        outcomes.push(saveState(ctx), ...jumps.splice(0));
+      }
+    } finally {
+      ctx.jumps.pop();
+    }
+    restoreState(ctx, joinStates(ctx, outcomes));
+  } finally {
+    ctx.calling.delete(name);
+    ctx.conditional--;
+  }
+}
+
+/**
+ * Runs a loop to a fixed point. Each pass binds the loop variable, then runs the condition (`cond`, for
+ * while/until and for ((…))) and the body from the union of every state an earlier iteration may leave.
+ * A variable a pass changes becomes unknown; directories and branches are followed as sets and become
+ * unknown when they keep growing. Passes repeat until one adds nothing (no new directory, branch, push
+ * configuration, variable change, written file or function), so a value that needs several iterations
+ * to reach a dangerous form (A=$B; B=main) is still seen. The state after the loop is the union of the
+ * state before it (a for loop over a run-time list may not run), every state its condition can fail in
+ * and every state a pass ends in.
+ */
+function evalLoop(ctx, { bind = () => {}, cond = null, body, zero = true }) {
+  const count = () => {
+    if (++ctx.loops.passes > MAX_LOOP_PASSES) throw new Deny("the command nests too many loops to be checked");
+  };
+  // A for loop over a run-time list may run its body zero times; a while/until loop always runs its condition.
+  const exits = cond || !zero ? [] : [saveState(ctx)];
+  const widenedVars = new Set();
+  let concrete = MAX_CONCRETE_PASSES;
+  let cwdsWidened = false;
+  let headsWidened = false;
+  // States at a break or continue in a pass: the loop may end, or the next iteration start, there.
+  const jumps = [];
+  ctx.jumps.push(jumps);
+  try {
+    for (;;) {
+      bind();
+      const before = saveState(ctx);
+      count();
+      if (cond) {
+        cond();
+        exits.push(saveState(ctx));
+      }
+      body();
+      const end = saveState(ctx);
+      const after = jumps.length > 0 ? { ...joinStates(ctx, [end, ...jumps.splice(0)]), writes: end.writes, fns: end.fns } : end;
+      const cwdsChanged = !cwdsWidened && !subsetOf(after.cwds, before.cwds);
+      const headsChanged = !headsWidened && !headsWithin(ctx, after.heads, before.heads);
+      const changedVars = [...new Set([...before.vars.keys(), ...after.vars.keys()])].filter(
+        (n) => !widenedVars.has(n) && !sameVar(before.vars.get(n), after.vars.get(n)),
+      );
+      // A file written (or a function defined) in one iteration may be run in the next.
+      const grew = after.writes !== before.writes || after.fns !== before.fns;
+      if (!cwdsChanged && !headsChanged && changedVars.length === 0 && !grew) {
+        exits.push(after);
+        return restoreState(ctx, joinStates(ctx, exits));
+      }
+      // The next iteration may start where any earlier one ended, possibly many times over.
+      const widened = joinStates(ctx, [before, after]);
+      // Directories and branches are first followed as sets (cd .. after cd $d comes back); one that still
+      // grows after MAX_CONCRETE_PASSES passes, or past MAX_LOOP_CWDS directories, becomes unknown.
+      concrete--;
+      cwdsWidened ||= cwdsChanged && (concrete < 0 || widened.cwds.length > MAX_LOOP_CWDS);
+      headsWidened ||= headsChanged && concrete < 0;
+      for (const n of changedVars) widenedVars.add(n);
+      if (cwdsWidened) widened.cwds = union(widened.cwds, [UNKNOWN]);
+      if (headsWidened) widened.heads.any.add(UNKNOWN);
+      for (const n of widenedVars) {
+        const v = widened.vars.get(n);
+        const exported = !!(v?.exported || before.vars.get(n)?.exported || after.vars.get(n)?.exported);
+        widened.vars.set(n, { value: UNKNOWN, exported, refSafe: false, widened: true });
+      }
+      exits.push(after);
+      restoreState(ctx, widened);
+    }
+  } finally {
+    ctx.jumps.pop();
+  }
+}
+
+/**
+ * (( expr )) and for ((…)): substitutions in the expression run (and are checked); variables it
+ * assigns become run-time values. Its literal text is also scanned like unparseable shell text, in
+ * case the shell reads it differently.
+ */
+function evalArith(text, segs, ctx) {
+  for (const s of segs) segText(s, ctx, true);
+  const literal = segs.map((s) => (s.k === "lit" ? s.v : " ")).join("");
+  crude(literal, scanCc(ctx), { strict: true });
+  checkSubscripts([arithText(segs)], scanCc(ctx), true);
+  for (const m of text.matchAll(/([A-Za-z_]\w*)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)\s*(?:\+\+|--)/g)) {
+    const name = m[1] ?? m[2] ?? m[3];
+    ctx.vars.set(name, { value: UNKNOWN, exported: ctx.vars.get(name)?.exported ?? false });
+  }
+}
+
+/** A context for scanning text that is not a command line of its own. */
+function scanCc(ctx) {
+  return { ctx, vars: ctx.vars, cwds: ctx.cwds, stdin: null, piped: null, appended: false, op: null };
+}
+
+/** The text of an arithmetic expression for checkSubscripts: literal parts, and $NAME as the name it reads. */
+function arithText(segs) {
+  return segs.map((s) => (s.k === "lit" ? s.v : s.k === "var" ? ` ${s.name} ` : " ")).join("");
+}
+
+// An array subscript holding a command substitution: a[$(cmd)], a[`cmd`].
+const HIDDEN_SUBSCRIPT = /\[[\s\S]*(?:\$\(|`)/;
+const MAX_SUBSCRIPT_TEXTS = 256;
+
+/**
+ * Bash evaluates an array subscript arithmetically, running any $(…) or `…` it holds, wherever it
+ * meets one: in (( )), $(( )), for ((…)), let, [[ x -eq y ]], ${a[x]}, and in the variable names given
+ * to [[ -v ]], test -v, unset, declare, printf -v, read … A variable named in an arithmetic expression
+ * is itself evaluated as an expression, so its value (and the variables it names, in turn) count too
+ * (`follow`). Such text is scanned like shell text the guard cannot parse. Values known only at run time
+ * cannot be seen (GUARD-RAILS.md, known limitations).
+ */
+function checkSubscripts(texts, cc, follow) {
+  const seen = new Set();
+  const queue = [...texts];
+  while (queue.length > 0 && seen.size < MAX_SUBSCRIPT_TEXTS) {
+    const text = queue.pop();
+    if (seen.has(text)) continue;
+    seen.add(text);
+    if (HIDDEN_SUBSCRIPT.test(text)) crude(text, cc, { strict: true });
+    if (!follow) continue;
+    for (const [name] of text.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
+      const v = cc.vars.get(name);
+      if (v && !v.unset && v.value !== UNKNOWN) queue.push(v.value);
+    }
+  }
+  if (queue.length > 0) throw new Deny("an arithmetic expression refers to too many variables to be checked");
+}
+
+// Shell state that alternatives and loop iterations can change: directories, variables, branches.
+function cloneHeads(h) {
+  return { map: new Map([...h.map].map(([repo, set]) => [repo, new Set(set)])), any: new Set(h.any), pushDefault: h.pushDefault, upstreamMain: h.upstreamMain };
+}
+
+function saveState(ctx) {
+  const w = ctx.writes;
+  return { cwds: ctx.cwds.slice(), vars: new Map(ctx.vars), heads: cloneHeads(ctx.heads), writes: `${w.paths.size}:${w.names.size}:${w.unknown}`, fns: functionCount(ctx) };
+}
+
+/** Puts `state` back. The heads object is shared with subshell contexts, so it is updated in place. */
+function restoreState(ctx, state) {
+  ctx.cwds = state.cwds.slice();
+  ctx.vars.clear();
+  for (const [k, v] of state.vars) ctx.vars.set(k, v);
+  const h = cloneHeads(state.heads);
+  ctx.heads.map = h.map;
+  ctx.heads.any = h.any;
+  ctx.heads.pushDefault = h.pushDefault;
+  ctx.heads.upstreamMain = h.upstreamMain;
+}
+
+/** True when every element of `a` is in `b`. */
+const subsetOf = (a, b) => {
+  const sb = new Set(b);
+  return [...a].every((x) => sb.has(x));
+};
+
+function sameVar(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.value === b.value && !!a.unset === !!b.unset && !!a.exported === !!b.exported && !!a.refSafe === !!b.refSafe;
+}
+
+/** True when branch state `a` adds nothing to `b` (a repository `b` has not switched is on its original branch). */
+function headsWithin(ctx, a, b) {
+  if (!subsetOf(a.any, b.any) || (a.pushDefault && !b.pushDefault) || (a.upstreamMain && !b.upstreamMain)) return false;
+  return [...a.map].every(([repo, set]) => subsetOf(set, b.map.get(repo) ?? ctx.heads.orig.get(repo) ?? [UNKNOWN]));
+}
+
+/**
+ * The state after one of several alternatives ran: every directory and branch any of them may leave,
+ * and each variable's value only where all agree (otherwise a run-time value; ref-safe only if all are).
+ */
+function joinStates(ctx, states) {
+  const vars = new Map();
+  for (const name of new Set(states.flatMap((s) => [...s.vars.keys()]))) {
+    const entries = states.map((s) => s.vars.get(name));
+    const first = entries[0];
+    if (entries.every((e) => e === first)) vars.set(name, first);
+    else if (entries.every((e) => e && e.value === first.value && !!e.unset === !!first.unset))
+      vars.set(name, { ...first, exported: entries.some((e) => e.exported), refSafe: entries.every((e) => e.refSafe) });
+    else vars.set(name, { value: UNKNOWN, exported: entries.some((e) => e?.exported), refSafe: false });
+  }
+  const heads = { map: new Map(), any: new Set(), pushDefault: false, upstreamMain: false };
+  for (const repo of new Set(states.flatMap((s) => [...s.heads.map.keys()]))) {
+    // An alternative that did not switch in this repository leaves the branch checked out when the hook ran.
+    heads.map.set(repo, new Set(states.flatMap((s) => [...(s.heads.map.get(repo) ?? ctx.heads.orig.get(repo) ?? [UNKNOWN])])));
+  }
+  for (const s of states) {
+    for (const v of s.heads.any) heads.any.add(v);
+    heads.pushDefault ||= s.heads.pushDefault;
+    heads.upstreamMain ||= s.heads.upstreamMain;
+  }
+  const last = states[states.length - 1];
+  return { cwds: states.reduce((acc, s) => union(acc, s.cwds), []), vars, heads, writes: last.writes, fns: last.fns };
 }
 
 /**
@@ -687,13 +1329,51 @@ function analyzeVariants(expanded, base) {
   ctx.cwds = after;
 }
 
+/** Records the file an output redirection writes (`>&word` only when word is not a descriptor). */
+function recordRedirect(ctx, op, fields) {
+  if ([">", ">>", ">|", "&>", "&>>", "<>"].includes(op)) recordWrites(ctx, fields);
+  // `>&word` duplicates a descriptor when word is a number or "-" (2>&1, >&2, >&3-); otherwise it writes the file.
+  else if (op === ">&") recordWrites(ctx, fields.filter((f) => f.unknown || !/^(?:\d+-?|-)$/.test(f.text)));
+}
+
+/**
+ * File name (last path component) of a path whose text may hold run-time parts (UNK), or null when
+ * that name is itself only known at run time: `"$D/s.sh"` can only name a file called s.sh, `$X` any file.
+ */
+function knownBasename(text) {
+  const tail = text.slice(text.lastIndexOf(UNK) + 1);
+  if (text.includes(UNK) && !tail.includes("/")) return null;
+  const name = tail.slice(tail.lastIndexOf("/") + 1);
+  return name && name !== "." && name !== ".." ? name : null;
+}
+
+/**
+ * True when `field` may name a repository's HEAD file. Known paths are normalised against each
+ * directory (.git//HEAD, .git/./HEAD, cd .git && … HEAD); a path known only at run time counts when its
+ * file name is HEAD ("$(git rev-parse --git-dir)/HEAD") or, for a write target, may be anything (> $X).
+ */
+function mayBeHeadFile(field, cwds, write) {
+  if (field.unknown) {
+    const name = knownBasename(field.text);
+    return name === null ? write : name === "HEAD";
+  }
+  if (HEAD_FILE.test(field.text)) return true;
+  return cwds.some((cwd) =>
+    cwd === UNKNOWN ? write && !field.text.startsWith("/") && basename(field.text) === "HEAD" : HEAD_FILE.test(resolvePath(cwd, field.text)),
+  );
+}
+
 /** Remembers files this command line writes (redirections, tee): running one later fails closed. */
 function recordWrites(ctx, fields) {
   for (const f of fields) {
-    if (!f.unknown && HEAD_FILE.test(f.text)) ctx.heads.any.add(UNKNOWN); // > .git/HEAD switches the branch
+    if (mayBeHeadFile(f, ctx.cwds, true)) ctx.heads.any.add(UNKNOWN); // > .git/HEAD switches the branch
     for (const cwd of ctx.cwds) {
-      if (f.unknown || (cwd === UNKNOWN && !f.text.startsWith("/"))) ctx.writes.unknown = true;
-      else ctx.writes.paths.add(resolvePath(cwd === UNKNOWN ? "/" : cwd, f.text));
+      if (f.unknown || (cwd === UNKNOWN && !f.text.startsWith("/"))) {
+        // Where the file is depends on the run: keep its name when known (> "$D/s.sh"), else any file.
+        const name = knownBasename(f.text);
+        if (name) ctx.writes.names.add(name);
+        else ctx.writes.unknown = true;
+      } else ctx.writes.paths.add(resolvePath(cwd === UNKNOWN ? "/" : cwd, f.text));
     }
   }
 }
@@ -701,9 +1381,14 @@ function recordWrites(ctx, fields) {
 /** True when `field` (a script or program file) may have been written earlier in this command line. */
 function writtenEarlier(cc, field) {
   const w = cc.ctx.writes;
-  if (!field || (w.paths.size === 0 && !w.unknown)) return false;
-  if (field.unknown) return true;
-  return cc.cwds.some((cwd) => (cwd === UNKNOWN && !field.text.startsWith("/") ? true : w.paths.has(resolvePath(cwd === UNKNOWN ? "/" : cwd, field.text))));
+  if (!field || (w.paths.size === 0 && w.names.size === 0 && !w.unknown)) return false;
+  // A write whose target is only known at run time (> $X) may have written any script.
+  if (field.unknown || w.unknown) return true;
+  return cc.cwds.some((cwd) => {
+    if (cwd === UNKNOWN && !field.text.startsWith("/")) return true;
+    const path = resolvePath(cwd === UNKNOWN ? "/" : cwd, field.text);
+    return w.paths.has(path) || w.names.has(basename(path));
+  });
 }
 
 const WRITTEN_SCRIPT = "a script written earlier in the same command line and then run cannot be checked";
@@ -753,6 +1438,8 @@ function segText(seg, ctx, noSplit) {
     }
     default:
       for (const s of seg.inner ?? []) segText(s, ctx, true);
+      // $(( … )) and ${a[i]}, ${x:off:len}: arithmetic that can evaluate subscripts.
+      if (seg.inner) checkSubscripts([arithText(seg.inner)], scanCc(ctx), true);
       return UNK;
   }
 }
@@ -1026,13 +1713,17 @@ function analyze(fields, cc) {
   const name = head.text.replace(/^.*\//, "");
   if (name === "function") return analyze(fields.slice(2), cc); // function NAME { body
   if (name === "for" || name === "select") return loopVariable(fields, cc);
+  if (!head.text.includes("/") && cc.ctx.functions.has(name)) callFunction(name, cc);
+  // break / continue / return: the enclosing loops (and function) may end or go on in this state.
+  if (JUMPS.has(name)) for (const frame of cc.ctx.jumps) frame.push(saveState(cc.ctx));
+  checkNameArguments(name, fields, cc);
   if (NOT_A_COMMAND.has(name)) return;
   if (name === "git" || name === "hub") return analyzeGit(fields, cc);
   // git-push, /usr/lib/git-core/git-push, git-filter-repo …: a dashed git binary is git <subcommand>.
   if (/^git-[A-Za-z][A-Za-z0-9-]*$/.test(name)) return analyzeGit([fieldOf("git"), fieldOf(name.slice(4)), ...fields.slice(1)], cc);
   if (name === "gh") return analyzeGh(fields, cc);
   // A command that names a repository's HEAD file (cp x .git/HEAD, sed -i … .git/HEAD) may switch its branch.
-  if (fields.some((f) => !f.unknown && HEAD_FILE.test(f.text))) cc.ctx.heads.any.add(UNKNOWN);
+  if (fields.some((f) => mayBeHeadFile(f, cc.cwds, false))) cc.ctx.heads.any.add(UNKNOWN);
   if (VAR_WRITERS.has(name) || (name === "printf" && fields.some((f) => !f.unknown && /^-v/.test(f.text)))) forgetVariables(fields, cc);
   if (name === "cd" || name === "pushd") return changeDirectory(fields, cc);
   if (name === "popd") {
@@ -1090,6 +1781,20 @@ function analyze(fields, cc) {
 }
 
 const HEAD_FILE = /(?:^|\/)(?:\.git|\.git\/worktrees\/[^/]+)\/HEAD$/;
+
+// Commands whose operands are arithmetic expressions.
+const ARITH_COMMANDS = new Set(["[[", "let"]);
+// Commands that take variable names, where a subscripted name (a[…]) is evaluated.
+const NAME_COMMANDS = new Set(["test", "[", "unset", "declare", "typeset", "local", "export", "readonly", "printf", "read", "mapfile", "readarray", "wait", "getopts"]);
+const SUBSCRIPTED_NAME = /^[A-Za-z_][A-Za-z0-9_]*\[/;
+
+/** Array subscripts that run code: arithmetic operands, subscripted variable names, a[…]=value as a command word. */
+function checkNameArguments(name, fields, cc) {
+  const arith = ARITH_COMMANDS.has(name);
+  if (!arith && !NAME_COMMANDS.has(name) && !SUBSCRIPTED_NAME.test(fields[0].text)) return;
+  const texts = fields.filter((f, k) => !f.unknown && (arith ? k > 0 : SUBSCRIPTED_NAME.test(f.text))).map((f) => f.text);
+  if (texts.length > 0) checkSubscripts(texts, cc, true);
+}
 
 // Commands that assign the variables named in their arguments from input read at run time.
 const VAR_WRITERS = new Set(["read", "mapfile", "readarray", "getopts", "let"]);
@@ -1178,7 +1883,8 @@ function loopVariable(fields, cc) {
 const optionLike = (a) => a.unknown && a.text.startsWith(UNK) && !a.refSafe;
 
 function changeDirectory(fields, cc) {
-  const args = fields.slice(1).filter((f) => f.unknown || !/^-[LPe@]*$|^--$/.test(f.text));
+  // Options are -L/-P/-e/-@ clusters and "--"; a bare "-" is the previous directory (OLDPWD), not an option.
+  const args = fields.slice(1).filter((f) => f.unknown || !/^-[LPe@]+$|^--$/.test(f.text));
   const target = args[0];
   let next;
   if (!target) next = cc.cwds.map((c) => dirOf(c, fieldOf(homedir())));
@@ -1233,6 +1939,8 @@ function nestedCtx(cc, positional) {
     appended: !!cc.appended,
     replace: cc.replace ?? null,
     feed: cc.feed ?? null,
+    // The script reads the standard input of the command that runs it (echo … | bash -c 'bash').
+    input: cc.stdin || cc.piped ? { stdin: cc.stdin ?? null, piped: cc.piped ?? null } : null,
   };
 }
 
@@ -1260,7 +1968,7 @@ function runScript(field, cc, { sameShell = false, positional, fill = true } = {
   if (!sameShell) return evaluate(nodes, nestedCtx(cc, positional));
   cc.ctx.depth++;
   try {
-    evaluate(nodes, cc.ctx);
+    withInput(cc.ctx, { stdin: cc.stdin ?? null, piped: cc.piped ?? null }, () => evaluate(nodes, cc.ctx));
   } finally {
     cc.ctx.depth--;
   }
@@ -1754,7 +2462,7 @@ function checkShellOuts(lang, code, cc) {
 
 // git subcommands and gh words that, in shell text the guard cannot parse, are denied outright.
 const RISKY_GIT = new Set(["push", "send-pack", "http-push", "reset", "clean", "branch", "update-ref", "filter-branch", "filter-repo", "config", "submodule", "rebase", "bisect", "difftool", "mergetool"]);
-const RISKY_GH = new Set(["merge", "delete", "api", "alias"]);
+const RISKY_GH = new Set(["merge", "delete", "api", "alias", "sync"]);
 
 /**
  * Fail-closed scan of text the guard cannot parse as shell (unbalanced quotes, `case` clauses,
@@ -1936,6 +2644,8 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
       if (pos.length >= 2 && (pos[0].unknown || pos[0].text === "HEAD")) recordHead(target, cc, [branchValue(pos[1])], true);
       return;
     }
+    case "worktree":
+      return worktreeEffects(args, cc);
     case "filter-branch":
     case "filter-repo":
       throw new Deny("rewriting history needs explicit authorization");
@@ -2078,6 +2788,67 @@ function checkoutEffect(name, args, target, cc) {
   const mayBePath =
     !isSwitch && !paths && !track && cc.cwds.some((c) => c === UNKNOWN || target.dirs.some((d) => d.unknown) || existsSync(resolvePath(c, ...target.dirs.map((d) => d.text), ref.text)));
   return { values: [branch], exact: !mayBePath };
+}
+
+/**
+ * git worktree add <path> [<commit-ish>]: a new work tree (possibly in a directory that already exists
+ * when the hook runs, and that it therefore resolves to another repository) with a branch checked out:
+ * -b/-B <new>, the commit-ish, or a new branch named after the directory. A later branch-dependent push
+ * in the same command line may run there, so that branch counts for every repository, like a switch in
+ * a repository the guard cannot identify. -b x origin/main records an upstream that may be main.
+ */
+function worktreeEffects(args, cc) {
+  const h = cc.ctx.heads;
+  const sub = args[0];
+  if (sub && !sub.unknown && sub.text !== "add") return;
+  if (!sub || sub.unknown || cc.appended) {
+    if (sub) h.any.add(UNKNOWN);
+    return;
+  }
+  let created = null;
+  let detach = false;
+  let track = false;
+  const pos = [];
+  for (let k = 1; k < args.length; k++) {
+    const a = args[k];
+    const t = a.text;
+    if (!a.unknown && t === "--") {
+      pos.push(...args.slice(k + 1));
+      break;
+    }
+    if (a.unknown || !t.startsWith("-") || t === "-") {
+      pos.push(a);
+      continue;
+    }
+    if (t.startsWith("--")) {
+      const eq = t.indexOf("=");
+      const opt = eq < 0 ? t : t.slice(0, eq);
+      if (longIs(opt, "--reason") && eq < 0) k++;
+      else if (longIs(opt, "--detach")) detach = true;
+      else if (longIs(opt, "--track")) track = true;
+      continue;
+    }
+    for (let j = 1; j < t.length; j++) {
+      const ch = t[j];
+      if (ch === "b" || ch === "B") {
+        created = j < t.length - 1 ? fieldOf(t.slice(j + 1)) : (args[++k] ?? fieldOf(UNK));
+        break;
+      }
+      if (ch === "d") detach = true;
+    }
+  }
+  const [path, commit] = pos;
+  let values;
+  if (created) {
+    if (mayTrackMain(commit, track)) h.upstreamMain = true;
+    values = [branchValue(created)];
+  } else if (detach) values = [null];
+  else if (commit) {
+    if (track && mayTrackMain(commit)) h.upstreamMain = true;
+    values = [branchValue(commit)];
+  } else if (path) values = [path.unknown ? UNKNOWN : path.text.replace(/\/+$/, "").replace(/^.*\//, "")];
+  else return;
+  for (const v of values) h.any.add(v);
 }
 
 /** git branch -m/-M renames (possibly the current branch); -u/--set-upstream-to and --track set an upstream. */
@@ -2487,6 +3258,13 @@ function analyzeGh(fields, cc) {
     throw new Deny("a gh command whose arguments xargs or find supplies at run time cannot be checked");
   if (group === "pr" && action === "merge") throw new Deny(`merging a pull request with gh pr merge is not allowed: ${GATED_MERGE}`);
   if (group === "repo" && action === "delete") throw new Deny("deleting a repository needs the user's explicit authorization");
+  // gh repo sync --force hard-resets the destination branch (the local one, or one on GitHub) to the source.
+  if (group === "repo" && action === "sync") {
+    if (t.some((x) => /^--force(?:=|$)/.test(x) && !/^--force=(?:0|f|F|false|FALSE|False)$/.test(x)))
+      throw new Deny("gh repo sync --force hard-resets a branch and needs the user's explicit authorization");
+    if (cc && fields.some((f) => f.unknown && f.text.startsWith(UNK) && !f.refSafe))
+      throw new Deny("a gh repo sync argument computed at run time could be --force and cannot be checked");
+  }
   if (group === "alias" && action === "set" && positional[3] !== undefined && cc) {
     const expansion = fields.find((f) => f.text === positional[3]);
     if (t.includes("--shell") || t.includes("-s") || positional[3].startsWith("!")) return runScript(fieldOf(positional[3].replace(/^!/, "")), cc);
@@ -2521,11 +3299,15 @@ function analyzeGh(fields, cc) {
     if (API_VALUES.has(x)) k++;
     else if (!x.startsWith("-")) endpoints.push(x);
   }
-  // GraphQL mutations that merge, delete or rewrite refs, or weaken protection.
+  // GraphQL mutations that merge, delete or rewrite refs, or weaken protection. The GraphQL endpoint is
+  // recognised however it is spelled: /graphql, https://api.github.com/graphql, api/graphql (GHES),
+  // percent-escaped, with a query string (which is checked for mutations too).
   const endpoint = endpoints[0];
   if (endpoint === undefined) return;
-  if (endpoint === "graphql" || endpoint.includes(UNK)) {
-    const mutation = params.find((x) => GRAPHQL_DENY.test(x));
+  const { path: route, malformed, dots } = apiRoute(endpoint);
+  const graphql = /^(?:api\/)?graphql$/.test(route);
+  if (graphql || endpoint.includes(UNK)) {
+    const mutation = [...params, normalizeApiPath(endpoint).raw].find((x) => GRAPHQL_DENY.test(x));
     if (mutation) {
       const name = GRAPHQL_DENY.exec(mutation)[0];
       if (/merge|enqueue/i.test(name)) throw new Deny(`the GraphQL mutation ${name} is not allowed: ${GATED_MERGE}`);
@@ -2536,7 +3318,12 @@ function analyzeGh(fields, cc) {
   const methods =
     method === undefined ? [params.length > 0 || body ? "POST" : "GET"] : method.includes(UNK) ? ["POST", "PATCH", "PUT", "DELETE"] : [method.toUpperCase()];
   if (methods.every((m) => m === "GET" || m === "HEAD")) return;
-  if (endpoint === "graphql") {
+  // A percent-escape that never decodes cleanly (…/pulls/1/%6, nesting deeper than the decoder follows)
+  // leaves the route GitHub will see unknown.
+  if (malformed) throw new Deny("a gh api write to an endpoint with a malformed or too deeply nested percent-escape cannot be checked");
+  // Whether GitHub resolves . and .. segments (…/pulls/1/x/../merge) is not known: such a write is not checked.
+  if (dots) throw new Deny("a gh api write to an endpoint with . or .. path segments cannot be checked");
+  if (graphql) {
     const query = params.find((p) => p.startsWith("query="));
     if (body || (query && (query.includes(UNK) || query.startsWith("query=@"))) || params.some((p) => p.split("=")[0].includes(UNK)))
       throw new Deny("a GraphQL request whose query is computed at run time or read from a file cannot be checked");
@@ -2554,13 +3341,7 @@ function analyzeGh(fields, cc) {
   // The endpoint is matched without host, query string or fragment (pulls/1/merge?x=1 is still a merge);
   // gh's {branch} placeholder is the current branch. A run-time part is tried with values that would
   // complete a prohibited endpoint (…/pulls/$N/merge, repos/o/r/git/refs/heads/$B, "$ENDPOINT").
-  let path = normalizeApiPath(endpoint)
-    .replace(/^https?:\/\/[^/]+\//, "")
-    .replace(/^\/+/, "")
-    .replace(/^api\/v3\//, "")
-    .replace(/[?#].*$/, "")
-    .replace(/\/+$/, "")
-    .replaceAll("{branch}", UNK);
+  let path = route.replaceAll("{branch}", UNK);
   // A run-time part in a segment after pulls/<n>/ (…/pulls/1/merg$(printf e), …/pulls/1/$X) can
   // complete the merge endpoint, which no candidate value below would reproduce.
   if (cc && /(?:^|\/)pulls\/[^/]+\/[^/]*\uE000/.test(path)) throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint: ${GATED_MERGE}`);
@@ -2572,23 +3353,50 @@ function analyzeGh(fields, cc) {
       if (reason) throw new Deny(reason);
     }
   }
-  if (t.some((x) => /pulls\/[^/\s?#]+\/merge(?:[/?#]|$)/.test(normalizeApiPath(x)))) throw new Deny(`merging a pull request through the API is not allowed: ${GATED_MERGE}`);
+  if (t.some((x) => /pulls\/[^/\s?#]+\/merge(?:[/?#]|$)/.test(normalizeApiPath(x).text))) throw new Deny(`merging a pull request through the API is not allowed: ${GATED_MERGE}`);
 }
 
+const MAX_DECODE_ROUNDS = 64;
+
 /**
- * A gh api endpoint as GitHub routes it: percent-escapes decoded (repeatedly, so %256D is m too),
- * lower case (routes and owner/name match case-insensitively) and repeated slashes collapsed, so
- * …/pulls/1/%6Derge, …/pulls/1/MERGE and …/pulls/1//merge all read as …/pulls/1/merge.
+ * A gh api endpoint as GitHub routes it (`text`): percent-escapes decoded repeatedly until nothing
+ * changes (so %256D is m too), lower case (routes and owner/name match case-insensitively) and repeated
+ * slashes collapsed, so …/pulls/1/%6Derge, …/pulls/1/MERGE and …/pulls/1//merge all read as
+ * …/pulls/1/merge. `raw` is the decoded text in its original case (GraphQL names are case-sensitive).
+ * `malformed`: a % not followed by two hex digits once decoded, or nesting deeper than MAX_DECODE_ROUNDS.
  */
 function normalizeApiPath(endpoint) {
   let s = endpoint;
-  for (let k = 0; k < 5; k++) {
+  let stable = false;
+  for (let k = 0; k < MAX_DECODE_ROUNDS && !stable; k++) {
     const next = s.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
-    if (next === s) break;
+    stable = next === s;
     s = next;
   }
+  // The scheme is matched in any case: gh, like Go's URL parser, accepts HTTPS://.
   const scheme = /^https?:\/\//i.exec(s)?.[0] ?? "";
-  return scheme + s.slice(scheme.length).toLowerCase().replace(/\/{2,}/g, "/");
+  const text = scheme.toLowerCase() + s.slice(scheme.length).toLowerCase().replace(/\/{2,}/g, "/");
+  return { text, raw: s, malformed: !stable || /%(?![0-9a-f]{2})/i.test(s) };
+}
+
+/**
+ * The REST route of a gh api endpoint: normalized, without scheme and host, api/v3/, query string,
+ * fragment or edge slashes, with `.` and `..` segments resolved (x/../merge reads as merge, as a server
+ * that resolves them would route it). `dots`: the endpoint has such segments.
+ */
+function apiRoute(endpoint) {
+  const { text, malformed } = normalizeApiPath(endpoint);
+  const segments = text
+    .replace(/^https?:\/\/[^/]*(?:\/|$)/, "")
+    .replace(/[?#].*$/, "")
+    .split("/");
+  const out = [];
+  for (const seg of segments) {
+    if (seg === "..") out.pop();
+    else if (seg !== "." && seg !== "") out.push(seg);
+  }
+  const path = out.join("/").replace(/^api\/v3\//, "");
+  return { path, malformed, dots: segments.some((seg) => seg === "." || seg === "..") };
 }
 
 const GRAPHQL_DENY =
@@ -2692,7 +3500,21 @@ function gitPushDestination({ cwd, args, env }) {
 }
 
 function newCtx(cwd, resolver, pushDest = gitPushDestination) {
-  return { cwds: [cwd], vars: new Map(), depth: 0, resolver, pushDest, cache: new Map(), writes: { paths: new Set(), unknown: false }, heads: newHeads() };
+  return {
+    cwds: [cwd],
+    vars: new Map(),
+    depth: 0,
+    resolver,
+    pushDest,
+    cache: new Map(),
+    writes: { paths: new Set(), names: new Set(), unknown: false },
+    heads: newHeads(),
+    loops: { passes: 0, calls: 0 },
+    functions: new Map(),
+    calling: new Set(),
+    jumps: [],
+    input: null,
+  };
 }
 
 /**

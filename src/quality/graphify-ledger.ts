@@ -59,8 +59,14 @@ export const LedgerEntrySchema = z
     symbol: text.nullable(),
     category: text,
     severity: text,
-    /** Seen in a review that Graphify gated as blocking: only the user may dismiss it. */
-    blocking: z.boolean().default(false),
+    /**
+     * Seen in a review that Graphify gated as blocking: only the user may dismiss it. `"unknown"`: seen
+     * in a review whose gate the input does not carry (PR comments, or review input without
+     * blocking_count), so it may have been blocking and is treated like a blocking entry (fail closed).
+     * Only ever raised: false < "unknown" < true; an unknown gate leaves an earlier false-positive
+     * dismissal standing (see recordReview).
+     */
+    blocking: z.union([z.boolean(), z.literal("unknown")]).default(false),
     status: z.enum(LEDGER_STATUSES),
     heads: z.array(headSha).min(1),
     firstSeenAt: isoDate,
@@ -87,8 +93,14 @@ export const LedgerEntrySchema = z
         issue("false-positive needs test:, doc:, pr-comment: or user-decision: evidence");
       }
     }
-    if ((entry.status === "user-accepted" || (entry.blocking && entry.status === "false-positive")) && !has("user-decision:")) {
-      issue(`${entry.blocking ? "a blocking finding" : "user-accepted"} needs user-decision: evidence (only the user accepts a risk)`);
+    if ((entry.status === "user-accepted" || (entry.blocking !== false && entry.status === "false-positive")) && !has("user-decision:")) {
+      const what =
+        entry.status === "user-accepted"
+          ? "user-accepted"
+          : entry.blocking === "unknown"
+            ? "a finding whose blocking state is unknown (read from input that carries no Graphify gate, e.g. PR comments)"
+            : "a blocking finding";
+      issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
     }
     if (new Set(entry.heads).size !== entry.heads.length) issue("duplicate head SHA");
     if (entry.lastSeenAt < entry.firstSeenAt) issue("lastSeenAt is before firstSeenAt");
@@ -119,6 +131,20 @@ export const LedgerSchema = z
 export type LedgerEntry = z.infer<typeof LedgerEntrySchema>;
 export type Ledger = z.infer<typeof LedgerSchema>;
 
+/** True for a real calendar date written YYYY-MM-DD. */
+export function isIsoDate(value: string): boolean {
+  return isoDate.safeParse(value).success;
+}
+
+/**
+ * Closed as false-positive without the user's decision. Such a dismissal was valid only for a finding
+ * known to be non-blocking: an unknown gate does not overturn it (recordReview keeps it), but the
+ * triage report flags it so its gate is read with review_status.
+ */
+function dismissedWithoutUser(entry: LedgerEntry): boolean {
+  return entry.status === "false-positive" && !entry.evidence.some((e) => e.startsWith("user-decision:"));
+}
+
 export function parseLedger(input: unknown): Ledger {
   return LedgerSchema.parse(input);
 }
@@ -146,7 +172,12 @@ export interface Review {
   findings: ReviewFinding[];
   /** Total findings Graphify reported; may exceed `findings.length` when only some are exposed. */
   findingsTotal: number;
-  blockingCount: number;
+  /**
+   * Blocking findings by Graphify's gate; `null` when the input carries no gate (PR comments, or
+   * review input without blocking_count): unknown, so the review's findings are treated as possibly
+   * blocking (fail closed), never as 0.
+   */
+  blockingCount: number | null;
   /** Date of the review (YYYY-MM-DD) when the input carries one. */
   seenAt?: string;
   /** Marked Graphify comments whose finding could not be parsed (reported, never dropped silently). */
@@ -191,7 +222,7 @@ export function parseReview(input: unknown): Review {
       findings: r.top_findings,
       // An incomplete review exposes an unknown share of its findings: report it as partial.
       findingsTotal: r.coverage_complete === false ? total + 1 : total,
-      blockingCount: r.blocking_count ?? 0,
+      blockingCount: r.blocking_count ?? null, // no gate in the input: unknown, never 0
       ...(seenAt ? { seenAt } : {}),
       unparsed: [],
     };
@@ -203,7 +234,7 @@ export function parseReview(input: unknown): Review {
       headSha: r.head_sha,
       findings: r.findings,
       findingsTotal: Math.max(r.findings_total ?? r.findings.length, r.findings.length),
-      blockingCount: r.blocking_count ?? 0,
+      blockingCount: r.blocking_count ?? null, // no gate in the input: unknown, never 0
       unparsed: [],
     };
   }
@@ -270,7 +301,8 @@ function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Revi
         headSha,
         findings: g.findings,
         findingsTotal: g.findings.length + g.unparsed.length,
-        blockingCount: 0,
+        // Inline comments carry a severity label (Bug/Risk/Nit) but not Graphify's gate: unknown, never 0.
+        blockingCount: null,
         ...(seenAt ? { seenAt } : {}),
         unparsed: g.unparsed,
       };
@@ -431,7 +463,8 @@ function nextId(entries: LedgerEntry[]): string {
 /**
  * Record a review in the ledger: unmatched findings (new and possible matches) become `open`
  * entries; known findings get the head SHA, the date, any new key/source and, for key matches, new
- * wording as an alias. Pure and idempotent per head SHA. Statuses are never changed here —
+ * wording as an alias; the dates only widen (firstSeenAt earlier, lastSeenAt later), so recording the
+ * same review with the same date is idempotent. Statuses are never changed here —
  * resolving a finding needs evidence and is done by hand.
  */
 export function recordReview(ledger: Ledger, review: Review, seenAt: string): Ledger {
@@ -445,7 +478,7 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     evidence: [...e.evidence],
   }));
   const working: Ledger = { ...ledger, entries };
-  const blocking = review.blockingCount > 0;
+  const blocking: LedgerEntry["blocking"] = review.blockingCount === null ? "unknown" : review.blockingCount > 0;
   const claimed = new Set<string>();
   for (const finding of review.findings) {
     const match = matchFinding(working, finding, claimed);
@@ -475,12 +508,13 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     }
     const entry = match.entry;
     claimed.add(entry.id);
-    if (!entry.heads.includes(review.headSha)) {
-      entry.heads.push(review.headSha);
-      if (seenAt > entry.lastSeenAt) entry.lastSeenAt = seenAt;
-      if (seenAt < entry.firstSeenAt) entry.firstSeenAt = seenAt;
-    }
-    if (blocking) entry.blocking = true;
+    if (!entry.heads.includes(review.headSha)) entry.heads.push(review.headSha);
+    // Also for a head already listed: a re-review of it, or a record that now carries the review's real date.
+    if (seenAt > entry.lastSeenAt) entry.lastSeenAt = seenAt;
+    if (seenAt < entry.firstSeenAt) entry.firstSeenAt = seenAt;
+    // An unknown gate is no evidence that the finding blocks: it does not overturn an earlier dismissal
+    // (which would abort recording every other finding of the review); the report flags it instead.
+    if (blocking === true || (blocking === "unknown" && entry.blocking === false && !dismissedWithoutUser(entry))) entry.blocking = blocking;
     if (finding.key && !entry.graphifyKeys.includes(finding.key)) entry.graphifyKeys.push(finding.key);
     if (finding.url && !entry.sources.includes(finding.url)) entry.sources.push(finding.url);
     if (entry.category === "unknown" && finding.category && finding.category !== "unknown") entry.category = finding.category;
@@ -511,7 +545,7 @@ export function renderTriage(result: Triage): string {
     "",
     `Visible findings: ${review.findings.length} of ${review.findingsTotal}` +
       (result.partialCoverage ? " (partial: Graphify exposed or we parsed only part of its findings)" : "") +
-      ` · blocking: ${review.blockingCount}`,
+      ` · blocking: ${review.blockingCount ?? "unknown (the input carries no Graphify gate)"}`,
     "",
   ];
   const counts: Record<TriageKind, number> = { new: 0, "possible-match": 0, "known-open": 0, "recurring-resolved": 0 };
@@ -556,7 +590,19 @@ export function renderTriage(result: Triage): string {
     for (const e of result.openNotSeen) lines.push(`- ${e.id}: ${e.file} — ${e.title}`);
     lines.push("");
   }
-  if (review.blockingCount > 0) {
+  if (review.blockingCount === null) {
+    lines.push(
+      "Graphify's gate is not in this input (PR comments never carry it), so these findings may be blocking: none may be closed as false-positive without user-decision: evidence (NEXORA-OP-1 §11). Read the gate with review_status to know.",
+      "",
+    );
+    const dismissed = result.findings.flatMap((t) => (t.match && dismissedWithoutUser(t.match.entry) ? [t.match.entry] : []));
+    for (const e of dismissed) {
+      lines.push(
+        `- ${e.id} is closed as false-positive without user-decision: evidence and is reported again here: read the gate with review_status; if Graphify blocks on it, only the user may keep it dismissed.`,
+      );
+    }
+    if (dismissed.length > 0) lines.push("");
+  } else if (review.blockingCount > 0) {
     lines.push(
       `Graphify gates this review as blocking (${review.blockingCount}). Its findings block until fixed or the user decides: none may be closed as false-positive without user-decision: evidence (NEXORA-OP-1 §11).`,
       "",

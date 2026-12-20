@@ -11,7 +11,8 @@
  *  - the Microsoft 365 registry is malformed;
  *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
- *  - the compatibility-verification rule or the Graphify findings ledger is removed (NEXORA-OP-1 §11);
+ *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
+ *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
  *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its code and tests) is removed;
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
  *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
@@ -19,7 +20,7 @@
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
@@ -36,8 +37,13 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     if (SKIP_DIRS.has(name)) continue;
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else out.push(full);
+    // A nested checkout — the agents' git worktrees under .claude/worktrees/ (git-ignored), or any directory
+    // with its own .git (a worktree's .git is a file) — is another copy of the tree, checked in its own
+    // checkout: never read as this repository's files.
+    if (statSync(full).isDirectory()) {
+      if (rel(full).split(sep).join("/") === ".claude/worktrees" || existsSync(join(full, ".git"))) continue;
+      walk(full, out);
+    } else out.push(full);
   }
   return out;
 }
@@ -237,11 +243,14 @@ try {
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }
-if (existsSync(join(root, ".github/workflows/ci.yml")) && !read(".github/workflows/ci.yml").includes("check:ledger")) {
-  errors.push(`.github/workflows/ci.yml must run npm run check:ledger (NEXORA-OP-1 §11)`);
-}
+// Required, not optional: deleting the file must not silently drop the requirement it carries.
+const CI_WORKFLOW = ".github/workflows/ci.yml";
+if (!existsSync(join(root, CI_WORKFLOW))) errors.push(`missing ${CI_WORKFLOW} (CI must run npm run check:ledger, NEXORA-OP-1 §11)`);
+else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW} must run npm run check:ledger (NEXORA-OP-1 §11)`);
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
-  if (existsSync(join(root, file)) && !read(file).includes("graphify:triage")) {
+  if (!existsSync(join(root, file))) {
+    errors.push(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);
+  } else if (!read(file).includes("graphify:triage")) {
     errors.push(`${file} must describe the Graphify ledger triage (npm run graphify:triage, NEXORA-OP-1 §11)`);
   }
 }
@@ -252,7 +261,8 @@ if (existsSync(join(root, POLICY)) && !/^### 8a\. A report after every stage/m.t
 }
 // Every report is detailed and closes with "To fix" and "Proposals" (user's instruction, 2026-12-20).
 if (existsSync(join(root, POLICY))) {
-  const s8a = (read(POLICY).split(/^### 8a\./m)[1] ?? "").split(/^## /m)[0];
+  // §8a ends at the next level-2 or level-3 heading (GF-0039), so a later subsection cannot satisfy it.
+  const s8a = (read(POLICY).split(/^### 8a\./m)[1] ?? "").split(/^#{2,3} /m)[0];
   for (const needle of ["**detailed**", "**To fix**", "**Proposals**"]) {
     if (!s8a.includes(needle)) errors.push(`${POLICY} §8a must require ${needle} in every report`);
   }
