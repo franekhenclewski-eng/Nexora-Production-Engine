@@ -31,7 +31,7 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
    known-recurring `GF-` ids) and one §7 status, ending with **To fix** and **Proposals**, followed only by the go-ahead request
    (NEXORA-OP-1 §8a, step 10) when a PR needs one.
 10. Merge (NEXORA-OP-1 §2.5, PR-LIFECYCLE §8): only through `npm run merge-pr -- <n> --head <sha>` (run it with
-    `--dry-run` first; exit 3 = wait and retry; exit 1 = fix, or not merged after GitHub refused the merge
+    `--dry-run` first; exit 3 = wait and retry; exit 1 = fix, or not merged after GitHub definitely refused the merge
     request; exit 2 after the merge request = state unknown: check the PR by hand, never report it merged or not
     merged blindly). Never a raw merge command, the merge API, the UI or an admin bypass. PRs the agent did not create or that touch the permission core (the list in NEXORA-OP-1 §2.5) need the
     user's explicit go-ahead for that PR number and that head, given in the conversation after you reported the final

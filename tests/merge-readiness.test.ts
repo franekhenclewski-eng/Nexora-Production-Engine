@@ -1,7 +1,7 @@
 // The gated merge (NEXORA-OP-1 §2.5): readiness conditions, argument parsing and the CLI flow with a
 // fake `gh` (no network).
 import { describe, expect, it, vi } from "vitest";
-import { COMMENT_FOOTER, goAheadComment, goAheadMarker, MERGE_OUTCOME_EXIT, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
+import { COMMENT_FOOTER, goAheadComment, goAheadMarker, isDefiniteRefusal, MERGE_OUTCOME_EXIT, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
 import {
   CONDITION_IDS,
   GATE_FILES,
@@ -1894,9 +1894,11 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
      * How the merge request (PUT) answers: GitHub's answer for a merge (default "ok"); "lost": the merge is applied,
      * then the call fails (HTTP 502, the answer lost); "refused": nothing is merged and the call fails (HTTP 405);
      * "not-merged": GitHub answers merged: false; "unreadable": the merge is applied and the answer is not JSON;
-     * "unreadable-unmerged": nothing is merged and the answer is not JSON.
+     * "unreadable-unmerged": nothing is merged and the answer is not JSON; "gateway-timeout": the call fails with
+     * HTTP 504 and the PR reads unmerged (GitHub may still be merging it); "reset": the connection is reset (no
+     * HTTP status) and the PR reads unmerged.
      */
-    mergeRequest?: "ok" | "lost" | "refused" | "not-merged" | "unreadable" | "unreadable-unmerged";
+    mergeRequest?: "ok" | "lost" | "refused" | "not-merged" | "unreadable" | "unreadable-unmerged" | "gateway-timeout" | "reset";
     /** The account `gh api user` reports (default "agent"), or an API error. */
     viewer?: string | "error";
     /** Issue comments on the PR before the run (default none); a POST appends to them. */
@@ -1968,6 +1970,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
           if (how === "ok" || how === "lost" || how === "unreadable") merged = true;
           if (how === "lost") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
           if (how === "refused") throw Object.assign(new Error("Command failed: gh api"), { stderr: "Pull Request is not mergeable (HTTP 405)" });
+          if (how === "gateway-timeout") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 504: Gateway Timeout" });
+          if (how === "reset") throw Object.assign(new Error("Command failed: gh api"), { stderr: "read: connection reset by peer" });
           if (how === "not-merged") return JSON.stringify({ merged: false, message: "Base branch was modified" });
           if (how === "unreadable" || how === "unreadable-unmerged") return "<html>proxy</html>";
           return JSON.stringify({ sha: "f".repeat(64), merged: true, message: "Pull Request successfully merged" });
@@ -2150,7 +2154,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(runMergePr([String(N)], f.io)).toBe(0);
       expect(readsAfterPut(f)).toHaveLength(1);
       const out = f.output.join("\n");
-      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed \\(.*HTTP 502.*\\), but PR #2 read again is merged at ${HEAD} \\(by this request or a concurrent one`));
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed without a definite answer from GitHub \\(.*HTTP 502.*\\), but PR #2 read again is merged at ${HEAD} \\(by this request or a concurrent one`));
       expect(out).toMatch(/^merged PR #2 at .*merge commit f{64}$/m);
       expect(out).not.toMatch(/not merged/);
     });
@@ -2174,7 +2178,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       const f = fake({ mergeRequest: "lost", afterMerge: "error" });
       expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.unknown);
       const out = f.output.join("\n");
-      expect(out).toMatch(/failed \(.*HTTP 502.*\), but reading PR #2 afterwards failed .*whether it is merged is unknown/);
+      expect(out).toMatch(/failed without a definite answer from GitHub \(.*HTTP 502.*\), but reading PR #2 afterwards failed .*whether it is merged is unknown/);
       expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
       expect(out).not.toMatch(/not merged by this run|^merged PR/m);
     });
@@ -2195,6 +2199,28 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       expect(out).toMatch(new RegExp(`read again: merged, but at ${OTHER_HEAD}, not at the head this run evaluated`));
       expect(out).toMatch(/not by this run/);
       expect(out).not.toMatch(/^merged PR/m);
+    });
+
+    it.each<["gateway-timeout" | "reset", RegExp]>([
+      ["gateway-timeout", /HTTP 504: Gateway Timeout/],
+      ["reset", /connection reset by peer/],
+    ])("GF-0051: a merge request that fails without a definite answer (%s) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'", (mergeRequest, detail) => {
+      const f = fake({ mergeRequest });
+      expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.unknown);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed without a definite answer from GitHub \\(.*${detail.source}.*GitHub may have received it and may still be applying it\\), but PR #2 read again is not merged \\(state open, merged false, head ${HEAD}, merge commit \\(none\\)\\): whether it is merged is unknown\\.`));
+      expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
+      expect(out).not.toMatch(/Nothing was merged|^merged PR/m);
+    });
+
+    it("GF-0051: only an HTTP 4xx status is a definite refusal; a 5xx, a timeout, a reset or no status is not", () => {
+      const failure = (stderr: string) => Object.assign(new Error("Command failed: gh api"), { stderr });
+      for (const stderr of ["gh: Pull Request is not mergeable (HTTP 405)", "HTTP 409: Head branch was modified", "gh: Validation Failed (HTTP 422)", "HTTP 403: Resource not accessible"])
+        expect(isDefiniteRefusal(failure(stderr)), stderr).toBe(true);
+      for (const stderr of ["HTTP 502: Bad Gateway", "HTTP 504: Gateway Timeout", "read: connection reset by peer", "context deadline exceeded (Client.Timeout exceeded)", "", "HTTP 405 after HTTP 502"])
+        expect(isDefiniteRefusal(failure(stderr)), stderr).toBe(false);
+      expect(isDefiniteRefusal(new Error("spawn gh ETIMEDOUT"))).toBe(false);
     });
 
     it("GF-0051: an accepted merge request is confirmed by exactly one read of the PR (exit 0)", () => {
@@ -2764,8 +2790,24 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], f.io)).toBe(2);
         expect(posts(f)).toEqual([]);
         expect(puts(f)).toEqual([]);
-        expect(f.output.join("\n")).toMatch(/reading PR #2's comments \(to find an earlier record of this go-ahead\) failed, so nothing was posted and nothing was merged/);
+        expect(f.output.join("\n")).toMatch(/failed, so .*nothing was posted and nothing was merged/);
       }
+    });
+
+    it("GF-0053: names the read that failed: the gate account (gh api user, comments never read) or the PR's comments", () => {
+      const viewer = fake({ ...core, viewer: "error" });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], viewer.io)).toBe(2);
+      const viewerOut = viewer.output.join("\n");
+      expect(viewer.calls.some((c) => c.at(-1)?.startsWith(`repos/${REPO}/issues/${N}/comments?`))).toBe(false);
+      expect(viewerOut).toMatch(
+        /merge-pr: reading the account the gate runs as \(gh api user, needed to find its own earlier record of this go-ahead on PR #2\) failed, so PR #2's comments were not read, nothing was posted and nothing was merged \(.*HTTP 401: Bad credentials.*\)/,
+      );
+      expect(viewerOut).not.toMatch(/reading PR #2's comments/);
+      const comments = fake({ ...core, issueCommentsRead: "error" });
+      expect(runMergePr([String(N), "--head", HEAD, "--user-authorized", WORDS], comments.io)).toBe(2);
+      const commentsOut = comments.output.join("\n");
+      expect(commentsOut).toMatch(/merge-pr: reading PR #2's comments \(to find an earlier record of this go-ahead\) failed, so nothing was posted and nothing was merged \(.*HTTP 502.*\)/);
+      expect(commentsOut).not.toMatch(/gh api user/);
     });
 
     it("GF-0052: the go-ahead comment never says the PR is merged, and opens with its hidden marker", () => {

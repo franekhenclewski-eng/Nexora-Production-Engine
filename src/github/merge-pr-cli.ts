@@ -44,12 +44,13 @@
  *
  * Whatever the merge request answers (accepted, an error, an unexpected answer), the CLI reads the PR again and
  * reports the state it reads (MERGE_OUTCOME_EXIT): merged at the evaluated head (by this request or a concurrent
- * one) exits 0; not merged after GitHub refused or failed the request exits 1; anything it cannot vouch for (the
- * read fails, an accepted request reads unmerged, an unreadable answer reads unmerged, or the PR reads merged at
- * another head) exits 2 with "check PR #N by hand".
+ * one) exits 0; not merged after GitHub definitely refused the request (an HTTP 4xx status, or merged: false)
+ * exits 1; anything it cannot vouch for (the read fails; an accepted request, an unreadable answer, or a call that
+ * failed without a definite answer, such as a 5xx, a timeout or a reset connection, reads unmerged, since GitHub
+ * may still be applying it; or the PR reads merged at another head) exits 2 with "check PR #N by hand".
  *
- * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready, or not merged after GitHub refused or failed the
- * merge request (the PR read again says so); 3 not ready only for reasons that clear by waiting (checks running,
+ * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready, or not merged after GitHub definitely refused the
+ * merge request (HTTP 4xx or merged: false; the PR read again says so); 3 not ready only for reasons that clear by waiting (checks running,
  * no finished Graphify review of the PR yet while one is queued, running or settling, mergeability being
  * computed); 2 usage, network or API error (nothing was requested), or, once the merge request was sent, a merge
  * state the CLI cannot vouch for: check the PR by hand before reporting or running again.
@@ -527,10 +528,10 @@ const ViewerSchema = z.object({ login: z.string() });
 /**
  * The go-ahead comment with this marker that the account running the gate already posted on the PR, if any. Only
  * that account's own comments count, and only with the marker as their first line: someone else's look-alike, or
- * the marker quoted further down a comment, never stands in for the record. Throws when a read fails.
+ * the marker quoted further down a comment, never stands in for the record. `login` is that account (`gh api
+ * user`, read once by recordGoAhead). Throws when reading the comments fails.
  */
-function findGoAheadComment(io: MergePrIo, repo: string, pr: number, marker: string): IssueComment | undefined {
-  const login = apiJson(io, ViewerSchema, "user").login;
+function findGoAheadComment(io: MergePrIo, repo: string, pr: number, marker: string, login: string): IssueComment | undefined {
   const comments = paged(io, "issue comments", (n) => apiJson(io, IssueCommentSchema.array(), `repos/${repo}/issues/${pr}/comments?per_page=${PAGE_SIZE}&page=${n}`));
   return comments.find((c) => c.user?.login === login && (c.body ?? "").split(/\r?\n/, 1)[0] === marker);
 }
@@ -543,9 +544,18 @@ function findGoAheadComment(io: MergePrIo, repo: string, pr: number, marker: str
  */
 function recordGoAhead(io: MergePrIo, repo: string, pr: number, head: string, words: string): boolean {
   const marker = goAheadMarker(pr, head, words);
+  let login: string;
+  try {
+    login = apiJson(io, ViewerSchema, "user").login;
+  } catch (error) {
+    io.log(
+      `merge-pr: reading the account the gate runs as (gh api user, needed to find its own earlier record of this go-ahead on PR #${pr}) failed, so PR #${pr}'s comments were not read, nothing was posted and nothing was merged (${describeError(error)})`,
+    );
+    return false;
+  }
   let existing: IssueComment | undefined;
   try {
-    existing = findGoAheadComment(io, repo, pr, marker);
+    existing = findGoAheadComment(io, repo, pr, marker, login);
   } catch (error) {
     io.log(`merge-pr: reading PR #${pr}'s comments (to find an earlier record of this go-ahead) failed, so nothing was posted and nothing was merged (${describeError(error)})`);
     return false;
@@ -567,7 +577,7 @@ function recordGoAhead(io: MergePrIo, repo: string, pr: number, head: string, wo
   // The request failed or its answer is unreadable: GitHub may have created the comment all the same. Look.
   let found: IssueComment | undefined;
   try {
-    found = findGoAheadComment(io, repo, pr, marker);
+    found = findGoAheadComment(io, repo, pr, marker, login);
   } catch (error) {
     io.log(
       `merge-pr: whether the go-ahead comment was posted on PR #${pr} is unknown: the request failed or its answer was unreadable (${describeError(postError)}), and reading the comments again failed (${describeError(error)}). Nothing was merged; a run again at this head reuses the comment if it was posted.`,
@@ -586,22 +596,43 @@ function recordGoAhead(io: MergePrIo, repo: string, pr: number, head: string, wo
 
 /**
  * The exit code for the PR's state read after the merge request (documented in the header): merged at the evaluated
- * head 0; not merged after GitHub refused or failed the request 1; a state this run cannot vouch for 2.
+ * head 0; not merged after GitHub definitely refused the request (HTTP 4xx or merged: false) 1; a state this run
+ * cannot vouch for 2.
  */
 export const MERGE_OUTCOME_EXIT = Object.freeze({ merged: 0, notMerged: 1, unknown: 2 });
 
 /** GitHub's answer to a merge request (PUT pulls/N/merge). */
 const MergeAnswerSchema = z.object({ merged: z.boolean(), sha: z.string().optional(), message: z.string().optional() });
 
-/** What the merge request answered: GitHub accepted it, GitHub refused it (or the call failed), or an answer this CLI cannot read. */
-type MergeRequest = { kind: "accepted" } | { kind: "refused"; detail: string } | { kind: "unexpected"; detail: string };
+/**
+ * What the merge request answered: GitHub accepted it; GitHub definitely refused it (an HTTP 4xx status, or
+ * merged: false); the call failed without a definite answer from GitHub (a 5xx such as 502/504, a timeout, a reset
+ * connection, or any failure with no HTTP status: GitHub may have received the request and may still be applying
+ * it); or an answer this CLI cannot read.
+ */
+type MergeRequest =
+  | { kind: "accepted" }
+  | { kind: "refused"; detail: string }
+  | { kind: "unanswered"; detail: string }
+  | { kind: "unexpected"; detail: string };
+
+/**
+ * True when a failed `gh api` call carries a definite refusal from GitHub: an HTTP 4xx status (gh prints it as
+ * "(HTTP 405)" or "HTTP 422: ..."), and no other status. GitHub applies nothing it answers with a 4xx. A 5xx, a
+ * timeout, a reset connection or a failure with no HTTP status is no such answer.
+ */
+export function isDefiniteRefusal(error: unknown): boolean {
+  const text = `${error instanceof Error ? error.message : String(error)} ${typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "") : ""}`;
+  const statuses = [...text.matchAll(/\bHTTP (\d{3})\b/g)].map((m) => Number(m[1]));
+  return statuses.length > 0 && statuses.every((status) => status >= 400 && status < 500);
+}
 
 function requestMerge(io: MergePrIo, repo: string, pr: number, sha: string, method: MergeMethod): MergeRequest {
   let raw: string;
   try {
     raw = io.gh(["api", "-X", "PUT", `repos/${repo}/pulls/${pr}/merge`, "-f", `sha=${sha}`, "-f", `merge_method=${method}`]);
   } catch (error) {
-    return { kind: "refused", detail: describeError(error) };
+    return isDefiniteRefusal(error) ? { kind: "refused", detail: describeError(error) } : { kind: "unanswered", detail: describeError(error) };
   }
   let parsed: unknown;
   try {
@@ -618,7 +649,9 @@ function requestMerge(io: MergePrIo, repo: string, pr: number, sha: string, meth
 /**
  * Sends the merge request for exactly `sha`, then reads the PR again and reports the state it reads, whatever the
  * request answered (MERGE_OUTCOME_EXIT). A request that fails may still have merged the PR (a lost answer), and
- * one that is accepted may read unmerged: only the PR's state is reported, never a guess.
+ * one that is accepted may read unmerged: only the PR's state is reported, never a guess. "Not merged" (exit 1)
+ * follows only a definite refusal (HTTP 4xx or merged: false); after a 5xx, a timeout or a reset connection an
+ * unmerged PR may still be merging, so its state is unknown (exit 2).
  */
 function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, method: MergeMethod, authorized: boolean): number {
   const request = requestMerge(io, repo, pr, sha, method);
@@ -627,7 +660,9 @@ function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, m
       ? `GitHub accepted the merge request for ${sha}`
       : request.kind === "refused"
         ? `the merge request for ${sha} failed (${request.detail})`
-        : `the merge request for ${sha} got an answer this CLI cannot read (${request.detail})`;
+        : request.kind === "unanswered"
+          ? `the merge request for ${sha} failed without a definite answer from GitHub (${request.detail}; GitHub may have received it and may still be applying it)`
+          : `the merge request for ${sha} got an answer this CLI cannot read (${request.detail})`;
   const byHand = `Check PR #${pr} by hand (gh api repos/${repo}/pulls/${pr}) before reporting it merged or not merged, or running again.`;
   const comment = authorized ? " The go-ahead comment stays true: it records the go-ahead, not a merge; a run again at this head reuses it." : "";
   let after: PullRequest;

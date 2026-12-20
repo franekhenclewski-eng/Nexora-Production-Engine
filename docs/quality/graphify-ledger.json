@@ -1375,7 +1375,7 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "runMergePr no longer guesses the outcome of the merge request: whatever the PUT answers (accepted, an error such as a lost answer, merged: false, or an answer it cannot read), it reads the PR again and reports the state it reads (MERGE_OUTCOME_EXIT, within the CLI's documented 0-3): merged at the evaluated head, by this request or a concurrent one, exits 0; not merged after GitHub refused or failed the request exits 1 with GitHub's reason and the PR's state, merged flag, head and merge commit; a state it cannot vouch for (the re-read fails, an accepted request or an unreadable answer reads unmerged, or the PR is merged at another head) exits 2 with 'check PR #N by hand'. The mapping is documented in the CLI header, PR-LIFECYCLE §8 and the nexora-pr-lifecycle Skill (NEXORA-OP-1 §2.5 step 4 describes only the go-ahead comment); the header of scripts/merge-pr.mjs, which the lane could not edit, still gives the older one-line meanings of 1 and 2.",
+      "resolution": "runMergePr no longer guesses the outcome of the merge request: whatever the PUT answers (accepted, an error such as a lost answer, merged: false, or an answer it cannot read), it reads the PR again and reports the state it reads (MERGE_OUTCOME_EXIT, within the CLI's documented 0-3): merged at the evaluated head, by this request or a concurrent one, exits 0; not merged exits 1, with GitHub's reason and the PR's state, merged flag, head and merge commit, only after GitHub definitely refused the request (an HTTP 4xx status, or merged: false; isDefiniteRefusal); a state it cannot vouch for (the re-read fails; an accepted request, an unreadable answer, or a call that failed without a definite answer, such as a 5xx, a timeout or a reset connection after which GitHub may still be applying the merge, reads unmerged; or the PR is merged at another head) exits 2 with 'check PR #N by hand'. The mapping is documented in the CLI header, PR-LIFECYCLE §8 and the nexora-pr-lifecycle Skill (NEXORA-OP-1 §2.5 step 4 describes only the go-ahead comment); the header of scripts/merge-pr.mjs, which the lane could not edit, still gives the older one-line meanings of 1 and 2.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › GF-0051: a lost answer to a merge request that GitHub applied reads the PR again and reports it merged (exit 0)",
         "test:tests/merge-readiness.test.ts › GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state",
@@ -1383,6 +1383,9 @@
         "test:tests/merge-readiness.test.ts › GF-0051: a failed merge request whose re-read fails reports the state as unknown (exit 2), never as not merged",
         "test:tests/merge-readiness.test.ts › GF-0051: an unreadable answer is never taken as a merge: merged when the PR reads merged (exit 0), unknown when it reads unmerged (exit 2)",
         "test:tests/merge-readiness.test.ts › GF-0051: a PR merged by someone else at another head is not reported as merged by this run (exit 2)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request that fails without a definite answer (gateway-timeout) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request that fails without a definite answer (reset) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'",
+        "test:tests/merge-readiness.test.ts › GF-0051: only an HTTP 4xx status is a definite refusal; a 5xx, a timeout, a reset or no status is not",
         "test:tests/merge-readiness.test.ts › documents the outcome codes within the CLI's 0-3: merged 0, not merged 1, unknown 2"
       ]
     },
@@ -1437,7 +1440,7 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "Recording the go-ahead is idempotent and confirmed by reading: before posting, the gate looks for its own account's comment (GET user) on the PR whose first line is the marker for this PR, head and words, and reuses it; a POST that fails or whose answer cannot be parsed is followed by a re-read of the PR's issue comments, so a comment that was created is reported as recorded (and the merge goes on), one that is not found is reported as not posted, and one whose re-read fails is reported as unknown; nothing is merged without a confirmed comment (exit 2), and a lookup failure before posting fails closed. Someone else's look-alike, other words, another head or the marker below the first line never count.",
+      "resolution": "Recording the go-ahead is idempotent and confirmed by reading: before posting, the gate looks for its own account's comment (GET user) on the PR whose first line is the marker for this PR, head and words, and reuses it; a POST that fails or whose answer cannot be parsed is followed by a re-read of the PR's issue comments, so a comment that was created is reported as recorded (and the merge goes on), one that is not found is reported as not posted, and one whose re-read fails is reported as unknown; nothing is merged without a confirmed comment (exit 2), and a lookup failure before posting fails closed, with a message that names the read that failed (the gate account through gh api user, read once per run, or the PR's comments). Someone else's look-alike, other words, another head or the marker below the first line never count.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › GF-0053: a comment created with an unreadable or lost answer (malformed) is found by reading the comments again, and the merge goes on (one comment)",
         "test:tests/merge-readiness.test.ts › GF-0053: a comment created with an unreadable or lost answer (lost) is found by reading the comments again, and the merge goes on (one comment)",
@@ -1446,6 +1449,7 @@
         "test:tests/merge-readiness.test.ts › GF-0053: a run again at the same head and words reuses the comment instead of posting a second one",
         "test:tests/merge-readiness.test.ts › GF-0053: only the gate account's own comment with the marker as its first line, for this head and these words, is reused",
         "test:tests/merge-readiness.test.ts › GF-0053: fails closed (exit 2, nothing posted or merged) when the comments or the gate account cannot be read before posting",
+        "test:tests/merge-readiness.test.ts › GF-0053: names the read that failed: the gate account (gh api user, comments never read) or the PR's comments",
         "test:tests/merge-gate-policy-text.test.ts › an Amended row records the change to the go-ahead comment (GF-0052, GF-0053)"
       ]
     },
