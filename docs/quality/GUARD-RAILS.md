@@ -469,7 +469,18 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `name`, `runs-on`, `timeout-minutes`, `permissions` and `steps`, each a plain, unrepeated key in block layout (so
   no workflow- or job-level `env`, `defaults`, `container`, `if`, whatever its spelling), and `defaults`,
   `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV` and `PATH` may not appear as a key anywhere in the file, plain, quoted or
-  in a flow mapping. A local `npm run verify` proves nothing about such a bin. `main`'s gate
+  in a flow mapping. Those rules come from reading `ci.yml` line by line with node's built-ins, which is all the
+  first, pre-install check has. Once `node_modules` is installed (CI's second check, a local run), `check:policy`
+  also parses `ci.yml` with the `yaml` package (GF-0050; before, one text regex accepted any line that read
+  `run: node scripts/check-policy.mjs`, even inside another step's string or in a job that never runs): one YAML
+  1.2 document without aliases, merge keys, directives, duplicate or non-string keys; the job `verify` reports the
+  check branch protection requires, "Verify (lint, types, tests, policy, build)", and no other job does; the
+  workflow and the job keep only the keys above; the job starts with actions/checkout and actions/setup-node
+  steps, then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
+  `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass. The
+  `yaml` package runs in a child process, so a tampered one can at most misreport the parse, which the line
+  reading still checks; it is taken only from the `node_modules` of the checkout that holds the script, and a
+  `node_modules` without it fails the check. A local `npm run verify` proves nothing about such a bin. `main`'s gate
   refuses a lockfile change that changes which package provides `sh`, `bash`, `node`, `npm`, `npx`, `git`, `gh`
   or another tool the protected scripts run (`SHADOWABLE_BINS`), so such a PR needs the user. Neither covers a
   `node_modules` installed by hand or from another lockfile, an ancestor directory's `node_modules/.bin` or a local
@@ -480,7 +491,14 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   caller's PATH without relative entries, entries with a `node_modules` component and entries in the local
   checkout, runs npm's JavaScript entry with its own node, runs the gate with its own node and gives every child
   (git, `npm ci`, the gate and the `gh` and `git` the gate starts) that reduced PATH; it stops before fetching
-  when `git` or `npm` is not on it. The tree is written
+  when `git` or `npm` is not on it. On Windows (GF-0049) it tries only PATHEXT's extensions, takes `git` only as a
+  `.exe` or `.com`, and does not start npm's shim: Node 22 refuses a `.cmd` without a shell (spawn EINVAL) and
+  cannot start the extensionless sh script beside it, and the wrapper never uses a shell. It runs the
+  `node_modules\npm\bin\npm-cli.js` beside the shim (where the Node.js installer and an npm prefix put it) with
+  its own node, provided that file's real path is outside the local checkout, and otherwise stops with a clear
+  message before fetching. Unlike `npm.cmd`, it does not switch to a newer npm in the global prefix. `npm run
+  merge-pr` itself may not start on Windows, where npm runs scripts with `cmd.exe`, which does not expand
+  `$npm_node_execpath`; start the wrapper there as `node scripts\merge-pr.mjs <n>`. Only Linux runs in CI. The tree is written
   by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
   fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
   `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a

@@ -1323,13 +1323,17 @@
       "category": "unknown",
       "severity": "bug",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "scripts/merge-pr.mjs (npmCommand) no longer spawns npm's Windows shim: on win32 it tries only PATHEXT's extensions, takes git only as a .exe or .com, and runs the node_modules/npm/bin/npm-cli.js beside npm.cmd or the extensionless sh script with this process's node (real path outside the local checkout), never a shell; without that file it stops with a clear SetupError before fetching instead of a spawn EINVAL/ENOENT. A native npm.exe runs as found; Linux is unchanged.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › on Windows runs the npm-cli.js beside npm's shim with this node, never npm.cmd or the extensionless sh script",
+        "test:tests/merge-pr-wrapper.test.ts › on Windows refuses an npm shim without its npm-cli.js or with one in the checkout, starts git only as a .exe, and runs an npm.exe as found"
+      ]
     },
     {
       "id": "GF-0050",
@@ -1346,13 +1350,21 @@
       "category": "unknown",
       "severity": "risk",
       "blocking": "unknown",
-      "status": "open",
+      "status": "fixed",
       "heads": [
         "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "evidence": []
+      "resolution": "scripts/check-policy.mjs replaces the text regex with a parse of ci.yml by the yaml package (in a child process, from the script's own node_modules; skipped only before the install, fails closed when node_modules lacks it): the job verify must report the required check and be the only one that does, keep only allowed workflow and job keys, start with checkout/setup-node, then the policy step, npm ci --ignore-scripts and the policy step again, each with only a name and a run, and run npm run check:ledger as a step; aliases, merge keys, directives and duplicate keys are refused. The round-3 line reader still runs as well.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check skipped by if: false",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check only as text inside another step's block scalar",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check only in a job that never runs",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check in a job that no longer reports the required check",
+        "test:tests/merge-pr-wrapper.test.ts › accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check",
+        "test:tests/merge-pr-wrapper.test.ts › parses ci.yml only with the yaml package of the script's own checkout: skipped before the install, fails closed without it"
+      ]
     },
     {
       "id": "GF-0051",
