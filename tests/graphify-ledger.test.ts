@@ -1324,4 +1324,44 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
     expect(row).toMatch(/only on the user's explicit go-ahead for that PR and head — by an independent review in the ledger/);
   });
+
+  it("the go-ahead plus a ledger record never stands in for Graphify's run on the head while it is queued or in progress (the gate waits, exit 3)", () => {
+    const norm = (path: string): string => read(path).replace(/\s+/g, " ");
+    const policy = norm("docs/policy/OPERATING-POLICY.md");
+    // §7: only the ledger-only case may leave the head's own review queued or in progress.
+    const ready = read("docs/policy/OPERATING-POLICY.md")
+      .split("\n")
+      .find((line) => line.startsWith("| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED`"));
+    expect(ready).toBeDefined();
+    const [ledgerOnly, goAhead] = (ready ?? "").split(/ — or, on the user's explicit go-ahead/);
+    expect(goAhead, "the §7 row names the go-ahead route").toBeDefined();
+    expect(ledgerOnly).toMatch(/only the ledger changed since it \(the head's own review may then still be queued or in progress\)/);
+    expect(goAhead).not.toMatch(/may then still be queued or in progress/);
+    expect(goAhead).toMatch(/no longer queued or in progress/);
+    // §2.5 "Never": the queued/in-progress exception covers only the ledger-only case.
+    const start = policy.indexOf("(the one exception:");
+    const end = policy.indexOf('there is no review "after the merge"', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const exception = policy.slice(start, end);
+    expect(exception).not.toMatch(/go-ahead for that PR and head, an independent review recorded in the ledger covers it/);
+    expect(exception).toMatch(/no longer queued or in progress/);
+    // §2.5 (b), the go-ahead paragraph and §11 (b) say the same.
+    expect(policy.match(/no longer queued or in progress/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    // GRAPHIFY-LEDGER.md Limitations: a pending head review is not covered by the go-ahead route.
+    const ledgerDoc = norm("docs/quality/GRAPHIFY-LEDGER.md");
+    expect(ledgerDoc).not.toMatch(/reported as pending until it arrives, or until only the ledger changed since the last reviewed commit, or, on the user's go-ahead/);
+    expect(ledgerDoc).toMatch(/no longer queued or in progress/);
+    for (const doc of [
+      "CLAUDE.md",
+      "docs/policy/OPERATING-POLICY.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      "docs/quality/GRAPHIFY-LEDGER.md",
+      "docs/quality/GUARD-RAILS.md",
+      "docs/STATUS.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      ".claude/agents/nexora-pr-steward.md",
+    ])
+      expect(norm(doc), doc).not.toMatch(/independent review recorded in the ledger \(the head's own review may then still be queued or in progress\)/);
+  });
 });

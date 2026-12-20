@@ -51,8 +51,9 @@ development lifecycle proceeds autonomously.
   **before** the merge: the head counts as reviewed only when that commit is its ancestor and the ledger is the only
   path changed since (the gate compares the trees); otherwise wait for Graphify's review of the head, or get the
   user's explicit go-ahead for that PR and head, with which (and only with which: `--user-authorized`) an independent
-  review of those changes recorded in the ledger (`independentReviews`) covers it. A record alone never lets the
-  agent merge: the PR writes the ledger itself (GF-0047; §2.5, §11).
+  review of those changes recorded in the ledger (`independentReviews`) covers it once Graphify's run on the head
+  is no longer queued or in progress. A record alone never lets the agent merge: the PR
+  writes the ledger itself (GF-0047; §2.5, §11).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
   End PR reports with a status from NEXORA-OP-1 §7.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,

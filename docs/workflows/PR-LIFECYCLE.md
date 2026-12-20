@@ -81,8 +81,9 @@ trees (the gate compares the trees: the commit that records the triage of R's re
 Graphify's review of H (about 30 minutes after the last push), or report H to the user and get their explicit
 go-ahead for the PR and that head, review R..H independently with the review workflow (review dimensions,
 adversarial verification), fix every defect it finds, record it in the ledger's `independentReviews`
-([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDGER.md#independent-reviews)) and merge with `--user-authorized`.
-A record alone never unlocks the merge: the PR writes the ledger itself (GF-0047; NEXORA-OP-1 §2.5, §11).
+([GRAPHIFY-LEDGER.md](../quality/GRAPHIFY-LEDGER.md#independent-reviews)) and merge with `--user-authorized`
+once Graphify's run on H is no longer queued or in progress (until then the gate waits, exit 3). A record alone never
+unlocks the merge: the PR writes the ledger itself (GF-0047; NEXORA-OP-1 §2.5, §11).
 
 1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from a checkout that is up to date
    with `main`: the gate itself always runs from a fresh checkout of `main` (`main`'s files and lockfile), and what

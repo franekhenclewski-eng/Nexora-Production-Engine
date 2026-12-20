@@ -16,7 +16,7 @@
 | Amended   | 2026-12-20 — §2.5/§7/§11: a merge needs one completed Graphify review of the PR, made for this PR, with all findings resolved; a queued or running review of the head is not awaited and the final head is triaged after the merge, but a finished head review that reports findings is not passed over, on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§7/§11: Graphify does not review a merged PR, so nothing is left for "after the merge": when the commit Graphify last reviewed is not the head, the changes since are covered **before** the merge — by Graphify's own review of the head or by an independent review recorded in the ledger (`independentReviews`), which the gate checks (narrowed by the GF-0047 amendment below: a record alone no longer suffices) — on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.5/§3/§7/§8a: the agent merges a permission-core PR, or one it did not create, only with `npm run merge-pr -- <n> --head <full head SHA> --user-authorized '<the user's words>'` (single-quoted, verbatim; `--head` the full 64-character SHA, never a prefix) after the user's explicit go-ahead for that PR and that head, given in the conversation (never inferred; a new push needs a new go-ahead; the gate records the words in a PR comment), and a stage report that needs it ends by asking for it; the list of authorized PR numbers removed; only a Graphify run that carries its verdict counts as a review — on the user's explicit instruction |
-| Amended   | 2026-12-20 — §2.5/§7/§11 (GF-0047): an `independentReviews` record is written by the PR itself, so on its own it never lets a head merge. The head counts as reviewed through Graphify's review of an older commit only when that commit is an ancestor of the head and the ledger is the only path that differs between their trees; otherwise the gate waits while Graphify's run on the head is queued or in progress and then refuses, and a record covering the changes counts only with the user's explicit go-ahead for that PR and head (`--user-authorized`) — on the user's explicit instruction |
+| Amended   | 2026-12-20 — §2.5/§7/§11 (GF-0047): an `independentReviews` record is written by the PR itself, so on its own it never lets a head merge. The head counts as reviewed through Graphify's review of an older commit only when that commit is an ancestor of the head and the ledger is the only path that differs between their trees; otherwise the gate waits while Graphify's run on the head is queued or in progress and then refuses, and a record covering the changes counts only with the user's explicit go-ahead for that PR and head (`--user-authorized`), and only once that run is no longer queued or in progress — on the user's explicit instruction |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -119,7 +119,9 @@ when every gate condition holds:
   finds fixed within R..T, and the review recorded in the ledger's `independentReviews` (format:
   [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md)) for this PR, from R, with verdict `clean`.
   **A record alone never lets a head merge**: the PR writes the ledger itself, so the gate consults a record only
-  with `--user-authorized` (GF-0047). With the go-ahead, the gate reads the ledger at the head and accepts the
+  with `--user-authorized` (GF-0047), and only once Graphify's run on H is no longer queued or in progress (while
+  it is, the gate waits, exit 3, even with the go-ahead and a record). With the go-ahead, the gate reads the ledger
+  at the head and accepts the
   record when T is H, or when T is an ancestor of H, the only file changed after T is the ledger itself and R is an
   ancestor of T (the reviewed range R..T runs forward, so no change after R is left unreviewed); a missing record,
   or a comparison that fails, refuses (exit 1). Once
@@ -137,9 +139,10 @@ when every gate condition holds:
 Never: an admin bypass of the rules (mergeable state "blocked" means do **not** merge) · raw merge commands, the
 GitHub UI or the MCP merge tool · merging with pending or failed checks (the one exception: the Graphify app's own
 run on the head may still be queued or in progress — it is not a required check — but only when the head counts as
-reviewed through Graphify's review of an older commit after which only the ledger changed, or, on the user's
-explicit go-ahead for that PR and head, an independent review recorded in the ledger covers it, above; there is no
-review "after the merge") or with open Graphify findings · treating an `independentReviews` record as enough on
+reviewed through Graphify's review of an older commit after which only the ledger changed, above; the user's
+explicit go-ahead with an independent review recorded in the ledger counts only once that run is no longer queued or
+in progress — until then the gate waits, exit 3, go-ahead or not; there is no review "after the merge")
+or with open Graphify findings · treating an `independentReviews` record as enough on
 its own to merge (the PR wrote it) · `--user-authorized` without the user's explicit go-ahead for
 that PR and that head, given in the conversation · force-pushing or rewriting history. A failing condition is fixed and the command re-run; a retryable one (checks or Graphify
 still running, exit code 3) is waited for; an external blocker follows §5.
@@ -205,7 +208,8 @@ account), so the go-ahead lives in the conversation and the gate records it on t
    for word; `--head` is required and must be **the full head SHA** (all 64 hex characters) of the head the user
    approved: the gate refuses the go-ahead with a shorter `--head`, since a prefix could match a commit pushed
    after the go-ahead. The go-ahead lifts the protected-paths condition and lets an independent review recorded in
-   the ledger cover a head that Graphify did not review (above); every other condition above still holds,
+   the ledger cover a head that Graphify did not review (above), once Graphify's run on the head is no longer
+   queued or in progress (until then the gate waits, exit 3); every other condition above still holds,
    gate-integrity included (the gate that runs is `main`'s, so a PR cannot widen it for itself).
 4. Before the merge call the gate posts a comment on the PR stating that it is merged on the user's explicit
    go-ahead given in the conversation, quoting the words, with the full head SHA and the UTC time; if the comment
@@ -291,7 +295,7 @@ Every PR report ends with exactly one status:
 | `READY FOR REVIEW` | Implementation complete; validation not yet fully observed. |
 | `VALIDATION IN PROGRESS` | Checks are running. |
 | `CHANGES REQUESTED — ACTIONABLE` | Valid findings exist and are being fixed. |
-| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, and, when the reviewed commit is not the head, only the ledger changed since it — or, on the user's explicit go-ahead for that PR and head, the changes since covered by an independent review recorded in the ledger (the head's own review may then still be queued or in progress) (§2.5, §11); the agent merges it through §2.5 (a permission-core PR, or one the agent did not create, only after the user's explicit go-ahead for that PR and head, given in the conversation; until then the report asks for it, §8a). |
+| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED` | All applicable checks passed with evidence — for Graphify: at least one finished review of the PR with every finding resolved, and, when the reviewed commit is not the head, only the ledger changed since it (the head's own review may then still be queued or in progress) — or, on the user's explicit go-ahead for that PR and head, the changes since covered by an independent review recorded in the ledger, which counts only once Graphify's run on the head is no longer queued or in progress (no run, or completed without a review; while it is queued or in progress the gate waits, exit 3) (§2.5, §11); the agent merges it through §2.5 (a permission-core PR, or one the agent did not create, only after the user's explicit go-ahead for that PR and head, given in the conversation; until then the report asks for it, §8a). |
 | `MERGED — VERIFIED` | Merged through §2.5; CI on the merge commit in `main` verified. |
 | `BLOCKED — EXTERNAL OR CRITICAL DEPENDENCY` | Cannot proceed; §5 protocol applied. |
 | `READY WITH DOCUMENTED LIMITATIONS` | Ready, with checks that could not run listed explicitly. |
@@ -391,7 +395,9 @@ compatible with **GitHub** and with **Graphify**. Verification is part of the ta
    (PR, R, T, date, reviewer, scope, number of findings, resolution, verdict `clean`). T is the head, or an ancestor
    of the head after which only the ledger changed (the commit that records the review) and that comes after R (R
    is an ancestor of T). The record is written by the PR itself, so it never counts on its own: the gate (`npm run
-   merge-pr`) consults it only with `--user-authorized`, and refuses without both (GF-0047).
+   merge-pr`) consults it only with `--user-authorized`, and refuses without both (GF-0047); and only once
+   Graphify's run on the head is no longer queued or in progress — while it is, the gate waits (exit 3), go-ahead
+   and record or not.
    While neither is done, the PR stays `VALIDATION IN PROGRESS` and the report names R, H and the way chosen;
    the GitHub checks of the head are verified before merging either way.
 3. **Fix every error found.** Root cause, fix, regression test, push, re-verify — within §3 (never by weakening

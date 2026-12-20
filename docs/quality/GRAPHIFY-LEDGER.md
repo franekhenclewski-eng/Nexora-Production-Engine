@@ -94,7 +94,8 @@ changed and the PR is to be merged without waiting for Graphify's review of H (a
 push), it needs the user's **explicit go-ahead for that PR and that head** (`--user-authorized`, NEXORA-OP-1 §2.5)
 and the changes R..H reviewed **independently before the merge** (NEXORA-OP-1 §2.5, §11), recorded in the ledger's
 top-level `independentReviews` array (absent means none). **A record alone never lets a head merge**: the PR writes
-this ledger itself, so the gate consults a record only with the user's go-ahead (GF-0047).
+this ledger itself, so the gate consults a record only with the user's go-ahead (GF-0047), and only once Graphify's
+run on H is no longer queued or in progress (while it is, the gate waits, exit 3).
 
 | Field | Meaning |
 | --- | --- |
@@ -152,7 +153,9 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   Every push restarts that wait, so batch fixes into few pushes. Until a finished review of the PR exists, the
   Graphify part of NEXORA-OP-1 §11 is reported as *pending*, not as passed; a still-pending (queued or running)
   review of the head is reported as pending until it arrives, or until only the ledger changed since the last
-  reviewed commit, or, on the user's go-ahead, the changes since are covered by an independent review (above).
+  reviewed commit. The user's go-ahead with an independent review of the changes since (above) counts only once
+  Graphify's run on the head is no longer queued or in progress (no run, or completed without a review): while it
+  is, the gate waits (exit 3), go-ahead and record or not.
 - Merging (NEXORA-OP-1 §2.5, §11) need not wait for a queued or running review of the final head when only the
   ledger changed since the reviewed commit (see the end of this item): the gate needs
   one finished Graphify review of any commit of the PR, made for this PR (the head's own review included), every
