@@ -60,7 +60,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 
 | PR | Topic | State |
 | --- | --- | --- |
-| #3 | Gate: count a head review whose findings are all carried over and resolved (outside the audit's scope; started before Part I) | Open |
+| #3 | Gate: count a head review whose findings are all carried over and resolved (outside the audit's scope; started before Part I) | Merged on 2026-12-21 (994a77e) |
 | P1 | Roadmap renumbering (Stage 0 + Parts), measurable exit criteria and stage dependencies, this document | In progress |
 | P2–P27 | As planned in §3 | Planned |
 
@@ -283,8 +283,8 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ## 3. Part I implementation plan (one topic per PR, lowest risk first)
 
 **Constraints for every PR:**
-- No PR touches merge-readiness.ts or merge-pr-cli.ts while PR #3 is open.
-- graphify-ledger.ts is a gate file, so P24 follows the two-phase rule (053) and lands after PR #3.
+- No PR touched merge-readiness.ts or merge-pr-cli.ts while PR #3 was open (it merged on 2026-12-21 as 994a77e).
+- graphify-ledger.ts is a gate file, so P24 follows the two-phase rule (053); it lands after PR #3, which is now merged.
 - PRs that change check-policy, ci.yml, package.json scripts or the hook are permission core. The agent may merge them through `npm run merge-pr` (CLAUDE.md).
 - Each PR goes through the full-diff review, Graphify review and ledger triage (`NEXORA-OP-1` §11).
 
