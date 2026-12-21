@@ -36,7 +36,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | --- | --- | --- |
 | 2026-12-21 | The closed initial foundation stage is **Stage 0**; the current work is Stage I Part I. Git history is not rewritten: commit ce1d393 ("Close NEXORA-RM-1 Stage I", merged in 9a6357e from `claude/stage-i-closure`) recorded Stage 0 under its old name | The user's instruction |
 | 2026-12-21 | The assignment's "Do not merge into main without explicit authorization" is read as subordinate to `NEXORA-OP-1` §2.5: the agent keeps merging its own ready PRs through the gated `npm run merge-pr` | The user's choice between the two readings (merge through the gate) |
-| 2026-12-21 | A finding re-posted after it was resolved is recorded as a recurrence (`pending`); triage must classify it, and the transition check refuses an unclassified one. A recurrence classified as a regression reopens its entry (status open, state reopened, with a history item). Nothing changes state automatically | The user accepted the proposed default |
+| 2026-12-21 | A finding re-posted after it was resolved is recorded as a recurrence (`pending`); triage must classify it, and the transition check refuses an unclassified one. A recurrence classified as a regression reopens its entry (status open, state reopened, with a history item). Nothing else changes state automatically; the existing reopen of a dismissed finding that Graphify reports as blocking (GF-0045) stays | The user accepted the proposed default |
 | 2026-12-21 | The merge gate requires every posted (Graphify key, commit) pair to be in its ledger entry's `heads`: a separate gate PR after P24, with a §11.4 amendment | The user accepted the proposed default |
 | 2026-12-20 | One concrete topic per PR, with no size limit; each new topic says in its report whether it gets its own PR | The user's decision (`NEXORA-OP-1` §2.3, §8a) |
 
@@ -140,13 +140,13 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | STATUS ledger-count test | NEEDS IMPROVEMENT | Asserts only the total and the open count. | 051 |
 | Registry for non-Graphify findings | NOT IMPLEMENTED | Ids must be GF-only, and only bot comments are ingested. | 049 |
 | Finding state model and transitions | NOT IMPLEMENTED | 4 statuses. No history. Hand edits are accepted. | 047 |
-| Duplicate classes | NEEDS IMPROVEMENT | Only exact duplicates are detected. There is no `duplicate` status (residual of a refuted finding, §5). | P24 (`duplicate` status, §4) |
+| Duplicate classes | NEEDS IMPROVEMENT | Only exact duplicates are detected. There is no `duplicate` status (residual of a refuted finding, §5). | P24 (`state: duplicate`, §4) |
 | Root-cause categorization | NOT IMPLEMENTED | `category` is free text ("banana" is accepted). | 050 |
 | Historical lookup | NOT IMPLEMENTED | Triage needs the review JSON of the head. | 052 |
 | Metrics | NOT IMPLEMENTED | — | 052 |
 | Graphify reconciliation | NEEDS IMPROVEMENT | One-way only. Graphify still shows 8 stale open findings. | 055 |
 | Stage II–IV area: Scaffolding | NOT IMPLEMENTED | Exists only as a prose catalog step. Stack values are free text. | Stage II |
-| Stage II–IV area: Agent execution | NOT IMPLEMENTED | No orchestration. | 022, Stage II |
+| Stage II–IV area: Agent execution | NOT IMPLEMENTED | No orchestration. | 022, Stage III |
 | Stage II–IV area: Project isolation | NOT IMPLEMENTED | Only the `out/projects/<slug>` convention; `<slug>` is undefined. | 008, 014, 035 |
 | Stage II–IV area: Quality infrastructure | NOT IMPLEMENTED | No playwright, axe or lighthouse packages. | 029, 062 |
 | Stage II–IV area: Deployment | NOT IMPLEMENTED | Planning level only. | 028 |
@@ -229,15 +229,15 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ### 2.6 Error-intelligence and historical findings
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
-| 046 | A resolved finding that Graphify re-posts is neither recorded as a recurrence nor escalated; the gate never checks that the posted commit is in `heads` | medium | P (registry side, P25); gate side P27 (decided 2026-12-21) | graphify-ledger.ts:446,525-548; merge-readiness.ts:744-748 | Append-only `recurrences[]` with an outcome. The triage update appends `pending` for a keyed re-post on a new head, in non-gate ledger-registry.ts after recordReview (no change to the gate file). Triage lists recurrences still to classify. The transition check refuses unclassified pending ones. | Append once (idempotent); a keyless review_status finding adds none; triage lists it; regression outcome needs evidence. |
+| 046 | A resolved finding that Graphify re-posts is not recorded as a recurrence (only a dismissed one Graphify reports as blocking is reopened, GF-0045); the gate never checks that the posted commit is in `heads` | medium | P (registry side, P25); gate side P27 (decided 2026-12-21) | graphify-ledger.ts:446,525-548; merge-readiness.ts:744-748 | Append-only `recurrences[]` with an outcome. The triage update appends `pending` for a keyed re-post on a new head, in non-gate ledger-registry.ts after recordReview (no change to the gate file). Triage lists recurrences still to classify. The transition check refuses unclassified pending ones. The gate's existing automatic reopen (GF-0045: `graphify:triage --update` reopens a finding dismissed without a user decision when Graphify reports it as blocking) stays; P25's registry step records a history item for each entry it reopens, so the transition check accepts it. | Append once (idempotent); a keyless review_status finding adds none; triage lists it; regression outcome needs evidence. |
 | 047 | No state history or transition validation; hand edits such as fixed→open or shrinking heads are accepted | low | P | graphify-ledger.ts:49-107 | Optional append-only `history[]`. checkTransitions(base, head) in a non-gate module. `check:ledger --since <merge-base>` in CI. | New tests/ledger-transitions.test.ts: 7 cases (the transitions of §4). |
 | 048 | An ambiguous `test:` evidence passes when one of several matching tests passes (10 of 150 ambiguous; a one-letter needle is accepted) | low | P | src/quality/graphify-evidence.ts:57,72-95 | Return every assertion with its status. Require all matches to pass. Optional minimum needle length of 12 characters. | One passed plus one skipped is reported; no match is reported; the repo ledger still passes. |
-| 049 | Findings from sources other than Graphify have no identity (R-guard-0..4 and R-gate-0 exist only as test labels; R-other-0, R-other-2 and R-other-3 are named only in the text of GF entries) | low | P | graphify-ledger.ts:51,269; check-policy.mjs:341-345 | Keep the GF- ids. Add optional `origin` and unique `externalIds`. Back-fill an entry for each of the 11 independent-review defects (9 carry an R-* label) in Phase B. | origin defaults to graphify; duplicate externalId refused; agent-review entry parses. |
+| 049 | Findings from sources other than Graphify have no identity (R-guard-0..4, R-gate-0, R-other-2 and R-other-3 exist as test labels, R-other-2/3 also in GF entry text; R-other-0 is named only in the text of a GF entry) | low | P | graphify-ledger.ts:51,269; check-policy.mjs:341-345 | Keep the GF- ids. Add optional `origin` and unique `externalIds`. Back-fill an entry for each of the 11 independent-review defects (9 carry an R-* label) in Phase B. | origin defaults to graphify; duplicate externalId refused; agent-review entry parses. |
 | 050 | Severity and category are free text (severity mixes risk, nit, bug and medium; 51 entries "unknown") | low | P | graphify-ledger.ts:60-61 | Optional `severityLevel` enum, `rootCauseCategory` (the assignment's 14 (functional, architectural, integration, data contract, type or schema, dependency, security, performance, reliability, configuration, documentation, test infrastructure, tooling or CI, policy violation) plus permission-guard-bypass), `rootCauseGroup`, `relatedTo`. | Unknown enum refused; self or missing relatedTo refused. |
 | 051 | The STATUS ledger test asserts only the total and the open count | low | P | tests/graphify-ledger.test.ts:1362-1371; STATUS:20,119 | Assert "<n> `<status>`" for every non-zero status. | The extended test. |
 | 052 | No pre-investigation lookup, no correlation across files or wording, no metrics | info | P (feature) | graphify-ledger.ts:381-409; triage-cli.ts:218-293 | Read-only `ledger:lookup` and `ledger:metrics` in a new non-gate module. They never affect triage. | New tests/ledger-registry.test.ts: 7 cases. |
 | 053 | A schema extension must roll out in two phases, because main's strict schema judges the PR's ledger | low | D | graphify-ledger.ts:49-50,109-114; merge-pr-cli.ts:337-344; check-policy.mjs:341 | Document it in GRAPHIFY-LEDGER.md: Phase A adds `.optional()` fields only (no `.default()`, version stays 1); Phase B fills the data. | Repo ledger parses unchanged; parse/stringify adds no keys. |
-| 054 | No fails-before evidence that a test reproduced the defect | low | L | graphify-ledger.ts:85-87; graphify-evidence.ts:48-69 | Optional `verification` data now; a `--fails-before` worktree run later. | Later: a test that passes at failsBefore is reported. |
+| 054 | No fails-before evidence that a test reproduced the defect | low | L (data field in P24) | graphify-ledger.ts:85-87; graphify-evidence.ts:48-69 | Optional `verification` data now; a `--fails-before` worktree run later. | Later: a test that passes at failsBefore is reported. |
 | 055 | Reconciliation with Graphify is one-way (8 stale open findings in Graphify's summary) | info | L | STATUS:20; GRAPHIFY-LEDGER.md:67-69 | Later: `graphify:triage --reply`, posting only after approval. | Reply contains the GF id, status and evidence. |
 
 ### 2.7 Missing regression tests
@@ -265,7 +265,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 071 | The PR template omits check:ledger | low | D | .github/pull_request_template.md:13-17 | Add the row, or a single verify row. |
 | 072 | `business.competitors` and `assets.images` are accepted but never used | low | D | brief/schema.ts:71,104 | Document them as informational; they are carried via 024. |
 | 073 | "Pure" engine claims (buildPlan reads files by default) | info | D | OVERVIEW:8; ADR-0001:11; STANDARDS:12 | Use build.ts:49's wording. |
-| 074 | CLAUDE.md:31 and OP-1 §2.5 say PR #2 "is" (not "was") the last PR opened by the agent that the user merges by hand (wording locked by test:63) | info | D (optional) | CLAUDE.md; OPERATING-POLICY.md:108-109 | Recommend leaving it as a quote of the decision. |
+| 074 | CLAUDE.md:31 and OP-1 §2.5 say PR #2 "is" (not "was") the last PR opened by the agent that the user merges by hand (wording locked by test:63) | info | L (known limitation) | CLAUDE.md; OPERATING-POLICY.md:108-109 | Recommend leaving it as a quote of the decision. |
 | 075 | README docs table omits the quality docs and tooling commands | info | D | README.md:34-46 | Add rows. |
 | 076 | "Stage" has three meanings | info | D | types.ts:243; documents.ts:24; markdown.ts:156; §8a; roadmap | Short glossary. |
 | 077 | types.ts header overstates the shared contract | info | D | src/types.ts:4-5 | Reword. |
@@ -289,9 +289,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 **Wave 1: documentation and tests only**
 - **P1 `docs: roadmap renumbering (Stage 0 + Parts)`**: 059, 060, 061, 062. Also creates `docs/roadmap/stage-1/PART-I.md` holding this plan.
-- **P2 `docs: accuracy corrections`**: 063, 064, 069, 070, 071, 072, 073, 075, 076, 077. Also the doc-only parts of 029 (Lighthouse a11y in the standards), 031 (OVERVIEW diagram) and 045 (locale note), and
-  074: no change, the wording stays as the quote of the user's 2026-12-20 decision (locked by
-  tests/merge-gate-policy-text.test.ts).
+- **P2 `docs: accuracy corrections`**: 063, 064, 069, 070, 071, 072, 073, 075, 076, 077. Also the doc-only parts of 029 (Lighthouse a11y in the standards), 031 (OVERVIEW diagram) and 045 (locale note).
 - **P3 `agents/skills: instruction corrections`**: 014, 065, 066, 067, 068, with policy-text tests.
 - **P4 `docs: M365 client-data and privacy`**: 015, 019, 020.
 - **P5 `test: catalog agent/skill references from .claude`**: 034.
@@ -321,8 +319,8 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 **Wave 5: error intelligence**
 - **P23 `ledger: unambiguous test evidence`**: 048. graphify-evidence.ts is not in GATE_FILES.
-- **P24 `ledger: schema Phase A`**: gate file, after PR #3 merges. Every optional field of §4's schema extension (for 046, 047, 049, 050 and 051), all `.optional()`. The `duplicate` status is not added to the status enum: a duplicate is an entry with `state: duplicate` and `duplicateOf`, so every existing value still parses. Also documents 053.
-- **P25 `ledger: registry tooling`**: 052 (lookup and metrics), 047 (checkTransitions and `check:ledger --since`), 046 (recurrence recording, called by `graphify:triage --update` after recordReview). Lives in non-gate src/quality/ledger-registry.ts; no gate file changes.
+- **P24 `ledger: schema Phase A`**: gate file, after PR #3 merges. Every optional field of §4's schema extension (for 046, 047, 049, 050 and the `verification` data of 054), all `.optional()`. The `duplicate` status is not added to the status enum: a duplicate is an entry with `state: duplicate` and `duplicateOf` whose status follows its canonical entry, so every existing value still parses. Also documents 053.
+- **P25 `ledger: registry tooling`**: 052 (lookup and metrics), 047 (checkTransitions and `check:ledger --since`), 046 (recurrence recording, called by `graphify:triage --update` after recordReview, and a history item for each entry recordReview reopens). Lives in non-gate src/quality/ledger-registry.ts; no gate file changes.
 - **P26 `ledger: back-fill`**: 049 (R-* entries) and 050 (categories and relations for every entry).
 - **P27 `gate: posted commits in heads`**: 046 gate side, as the user decided on 2026-12-21: the gate requires every
   posted (Graphify key, commit) pair to be in its entry's `heads`. A gate PR after P24, with a `NEXORA-OP-1` §11.4
@@ -339,9 +337,9 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 | Item | Stage or classification | Reason |
 |---|---|---|
-| 007 Node 22 EOL | Stage II start; hard deadline 2027-04-30 | Needs a CI matrix and check-policy changes. Time-bound. |
+| 007 Node 22 EOL | Stage II | At Stage II's start; hard deadline 2027-04-30. Needs a CI matrix and check-policy changes. |
 | 008 guard rails for client projects; 039 project repository; 040 package exports; 033 configuration layer | Stage II | No scaffolder or client repository exists yet. |
-| 028 authorization markers; 038 agent tool fit | Stage II | They need the execution contract that Stage II's generated projects run under. |
+| 028 authorization markers; 038 agent tool fit | Stage III | The orchestrator that enforces them, and the agents' tools, are set when Stage III executes workflows through the agents. |
 | 029 typed validation; 032 QA/performance order | Stage III | They need the quality harness that Stage III executes. |
 | 030 stack ids | Stage II | Nothing consumes the stack yet. |
 | 012 SHA pinning | Stage V | Low value now; part of the final security verification, with a decision on the documented trade-offs. |
@@ -351,6 +349,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 054 fails-before; 055 Graphify reply-back | Stage III | Part of automatic failure analysis; needs worktree tooling and approval for external posting. |
 | 057 coverage; 058 type-checking scripts | Stage III | Part of the quality infrastructure; strong coverage already, and the hook is frozen. |
 | 078 features/gaps refactor; 079 gate split (with the per-verdict key count PR #3 adds) | Stage II | Refactors need the golden plans (P6) and PR #3 merged first; Stage II adds rules to features.ts. |
+| 074 PR #2 "is" wording | Known limitation | Kept as the quote of the user's 2026-12-20 decision; tests/merge-gate-policy-text.test.ts locks it. |
 | 080 TypeScript 7 | Known limitation | Blocked upstream; upgrade trigger: typescript-eslint supports TypeScript 7. |
 | 031 code part (knowledge module) | Stage II | Behaviour-neutral refactor, not needed for Part I. |
 
@@ -373,7 +372,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | FIXED, PENDING VERIFICATION | Derived: status fixed and CI has not passed yet. Not stored. |
 | VERIFIED FIXED | Derived: status fixed and check:ledger passes on the head. Not stored. |
 | REOPENED / REGRESSION | open / reopened, with a history item and recurrence outcome `regression` |
-| DUPLICATE | New status `duplicate` plus `duplicateOf`. No chains or cycles. Resolves to the canonical entry. |
+| DUPLICATE | status of its canonical entry / duplicate, plus `duplicateOf` (no new status value). No chains or cycles. Resolved when the canonical entry is. |
 | NOT ACTIONABLE | false-positive / not-actionable |
 | ACCEPTED RISK | user-accepted |
 | STALE | fixed / stale |
@@ -381,7 +380,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 **Allowed transitions:**
 - new → investigating, confirmed, known-open, duplicate, false-positive or user-accepted
 - investigating or confirmed → known-open, fixed, duplicate, false-positive or user-accepted
-- resolved → open/reopened, only with a history item
+- resolved → open/reopened, only with a history item (the GF-0045 reopen by `graphify:triage --update` gets one from P25's registry step)
 - duplicate → open, when the link is refuted
 - An entry is never removed. checkTransitions(base, head) enforces these rules in CI (`--since <merge-base>`).
 
@@ -407,10 +406,10 @@ A fingerprint (sha256 of normalized path, symbol and title, first 16 hex charact
 - Each phase gets its own Graphify review and triage.
 
 **Part I versus later.**
-- Part I: 046 (recording side), 047, 048, 049, 050, 051, 052, 053 (procedure).
+- Part I: 046 (recording side), 047, 048, 049, 050, 051, 052, 053 (procedure), 054 (the `verification` data field only).
 - Part I, decided 2026-12-21: gate enforcement of heads per posted commit (P27, `NEXORA-OP-1` §11.4 amendment); a
   recurrence classified as a regression reopens its entry through triage, never automatically.
-- Later: fails-before (054) and Graphify reply-back (055) in Stage III; importers for CodeQL, Dependabot and npm audit.
+- Later: the fails-before run (054) and Graphify reply-back (055) in Stage III; importers for CodeQL, Dependabot and npm audit.
 - Test files: tests/graphify-ledger.test.ts, new tests/ledger-transitions.test.ts, new tests/ledger-registry.test.ts. Together they cover the assignment's error-intelligence test list.
 
 **Questions for the user, answered on 2026-12-21** (see "Decisions" above):

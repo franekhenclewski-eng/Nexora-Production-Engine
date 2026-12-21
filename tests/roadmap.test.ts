@@ -83,9 +83,10 @@ const PART_DOCS = readdirSync(ROADMAP_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .flatMap((d) => readdirSync(join(ROADMAP_DIR, d.name)).map((f) => `docs/roadmap/${d.name}/${f}`));
 
-/** The Parts a stage links: [numeral, title, path]. */
+/** The Parts a stage links: [numeral, title, path]. The field may wrap over several lines. */
 function partsOf(numeral: string): { part: string; title: string; path: string }[] {
-  const line = stageBody(ROADMAP, numeral).match(/^\*\*Parts:\*\* (.+)$/m)?.[1] ?? "";
+  const field = (stageBody(ROADMAP, numeral).split("**Parts:**")[1] ?? "").split(/\n\n|\n\*\*/)[0] ?? "";
+  const line = field.replace(/\s*\n\s*/g, " ");
   return [...line.matchAll(/\[Part ([IVX]+) — ([^\]]+)\]\((stage-(\d+)\/PART-([IVX]+)\.md)\)/g)].map((m) => {
     expect(Number(m[4]), `${m[3]} under Stage ${numeral}`).toBe(ROMAN[numeral]);
     expect(m[5], `${m[3]}: link label`).toBe(m[1]);
@@ -93,13 +94,21 @@ function partsOf(numeral: string): { part: string; title: string; path: string }
   });
 }
 
+/** STATUS's roadmap position: the current stage, its name and its Part in progress. */
+const POSITION = STATUS.match(/^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) in progress)? \(/m);
+const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
+/** The stages before the current one, which must be complete. */
+const DONE = STAGES.filter((s) => (ROMAN[s] ?? 0) < CURRENT);
+
 describe("NEXORA-RM-1: stages", () => {
   it("lists Stage 0 and Stages I–V, in order, each once", () => {
     expect(stageHeadings(ROADMAP).map((s) => s.numeral)).toEqual([...STAGES]);
   });
 
-  it("marks Stage 0 complete and no other stage", () => {
-    for (const { numeral, title } of stageHeadings(ROADMAP)) expect(/\(complete\)/.test(title), `Stage ${numeral}`).toBe(numeral === "0");
+  it("marks complete exactly the stages before STATUS's current stage (Stage 0 at least)", () => {
+    expect(CURRENT).toBeGreaterThan(0);
+    for (const { numeral, title } of stageHeadings(ROADMAP))
+      expect(/\(complete\)/.test(title), `Stage ${numeral}`).toBe((ROMAN[numeral] ?? 0) < CURRENT);
   });
 
   it.each([...STAGES])("Stage %s has an objective, a completion outcome and only the known fields", (numeral) => {
@@ -109,8 +118,8 @@ describe("NEXORA-RM-1: stages", () => {
     for (const m of body.matchAll(/^\*\*([^*]+)\*\*/gm)) expect(STAGE_FIELDS, `Stage ${numeral}: **${m[1]}**`).toContain(m[1]);
   });
 
-  it("Stage 0 records what it was closed against", () => {
-    expect(stageBody(ROADMAP, "0")).toMatch(/^\*\*Closed against:\*\* \S/m);
+  it.each(DONE)("complete Stage %s records what it was closed against", (numeral) => {
+    expect(stageBody(ROADMAP, numeral)).toMatch(/^\*\*Closed against:\*\* \S/m);
   });
 
   it.each(OPEN_STAGES)("Stage %s has 2–4 numbered exit criteria", (numeral) => {
@@ -214,13 +223,15 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
   it("each finding is in a PR of the plan, a user action or the deferred table (Stage I exit criterion 2)", () => {
     const classified = new Set([...prIds, ...userIds, ...deferredIds]);
     expect(prIds.length).toBeGreaterThan(0);
+    // "No change" is none of criterion 2's outcomes: such a finding belongs in the deferred table as a known limitation.
+    expect(bullets.filter((line) => /^- \*\*P\d+ `/.test(line) && /\b\d{3}\b[^.;]*\bno change\b/i.test(line))).toEqual([]);
     expect(ids.filter((id) => !classified.has(id))).toEqual([]);
   });
 
   it("each deferred item names one later stage or is a known limitation", () => {
     expect(deferredRows.length).toBeGreaterThan(0);
     for (const row of deferredRows)
-      expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)(?![IV/\w])(?!\s*(?:\/|–|-|or|and)\s*(?:Stage\s+)?[IV])|Known limitation$)/);
+      expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)|Known limitation)$/);
   });
 
   it("no finding or matrix row is assigned to a range of stages", () => {
@@ -229,12 +240,13 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
 });
 
 describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
-  const position = STATUS.match(/^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) in progress)? \(/m);
-  const headings = [...STATUS.matchAll(/^### Stage (0|[IVX]+) — (.+?): ([a-z ]+?)\b(?: \(|$)/gm)].map((m) => ({
-    numeral: m[1] ?? "",
-    title: m[2] ?? "",
-    state: m[3] ?? "",
-  }));
+  const position = POSITION;
+  // Every stage heading of STATUS, parsed strictly: one that does not read "<name>: complete|in progress[ (…)]" fails.
+  const headingLines = STATUS.split("\n").filter((line) => /^### Stage (0|[IVX]+) — /.test(line));
+  const headings = headingLines.map((line) => {
+    const m = line.match(/^### Stage (0|[IVX]+) — (.+?): (complete|in progress)(?: \(.*\))?$/);
+    return { line, numeral: m?.[1] ?? "", title: m?.[2] ?? "", state: m?.[3] ?? "" };
+  });
   const roadmapTitle = (numeral: string): string =>
     (stageHeadings(ROADMAP).find((s) => s.numeral === numeral)?.title ?? "").replace(/\s*\(complete\)$/, "").trim();
 
@@ -258,8 +270,8 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
   it("each stage heading of STATUS uses the roadmap's name; complete exactly when the roadmap says so; only the current stage in progress", () => {
     expect(headings.length).toBeGreaterThan(0);
     expect(new Set(headings.map((h) => h.numeral)).size).toBe(headings.length);
-    for (const { numeral, title, state } of headings) {
-      expect(["complete", "in progress"], `Stage ${numeral}: unknown state`).toContain(state);
+    for (const { line, numeral, title, state } of headings) {
+      expect(["complete", "in progress"], `unparsed STATUS heading: ${line}`).toContain(state);
       expect(title.trim(), `Stage ${numeral}`).toBe(roadmapTitle(numeral));
       const complete = /\(complete\)/.test(stageHeadings(ROADMAP).find((s) => s.numeral === numeral)?.title ?? "");
       expect(state === "complete", `Stage ${numeral}: ${state}`).toBe(complete);
@@ -268,9 +280,9 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(headings.find((h) => h.numeral === position?.[1])?.state).toBe("in progress");
   });
 
-  it("STATUS calls Stage 0 complete and no open stage complete or started other than the current one", () => {
-    expect(STATUS).toMatch(/\*\*Stage 0 is complete\*\*/);
-    for (const numeral of OPEN_STAGES) {
+  it("STATUS calls each earlier stage complete, and no later stage complete or started", () => {
+    for (const numeral of DONE) expect(STATUS).toContain(`**Stage ${numeral} is complete**`);
+    for (const numeral of STAGES.filter((s) => (ROMAN[s] ?? 0) >= CURRENT)) {
       const name = new RegExp(
         `Stage ${numeral}(?![IVX])(?: — [^*\\n]+?)?\\*{0,2} (?:is|was|has|has been|have been)(?: now| already)? (complete|completed|closed|finished|done|in progress|started|begun)`,
         "g",
