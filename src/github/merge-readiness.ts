@@ -80,6 +80,8 @@ export const CheckRunSchema = z.object({
   status: z.string(),
   conclusion: z.string().nullable(),
   completed_at: z.string().nullable().optional(),
+  /** When the run started: on a re-review of the head, only reviews submitted before the checked verdict started count. */
+  started_at: z.string().nullable().optional(),
   /** The GitHub App that created the run: a run is identified by name AND app. */
   app: z.object({ id: z.number().int(), slug: z.string() }).nullable(),
   output: z.object({ title: z.string().nullable().optional(), summary: z.string().nullable().optional() }).nullable().optional(),
@@ -348,7 +350,9 @@ export function inlineReviewOwners(commit: string, verdicts: readonly CheckRun[]
  * Each inline-findings review of `commit` by Graphify with the verdict it belongs to (inlineReviewOwners). With
  * `anyGraphifyReview`, every review of the commit by Graphify, marked or not: Graphify posts a verdict's new findings
  * in more than one review at times (PR #2's 4b2688a: 6 in the marked review, 1 in an unmarked one submitted 1 s
- * earlier, both after the verdict completed), so counting the findings a verdict posted reads all of them.
+ * earlier, both after the verdict completed), so counting the findings a verdict posted reads all of them. Graphify
+ * submits some reviews while a run is still going (b88500b's investigation review, 28 s before its verdict completed):
+ * the head's count takes only reviews submitted before the checked verdict's run started.
  */
 export function inlineReviewOwnership(commit: string, verdicts: readonly CheckRun[], reviews: readonly Review[], anyGraphifyReview = false): Map<Review, CheckRun> {
   const completedMs = (r: CheckRun): number => (r.completed_at ? Date.parse(r.completed_at) : NaN);
@@ -611,7 +615,7 @@ export function parseGraphifyCounts(summary: string): { ok: true; counts: Graphi
  *  5. Z is at most the distinct finding keys Graphify itself posted on the PR's earlier commits and, on the head,
  *     in its reviews of the head that belong to the head's earlier verdicts reporting findings (a re-review of the
  *     head: `history.postedFindings`, comments by Graphify only, each tied to its review by the review's id; marked or
- *     unmarked reviews alike, by time as in inlineReviewOwners). A count bound only: it assumes each verdict's reviews
+ *     unmarked reviews alike, by time as in inlineReviewOwners, submitted before the checked verdict's run started). A count bound only: it assumes each verdict's reviews
  *     posted all of its new findings, as Graphify did on PR #2 (a verdict that posted only some of them, while keys
  *     of findings fixed since make up the difference, is not caught here: a known limitation, GRAPHIFY-LEDGER.md). (That some earlier verdict was posted inline follows from 3 and 4: the first verdict of the chain has
  *     nothing to carry, so its findings were posted; it is checked again below only as a backstop.)
@@ -781,7 +785,9 @@ export interface CarriedHistory {
   truncated: boolean;
   /**
    * The number of distinct finding keys Graphify itself posted on the PR's commits other than the head, and on the
-   * head in the inline-findings reviews of the head's verdicts other than the one checked (a re-review of the head).
+   * head in Graphify's reviews of the head (marked or not) that belong, by time, to the head's earlier verdicts that
+   * report findings and were submitted before the checked verdict's run started (a re-review of the head; comments by
+   * Graphify only, each tied to its review by id).
    */
   postedFindings: number;
 }
@@ -1090,13 +1096,25 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   const findingsRun = headOwn.reviewed ? undefined : headOwn.findingsRun;
   // A re-review of the head: the findings an earlier verdict of the head that reports findings posted count as posted,
   // each comment tied to its review by id and the review to that verdict by time, in any of Graphify's reviews of the
-  // head, marked or not (a comment without one counts nowhere: fail closed). Nothing the checked verdict posted counts:
-  // its reviews are submitted after it completed, so they belong to it.
+  // head, marked or not (a comment without one counts nowhere: fail closed). Only reviews submitted before the checked
+  // verdict's run STARTED count: Graphify submits some reviews while a run is still going (PR #2's b88500b: its
+  // investigation review 28 s before the verdict completed), so a review submitted after the start may be the checked
+  // verdict's own. A run without a start time counts none.
   const postedKeys = new Set(earlierFindingKeys);
   if (findingsRun !== undefined) {
     const headVerdicts = headRuns.filter((r) => isGraphifyRun(r) && r.status === "completed" && isGraphifyVerdict(r));
+    // A start after the completion is impossible: count none then (fail closed).
+    const checkedStart = findingsRun.started_at ? Date.parse(findingsRun.started_at) : NaN;
+    const checkedEnd = findingsRun.completed_at ? Date.parse(findingsRun.completed_at) : NaN;
     for (const [review, owner] of inlineReviewOwnership(head, headVerdicts, input.reviews, true))
-      if (!sameCheckRun(owner, findingsRun) && reportsGraphifyFindings(owner) && review.id !== undefined)
+      if (
+        !sameCheckRun(owner, findingsRun) &&
+        reportsGraphifyFindings(owner) &&
+        review.id !== undefined &&
+        Number.isFinite(checkedStart) &&
+        checkedStart <= checkedEnd &&
+        Date.parse(review.submitted_at ?? "") < checkedStart
+      )
         for (const key of headKeysByReview.get(review.id) ?? []) postedKeys.add(key);
   }
   const carried =

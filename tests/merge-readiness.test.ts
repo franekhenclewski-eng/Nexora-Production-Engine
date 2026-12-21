@@ -1323,7 +1323,7 @@ describe("merge readiness: a head review that reports only findings carried from
     // Review 1 of the head reported 9 findings and posted them inline (review 77); `@graphify review` brought Review 2
     // of the same head: "0 of 9 fixed, 9 open", nothing new, so no inline-findings review of its own.
     const first = headRun(withNumber(SUMMARY_FIRST, 1, HEAD), { id: 701, completed_at: minutesBefore(60) });
-    const again = headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 2, HEAD), { id: 702 });
+    const again = headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 2, HEAD), { id: 702, started_at: minutesBefore(10) });
     const firstPosted: Review = { ...inlineReview(), id: 77, submitted_at: minutesBefore(59) };
     const tied = postedOn(HEAD).map((c) => ({ ...c, pull_request_review_id: 77 }));
     const input = carried({ checkRuns: [run(VERIFY_CHECK), again], headGraphifyRuns: [first, again], reviews: [firstPosted], reviewComments: tied, prCommitRuns: [] });
@@ -1332,10 +1332,10 @@ describe("merge readiness: a head review that reports only findings carried from
     expect(detail(input, "graphify-reviewed")).toMatch(/inline-findings reviews of aaaaaaa;.*numbered 1 to 2/);
     // With an earlier commit too: its keys and the head's earlier review's keys add up.
     const twoCommits = carried({
-      checkRuns: [run(VERIFY_CHECK), headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 3, HEAD), { id: 702 })],
+      checkRuns: [run(VERIFY_CHECK), headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 3, HEAD), { id: 702, started_at: minutesBefore(10) })],
       headGraphifyRuns: [
         headRun(withNumber("**Since the last review:** 9 of 9 fixed, 0 open\n\n2 P1, 5 P2, 2 P3 bugs", 2, HEAD), { id: 701, completed_at: minutesBefore(30) }),
-        headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 3, HEAD), { id: 702 }),
+        headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 3, HEAD), { id: 702, started_at: minutesBefore(10) }),
       ],
       reviews: [inlineReview(EARLIER), { ...inlineReview(), id: 77, submitted_at: minutesBefore(29) }],
       reviewComments: [...postedOn(EARLIER, KEYS.slice(0, 1)), ...tied.slice(1)],
@@ -1359,13 +1359,33 @@ describe("merge readiness: a head review that reports only findings carried from
     // PR #2's 4b2688a: Graphify posted 6 new findings in its marked review and 1 in an unmarked one (empty body), both
     // after the verdict completed. Here 7 + 1 keys, then a re-review of the head that carries all 8.
     const first = headRun(withNumber("**Merge confidence: 2/5 · Fix before merging**\n\n2 P1, 4 P2, 2 P3 bugs", 1, HEAD), { id: 701, completed_at: minutesBefore(60) });
-    const again = headRun(withNumber("**Since the last review:** 0 of 8 fixed, 8 open\n\n2 P1, 4 P2, 2 P3 bugs", 2, HEAD), { id: 702 });
+    const again = headRun(withNumber("**Since the last review:** 0 of 8 fixed, 8 open\n\n2 P1, 4 P2, 2 P3 bugs", 2, HEAD), { id: 702, started_at: minutesBefore(10) });
     const marked: Review = { ...inlineReview(), id: 77, submitted_at: minutesBefore(59) };
     const unmarked = (over: Partial<Review> = {}): Review => ({ ...inlineReview(), body: "", id: 76, submitted_at: new Date(Date.parse(minutesBefore(59)) - 1000).toISOString(), ...over });
     const tied = (keys: readonly string[], id: number, login = GRAPHIFY_BOT) => postedOn(HEAD, keys, login).map((c) => ({ ...c, pull_request_review_id: id }));
     const comments = [...tied(KEYS.slice(0, 7), 77), ...tied(KEYS.slice(7, 8), 76)];
     const input = carried({ checkRuns: [run(VERIFY_CHECK), again], headGraphifyRuns: [first, again], reviews: [marked, unmarked()], reviewComments: comments, prCommitRuns: [] });
     expect(failing(input)).toEqual([]);
+    // An unmarked review with a body (Graphify's investigation review) counts like an empty one.
+    expect(failing(carried({ ...input, reviews: [marked, unmarked({ body: "<!-- graphify-investigation:v1 -->\n\n**Fix before merge**" })] }))).toEqual([]);
+    // Only reviews submitted before the re-review's run started count: one submitted while it ran or after it completed
+    // may be its own (Graphify submits its investigation review before the verdict completes), and a run without a
+    // start time counts none.
+    for (const submitted_at of [minutesBefore(5), new Date(Date.parse(SETTLED) + 5000).toISOString()]) {
+      const late = carried({ ...input, reviews: [marked, unmarked({ submitted_at })] });
+      expect(failing(late)).toEqual(["graphify-reviewed"]);
+      expect(detail(late, "graphify-reviewed")).toMatch(/posted only 7 distinct finding\(s\)/);
+    }
+    for (const started_at of [null, new Date(Date.parse(SETTLED) + 1000).toISOString()]) {
+      // No start time, or one after the completion (impossible): no review counts.
+      const unstarted = { ...again, started_at };
+      const noStart = carried({ ...input, checkRuns: [run(VERIFY_CHECK), unstarted], headGraphifyRuns: [first, unstarted] });
+      expect(failing(noStart)).toEqual(["graphify-reviewed"]);
+      expect(detail(noStart, "graphify-reviewed")).toMatch(/posted only 0 distinct finding\(s\)/);
+    }
+    // A run of another app with a verdict-like title owns no review: it is not Graphify's.
+    const foreign = run("Other", "success", "completed", { output: { title: "5/5 · Safe to merge", summary: "" }, completed_at: new Date(Date.parse(minutesBefore(59)) - 30_000).toISOString(), id: 798 });
+    expect(failing(carried({ ...input, checkRuns: [run(VERIFY_CHECK), foreign, again] }))).toEqual([]);
     // A placeholder that completed between the first verdict and its reviews owns nothing: it is not a verdict.
     const placeholder = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Review started for this commit", summary: "" }, completed_at: new Date(Date.parse(minutesBefore(59)) - 30_000).toISOString(), ...ofThisPr, id: 799 });
     expect(failing(carried({ ...input, headGraphifyRuns: [first, placeholder, again] }))).toEqual([]);
@@ -1382,7 +1402,7 @@ describe("merge readiness: a head review that reports only findings carried from
     // A key in a review that belongs to a clean verdict of the head (it reports no finding) does not count.
     const clean = headRun(withNumber("No findings", 1, HEAD), { id: 700, completed_at: minutesBefore(90), output: { title: "5/5 · Safe to merge", summary: withNumber("No findings", 1, HEAD) } });
     const reported = headRun(withNumber("2 P2 bugs", 2, HEAD), { id: 701, completed_at: minutesBefore(60) });
-    const carriedOnly = headRun(withNumber("**Since the last review:** 0 of 2 fixed, 2 open\n\n2 P2 bugs", 3, HEAD), { id: 702 });
+    const carriedOnly = headRun(withNumber("**Since the last review:** 0 of 2 fixed, 2 open\n\n2 P2 bugs", 3, HEAD), { id: 702, started_at: minutesBefore(10) });
     const threeVerdicts = (comments2: gateModule.ReviewComment[]) =>
       carried({
         checkRuns: [run(VERIFY_CHECK), carriedOnly],
