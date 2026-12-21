@@ -1662,6 +1662,59 @@
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded"
       ],
       "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists), and only the rows before the autonomy row must carry that mark. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0060",
+      "title": "Earlier commits' findings are checked only against marked Graphify reviews, so a finding posted only in an unmarked review is wrongly refuse",
+      "aliases": [],
+      "graphifyKeys": [
+        "0322d862100f62013a427bf6708f8425a49be1e7fc78434dc969087da9ad3f54"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4997637151"
+      ],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0fc3106ecf0ee337ffe80ec1f42dbac4d378e2ca3c2511a1d9abae5a290b34f6"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses when the first review's findings have no Graphify inline-findings review, or the review the head compares with was not read"
+      ],
+      "resolution": "By design, fail closed: only Graphify's marked inline-findings review proves that an earlier commit's verdict posted its findings. Graphify submits its investigation review and its \"Addressed in\" reply reviews while a later run is under way, so counting unmarked reviews (Graphify's suggestion, inlineReviewOwners(..., true)) would let such a review be owned by the earlier verdict and mark findings posted that were never posted: a fail-open. The consequence Graphify describes is a refused merge, never a wrong one (its own note: \"The merge is refused, which fails closed\"); the head's own re-review keys, where unmarked reviews were observed to carry findings (4b2688a), are counted separately with the started-before rule. Pinned: with Graphify's suggestion applied the pinning test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0061",
+      "title": "Removed-route Amended rows placed after the autonomy row are no longer checked for the superseded marker",
+      "aliases": [],
+      "graphifyKeys": [
+        "d49678faf1336baacdd1f51b94f3aa3b07293f0aaba8f2bf77c51ed07a8854d9"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4997637184"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "0fc3106ecf0ee337ffe80ec1f42dbac4d378e2ca3c2511a1d9abae5a290b34f6"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded",
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+      ],
+      "resolution": "Every Amended row that mentions the route removed on 2026-12-20 (user-authorized, independent reviews, protected paths, go-ahead; any letter case or hyphen spelling) must now carry an explicit history marker wherever it stands (unmarkedRemovedRouteRows): a row before the autonomy row the exact \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\", a row after it that marker or \"removed on 2026-12-20\". Ordinary words such as \"no longer\" or \"is removed\" do not count, because the policy's live rules use them too. A regression test re-dates the policy's own superseded rows after the autonomy row without their marker, and injects other live-rule rows and spellings; all are caught. With the check limited to the earlier rows, with a marker that accepts \"no longer\"/\"is removed\", or with the old case-sensitive pattern, that test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0."
     }
   ]
 }

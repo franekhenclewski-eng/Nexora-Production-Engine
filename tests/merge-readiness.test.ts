@@ -1041,7 +1041,11 @@ describe("merge readiness: a head review that reports only findings carried from
   });
 
   it("refuses when the first review's findings have no Graphify inline-findings review, or the review the head compares with was not read", () => {
-    for (const reviews of [[], [inlineReview(EARLIER, "someone")], [{ ...inlineReview(EARLIER), body: "<!-- graphify-investigation:v1 -->" }]]) {
+    // An unmarked Graphify review of an earlier commit never stands in for its inline-findings review (by design, fail
+    // closed): Graphify submits its investigation review and its "Addressed in" replies while a later run is under way,
+    // so such a review would be owned by the earlier verdict and mark findings posted that were never posted.
+    const unmarked = ["<!-- graphify-investigation:v1 -->", "", "Addressed in `0fc3106`."].map((body) => [{ ...inlineReview(EARLIER), body }]);
+    for (const reviews of [[], [inlineReview(EARLIER, "someone")], ...unmarked]) {
       const input = carried({ reviews });
       expect(failing(input)).toEqual(["graphify-reviewed"]);
       expect(detail(input, "graphify-reviewed")).toMatch(/review of eeeeeee .*reports findings, no inline-findings review of eeeeeee belongs to it and its counts cannot be read/);

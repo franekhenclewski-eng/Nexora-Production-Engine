@@ -555,13 +555,26 @@ export function graphifyBugTotal(run: CheckRun): number | undefined {
  * compares with. null: the summary has no such line (the PR's first review); undefined: it cannot be read.
  */
 export function graphifySincePrevious(run: CheckRun): number | null | undefined {
-  const since = (run.output?.summary ?? "").split(/\r?\n/).filter((l) => SINCE_MENTION.test(l));
-  if (since.length === 0) return null;
-  if (since.length !== 1) return undefined;
-  const s = SINCE_LINE.exec((since[0] ?? "").trim());
-  if (s === null) return undefined;
+  const since = readSinceLine((run.output?.summary ?? "").split(/\r?\n/));
+  if (since.ok) return since.previous;
+  return since.lines === 0 ? null : undefined;
+}
+
+/**
+ * The one "Since the last review: X of Y fixed, Z open" line among `lines`, in the exact form and with X + Z = Y, or
+ * why it cannot be read (`lines`: how many lines mention it). The one parser of that line (fail closed).
+ */
+function readSinceLine(
+  lines: string[],
+): { ok: true; fixed: number; previous: number; open: number; sinceLine: string } | { ok: false; lines: number; detail: string } {
+  const since = lines.filter((l) => SINCE_MENTION.test(l));
+  if (since.length !== 1) return { ok: false, lines: since.length, detail: `the summary has ${since.length} "Since the last review" lines, not exactly one` };
+  const sinceLine = (since[0] ?? "").trim();
+  const s = SINCE_LINE.exec(sinceLine);
+  if (s === null) return { ok: false, lines: 1, detail: `the line "${sinceLine}" is not "Since the last review: X of Y fixed, Z open"` };
   const [fixed, previous, open] = [s[1], s[2], s[3]].map(Number) as [number, number, number];
-  return fixed + open === previous ? previous : undefined;
+  if (fixed + open !== previous) return { ok: false, lines: 1, detail: `"${sinceLine}" does not add up (${fixed} fixed + ${open} open is not ${previous})` };
+  return { ok: true, fixed, previous, open, sinceLine };
 }
 
 /**
@@ -571,13 +584,9 @@ export function graphifySincePrevious(run: CheckRun): number | null | undefined 
  */
 export function parseGraphifyCounts(summary: string): { ok: true; counts: GraphifyCounts } | { ok: false; detail: string } {
   const lines = summary.split(/\r?\n/);
-  const since = lines.filter((l) => SINCE_MENTION.test(l));
-  if (since.length !== 1) return { ok: false, detail: `the summary has ${since.length} "Since the last review" lines, not exactly one` };
-  const sinceLine = (since[0] ?? "").trim();
-  const s = SINCE_LINE.exec(sinceLine);
-  if (s === null) return { ok: false, detail: `the line "${sinceLine}" is not "Since the last review: X of Y fixed, Z open"` };
-  const [fixed, previous, open] = [s[1], s[2], s[3]].map(Number) as [number, number, number];
-  if (fixed + open !== previous) return { ok: false, detail: `"${sinceLine}" does not add up (${fixed} fixed + ${open} open is not ${previous})` };
+  const since = readSinceLine(lines);
+  if (!since.ok) return { ok: false, detail: since.detail };
+  const { fixed, previous, open, sinceLine } = since;
   const counted = lines.filter((l) => FINDINGS_MENTION.test(l));
   if (counted.length !== 1) return { ok: false, detail: `the summary has ${counted.length} lines that count findings by priority ("N P1, N P2 bugs"), not exactly one` };
   const findingsLine = (counted[0] ?? "").trim();
