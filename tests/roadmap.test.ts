@@ -136,8 +136,9 @@ describe("NEXORA-RM-1: stages", () => {
 
   it("keeps Part-level detail out of the roadmap: no audit IDs, plan items or ledger entries", () => {
     expect(ROADMAP).not.toMatch(/\bNX-AUD-\d{3}\b|\bP\d{1,2}\b|\bGF-\d{4}\b/);
-    // Nor their bare forms, as Part documents write them ("059", "0047"): a number with a leading zero.
-    expect(ROADMAP).not.toMatch(/\b0\d{2,3}\b/);
+    // Nor their bare forms, as Part documents write them ("059", "0047"): a number with a leading zero that is not part
+    // of a prefixed identifier (ADR-0001 is stage-level architecture and may be cited).
+    expect(ROADMAP).not.toMatch(/(?<![\w-])0\d{2,3}\b/);
   });
 
   it("Stage III's Lighthouse budgets are the workflow catalog's", () => {
@@ -239,8 +240,9 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
     expect(prIds.length).toBeGreaterThan(0);
     // "No change" is none of criterion 2's outcomes: such a finding belongs in the deferred table as a known limitation.
     // An ID marked so in its own clause counts ("074: no change", "076 (stale count: no change)"), wrapped lines
-    // joined; "no change to the gate file" in another clause of the bullet does not.
-    const noChange = /\b\d{3}\b[^;,.]*?\b(?:no changes?|unchanged|left as is|kept as is)\b/i;
+    // joined; "no change to the gate file" in another clause of the bullet does not. "Unchanged" counts only right
+    // after the ID ("074: unchanged"): elsewhere in a clause it describes something else ("golden plans stay unchanged").
+    const noChange = /\b\d{3}\b(?:[^;,.]*?\b(?:no changes?|left as is|kept as is)\b|\s*(?::|\(|—|-)\s*unchanged\b)/i;
     const classifying = [...bullets.filter((line) => /^- \*\*P\d+ `/.test(line)), ...userActionBullets];
     expect(classifying.filter((line) => noChange.test(line))).toEqual([]);
     expect(ids.filter((id) => !classified.has(id))).toEqual([]);
