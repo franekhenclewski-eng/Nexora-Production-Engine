@@ -492,9 +492,10 @@ export function parseGraphifyCounts(summary: string): { ok: true; counts: Graphi
  *     made for this PR that reports findings was posted: it has its own inline-findings review of its commit, or
  *     it reports only findings carried from the reviews before it (its counts read, its total at most its Z). So a
  *     finding Graphify reported on an earlier commit whose inline-findings review never arrived refuses, also when it
- *     is carried to the head. A settling earlier review refuses too (its findings may still be unposted);
+ *     is carried to the head. An earlier review still queued, running or settling refuses too (its findings may still be unposted; retryable);
  *  4. at least one earlier commit has a Graphify review made for this PR with its inline-findings review (the
- *     findings carried were posted there);
+ *     findings carried were posted there), and Z is at most the distinct Graphify finding keys posted on the PR's
+ *     earlier commits (`history.postedFindings`): each finding still open was posted once with its own key;
  *  5. graphify-triaged holds (`triaged`, that condition's result): every finding posted on the PR is resolved in the
  *     ledger and the ledger has no open entries. Conditions 3 and 4 make "posted" cover every carried finding, so
  *     "resolved in the ledger" does too.
@@ -506,7 +507,7 @@ export function carriedFindingsOfHead(
   reviews: readonly Review[],
   triaged: { ok: boolean },
   history: CarriedHistory,
-): { ok: boolean; detail: string } {
+): { ok: boolean; detail: string; retryable?: boolean } {
   const parsed = parseGraphifyCounts(run.output?.summary ?? "");
   if (!parsed.ok) return { ok: false, detail: `its counts cannot be read: ${parsed.detail}` };
   const { counts } = parsed;
@@ -522,6 +523,13 @@ export function carriedFindingsOfHead(
     return {
       ok: false,
       detail: `${read}: but GitHub lists only the first 250 of the PR's commits, so an earlier review whose findings were never posted may not have been seen`,
+    };
+  // Every finding still open was posted on an earlier commit (3, 4), each with its own key: more open findings than
+  // distinct keys posted means one was never posted (and never triaged).
+  if (counts.open > history.postedFindings)
+    return {
+      ok: false,
+      detail: `${read}: but only ${history.postedFindings} distinct Graphify finding(s) were posted on the PR's earlier commits, fewer than the ${counts.open} still open, so at least ${counts.open - history.postedFindings} was never posted or triaged`,
     };
   const posted: string[] = [];
   for (const c of history.commits) {
@@ -546,7 +554,9 @@ export function carriedFindingsOfHead(
         };
       continue;
     }
-    if (state.completedReview) return { ok: false, detail: `${read}: but Graphify's review of ${at} has not settled (${state.detail}), so its findings may not be posted yet` };
+    // Settling, or still queued or running (a run of the commit without a verdict yet): its findings may come later.
+    if (state.completedReview || state.retryable)
+      return { ok: false, detail: `${read}: but Graphify's review of ${at} has not settled (${state.detail}), so its findings may not be posted yet`, retryable: state.retryable };
   }
   if (posted.length === 0)
     return { ok: false, detail: `${read}: but no earlier commit of the PR has a Graphify inline-findings review made for this PR, so the open findings were never posted` };
@@ -565,6 +575,8 @@ export interface CarriedHistory {
   pr: ReviewedPr;
   /** GitHub listed only part of the PR's commits (it lists at most 250). */
   truncated: boolean;
+  /** The number of distinct Graphify finding keys posted on the PR's commits other than the head. */
+  postedFindings: number;
 }
 
 /** The directories that hold the ledger (`docs`, `docs/quality`): their tree objects change with it. */
@@ -788,6 +800,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   const openKeys = new Set<string>();
   const malformed: string[] = [];
   const findingCommits = new Set<string>();
+  const earlierFindingKeys = new Set<string>();
   let findingCount = 0;
   for (const c of reviewComments) {
     if (!c.body.includes(FINDING_MARKER)) continue;
@@ -800,6 +813,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     findingCommits.add(commit);
     for (const key of keys) {
       findingCount++;
+      if (commit !== head) earlierFindingKeys.add(key);
       const entry = ledger.entries.find((e) => e.graphifyKeys.includes(key));
       if (!entry) unknownKeys.set(key, commit);
       else if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
@@ -867,7 +881,13 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
           findingsRun,
           input.reviews,
           { ok: triageProblems.length === 0 },
-          { commits: input.prCommitRuns, now: input.now, pr: reviewedPr, truncated: pr.commits !== undefined && pr.commits > 250 },
+          {
+            commits: input.prCommitRuns,
+            now: input.now,
+            pr: reviewedPr,
+            truncated: pr.commits !== undefined && pr.commits > 250,
+            postedFindings: earlierFindingKeys.size,
+          },
         )
       : undefined;
   const headCarried = carried?.ok === true;
@@ -886,7 +906,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       "graphify-reviewed",
       false,
       `Graphify completed a review of the head ${head.slice(0, 7)}, but it does not count yet (${headOwn.detail}${carried === undefined ? "" : `; it does not count as reporting only findings carried from earlier reviews: ${carried.detail}`}): a completed review of the head is never bypassed by an older commit's review (NEXORA-OP-1 §2.5)`,
-      headRetryable,
+      headRetryable || carried?.retryable === true,
     );
   else if (reviewedAt !== undefined && headReviewed)
     add("graphify-reviewed", true, `Graphify reviewed ${reviewedAt.sha.slice(0, 7)} (the head) (${reviewedAt.state.detail})${truncatedNote}`);

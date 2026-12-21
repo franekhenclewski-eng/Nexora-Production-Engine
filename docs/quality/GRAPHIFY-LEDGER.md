@@ -135,7 +135,8 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs") read, the
   findings total is at most Z, every earlier Graphify review of the PR that reports findings has its own
   inline-findings review or itself only carries findings (so every carried finding was posted on the PR and is
-  triaged here), at least one earlier commit has an inline-findings review, and every finding posted on the PR is
+  triaged here; one still queued, running or settling waits), Z is no more than the distinct findings posted on the
+  PR's earlier commits, at least one earlier commit has an inline-findings review, and every finding posted on the PR is
   resolved here (no open entries); anything unreadable or any new finding keeps the refusal (NEXORA-OP-1 §2.5;
   PR #2's head a46cac6). When more than the ledger
   changed after the reviewed commit, it waits while Graphify's run on the head is queued or in progress and then

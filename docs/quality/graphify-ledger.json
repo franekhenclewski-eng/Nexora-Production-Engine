@@ -1532,12 +1532,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "ciWorkflowProblems (scripts/check-policy.mjs) now checks the value of permissions at the workflow and the verify job level: only contents: read is allowed, and any other scope only as none; write-all, read-all, a write scope or a non-mapping value is refused (NEXORA-OP-1 §2.5 names the rule). The three new cases fail on the checker without the fix. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write-all token for the workflow",
         "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write scope added at the workflow level",
         "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with contents: write for the verify job"
-      ],
-      "resolution": "ciWorkflowProblems (scripts/check-policy.mjs) now checks the value of permissions at the workflow and the verify job level: only contents: read is allowed, and any other scope only as none; write-all, read-all, a write scope or a non-mapping value is refused (NEXORA-OP-1 §2.5 names the rule). The three new cases fail on the checker without the fix. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0."
+      ]
     },
     {
       "id": "GF-0056",
@@ -1560,10 +1560,90 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "In JavaScript source the regex literal /\\\\/g is one escaped backslash, so it matches a single backslash, and the replacement string \"\\\\\\\\\" is two backslashes: renderTriage's cell() turns a title's a\\|b into a\\\\\\|b (an escaped backslash, then an escaped pipe), which stays in one cell. The finding reads the source as if the regex matched two backslashes. The regression test feeds a title with a backslash before a pipe and checks the escaped cell and that no unescaped pipe splits it. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › a finding title with a backslash or a pipe stays in its own table cell"
+      ]
+    },
+    {
+      "id": "GF-0057",
+      "title": "An earlier commit whose Graphify review is still queued or running is skipped, so its findings can be carried to the head unchecked",
+      "aliases": [],
+      "graphifyKeys": [
+        "c4019243551296d000e3d7d6c4ae5b408ae2fba0f36d04281009c2b9bf08ce79"
       ],
-      "resolution": "In JavaScript source the regex literal /\\\\/g is one escaped backslash, so it matches a single backslash, and the replacement string \"\\\\\\\\\" is two backslashes: renderTriage's cell() turns a title's a\\|b into a\\\\\\|b (an escaped backslash, then an escaped pipe), which stays in one cell. The finding reads the source as if the regex matched two backslashes. The regression test feeds a title with a backslash before a pipe and checks the escaped cell and that no unescaped pipe splits it. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0."
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4996855912"
+      ],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "6de57ac714ec083280cfa99afa50b86d386b6afbe16c1ed3a4bb4e613f364b3a"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses, retryable, while an earlier commit's Graphify run is queued or in progress (its findings may come later)",
+        "test:tests/merge-readiness.test.ts › refuses when an earlier review without its inline findings cannot be read or has not settled"
+      ],
+      "resolution": "carriedFindingsOfHead now refuses while an earlier commit's Graphify run is queued, in progress or settling (its review may still post findings), not only while a completed review settles; the refusal is retryable, so the gate waits (exit 3) instead of refusing. The new test fails on the gate without the fix; a control shows a run that ended without a review (\"Not reviewed: a newer commit was pushed\") does not hold the merge. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0058",
+      "title": "A new finding can be mistaken for a carried one",
+      "aliases": [],
+      "graphifyKeys": [
+        "3bf8b387fe32daa2377542ff7715c36ef4d45b7417c8fe6f3bb2a82ddc3345ab"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4996855930"
+      ],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "6de57ac714ec083280cfa99afa50b86d386b6afbe16c1ed3a4bb4e613f364b3a"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses when a finding is new: the total exceeds the findings still open (5fa82a2, 4b2688a)",
+        "test:tests/merge-readiness.test.ts › refuses when more findings are still open than distinct findings were posted on the PR's earlier commits"
+      ],
+      "resolution": "Z in \"Since the last review: X of Y fixed, Z open\" counts only the earlier findings still open, so a new finding makes the findings total exceed Z and the gate refuses (tested on the real summaries of 5fa82a2 and 4b2688a). The scenario (\"1 of 3 fixed, 2 open\" with one of the two findings new) needs Graphify to count a new finding as an earlier open one, which contradicts that line; no summary carries finding identities to match. Hardened anyway: Z must be at most the distinct Graphify finding keys posted on the PR's earlier commits, so open findings that were never posted (and never triaged) refuse; every posted one must be resolved in the ledger (graphify-triaged). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0059",
+      "title": "Later amendment rows are forbidden from mentioning go-ahead or protected paths, although the comment says later amendments may follow the au",
+      "aliases": [],
+      "graphifyKeys": [
+        "6b9b4b6b6a7f2c7f115e865a70edae78ed4986def34494f6faac5e56ddd78f60"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4996855938"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "6de57ac714ec083280cfa99afa50b86d386b6afbe16c1ed3a4bb4e613f364b3a"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded"
+      ],
+      "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
     }
   ]
 }

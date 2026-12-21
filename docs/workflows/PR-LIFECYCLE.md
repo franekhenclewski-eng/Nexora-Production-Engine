@@ -113,7 +113,8 @@ it (NEXORA-OP-1 §2.5, §11).
    "Since the last review: X of Y fixed, Z open" line and findings line ("N P1, N P2, N P3 bugs") read, the total at
    most Z (none new), every earlier Graphify review of the PR that reports findings posted inline on its commit or
    itself only carrying findings (so a finding whose inline-findings review never arrived refuses, also when it is
-   carried to the head: push a new commit), at least one earlier inline-findings review, and every finding on the PR
+   carried to the head: push a new commit; one still queued, running or settling: exit 3), Z no more than the
+   distinct findings posted on the PR's earlier commits, at least one earlier inline-findings review, and every finding on the PR
    resolved in the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
    `graphify-reviewed` says so (NEXORA-OP-1 §2.5); a completed head review made for another PR only refuses with exit 1 as well: a
    new commit on this PR's branch gets a review made for this PR.

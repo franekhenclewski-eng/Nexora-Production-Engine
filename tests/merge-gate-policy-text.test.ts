@@ -149,7 +149,10 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     // It comes after every row it supersedes ("below"); later amendments may follow it.
     const autonomyAt = rows.indexOf(autonomy[0] ?? "");
     expect(autonomyAt).toBeGreaterThan(-1);
-    expect(rows.slice(autonomyAt + 1).every((row) => !/--user-authorized|independentReviews|protected paths|go-ahead/.test(row))).toBe(true);
+    // Every row it supersedes says so and comes before it; a later row may still mention the removed rule (as history).
+    const superseded = rows.flatMap((row, k) => (/superseded by the full-merge-autonomy amendment of 2026-12-20 below/.test(row) ? [k] : []));
+    expect(superseded.length).toBeGreaterThan(0);
+    expect(superseded.every((k) => k < autonomyAt)).toBe(true);
     expect(autonomy[0]).toMatch(/2026-12-20 — §2\.3\/§2\.5\/§3\/§7\/§8a\/§11/);
     expect(autonomy[0]).toMatch(/on the user's explicit instruction/);
     expect(autonomy[0]).toMatch(/the go-ahead machinery is removed/);
