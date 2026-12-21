@@ -45,19 +45,24 @@ function amendedRows(text: string): string[] {
 const autonomyRow = (text: string): string[] => amendedRows(text).filter((row) => /full merge autonomy/.test(row));
 /**
  * Wording of the go-ahead route that the full-merge-autonomy amendment removed. Whole words only, so that ordinary
- * words such as "independent reviewer" are not taken for the removed `independentReviews` route.
+ * words such as "independent reviewer" are not taken for the removed `independentReviews` route, and "go-ahead" with
+ * its hyphen, as every governing document spells it, so that an ordinary "we go ahead with …" is not either.
  */
-const REMOVED_RULE = /\b(?:user-authorized|independent ?reviews?|protected[- ]paths?|go[- ]ahead)\b/i;
+const REMOVED_RULE = /\b(?:user-authorized|independent ?reviews?|protected[- ]paths?|go-ahead)\b/i;
 const SUPERSEDED = /superseded by the full-merge-autonomy amendment of 2026-12-20 below/;
 // An explicit marker only: ordinary words such as "no longer" or "is removed" also occur in live rules.
 const HISTORY = /superseded by the full-merge-autonomy amendment of 2026-12-20|removed on 2026-12-20/;
+// A row that carries the marker but brings the route back, or denies the marker, is not history.
+const REVIVED = /\b(?:restor(?:e|es|ed|ing)|reinstat(?:e|es|ed|ing)|re-?enabl(?:e|es|ed|ing)|re-?introduc(?:e|es|ed|ing)|brought back|back in force|(?:applies|apply|counts|count|holds|hold|is required|are required|needed) again|revived?|is (?:false|wrong|void|withdrawn)|no longer (?:applies|holds|removed|superseded))\b/i;
 /**
  * The Amended rows that mention the removed route without marking it as history: a row before the autonomy row
  * (at `autonomyAt`) needs the superseded marker, a row after it the same marker or "removed on 2026-12-20".
  * The autonomy row itself is the removal.
  */
 function unmarkedRemovedRouteRows(rows: string[], autonomyAt: number): string[] {
-  return rows.filter((row, k) => k !== autonomyAt && REMOVED_RULE.test(row) && !(k < autonomyAt ? SUPERSEDED : HISTORY).test(row));
+  return rows.filter(
+    (row, k) => k !== autonomyAt && REMOVED_RULE.test(row) && (!(k < autonomyAt ? SUPERSEDED : HISTORY).test(row) || (k > autonomyAt && REVIVED.test(row))),
+  );
 }
 
 /** Documents that restate the merge conditions (NEXORA-OP-1 §9 and the docs that describe the gate). */
@@ -206,6 +211,16 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(unmarkedRemovedRouteRows([...rows, ...ordinary], autonomyAt)).toEqual([]);
     const field = ["| 2026-12-22 — §11: the ledger's `independentReviews` count again. |"];
     expect(unmarkedRemovedRouteRows([...rows, ...field], autonomyAt)).toEqual(field);
+    // "go-ahead" only with its hyphen: an ordinary "we go ahead with …" is not the route.
+    const goAhead = ["| 2026-12-22 — §11: we go ahead with the release checklist. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...goAhead], autonomyAt)).toEqual([]);
+    // A later row that carries the marker but restores the route, or denies the marker, is caught.
+    const denied = [
+      "| 2026-12-22 — §2.5: the go-ahead route is restored; \"removed on 2026-12-20\" is false. |",
+      "| 2026-12-22 — §2.5: the `--user-authorized` route, removed on 2026-12-20, applies again. |",
+      "| 2026-12-22 — §2.5: protected paths, superseded by the full-merge-autonomy amendment of 2026-12-20, are reinstated. |",
+    ];
+    expect(unmarkedRemovedRouteRows([...rows, ...denied], autonomyAt)).toEqual(denied);
     // Marked as history, a later mention passes.
     const history = [...rows, "| 2026-12-22 — §2.5: the `--user-authorized` route, removed on 2026-12-20, stays out. |"];
     expect(unmarkedRemovedRouteRows(history, autonomyAt)).toEqual([]);

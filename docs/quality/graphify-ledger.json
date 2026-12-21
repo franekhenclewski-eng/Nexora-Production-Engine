@@ -1741,6 +1741,58 @@
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
       ],
       "resolution": "REMOVED_RULE now matches the wording of the route removed on 2026-12-20 as whole words only, so an ordinary Amended row about an \"independent reviewer\" is no longer taken for that route, while `independentReviews`, \"independent review(s)\", user-authorized, protected path(s) and go-ahead are still caught in any letter case or hyphen spelling. The regression test adds such an ordinary row (not reported) and an `independentReviews` row (reported); with the previous pattern it fails. Graphify's gate for this review (review_status for PR #3 at bfb5e54): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0063",
+      "title": "Ordinary phrase \"go ahead\" is counted as the removed go-ahead route, causing false failures",
+      "aliases": [],
+      "graphifyKeys": [
+        "7b13eb746faf2b20b4e6f4fd9b56b2955186f49ddc9a63084b114f88e03f8444"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4998260737"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "9459d577415954f61bb57ff3d65bf3202bf95eeb8c86cc13369ad6c4c29208c1"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+      ],
+      "resolution": "REMOVED_RULE now takes \"go-ahead\" only with its hyphen, as every governing document spells the route removed on 2026-12-20, so an ordinary Amended row such as \"we go ahead with the release checklist\" is not reported. The regression test adds that row (not reported); with the previous `go[- ]ahead` pattern it fails. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0064",
+      "title": "A denied history marker hides a restored route",
+      "aliases": [],
+      "graphifyKeys": [
+        "a3046156d5cba3f085fa43c328d8f7e30d30f64334e4372c3e8e78c344c7c2ba"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4998260766"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "9459d577415954f61bb57ff3d65bf3202bf95eeb8c86cc13369ad6c4c29208c1"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+      ],
+      "resolution": "A later Amended row that carries the history marker but restores the route or denies the marker (restored, reinstated, re-enabled, re-introduced, brought back, applies or is required again, revived, \"is false\", \"no longer applies\") is now reported by unmarkedRemovedRouteRows (REVIVED). The regression test adds three such rows, Graphify's example included; without the REVIVED check it fails. The policy's own rows still pass. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0."
     }
   ]
 }
