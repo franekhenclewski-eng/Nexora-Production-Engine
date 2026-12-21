@@ -36,7 +36,8 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | --- | --- | --- |
 | 2026-12-21 | The closed initial foundation stage is **Stage 0**; the current work is Stage I Part I. Git history is not rewritten: commit ce1d393 ("Close NEXORA-RM-1 Stage I", merged in 9a6357e from `claude/stage-i-closure`) recorded Stage 0 under its old name | The user's instruction |
 | 2026-12-21 | The assignment's "Do not merge into main without explicit authorization" is read as subordinate to `NEXORA-OP-1` §2.5: the agent keeps merging its own ready PRs through the gated `npm run merge-pr` | The user's choice between the two readings (merge through the gate) |
-| 2026-12-21 | A finding re-posted after it was resolved is recorded as a recurrence (`pending`); triage must classify it, and the transition check refuses an unclassified one. A recurrence classified as a regression reopens its entry (status open, state reopened, with a history item). Nothing else changes state automatically; the existing reopen of a dismissed finding that Graphify reports as blocking (GF-0045) stays | The user accepted the proposed default |
+| 2026-12-21 | A finding re-posted after it was resolved is recorded as a recurrence (`pending`); triage must classify it, and the transition check refuses an unclassified one. A recurrence classified as a regression reopens its entry (status open, state reopened, with a history item). Nothing changes state automatically | The user accepted the proposed default |
+| 2026-12-21 | Assumption, open to the user: the gate's existing reopen (GF-0045, since PR #2) stays. `graphify:triage --update` reopens a finding dismissed as false-positive without `user-decision:` evidence when a review Graphify gates as blocking reports it; P25 records it as a transition (state reopened, with a history item) | The agent's assumption: it predates the decision, fails closed, and lives in a gate file |
 | 2026-12-21 | The merge gate requires every posted (Graphify key, commit) pair to be in its ledger entry's `heads`: a separate gate PR after P24, with a §11.4 amendment | The user accepted the proposed default |
 | 2026-12-20 | One concrete topic per PR, with no size limit; each new topic says in its report whether it gets its own PR | The user's decision (`NEXORA-OP-1` §2.3, §8a) |
 
@@ -229,7 +230,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ### 2.6 Error-intelligence and historical findings
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
-| 046 | A resolved finding that Graphify re-posts is not recorded as a recurrence (only a dismissed one Graphify reports as blocking is reopened, GF-0045); the gate never checks that the posted commit is in `heads` | medium | P (registry side, P25); gate side P27 (decided 2026-12-21) | graphify-ledger.ts:446,525-548; merge-readiness.ts:744-748 | Append-only `recurrences[]` with an outcome. The triage update appends `pending` for a keyed re-post on a new head, in non-gate ledger-registry.ts after recordReview (no change to the gate file). Triage lists recurrences still to classify. The transition check refuses unclassified pending ones. The gate's existing automatic reopen (GF-0045: `graphify:triage --update` reopens a finding dismissed without a user decision when Graphify reports it as blocking) stays; P25's registry step records a history item for each entry it reopens, so the transition check accepts it. | Append once (idempotent); a keyless review_status finding adds none; triage lists it; regression outcome needs evidence. |
+| 046 | A resolved finding that Graphify re-posts is not recorded as a recurrence (only a dismissed one Graphify reports as blocking is reopened, GF-0045); the gate never checks that the posted commit is in `heads` | medium | P (registry side, P25); gate side P27 (decided 2026-12-21) | graphify-ledger.ts:446,525-548; merge-readiness.ts:744-748 | Append-only `recurrences[]` with an outcome. The triage update appends `pending` for a keyed re-post on a new head, in non-gate ledger-registry.ts after recordReview (no change to the gate file). Triage lists recurrences still to classify. The transition check refuses unclassified pending ones. The gate's existing automatic reopen (GF-0045) stays as an assumption (see Decisions); P25's registry step sets `state: reopened` and appends a history item for each entry it reopens, so the transition check accepts it. | Append once (idempotent); a keyless review_status finding adds none; triage lists it; regression outcome needs evidence. |
 | 047 | No state history or transition validation; hand edits such as fixed→open or shrinking heads are accepted | low | P | graphify-ledger.ts:49-107 | Optional append-only `history[]`. checkTransitions(base, head) in a non-gate module. `check:ledger --since <merge-base>` in CI. | New tests/ledger-transitions.test.ts: 7 cases (the transitions of §4). |
 | 048 | An ambiguous `test:` evidence passes when one of several matching tests passes (10 of 150 ambiguous; a one-letter needle is accepted) | low | P | src/quality/graphify-evidence.ts:57,72-95 | Return every assertion with its status. Require all matches to pass. Optional minimum needle length of 12 characters. | One passed plus one skipped is reported; no match is reported; the repo ledger still passes. |
 | 049 | Findings from sources other than Graphify have no identity (R-guard-0..4, R-gate-0, R-other-2 and R-other-3 exist as test labels, R-other-2/3 also in GF entry text; R-other-0 is named only in the text of a GF entry) | low | P | graphify-ledger.ts:51,269; check-policy.mjs:341-345 | Keep the GF- ids. Add optional `origin` and unique `externalIds`. Back-fill an entry for each of the 11 independent-review defects (9 carry an R-* label) in Phase B. | origin defaults to graphify; duplicate externalId refused; agent-review entry parses. |
@@ -319,8 +320,8 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 **Wave 5: error intelligence**
 - **P23 `ledger: unambiguous test evidence`**: 048. graphify-evidence.ts is not in GATE_FILES.
-- **P24 `ledger: schema Phase A`**: gate file, after PR #3 merges. Every optional field of §4's schema extension (for 046, 047, 049, 050 and the `verification` data of 054), all `.optional()`. The `duplicate` status is not added to the status enum: a duplicate is an entry with `state: duplicate` and `duplicateOf` whose status follows its canonical entry, so every existing value still parses. Also documents 053.
-- **P25 `ledger: registry tooling`**: 052 (lookup and metrics), 047 (checkTransitions and `check:ledger --since`), 046 (recurrence recording, called by `graphify:triage --update` after recordReview, and a history item for each entry recordReview reopens). Lives in non-gate src/quality/ledger-registry.ts; no gate file changes.
+- **P24 `ledger: schema Phase A`**: gate file, after PR #3 merges. Every optional field of §4's schema extension (for 046, 047, 049, 050 and the `verification` data of 054), all `.optional()`. The `duplicate` status is not added to the status enum: a duplicate is an entry with `state: duplicate` and `duplicateOf` whose status follows its canonical entry (§4 transitions), so every existing value still parses; a duplicate's resolution and evidence may reference its canonical entry's. Also documents 053.
+- **P25 `ledger: registry tooling`**: 052 (lookup and metrics), 047 (checkTransitions and `check:ledger --since`), 046 (recurrence recording, called by `graphify:triage --update` after recordReview, and, for each entry recordReview reopens, `state: reopened` with a history item). Lives in non-gate src/quality/ledger-registry.ts; no gate file changes.
 - **P26 `ledger: back-fill`**: 049 (R-* entries) and 050 (categories and relations for every entry).
 - **P27 `gate: posted commits in heads`**: 046 gate side, as the user decided on 2026-12-21: the gate requires every
   posted (Graphify key, commit) pair to be in its entry's `heads`. A gate PR after P24, with a `NEXORA-OP-1` §11.4
@@ -372,7 +373,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | FIXED, PENDING VERIFICATION | Derived: status fixed and CI has not passed yet. Not stored. |
 | VERIFIED FIXED | Derived: status fixed and check:ledger passes on the head. Not stored. |
 | REOPENED / REGRESSION | open / reopened, with a history item and recurrence outcome `regression` |
-| DUPLICATE | status of its canonical entry / duplicate, plus `duplicateOf` (no new status value). No chains or cycles. Resolved when the canonical entry is. |
+| DUPLICATE | status of its canonical entry / duplicate, plus `duplicateOf` (no new status value). No chains or cycles. Its status changes with the canonical entry's (§4 transitions). |
 | NOT ACTIONABLE | false-positive / not-actionable |
 | ACCEPTED RISK | user-accepted |
 | STALE | fixed / stale |
@@ -381,7 +382,8 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 - new → investigating, confirmed, known-open, duplicate, false-positive or user-accepted
 - investigating or confirmed → known-open, fixed, duplicate, false-positive or user-accepted
 - resolved → open/reopened, only with a history item (the GF-0045 reopen by `graphify:triage --update` gets one from P25's registry step)
-- duplicate → open, when the link is refuted
+- duplicate: its status changes with its canonical entry's in the same commit, with a history item; it stays a duplicate
+- duplicate → reopened (state), when the link is refuted, with a history item; it then has its own status and evidence
 - An entry is never removed. checkTransitions(base, head) enforces these rules in CI (`--since <merge-base>`).
 
 **Schema extension.** All fields are `.optional()`, never `.default()`, and the version stays 1:
@@ -408,7 +410,8 @@ A fingerprint (sha256 of normalized path, symbol and title, first 16 hex charact
 **Part I versus later.**
 - Part I: 046 (recording side), 047, 048, 049, 050, 051, 052, 053 (procedure), 054 (the `verification` data field only).
 - Part I, decided 2026-12-21: gate enforcement of heads per posted commit (P27, `NEXORA-OP-1` §11.4 amendment); a
-  recurrence classified as a regression reopens its entry through triage, never automatically.
+  recurrence classified as a regression reopens its entry through triage, never automatically (the existing GF-0045
+  reopen stays, an assumption recorded under Decisions).
 - Later: the fails-before run (054) and Graphify reply-back (055) in Stage III; importers for CodeQL, Dependabot and npm audit.
 - Test files: tests/graphify-ledger.test.ts, new tests/ledger-transitions.test.ts, new tests/ledger-registry.test.ts. Together they cover the assignment's error-intelligence test list.
 

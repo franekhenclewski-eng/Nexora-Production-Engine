@@ -224,7 +224,10 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
     const classified = new Set([...prIds, ...userIds, ...deferredIds]);
     expect(prIds.length).toBeGreaterThan(0);
     // "No change" is none of criterion 2's outcomes: such a finding belongs in the deferred table as a known limitation.
-    expect(bullets.filter((line) => /^- \*\*P\d+ `/.test(line) && /\b\d{3}\b[^.;]*\bno change\b/i.test(line))).toEqual([]);
+    // Only an ID that is itself marked so counts ("074: no change"), not "no change to the gate file" later in a bullet.
+    const noChange = /\b\d{3}\b\s*(?::|\(|—|-)\s*(?:no changes?|unchanged|left as is|kept as is)\b/i;
+    const classifying = [...bullets.filter((line) => /^- \*\*P\d+ `/.test(line)), ...userActions.split("\n").filter((line) => /^- \d{3}\b/.test(line))];
+    expect(classifying.filter((line) => noChange.test(line))).toEqual([]);
     expect(ids.filter((id) => !classified.has(id))).toEqual([]);
   });
 
@@ -242,7 +245,8 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
 describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
   const position = POSITION;
   // Every stage heading of STATUS, parsed strictly: one that does not read "<name>: complete|in progress[ (…)]" fails.
-  const headingLines = STATUS.split("\n").filter((line) => /^### Stage (0|[IVX]+) — /.test(line));
+  // Any heading that names a stage, whatever its punctuation, except the "Stage <n> assessment" sections.
+  const headingLines = STATUS.split("\n").filter((line) => /^#{2,4} Stage (0|[IVX]+)(?![IVX\w])(?! assessment\b)/.test(line));
   const headings = headingLines.map((line) => {
     const m = line.match(/^### Stage (0|[IVX]+) — (.+?): (complete|in progress)(?: \(.*\))?$/);
     return { line, numeral: m?.[1] ?? "", title: m?.[2] ?? "", state: m?.[3] ?? "" };
@@ -281,7 +285,9 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
   });
 
   it("STATUS calls each earlier stage complete, and no later stage complete or started", () => {
-    for (const numeral of DONE) expect(STATUS).toContain(`**Stage ${numeral} is complete**`);
+    const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const numeral of DONE)
+      expect(STATUS).toMatch(new RegExp(`\\*\\*Stage ${numeral}(?: — ${escape(roadmapTitle(numeral))})? is complete\\*\\*`));
     for (const numeral of STAGES.filter((s) => (ROMAN[s] ?? 0) >= CURRENT)) {
       const name = new RegExp(
         `Stage ${numeral}(?![IVX])(?: — [^*\\n]+?)?\\*{0,2} (?:is|was|has|has been|have been)(?: now| already)? (complete|completed|closed|finished|done|in progress|started|begun)`,
