@@ -125,7 +125,7 @@ the assessment is done.
     (assembly, warranty, collection, cash on delivery) can be misread as rides or bookings;
   - in-kind food-bank donations outside the listed items (time, skills, clothes, toys, blankets) count as payments;
   - "Reserve a book" (a library hold) is booking; a required sign-up before a bare booking verb loses user accounts;
-    "Discount voucher shop" loses payments.
+    "Discount voucher shop" gets no capability (planned as a custom feature).
 - Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
   audience region names Poland, or at least two words of a short list of Polish function and business words appear
   in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example
