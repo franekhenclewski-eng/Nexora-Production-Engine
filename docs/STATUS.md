@@ -14,9 +14,9 @@ assessment (§4).
 
 | Stage I scope item | Verification evidence | Remaining (not a Stage I blocker) |
 | --- | --- | --- |
-| Architecture and module ownership | [`docs/architecture/OVERVIEW.md`](architecture/OVERVIEW.md) and its ADRs; one shared domain contract (`src/types.ts`); the module-ownership review of 2026-12-21 below: every module has one owner, no parallel system | The follow-ups listed under the review |
+| Architecture and module ownership | [`docs/architecture/OVERVIEW.md`](architecture/OVERVIEW.md) and its ADRs; one shared domain contract (`src/types.ts`); the module-ownership review of 2026-12-21 below: one owner per code module; one duplicated procedure (intake, agent vs Skill) recorded as follow-up 1 | The follow-ups listed under the review |
 | Planning engine, classification, dependency detection, adaptive workflows | Five review rounds against a corpus of about 4,000 EN/PL phrases; regression tests for every fix; 16 catalog workflows validated by `validateCatalog`; `npm run verify` green on `main` | The residual misreadings under "Known limitations" below: documented limitations of the keyword classifier; every later fix adds a regression test |
-| Claude Code agents and Skills | 5 agents and 3 Skills that reference `NEXORA-OP-1`; `check:policy` keeps the references and the frontmatter in place; every agent and Skill a catalog workflow names exists, and each one is named by at least one workflow | Exercising them on a real website project depends on Stage II (a dependency, not a Stage I blocker) |
+| Claude Code agents and Skills | 5 agents and 3 Skills that reference `NEXORA-OP-1`; `check:policy` keeps the references and the frontmatter in place; `tests/workflows.test.ts` checks every agent and Skill a catalog workflow names against a hardcoded list; checked by hand on 2026-12-21 against `.claude/`: each one exists, and each one is named by at least one workflow (follow-up 2) | Exercising them on a real website project depends on Stage II (a dependency, not a Stage I blocker) |
 | Graphify findings and repository quality | Ledger at 56 findings (GF-0001–GF-0056): 55 `fixed`, 1 `false-positive` (GF-0056, non-blocking, with test evidence) and 0 open; `check:ledger` re-runs the evidence in CI. All 10 inline findings Graphify posted on PR #2 (its reviews of b88500b, 4b2688a and 5fa82a2) triage as known and resolved (`npm run graphify:triage`: 0 new, 0 known open); its review of PR #2's last head a46cac6 posted no new inline finding. The 11 defects the independent review of PR #1's unreviewed `d06c5ce..6e147ee` found were all fixed in PR #2 | Graphify's summary of the a46cac6 review still counts 8 earlier findings as open, although the ledger resolves every one of them (for example GF-0047, `fixed`); how the gate reads a head review that only carries over resolved findings is a gate topic with its own PR |
 | GitHub integration, CI, security, operating policies | PR #2 merged into `main` on 2026-12-21 as a202181 (its last head a46cac6: Verify and CodeQL success); CI on `main` at a202181: Verify, Analyze (javascript-typescript) ×2, Analyze (actions) and Upload Results all `success` (read with `gh api` on 2026-12-21); `Protect-main` ruleset; guard-rail hook (frozen after PR #2); gated merge `npm run merge-pr` with full merge autonomy (§2.5). PR #2 was the last PR opened by the agent that the user merged by hand | — |
 | Limitations that could block later stages | No project scaffolding or starter templates (Stage II); "Nexora documents" holds no Word templates yet (Stage IV); the classifier uses keywords | Carried to the stages named |
@@ -29,7 +29,10 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
 - **Planning engine:** one module per pipeline step (brief → analysis → stack → dependencies → workflows →
   integrations → plan → report), one shared contract (`src/types.ts`), and each shared predicate defined once
   (OVERVIEW "Shared predicates"), so stack selection, gaps, dependencies and workflow conditions read the same rule.
-  Imports run one way, with no cycle.
+  No file imports itself through a chain (no file-level cycle), but `src/analysis/` and `src/stack/` depend on
+  each other through shared predicates: `src/analysis/gaps.ts` uses `mustUsePlatforms` and
+  `migrationSourcePlatforms` from `src/stack/select.ts`, which uses `containsTerm` and `isDynamicProfile` from
+  `src/analysis/`. Recorded as a known exception (follow-up 5).
 - **Repository tooling** stays outside the engine: `src/quality/` (ledger, triage, evidence) and `src/github/` (the
   gate, which reads the ledger through `src/quality/`) are not imported by the engine; `scripts/check-policy.mjs`
   (policy integrity), `scripts/hooks/guard-git.mjs` (guard rails) and `scripts/merge-pr.mjs` (runs `main`'s gate)
@@ -42,13 +45,17 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
 - **Follow-ups** (small, not Stage I blockers; each gets its own PR when taken up):
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
-  2. Nothing checks that the `agents` and `skills` a catalog workflow names exist in `.claude/` (all do today); add
-     that check before Stage III executes workflows by those names.
-  3. The §2.5 merge conditions are restated in six documents (CLAUDE.md, PR-LIFECYCLE, GUARD-RAILS, this file, the
-     `nexora-pr-lifecycle` Skill and the PR steward); tests keep them consistent, but every rule change touches all
-     six.
+  2. `tests/workflows.test.ts` checks the `agents` and `skills` a catalog workflow names against a hardcoded list
+     (`KNOWN_AGENTS`, `KNOWN_SKILLS`), not against `.claude/` (all exist today); derive that list from
+     `.claude/agents/` and `.claude/skills/` so a rename or removal fails, before Stage III executes workflows by
+     those names.
+  3. The §2.5 merge conditions are restated in seven documents (CLAUDE.md, PR-LIFECYCLE, GUARD-RAILS,
+     GRAPHIFY-LEDGER, this file, the `nexora-pr-lifecycle` Skill and the PR steward); tests keep them consistent,
+     but every rule change touches all seven.
   4. `src/analysis/features.ts` (about 2,900 lines of EN/PL keyword rules) has one owner but is large; split it by
      capability family if Stage II adds rules to it. The hook (about 5,600 lines) stays frozen (`NEXORA-OP-1` §2.3).
+  5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); move `mustUsePlatforms` and
+     `migrationSourcePlatforms` next to the other shared predicates in `src/analysis/` so imports run one way.
 
 ### Stage II assessment — to start
 
