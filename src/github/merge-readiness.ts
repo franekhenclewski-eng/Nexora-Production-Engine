@@ -344,12 +344,18 @@ export function inlineReviewOwners(commit: string, verdicts: readonly CheckRun[]
   return new Set(inlineReviewOwnership(commit, verdicts, reviews).values());
 }
 
-/** Each inline-findings review of `commit` by Graphify with the verdict it belongs to (inlineReviewOwners). */
-export function inlineReviewOwnership(commit: string, verdicts: readonly CheckRun[], reviews: readonly Review[]): Map<Review, CheckRun> {
+/**
+ * Each inline-findings review of `commit` by Graphify with the verdict it belongs to (inlineReviewOwners). With
+ * `anyGraphifyReview`, every review of the commit by Graphify, marked or not: Graphify posts a verdict's new findings
+ * in more than one review at times (PR #2's 4b2688a: 6 in the marked review, 1 in an unmarked one submitted 1 s
+ * earlier, both after the verdict completed), so counting the findings a verdict posted reads all of them.
+ */
+export function inlineReviewOwnership(commit: string, verdicts: readonly CheckRun[], reviews: readonly Review[], anyGraphifyReview = false): Map<Review, CheckRun> {
   const completedMs = (r: CheckRun): number => (r.completed_at ? Date.parse(r.completed_at) : NaN);
   const out = new Map<Review, CheckRun>();
   for (const review of reviews) {
-    if (review.user?.login !== GRAPHIFY_BOT || review.commit_id !== commit || !(review.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER)) continue;
+    if (review.user?.login !== GRAPHIFY_BOT || review.commit_id !== commit) continue;
+    if (!anyGraphifyReview && !(review.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER)) continue;
     const submitted = review.submitted_at ? Date.parse(review.submitted_at) : NaN;
     if (!Number.isFinite(submitted)) continue;
     let owner: CheckRun | undefined;
@@ -603,9 +609,11 @@ export function parseGraphifyCounts(summary: string): { ok: true; counts: Graphi
  *     ordered by completion, each verdict's "Since the last review" Y equals the bugs the verdict before it reports
  *     (graphifyBugTotal), and the first one read has none to compare with (no such line, or Y 0);
  *  5. Z is at most the distinct finding keys Graphify itself posted on the PR's earlier commits and, on the head,
- *     in the inline-findings reviews of the head's earlier verdicts (a re-review of the head: `history.postedFindings`,
- *     comments by Graphify only, tied to their review by its id): each finding still open was posted once with its own
- *     key. (That some earlier verdict was posted inline follows from 3 and 4: the first verdict of the chain has
+ *     in its reviews of the head that belong to the head's earlier verdicts reporting findings (a re-review of the
+ *     head: `history.postedFindings`, comments by Graphify only, each tied to its review by the review's id; marked or
+ *     unmarked reviews alike, by time as in inlineReviewOwners). A count bound only: it assumes each verdict's reviews
+ *     posted all of its new findings, as Graphify did on PR #2 (a verdict that posted only some of them, while keys
+ *     of findings fixed since make up the difference, is not caught here: a known limitation, GRAPHIFY-LEDGER.md). (That some earlier verdict was posted inline follows from 3 and 4: the first verdict of the chain has
  *     nothing to carry, so its findings were posted; it is checked again below only as a backstop.)
  *  6. graphify-triaged holds (`triaged`, that condition's result): every finding posted on the PR is resolved in the
  *     ledger and the ledger has no open entries. Conditions 3 to 5 make "posted" cover every carried finding, so
@@ -642,7 +650,7 @@ export function carriedFindingsOfHead(
   // than distinct keys Graphify posted means one was never posted (and never triaged).
   if (counts.open > history.postedFindings)
     return refuse(
-      `but Graphify posted only ${history.postedFindings} distinct finding(s) on the PR's earlier commits and in earlier reviews of the head, fewer than the ${counts.open} still open, so at least ${counts.open - history.postedFindings} was never posted or triaged`,
+      `but Graphify posted only ${history.postedFindings} distinct finding(s) on the PR's earlier commits and in earlier reviews of the head, fewer than the ${counts.open} still open, so at least ${counts.open - history.postedFindings} cannot be shown to have been posted and triaged`,
     );
   const completedMs = (r: CheckRun): number => (r.completed_at ? Date.parse(r.completed_at) : NaN);
   const verdicts: { at: string; sha: string; run: CheckRun }[] = [];
@@ -1080,12 +1088,14 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // every finding it reports was carried from earlier reviews of this PR and graphify-triaged holds
   // (carriedFindingsOfHead; PR #2's head a46cac6). The run is set only for this PR's own run on the head.
   const findingsRun = headOwn.reviewed ? undefined : headOwn.findingsRun;
-  // A re-review of the head: the findings an earlier verdict of the head posted inline count as posted, each tied to
-  // its review by id (a comment without one counts nowhere: fail closed). The verdict checked has no inline review.
+  // A re-review of the head: the findings an earlier verdict of the head that reports findings posted count as posted,
+  // each comment tied to its review by id and the review to that verdict by time, in any of Graphify's reviews of the
+  // head, marked or not (a comment without one counts nowhere: fail closed). Nothing the checked verdict posted counts:
+  // its reviews are submitted after it completed, so they belong to it.
   const postedKeys = new Set(earlierFindingKeys);
   if (findingsRun !== undefined) {
     const headVerdicts = headRuns.filter((r) => isGraphifyRun(r) && r.status === "completed" && isGraphifyVerdict(r));
-    for (const [review, owner] of inlineReviewOwnership(head, headVerdicts, input.reviews))
+    for (const [review, owner] of inlineReviewOwnership(head, headVerdicts, input.reviews, true))
       if (!sameCheckRun(owner, findingsRun) && reportsGraphifyFindings(owner) && review.id !== undefined)
         for (const key of headKeysByReview.get(review.id) ?? []) postedKeys.add(key);
   }

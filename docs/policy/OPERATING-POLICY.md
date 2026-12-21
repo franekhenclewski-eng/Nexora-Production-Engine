@@ -167,8 +167,9 @@ by the agent that the user merges by hand). The command merges only when every g
   lists, after a force-push, or of another PR leaves a gap, whatever its counts); the verdicts chain: in the order
   they completed, each one's Y equals the bugs the one before it reports (its priority counts; the first one read
   compares with none); the Z findings still open are no more than the distinct findings (keys) Graphify itself
-  posted on the PR's earlier commits and, on the head, in the inline-findings reviews of the head's earlier verdicts
-  (a re-review of the head, e.g. `@graphify review`; each finding comment tied to its review by the review's id); no Graphify run on any commit of the PR, the head included, is queued or
+  posted on the PR's earlier commits and, on the head, in its reviews of the head (marked or not) that belong to
+  the head's earlier verdicts reporting findings (a re-review of the head, e.g. `@graphify review`; each finding
+  comment tied to its review by the review's id, each review to a verdict by time); no Graphify run on any commit of the PR, the head included, is queued or
   running (also beside a settled, posted review of it: a re-run may still post findings), no earlier commit's newest
   verdict is settling (such a verdict completed after the head's settled one, so Graphify normally numbers it after the head's and the numbering refuses first: exit 1, re-run the head's review or push), and no commit's newest completed Graphify run is the placeholder "Review started for this
   commit" (that refuses retryably, and only when nothing else refuses; a placeholder followed by a run that ended

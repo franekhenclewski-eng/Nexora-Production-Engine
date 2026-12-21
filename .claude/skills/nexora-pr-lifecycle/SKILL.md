@@ -43,7 +43,7 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     started; then exit 1 when it was made for another PR only, or while its inline findings are missing [unless it
     reports only findings carried from earlier reviews, each posted by Graphify on an earlier commit or in an earlier review of the head, every verdict
     of the PR posted or only carrying, numbered 1 to N without a gap, the verdicts chaining, all resolved; exit 3
-    while a review of the PR is still pending]). When more than the ledger changed since the reviewed commit: exit 3
+    while a run of the PR is queued, running or only started]). When more than the ledger changed since the reviewed commit: exit 3
     while Graphify's run on the head is queued or in progress, exit 1 after that (step 7). Afterwards verify CI on
     `main` for the merge commit and report `MERGED — VERIFIED`, naming the review that covered the head; nothing is
     left for after the merge (NEXORA-OP-1 §11).

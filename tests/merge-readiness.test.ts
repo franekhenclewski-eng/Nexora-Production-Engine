@@ -1140,7 +1140,7 @@ describe("merge readiness: a head review that reports only findings carried from
       const input = carried({ reviewComments });
       expect(failing(input)).toEqual(["graphify-reviewed"]);
       expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: null, headReviewed: false });
-      expect(detail(input, "graphify-reviewed")).toMatch(/Graphify posted only \d distinct finding\(s\) on the PR's earlier commits and in earlier reviews of the head, fewer than the 8 still open, so at least \d was never posted or triaged/);
+      expect(detail(input, "graphify-reviewed")).toMatch(/Graphify posted only \d distinct finding\(s\) on the PR's earlier commits and in earlier reviews of the head, fewer than the 8 still open, so at least \d cannot be shown to have been posted and triaged/);
     }
     // Control: exactly as many distinct keys posted as are open.
     expect(failing(carried({ reviewComments: postedOn(EARLIER, KEYS.slice(0, 8)) }))).toEqual([]);
@@ -1349,9 +1349,52 @@ describe("merge readiness: a head review that reports only findings carried from
       expect(detail(unposted, "graphify-reviewed")).toMatch(/posted only 0 distinct finding\(s\) on the PR's earlier commits and in earlier reviews of the head/);
       expect(evaluateMergeReadiness(unposted).retryable).toBe(false);
     }
-    // The head's earlier review posted nothing inline: the backstop refuses (no review anywhere posted the findings).
+    // No review of the head is read: no verdict owns the tied comments, so none counts (the count check refuses).
     const neverPosted = carried({ ...input, reviews: [] });
     expect(failing(neverPosted)).toEqual(["graphify-reviewed"]);
+    expect(detail(neverPosted, "graphify-reviewed")).toMatch(/posted only 0 distinct finding\(s\)/);
+  });
+
+  it("counts a head re-review's findings from Graphify's marked and unmarked reviews of the head, by Graphify only, for an earlier verdict that reports findings", () => {
+    // PR #2's 4b2688a: Graphify posted 6 new findings in its marked review and 1 in an unmarked one (empty body), both
+    // after the verdict completed. Here 7 + 1 keys, then a re-review of the head that carries all 8.
+    const first = headRun(withNumber("**Merge confidence: 2/5 · Fix before merging**\n\n2 P1, 4 P2, 2 P3 bugs", 1, HEAD), { id: 701, completed_at: minutesBefore(60) });
+    const again = headRun(withNumber("**Since the last review:** 0 of 8 fixed, 8 open\n\n2 P1, 4 P2, 2 P3 bugs", 2, HEAD), { id: 702 });
+    const marked: Review = { ...inlineReview(), id: 77, submitted_at: minutesBefore(59) };
+    const unmarked = (over: Partial<Review> = {}): Review => ({ ...inlineReview(), body: "", id: 76, submitted_at: new Date(Date.parse(minutesBefore(59)) - 1000).toISOString(), ...over });
+    const tied = (keys: readonly string[], id: number, login = GRAPHIFY_BOT) => postedOn(HEAD, keys, login).map((c) => ({ ...c, pull_request_review_id: id }));
+    const comments = [...tied(KEYS.slice(0, 7), 77), ...tied(KEYS.slice(7, 8), 76)];
+    const input = carried({ checkRuns: [run(VERIFY_CHECK), again], headGraphifyRuns: [first, again], reviews: [marked, unmarked()], reviewComments: comments, prCommitRuns: [] });
+    expect(failing(input)).toEqual([]);
+    // A placeholder that completed between the first verdict and its reviews owns nothing: it is not a verdict.
+    const placeholder = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Review started for this commit", summary: "" }, completed_at: new Date(Date.parse(minutesBefore(59)) - 30_000).toISOString(), ...ofThisPr, id: 799 });
+    expect(failing(carried({ ...input, headGraphifyRuns: [first, placeholder, again] }))).toEqual([]);
+    // The unmarked review submitted before any verdict completed, or by another account, posts nothing.
+    for (const other of [unmarked({ submitted_at: minutesBefore(61) }), unmarked({ user: { login: "someone" } })]) {
+      const refused = carried({ ...input, reviews: [marked, other] });
+      expect(failing(refused)).toEqual(["graphify-reviewed"]);
+      expect(detail(refused, "graphify-reviewed")).toMatch(/posted only 7 distinct finding\(s\)/);
+    }
+    // Finding comments by another account, tied to Graphify's review ids, count nowhere.
+    const copied = carried({ ...input, reviewComments: [...tied(KEYS.slice(0, 7), 77, "someone"), ...tied(KEYS.slice(7, 8), 76, "someone")] });
+    expect(failing(copied)).toEqual(["graphify-reviewed"]);
+    expect(detail(copied, "graphify-reviewed")).toMatch(/posted only 0 distinct finding\(s\)/);
+    // A key in a review that belongs to a clean verdict of the head (it reports no finding) does not count.
+    const clean = headRun(withNumber("No findings", 1, HEAD), { id: 700, completed_at: minutesBefore(90), output: { title: "5/5 · Safe to merge", summary: withNumber("No findings", 1, HEAD) } });
+    const reported = headRun(withNumber("2 P2 bugs", 2, HEAD), { id: 701, completed_at: minutesBefore(60) });
+    const carriedOnly = headRun(withNumber("**Since the last review:** 0 of 2 fixed, 2 open\n\n2 P2 bugs", 3, HEAD), { id: 702 });
+    const threeVerdicts = (comments2: gateModule.ReviewComment[]) =>
+      carried({
+        checkRuns: [run(VERIFY_CHECK), carriedOnly],
+        headGraphifyRuns: [clean, reported, carriedOnly],
+        reviews: [{ ...inlineReview(), id: 75, submitted_at: minutesBefore(89) }, { ...inlineReview(), id: 78, submitted_at: minutesBefore(59) }],
+        reviewComments: comments2,
+        prCommitRuns: [],
+      });
+    const split = threeVerdicts([...tied(KEYS.slice(0, 1), 75), ...tied(KEYS.slice(1, 2), 78)]);
+    expect(failing(split)).toEqual(["graphify-reviewed"]);
+    expect(detail(split, "graphify-reviewed")).toMatch(/posted only 1 distinct finding\(s\)/);
+    expect(failing(threeVerdicts(tied(KEYS.slice(0, 2), 78)))).toEqual([]);
   });
 
   it("waits (retryable) for an earlier commit's review still settling when Graphify numbered it before the head's (defence in depth)", () => {

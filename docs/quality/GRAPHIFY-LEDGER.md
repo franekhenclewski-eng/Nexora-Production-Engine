@@ -118,6 +118,11 @@ false "known" could hide a real defect, a false "new" costs one investigation.
 - Graphify exposes only part of its findings: inline comments (for example 9) and `review_status` top findings
   (for example 5 of 23, without keys). The ledger records what Graphify exposes; the triage marks partial
   reviews, and absence from a review is never treated as evidence that a finding is fixed.
+- The carried-findings check (NEXORA-OP-1 §2.5) bounds the findings still open by the distinct keys Graphify posted
+  on the PR; it assumes each verdict's reviews posted all of its new findings, as on PR #2 (4b2688a: 7 new, 6 + 1
+  keys in two reviews; 5fa82a2: 2 new, 2 keys). A verdict that posted only some, while keys of findings fixed
+  since make up the count, is not caught: a known limitation, to close with a per-verdict count (each posted
+  verdict's own keys at least its new findings) when the gate is split into modules (NX-AUD-079).
 - Graphify reviews run asynchronously: its check run reports "review starts once pushes stop for 30 minutes".
   Every push restarts that wait, so batch fixes into few pushes. Until a finished review of the PR exists, the
   Graphify part of NEXORA-OP-1 §11 is reported as *pending*, not as passed; a still-pending (queued or running)
@@ -130,7 +135,8 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
   back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a
   re-run of it is queued, running or only started (and, for the carried findings below, while a run on an earlier
-  commit has not settled), then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
+  commit is queued, running or only started; an earlier verdict still settling is normally numbered after the head's,
+  which refuses with exit 1), then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
   another PR only, and needs the head review's findings in the ledger like any other. A head review that reports
   only findings carried from earlier reviews of the PR needs no inline-findings review of the head: it counts when
   its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs") read, the
