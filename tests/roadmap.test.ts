@@ -1,0 +1,340 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// NEXORA-RM-1 (docs/roadmap/MASTER-ROADMAP.md) version 1.1: Stage 0 (closed) and Stages I–V, each open stage with
+// measurable exit criteria and a "Depends on" line; a stage's detailed tasks live in Part documents under
+// docs/roadmap/stage-<n>/; docs/STATUS.md keeps the current position and its evidence.
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROADMAP_PATH = "docs/roadmap/MASTER-ROADMAP.md";
+const STATUS_PATH = "docs/STATUS.md";
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+const ROADMAP = read(ROADMAP_PATH);
+const STATUS = read(STATUS_PATH);
+const STAGES = ["0", "I", "II", "III", "IV", "V"] as const;
+const OPEN_STAGES = STAGES.filter((s) => s !== "0");
+const ROMAN: Record<string, number> = { "0": 0, I: 1, II: 2, III: 3, IV: 4, V: 5 };
+/** The bold fields a stage of the roadmap may have; anything else (a task list, say) belongs in a Part document. */
+const STAGE_FIELDS = new Set(["Objective:", "Scope:", "Scope", "Closed against:", "Parts:", "Exit criteria:", "Depends on:", "Completion outcome:"]);
+
+/** Text outside fenced code blocks. */
+const withoutFences = (text: string): string => text.replace(/^```[\s\S]*?^```/gm, "");
+
+/** The `### Stage <n> — <name>` headings of the roadmap, in order. */
+function stageHeadings(text: string): { numeral: string; title: string }[] {
+  return [...text.matchAll(/^### Stage (0|[IVX]+) — (.+)$/gm)].map((m) => ({ numeral: m[1] ?? "", title: m[2] ?? "" }));
+}
+
+/** The body of one stage: from the line after its heading to the next heading of level 1 to 3. */
+function stageBody(text: string, numeral: string): string {
+  const start = text.search(new RegExp(`^### Stage ${numeral} — `, "m"));
+  if (start < 0) return "";
+  const lineEnd = text.indexOf("\n", start);
+  const rest = lineEnd < 0 ? "" : text.slice(lineEnd + 1);
+  const end = rest.search(/^#{1,3} /m);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/** GitHub's heading anchors: lower case, punctuation other than "-" and "_" removed, spaces as "-", "-n" for repeats. */
+function anchorsOf(file: string): Set<string> {
+  const seen = new Map<string, number>();
+  const anchors = new Set<string>();
+  for (const m of withoutFences(readFileSync(file, "utf8")).matchAll(/^#{1,6} (.+?)#*\s*$/gm)) {
+    const base = (m[1] ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+      .replace(/ /g, "-");
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    anchors.add(n === 0 ? base : `${base}-${n}`);
+  }
+  return anchors;
+}
+
+/** Every Markdown link of a file outside fenced code, external ones excluded, resolved against the repository. */
+function links(path: string): { href: string; file: string; anchor: string | undefined }[] {
+  return [...withoutFences(read(path)).matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)]
+    .map((m) => m[1] ?? "")
+    .filter((href) => !/^[a-z][a-z0-9+.-]*:/i.test(href))
+    .map((href) => {
+      const hash = href.indexOf("#");
+      const target = decodeURIComponent(hash < 0 ? href : href.slice(0, hash));
+      const anchor = hash < 0 ? undefined : decodeURIComponent(href.slice(hash + 1));
+      const file =
+        target === "" ? join(ROOT, path) : target.startsWith("/") ? join(ROOT, target) : resolve(dirname(join(ROOT, path)), target);
+      return { href, file, anchor };
+    });
+}
+
+/** Every link of a file resolves to a file inside the repository, and every anchor to a heading of its Markdown file. */
+function expectLinksResolve(path: string): void {
+  for (const { href, file, anchor } of links(path)) {
+    expect(relative(ROOT, file).startsWith(".."), `${path}: ${href} leaves the repository`).toBe(false);
+    expect(existsSync(file), `${path}: ${href}`).toBe(true);
+    if (anchor !== undefined && file.endsWith(".md")) expect([...anchorsOf(file)], `${path}: ${href}`).toContain(anchor);
+  }
+}
+
+const ROADMAP_DIR = join(ROOT, "docs/roadmap");
+const PART_DOCS = readdirSync(ROADMAP_DIR, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .flatMap((d) => readdirSync(join(ROADMAP_DIR, d.name)).map((f) => `docs/roadmap/${d.name}/${f}`));
+
+/** The Parts a stage links: [numeral, title, path]. The field may wrap over several lines. */
+function partsOf(numeral: string): { part: string; title: string; path: string }[] {
+  const field = (stageBody(ROADMAP, numeral).split("**Parts:**")[1] ?? "").split(/\n\n|\n\*\*/)[0] ?? "";
+  const line = field.replace(/\s*\n\s*/g, " ");
+  return [...line.matchAll(/\[Part ([IVX]+) — ([^\]]+)\]\((stage-(\d+)\/PART-([IVX]+)\.md)\)/g)].map((m) => {
+    expect(Number(m[4]), `${m[3]} under Stage ${numeral}`).toBe(ROMAN[numeral]);
+    expect(m[5], `${m[3]}: link label`).toBe(m[1]);
+    return { part: m[1] ?? "", title: m[2] ?? "", path: `docs/roadmap/${m[3]}` };
+  });
+}
+
+/** STATUS's roadmap position: the current stage, its name and its Part in progress. */
+const POSITION = STATUS.match(/^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) in progress)? \(/m);
+const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
+/** The stages before the current one, which must be complete. */
+const DONE = STAGES.filter((s) => (ROMAN[s] ?? 0) < CURRENT);
+
+describe("NEXORA-RM-1: stages", () => {
+  it("lists Stage 0 and Stages I–V, in order, each once", () => {
+    expect(stageHeadings(ROADMAP).map((s) => s.numeral)).toEqual([...STAGES]);
+  });
+
+  it("marks complete exactly the stages before STATUS's current stage (Stage 0 at least)", () => {
+    expect(CURRENT).toBeGreaterThan(0);
+    for (const { numeral, title } of stageHeadings(ROADMAP))
+      expect(/\(complete\)/.test(title), `Stage ${numeral}`).toBe((ROMAN[numeral] ?? 0) < CURRENT);
+  });
+
+  it.each([...STAGES])("Stage %s has an objective, a completion outcome and only the known fields", (numeral) => {
+    const body = stageBody(ROADMAP, numeral);
+    expect(body).toMatch(/^\*\*Objective:\*\* \S/m);
+    expect(body).toMatch(/^\*\*Completion outcome:\*\* \S/m);
+    for (const m of body.matchAll(/^\*\*([^*]+)\*\*/gm)) expect(STAGE_FIELDS, `Stage ${numeral}: **${m[1]}**`).toContain(m[1]);
+  });
+
+  it.each(DONE)("complete Stage %s records what it was closed against", (numeral) => {
+    expect(stageBody(ROADMAP, numeral)).toMatch(/^\*\*Closed against:\*\* \S/m);
+  });
+
+  it.each(OPEN_STAGES)("Stage %s has 2–4 numbered exit criteria", (numeral) => {
+    const criteria = stageBody(ROADMAP, numeral).split("**Exit criteria:**")[1]?.split(/\n\*\*/)[0] ?? "";
+    const items = criteria.match(/^\d+\. /gm) ?? [];
+    expect(items.length, `Stage ${numeral}`).toBeGreaterThanOrEqual(2);
+    expect(items.length, `Stage ${numeral}`).toBeLessThanOrEqual(4);
+  });
+
+  it.each(OPEN_STAGES)("Stage %s depends on the stage before it", (numeral) => {
+    const line = stageBody(ROADMAP, numeral).match(/^\*\*Depends on:\*\* (.+)$/m)?.[1] ?? "";
+    expect(line, `Stage ${numeral}`).toMatch(new RegExp(`^Stage ${STAGES[(ROMAN[numeral] ?? 0) - 1]}\\b`));
+  });
+
+  it("keeps Part-level detail out of the roadmap: no audit IDs, plan items or ledger entries", () => {
+    expect(ROADMAP).not.toMatch(/\bNX-AUD-\d{3}\b|\bP\d{1,2}\b|\bGF-\d{4}\b/);
+    // Nor their bare forms, as Part documents write them ("059", "0047"): a number with a leading zero that is not part
+    // of a prefixed identifier (ADR-0001 is stage-level architecture and may be cited).
+    expect(ROADMAP).not.toMatch(/(?<![\w-])0\d{2,3}\b/);
+  });
+
+  it("Stage III's Lighthouse budgets are the workflow catalog's", () => {
+    const catalog = read("workflows/catalog/performance-optimization.yaml").match(
+      /Lighthouse: performance >= (\d+), accessibility >= (\d+), SEO >= (\d+)/,
+    );
+    expect(catalog).not.toBeNull();
+    const [, performance, accessibility, seo] = catalog ?? [];
+    expect(stageBody(ROADMAP, "III").replace(/\s+/g, " ")).toContain(
+      `Lighthouse budgets of the workflow catalog (performance at least ${performance}, accessibility at least ${accessibility}, SEO at least ${seo})`,
+    );
+  });
+
+  it("states the version in the header and records it, with the same date, last in the revision history", () => {
+    const header = ROADMAP.match(/^\| Version +\| (\d+)\.(\d+) — [^(|]*\((\d{4}-\d{2}-\d{2})/m);
+    const history = [...ROADMAP.matchAll(/^\|\s*(\d+)\.(\d+)\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*\S/gm)].map((m) => ({
+      version: [Number(m[1]), Number(m[2])] as const,
+      date: m[3] ?? "",
+    }));
+    expect(header).not.toBeNull();
+    expect(history.length).toBeGreaterThan(0);
+    const last = history.at(-1);
+    expect(last?.version).toEqual([Number(header?.[1]), Number(header?.[2])]);
+    expect(last?.date).toBe(header?.[3]);
+    for (let k = 1; k < history.length; k++) {
+      const [a, b] = [history[k - 1], history[k]];
+      const increases = (b?.version[0] ?? 0) > (a?.version[0] ?? 0) || (b?.version[0] === a?.version[0] && (b?.version[1] ?? 0) > (a?.version[1] ?? 0));
+      expect(increases, `revision ${b?.version.join(".")} after ${a?.version.join(".")}`).toBe(true);
+      expect((b?.date ?? "") >= (a?.date ?? "")).toBe(true);
+    }
+    // STATUS names the same version and date.
+    expect(STATUS).toContain(`version ${header?.[1]}.${header?.[2]} since ${header?.[3]}`);
+  });
+});
+
+describe("NEXORA-RM-1: Part documents", () => {
+  it("states where Part documents live", () => {
+    expect(ROADMAP).toMatch(/`docs\/roadmap\/stage-<n>\/PART-<x>\.md`/);
+  });
+
+  it("docs/roadmap holds only the roadmap and stage folders of Part documents", () => {
+    for (const entry of readdirSync(ROADMAP_DIR, { withFileTypes: true }))
+      expect(entry.isDirectory() ? /^stage-[1-5]$/.test(entry.name) : entry.name === "MASTER-ROADMAP.md", entry.name).toBe(true);
+    for (const path of PART_DOCS) expect(path).toMatch(/^docs\/roadmap\/stage-[1-5]\/PART-[IVX]+\.md$/);
+  });
+
+  it("every Part document is linked from its stage under its own title, and every linked Part exists", () => {
+    const linked = STAGES.flatMap((numeral) => partsOf(numeral));
+    expect(linked.length).toBeGreaterThan(0);
+    for (const { part, title, path } of linked) {
+      expect(existsSync(join(ROOT, path)), path).toBe(true);
+      expect(read(path).split("\n")[0], path).toMatch(new RegExp(`^# NEXORA — Stage [IVX]+, Part ${part}: ${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    }
+    expect([...PART_DOCS].sort()).toEqual(linked.map((l) => l.path).sort());
+  });
+
+  it.each(PART_DOCS)("%s names its stage in its title, and its links and anchors resolve", (path) => {
+    const stage = Number(path.match(/stage-(\d+)\//)?.[1]);
+    const numeral = STAGES.find((s) => ROMAN[s] === stage);
+    expect(read(path).split("\n")[0]).toMatch(new RegExp(`^# NEXORA — Stage ${numeral}, Part [IVX]+: `));
+    expectLinksResolve(path);
+  });
+});
+
+describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", () => {
+  const PART = read("docs/roadmap/stage-1/PART-I.md");
+  const section = (from: string, to: string): string => PART.slice(PART.indexOf(from), PART.indexOf(to));
+  const register = section("\n## 2. ", "\n## 3. ");
+  const plan = section("\n## 3. ", "\n## 4. ");
+  const ids = [...register.matchAll(/^\| (\d{3}) \|/gm)].map((m) => m[1] ?? "");
+
+  it("the register holds NX-AUD-001 to NX-AUD-080, each once", () => {
+    expect(ids).toEqual(Array.from({ length: 80 }, (_, k) => String(k + 1).padStart(3, "0")));
+  });
+
+  // Only the places that classify a finding count: a PR bullet's text after its title (its list and its "Also …"
+  // notes; the later-stage part of such a finding still needs its deferred row), a user-action bullet's lead, a
+  // deferred row's first cell. A mention elsewhere in §3 (the constraints, a reason) classifies nothing.
+  const idsIn = (text: string): string[] => [...text.matchAll(/\b(\d{3})\b/g)].map((m) => m[1] ?? "");
+  // A bullet's continuation lines (indented) belong to it.
+  const bullets = plan.replace(/\n {2}(?=\S)/g, " ").split("\n");
+  const prIds = bullets
+    .filter((line) => /^- \*\*P\d+ `/.test(line))
+    .flatMap((line) => idsIn(line.slice(line.indexOf("**:") + 3)));
+  const userActions = plan.slice(plan.indexOf("**User actions"), plan.indexOf("**Deferred"));
+  const userActionBullets = userActions
+    .replace(/\n {2}(?=\S)/g, " ")
+    .split("\n")
+    .filter((line) => /^- \d{3}\b/.test(line));
+  const userIds = userActionBullets.flatMap((line) => idsIn(line.split(":")[0] ?? ""));
+  const deferredRows = plan
+    .slice(plan.indexOf("**Deferred"))
+    .split("\n")
+    .filter((line) => /^\| \d{3} /.test(line));
+  const deferredIds = deferredRows.flatMap((row) => idsIn(row.split("|")[1] ?? ""));
+
+  it("each finding is in a PR of the plan, a user action or the deferred table (Stage I exit criterion 2)", () => {
+    const classified = new Set([...prIds, ...userIds, ...deferredIds]);
+    expect(prIds.length).toBeGreaterThan(0);
+    // "No change" is none of criterion 2's outcomes: such a finding belongs in the deferred table as a known limitation.
+    // An ID marked so in its own clause counts ("074: no change", "076 (stale count: no change)"), wrapped lines
+    // joined; "no change to the gate file" in another clause of the bullet does not. "Unchanged" counts only right
+    // after the ID ("074: unchanged"): elsewhere in a clause it describes something else ("golden plans stay unchanged").
+    const noChange = /\b\d{3}\b(?:[^;,.]*?\b(?:no changes?|left as is|kept as is)\b|\s*(?::|\(|—|-)\s*unchanged\b)/i;
+    const classifying = [...bullets.filter((line) => /^- \*\*P\d+ `/.test(line)), ...userActionBullets];
+    expect(classifying.filter((line) => noChange.test(line))).toEqual([]);
+    expect(ids.filter((id) => !classified.has(id))).toEqual([]);
+  });
+
+  it("each finding of later-stage scope (L) has its row in the deferred table, whatever a PR does now", () => {
+    // A PR may take up the doc part of such a finding ("Also the doc-only parts of 029 …"); its later-stage part stays
+    // classified only by its deferred row.
+    const later = [...register.matchAll(/^\| (\d{3}) \|[^|\n]*\|[^|\n]*\|\s*L\b[^|\n]*\|/gm)].map((m) => m[1] ?? "");
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.filter((id) => !deferredIds.includes(id))).toEqual([]);
+  });
+
+  it("each deferred item names one later stage or is a known limitation", () => {
+    expect(deferredRows.length).toBeGreaterThan(0);
+    for (const row of deferredRows)
+      expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)|Known limitation)$/);
+  });
+
+  it("no finding or matrix row is assigned to a range of stages", () => {
+    expect(PART).not.toMatch(/Stages? (?:I|II|III|IV|V)\s*(?:\/|–|-)\s*(?:I|II|III|IV|V)\b(?! area)/);
+  });
+});
+
+describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
+  const position = POSITION;
+  // Every stage heading of STATUS, parsed strictly: one that does not read "<name>: complete|in progress[ (…)]" fails.
+  // Any heading that names a stage, whatever its punctuation, except the "Stage <n> assessment" sections.
+  const headingLines = STATUS.split("\n").filter((line) => /^#{2,4} Stage (0|[IVX]+)(?![IVX\w])(?! assessment\b)/.test(line));
+  const headings = headingLines.map((line) => {
+    const m = line.match(/^### Stage (0|[IVX]+) — (.+?): (complete|in progress)(?: \(.*\))?$/);
+    return { line, numeral: m?.[1] ?? "", title: m?.[2] ?? "", state: m?.[3] ?? "" };
+  });
+  const roadmapTitle = (numeral: string): string =>
+    (stageHeadings(ROADMAP).find((s) => s.numeral === numeral)?.title ?? "").replace(/\s*\(complete\)$/, "").trim();
+
+  it("the roadmap position names an open stage of the roadmap, under its own name", () => {
+    expect(position).not.toBeNull();
+    expect(OPEN_STAGES as readonly string[]).toContain(position?.[1]);
+    expect(position?.[2]?.trim()).toBe(roadmapTitle(position?.[1] ?? ""));
+  });
+
+  it("a stage with Part documents is reported with its Part in progress, and STATUS links to that Part", () => {
+    const numeral = position?.[1] ?? "";
+    const parts = partsOf(numeral);
+    if (parts.length === 0) {
+      expect(position?.[3]).toBeUndefined();
+      return;
+    }
+    expect(parts.map((p) => p.part)).toContain(position?.[3]);
+    expect(STATUS).toContain(`](roadmap/stage-${ROMAN[numeral]}/PART-${position?.[3]}.md)`);
+  });
+
+  it("each stage heading of STATUS uses the roadmap's name; complete exactly when the roadmap says so; only the current stage in progress", () => {
+    expect(headings.length).toBeGreaterThan(0);
+    expect(new Set(headings.map((h) => h.numeral)).size).toBe(headings.length);
+    for (const { line, numeral, title, state } of headings) {
+      expect(["complete", "in progress"], `unparsed STATUS heading: ${line}`).toContain(state);
+      expect(title.trim(), `Stage ${numeral}`).toBe(roadmapTitle(numeral));
+      const complete = /\(complete\)/.test(stageHeadings(ROADMAP).find((s) => s.numeral === numeral)?.title ?? "");
+      expect(state === "complete", `Stage ${numeral}: ${state}`).toBe(complete);
+      if (state === "in progress") expect(numeral).toBe(position?.[1]);
+    }
+    expect(headings.find((h) => h.numeral === position?.[1])?.state).toBe("in progress");
+  });
+
+  it("STATUS calls each earlier stage complete, and no later stage complete or started", () => {
+    const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const numeral of DONE)
+      expect(STATUS).toMatch(new RegExp(`\\*\\*Stage ${numeral}(?: — ${escape(roadmapTitle(numeral))})? is complete\\*\\*`));
+    for (const numeral of STAGES.filter((s) => (ROMAN[s] ?? 0) >= CURRENT)) {
+      const name = new RegExp(
+        `Stage ${numeral}(?![IVX])(?: — [^*\\n]+?)?\\*{0,2} (?:is|was|has|has been|have been)(?: now| already)? (complete|completed|closed|finished|done|in progress|started|begun)`,
+        "g",
+      );
+      for (const m of STATUS.matchAll(name)) {
+        expect(["complete", "completed", "closed", "finished", "done"], `Stage ${numeral}: "${m[0]}"`).not.toContain(m[1]);
+        if (["in progress", "started", "begun"].includes(m[1] ?? "")) expect(numeral, m[0]).toBe(position?.[1]);
+      }
+    }
+  });
+
+  it("README and CLAUDE.md describe the roadmap as Stage 0 and Stages I–V and leave the current Part to STATUS", () => {
+    for (const path of ["README.md", "CLAUDE.md"]) {
+      const row = read(path).split("\n").find((line) => line.includes("MASTER-ROADMAP.md")) ?? "";
+      expect(row, path).toMatch(/Stage 0[^|]*stages I–V(?![IVX])/);
+      expect(row, path).toMatch(/current stage and Part in [^|]*STATUS/);
+      expect(row, `${path}: names a Part document`).not.toMatch(/PART-[IVX]+\.md/);
+    }
+  });
+
+  it.each([ROADMAP_PATH, STATUS_PATH, "README.md", "CLAUDE.md"])("every link in %s resolves, anchors included", (path) => {
+    expectLinksResolve(path);
+  });
+});

@@ -2,21 +2,25 @@
 
 _Last updated: 2026-12-21_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine (not started, v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part I in progress (v0.1.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20). Under its execution rules (§4), every stage starts with an assessment of the repository, and a stage
-counts as complete only with verification evidence. This file records those assessments and that evidence.
-**Stage I is complete** (closed 2026-12-21, evidence below). Stage II has not started; its first step is the Stage II
-assessment (§4).
+2026-12-20, version 1.1 since 2026-12-21). Under its execution rules (§4), every stage starts with an assessment of
+the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
+records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
+**Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
+merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is in progress**
+with its Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)); Stage II has not started.
 
-### Stage I — Foundation & Stabilization: complete (assessed 2026-12-20, closed 2026-12-21)
+### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
-| Stage I scope item | Verification evidence | Remaining (not a Stage I blocker) |
+Stage 0 was assessed and closed against the scope that version 1.0 of the roadmap gave Stage I, listed here.
+
+| Scope item (roadmap 1.0) | Verification evidence | Remaining (not a Stage 0 blocker) |
 | --- | --- | --- |
 | Architecture and module ownership | [`docs/architecture/OVERVIEW.md`](architecture/OVERVIEW.md) and its ADRs; one shared domain contract (`src/types.ts`); the module-ownership review of 2026-12-21 below: one owner per code module; one duplicated procedure (intake, agent vs Skill) recorded as follow-up 1 | The follow-ups listed under the review |
 | Planning engine, classification, dependency detection, adaptive workflows | Five review rounds against a corpus of about 4,000 EN/PL phrases; regression tests for every fix; 16 catalog workflows validated by `validateCatalog`; `npm run verify` green on `main` | The residual misreadings under "Known limitations" below: documented limitations of the keyword classifier; every later fix adds a regression test |
-| Claude Code agents and Skills | 5 agents and 3 Skills that reference `NEXORA-OP-1`; `check:policy` keeps the references and the frontmatter in place; `tests/workflows.test.ts` checks every agent and Skill a catalog workflow names against a hardcoded list; checked by hand on 2026-12-21 against `.claude/`: each one exists, and each one is named by at least one workflow (follow-up 2) | Exercising them on a real website project depends on Stage II (a dependency, not a Stage I blocker) |
+| Claude Code agents and Skills | 5 agents and 3 Skills that reference `NEXORA-OP-1`; `check:policy` keeps the references and the frontmatter in place; `tests/workflows.test.ts` checks every agent and Skill a catalog workflow names against a hardcoded list; checked by hand on 2026-12-21 against `.claude/`: each one exists, and each one is named by at least one workflow (follow-up 2) | Exercising them on a real website project depends on Stage II (a dependency, not a Stage 0 blocker) |
 | Graphify findings and repository quality | Ledger at 66 findings (GF-0001–GF-0066): 63 `fixed`, 3 `false-positive` (GF-0056, GF-0058, GF-0060, non-blocking, with test evidence) and 0 open; `check:ledger` re-runs the evidence in CI. All 10 inline findings Graphify posted on PR #2 (its reviews of b88500b, 4b2688a and 5fa82a2) triage as known and resolved (`npm run graphify:triage`: 0 new, 0 known open); its review of PR #2's last head a46cac6 posted no new inline finding. The 11 defects the independent review of PR #1's unreviewed `d06c5ce..6e147ee` found were all fixed in PR #2 | Graphify's summary of the a46cac6 review still counts 8 earlier findings as open, although the ledger resolves every one of them (for example GF-0047, `fixed`); the gate counts such a head review once every carried finding was posted on the PR and is resolved in the ledger (PR #3; its review findings GF-0057–GF-0066 resolved) |
 | GitHub integration, CI, security, operating policies | PR #2 merged into `main` on 2026-12-21 as a202181 (its last head a46cac6: Verify and CodeQL success); CI on `main` at a202181: Verify, Analyze (javascript-typescript) ×2, Analyze (actions) and Upload Results all `success` (read with `gh api` on 2026-12-21); `Protect-main` ruleset; guard-rail hook (frozen after PR #2); gated merge `npm run merge-pr` with full merge autonomy (§2.5). PR #2 was the last PR opened by the agent that the user merged by hand | — |
 | Limitations that could block later stages | No project scaffolding or starter templates (Stage II); "Nexora documents" holds no Word templates yet (Stage IV); the classifier uses keywords | Carried to the stages named |
@@ -42,7 +46,10 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   workflow per lifecycle phase or capability (file stem = id).
 - **Fixed here (documentation only):** the OVERVIEW module table left out `src/index.ts` (public API) and
   `scripts/merge-pr.mjs` (the gate's wrapper); both rows are added.
-- **Follow-ups** (small, not Stage I blockers; each gets its own PR when taken up):
+- **Follow-ups** (small, not Stage 0 blockers; each gets its own PR when taken up). Stage I Part I takes up 1 as
+  NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II (P2
+  corrects only 031's OVERVIEW diagram); 3 is taken up in part as NX-AUD-065 (P3: the PR steward's restatement left out
+  the ancestor condition). The five, with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
   2. `tests/workflows.test.ts` checks the `agents` and `skills` a catalog workflow names against a hardcoded list
@@ -57,19 +64,26 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); move `mustUsePlatforms` and
      `migrationSourcePlatforms` next to the other shared predicates in `src/analysis/` so imports run one way.
 
-### Stage II assessment — to start
+### Stage I — Foundation & Stabilization: in progress (Part I started 2026-12-21)
+
+Part I (repository audit, architectural assessment and production foundation) holds its tasks in
+[`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md). Its audit of `main` at 9a6357e (preflight
+`npm run verify`: 3961 tests, policy integrity, ledger 56/56 resolved, build; CI green) assessed 64 components (4
+production-ready, 37 ready with documented limitations, 10 needing improvement, 12 not implemented, 1 blocked on the
+user's templates) and confirmed 80 findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info)
+by adversarial verification. Those in Part I's scope are taken up in five waves of single-topic PRs (P1–P27):
+documentation and tests, the planning engine, the plan contract, CI and governance, and error intelligence; the rest
+are user actions, deferred to named later stages or recorded as known limitations (`PART-I.md` §3). The Stage I exit
+criteria are in the roadmap (§3).
+
+### Stage II assessment — after Stage I
 
 The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the plan schema (`ProjectPlan` in
-`src/types.ts`, produced by `buildPlan`), the workflow catalog (`workflows/catalog/`, 16 workflows) and the agents
-and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once the assessment is done.
+`src/types.ts`, produced by `buildPlan`, versioned by Stage I), the workflow catalog (`workflows/catalog/`, 16
+workflows) and the agents and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once
+the assessment is done.
 
-**Dependencies between stages:**
-
-- Stage II builds on Stage I's plan schema and workflow catalog.
-- Stage III's QA automation (Playwright, axe, Lighthouse) needs the websites that Stage II produces; exercising the
-  agents and Skills on a real website project needs Stage II too.
-- Stage IV needs the Word templates uploaded to "Nexora documents". Hosting, domain and VPS choices that cost money
-  need the user's authorization (`NEXORA-OP-1` §4.1).
+**Dependencies between stages:** each stage's "Depends on" line in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
 
 | Area | State |
 | --- | --- |
@@ -81,16 +95,18 @@ and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written on
 | CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, CLI smoke test, prod dependency audit) |
 | Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
 
-## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage starts)
+## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage II:** start with the Stage II assessment (inputs above), then project scaffolding, i.e. a starter
+1. **Stage I Part I:** the PRs of its plan ([`PART-I.md`](roadmap/stage-1/PART-I.md) §3), one topic each, then its
+   final engineering report and the check of the Stage I exit criteria.
+2. **Stage II:** start with the Stage II assessment (inputs above), then project scaffolding, i.e. a starter
    repository per plan (Astro / Next.js templates) generated from `nexora plan`, together with design-system
-   generation. The Stage I follow-ups above are taken up as their own small PRs when they bear on the work.
-2. **Stage III:** execution automation, i.e. per-workflow runbooks that agents execute (audit, design system, QA with
+   generation.
+3. **Stage III:** execution automation, i.e. per-workflow runbooks that agents execute (audit, design system, QA with
    Playwright, axe and Lighthouse).
-3. **Stage IV:** upload the Word templates to "Nexora documents" and sync the registry statuses
+4. **Stage IV:** upload the Word templates to "Nexora documents" and sync the registry statuses
    (`nexora-client-documents` Skill); add deployment and handover workflows.
-4. **Stage V:** a feedback loop that records what was learned on delivered projects into catalog rules and
+5. **Stage V:** a feedback loop that records what was learned on delivered projects into catalog rules and
    regression briefs.
 
 ## Known limitations
