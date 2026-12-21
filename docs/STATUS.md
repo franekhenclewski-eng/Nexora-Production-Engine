@@ -46,8 +46,10 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   workflow per lifecycle phase or capability (file stem = id).
 - **Fixed here (documentation only):** the OVERVIEW module table left out `src/index.ts` (public API) and
   `scripts/merge-pr.mjs` (the gate's wrapper); both rows are added.
-- **Follow-ups** (small, not Stage 0 blockers; each gets its own PR when taken up; Stage I Part I takes up 1 as
-  NX-AUD-066, 2 as NX-AUD-034, 4 as NX-AUD-078 and 5 as NX-AUD-031, see its plan):
+- **Follow-ups** (small, not Stage 0 blockers; each gets its own PR when taken up). Stage I Part I takes up 1 as
+  NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II (P2
+  corrects only 031's OVERVIEW diagram); 3 is not taken up (tests keep the restatements consistent). The five, with the plan in
+  [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
   2. `tests/workflows.test.ts` checks the `agents` and `skills` a catalog workflow names against a hardcoded list
@@ -69,7 +71,7 @@ Part I (repository audit, architectural assessment and production foundation) ho
 `npm run verify`: 3961 tests, policy integrity, ledger 56/56 resolved, build; CI green) assessed 64 components (4
 production-ready, 37 ready with documented limitations, 10 needing improvement, 12 not implemented, 1 blocked on the
 user's templates) and confirmed 80 findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info)
-by adversarial verification. They are taken up in five waves of single-topic PRs (P1–P26): documentation and tests,
+by adversarial verification. They are taken up in five waves of single-topic PRs (P1–P27): documentation and tests,
 the planning engine, the plan contract, CI and governance, and error intelligence. The Stage I exit criteria are in
 the roadmap (§3).
 
@@ -80,13 +82,7 @@ The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the
 workflows) and the agents and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once
 the assessment is done.
 
-**Dependencies between stages** (each stage's "Depends on" line in the roadmap; as they stand now):
-
-- Stage II builds on the plan schema and workflow catalog of Stage 0, as Stage I stabilizes them.
-- Stage III's QA automation (Playwright, axe, Lighthouse) needs the websites that Stage II produces; exercising the
-  agents and Skills on a real website project needs Stage II too.
-- Stage IV needs the Word templates uploaded to "Nexora documents". Hosting, domain and VPS choices that cost money
-  need the user's authorization (`NEXORA-OP-1` §4.1).
+**Dependencies between stages:** each stage's "Depends on" line in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
 
 | Area | State |
 | --- | --- |
@@ -98,7 +94,7 @@ the assessment is done.
 | CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, CLI smoke test, prod dependency audit) |
 | Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
 
-## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage starts)
+## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
 1. **Stage I Part I:** the PRs of its plan ([`PART-I.md`](roadmap/stage-1/PART-I.md) §3), one topic each, then its
    final engineering report and the check of the Stage I exit criteria.

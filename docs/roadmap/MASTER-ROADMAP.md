@@ -40,30 +40,40 @@ handling different types of website projects and delivering them with consistent
 
 ## 3. Master Roadmap
 
-Each stage lists its exit criteria, which are measurable and verified with evidence recorded in
-[`docs/STATUS.md`](../STATUS.md) (§4), and the stages and inputs it depends on.
+Each open stage (I–V) lists its exit criteria, which are measurable and verified with evidence recorded in
+[`docs/STATUS.md`](../STATUS.md) (§4), and the stages and inputs it depends on. A closed stage records what it was
+closed against.
 
 ### Stage 0 — Initial Foundation (complete)
 
 **Objective:** Build the first working foundation: the deterministic planning engine, the adaptive workflow catalog,
 the Claude Code agents and Skills, the Microsoft 365 document registry, CI and the operating policies.
 
-**Completion outcome:** Delivered and closed on 2026-12-21 with verification evidence in `docs/STATUS.md`. It was
-recorded at the time as "Stage I" (commit ce1d393, merged in 9a6357e); the user renumbered it Stage 0 on 2026-12-21,
-when the stabilization work that follows became Stage I.
+**Closed against:** the six scope items that version 1.0 of this roadmap gave Stage I (architecture and module
+ownership; the planning engine and adaptive workflows; the agents and Skills; Graphify findings and repository
+quality; GitHub integration, CI, security and policies; limitations that could block later stages), validated at
+foundation depth, with the evidence per item in `docs/STATUS.md`.
+
+**Completion outcome:** Delivered and closed on 2026-12-21. It was recorded at the time as "Stage I" (commit ce1d393,
+merged in 9a6357e); the user renumbered it Stage 0 on 2026-12-21, when the stabilization work that follows became
+Stage I.
 
 ### Stage I — Foundation & Stabilization
 
 **Objective:** Establish a reliable and maintainable foundation for further development.
 
-**Scope:**
+**Scope** (the areas Stage 0 validated at foundation depth, now audited at component level and stabilized):
 
-- Validate the existing architecture and module ownership.
-- Stabilize the planning engine, classification, dependency detection and adaptive workflow system.
-- Verify the Claude Code agent and Skill architecture.
-- Resolve actionable Graphify findings and repository quality issues.
-- Validate GitHub integration, CI, security and operating policies.
-- Identify architectural limitations that could obstruct subsequent stages.
+- Audit the architecture, module ownership, interfaces and data contracts component by component, with an
+  adversarially verified findings register and a production-readiness matrix.
+- Resolve the confirmed findings in the planning engine, classification, dependency detection, adaptive workflows,
+  agents, Skills and documentation.
+- Version the plan contract and pin the planning output with golden example plans, so Stage II builds on a stable
+  interface.
+- Extend the Graphify findings ledger into a findings registry with persistent identities, lifecycle states and
+  recurrence records.
+- Re-verify the GitHub integration, CI, security and operating policies, and fix or record their gaps.
+- Identify the minimum architectural requirements for Stage II and the limitations that could obstruct later stages.
 
 **Parts:** [Part I — Repository Audit, Architectural Assessment & Production Foundation](stage-1/PART-I.md).
 
@@ -95,17 +105,18 @@ when the stabilization work that follows became Stage I.
 - Support for new websites and modernization of existing websites.
 - Adaptable technology stacks based on project requirements.
 - Handling of content, assets, forms and required integrations.
-- A minimal quality harness for the generated projects (build, unit tests, link check); the full QA automation is
-  Stage III.
+- A minimal quality harness for the generated projects (build, unit tests, link check); the full QA automation,
+  responsive and visual validation included, is Stage III.
 - Development secret handling for integrations (local configuration that is never committed); production credentials
   are Stage IV.
 
 **Exit criteria:**
 
-1. For every example brief in `examples/briefs/`, NEXORA generates a project repository from the approved plan that
-   installs, builds and passes its own tests with no manual edits.
-2. Each generated project implements every page and capability its plan lists (checked against the plan, not by
-   hand) and renders without layout errors at the breakpoints the design system defines.
+1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository
+   from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no
+   project.
+2. Each generated project implements every page and capability its plan lists, checked against the plan by a test,
+   not by hand.
 3. The minimal quality harness and the development secret handling run in every generated project.
 
 **Depends on:** Stage I (the versioned plan contract, the golden example plans and the workflow catalog).
@@ -132,11 +143,12 @@ workflows.
 
 **Exit criteria:**
 
-1. The agents execute the catalog workflows end to end on a generated project, orchestrated without manual steps
-   other than the decisions `NEXORA-OP-1` §4 reserves for the user.
-2. Every produced website passes its end-to-end tests (Playwright), shows no serious or critical accessibility
-   violation (axe) and meets the performance, SEO and accessibility budgets set in the development standards
-   (Lighthouse), with an evidence report per run.
+1. The agents execute end to end, on a generated project, every workflow its plan selects from intake through the
+   SEO and accessibility phase (the deployment and maintenance workflows are Stage IV), with no manual step other
+   than the decisions `NEXORA-OP-1` §4 reserves for the user.
+2. Every produced website passes its end-to-end tests (Playwright) and its responsive checks at the design-system
+   breakpoints, shows no serious or critical accessibility violation (axe), and meets the Lighthouse performance and
+   SEO budgets of the development standards, with an evidence report per run.
 3. A failed check leads to a corrective change and a re-run, and the failure is recorded in the findings registry.
 
 **Depends on:** Stage II (websites to execute and test on); Stage I's findings registry.
@@ -161,13 +173,16 @@ production quality standards.
 
 **Exit criteria:**
 
-1. A produced website deploys to a target environment and passes post-deployment checks (every route answers, TLS
-   is valid, the end-to-end smoke tests pass); the rollback procedure is documented and has been exercised.
+1. The deployment and maintenance workflows execute end to end: a produced website deploys to a target environment
+   and passes post-deployment checks (every route answers, TLS is valid, the end-to-end smoke tests pass), and the
+   rollback procedure is documented and has been exercised.
 2. No credential enters a repository; secret scanning and push protection are enabled.
 3. The client handover package is generated from the templates in "Nexora documents".
 
-**Depends on:** Stage III (validated websites); the Word templates in "Nexora documents"; the user's authorization
-for anything that costs money, such as hosting and domains (`NEXORA-OP-1` §4).
+**Depends on:** Stage III (validated websites); the Word templates in "Nexora documents"; secret scanning and push
+protection, which only the user can enable; the user's authorization under `NEXORA-OP-1` §4.1 (hosting, domains and
+anything else that costs money), §4.3 (production credentials and access) and §4.4 (production deployment and
+communication with the client).
 
 **Completion outcome:** NEXORA can take a validated website through deployment and prepare a complete client
 handover.
@@ -248,7 +263,7 @@ change to the product direction must be documented with its rationale (§7).
 | Version | Date | Change and rationale |
 | --- | --- | --- |
 | 1.0 | 2026-12-20 | Initial roadmap draft, adopted on the user's explicit instruction. |
-| 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; stages may be divided into Parts, each with its own document; every stage gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV. The product direction is unchanged. |
+| 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; stages may be divided into Parts, each with its own document; every open stage (I–V) gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified, and Stage 0 records what it was closed against; Stage I's scope restates the areas Stage 0 validated as component-level audit and stabilization work; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV; responsive validation and the deployment and maintenance workflows are placed in the stages whose tooling verifies them (III and IV). The product direction is unchanged. |
 
 ## Final Product Vision
 
