@@ -78,7 +78,7 @@ the ruleset pins) succeeded and none failed (a failed Graphify run included); Gr
 same-named check run from another app — reviewed the PR under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes),
 real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not
 reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when
-it reports any; an older commit's review stands in only while the head has no completed review, and a completed
+it reports any (or, for a head review, only findings carried from the PR's earlier reviews, all posted and resolved); an older commit's review stands in only while the head has no completed review, and a completed
 review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger
 and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued,
 running or neutral run). When the review that counted is not the head's, the head must count as reviewed through

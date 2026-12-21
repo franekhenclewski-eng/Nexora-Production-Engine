@@ -118,6 +118,11 @@ false "known" could hide a real defect, a false "new" costs one investigation.
 - Graphify exposes only part of its findings: inline comments (for example 9) and `review_status` top findings
   (for example 5 of 23, without keys). The ledger records what Graphify exposes; the triage marks partial
   reviews, and absence from a review is never treated as evidence that a finding is fixed.
+- The carried-findings check (NEXORA-OP-1 §2.5) bounds the findings still open by the distinct keys Graphify posted
+  on the PR; it assumes each verdict's reviews posted all of its new findings, as on PR #2 (4b2688a: 7 new, 6 + 1
+  keys in two reviews; 5fa82a2: 2 new, 2 keys). A verdict that posted only some, while keys of findings fixed
+  since make up the count, is not caught: a known limitation, to close with a per-verdict count (each posted
+  verdict's own keys at least its new findings) when the gate is split into modules (NX-AUD-079).
 - Graphify reviews run asynchronously: its check run reports "review starts once pushes stop for 30 minutes".
   Every push restarts that wait, so batch fixes into few pushes. Until a finished review of the PR exists, the
   Graphify part of NEXORA-OP-1 §11 is reported as *pending*, not as passed; a still-pending (queued or running)
@@ -128,8 +133,23 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   or of an older commit of the PR with only the ledger changed since, the trees compared), every finding posted on
   the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once Graphify has
   completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
-  back to an older review: it waits (retryable, exit 3) only during the 5 minutes after that review completes, then
-  refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
-  another PR only, and needs the head review's findings in the ledger like any other. When more than the ledger
+  back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a
+  re-run of it is queued, running or only started (and, for the carried findings below, while a run on an earlier
+  commit is queued, running or only started; an earlier verdict still settling is normally numbered after the head's,
+  which refuses with exit 1), then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
+  another PR only, and needs the head review's findings in the ledger like any other. A head review that reports
+  only findings carried from earlier reviews of the PR needs no inline-findings review of the head: it counts when
+  its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs") read, the
+  findings total is at most Z, every Graphify verdict on the PR's commits (superseded runs and the head's
+  included) is made for this PR, concluded success or neutral, and has an inline-findings review of its commit
+  that belongs to it (the newest verdict completed before the review was submitted), is clean or itself only carries
+  findings (so every carried finding was posted on the PR and is triaged here; a run on any commit of the PR still
+  queued or running, an earlier verdict settling (such a verdict completed after the head's settled one, so Graphify normally numbers it after the head's and the numbering refuses first: exit 1, re-run the head's review or push), or a commit whose newest run is the placeholder waits), every
+  verdict carries Graphify's number ("Review N · last reviewed `<commit>`", its own commit) and the numbers are
+  exactly 1 to N with the head's N (no review of a force-pushed commit or of another PR missing), the verdicts chain
+  (each one's Y the bugs of the one before it), Z is no more than the distinct findings Graphify
+  posted on the PR's earlier commits or in an earlier review of the head (a re-review of the head), and every finding posted on the PR is
+  resolved here (no open entries); anything unreadable or any new finding keeps the refusal (NEXORA-OP-1 §2.5;
+  PR #2's head a46cac6). When more than the ledger
   changed after the reviewed commit, it waits while Graphify's run on the head is queued or in progress and then
   refuses. Graphify never reviews the head after the merge.
