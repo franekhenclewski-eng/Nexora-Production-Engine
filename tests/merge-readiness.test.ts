@@ -858,6 +858,140 @@ describe("merge readiness: a completed Graphify review of the head is never bypa
   });
 });
 
+/**
+ * Graphify's real summaries (PR #2), cut to the lines the gate reads and their neighbours: a46cac6 (the final head:
+ * nothing new, its code review "reported no issues", no inline-findings review posted), 5fa82a2 (2 new findings,
+ * posted inline) and 4b2688a (7 new, with a cleanup suggestion on the findings line).
+ */
+const SUMMARY_A46 = [
+  "**Since the last review:** 1 of 9 fixed, 8 open",
+  "",
+  "**Merge confidence: 2/5 · Fix before merging** · High impact",
+  "",
+  "1 P1, 5 P2, 2 P3 bugs",
+  "",
+  "Fix A PR can invent the independent review that unlocks merging in `src/github/merge-readiness.ts:645` before merging.",
+  "",
+  "1 of 2 earlier findings resolved · Review 5 · last reviewed `a46cac6`",
+].join("\n");
+const SUMMARY_5FA = "**Since the last review:** 1 of 8 fixed, 7 open\n\n**Merge confidence: 2/5 · Fix before merging** · High impact\n\n2 P1, 5 P2, 2 P3 bugs\n\n8 not re-checked · Review 4 · last reviewed `5fa82a2`";
+const SUMMARY_4B2 = "**Since the last review:** 0 of 1 fixed, 1 open\n\n**Merge confidence: 2/5 · Fix before merging** · High impact\n\n2 P1, 4 P2, 2 P3 bugs · 1 cleanup suggestion\n\n0 of 1 earlier findings resolved · Review 2";
+
+describe("parseGraphifyCounts: the counts of a Graphify review's summary (fail closed)", () => {
+  it("reads Graphify's real summaries", () => {
+    expect(gateModule.parseGraphifyCounts(SUMMARY_A46)).toEqual({
+      ok: true,
+      counts: { fixed: 1, previous: 9, open: 8, findings: 8, sinceLine: "**Since the last review:** 1 of 9 fixed, 8 open", findingsLine: "1 P1, 5 P2, 2 P3 bugs" },
+    });
+    expect(gateModule.parseGraphifyCounts(SUMMARY_5FA)).toMatchObject({ ok: true, counts: { open: 7, findings: 9 } });
+    // A cleanup suggestion on the findings line counts as a finding.
+    expect(gateModule.parseGraphifyCounts(SUMMARY_4B2)).toMatchObject({ ok: true, counts: { open: 1, findings: 9 } });
+  });
+
+  it.each([
+    ["Since the last review: 0 of 3 fixed, 3 open\n2 P2 bugs", 2],
+    ["**Since the last review:** 2 of 3 fixed, 1 open\n1 P1 bug", 1],
+    ["**Since the last review:** 0 of 4 fixed, 4 open\n1 P1, 3 P3 bugs", 4],
+  ])("reads any subset of priorities (%#)", (summary, findings) => {
+    expect(gateModule.parseGraphifyCounts(summary)).toMatchObject({ ok: true, counts: { findings } });
+  });
+
+  it.each([
+    ["no Since line", "1 P1, 5 P2, 2 P3 bugs", /0 "Since the last review" lines/],
+    ["two Since lines", `${SUMMARY_A46}\n**Since the last review:** 0 of 8 fixed, 8 open`, /2 "Since the last review" lines/],
+    ["a Since line in another form", "**Since the last review:** 1 of 9 fixed\n1 P1 bug", /is not "Since the last review: X of Y fixed, Z open"/],
+    ["counts that do not add up", "**Since the last review:** 1 of 9 fixed, 7 open\n1 P1 bug", /does not add up/],
+    ["no findings line", "**Since the last review:** 1 of 9 fixed, 8 open\n\n8 issues found", /0 lines that count findings/],
+    ["two findings lines", `${SUMMARY_A46}\n2 P1 bugs`, /2 lines that count findings/],
+    ["a findings line in another form", "**Since the last review:** 1 of 9 fixed, 8 open\n1 P1, 5 P2, 2 P3 bugs and more", /is not "N P1, N P2, N P3 bugs"/],
+    ["a priority named twice", "**Since the last review:** 1 of 9 fixed, 8 open\n1 P1, 1 P1 bugs", /names a priority twice/],
+    ["no finding counted", "**Since the last review:** 1 of 9 fixed, 8 open\n0 P1 bugs", /counts no finding/],
+    ["an empty summary", "", /0 "Since the last review" lines/],
+  ])("refuses %s", (_name, summary, reason) => {
+    const parsed = gateModule.parseGraphifyCounts(summary);
+    expect(parsed.ok).toBe(false);
+    expect(parsed.ok ? "" : parsed.detail).toMatch(reason);
+  });
+});
+
+describe("merge readiness: a head review that reports only findings carried from earlier reviews, all resolved, counts (PR #2's head a46cac6)", () => {
+  const EARLIER = EARLIER_SHA;
+  const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
+  const headRun = (summary = SUMMARY_A46, extra: Partial<CheckRun> = {}) =>
+    run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "2/5 · Fix before merging · High impact", summary }, ...ofThisPr, ...extra });
+  /** The carried findings were posted inline on EARLIER and resolved in the ledger; no inline review of the head. */
+  const carried = (overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
+    ready({
+      pr: pr({ mergeable_state: "unstable" }),
+      checkRuns: [run(VERIFY_CHECK), headRun()],
+      reviews: [inlineReview(EARLIER)],
+      reviewComments: [{ body: marker(KEY_FIXED), commit_id: EARLIER }],
+      ...overrides,
+    });
+
+  it("is ready: no finding is new, the findings were posted inline earlier and every one is resolved in the ledger", () => {
+    const input = carried();
+    expect(failing(input)).toEqual([]);
+    const result = evaluateMergeReadiness(input);
+    expect(result.ready).toBe(true);
+    expect(result.graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
+    expect(detail(input, "graphify-reviewed")).toMatch(/the head.*only findings carried from earlier reviews.*1 of 9 fixed, 8 open.*all 8 finding\(s\) carried.*eeeeeee.*graphify-triaged/);
+  });
+
+  it("refuses when a finding is new: the total exceeds the findings still open (5fa82a2, 4b2688a)", () => {
+    for (const [summary, fresh] of [
+      [SUMMARY_5FA, 2],
+      [SUMMARY_4B2, 8],
+    ] as const) {
+      const input = carried({ checkRuns: [run(VERIFY_CHECK), headRun(summary)] });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: null, headReviewed: false });
+      expect(detail(input, "graphify-reviewed")).toMatch(new RegExp(`inline-findings review of this commit is missing.*at least ${fresh} is new.*never bypassed`));
+    }
+  });
+
+  it("refuses when the counts cannot be read", () => {
+    for (const summary of ["", "2 issues found", "**Since the last review:** 1 of 9 fixed, 8 open", "1 P1, 5 P2, 2 P3 bugs"]) {
+      const input = carried({ checkRuns: [run(VERIFY_CHECK), headRun(summary)] });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(detail(input, "graphify-reviewed")).toMatch(/its counts cannot be read/);
+    }
+  });
+
+  it("refuses when the PR has no earlier Graphify inline-findings review", () => {
+    for (const reviews of [[], [inlineReview(EARLIER, "someone")], [{ ...inlineReview(EARLIER), body: "<!-- graphify-investigation:v1 -->" }]]) {
+      const input = carried({ reviews });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(detail(input, "graphify-reviewed")).toMatch(/no earlier Graphify inline-findings review/);
+    }
+  });
+
+  it("refuses while a ledger entry is open or a finding posted on the PR is not resolved (graphify-triaged)", () => {
+    const open = carried({ ledger: ledger(true) });
+    expect(failing(open)).toEqual(["graphify-reviewed", "graphify-triaged"]);
+    expect(detail(open, "graphify-reviewed")).toMatch(/graphify-triaged does not hold/);
+    const unknown = carried({ reviewComments: [{ body: marker(KEY_FIXED), commit_id: EARLIER }, { body: marker(KEY_UNKNOWN), commit_id: EARLIER }] });
+    expect(failing(unknown)).toEqual(["graphify-reviewed", "graphify-triaged"]);
+    expect(detail(unknown, "graphify-reviewed")).toMatch(/graphify-triaged does not hold/);
+  });
+
+  it("does not apply while the head review settles, or to a head run not made for this PR", () => {
+    const settling = carried({ checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_A46, { completed_at: new Date(NOW.getTime() - 10_000).toISOString() })] });
+    expect(failing(settling)).toEqual(["graphify-reviewed"]);
+    expect(evaluateMergeReadiness(settling).retryable).toBe(true);
+    const unlinked = carried({ checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_A46, { pull_requests: [] })] });
+    expect(failing(unlinked)).toEqual(["graphify-reviewed"]);
+    expect(detail(unlinked, "graphify-reviewed")).toMatch(/not linked to PR #2/);
+    expect(detail(unlinked, "graphify-reviewed")).not.toMatch(/carried/);
+  });
+
+  it("leaves a head review with its own inline-findings review to the usual path", () => {
+    const input = carried({ reviews: [inlineReview(EARLIER), inlineReview()], checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_5FA)] });
+    expect(failing(input)).toEqual([]);
+    expect(detail(input, "graphify-reviewed")).toMatch(/inline findings read/);
+  });
+});
+
 describe("merge readiness: Graphify's \"Review started for this commit\" placeholder is never a review (R-gate-0)", () => {
   const linked = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
   const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -1554,6 +1688,26 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(f.output.join("\n")).toMatch(/not linked to PR #2/);
     const linked = fake({ checkRuns: [run(VERIFY_CHECK), { ...otherPr, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] }], reviews: [] });
     expect(runMergePr([String(N), "--dry-run"], linked.io)).toBe(0);
+  });
+
+  it("merges a head whose review reports only findings carried from earlier reviews, all resolved (a46cac6), and refuses a new one (exit 1)", () => {
+    const linked = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
+    const headReview = (summary: string) => run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "2/5 · Fix before merging · High impact", summary }, ...linked });
+    const options = {
+      prs: [pr({ mergeable_state: "unstable" })],
+      checkRuns: [run(VERIFY_CHECK), headReview(SUMMARY_A46)],
+      reviews: [inlineReview(EARLIER_SHA)],
+      comments: [{ body: marker(KEY_FIXED), commit_id: EARLIER_SHA }],
+    };
+    const f = fake(options);
+    expect(runMergePr([String(N), "--dry-run"], f.io)).toBe(0);
+    expect(f.output.join("\n")).toMatch(/only findings carried from earlier reviews/);
+    // No older commit is read: the head's own review decides.
+    expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes(`/commits/${EARLIER_SHA}/check-runs`))).toBe(false);
+    const fresh = fake({ ...options, checkRuns: [run(VERIFY_CHECK), headReview(SUMMARY_5FA)] });
+    expect(runMergePr([String(N)], fresh.io)).toBe(1);
+    expect(puts(fresh)).toEqual([]);
+    expect(fresh.output.join("\n")).toMatch(/at least 2 is new/);
   });
 
   it("reports usage errors with exit 2 and calls nothing", () => {

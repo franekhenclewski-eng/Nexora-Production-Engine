@@ -26,6 +26,11 @@
  * review ("Not reviewed: …"), waiting brings none: a new push to the PR's branch gets a new run. Graphify does not
  * review a merged PR, so nothing about the head is left for after the merge.
  *
+ * A completed head review whose verdict reports findings needs Graphify's inline-findings review of the head
+ * (exit 1 without it), unless it reports only findings carried from earlier reviews of the PR (carriedFindingsOfHead:
+ * "Since the last review: X of Y fixed, Z open" and "N P1, N P2, N P3 bugs" read, the total at most Z, an earlier
+ * inline-findings review on the PR, graphify-triaged holding); then it counts as the head's settled review.
+ *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
  *

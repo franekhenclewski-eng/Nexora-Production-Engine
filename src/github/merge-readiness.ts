@@ -12,7 +12,9 @@
  * any more. What stays are conditions of quality, not of permission: the PR is open, from this repository and
  * opened by the account the gate runs as (pr-author: a PR opened by anyone else is the user's to merge); main's
  * server rules are in place; every check completed, Verify green, nothing failed; Graphify reviewed the head (or
- * only the ledger changed since its last review of the PR) with every finding resolved in the ledger; GitHub
+ * only the ledger changed since its last review of the PR; a head review that reports only findings carried from
+ * earlier reviews needs no inline-findings review of the head, carriedFindingsOfHead) with every finding resolved
+ * in the ledger; GitHub
  * reports the PR mergeable; and the gate that runs is main's (gate-integrity).
  *
  * The gate never proceeds on mergeable state "blocked": that is exactly the state in which only an
@@ -328,6 +330,12 @@ export type GraphifyReviewState =
        * an older commit's review: its findings must be read and triaged.
        */
       completedReview: boolean;
+      /**
+       * Set only when the commit's settled run reports findings and its inline-findings review is missing: that run.
+       * On the head the gate then checks whether every finding it reports was carried from earlier reviews of the
+       * PR (carriedFindingsOfHead); the state itself stays "not reviewed".
+       */
+      findingsRun?: CheckRun;
     };
 
 /**
@@ -387,6 +395,7 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
       detail: `reports findings ("${title}") but its inline-findings review of this commit is missing: read the PR${runningNote}`,
       retryable: running.length > 0,
       completedReview: true,
+      findingsRun: latest,
     };
   return { reviewed: true, run: latest, inline, detail: `${latest.conclusion}: "${title}"${inline ? "; inline findings read" : ""}` };
 }
@@ -412,9 +421,99 @@ export function graphifyOfHead(
   const appRuns = runs.filter(isGraphifyRun);
   const unlinked = appRuns.length > 0 && !appRuns.some((r) => graphifyRunBelongsTo(pr, head, r, reviews));
   // Runs GitHub does not link to this PR: what they are (queued, settling, …) still decides whether waiting helps.
-  const state: GraphifyReviewState = unlinked && !any.reviewed ? { ...any, detail: `${any.detail}; ${own.detail}` } : own;
+  // A composite of runs not linked to this PR never carries a findings run (carriedFindingsOfHead reads only this PR's).
+  const state: GraphifyReviewState =
+    unlinked && !any.reviewed ? { reviewed: false, detail: `${any.detail}; ${own.detail}`, retryable: any.retryable, completedReview: any.completedReview } : own;
   const completed = own.completedReview || any.reviewed || any.completedReview;
   return { state, olderMayCount: !completed, retryable: state.reviewed ? false : state.retryable };
+}
+
+/**
+ * The counts in a Graphify review's summary: "**Since the last review:** X of Y fixed, Z open" (`fixed` X, `previous`
+ * Y, `open` Z) and the findings line "N P1, N P2, N P3 bugs" (any subset of priorities, each at most once), whose
+ * total is `findings`. Items after the bugs on that line (" · 1 cleanup suggestion") are added to `findings`: what
+ * cannot be told apart from a finding counts as one (fail closed).
+ */
+export interface GraphifyCounts {
+  fixed: number;
+  previous: number;
+  open: number;
+  findings: number;
+  /** The two lines as Graphify wrote them, for the gate's detail. */
+  sinceLine: string;
+  findingsLine: string;
+}
+
+const SINCE_MENTION = /since the last review/i;
+const SINCE_LINE = /^\s*(?:\*\*)?Since the last review:(?:\*\*)?\s*(\d{1,6}) of (\d{1,6}) fixed, (\d{1,6}) open\s*$/;
+/** A line that starts with a priority count ("1 P1, …"): the findings line, or one the gate cannot read. */
+const FINDINGS_MENTION = /^\s*\d+\s+P\d\b/;
+const FINDINGS_LINE = /^\s*(\d{1,6} P\d(?:, \d{1,6} P\d)*) bugs?((?: · \d{1,6} [a-z][a-z -]*[a-z])*)\s*$/;
+
+/**
+ * Reads GraphifyCounts from a Graphify run's summary, or says why it cannot (fail closed): exactly one "Since the
+ * last review" line, in the exact form, with X + Z = Y; exactly one line that starts with a priority count, in the
+ * exact form, each priority at most once and a total of at least one.
+ */
+export function parseGraphifyCounts(summary: string): { ok: true; counts: GraphifyCounts } | { ok: false; detail: string } {
+  const lines = summary.split(/\r?\n/);
+  const since = lines.filter((l) => SINCE_MENTION.test(l));
+  if (since.length !== 1) return { ok: false, detail: `the summary has ${since.length} "Since the last review" lines, not exactly one` };
+  const sinceLine = (since[0] ?? "").trim();
+  const s = SINCE_LINE.exec(sinceLine);
+  if (s === null) return { ok: false, detail: `the line "${sinceLine}" is not "Since the last review: X of Y fixed, Z open"` };
+  const [fixed, previous, open] = [s[1], s[2], s[3]].map(Number) as [number, number, number];
+  if (fixed + open !== previous) return { ok: false, detail: `"${sinceLine}" does not add up (${fixed} fixed + ${open} open is not ${previous})` };
+  const counted = lines.filter((l) => FINDINGS_MENTION.test(l));
+  if (counted.length !== 1) return { ok: false, detail: `the summary has ${counted.length} lines that count findings by priority ("N P1, N P2 bugs"), not exactly one` };
+  const findingsLine = (counted[0] ?? "").trim();
+  const f = FINDINGS_LINE.exec(findingsLine);
+  if (f === null) return { ok: false, detail: `the line "${findingsLine}" is not "N P1, N P2, N P3 bugs"` };
+  const priorities = (f[1] ?? "").split(", ").map((part) => part.split(" ") as [string, string]);
+  const seen = new Set(priorities.map(([, p]) => p));
+  if (seen.size !== priorities.length) return { ok: false, detail: `the line "${findingsLine}" names a priority twice` };
+  const extras = [...(f[2] ?? "").matchAll(/ · (\d+) /g)].map((m) => Number(m[1]));
+  const findings = [...priorities.map(([n]) => Number(n)), ...extras].reduce((a, b) => a + b, 0);
+  if (findings < 1) return { ok: false, detail: `the line "${findingsLine}" counts no finding although the verdict reports findings` };
+  return { ok: true, counts: { fixed, previous, open, findings, sinceLine, findingsLine } };
+}
+
+/**
+ * Whether the head's settled Graphify review whose verdict reports findings, but whose inline-findings review of
+ * the head is missing, counts as a settled review of the head because every finding it reports was carried from
+ * earlier reviews of this PR (PR #2's head a46cac6: "Since the last review: 1 of 9 fixed, 8 open" and "1 P1, 5 P2,
+ * 2 P3 bugs", while its code review "reported no issues": Graphify posts an inline-findings review only for new
+ * findings). It counts only when ALL hold, and fails closed on anything it cannot read:
+ *  1. the summary carries "Since the last review: X of Y fixed, Z open" and the findings line (parseGraphifyCounts);
+ *  2. the findings total is at most Z, the findings still open from earlier reviews: none is new;
+ *  3. the PR has at least one Graphify inline-findings review of an earlier commit (where those findings were posted);
+ *  4. graphify-triaged holds (`triaged`, that condition's result): every finding posted on the PR is resolved in the
+ *     ledger and the ledger has no open entries.
+ * `detail` says which case applied.
+ */
+export function carriedFindingsOfHead(head: string, run: CheckRun, reviews: readonly Review[], triaged: { ok: boolean }): { ok: boolean; detail: string } {
+  const parsed = parseGraphifyCounts(run.output?.summary ?? "");
+  if (!parsed.ok) return { ok: false, detail: `its counts cannot be read: ${parsed.detail}` };
+  const { counts } = parsed;
+  const read = `"${counts.sinceLine}", "${counts.findingsLine}"`;
+  if (counts.findings > counts.open)
+    return {
+      ok: false,
+      detail: `${read}: ${counts.findings} finding(s) reported but only ${counts.open} open from earlier reviews, so at least ${counts.findings - counts.open} is new and posted nowhere yet`,
+    };
+  const earlier = [
+    ...new Set(
+      reviews
+        .filter((r) => r.user?.login === GRAPHIFY_BOT && r.commit_id !== null && r.commit_id !== head && (r.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER))
+        .map((r) => (r.commit_id ?? "").slice(0, 7)),
+    ),
+  ];
+  if (earlier.length === 0) return { ok: false, detail: `${read}: but the PR has no earlier Graphify inline-findings review, so the open findings were never posted` };
+  if (!triaged.ok) return { ok: false, detail: `${read}: but graphify-triaged does not hold (a finding posted on the PR or a ledger entry is still unresolved)` };
+  return {
+    ok: true,
+    detail: `${read}: all ${counts.findings} finding(s) carried from earlier reviews of this PR (inline-findings reviews of ${earlier.join(", ")}), none new, and every finding posted on the PR is resolved in the ledger (graphify-triaged)`,
+  };
 }
 
 /** The directories that hold the ledger (`docs`, `docs/quality`): their tree objects change with it. */
@@ -632,13 +731,52 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       : `failed: ${[...failedRuns.map((r) => `${r.name} (${r.conclusion})`), ...failedStatuses.map((s) => `${s.context} (status ${s.state})`)].join(", ")}`,
   );
 
+  // graphify-triaged: every Graphify finding posted on the PR, on ANY of its commits, is in the ledger and
+  // not open, and the ledger has no open entries.
+  const unknownKeys = new Map<string, string>();
+  const openKeys = new Set<string>();
+  const malformed: string[] = [];
+  const findingCommits = new Set<string>();
+  let findingCount = 0;
+  for (const c of reviewComments) {
+    if (!c.body.includes(FINDING_MARKER)) continue;
+    const commit = c.original_commit_id ?? c.commit_id;
+    const keys = [...c.body.matchAll(FINDING_KEY)].map((m) => m[1] ?? "");
+    if (keys.length === 0 || keys.some((k) => !GRAPHIFY_KEY.test(k))) {
+      malformed.push(c.html_url ?? c.body.slice(0, 60));
+      continue;
+    }
+    findingCommits.add(commit);
+    for (const key of keys) {
+      findingCount++;
+      const entry = ledger.entries.find((e) => e.graphifyKeys.includes(key));
+      if (!entry) unknownKeys.set(key, commit);
+      else if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
+    }
+  }
+  const unknownCommits = [...new Set(unknownKeys.values())];
+  const openEntries = ledger.entries.filter((e) => e.status === "open");
+  const triageProblems = [
+    ...(unknownKeys.size
+      ? [
+          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${unknownCommits
+            .map((c) => `\`npm run graphify:triage -- <file> --head ${c} --update\``)
+            .join(", ")} and resolve them`,
+        ]
+      : []),
+    ...(openKeys.size ? [`findings still open in the ledger: ${[...openKeys].join(", ")}`] : []),
+    ...(malformed.length ? [`Graphify finding markers without a valid key: ${malformed.join(", ")}`] : []),
+    ...(openEntries.length ? [`ledger entries still open: ${openEntries.map((e) => e.id).join(", ")}`] : []),
+  ];
+
   // graphify-reviewed (NEXORA-OP-1 §2.5, §11): at least ONE settled Graphify review of a commit of this PR,
   // newest first, made for this PR. An older commit's review (R) counts only while the head (H) has no
   // completed review (no run, queued or in progress, or completed without a review verdict: "Not reviewed", the
   // "Review started for this commit" placeholder): a completed review of the head —
   // clean or with findings, made for this PR or only for another one — is never bypassed. It holds the merge
   // as retryable while it settles; after that, missing inline findings or a review made only for another PR
-  // refuse. When R is not H, the changes R..H must be covered BEFORE the merge: Graphify does not review a
+  // refuse — except a head review that reports only findings carried from earlier reviews of this PR, all resolved
+  // (carriedFindingsOfHead: Graphify posts an inline-findings review only for new findings). When R is not H, the changes R..H must be covered BEFORE the merge: Graphify does not review a
   // merged PR ("Not reviewed: the pull request was merged first"), so a head merged without its own review
   // never gets one. The head counts as reviewed through R when R is an ancestor of the head and the ledger is the
   // only path changed since R (onlyLedgerChangedSince; GF-0047); otherwise the merge waits for Graphify's review of
@@ -666,15 +804,28 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       ? `; GitHub lists only the first 250 of the PR's ${pr.commits} commits, so a newer reviewed commit may not have been seen`
       : "";
   const headState = states[0]?.state;
-  const headReviewed = reviewedAt?.sha === head;
+  // The head's settled review reports findings but has no inline-findings review of the head: it counts only when
+  // every finding it reports was carried from earlier reviews of this PR and graphify-triaged holds
+  // (carriedFindingsOfHead; PR #2's head a46cac6). The run is set only for this PR's own run on the head.
+  const findingsRun = headOwn.reviewed ? undefined : headOwn.findingsRun;
+  const carried =
+    headBlocks && findingsRun !== undefined ? carriedFindingsOfHead(head, findingsRun, input.reviews, { ok: triageProblems.length === 0 }) : undefined;
+  const headCarried = carried?.ok === true;
+  const headReviewed = headCarried || reviewedAt?.sha === head;
   if (graphifyImpostors.length > 0)
     add("graphify-reviewed", false, `"${GRAPHIFY_CHECK}" check run(s) not from ${GRAPHIFY_APP.slug} (${GRAPHIFY_APP.id}) on the head: ${graphifyImpostors.map(appOf).join(", ")}`);
   else if (graphifyBad.length > 0) add("graphify-reviewed", false, `Graphify concluded ${graphifyBad.map((r) => r.conclusion ?? "none").join(", ")} on the head ${head.slice(0, 7)}`);
+  else if (headBlocks && carried?.ok === true)
+    add(
+      "graphify-reviewed",
+      true,
+      `Graphify reviewed ${head.slice(0, 7)} (the head) ("${findingsRun?.output?.title ?? ""}"); its verdict reports findings and no inline-findings review of the head exists, but it reports only findings carried from earlier reviews: ${carried.detail} (NEXORA-OP-1 §2.5)`,
+    );
   else if (headBlocks)
     add(
       "graphify-reviewed",
       false,
-      `Graphify completed a review of the head ${head.slice(0, 7)}, but it does not count yet (${headOwn.detail}): a completed review of the head is never bypassed by an older commit's review (NEXORA-OP-1 §2.5)`,
+      `Graphify completed a review of the head ${head.slice(0, 7)}, but it does not count yet (${headOwn.detail}${carried === undefined ? "" : `; it does not count as reporting only findings carried from earlier reviews: ${carried.detail}`}): a completed review of the head is never bypassed by an older commit's review (NEXORA-OP-1 §2.5)`,
       headRetryable,
     );
   else if (reviewedAt !== undefined && headReviewed)
@@ -724,43 +875,6 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       states.some((s) => !s.state.reviewed && s.state.retryable),
     );
 
-  // graphify-triaged: every Graphify finding posted on the PR, on ANY of its commits, is in the ledger and
-  // not open, and the ledger has no open entries.
-  const unknownKeys = new Map<string, string>();
-  const openKeys = new Set<string>();
-  const malformed: string[] = [];
-  const findingCommits = new Set<string>();
-  let findingCount = 0;
-  for (const c of reviewComments) {
-    if (!c.body.includes(FINDING_MARKER)) continue;
-    const commit = c.original_commit_id ?? c.commit_id;
-    const keys = [...c.body.matchAll(FINDING_KEY)].map((m) => m[1] ?? "");
-    if (keys.length === 0 || keys.some((k) => !GRAPHIFY_KEY.test(k))) {
-      malformed.push(c.html_url ?? c.body.slice(0, 60));
-      continue;
-    }
-    findingCommits.add(commit);
-    for (const key of keys) {
-      findingCount++;
-      const entry = ledger.entries.find((e) => e.graphifyKeys.includes(key));
-      if (!entry) unknownKeys.set(key, commit);
-      else if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
-    }
-  }
-  const unknownCommits = [...new Set(unknownKeys.values())];
-  const openEntries = ledger.entries.filter((e) => e.status === "open");
-  const triageProblems = [
-    ...(unknownKeys.size
-      ? [
-          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${unknownCommits
-            .map((c) => `\`npm run graphify:triage -- <file> --head ${c} --update\``)
-            .join(", ")} and resolve them`,
-        ]
-      : []),
-    ...(openKeys.size ? [`findings still open in the ledger: ${[...openKeys].join(", ")}`] : []),
-    ...(malformed.length ? [`Graphify finding markers without a valid key: ${malformed.join(", ")}`] : []),
-    ...(openEntries.length ? [`ledger entries still open: ${openEntries.map((e) => e.id).join(", ")}`] : []),
-  ];
   add(
     "graphify-triaged",
     triageProblems.length === 0,
@@ -807,7 +921,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     ready,
     retryable: !ready && failing.every((c) => c.retryable),
     conditions: conditions.map(({ id, ok, detail }) => ({ id, ok, detail })),
-    graphify: { reviewedCommit: reviewedAt?.sha ?? null, headReviewed },
+    graphify: { reviewedCommit: headCarried ? head : (reviewedAt?.sha ?? null), headReviewed },
   };
 }
 

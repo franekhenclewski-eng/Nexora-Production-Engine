@@ -130,6 +130,11 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
   back to an older review: it waits (retryable, exit 3) only during the 5 minutes after that review completes, then
   refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
-  another PR only, and needs the head review's findings in the ledger like any other. When more than the ledger
+  another PR only, and needs the head review's findings in the ledger like any other. A head review that reports
+  only findings carried from earlier reviews of the PR needs no inline-findings review of the head: it counts when
+  its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs") read, the
+  findings total is at most Z, the PR has an earlier Graphify inline-findings review, and those findings are
+  resolved here (no open entries); anything unreadable or any new finding keeps the refusal (NEXORA-OP-1 §2.5;
+  PR #2's head a46cac6). When more than the ledger
   changed after the reviewed commit, it waits while Graphify's run on the head is queued or in progress and then
   refuses. Graphify never reviews the head after the merge.

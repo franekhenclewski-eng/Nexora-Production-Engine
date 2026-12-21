@@ -20,6 +20,7 @@
 | Amended   | 2026-12-20 — §2.5 step 4 (GF-0052, GF-0053): the gate's PR comment records the user's go-ahead (the words, the full head SHA, the UTC time) and that the merge request follows, and never states that the PR is merged; a run again for the same PR, head and words reuses it instead of posting a second one; nothing is merged unless the comment is confirmed on the PR — made in PR #2, which changes the permission core and so takes effect only when the user merges it — superseded by the full-merge-autonomy amendment of 2026-12-20 below |
 | Amended   | 2026-12-20 — §2.3/§8a (§11 is referenced, not amended): one concrete topic per PR, a review of the whole PR diff before pushing, the guard hook frozen after PR #2, and a one-sentence PR-split statement when a new topic starts, on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.3/§2.5/§3/§7/§8a/§11: **full merge autonomy**, on the user's explicit instruction (given in Polish: full autonomy, change §2.5 to achieve it and remove what was there only to cover the go-ahead rule, so that the user's confirmation is not needed). The agent merges every ready PR it opened into `main` itself through `npm run merge-pr`, permission-core PRs included, with no go-ahead from the user; the go-ahead machinery is removed (the permission-core condition and its protected paths, the `--user-authorized` option, the go-ahead PR comment, the ledger's `independentReviews` and the report's go-ahead paragraph); a new gate condition: the PR was opened by the account the gate runs as (a PR opened by anyone else is left to the user). PR #2 is the last PR opened by the agent that the user merges by hand. Gate integrity compares only the three gate files with `main`'s, so a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper `scripts/merge-pr.mjs` and `merge-pr` script would decide which gate runs; so the agent runs `npm run merge-pr` only from a checkout of `main`'s commit |
+| Amended   | 2026-12-21 — §2.5: a completed Graphify review of the head whose verdict reports findings, without an inline-findings review of the head, counts as a settled review of the head only when every finding it reports was carried from earlier reviews of the PR (its "Since the last review: X of Y fixed, Z open" line and its findings line read, the findings total at most Z, an earlier Graphify inline-findings review on the PR, and every finding on the PR resolved in the ledger); anything unreadable or any new finding keeps the refusal (PR #2's head a46cac6), on the user's instruction to do what the agent recommended |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -147,8 +148,15 @@ by the agent that the user merges by hand). The command merges only when every g
   the 5 minutes after it completes the merge waits (retryable, exit 3); after that, a head review that reports
   findings while its inline-findings review of the head is missing refuses (exit 1: read the PR and re-run once the
   findings are posted; if they never are, push a new commit), and so does a completed head review made for another
-  PR only (exit 1: a new commit on this PR's branch gets a review made for this PR). The head review's findings must
-  then be resolved like any other;
+  PR only (exit 1: a new commit on this PR's branch gets a review made for this PR). One exception: Graphify posts
+  an inline-findings review only for **new** findings, so a head review whose verdict reports findings counts as a
+  settled review of the head without one when **all** of these hold — its summary carries "Since the last review:
+  X of Y fixed, Z open" (X + Z = Y) and one findings line ("N P1, N P2, N P3 bugs", any subset of priorities; other
+  items on that line count as findings too); the findings total is at most Z, so none is new; the PR has at least
+  one earlier Graphify inline-findings review; and every finding posted on the PR is resolved in the ledger with no
+  open entries (the next condition) — as on PR #2's head a46cac6 ("1 of 9 fixed, 8 open", "1 P1, 5 P2, 2 P3 bugs",
+  its code review reporting no issues). Anything that cannot be read, or any new finding, keeps the refusal, and
+  the gate's detail says which case applied. The head review's findings must then be resolved like any other;
 - every Graphify finding posted on the PR, on **any** of its commits, is in the ledger with a status other than
   open, and the ledger has no open entries;
 - GitHub reports the PR mergeable and clean (unstable only when the sole non-green check is the Graphify app's run:

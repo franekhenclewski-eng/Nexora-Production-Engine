@@ -109,7 +109,11 @@ it (NEXORA-OP-1 §2.5, §11).
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
    mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
-   never are, push a new commit); a completed head review made for another PR only refuses with exit 1 as well: a
+   never are, push a new commit) — unless it reports only findings carried from earlier reviews of the PR: its
+   "Since the last review: X of Y fixed, Z open" line and findings line ("N P1, N P2, N P3 bugs") read, the total at
+   most Z (none new), an earlier Graphify inline-findings review on the PR, and every finding on the PR resolved in
+   the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
+   `graphify-reviewed` says so (NEXORA-OP-1 §2.5); a completed head review made for another PR only refuses with exit 1 as well: a
    new commit on this PR's branch gets a review made for this PR.
    Exit 1 means a real problem: fix it (§5), push, re-validate — except a missing Verify or Graphify run
    right after a push (the detail says so): GitHub has not created the run yet, so wait a minute and re-run before
