@@ -127,10 +127,11 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   Every push restarts that wait, so batch fixes into few pushes. Until a finished review of the PR exists, the
   Graphify part of NEXORA-OP-1 §11 is reported as *pending*, not as passed; a still-pending (queued or running)
   review of the head is reported as pending until it arrives, or until only the ledger changed since the last
-  reviewed commit.
-- Merging (NEXORA-OP-1 §2.5, §11) need not wait for a queued or running review of the final head when only the
-  ledger changed since the reviewed commit: the gate needs a settled Graphify review made for this PR (of the head,
-  or of an older commit of the PR with only the ledger changed since, the trees compared), every finding posted on
+  reviewed commit and that commit is an ancestor of the head.
+- Merging (NEXORA-OP-1 §2.5, §11) need not wait for a queued or running review of the final head when the reviewed
+  commit is an ancestor of the head and only the ledger changed since: the gate needs a settled Graphify review made
+  for this PR (of the head, or of an older commit of the PR that is an ancestor of the head with only the ledger
+  changed since, the trees compared), every finding posted on
   the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once Graphify has
   completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
   back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a

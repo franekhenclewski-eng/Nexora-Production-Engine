@@ -31,7 +31,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 | --- | --- |
 | CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
-| Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
+| Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
@@ -133,8 +133,8 @@ it (NEXORA-OP-1 §2.5, §11).
 3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
    report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
 4. Nothing about Graphify is left for after the merge: Graphify does not review a merged PR. The report states
-   which review covered the head — Graphify's own, or Graphify's review of an older commit after which only the
-   ledger changed (naming that commit) (NEXORA-OP-1 §11).
+   which review covered the head — Graphify's own, or Graphify's review of an older commit, an ancestor of the head,
+   after which only the ledger changed (naming that commit) (NEXORA-OP-1 §11).
 
 Only a completed Graphify run whose title carries its verdict (a score out of 5, e.g. "5/5 · Safe to merge") is a
 review; "Not reviewed: …" and the placeholder "Review started for this commit" (completed when Graphify's wait ends,

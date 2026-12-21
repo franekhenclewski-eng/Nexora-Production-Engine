@@ -121,12 +121,13 @@ describe("NX-AUD-066: the intake analyst follows the nexora-intake Skill and han
 
   it("the Skill says where a subagent run stops, and the agent points to that stop", () => {
     const skill = norm(read(".claude/skills/nexora-intake/SKILL.md"));
-    expect(skill).toMatch(/Run by the `nexora-intake-analyst` subagent, the Skill stops at the hand-back: the subagent puts step 1's question into its hand-back instead of asking, does steps 2–4 up to `PLAN\.md`, and leaves step 4's Microsoft 365 copy and step 5 to the main session/);
+    expect(skill).toMatch(/Run by the `nexora-intake-analyst` subagent, the Skill stops at the hand-back\. When step 1 has a question \(a required field is missing, so `validate` would fail with exit code 1\), the subagent stops at step 1 and hands the question back instead of asking it\. Otherwise it does steps 2–4 up to `PLAN\.md` and leaves step 4's Microsoft 365 copy and step 5 to the main session/);
     // The steps the note names are still those steps of the Skill.
     expect(skill).toMatch(/1\. Extract the five required fields .* ask for it — once, together\./);
     expect(skill).toMatch(/4\. `npm run nexora -- plan .* Keep the brief and the plan in the client's subfolder of the Microsoft 365 "Nexora documents" folder/);
     expect(skill).toMatch(/5\. Summarize for the user/);
-    expect(text).toMatch(/As a subagent you stop at the hand-back the Skill describes for you: steps 1–4 up to `PLAN\.md`, with step 1's question in the hand-back; step 4's Microsoft 365 copy and step 5 are the main session's/);
+    expect(text).toMatch(/As a subagent you stop at the hand-back the Skill describes for you: at step 1 when a required field is missing, otherwise after steps 2–4 up to `PLAN\.md`; step 4's Microsoft 365 copy and step 5 are the main session's/);
+    expect(text).toMatch(/When a required brief field is missing \(step 1\), stop before `validate` and hand back only the question for the missing fields/);
     expect(text).not.toMatch(/it adds only the following/);
   });
 

@@ -1380,7 +1380,7 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
     expect(row).toBeDefined();
     expect(row).toMatch(/every finding resolved/);
-    expect(row).toMatch(/of an older commit with only the ledger changed since — otherwise wait for Graphify's review of the head/);
+    expect(row).toMatch(/of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head/);
     expect(row).not.toMatch(/independent review/);
   });
 

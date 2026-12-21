@@ -530,12 +530,18 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
     expect(old).toMatch(WITHOUT_ANCESTOR);
   });
 
-  /** Every sentence that states the ledger-only condition, in any wording, also states the ancestor condition. */
-  const LEDGER_ONLY = /ledger is the only path changed since|only path that differs between/;
-  const withoutAncestor = (text: string): string[] =>
+  /**
+   * Every sentence that states the ledger-only condition, in the wordings the restatements use, also states the
+   * ancestor condition. The policy itself is checked with the two exact wordings only: its §7 row and the §2.5
+   * exception sentence abbreviate the rule and point back to §2.5, and the policy changes only on the user's
+   * instruction (NEXORA-OP-1 §9).
+   */
+  const LEDGER_ONLY = /ledger is the only path changed since|only path that differs between|only the ledger changed/;
+  const EXACT_ONLY = /ledger is the only path changed since|only path that differs between/;
+  const withoutAncestor = (text: string, pattern: RegExp = LEDGER_ONLY): string[] =>
     norm(text)
       .split(/(?<=[.;])\s+(?=[A-Z(*[`|-])/)
-      .filter((sentence) => LEDGER_ONLY.test(sentence) && !/\bancestor\b/.test(sentence));
+      .filter((sentence) => pattern.test(sentence) && !/\bancestor\b/.test(sentence));
 
   it.each([
     "CLAUDE.md",
@@ -544,7 +550,6 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
     "docs/quality/GRAPHIFY-LEDGER.md",
     "docs/quality/GUARD-RAILS.md",
     "docs/workflows/PR-LIFECYCLE.md",
-    "docs/policy/OPERATING-POLICY.md",
     "docs/STATUS.md",
   ])("%s never states the ledger-only condition without the ancestor condition", (file) => {
     const text = read(file);
@@ -552,10 +557,26 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
     expect(withoutAncestor(text), file).toEqual([]);
   });
 
+  it("the policy never states the exact ledger-only condition without the ancestor condition", () => {
+    expect(POLICY).toMatch(EXACT_ONLY);
+    expect(withoutAncestor(POLICY, EXACT_ONLY)).toEqual([]);
+  });
+
   it("the sentence check catches the ledger procedure's old wording", () => {
     const old =
       "1. Wait for the Graphify review of the current head (a finished head review that reports findings is triaged before the merge; a merge may go ahead without the head's own review only when the ledger is the only path changed since Graphify's last review of the PR, below).";
     expect(withoutAncestor(old)).toHaveLength(1);
+  });
+
+  it.each([
+    "The merge needs a settled Graphify review made for this PR (of the head, or of an older commit with only the ledger changed since) with all its findings resolved; a completed head review is never passed over.",
+    "A still-pending review of the head is reported as pending until it arrives, or until only the ledger changed since the last reviewed commit.",
+  ])("the sentence check catches the shorter wording without the ancestor condition: %s", (old) => {
+    expect(withoutAncestor(old)).toHaveLength(1);
+  });
+
+  it("the sentence check leaves the opposite case alone (more than the ledger changed)", () => {
+    expect(withoutAncestor("When more than the ledger changed since the reviewed commit: exit 3.")).toEqual([]);
   });
 });
 
