@@ -299,8 +299,9 @@ function rangeCompare(io: MergePrIo, repo: string, base: string, head: string): 
  * holds a settled review (graphifyReviewOf) and not at all when the head's own review (made for this PR) is
  * finished or completed: a completed review of the head is never bypassed. One exception: when the head's settled
  * review made for this PR reports findings without its inline-findings review, and its counts read with none new
- * (so it may count as reporting only carried findings), every earlier commit is read, so carriedFindingsOfHead can
- * check that each earlier review that reports findings was posted or only carried them. `carried` says so.
+ * (so it may count as reporting only carried findings), every earlier commit is read with all its Graphify runs,
+ * superseded ones included (`filter=all`), so carriedFindingsOfHead can check that each review that reports findings
+ * was posted or only carried them and that the reviews chain. `carried` says so.
  * Runs are filtered to the Graphify app (`app_id`): a same-named run from another app is never read as a review.
  */
 function graphifyHistory(
@@ -322,7 +323,7 @@ function graphifyHistory(
   for (const { sha } of [...commits].reverse()) {
     if (sha === head) continue;
     const runs = paged(io, "check-runs", (n) =>
-      apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${sha}/check-runs?app_id=${GRAPHIFY_APP.id}&per_page=${PAGE_SIZE}&page=${n}`).check_runs,
+      apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${sha}/check-runs?app_id=${GRAPHIFY_APP.id}${carriedCandidate ? "&filter=all" : ""}&per_page=${PAGE_SIZE}&page=${n}`).check_runs,
     );
     history.push({ sha, checkRuns: runs });
     // Only a run that belongs to this PR counts (a commit shared with another PR may have been reviewed for it only).

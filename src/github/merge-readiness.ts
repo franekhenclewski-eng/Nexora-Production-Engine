@@ -74,6 +74,8 @@ export type PullRequest = z.infer<typeof PullRequestSchema>;
 
 /** One entry of `GET repos/{r}/commits/{sha}/check-runs`. */
 export const CheckRunSchema = z.object({
+  /** GitHub's id of the run (a run listed by two reads, e.g. the latest runs and all runs, is one run). */
+  id: z.number().int().optional(),
   name: z.string(),
   status: z.string(),
   conclusion: z.string().nullable(),
@@ -158,6 +160,8 @@ export const CombinedStatusPageSchema = z.object({ statuses: z.array(CommitStatu
 
 /** One entry of `GET repos/{r}/pulls/{n}/comments` (review comments). */
 export const ReviewCommentSchema = z.object({
+  /** The comment's author: only Graphify's own comments count as findings it posted (carriedFindingsOfHead). */
+  user: z.object({ login: z.string() }).nullable().optional(),
   body: z.string(),
   commit_id: z.string(),
   /** The commit the comment was made on (commit_id moves along with later pushes). */
@@ -319,6 +323,13 @@ export function isGraphifyVerdict(run: CheckRun): boolean {
   return REVIEW_VERDICT.test(run.output?.title ?? "");
 }
 
+/** True when a Graphify run's title or summary reports findings (a positive count, or the "Fix before merging" verdict). */
+export function reportsGraphifyFindings(run: CheckRun): boolean {
+  const title = run.output?.title ?? "";
+  const summary = run.output?.summary ?? "";
+  return FINDING_COUNT.test(summary) || FINDING_COUNT.test(title) || FIX_VERDICT.test(title) || FIX_VERDICT.test(summary);
+}
+
 /** The state of Graphify's review of one commit. */
 export type GraphifyReviewState =
   | { reviewed: true; run: CheckRun; inline: boolean; detail: string }
@@ -373,9 +384,8 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
     return { reviewed: false, detail: `concluded ${concluded}`, retryable: false, completedReview: false };
   }
   const title = latest.output?.title ?? "";
-  const summary = latest.output?.summary ?? "";
   const age = now.getTime() - completedMs(latest);
-  const reportsFindings = FINDING_COUNT.test(summary) || FINDING_COUNT.test(title) || FIX_VERDICT.test(title) || FIX_VERDICT.test(summary);
+  const reportsFindings = reportsGraphifyFindings(latest);
   const inline = reviews.some((r) => r.user?.login === GRAPHIFY_BOT && r.commit_id === commit && (r.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER));
   if (!isGraphifyVerdict(latest))
     return {
@@ -452,6 +462,40 @@ const SINCE_LINE = /^\s*(?:\*\*)?Since the last review:(?:\*\*)?\s*(\d{1,6}) of 
 const FINDINGS_MENTION = /^\s*\d+\s+P\d\b/;
 const FINDINGS_LINE = /^\s*(\d{1,6} P\d(?:, \d{1,6} P\d)*) bugs?((?: · \d{1,6} [a-z][a-z -]*[a-z])*)\s*$/;
 
+const BUG_TOTAL = /^\s*(\d{1,6} P\d(?:, \d{1,6} P\d)*) bugs?\b/;
+
+/**
+ * The bugs a Graphify verdict reports: the sum of its priority counts ("2 P1, 5 P2, 2 P3 bugs" is 9; items after
+ * them, such as " · 1 cleanup suggestion", are not bugs and Graphify does not carry them into the next review's
+ * "X of Y fixed"); 0 for a verdict that reports no finding; undefined when it cannot be read (fail closed).
+ * PR #2's reviews chain this way: b88500b 1 bug → 4b2688a "0 of 1 fixed" (8 bugs) → 4887396 "0 of 8" (8) →
+ * 5fa82a2 "1 of 8" (9) → a46cac6 "1 of 9".
+ */
+export function graphifyBugTotal(run: CheckRun): number | undefined {
+  const counted = (run.output?.summary ?? "").split(/\r?\n/).filter((l) => FINDINGS_MENTION.test(l));
+  if (counted.length === 0) return reportsGraphifyFindings(run) ? undefined : 0;
+  if (counted.length !== 1) return undefined;
+  const m = BUG_TOTAL.exec(counted[0] ?? "");
+  if (m === null) return undefined;
+  const parts = (m[1] ?? "").split(", ").map((part) => part.split(" ") as [string, string]);
+  if (new Set(parts.map(([, p]) => p)).size !== parts.length) return undefined;
+  return parts.reduce((total, [n]) => total + Number(n), 0);
+}
+
+/**
+ * The Y of a Graphify verdict's "Since the last review: X of Y fixed, Z open" line: the findings of the review it
+ * compares with. null: the summary has no such line (the PR's first review); undefined: it cannot be read.
+ */
+export function graphifySincePrevious(run: CheckRun): number | null | undefined {
+  const since = (run.output?.summary ?? "").split(/\r?\n/).filter((l) => SINCE_MENTION.test(l));
+  if (since.length === 0) return null;
+  if (since.length !== 1) return undefined;
+  const s = SINCE_LINE.exec((since[0] ?? "").trim());
+  if (s === null) return undefined;
+  const [fixed, previous, open] = [s[1], s[2], s[3]].map(Number) as [number, number, number];
+  return fixed + open === previous ? previous : undefined;
+}
+
 /**
  * Reads GraphifyCounts from a Graphify run's summary, or says why it cannot (fail closed): exactly one "Since the
  * last review" line, in the exact form, with X + Z = Y; exactly one line that starts with a priority count, in the
@@ -488,16 +532,25 @@ export function parseGraphifyCounts(summary: string): { ok: true; counts: Graphi
  * findings). It counts only when ALL hold, and fails closed on anything it cannot read:
  *  1. the summary carries "Since the last review: X of Y fixed, Z open" and the findings line (parseGraphifyCounts);
  *  2. the findings total is at most Z, the findings still open from earlier reviews: none is new;
- *  3. the PR's earlier commits were read in full (`history.commits`, not truncated) and every earlier Graphify review
- *     made for this PR that reports findings was posted: it has its own inline-findings review of its commit, or
- *     it reports only findings carried from the reviews before it (its counts read, its total at most its Z). So a
- *     finding Graphify reported on an earlier commit whose inline-findings review never arrived refuses, also when it
- *     is carried to the head. An earlier review still queued, running or settling refuses too (its findings may still be unposted; retryable);
- *  4. at least one earlier commit has a Graphify review made for this PR with its inline-findings review (the
- *     findings carried were posted there), and Z is at most the distinct Graphify finding keys posted on the PR's
- *     earlier commits (`history.postedFindings`): each finding still open was posted once with its own key;
- *  5. graphify-triaged holds (`triaged`, that condition's result): every finding posted on the PR is resolved in the
- *     ledger and the ledger has no open entries. Conditions 3 and 4 make "posted" cover every carried finding, so
+ *  3. the PR's commits were read in full (`history.commits`, not truncated, with every Graphify run of each, superseded
+ *     ones included) and EVERY Graphify verdict run on them, the head's included, is made for this PR, concluded
+ *     success or neutral, and was posted: its commit has Graphify's inline-findings review, or the run reports no
+ *     finding, or it reports only findings carried from the reviews before it (its counts read, its total at most
+ *     its Z). So a finding Graphify reported whose inline-findings review never arrived refuses, also when it is
+ *     carried to the head;
+ *  4. the verdicts chain: ordered by completion, each verdict's "Since the last review" Y equals the bugs the verdict
+ *     before it reports (graphifyBugTotal), and the first one read has none to compare with (no such line, or Y 0).
+ *     So the review each one compared with is among those read: no review of a commit the PR no longer lists (after
+ *     a force-push) or of another PR is skipped;
+ *  5. at least one earlier commit has a Graphify review made for this PR with its inline-findings review (the
+ *     findings carried were posted there), and Z is at most the distinct finding keys Graphify itself posted on the
+ *     PR's earlier commits (`history.postedFindings`, comments by Graphify only): each finding still open was posted
+ *     once with its own key;
+ *  6. no Graphify run on an earlier commit is queued, running or settling, and none waits after Graphify's
+ *     "Review started for this commit" placeholder: its findings may still come (refused last, as retryable, so a
+ *     refusal that waiting cannot clear is reported first);
+ *  7. graphify-triaged holds (`triaged`, that condition's result): every finding posted on the PR is resolved in the
+ *     ledger and the ledger has no open entries. Conditions 3 to 5 make "posted" cover every carried finding, so
  *     "resolved in the ledger" does too.
  * `detail` says which case applied.
  */
@@ -512,70 +565,101 @@ export function carriedFindingsOfHead(
   if (!parsed.ok) return { ok: false, detail: `its counts cannot be read: ${parsed.detail}` };
   const { counts } = parsed;
   const read = `"${counts.sinceLine}", "${counts.findingsLine}"`;
+  const refuse = (why: string) => ({ ok: false, detail: `${read}: ${why}` });
   if (counts.findings > counts.open)
     return {
       ok: false,
       detail: `${read}: ${counts.findings} finding(s) reported but only ${counts.open} open from earlier reviews, so at least ${counts.findings - counts.open} is new and posted nowhere yet`,
     };
-  if (history.commits === undefined)
-    return { ok: false, detail: `${read}: but the PR's earlier commits were not read, so it cannot be shown that the open findings were posted` };
-  if (history.truncated)
-    return {
-      ok: false,
-      detail: `${read}: but GitHub lists only the first 250 of the PR's commits, so an earlier review whose findings were never posted may not have been seen`,
-    };
-  // Every finding still open was posted on an earlier commit (3, 4), each with its own key: more open findings than
-  // distinct keys posted means one was never posted (and never triaged).
+  if (history.commits === undefined) return refuse("but the PR's earlier commits were not read, so it cannot be shown that the open findings were posted");
+  if (history.truncated) return refuse("but GitHub lists only the first 250 of the PR's commits, so an earlier review whose findings were never posted may not have been seen");
+  // Every finding still open was posted by Graphify on an earlier commit, each with its own key: more open findings
+  // than distinct keys Graphify posted means one was never posted (and never triaged).
   if (counts.open > history.postedFindings)
-    return {
-      ok: false,
-      detail: `${read}: but only ${history.postedFindings} distinct Graphify finding(s) were posted on the PR's earlier commits, fewer than the ${counts.open} still open, so at least ${counts.open - history.postedFindings} was never posted or triaged`,
-    };
+    return refuse(
+      `but Graphify posted only ${history.postedFindings} distinct finding(s) on the PR's earlier commits, fewer than the ${counts.open} still open, so at least ${counts.open - history.postedFindings} was never posted or triaged`,
+    );
+  const inlineOf = (sha: string): boolean => reviews.some((r) => r.user?.login === GRAPHIFY_BOT && r.commit_id === sha && (r.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER));
+  const completedMs = (r: CheckRun): number => (r.completed_at ? Date.parse(r.completed_at) : NaN);
+  const verdicts: { at: string; run: CheckRun }[] = [];
   const posted: string[] = [];
-  for (const c of history.commits) {
-    if (c.sha === head) continue;
+  let pending: { at: string; detail: string } | undefined;
+  const seen = new Set<string>();
+  const all: CommitRuns[] = [{ sha: head, checkRuns: [...history.headRuns] }, ...history.commits.filter((c) => c.sha !== head)];
+  for (const c of all) {
     const at = c.sha.slice(0, 7);
+    const appRuns = c.checkRuns.filter(isGraphifyRun).filter((r) => {
+      const key = r.id !== undefined ? `id:${r.id}` : `${c.sha}|${r.status}|${r.completed_at ?? ""}|${r.output?.title ?? ""}|${r.output?.summary ?? ""}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    for (const r of appRuns) {
+      if (r.status !== "completed" || !isGraphifyVerdict(r)) continue;
+      if (!graphifyRunBelongsTo(history.pr, c.sha, r, reviews))
+        return refuse(`but a Graphify review of ${at} ("${r.output?.title ?? ""}") is not linked to PR #${history.pr.number}, so the findings it compared with may come from another PR`);
+      if (r.conclusion !== "success" && r.conclusion !== "neutral")
+        return refuse(`but a Graphify review of ${at} ("${r.output?.title ?? ""}") concluded ${r.conclusion ?? "none"}, so its findings may never have been posted`);
+      verdicts.push({ at, run: r });
+      if (!reportsGraphifyFindings(r) || inlineOf(c.sha)) continue;
+      const own = parseGraphifyCounts(r.output?.summary ?? "");
+      if (!own.ok)
+        return refuse(
+          `but Graphify's review of ${at} ("${r.output?.title ?? ""}") reports findings, ${at} has no inline-findings review and its counts cannot be read (${own.detail}), so its findings may never have been posted or triaged`,
+        );
+      if (own.counts.findings > own.counts.open)
+        return refuse(
+          `but Graphify's review of ${at} ("${own.counts.sinceLine}", "${own.counts.findingsLine}") reported at least ${own.counts.findings - own.counts.open} new finding(s) and ${at} has no inline-findings review, so they were never posted or triaged`,
+        );
+    }
+    if (c.sha === head) continue;
     const state = graphifyReviewOf(c.sha, c.checkRuns, reviews, history.now, history.pr);
-    if (state.reviewed) {
-      if (state.inline) posted.push(at);
-      continue;
-    }
-    if (state.findingsRun !== undefined) {
-      const before = parseGraphifyCounts(state.findingsRun.output?.summary ?? "");
-      if (!before.ok)
-        return {
-          ok: false,
-          detail: `${read}: but Graphify's review of ${at} reports findings, its inline-findings review never arrived and its counts cannot be read (${before.detail}), so its findings may never have been posted or triaged`,
-        };
-      if (before.counts.findings > before.counts.open)
-        return {
-          ok: false,
-          detail: `${read}: but Graphify's review of ${at} ("${before.counts.sinceLine}", "${before.counts.findingsLine}") reported at least ${before.counts.findings - before.counts.open} new finding(s) whose inline-findings review never arrived, so they were never posted or triaged`,
-        };
-      continue;
-    }
-    // Settling, or still queued or running (a run of the commit without a verdict yet): its findings may come later.
-    if (state.completedReview || state.retryable)
-      return { ok: false, detail: `${read}: but Graphify's review of ${at} has not settled (${state.detail}), so its findings may not be posted yet`, retryable: state.retryable };
+    if (state.reviewed && state.inline) posted.push(at);
+    // Settling, still queued or running, or only the placeholder so far (its review runs in a run not listed yet).
+    const placeholderOnly =
+      appRuns.some((r) => REVIEW_STARTED.test(r.output?.title ?? "")) &&
+      !appRuns.some((r) => (r.status === "completed" && isGraphifyVerdict(r)) || NOT_REVIEWED.test(r.output?.title ?? ""));
+    // A carried-only review (findingsRun, checked above) is settled; a settling one has no findingsRun yet.
+    const waiting = !state.reviewed && (state.retryable || (state.completedReview && state.findingsRun === undefined));
+    if (pending === undefined && (waiting || placeholderOnly))
+      pending = { at, detail: waiting ? state.detail : `only "Review started for this commit" so far` };
   }
-  if (posted.length === 0)
-    return { ok: false, detail: `${read}: but no earlier commit of the PR has a Graphify inline-findings review made for this PR, so the open findings were never posted` };
-  if (!triaged.ok) return { ok: false, detail: `${read}: but graphify-triaged does not hold (a finding posted on the PR or a ledger entry is still unresolved)` };
+  // 4: the chain of counts over every verdict read, oldest first.
+  const ordered = [...verdicts].sort((a, b) => (completedMs(a.run) || 0) - (completedMs(b.run) || 0));
+  for (let k = 0; k < ordered.length; k++) {
+    const v = ordered[k];
+    if (v === undefined) continue;
+    const previous = graphifySincePrevious(v.run);
+    if (previous === undefined) return refuse(`but the "Since the last review" line of Graphify's review of ${v.at} cannot be read`);
+    if (previous === null) continue;
+    const before = k > 0 ? ordered[k - 1] : undefined;
+    const expected = before === undefined ? 0 : graphifyBugTotal(before.run);
+    if (expected === undefined) return refuse(`but the bugs Graphify's review of ${before?.at ?? "?"} reports cannot be read, so the reviews cannot be shown to chain`);
+    if (previous !== expected)
+      return refuse(
+        `but Graphify's review of ${v.at} compares with a review of ${previous} finding(s), while the review read before it${before === undefined ? " is none" : ` (of ${before.at}) reports ${expected}`}: a review it compared with is not among the PR's commits read (a force-push, or another PR), so its findings may never have been posted here`,
+      );
+  }
+  if (pending !== undefined) return { ...refuse(`but Graphify's review of ${pending.at} has not settled (${pending.detail}), so its findings may not be posted yet`), retryable: true };
+  if (posted.length === 0) return refuse("but no earlier commit of the PR has a Graphify inline-findings review made for this PR, so the open findings were never posted");
+  if (!triaged.ok) return refuse("but graphify-triaged does not hold (a finding posted on the PR or a ledger entry is still unresolved)");
   return {
     ok: true,
-    detail: `${read}: all ${counts.findings} finding(s) carried from earlier reviews of this PR (inline-findings reviews of ${posted.join(", ")}; every earlier review that reports findings was posted or only carried them), none new, and every finding posted on the PR is resolved in the ledger (graphify-triaged)`,
+    detail: `${read}: all ${counts.findings} finding(s) carried from earlier reviews of this PR (inline-findings reviews of ${posted.join(", ")}; every Graphify review of the PR's commits was posted or only carried findings, and the ${ordered.length} review(s) chain), none new, and every finding posted on the PR is resolved in the ledger (graphify-triaged)`,
   };
 }
 
-/** What carriedFindingsOfHead reads of the PR's earlier commits. */
+/** What carriedFindingsOfHead reads of the PR's commits. */
 export interface CarriedHistory {
-  /** The Graphify app's runs on the PR's other commits, newest first; undefined when they were not read. */
+  /** The Graphify app's runs on the PR's other commits (every run, superseded ones included), newest first; undefined when they were not read. */
   commits: readonly CommitRuns[] | undefined;
+  /** Every run on the head (the latest per check and the Graphify app's superseded ones). */
+  headRuns: readonly CheckRun[];
   now: Date;
   pr: ReviewedPr;
   /** GitHub listed only part of the PR's commits (it lists at most 250). */
   truncated: boolean;
-  /** The number of distinct Graphify finding keys posted on the PR's commits other than the head. */
+  /** The number of distinct finding keys Graphify itself posted on the PR's commits other than the head. */
   postedFindings: number;
 }
 
@@ -813,7 +897,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     findingCommits.add(commit);
     for (const key of keys) {
       findingCount++;
-      if (commit !== head) earlierFindingKeys.add(key);
+      if (commit !== head && c.user?.login === GRAPHIFY_BOT) earlierFindingKeys.add(key);
       const entry = ledger.entries.find((e) => e.graphifyKeys.includes(key));
       if (!entry) unknownKeys.set(key, commit);
       else if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
@@ -883,6 +967,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
           { ok: triageProblems.length === 0 },
           {
             commits: input.prCommitRuns,
+            headRuns,
             now: input.now,
             pr: reviewedPr,
             truncated: pr.commits !== undefined && pr.commits > 250,

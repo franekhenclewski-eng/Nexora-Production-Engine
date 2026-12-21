@@ -161,7 +161,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(autonomy[0]).toMatch(/Gate integrity compares only the three gate files with `main`'s/);
     // Every earlier row that describes the go-ahead route stays as history, marked superseded.
     const removedRule = /--user-authorized|independentReviews|protected paths|go-ahead/;
-    const older = rows.filter((row) => row !== autonomy[0] && removedRule.test(row));
+    const older = rows.slice(0, autonomyAt).filter((row) => removedRule.test(row));
     expect(older.length).toBeGreaterThanOrEqual(5);
     for (const row of older) expect(row).toMatch(/superseded by the full-merge-autonomy amendment of 2026-12-20 below/);
   });

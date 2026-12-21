@@ -1588,9 +1588,11 @@
       "lastSeenAt": "2026-12-21",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses, retryable, while an earlier commit's Graphify run is queued or in progress (its findings may come later)",
-        "test:tests/merge-readiness.test.ts › refuses when an earlier review without its inline findings cannot be read or has not settled"
+        "test:tests/merge-readiness.test.ts › refuses when an earlier review without its inline findings cannot be read or has not settled",
+        "test:tests/merge-readiness.test.ts › reports a refusal that waiting cannot clear before a pending earlier review (exit 1, not 3)",
+        "test:tests/merge-readiness.test.ts › refuses, retryable, while an earlier commit shows only Graphify's \"Review started for this commit\" placeholder"
       ],
-      "resolution": "carriedFindingsOfHead now refuses while an earlier commit's Graphify run is queued, in progress or settling (its review may still post findings), not only while a completed review settles; the refusal is retryable, so the gate waits (exit 3) instead of refusing. The new test fails on the gate without the fix; a control shows a run that ended without a review (\"Not reviewed: a newer commit was pushed\") does not hold the merge. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+      "resolution": "carriedFindingsOfHead now holds the merge while any Graphify run on an earlier commit is queued, in progress or settling, or shows only the \"Review started for this commit\" placeholder (its review may still post findings), not only while a completed review settles. It reports that retryably and only after checking every other commit, so a refusal that waiting cannot clear (an earlier review's unposted findings) is reported first (exit 1, not 3). In the carried case the CLI reads every Graphify run of each earlier commit (filter=all). The new tests fail on the gate without the fix; a control shows a run that ended without a review (\"Not reviewed: a newer commit was pushed\") does not hold the merge. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
     },
     {
       "id": "GF-0058",
@@ -1615,9 +1617,11 @@
       "lastSeenAt": "2026-12-21",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses when a finding is new: the total exceeds the findings still open (5fa82a2, 4b2688a)",
-        "test:tests/merge-readiness.test.ts › refuses when more findings are still open than distinct findings were posted on the PR's earlier commits"
+        "test:tests/merge-readiness.test.ts › refuses when more findings are still open than distinct findings were posted on the PR's earlier commits",
+        "test:tests/merge-readiness.test.ts › checks every Graphify verdict run of a commit, not only the newest (an older one reported new findings that were never posted)",
+        "test:tests/merge-readiness.test.ts › refuses when the reviews do not chain: the review one compares with is not among those read (a force-push)"
       ],
-      "resolution": "Z in \"Since the last review: X of Y fixed, Z open\" counts only the earlier findings still open, so a new finding makes the findings total exceed Z and the gate refuses (tested on the real summaries of 5fa82a2 and 4b2688a). The scenario (\"1 of 3 fixed, 2 open\" with one of the two findings new) needs Graphify to count a new finding as an earlier open one, which contradicts that line; no summary carries finding identities to match. Hardened anyway: Z must be at most the distinct Graphify finding keys posted on the PR's earlier commits, so open findings that were never posted (and never triaged) refuse; every posted one must be resolved in the ledger (graphify-triaged). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+      "resolution": "Z in \"Since the last review: X of Y fixed, Z open\" counts only the earlier findings still open, so a new finding makes the findings total exceed Z and the gate refuses (tested on the real summaries of 5fa82a2 and 4b2688a). The scenario (\"1 of 3 fixed, 2 open\" with one of the two findings new) needs Graphify to count a new finding as an earlier open one, which contradicts that line; no summary carries finding identities to match. Hardened anyway, fail closed: Z must be at most the distinct finding keys Graphify itself posted on the PR's earlier commits (comments by other accounts do not count); every Graphify verdict on the PR's commits, superseded runs and the head's included, must be made for this PR, concluded success or neutral, and posted inline, clean or only carrying findings; and the verdicts must chain (each one's Y equals the bugs of the one before it, as all five reviews of PR #2 do), so the review the head compares with is among those read. Every posted finding must be resolved in the ledger (graphify-triaged). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
     },
     {
       "id": "GF-0059",
@@ -1643,7 +1647,7 @@
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded"
       ],
-      "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+      "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists), and only the rows before the autonomy row must carry that mark. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
     }
   ]
 }
