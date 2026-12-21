@@ -1712,9 +1712,9 @@
       "lastSeenAt": "2026-12-21",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded",
-        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
       ],
-      "resolution": "Every Amended row that mentions the route removed on 2026-12-20 (user-authorized, independent reviews, protected paths, go-ahead; any letter case or hyphen spelling) must now carry an explicit history marker wherever it stands (unmarkedRemovedRouteRows): a row before the autonomy row the exact \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\", a row after it that marker or \"removed on 2026-12-20\". Ordinary words such as \"no longer\" or \"is removed\" do not count, because the policy's live rules use them too. A regression test re-dates the policy's own superseded rows after the autonomy row without their marker, and injects other live-rule rows and spellings; all are caught. With the check limited to the earlier rows, with a marker that accepts \"no longer\"/\"is removed\", or with the old case-sensitive pattern, that test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0."
+      "resolution": "Every Amended row that mentions the route removed on 2026-12-20 (user-authorized, independent reviews, protected paths, go-ahead; any letter case or hyphen spelling) must now carry an explicit history marker wherever it stands (unmarkedRemovedRouteRows): a row before the autonomy row the exact \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\", a row after it that marker or \"removed on 2026-12-20\". Ordinary words such as \"no longer\" or \"is removed\" do not count, because the policy's live rules use them too. A regression test re-dates the policy's own superseded rows after the autonomy row without their marker, and injects other live-rule rows and spellings; all are caught. With the check limited to the earlier rows, with a marker that accepts \"no longer\"/\"is removed\", or with the old case-sensitive pattern, that test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed."
     },
     {
       "id": "GF-0062",
@@ -1738,7 +1738,7 @@
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
       "evidence": [
-        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
       ],
       "resolution": "REMOVED_RULE now matches the wording of the route removed on 2026-12-20 as whole words only, so an ordinary Amended row about an \"independent reviewer\" is no longer taken for that route, while `independentReviews`, \"independent review(s)\", user-authorized, protected path(s) and go-ahead are still caught in any letter case or hyphen spelling. The regression test adds such an ordinary row (not reported) and an `independentReviews` row (reported); with the previous pattern it fails. Graphify's gate for this review (review_status for PR #3 at bfb5e54): advisory, blocking_count 0."
     },
@@ -1764,7 +1764,7 @@
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
       "evidence": [
-        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
       ],
       "resolution": "REMOVED_RULE now takes \"go-ahead\" only with its hyphen, as every governing document spells the route removed on 2026-12-20, so an ordinary Amended row such as \"we go ahead with the release checklist\" is not reported. The regression test adds that row (not reported); with the previous `go[- ]ahead` pattern it fails. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0."
     },
@@ -1790,9 +1790,36 @@
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
       "evidence": [
-        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
       ],
-      "resolution": "A later Amended row that carries the history marker but restores the route or denies the marker (restored, reinstated, re-enabled, re-introduced, brought back, applies or is required again, revived, \"is false\", \"no longer applies\") is now reported by unmarkedRemovedRouteRows (REVIVED). The regression test adds three such rows, Graphify's example included; without the REVIVED check it fails. The policy's own rows still pass. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0."
+      "resolution": "A later Amended row that carries the history marker but restores the route or denies the marker (restored, reinstated, re-enabled, re-introduced, brought back, applies or is required again, revived, \"is false\", \"no longer applies\") is now reported by unmarkedRemovedRouteRows (REVIVED). The regression test adds three such rows, Graphify's example included; without the REVIVED check it fails. The policy's own rows still pass. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed."
+    },
+    {
+      "id": "GF-0065",
+      "title": "A later row can restore the route while passing the history check",
+      "aliases": [],
+      "graphifyKeys": [
+        "9a889741e4d45b3c04ceb4ad196bb7537c5366687850aee245972f9b048272b0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4998557419"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": "unmarkedRemovedRouteRows",
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d0c93fa6c730837c77f2c0758852140e05d158845b4c265abb0acbd6b6ae24ff"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text",
+        "test:tests/merge-gate-policy-text.test.ts › the frozen history catches a row put in above the autonomy row and an edit of the autonomy row"
+      ],
+      "resolution": "Fixed at the cause: no word list can tell a row that records the route removed on 2026-12-20 from one that restores it (GF-0064's list missed \"is again required\"). unmarkedRemovedRouteRows no longer judges a later Amended row by its wording: a row after the autonomy row that mentions the removed route passes only when its exact text is listed in REVIEWED_LATER_ROWS (empty), so any later mention needs a deliberate, reviewed test edit; rows before it still need the superseded marker. The same cause at the second site Graphify named (the removed REVIVED list, which reported a history row saying \"not restored\") is gone with that list. The history itself (the Amended rows up to and including the autonomy row) is frozen by a SHA-256 digest and a row count, so a row put in above the autonomy row with the superseded marker, or an edit of the autonomy row, which the marker check exempts, fails too. The regression test reports five marked later rows (Graphify's example included) and passes a listed one but not a reworded copy; with the reviewed list ignored, or with the former history-marker check, it fails. Graphify's gate for this review (review_status for PR #3 at d0c93fa): advisory, blocking_count 0."
     }
   ]
 }
