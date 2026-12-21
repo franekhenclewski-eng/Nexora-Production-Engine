@@ -107,7 +107,7 @@ it (NEXORA-OP-1 §2.5, §11).
    review, a new push gets a new run). The author condition refuses with exit 1 a PR opened by another account than the
    one the gate runs as (leave that PR to the user). A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
-   mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
+   a re-run of the head's review queued, running or only started, mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
    never are, push a new commit) — unless it reports only findings carried from earlier reviews of the PR: its
    "Since the last review: X of Y fixed, Z open" line and findings line ("N P1, N P2, N P3 bugs") read, the total at
@@ -115,9 +115,11 @@ it (NEXORA-OP-1 §2.5, §11).
    this PR, concluded success or neutral, and posted by an inline-findings review of its commit that belongs to it
    (the newest verdict completed before the review was submitted), clean or itself only carrying findings (so a
    finding whose inline-findings review never arrived refuses, also when it is carried to the head: push a new
-   commit; an earlier run still queued or running, an earlier verdict settling, or an earlier commit whose newest
-   run is the placeholder "Review started for this commit": exit 3), the verdicts chaining (each one's Y the bugs
-   of the one before it), Z no more than the distinct findings Graphify posted on the PR's earlier commits, and
+   commit; a run on any commit of the PR, the head included, still queued or running, an earlier verdict settling,
+   or a commit whose newest run is the placeholder "Review started for this commit": exit 3), every verdict
+   numbered by Graphify ("Review N · last reviewed `<commit>`") with the numbers exactly 1 to N and the head's N
+   (a gap means a review of a commit force-pushed away or of another PR: exit 1), the verdicts chaining (each one's
+   Y the bugs of the one before it), Z no more than the distinct findings Graphify posted on the PR's earlier commits, and
    every finding on the PR
    resolved in the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
    `graphify-reviewed` says so (NEXORA-OP-1 §2.5); a completed head review made for another PR only refuses with exit 1 as well: a

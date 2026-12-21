@@ -128,17 +128,20 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   or of an older commit of the PR with only the ledger changed since, the trees compared), every finding posted on
   the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once Graphify has
   completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
-  back to an older review: it waits (retryable, exit 3) only during the 5 minutes after that review completes, then
-  refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
+  back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a
+  re-run of it is queued, running or only started (and, for the carried findings below, while a run on an earlier
+  commit has not settled), then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for
   another PR only, and needs the head review's findings in the ledger like any other. A head review that reports
   only findings carried from earlier reviews of the PR needs no inline-findings review of the head: it counts when
   its summary's "Since the last review: X of Y fixed, Z open" and findings line ("N P1, N P2, N P3 bugs") read, the
   findings total is at most Z, every Graphify verdict on the PR's commits (superseded runs and the head's
   included) is made for this PR, concluded success or neutral, and has an inline-findings review of its commit
   that belongs to it (the newest verdict completed before the review was submitted), is clean or itself only carries
-  findings (so every carried finding was posted on the PR and is triaged here; an earlier run still queued or
-  running, an earlier verdict settling, or an earlier commit whose newest run is the placeholder waits), the
-  verdicts chain (each one's Y the bugs of the one before it), Z is no more than the distinct findings Graphify
+  findings (so every carried finding was posted on the PR and is triaged here; a run on any commit of the PR still
+  queued or running, an earlier verdict settling, or a commit whose newest run is the placeholder waits), every
+  verdict carries Graphify's number ("Review N · last reviewed `<commit>`", its own commit) and the numbers are
+  exactly 1 to N with the head's N (no review of a force-pushed commit or of another PR missing), the verdicts chain
+  (each one's Y the bugs of the one before it), Z is no more than the distinct findings Graphify
   posted on the PR's earlier commits, and every finding posted on the PR is
   resolved here (no open entries); anything unreadable or any new finding keeps the refusal (NEXORA-OP-1 §2.5;
   PR #2's head a46cac6). When more than the ledger

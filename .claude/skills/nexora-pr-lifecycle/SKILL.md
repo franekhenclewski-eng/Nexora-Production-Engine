@@ -39,10 +39,11 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     else to the user.
     The merge needs a settled Graphify review made for this PR (of the head, or of an older commit with only the
     ledger changed since) with all its findings resolved; a completed head review, clean or with findings, is never
-    passed over (exit 3 only in the 5 minutes after it completes, then exit 1 when it was made for another PR only,
-    or while its inline findings are missing [unless it reports only findings carried from earlier reviews, each
-    posted on an earlier commit by Graphify, every verdict of the PR posted or only carrying, the verdicts chaining,
-    all resolved, and no earlier review still pending]). When more than the ledger changed since the reviewed commit: exit 3
+    passed over (exit 3 in the 5 minutes after it completes and while a re-run of it is queued, running or only
+    started; then exit 1 when it was made for another PR only, or while its inline findings are missing [unless it
+    reports only findings carried from earlier reviews, each posted on an earlier commit by Graphify, every verdict
+    of the PR posted or only carrying, numbered 1 to N without a gap, the verdicts chaining, all resolved; exit 3
+    while a review of the PR is still pending]). When more than the ledger changed since the reviewed commit: exit 3
     while Graphify's run on the head is queued or in progress, exit 1 after that (step 7). Afterwards verify CI on
     `main` for the merge commit and report `MERGED — VERIFIED`, naming the review that covered the head; nothing is
     left for after the merge (NEXORA-OP-1 §11).
