@@ -234,8 +234,13 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(mergeApprovals(text)).toHaveLength(1);
   });
 
-  it("docs/STATUS.md describes PR #2 as the last PR opened by the agent that the user merges by hand", () => {
-    expect(norm(read("docs/STATUS.md"))).toMatch(/PR #2 is the last PR opened by the agent that the user merges by hand/);
+  it("docs/STATUS.md records PR #2, merged on 2026-12-21, as the last PR opened by the agent that the user merged by hand", () => {
+    // PR #2 was merged into main as a202181 on 2026-12-21, so STATUS states it as a past fact, never as a merge to come.
+    const status = norm(read("docs/STATUS.md"));
+    expect(status).toMatch(/PR #2 \(merged into `main` on 2026-12-21 as a202181\) was the last PR opened by the agent that the user merged by hand/);
+    expect(status).toMatch(/PR #2 was the last PR opened by the agent that the user merged by hand/);
+    expect(status).not.toMatch(/the user merges PR #2/);
+    expect(status).not.toMatch(/PR #2 is the last PR opened by the agent that the user merges by hand/);
   });
 
   it("no document calls PR #2 the last PR the user merges by hand without saying it is the last one the agent opened", () => {

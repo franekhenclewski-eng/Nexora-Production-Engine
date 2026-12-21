@@ -35,11 +35,13 @@ brief.yaml ──► validate (zod) ──► normalize features ──► class
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict |
 | `src/report/` | Markdown rendering |
 | `src/cli.ts` | `nexora plan | validate | workflows | documents` |
+| `src/index.ts` | Public API of the planning engine (the CLI is a thin layer over it) |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`) — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
 | `integrations/microsoft365/` | Registry of the "Nexora documents" OneDrive folder |
 | `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
+| `scripts/merge-pr.mjs` | Wrapper of `npm run merge-pr`: runs `main`'s gate (`src/github/merge-pr-cli.ts`) from a fresh checkout of `main` (NEXORA-OP-1 §2.5) |
 | `scripts/hooks/guard-git.mjs` | PreToolUse guard for NEXORA-OP-1 §3 — threat model, layers and limitations: [GUARD-RAILS](../quality/GUARD-RAILS.md) |
 
 ### Feature contract (`NormalizedFeature`)
