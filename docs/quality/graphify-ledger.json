@@ -1820,6 +1820,30 @@
         "test:tests/merge-gate-policy-text.test.ts › the frozen history catches a row put in above the autonomy row and an edit of the autonomy row"
       ],
       "resolution": "Fixed at the cause: no word list can tell a row that records the route removed on 2026-12-20 from one that restores it (GF-0064's list missed \"is again required\"). unmarkedRemovedRouteRows no longer judges a later Amended row by its wording: a row after the autonomy row that mentions the removed route passes only when its exact text is listed in REVIEWED_LATER_ROWS (empty), so any later mention needs a deliberate, reviewed test edit; rows before it still need the superseded marker. The same cause at the second site Graphify named (the removed REVIVED list, which reported a history row saying \"not restored\") is gone with that list. The history itself (the Amended rows up to and including the autonomy row) is frozen by a SHA-256 digest and a row count, so a row put in above the autonomy row with the superseded marker, or an edit of the autonomy row, which the marker check exempts, fails too. The regression test reports five marked later rows (Graphify's example included) and passes a listed one but not a reworded copy; with the reviewed list ignored, or with the former history-marker check, it fails. Graphify's gate for this review (review_status for PR #3 at d0c93fa): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0066",
+      "title": "Superseded-marker regex is written out again inline instead of reusing the SUPERSEDED constant",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/runs/156656673654"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": "superseded",
+      "category": "cleanup",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "59f7492a7f5966456d80d9dbf10fd7b35cd0039363ed5f1afdf6f88de98e9df0"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › the superseded marker is written once, as SUPERSEDED, and every check reuses it"
+      ],
+      "resolution": "Fixed: the Amended-row test, the revived-row marker and the superseded-row check reuse SUPERSEDED (the revived-row marker builds on SUPERSEDED.source) instead of writing the marker regex out again, so the helper and the assertions cannot classify rows differently. Graphify reported it only in its check and review summary for 59f7492 (investigation, cleanup), with no inline comment and so no finding key. The regression test fails when a second regex literal of the marker is put back. Graphify's gate for this review (review_status for PR #3 at 59f7492): advisory, blocking_count 0."
     }
   ]
 }

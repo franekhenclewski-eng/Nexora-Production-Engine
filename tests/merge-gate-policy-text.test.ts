@@ -186,7 +186,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(autonomyAt).toBeGreaterThan(-1);
     // Every row it supersedes says so and comes before it; a later row mentions the removed rule only once a reviewer
     // has listed its exact text (REVIEWED_LATER_ROWS).
-    const superseded = rows.flatMap((row, k) => (/superseded by the full-merge-autonomy amendment of 2026-12-20 below/.test(row) ? [k] : []));
+    const superseded = rows.flatMap((row, k) => (SUPERSEDED.test(row) ? [k] : []));
     expect(superseded.length).toBeGreaterThan(0);
     expect(superseded.every((k) => k < autonomyAt)).toBe(true);
     expect(autonomy[0]).toMatch(/2026-12-20 — §2\.3\/§2\.5\/§3\/§7\/§8a\/§11/);
@@ -224,6 +224,15 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(historyDigest([...rows, "| Amended   | 2026-12-22 — §11: wording. |"], autonomyAt)).toBe(HISTORY_DIGEST);
   });
 
+  it("the superseded marker is written once, as SUPERSEDED, and every check reuses it", () => {
+    // A second copy of the marker regex could drift from SUPERSEDED, so that the helper and an assertion classify rows
+    // differently (GF-0066). Test rows may still quote the marker words as text.
+    const source = read("tests/merge-gate-policy-text.test.ts");
+    const literal = ["/", SUPERSEDED.source, "/"].join("");
+    expect(source.split(literal)).toHaveLength(2);
+    expect(source).toContain(`const SUPERSEDED = ${literal};`);
+  });
+
   it("a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text", () => {
     const rows = amendedRows(POLICY);
     const autonomyAt = rows.indexOf(autonomyRow(POLICY)[0] ?? "");
@@ -234,7 +243,7 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(unmarkedRemovedRouteRows(appended, autonomyAt)).toHaveLength(1);
     // A later row is judged by the reviewed list, not by its words: the policy's own superseded rows put after the
     // autonomy row without their marker (they say "no longer" or "is removed"), and other spellings of the route, are caught.
-    const marker = / — its [a-z-]+ route superseded by the full-merge-autonomy amendment of 2026-12-20 below/;
+    const marker = new RegExp(` — its [a-z-]+ route ${SUPERSEDED.source}`);
     const revived = rows.slice(0, autonomyAt).filter((row) => marker.test(row) && /no longer/.test(row)).map((row) => row.replace(marker, ""));
     expect(revived.length).toBeGreaterThanOrEqual(2);
     expect(unmarkedRemovedRouteRows([...rows, ...revived], autonomyAt)).toEqual(revived);
@@ -382,7 +391,7 @@ describe("NEXORA-OP-1 history: the removed go-ahead comment (GF-0052, GF-0053)",
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatch(/never states that the PR is merged/);
     expect(rows[0]).toMatch(/reuses it instead of posting a second one/);
-    expect(rows[0]).toMatch(/superseded by the full-merge-autonomy amendment of 2026-12-20 below/);
+    expect(rows[0]).toMatch(SUPERSEDED);
   });
 
   it("the detectors find the sections and the Amended rows (the helpers themselves)", () => {
