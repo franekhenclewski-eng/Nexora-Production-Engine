@@ -47,7 +47,10 @@ const autonomyRow = (text: string): string[] => amendedRows(text).filter((row) =
 /**
  * Wording of the go-ahead route that the full-merge-autonomy amendment removed. Whole words only, so that ordinary
  * words such as "independent reviewer" are not taken for the removed `independentReviews` route, and "go-ahead" with
- * its hyphen, as every governing document spells it, so that an ordinary "we go ahead with …" is not either.
+ * its hyphen, as every governing document spells it, so that an ordinary "we go ahead with …" is not either. The
+ * ordinary phrase "independent review" (singular) still matches: a later row that uses it must be listed in
+ * REVIEWED_LATER_ROWS although it may not mean the removed `independentReviews` route. That over-match is kept on
+ * purpose, because it fails safe (a row is reported, never passed).
  */
 const REMOVED_RULE = /\b(?:user-authorized|independent ?reviews?|protected[- ]paths?|go-ahead)\b/i;
 const SUPERSEDED = /superseded by the full-merge-autonomy amendment of 2026-12-20 below/;
@@ -257,6 +260,9 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(unmarkedRemovedRouteRows([...rows, ...ordinary], autonomyAt)).toEqual([]);
     const field = ["| 2026-12-22 — §11: the ledger's `independentReviews` count again. |"];
     expect(unmarkedRemovedRouteRows([...rows, ...field], autonomyAt)).toEqual(field);
+    // The singular "independent review" is reported too, on purpose (it fails safe): such a row needs listing.
+    const singular = ["| 2026-12-22 — §11: an independent review of PR #4 found nothing. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...singular], autonomyAt)).toEqual(singular);
     // "go-ahead" only with its hyphen: an ordinary "we go ahead with …" is not the route.
     const goAhead = ["| 2026-12-22 — §11: we go ahead with the release checklist. |"];
     expect(unmarkedRemovedRouteRows([...rows, ...goAhead], autonomyAt)).toEqual([]);
