@@ -48,8 +48,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   `scripts/merge-pr.mjs` (the gate's wrapper); both rows are added.
 - **Follow-ups** (small, not Stage 0 blockers; each gets its own PR when taken up). Stage I Part I takes up 1 as
   NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II (P2
-  corrects only 031's OVERVIEW diagram); 3 is not taken up (tests keep the restatements consistent). The five, with the plan in
-  [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
+  corrects only 031's OVERVIEW diagram); 3 is taken up in part as NX-AUD-065 (P3: the PR steward's restatement left out
+  the ancestor condition). The five, with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
   2. `tests/workflows.test.ts` checks the `agents` and `skills` a catalog workflow names against a hardcoded list
@@ -71,9 +71,10 @@ Part I (repository audit, architectural assessment and production foundation) ho
 `npm run verify`: 3961 tests, policy integrity, ledger 56/56 resolved, build; CI green) assessed 64 components (4
 production-ready, 37 ready with documented limitations, 10 needing improvement, 12 not implemented, 1 blocked on the
 user's templates) and confirmed 80 findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info)
-by adversarial verification. They are taken up in five waves of single-topic PRs (P1–P27): documentation and tests,
-the planning engine, the plan contract, CI and governance, and error intelligence. The Stage I exit criteria are in
-the roadmap (§3).
+by adversarial verification. Those in Part I's scope are taken up in five waves of single-topic PRs (P1–P27):
+documentation and tests, the planning engine, the plan contract, CI and governance, and error intelligence; the rest
+are user actions, deferred to named later stages or recorded as known limitations (`PART-I.md` §3). The Stage I exit
+criteria are in the roadmap (§3).
 
 ### Stage II assessment — after Stage I
 

@@ -191,22 +191,46 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
     expect(ids).toEqual(Array.from({ length: 80 }, (_, k) => String(k + 1).padStart(3, "0")));
   });
 
+  // Only the places that classify a finding count: a PR bullet's list, a user-action bullet's lead, a deferred row's
+  // first cell. A mention elsewhere in §3 (the constraints, a reason) classifies nothing.
+  const idsIn = (text: string): string[] => [...text.matchAll(/\b(\d{3})\b/g)].map((m) => m[1] ?? "");
+  // A bullet's continuation lines (indented) belong to it.
+  const bullets = plan.replace(/\n {2}(?=\S)/g, " ").split("\n");
+  const prIds = bullets
+    .filter((line) => /^- \*\*P\d+ `/.test(line))
+    .flatMap((line) => idsIn(line.slice(line.indexOf("**:") + 3)));
+  const userActions = plan.slice(plan.indexOf("**User actions"), plan.indexOf("**Deferred"));
+  const userIds = userActions
+    .replace(/\n {2}(?=\S)/g, " ")
+    .split("\n")
+    .filter((line) => /^- \d{3}\b/.test(line))
+    .flatMap((line) => idsIn(line.split(":")[0] ?? ""));
+  const deferredRows = plan
+    .slice(plan.indexOf("**Deferred"))
+    .split("\n")
+    .filter((line) => /^\| \d{3} /.test(line));
+  const deferredIds = deferredRows.flatMap((row) => idsIn(row.split("|")[1] ?? ""));
+
   it("each finding is in a PR of the plan, a user action or the deferred table (Stage I exit criterion 2)", () => {
-    const classified = new Set([...plan.matchAll(/\b(\d{3})\b/g)].map((m) => m[1]));
+    const classified = new Set([...prIds, ...userIds, ...deferredIds]);
+    expect(prIds.length).toBeGreaterThan(0);
     expect(ids.filter((id) => !classified.has(id))).toEqual([]);
   });
 
-  it("each deferred item names a later stage or is a known limitation", () => {
-    const table = plan.slice(plan.indexOf("**Deferred"));
-    const rows = table.split("\n").filter((line) => /^\| \d{3} /.test(line));
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)\b|Known limitation$)/);
+  it("each deferred item names one later stage or is a known limitation", () => {
+    expect(deferredRows.length).toBeGreaterThan(0);
+    for (const row of deferredRows)
+      expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)(?![IV/\w])(?!\s*(?:\/|–|-|or|and)\s*(?:Stage\s+)?[IV])|Known limitation$)/);
+  });
+
+  it("no finding or matrix row is assigned to a range of stages", () => {
+    expect(PART).not.toMatch(/Stages? (?:I|II|III|IV|V)\s*(?:\/|–|-)\s*(?:I|II|III|IV|V)\b(?! area)/);
   });
 });
 
 describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
   const position = STATUS.match(/^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) in progress)? \(/m);
-  const headings = [...STATUS.matchAll(/^### Stage (0|[IVX]+) — (.+?): (complete|in progress)\b/gm)].map((m) => ({
+  const headings = [...STATUS.matchAll(/^### Stage (0|[IVX]+) — (.+?): ([a-z ]+?)\b(?: \(|$)/gm)].map((m) => ({
     numeral: m[1] ?? "",
     title: m[2] ?? "",
     state: m[3] ?? "",
@@ -235,6 +259,7 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(headings.length).toBeGreaterThan(0);
     expect(new Set(headings.map((h) => h.numeral)).size).toBe(headings.length);
     for (const { numeral, title, state } of headings) {
+      expect(["complete", "in progress"], `Stage ${numeral}: unknown state`).toContain(state);
       expect(title.trim(), `Stage ${numeral}`).toBe(roadmapTitle(numeral));
       const complete = /\(complete\)/.test(stageHeadings(ROADMAP).find((s) => s.numeral === numeral)?.title ?? "");
       expect(state === "complete", `Stage ${numeral}: ${state}`).toBe(complete);
@@ -246,18 +271,23 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
   it("STATUS calls Stage 0 complete and no open stage complete or started other than the current one", () => {
     expect(STATUS).toMatch(/\*\*Stage 0 is complete\*\*/);
     for (const numeral of OPEN_STAGES) {
-      const name = new RegExp(`Stage ${numeral}\\b(?: — [^*\\n]+?)?\\*{0,2} (?:is|was) (complete|closed|finished|done|in progress|started)`, "g");
+      const name = new RegExp(
+        `Stage ${numeral}(?![IVX])(?: — [^*\\n]+?)?\\*{0,2} (?:is|was|has|has been|have been)(?: now| already)? (complete|completed|closed|finished|done|in progress|started|begun)`,
+        "g",
+      );
       for (const m of STATUS.matchAll(name)) {
-        expect(["complete", "closed", "finished", "done"], `Stage ${numeral}: "${m[0]}"`).not.toContain(m[1]);
-        if (m[1] === "in progress" || m[1] === "started") expect(numeral, m[0]).toBe(position?.[1]);
+        expect(["complete", "completed", "closed", "finished", "done"], `Stage ${numeral}: "${m[0]}"`).not.toContain(m[1]);
+        if (["in progress", "started", "begun"].includes(m[1] ?? "")) expect(numeral, m[0]).toBe(position?.[1]);
       }
     }
   });
 
-  it("README and CLAUDE.md describe the roadmap as Stage 0 and Stages I–V", () => {
+  it("README and CLAUDE.md describe the roadmap as Stage 0 and Stages I–V and leave the current Part to STATUS", () => {
     for (const path of ["README.md", "CLAUDE.md"]) {
       const row = read(path).split("\n").find((line) => line.includes("MASTER-ROADMAP.md")) ?? "";
       expect(row, path).toMatch(/Stage 0[^|]*stages I–V(?![IVX])/);
+      expect(row, path).toMatch(/current stage and Part in [^|]*STATUS/);
+      expect(row, `${path}: names a Part document`).not.toMatch(/PART-[IVX]+\.md/);
     }
   });
 

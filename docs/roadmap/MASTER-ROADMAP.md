@@ -81,7 +81,8 @@ Stage I.
 
 1. `npm run verify` and CI on `main` pass, and the Graphify findings ledger has no open entry.
 2. Every audit finding of Part I is fixed with a regression test or a documentation change, or recorded as a known
-   limitation or as a dependency of a named later stage; none is left unclassified.
+   limitation, as a dependency of a named later stage or as a user action under `NEXORA-OP-1` §4; none is left
+   unclassified.
 3. A component-level production-readiness matrix covers every component, and each component not production-ready
    names its remaining findings or the stage that resolves it.
 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can
@@ -144,11 +145,11 @@ workflows.
 **Exit criteria:**
 
 1. The agents execute end to end, on a generated project, every workflow its plan selects from intake through the
-   SEO and accessibility phase (the deployment and maintenance workflows are Stage IV), with no manual step other
+   performance phase (the deployment and maintenance workflows are Stage IV), with no manual step other
    than the decisions `NEXORA-OP-1` §4 reserves for the user.
-2. Every produced website passes its end-to-end tests (Playwright) and its responsive checks at the design-system
-   breakpoints, shows no serious or critical accessibility violation (axe), and meets the Lighthouse performance and
-   SEO budgets of the development standards, with an evidence report per run.
+2. Every produced website passes its end-to-end tests (Playwright) and its responsive checks at the breakpoints of the
+   responsive-implementation workflow, shows no serious or critical accessibility violation (axe), and meets the
+   Lighthouse performance, accessibility and SEO budgets of the development standards, with an evidence report per run.
 3. A failed check leads to a corrective change and a re-run, and the failure is recorded in the findings registry.
 
 **Depends on:** Stage II (websites to execute and test on); Stage I's findings registry.
@@ -223,9 +224,11 @@ handover.
   supported by verification evidence.
 - Dependencies between stages must be identified explicitly.
 - New capabilities may be implemented earlier when they are necessary to unblock another stage.
-- A stage may be divided into Parts. Each Part has one document, `docs/roadmap/stage-<n>/PART-<x>.md` (for example
-  [`stage-1/PART-I.md`](stage-1/PART-I.md)), that holds its detailed tasks; this roadmap stays at the level of
-  stages. Avoid any other sub-stages or planning documents.
+- A stage's detailed tasks are held in Parts, one document each, `docs/roadmap/stage-<n>/PART-<x>.md` (for example
+  [`stage-1/PART-I.md`](stage-1/PART-I.md)); a stage that is not divided further has a single Part I. This roadmap
+  stays at the level of stages. Avoid any other sub-stages or planning documents.
+- An item an earlier Part defers to a stage belongs to that stage's scope: the stage is not complete until each such
+  item is resolved or deferred again, with a reason, to a named later stage or recorded as a known limitation.
 
 Where these rules are kept: each stage's exit criteria and dependencies are in this roadmap (§3); a Part's detailed
 tasks are in its Part document; the current stage and Part, its assessment and the verification evidence for
@@ -263,7 +266,7 @@ change to the product direction must be documented with its rationale (§7).
 | Version | Date | Change and rationale |
 | --- | --- | --- |
 | 1.0 | 2026-12-20 | Initial roadmap draft, adopted on the user's explicit instruction. |
-| 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; stages may be divided into Parts, each with its own document; every open stage (I–V) gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified, and Stage 0 records what it was closed against; Stage I's scope restates the areas Stage 0 validated as component-level audit and stabilization work; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV; responsive validation and the deployment and maintenance workflows are placed in the stages whose tooling verifies them (III and IV). The product direction is unchanged. |
+| 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; a stage's detailed tasks are held in Part documents, and an item an earlier Part defers to a stage stays in that stage's scope until it is resolved or deferred again; every open stage (I–V) gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified, and Stage 0 records what it was closed against; Stage I's scope restates the areas Stage 0 validated as component-level audit and stabilization work; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV; responsive validation and the deployment and maintenance workflows are placed in the stages whose tooling verifies them (III and IV). The product direction is unchanged. |
 
 ## Final Product Vision
 
