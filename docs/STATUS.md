@@ -61,8 +61,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
      but every rule change touches all seven.
   4. `src/analysis/features.ts` (about 2,900 lines of EN/PL keyword rules) has one owner but is large; split it by
      capability family if Stage II adds rules to it. The hook (about 5,600 lines) stays frozen (`NEXORA-OP-1` §2.3).
-  5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); move `mustUsePlatforms` and
-     `migrationSourcePlatforms` next to the other shared predicates in `src/analysis/` so imports run one way.
+  5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
+     the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
 
 ### Stage I — Foundation & Stabilization: in progress (Part I started 2026-12-21)
 
@@ -114,8 +114,11 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, versus the pushed head 71731a9:
-  - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online, free brochure included");
+  misreadings, first listed against the pushed head 71731a9 and re-checked on 2026-12-21 at `main` 994a77e by
+  planning a one-feature brief per example (the earlier example "Buy tickets online, free brochure included" now
+  keeps its sale, so it is replaced):
+  - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
+    capability);
   - a booking followed by an ordered non-sale item (medical documents, free items, shuttles, floor plans, transcripts) can
     become e-commerce;
   - "taksówkarz" (taxi-driver) wording, driving-school "przejazd" rides, and "Zamów stolik" followed by goods wording
@@ -123,6 +126,12 @@ the assessment is done.
   - in-kind food-bank donations outside the listed items (time, skills, clothes, toys, blankets) count as payments;
   - "Reserve a book" (a library hold) is booking; a required sign-up before a bare booking verb loses user accounts;
     "Discount voucher shop" loses payments.
+- Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
+  audience region names Poland, or at least two words of a short list of Polish function and business words appear
+  in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example
+  "Wizytowka lokalnej piekarni", "Wiecej zamowien tortow", "galeria wypiekow") is planned as English (`en`). The
+  inferred language is shown as a `locales` assumption in the plan, and `project.locales` sets it explicitly;
+  better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045).
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
 - NEXORA subagents get only read-only MCP tools (Graphify review, Context7, Microsoft 365 folder read) plus the PR-activity subscription; Microsoft 365 writes stay in the main session.
 - Guard rails for NEXORA-OP-1 §3, in two layers:

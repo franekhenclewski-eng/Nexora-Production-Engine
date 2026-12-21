@@ -68,6 +68,7 @@ export const ProjectBriefSchema = z
         industry: z.string().trim().min(1).optional(),
         brandContext: z.string().trim().min(1).optional(),
         existingWebsite: WebsiteUrlSchema.optional(),
+        /** Informational only: validated, but no planning rule reads it, so it does not change the plan. */
         competitors: z.array(z.string().trim().min(1)).optional(),
       })
       .strict()
@@ -101,6 +102,10 @@ export const ProjectBriefSchema = z
         logo: z.boolean().optional(),
         brandGuidelines: z.boolean().optional(),
         content: z.enum(["ready", "partial", "none"]).optional(),
+        /**
+         * Informational only: validated, but no planning rule reads it (content readiness comes from
+         * `content`), so it does not change the plan.
+         */
         images: z.enum(["ready", "partial", "none"]).optional(),
       })
       .strict()

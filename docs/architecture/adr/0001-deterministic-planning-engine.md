@@ -8,7 +8,10 @@ execute autonomously. Plans must be reproducible, reviewable and testable, and m
 credentials or capabilities (NEXORA-OP-1 §4.5).
 
 ## Decision
-Implement planning as a pure, deterministic TypeScript engine (zod-validated inputs, rule modules, tests).
+Implement planning as a deterministic TypeScript engine (zod-validated inputs, rule modules, tests): the same
+brief, catalog, registry and planning date always produce the same plan. The rule modules do no I/O and never read
+the clock; `buildPlan` reads the bundled workflow catalog and client-document registry from disk only when the
+caller does not pass them.
 LLM agents (Claude Code agents/Skills) consume the plan and perform the creative and implementation work; when
 a rule is wrong they fix the rule and add a regression test rather than hand-editing plans.
 

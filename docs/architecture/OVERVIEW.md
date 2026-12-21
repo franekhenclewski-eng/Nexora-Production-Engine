@@ -5,27 +5,48 @@
 NEXORA has two layers:
 
 1. **Deterministic planning engine** (this repository, TypeScript) — turns a minimal brief into a reproducible
-   `ProjectPlan`. Rule-based, pure, fully tested ([ADR-0001](adr/0001-deterministic-planning-engine.md)).
-2. **Autonomous execution layer** — Claude Code agents and Skills (`.claude/`) that read the plan and execute
-   the selected workflows under the operating policy [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md).
+   `ProjectPlan`. Rule-based and fully tested; deterministic: the same brief, catalog, registry and planning date
+   (`today`) always produce the same plan (`buildPlan`, `src/plan/build.ts`). It is not pure I/O-free code: unless
+   the caller passes them, `buildPlan` reads the bundled workflow catalog and the client-document registry from disk
+   ([ADR-0001](adr/0001-deterministic-planning-engine.md)).
+2. **Execution layer** — Claude Code agents and Skills (`.claude/`) that read the plan and execute the selected
+   workflows under the operating policy [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md). The layer is defined but run
+   manually today: a Claude Code session starts the agents and Skills, and nothing executes a plan automatically
+   ([STATUS](../STATUS.md), "Known limitations"); automated orchestration is Stage III of
+   [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
+
+From a brief file to a plan: the CLI parses the file (`loadBriefFile`) and renders the plan, and `buildPlan`'s own
+steps run between them in call order:
 
 ```text
-brief.yaml ──► validate (zod) ──► normalize features ──► classify ──► resolve locales ──► profile
-                                                                                        │
-          ┌──────────────── analyzeGaps ◄──────────────────────────────────────────────┤
-          │                 selectStack ◄──────────────────────────────────────────────┤
-          │                 detectDependencies ◄───────────────────────────────────────┤
-          │                 planWorkflows (catalog YAML, adaptation modes) ◄────────────┘
-          │                 documentsForWorkflows (Microsoft 365 registry)
-          ▼
-     ProjectPlan ──► renderPlanMarkdown / JSON ──► agents & Skills execute workflows
+brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
+     validateBrief (zod) ──► normalizeFeatures ──► collectCapabilities ──► classifyProject ──► resolveLocales
+                                                                                                      │
+     buildProfile (classification, features, locales, mustUseCapabilities) ◄──────────────────────────┘
+          │
+          ├──► analyzeGaps ───────────────────────────────────────────────────────────┐
+          ├──► selectStack ──► detectDependencies (reads the profile and the stack) ──┤
+          └──► planWorkflows (catalog YAML, adaptation modes)                         │
+                   └──► documentsForWorkflows (Microsoft 365 registry) ───────────────┤
+                                                                                      ▼
+     ProjectPlan (assumptions from the gaps and the stack, readiness from the gaps)
+          └──► renderPlanMarkdown / JSON (CLI) ──► execution layer (agents & Skills, run manually today)
 ```
+
+The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
+`mustUsePlatforms` and `migrationSourcePlatforms` from `src/stack/select.ts`, which imports `containsTerm` and
+`isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
+shared domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts`
+imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and three,
+among them `mustUsePlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
+module-ownership review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II: move
+the shared tables into a `src/knowledge/` leaf module so imports run one way.
 
 ## 2. Modules
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (cross-module types; see also Shared predicates below) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) |
 | `src/brief/` | Brief schema (`schema.ts`) and file loading (`load.ts`) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
@@ -46,14 +67,15 @@ brief.yaml ──► validate (zod) ──► normalize features ──► class
 
 ### Feature contract (`NormalizedFeature`)
 
-Every free-text feature from the brief is normalized (EN + PL keywords, deduplicated case/whitespace-insensitively)
-into exactly one of three classes:
+Every free-text feature from the brief is normalized (EN + PL keywords; duplicates are dropped when their text is the
+same after case, diacritics, `-` `_` `/` separators and whitespace are normalized) into exactly one of four classes:
 
 | Class | Fields | Delivered by |
 | --- | --- | --- |
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
 | Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"); the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.
@@ -97,3 +119,15 @@ AI, dashboard, ...) stay custom.
 - New capability → add to `CAPABILITIES`, keyword dictionary, stack/dependency rules, workflow conditions, tests.
 - New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order).
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
+
+## 6. Glossary: "stage" and "phase"
+
+The word "stage" has three meanings in this repository; the code keeps its names.
+
+| Term | Meaning | Defined in |
+| --- | --- | --- |
+| Roadmap stage (Stage 0, Stages I to V) and its Parts | A product milestone of the master roadmap; its detailed tasks are held in Part documents (for example Stage I Part I), and the current stage and Part are in [STATUS](../STATUS.md) | [`NEXORA-RM-1` §3](../roadmap/MASTER-ROADMAP.md#3-master-roadmap) and [§4](../roadmap/MASTER-ROADMAP.md#4-roadmap-execution-rules) |
+| Lifecycle phase (`WorkflowPhase`) | A step of a website project's lifecycle in the planning engine (intake, audit, architecture, ... maintenance); every catalog workflow has one. The client-document registry's `stage` field and the "Stage" column of the plan's client-documents table hold such a phase | `WORKFLOW_PHASES` in `src/types.ts`; `src/integrations/documents.ts`; `src/report/markdown.ts` |
+| Report stage | Any unit of the agent's work that ends with a report to the user: a lifecycle phase, a fix, review or verification round, a push or PR and its verification, a configuration change, a stop for a critical blocker | [`NEXORA-OP-1` §8a](../policy/OPERATING-POLICY.md#8a-a-report-after-every-stage-recurring-mandatory) |
+
+A Part document may also divide its own work into phases (Part I has Phases A to J); those belong to that Part only.

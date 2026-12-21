@@ -62,8 +62,9 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | PR | Topic | State |
 | --- | --- | --- |
 | #3 | Gate: count a head review whose findings are all carried over and resolved (outside the audit's scope; started before Part I) | Merged on 2026-12-21 (994a77e) |
-| P1 | Roadmap renumbering (Stage 0 + Parts), measurable exit criteria and stage dependencies, this document | In progress |
-| P2–P27 | As planned in §3 | Planned |
+| P1 | Roadmap renumbering (Stage 0 + Parts), measurable exit criteria and stage dependencies, this document | Merged on 2026-12-21 as PR #5 (2663788) |
+| P2 | docs: accuracy corrections | In progress |
+| P3–P27 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
 baseline snapshot; the final engineering report re-assesses every component against it.
@@ -202,9 +203,9 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 026 | Workflow order is defined three times; dependency order differs from workflow order; responsive-implementation is missing from the constant | low | P | detect.ts:20-38,73-78; cli.ts:150-169; planner.ts:206-232; OVERVIEW:98 | Sort dependencies by neededBy's position in the plan, or derive the order from the catalog. Update OVERVIEW §5. | Constant ids exist in the catalog in lifecycle order. Dependency neededBy order is a subsequence of workflow order (eshop plus CMS brief). |
 | 027 | Budget and content enums are defined in 3-4 places; normalizeFeatures runs 5 extra times; one-way AssertAssignable | low | P | types.ts:142-143,156-157; brief/schema.ts:90,103-104; workflows/schema.ts:5-6; gaps.ts:204,326,636,949; locale.ts:121; documents.ts:18 | Shared BUDGET_TIERS and CONTENT_READINESS arrays. Pass the normalized features into gaps and locale. One KEBAB_CASE_ID. Leave the gate-file duplicates alone. | Brief enum equals condition enum; golden plans unchanged. |
 | 028 | Workflow steps have no machine-readable authorization marker (production deploy, client communication, legal) | medium | L | workflows/schema.ts:36-55; deployment-preparation.yaml; project-intake, content-production and maintenance-plan YAML | Step objects with `requiresAuthorization: '§4.x'` (or per-workflow gates), shown in the plan. | Schema test; flagged steps carry gates; the orchestrator refuses an unauthorized step. |
-| 029 | Validation and outputs are prose with no command, threshold or evidence mapping; Lighthouse entries overlap; standards omit Lighthouse a11y ≥ 95 | medium | L (doc part D now) | catalog `validation:`; build.ts:141-143; DEVELOPMENT-STANDARDS.md:24-32 | Now: add a11y ≥ 95 to the standards. Stage III: typed validation entries (kind, id, threshold, evidence), a check registry and one source for thresholds and viewports. | Registry ids resolve; thresholds equal the standards. |
+| 029 | Validation and outputs are prose with no command, threshold or evidence mapping; Lighthouse entries overlap; standards omit Lighthouse a11y ≥ 95 | medium | L (doc part D now) | catalog `validation:`; build.ts:141-143; DEVELOPMENT-STANDARDS.md:24-32 | Now: add a11y ≥ 95 to the standards. Stage III: typed validation entries (kind, id, threshold, evidence), a check registry and one source for thresholds and viewports. Doc part applied in P2. | Registry ids resolve; thresholds equal the standards. |
 | 030 | Stack and hosting values are prose with no machine ids for scaffolding | low | L | types.ts:97-115; select.ts:23-29,190-200 | Stage II: frameworkId, cmsId, hostingClass (null for free text plus a gap). | Every example maps to a known id. |
-| 031 | Directory-level cycle analysis↔stack; shared domain tables sit in consumer modules (STATUS follow-up 5) | low | L (doc part D) | gaps.ts:4; select.ts:1-2; detect.ts:1-3; OVERVIEW:12-21 | Now: correct the OVERVIEW diagram and cite follow-up 5. Stage II: move the tables into a src/knowledge/ leaf module. | Import-boundary test; golden plans unchanged. |
+| 031 | Directory-level cycle analysis↔stack; shared domain tables sit in consumer modules (STATUS follow-up 5) | low | L (doc part D) | gaps.ts:4; select.ts:1-2; detect.ts:1-3; OVERVIEW:12-21 | Now: correct the OVERVIEW diagram and cite follow-up 5. Stage II: move the tables into a src/knowledge/ leaf module. Doc part applied in P2. | Import-boundary test; golden plans unchanged. |
 | 032 | QA runs before code-changing performance work; no e2e or visual check afterwards | low | L | types.ts:166-179; performance-optimization, quality-assurance and deployment-preparation YAML | Reorder phases, or add e2e and visual validation to performance-optimization. | Every code-changing workflow before deploy is followed by e2e and visual checks. |
 | 033 | No configuration layer (the CLI cannot pass a catalog or registry) | info | L | cli.ts:91-95; build.ts:24-35; catalog.ts:14 | Stage II: `--catalog` and `--registry` flags and a project config schema. | CLI temporary-catalog test; a bad path gives exit 1. |
 
@@ -226,7 +227,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 042 | Triage CLI errors omit the file path and do not handle a BOM | low | P | src/quality/graphify-triage-cli.ts:237,262,274,280 (not a gate file) | A readJson(path, what) helper with BOM stripping, error message with the path and `{cause}`. | A corrupt ledger or review names its path; decide BOM behaviour. |
 | 043 | When hosting is given, the domain question disappears | low | P | src/analysis/gaps.ts:972-989 | Split into a domain gap (unless known) and a hosting gap. | Hosting given still has the domain gap; existingWebsite gives the reuse assumption. |
 | 044 | Feature deduplication ignores punctuation, giving duplicate custom workflows | low | P | features.ts:9-18,2845 | Dedupe key with non-alphanumerics collapsed. | "Online shop", "Online shop." and "online-shop!" give one feature; "Blog" and "Blog 2" stay two. |
-| 045 | Polish briefs without diacritics are detected as English | low | L (doc note now) | locale.ts:9-55,76-86 | Later: inflected forms and n-gram scoring. Now: document it. | Diacritic-free PL gives pl; EN with "strona" stays en. |
+| 045 | Polish briefs without diacritics are detected as English | low | L (doc note now) | locale.ts:9-55,76-86 | Later: inflected forms and n-gram scoring. Now: document it. Doc part applied in P2 (STATUS "Known limitations"). | Diacritic-free PL gives pl; EN with "strona" stays en. |
 
 ### 2.6 Error-intelligence and historical findings
 | ID | Title | Sev | Scope | Files | Solution | Tests |
@@ -256,21 +257,21 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 060 | The roadmap has no Stage 0 and no Part concept, and forbids Part documents | medium | D | MASTER-ROADMAP.md:6,41-56,141,143-144,167; README:45; CLAUDE.md:18 | Applied in P1: Stage 0, the Parts rule and this document (roadmap version 1.1). |
 | 061 | Roadmap stage outcomes cannot be measured; dependencies are delegated to STATUS | medium | D | MASTER-ROADMAP.md:56,73,93-94,111-112,128,139,143-144 | 2-4 measurable exit criteria and a "Depends on" line per stage. Applied in P1. |
 | 062 | Stage II implicitly needs a minimal QA harness and dev secret handling placed in Stages III and IV (`:140` allows pulling them forward, but this is unstated) | low | D | MASTER-ROADMAP.md:68,71,86-89,105,140 | State the dependency; put the minimal harness and dev secrets in Stage II. Applied in P1. |
-| 063 | README:6 and OVERVIEW:9-10,21 say agents execute the plan, but execution is manual (STATUS:120) | low | D | README.md; OVERVIEW.md; NEXORA-PR-1:44 | State that the execution layer is defined but manual. |
-| 064 | OVERVIEW feature contract omits the `excluded` class | low | D | OVERVIEW.md:47-58 | Add the row. |
+| 063 | README:6 and OVERVIEW:9-10,21 say agents execute the plan, but execution is manual (STATUS:120) | low | D | README.md; OVERVIEW.md; NEXORA-PR-1:44 | State that the execution layer is defined but manual. Applied in P2 (README, OVERVIEW §1; NEXORA-PR-1 §3 is left to 022, P17). |
+| 064 | OVERVIEW feature contract omits the `excluded` class | low | D | OVERVIEW.md:47-58 | Add the row. Applied in P2. |
 | 065 | The pr-steward's Graphify rule omits the ancestor condition | low | D | nexora-pr-steward.md:31-33 | Point to the Skill step and §2.5/§11, and extend merge-gate-policy-text.test.ts. |
 | 066 | Intake steps are duplicated in agent and Skill; the agent's M365 write step lacks a hand-back (STATUS follow-up 1) | low | D | nexora-intake-analyst.md:4,13-15; nexora-intake SKILL.md | The agent follows the Skill, plus a hand-back line. Policy-text test. |
 | 067 | The architect describes mode overrides and project workflows the engine does not support | low | D | nexora-architect.md:3,14-15 | Reword: confirm the modes and record deviations. |
 | 068 | Agent hand-offs have no stated orchestrator or contract | low | D | implementer.md:13; intake-analyst.md:21; OVERVIEW | Add an "Execution layer" section: main session orchestrates, plus a hand-off table. |
-| 069 | A STATUS residual misreading ("free brochure") no longer reproduces; the list is anchored to 71731a9 | low | D | STATUS.md:101-102 | Re-verify the list at main, then drop or replace the example. |
-| 070 | The standards claim CLI args are zod-validated; they are not | low | D | DEVELOPMENT-STANDARDS.md:10 | Reword. |
-| 071 | The PR template omits check:ledger | low | D | .github/pull_request_template.md:13-17 | Add the row, or a single verify row. |
-| 072 | `business.competitors` and `assets.images` are accepted but never used | low | D | brief/schema.ts:71,104 | Document them as informational; they are carried via 024. |
-| 073 | "Pure" engine claims (buildPlan reads files by default) | info | D | OVERVIEW:8; ADR-0001:11; STANDARDS:12 | Use build.ts:49's wording. |
+| 069 | A STATUS residual misreading ("free brochure") no longer reproduces; the list is anchored to 71731a9 | low | D | STATUS.md:101-102 | Re-verify the list at main, then drop or replace the example. Applied in P2: re-checked at 994a77e; the free-brochure example no longer reproduces and is replaced by one that does, the other items still reproduce. |
+| 070 | The standards claim CLI args are zod-validated; they are not | low | D | DEVELOPMENT-STANDARDS.md:10 | Reword. Applied in P2. |
+| 071 | The PR template omits check:ledger | low | D | .github/pull_request_template.md:13-17 | Add the row, or a single verify row. Applied in P2. |
+| 072 | `business.competitors` and `assets.images` are accepted but never used | low | D | brief/schema.ts:71,104 | Document them as informational; they are carried via 024. Applied in P2 (schema comments). |
+| 073 | "Pure" engine claims (buildPlan reads files by default) | info | D | OVERVIEW:8; ADR-0001:11; STANDARDS:12 | Use build.ts:49's wording. Applied in P2 (OVERVIEW, ADR-0001, STANDARDS). |
 | 074 | CLAUDE.md:31 and OP-1 §2.5 say PR #2 "is" (not "was") the last PR opened by the agent that the user merges by hand (wording locked by test:63) | info | L (known limitation) | CLAUDE.md; OPERATING-POLICY.md:108-109 | Recommend leaving it as a quote of the decision. |
-| 075 | README docs table omits the quality docs and tooling commands | info | D | README.md:34-46 | Add rows. |
-| 076 | "Stage" has three meanings | info | D | types.ts:243; documents.ts:24; markdown.ts:156; §8a; roadmap | Short glossary. |
-| 077 | types.ts header overstates the shared contract | info | D | src/types.ts:4-5 | Reword. |
+| 075 | README docs table omits the quality docs and tooling commands | info | D | README.md:34-46 | Add rows. Applied in P2. |
+| 076 | "Stage" has three meanings | info | D | types.ts:243; documents.ts:24; markdown.ts:156; §8a; roadmap | Short glossary. Applied in P2 (OVERVIEW §6). |
+| 077 | types.ts header overstates the shared contract | info | D | src/types.ts:4-5 | Reword. Applied in P2. |
 
 ### 2.9 Maintainability
 | ID | Title | Sev | Scope | Files | Solution |

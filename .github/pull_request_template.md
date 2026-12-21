@@ -14,6 +14,7 @@
 | `npm run typecheck` | |
 | `npm test` | |
 | `npm run check:policy` | |
+| `npm run check:ledger` | |
 | `npm run build` + CLI smoke test | |
 | CI (GitHub Actions) | |
 | Graphify review | |

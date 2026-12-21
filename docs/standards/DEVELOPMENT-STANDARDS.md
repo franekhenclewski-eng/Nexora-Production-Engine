@@ -7,12 +7,16 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 ## 1. NEXORA engine code
 
 - **Language:** TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node ≥ 22.13 (ESLint 10 requirement).
-- **Validation:** every external input (briefs, catalog YAML, registry JSON, CLI args) is validated with zod
-  before use. Domain logic receives typed data only.
-- **Determinism:** planning functions are pure and deterministic — same brief, same plan. No clock or
-  randomness inside domain logic.
-- **Contract:** cross-module types live in `src/types.ts`; changing them requires updating
-  `docs/architecture/OVERVIEW.md`.
+- **Validation:** every external data input (briefs, catalog YAML, registry JSON) is validated with zod before use.
+  CLI arguments are parsed with `node:util` `parseArgs` (unknown options are rejected) and checked by hand
+  (`--format`, the `--out` path; `buildPlan` rejects an invalid `--today`), not with zod. Domain logic receives
+  typed data only.
+- **Determinism:** planning is deterministic — the same brief, catalog, registry and planning date always produce
+  the same plan. No clock, randomness or I/O inside the rule modules; `buildPlan` reads the bundled catalog and
+  registry from disk only when the caller does not pass them.
+- **Contract:** the planning engine's shared domain types live in `src/types.ts`; the brief type is inferred from its
+  zod schema in `src/brief/schema.ts`, and option and helper-result types are declared in the modules that own them
+  (see the `src/types.ts` header); changing them requires updating `docs/architecture/OVERVIEW.md`.
 - **No duplicate abstractions:** extend existing modules/workflows instead of adding parallel ones.
 - **Tests:** vitest; every rule in analysis/stack/dependencies/planner has a test; bugs get regression tests.
 - **Lint/format:** ESLint (typescript-eslint recommended + `consistent-type-imports`).
@@ -23,7 +27,7 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 
 | Area | Default bar |
 | --- | --- |
-| Accessibility | WCAG 2.2 AA; axe-core: zero serious/critical violations |
+| Accessibility | WCAG 2.2 AA; axe-core: zero serious/critical violations; Lighthouse accessibility ≥ 95 |
 | Performance | Lighthouse ≥ 90 performance, Core Web Vitals "good" (LCP < 2.5 s, INP < 200 ms, CLS < 0.1) |
 | SEO | Lighthouse SEO ≥ 95; valid structured data; sitemap, robots, canonical, hreflang for multi-locale |
 | Testing | Unit (vitest), e2e + visual regression (Playwright) on mobile/tablet/desktop viewports |
