@@ -43,8 +43,11 @@ function amendedRows(text: string): string[] {
 
 /** The row of the full-merge-autonomy amendment. */
 const autonomyRow = (text: string): string[] => amendedRows(text).filter((row) => /full merge autonomy/.test(row));
-/** Wording of the go-ahead route that the full-merge-autonomy amendment removed. */
-const REMOVED_RULE = /user-authorized|independent ?reviews?|protected[- ]paths?|go[- ]ahead/i;
+/**
+ * Wording of the go-ahead route that the full-merge-autonomy amendment removed. Whole words only, so that ordinary
+ * words such as "independent reviewer" are not taken for the removed `independentReviews` route.
+ */
+const REMOVED_RULE = /\b(?:user-authorized|independent ?reviews?|protected[- ]paths?|go[- ]ahead)\b/i;
 const SUPERSEDED = /superseded by the full-merge-autonomy amendment of 2026-12-20 below/;
 // An explicit marker only: ordinary words such as "no longer" or "is removed" also occur in live rules.
 const HISTORY = /superseded by the full-merge-autonomy amendment of 2026-12-20|removed on 2026-12-20/;
@@ -198,6 +201,11 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
       "| 2026-12-22 — §2.5: Go-ahead restored: protected-paths PRs need `user-authorized` words. |",
     ];
     expect(unmarkedRemovedRouteRows([...rows, ...variants], autonomyAt)).toEqual(variants);
+    // Whole words only: an ordinary "independent reviewer" or "go-aheads" is not the removed route; `independentReviews` is.
+    const ordinary = ["| 2026-12-22 — §11: the independent reviewer's comment and the user's go-aheads on releases are now optional. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...ordinary], autonomyAt)).toEqual([]);
+    const field = ["| 2026-12-22 — §11: the ledger's `independentReviews` count again. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...field], autonomyAt)).toEqual(field);
     // Marked as history, a later mention passes.
     const history = [...rows, "| 2026-12-22 — §2.5: the `--user-authorized` route, removed on 2026-12-20, stays out. |"];
     expect(unmarkedRemovedRouteRows(history, autonomyAt)).toEqual([]);

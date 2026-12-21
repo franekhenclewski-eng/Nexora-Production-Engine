@@ -1715,6 +1715,32 @@
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
       ],
       "resolution": "Every Amended row that mentions the route removed on 2026-12-20 (user-authorized, independent reviews, protected paths, go-ahead; any letter case or hyphen spelling) must now carry an explicit history marker wherever it stands (unmarkedRemovedRouteRows): a row before the autonomy row the exact \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\", a row after it that marker or \"removed on 2026-12-20\". Ordinary words such as \"no longer\" or \"is removed\" do not count, because the policy's live rules use them too. A regression test re-dates the policy's own superseded rows after the autonomy row without their marker, and injects other live-rule rows and spellings; all are caught. With the check limited to the earlier rows, with a marker that accepts \"no longer\"/\"is removed\", or with the old case-sensitive pattern, that test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0062",
+      "title": "REMOVED_RULE's \"independent reviews?\" also matches ordinary \"independent reviewer\" text, so a harmless later row fails the check",
+      "aliases": [],
+      "graphifyKeys": [
+        "d0bcf81c31ac5ded767951eb5514aa2186303413649d79910690afafde8ee238"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/3#discussion_r4997981741"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "bfb5e54c317751cd182f0f7951067877e96f134de7cbe4988aa7d7a7704bf9ee"
+      ],
+      "firstSeenAt": "2026-12-21",
+      "lastSeenAt": "2026-12-21",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route without marking it as history is caught"
+      ],
+      "resolution": "REMOVED_RULE now matches the wording of the route removed on 2026-12-20 as whole words only, so an ordinary Amended row about an \"independent reviewer\" is no longer taken for that route, while `independentReviews`, \"independent review(s)\", user-authorized, protected path(s) and go-ahead are still caught in any letter case or hyphen spelling. The regression test adds such an ordinary row (not reported) and an `independentReviews` row (reported); with the previous pattern it fails. Graphify's gate for this review (review_status for PR #3 at bfb5e54): advisory, blocking_count 0."
     }
   ]
 }
