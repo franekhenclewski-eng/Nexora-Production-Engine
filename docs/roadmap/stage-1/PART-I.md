@@ -97,7 +97,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | Locale (locale.ts) | RWDL | Canonicalizes, deduplicates, detects Polish when diacritics are present. | 045 |
 | Project profile (profile.ts) | PRODUCTION-READY | Pure. One shared dynamic predicate. The fuzz found no invariant violation. | — |
 | Gap analysis and assumptions (gaps.ts) | RWDL | Every non-blocking gap carries an assumption. Order is stable. Deadline handling uses `--today`. | 043, 027 |
-| Requirement conflict detection | NOT IMPLEMENTED | contradictory.yaml comes out as ready-with-assumptions. | 003 |
+| Requirement conflict detection | NOT IMPLEMENTED | A contradictory probe brief written for the audit (not in the repository) comes out as ready-with-assumptions. | 003 |
 | Stack selection (select.ts) | NEEDS IMPROVEMENT | Base rules are coherent, but overrides leave the stack inconsistent (e.g. Django with TypeScript). | 001, 030 |
 | Dependency detection (detect.ts) | RWDL (first assessed PRODUCTION-READY; downgraded on verification) | Deterministic. `neededBy` is always a planned workflow (6 examples plus fuzz). Its order differs from the workflow order. | 026, 039 |
 | Workflow catalog (16 YAML files) | RWDL | Each file's stem is its id. dependsOn and clientDocuments are consistent. | 028, 029, 032 |
@@ -167,14 +167,14 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 |---|---|---|---|---|---|---|
 | 001 | The stack becomes self-contradictory after a preferredStack or mustUse override (Django with TypeScript, Astro rationale still first, `/next/i` regex picks next-intl, `overridden` stays false) | medium | P | src/stack/select.ts:169,216,242,291-295,393-400,421-433 | Map framework to language. Mark replaced rationale as superseded. Match i18n by whole term. Re-check cms and hosting for preferredStack. Set `overridden`/`frameworkSource` for mustUse. | mustUse Django gives no TypeScript and no Astro line first. "WordPress next to our CRM" gives no next-intl. "Nuxt" gives Nuxt i18n. |
 | 002 | Negated bespoke features ("No AI configurator") become custom workflows and gaps | medium | P | src/analysis/features.ts:2042,2853-2857 | Treat a feature with no capability or page whose text is within a negation scope as excluded. Reuse negatedSpanEnd and stripLeadingNegations. | "No AI configurator", "Bez kalkulatora" and "Without a dashboard" are excluded. "Price calculator, no login required" stays custom. "No-show deposits" keeps payments. |
-| 003 | Contradictory requirements are not detected (plan still ready-with-assumptions) | medium | P | src/analysis/gaps.ts:719-990; classify.ts:182-184; select.ts:435-440 | Add deterministic conflict gaps for: a capability both matched and excluded; explicit type versus profile; several mustUse platforms in one layer; preferredStack versus mustUse. Hosting compatibility is later. | contradictory.yaml gives the conflict gaps. No example brief triggers them. Fuzz invariant on the gap conditions. |
+| 003 | Contradictory requirements are not detected (plan still ready-with-assumptions) | medium | P | src/analysis/gaps.ts:719-990; classify.ts:182-184; select.ts:435-440 | Add deterministic conflict gaps for: a capability both matched and excluded; explicit type versus profile; several mustUse platforms in one layer; preferredStack versus mustUse. Hosting compatibility is later. | A contradictory fixture brief, added with the fix, gives the conflict gaps. No example brief triggers them. Fuzz invariant on the gap conditions. |
 
 ### 2.2 Security and operational
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
 | 004 | The required Verify check stays green with the lint, typecheck, test and build steps and scripts removed (probe-confirmed) | medium | P | .github/workflows/ci.yml:58-71; scripts/check-policy.mjs ~353-356, ~600-640, ~780-830; package.json:19-31 | check-policy requires the named run steps (lint, typecheck, test, check:ledger, build) with no `if` or `continue-on-error`, and pins the script bodies and the `verify` composition. | Mutation tests in merge-pr-wrapper.test.ts: removing each step, adding `if:`, `--passWithNoTests`, an echo script, or dropping `npm test` from verify all fail. |
 | 005 | Public repo with secret scanning, push protection and validity checks disabled | medium | P (user action) | GitHub security_and_analysis; check-policy.mjs:984-1003 | The user enables secret scanning and push protection (free); Dependabot security updates optional (§4.3). Record in STATUS. Optionally warn from a policy check. | Only if a warning is added: a unit test with a fake API answer. |
-| 006 | The guard allows destructive local git operations equivalent to denied ones (`checkout -f`, `checkout -- .`, `restore .`, `stash drop/clear`, `branch -M/--force`, `reflog expire`, `gc --prune=now`, `switch -f`). These are not listed as known limitations. | medium | P | scripts/hooks/guard-git.mjs (fastDecision); docs/quality/GUARD-RAILS.md:499-537, ~792-795 | Fix in the hook, which the freeze carve-out allows for destructive local operations the ruleset cannot stop, without over-denying single-file restores. Alternative: record each as a known limitation with a user decision. | guard-rails.test.ts: a deny case for each form, plus allow cases (`restore --staged file`, `stash push/pop`, `branch new`). |
+| 006 | The guard allows destructive local git operations equivalent to denied ones (`checkout -f`, `checkout -- .`, `restore .`, `stash drop/clear`, `branch -M/--force`, `reflog expire`, `gc --prune=now`, `switch -f`). These are not listed as known limitations. | medium | P | scripts/hooks/guard-git.mjs (fastDecision); docs/quality/GUARD-RAILS.md:499-537, ~792-795 | Fix in the hook, which the freeze carve-out allows for destructive local operations the ruleset cannot stop, without over-denying single-file restores. The agent's decision (delegated engineering choice): fix in the hook (P22); a form the hook cannot deny without over-denial is recorded as a known limitation. | guard-rails.test.ts: a deny case for each form, plus allow cases (`restore --staged file`, `stash push/pop`, `branch new`). |
 | 007 | Node 22 reaches end of life on 2027-04-30 and CI tests one Node version | medium | L (time-bound) | .nvmrc, package.json engines, @types/node, ci.yml:27-30, ADR-0004 | At the start of Stage II: CI matrix of 22 and 24/26, then move .nvmrc and engines; @types/node follows the minimum runtime. Record in ADR-0004. Check that check-policy allows a matrix. | Matrix green; verify on the new version. |
 | 008 | Guard rails, ruleset and merge gate cover this repository only; client workspaces would run without them | medium | L | .claude/settings.json; OPERATING-POLICY.md:7; merge-pr-cli.ts | Stage II requirement: scaffolded projects carry the deny rules and hook, a ruleset template and a verify/merge procedure. Record in an ADR. | A scaffold test that the generated project contains the deny rules and hook. |
 | 009 | actions/checkout leaves the token in .git/config, and check-policy forbids `persist-credentials: false` | low | P | ci.yml:22-25; check-policy.mjs ~362-374 | Allow `persist-credentials: false` only, in both YAML readings. Set it in ci.yml. | false accepted; true or an expression refused; other inputs still refused. |
@@ -244,9 +244,9 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ### 2.7 Missing regression tests
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
-| 056 | Few examples (1 PL, no JSON, no booking/blog/donations) and no golden example plans | low | P | examples/briefs; tests/plan.test.ts:55; integration.test.ts:20-80 | Add 3-4 briefs (PL restaurant booking, PL foundation donations, EN blog/CMS as JSON). Golden JSON plans with a fixed `--today`. | Golden comparison per example; the JSON brief loads. |
+| 056 | Few examples (1 PL, no JSON, no blog/donations; the only booking example, clinic-modernization, is EN) and no golden example plans | low | P | examples/briefs; tests/plan.test.ts:55; integration.test.ts:20-80 | Add 3-4 briefs (PL restaurant booking, PL foundation donations, EN blog/CMS as JSON). Golden JSON plans with a fixed `--today`. | Golden comparison per example; the JSON brief loads. |
 | 057 | Coverage is not measured in the repo; runCitedTests is untested in-process and casts the reporter output | low | L | package.json; vitest.config.ts; graphify-evidence.ts:72-103 | Add @vitest/coverage-v8 with thresholds (95 statements / 90 branches). Fixture test. zod for the reporter JSON. | Fixture with one passed and one skipped test; malformed report gives a clear error. |
-| 058 | 7.4k lines of security-critical .mjs are not type-checked; lint is not type-aware | low | L | tsconfig.json:21; check-policy.mjs; merge-pr.mjs; guard-git.mjs | `@ts-check` plus JSDoc and a non-strict `typecheck:scripts`. Hook excluded (frozen). Repro needs `--ignoreConfig`. | The typecheck step itself. |
+| 058 | 7.4k lines of security-critical .mjs are not type-checked; lint is not type-aware | low | L | tsconfig.json:22; check-policy.mjs; merge-pr.mjs; guard-git.mjs | `@ts-check` plus JSDoc and a non-strict `typecheck:scripts`. Hook excluded (frozen). Repro needs `--ignoreConfig`. | The typecheck step itself. |
 
 ### 2.8 Documentation
 | ID | Title | Sev | Scope | Files | Solution |
@@ -316,7 +316,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 - **P19 `check-policy: require Verify steps and pin scripts`**: 004.
 - **P20 `ci: checkout persist-credentials false and dev-inclusive audit`**: 009, 010.
 - **P21 `ci: dependabot configuration`**: 011.
-- **P22 `guard: destructive local git operations`**: 006. Allowed under the freeze carve-out; needs non-regression tests against over-denial. If the user prefers no hook change, this becomes a known-limitations PR in GUARD-RAILS.md and the ledger.
+- **P22 `guard: destructive local git operations`**: 006. Allowed under the freeze carve-out; needs non-regression tests against over-denial. A form that cannot be denied without over-denying is recorded as a known limitation in GUARD-RAILS.md and the ledger in the same PR.
 
 **Wave 5: error intelligence**
 - **P23 `ledger: unambiguous test evidence`**: 048. graphify-evidence.ts is not in GATE_FILES.
@@ -332,7 +332,6 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 - 037: supply the templates.
 - 046 gate side: decided by the user on 2026-12-21 (see "Decisions" above); implemented in P27.
 - Check the CodeQL and secret-scanning alerts in the repository's Security tab (the agent's token gets 403).
-- Optionally choose between the hook fix and documentation for 006.
 
 **Deferred to later stages, with reasons:**
 

@@ -149,7 +149,8 @@ workflows.
    than the decisions `NEXORA-OP-1` §4 reserves for the user.
 2. Every produced website passes its end-to-end tests (Playwright) and its responsive checks at the breakpoints of the
    responsive-implementation workflow, shows no serious or critical accessibility violation (axe), and meets the
-   Lighthouse performance, accessibility and SEO budgets of the development standards, with an evidence report per run.
+   Lighthouse budgets of the workflow catalog (performance at least 90, accessibility at least 95, SEO at least 95),
+   with an evidence report per run.
 3. A failed check leads to a corrective change and a re-run, and the failure is recorded in the findings registry.
 
 **Depends on:** Stage II (websites to execute and test on); Stage I's findings registry.

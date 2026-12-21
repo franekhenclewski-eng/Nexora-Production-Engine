@@ -136,11 +136,24 @@ describe("NEXORA-RM-1: stages", () => {
 
   it("keeps Part-level detail out of the roadmap: no audit IDs, plan items or ledger entries", () => {
     expect(ROADMAP).not.toMatch(/\bNX-AUD-\d{3}\b|\bP\d{1,2}\b|\bGF-\d{4}\b/);
+    // Nor their bare forms, as Part documents write them ("059", "0047"): a number with a leading zero.
+    expect(ROADMAP).not.toMatch(/\b0\d{2,3}\b/);
+  });
+
+  it("Stage III's Lighthouse budgets are the workflow catalog's", () => {
+    const catalog = read("workflows/catalog/performance-optimization.yaml").match(
+      /Lighthouse: performance >= (\d+), accessibility >= (\d+), SEO >= (\d+)/,
+    );
+    expect(catalog).not.toBeNull();
+    const [, performance, accessibility, seo] = catalog ?? [];
+    expect(stageBody(ROADMAP, "III").replace(/\s+/g, " ")).toContain(
+      `Lighthouse budgets of the workflow catalog (performance at least ${performance}, accessibility at least ${accessibility}, SEO at least ${seo})`,
+    );
   });
 
   it("states the version in the header and records it, with the same date, last in the revision history", () => {
     const header = ROADMAP.match(/^\| Version +\| (\d+)\.(\d+) — [^(|]*\((\d{4}-\d{2}-\d{2})/m);
-    const history = [...ROADMAP.matchAll(/^\| (\d+)\.(\d+) \| (\d{4}-\d{2}-\d{2}) \| \S/gm)].map((m) => ({
+    const history = [...ROADMAP.matchAll(/^\|\s*(\d+)\.(\d+)\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*\S/gm)].map((m) => ({
       version: [Number(m[1]), Number(m[2])] as const,
       date: m[3] ?? "",
     }));
@@ -200,8 +213,9 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
     expect(ids).toEqual(Array.from({ length: 80 }, (_, k) => String(k + 1).padStart(3, "0")));
   });
 
-  // Only the places that classify a finding count: a PR bullet's list, a user-action bullet's lead, a deferred row's
-  // first cell. A mention elsewhere in §3 (the constraints, a reason) classifies nothing.
+  // Only the places that classify a finding count: a PR bullet's text after its title (its list and its "Also …"
+  // notes; the later-stage part of such a finding still needs its deferred row), a user-action bullet's lead, a
+  // deferred row's first cell. A mention elsewhere in §3 (the constraints, a reason) classifies nothing.
   const idsIn = (text: string): string[] => [...text.matchAll(/\b(\d{3})\b/g)].map((m) => m[1] ?? "");
   // A bullet's continuation lines (indented) belong to it.
   const bullets = plan.replace(/\n {2}(?=\S)/g, " ").split("\n");
@@ -209,11 +223,11 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
     .filter((line) => /^- \*\*P\d+ `/.test(line))
     .flatMap((line) => idsIn(line.slice(line.indexOf("**:") + 3)));
   const userActions = plan.slice(plan.indexOf("**User actions"), plan.indexOf("**Deferred"));
-  const userIds = userActions
+  const userActionBullets = userActions
     .replace(/\n {2}(?=\S)/g, " ")
     .split("\n")
-    .filter((line) => /^- \d{3}\b/.test(line))
-    .flatMap((line) => idsIn(line.split(":")[0] ?? ""));
+    .filter((line) => /^- \d{3}\b/.test(line));
+  const userIds = userActionBullets.flatMap((line) => idsIn(line.split(":")[0] ?? ""));
   const deferredRows = plan
     .slice(plan.indexOf("**Deferred"))
     .split("\n")
@@ -224,11 +238,20 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
     const classified = new Set([...prIds, ...userIds, ...deferredIds]);
     expect(prIds.length).toBeGreaterThan(0);
     // "No change" is none of criterion 2's outcomes: such a finding belongs in the deferred table as a known limitation.
-    // Only an ID that is itself marked so counts ("074: no change"), not "no change to the gate file" later in a bullet.
-    const noChange = /\b\d{3}\b\s*(?::|\(|—|-)\s*(?:no changes?|unchanged|left as is|kept as is)\b/i;
-    const classifying = [...bullets.filter((line) => /^- \*\*P\d+ `/.test(line)), ...userActions.split("\n").filter((line) => /^- \d{3}\b/.test(line))];
+    // An ID marked so in its own clause counts ("074: no change", "076 (stale count: no change)"), wrapped lines
+    // joined; "no change to the gate file" in another clause of the bullet does not.
+    const noChange = /\b\d{3}\b[^;,.]*?\b(?:no changes?|unchanged|left as is|kept as is)\b/i;
+    const classifying = [...bullets.filter((line) => /^- \*\*P\d+ `/.test(line)), ...userActionBullets];
     expect(classifying.filter((line) => noChange.test(line))).toEqual([]);
     expect(ids.filter((id) => !classified.has(id))).toEqual([]);
+  });
+
+  it("each finding of later-stage scope (L) has its row in the deferred table, whatever a PR does now", () => {
+    // A PR may take up the doc part of such a finding ("Also the doc-only parts of 029 …"); its later-stage part stays
+    // classified only by its deferred row.
+    const later = [...register.matchAll(/^\| (\d{3}) \|[^|\n]*\|[^|\n]*\|\s*L\b[^|\n]*\|/gm)].map((m) => m[1] ?? "");
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.filter((id) => !deferredIds.includes(id))).toEqual([]);
   });
 
   it("each deferred item names one later stage or is a known limitation", () => {
