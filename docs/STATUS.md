@@ -52,6 +52,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   the ancestor condition). The five, with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
+     Taken up in P3 (NX-AUD-066): the agent now follows the Skill without restating its steps and adds only the
+     plan review, the read-only Microsoft 365 rule and a hand-back to the main session.
   2. `tests/workflows.test.ts` checks the `agents` and `skills` a catalog workflow names against a hardcoded list
      (`KNOWN_AGENTS`, `KNOWN_SKILLS`), not against `.claude/` (all exist today); derive that list from
      `.claude/agents/` and `.claude/skills/` so a rename or removal fails, before Stage III executes workflows by

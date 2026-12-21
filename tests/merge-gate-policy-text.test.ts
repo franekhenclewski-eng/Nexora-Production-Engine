@@ -487,6 +487,78 @@ describe("NEXORA-OP-1 §2.5: what gate integrity covers, and what a PR's own cop
   });
 });
 
+describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has not reviewed (NX-AUD-065)", () => {
+  /**
+   * CLAUDE.md, the nexora-pr-lifecycle Skill and the PR steward restate the rule in the same words: the head counts as
+   * reviewed through an older commit's review only when that commit is the head's ancestor and only the ledger changed
+   * since. Without "that commit is its ancestor" a reviewed commit from a rebased or unrelated history would pass.
+   */
+  const ANCESTOR_RULE =
+    /when the commit (?:Graphify|it) last reviewed is not the head, the head counts as reviewed only when that commit is its ancestor and the ledger is the only path changed since \(the gate compares the trees; GF-0047\)[;.] Otherwise wait for (?:Graphify's|its) review of the head/i;
+  const WITHOUT_ANCESTOR = /the head counts as reviewed only when the ledger is the only path changed since/;
+  const STEWARD = ".claude/agents/nexora-pr-steward.md";
+  const SKILL = ".claude/skills/nexora-pr-lifecycle/SKILL.md";
+
+  it.each(["CLAUDE.md", SKILL, STEWARD])("%s states the ancestor condition and never the rule without it", (file) => {
+    const text = norm(read(file));
+    expect(text, file).toMatch(ANCESTOR_RULE);
+    expect(text, file).not.toMatch(WITHOUT_ANCESTOR);
+  });
+
+  it("§2.5 and §11 of the policy hold the condition the restatements point to", () => {
+    expect(norm(s25(POLICY))).toMatch(/\(R\) is an ancestor of H and the only path that differs between R's tree and H's tree is the ledger/);
+    const s11 = norm(section(POLICY, "\n## 11. ", "\n## 12. "));
+    expect(s11).toMatch(/When R is an ancestor of H and the ledger is the only path that differs between their trees/);
+  });
+
+  it("the PR steward points to the Skill's compatibility and ledger steps and to §2.5 and §11", () => {
+    const text = norm(read(STEWARD));
+    expect(text).toMatch(/steps 7 \(compatibility\) and 8 \(Graphify ledger\) of the `nexora-pr-lifecycle` Skill/);
+    expect(text).toMatch(/NEXORA-OP-1 §2\.5 and §11/);
+    expect(text).toMatch(/is never passed over for an older one/);
+    // The steps it names are still those steps of the Skill.
+    const skill = read(SKILL);
+    expect(skill).toMatch(/^7\. Compatibility \(NEXORA-OP-1 §11\)/m);
+    expect(skill).toMatch(/^8\. Graphify ledger \(/m);
+  });
+
+  it("the detector catches the restatement without the ancestor condition (the old steward wording)", () => {
+    const old = norm(
+      "Graphify does not review a merged PR, so when the commit it last reviewed is not the head, the head counts as reviewed only when the ledger is the only path changed since that commit (the gate compares the trees; GF-0047); otherwise wait for Graphify's review of the head (§2.5, §11).",
+    );
+    expect(old).not.toMatch(ANCESTOR_RULE);
+    expect(old).toMatch(WITHOUT_ANCESTOR);
+  });
+
+  /** Every sentence that states the ledger-only condition, in any wording, also states the ancestor condition. */
+  const LEDGER_ONLY = /ledger is the only path changed since|only path that differs between/;
+  const withoutAncestor = (text: string): string[] =>
+    norm(text)
+      .split(/(?<=[.;])\s+(?=[A-Z(*[`|-])/)
+      .filter((sentence) => LEDGER_ONLY.test(sentence) && !/\bancestor\b/.test(sentence));
+
+  it.each([
+    "CLAUDE.md",
+    SKILL,
+    STEWARD,
+    "docs/quality/GRAPHIFY-LEDGER.md",
+    "docs/quality/GUARD-RAILS.md",
+    "docs/workflows/PR-LIFECYCLE.md",
+    "docs/policy/OPERATING-POLICY.md",
+    "docs/STATUS.md",
+  ])("%s never states the ledger-only condition without the ancestor condition", (file) => {
+    const text = read(file);
+    expect(text, file).toMatch(LEDGER_ONLY);
+    expect(withoutAncestor(text), file).toEqual([]);
+  });
+
+  it("the sentence check catches the ledger procedure's old wording", () => {
+    const old =
+      "1. Wait for the Graphify review of the current head (a finished head review that reports findings is triaged before the merge; a merge may go ahead without the head's own review only when the ledger is the only path changed since Graphify's last review of the PR, below).";
+    expect(withoutAncestor(old)).toHaveLength(1);
+  });
+});
+
 describe("tests/merge-approval.ts: the wordings it lists (the detector's own cases)", () => {
   it.each([
     "Only the user may merge a PR that changes `docs/policy/` or the hook.",

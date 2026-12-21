@@ -7,6 +7,10 @@ description: Start a new NEXORA website project from a concise brief (Polish or 
 
 Governed by `NEXORA-PR-1` (minimal intake) within `NEXORA-OP-1` autonomy limits.
 
+Run by the `nexora-intake-analyst` subagent, the Skill stops at the hand-back: the subagent puts step 1's question
+into its hand-back instead of asking, does steps 2–4 up to `PLAN.md`, and leaves step 4's Microsoft 365 copy and
+step 5 to the main session (docs/architecture/OVERVIEW.md §7). Run by the main session, it does every step.
+
 1. Extract the five required fields from the user's message: `project.name`, `project.purpose`,
    `goals.primaryOutcome`, `audience.primary`, `features[]`. Add optional fields only if stated.
    If one of the five is genuinely absent and cannot be inferred from the message, ask for it — once, together.

@@ -49,8 +49,8 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 ## Procedure after every push
 
 1. Wait for the Graphify review of the current head (a finished head review that reports findings is triaged before
-   the merge; a merge may go ahead without the head's own review only when the ledger is the only path changed since
-   Graphify's last review of the PR, [below](#a-head-graphify-has-not-reviewed) — Graphify does not review a merged
+   the merge; a merge may go ahead without the head's own review only when the commit of Graphify's last review of
+   the PR is an ancestor of the head and the ledger is the only path changed since, [below](#a-head-graphify-has-not-reviewed) — Graphify does not review a merged
    PR, so nothing can be triaged after the merge). Get the findings as JSON in scratch space (not the repository). Preferred — complete and keyed — the PR's inline review comments:
    `gh api "repos/{owner}/{repo}/pulls/{n}/comments?per_page=100" > /tmp/review.json`.
    Alternative: the Graphify MCP tool `review_status` called **with** `repository` and `pr_number` (without

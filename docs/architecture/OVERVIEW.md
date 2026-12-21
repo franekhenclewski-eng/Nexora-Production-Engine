@@ -13,7 +13,8 @@ NEXORA has two layers:
    workflows under the operating policy [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md). The layer is defined but run
    manually today: a Claude Code session starts the agents and Skills, and nothing executes a plan automatically
    ([STATUS](../STATUS.md), "Known limitations"); automated orchestration is Stage III of
-   [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
+   [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md). Who runs when, and what each step hands back:
+   [§7 Execution layer](#7-execution-layer).
 
 From a brief file to a plan: the CLI parses the file (`loadBriefFile`) and renders the plan, and `buildPlan`'s own
 steps run between them in call order:
@@ -131,3 +132,34 @@ The word "stage" has three meanings in this repository; the code keeps its names
 | Report stage | Any unit of the agent's work that ends with a report to the user: a lifecycle phase, a fix, review or verification round, a push or PR and its verification, a configuration change, a stop for a critical blocker | [`NEXORA-OP-1` §8a](../policy/OPERATING-POLICY.md#8a-a-report-after-every-stage-recurring-mandatory) |
 
 A Part document may also divide its own work into phases (Part I has Phases A to J); those belong to that Part only.
+
+## 7. Execution layer
+
+The main Claude Code session orchestrates. It is the only part of the layer that talks to the user: it starts each
+agent below as a subagent, asks the user the blocking questions (`NEXORA-OP-1` §4), does every Microsoft 365 write
+(subagents get read-only Microsoft 365 tools; `nexora-client-documents` Skill) and reports every stage (§8a). An agent
+never starts another agent: it stops and hands back to the main session, which starts the next one. Like the rest of
+the layer this is run manually today (§1); automated orchestration is Stage III of
+[`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
+
+Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
+`out/projects/<slug>/`; the brief and the plan are also kept in the client's subfolder of the Microsoft 365
+"Nexora documents" folder ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). Where project ADRs and code
+are kept beyond the working folder is not decided yet: a separate project repository is Stage II. This repository's
+ADRs (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
+
+Some catalog workflows of a client project name `nexora-pr-steward` and the `nexora-pr-lifecycle` Skill. Until a
+client project has its own repository (Stage II) nothing of it is published as a pull request: the steward drives
+only this engine repository's PRs, and for a client project the main session reports.
+
+| Agent | Runs when | Input | Output, handed back to the main session | Next |
+| --- | --- | --- | --- | --- |
+| `nexora-intake-analyst` | A new brief, or a changed one | The client's brief; it follows the `nexora-intake` Skill | `out/projects/<slug>/brief.yaml` and `PLAN.md`, the readiness verdict, the blocking questions, one consolidated request for the dependencies that need the user, the target subfolder `Clients/<project>/` | The main session writes the brief and plan to Microsoft 365 and asks the blocking questions; when the plan is not blocked, `nexora-architect` |
+| `nexora-architect` | After intake, before implementation | `PLAN.md` (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `out/projects/<slug>/adr/`, any engine defect found | `nexora-implementer` |
+| `nexora-implementer` | A plan workflow that names it (development, responsive, integration); an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in `out/projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
+| `nexora-qa-validator` | Before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
+| `nexora-pr-steward` | An engine branch is ready to publish, or a PR needs attention | The branch; it follows the `nexora-pr-lifecycle` Skill | The PR with one §7 status, the §8/§8a report, the gated merge (`npm run merge-pr`), the Graphify steps it could not run (delegated to the main session) | The main session reports to the user |
+
+The Skills: `nexora-intake` (followed by `nexora-intake-analyst`, or by the main session directly),
+`nexora-client-documents` (the main session; a subagent only reads), `nexora-pr-lifecycle` (followed by
+`nexora-pr-steward`).
