@@ -1,8 +1,13 @@
 /**
- * NEXORA shared domain contract.
+ * NEXORA shared domain contract: the cross-module types of the planning engine (the ProjectPlan
+ * and its parts, features, profile, workflows, client documents).
  *
- * Every engine module communicates only through these types. Changing a type here is an
- * architectural change: update docs/architecture/OVERVIEW.md accordingly.
+ * Not every type that crosses a module boundary is here: the brief type (ProjectBrief) is inferred
+ * from its zod schema in src/brief/schema.ts; option types (BuildPlanOptions, AnalyzeGapsOptions)
+ * and the results of shared helpers (BookingKind from bookingContext, KnownPlatform from
+ * mustUsePlatforms) are declared in their own modules; the repository tooling in src/quality/ and
+ * src/github/ defines its own. Changing a type here is an architectural change: update
+ * docs/architecture/OVERVIEW.md accordingly.
  */
 
 /** Website archetypes NEXORA knows how to plan for. */
