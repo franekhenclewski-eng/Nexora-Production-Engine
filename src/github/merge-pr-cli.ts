@@ -26,6 +26,13 @@
  * review ("Not reviewed: …"), waiting brings none: a new push to the PR's branch gets a new run. Graphify does not
  * review a merged PR, so nothing about the head is left for after the merge.
  *
+ * A completed head review whose verdict reports findings needs Graphify's inline-findings review of the head
+ * (exit 1 without it), unless it reports only findings carried from earlier reviews of the PR (carriedFindingsOfHead:
+ * "Since the last review: X of Y fixed, Z open" and "N P1, N P2, N P3 bugs" read, the total at most Z, every earlier
+ * Graphify review of the PR that reports findings either with its own inline-findings review or itself only carrying
+ * findings, at least one earlier inline-findings review, graphify-triaged holding); then it counts as the head's
+ * settled review. For that check it reads the Graphify runs on every earlier commit of the PR.
+ *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
  *
@@ -66,6 +73,7 @@ import {
   graphifyOfHead,
   graphifyReviewOf,
   isGraphifyRun,
+  parseGraphifyCounts,
   renderConditions,
   type BranchRule,
   type CheckRun,
@@ -237,6 +245,8 @@ interface Gathered {
   rules: BranchRule[];
   ledger: Ledger;
   sinceReviewed: SinceReviewed | undefined;
+  /** The one clock reading of this gather: the history and the evaluation judge settling at the same instant. */
+  now: Date;
 }
 
 /** main's commit, through the fully qualified refs/heads/main (a tag named `main` cannot stand in for it). */
@@ -289,25 +299,39 @@ function rangeCompare(io: MergePrIo, repo: string, base: string, head: string): 
 /**
  * The Graphify app's check runs on the PR's commits other than the head, newest first, read only until one
  * holds a settled review (graphifyReviewOf) and not at all when the head's own review (made for this PR) is
- * finished or completed: a completed review of the head is never bypassed. Runs are filtered to the Graphify
- * app (`app_id`): a same-named run from another app is never read as a review.
+ * finished or completed: a completed review of the head is never bypassed. One exception: when the head's settled
+ * review made for this PR reports findings without its inline-findings review, and its counts read with none new
+ * (so it may count as reporting only carried findings), every earlier commit is read with all its Graphify runs,
+ * superseded ones included (`filter=all`), so carriedFindingsOfHead can check that each review that reports findings
+ * was posted or only carried them and that the reviews chain. `carried` says so.
+ * Runs are filtered to the Graphify app (`app_id`): a same-named run from another app is never read as a review.
  */
-function graphifyHistory(io: MergePrIo, repo: string, number: number, head: string, headRuns: CheckRun[], reviews: Review[]): CommitRuns[] {
-  const now = io.now();
-  if (!graphifyOfHead(head, headRuns, reviews, now, { number, repo }).olderMayCount) return [];
+function graphifyHistory(
+  io: MergePrIo,
+  repo: string,
+  number: number,
+  head: string,
+  headRuns: CheckRun[],
+  reviews: Review[],
+  now: Date,
+): { commits: CommitRuns[]; carried: boolean } {
+  const { state, olderMayCount } = graphifyOfHead(head, headRuns, reviews, now, { number, repo });
+  const counts = !state.reviewed && state.findingsRun !== undefined ? parseGraphifyCounts(state.findingsRun.output?.summary ?? "") : undefined;
+  const carriedCandidate = counts?.ok === true && counts.counts.findings <= counts.counts.open;
+  if (!olderMayCount && !carriedCandidate) return { commits: [], carried: false };
   // GitHub lists at most 250 commits of a PR, the oldest; the evaluation notes it when the PR has more.
   const commits = paged(io, "commits", (n) => apiJson(io, PullCommitSchema.array(), `repos/${repo}/pulls/${number}/commits?per_page=${PAGE_SIZE}&page=${n}`));
   const history: CommitRuns[] = [];
   for (const { sha } of [...commits].reverse()) {
     if (sha === head) continue;
     const runs = paged(io, "check-runs", (n) =>
-      apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${sha}/check-runs?app_id=${GRAPHIFY_APP.id}&per_page=${PAGE_SIZE}&page=${n}`).check_runs,
+      apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${sha}/check-runs?app_id=${GRAPHIFY_APP.id}${carriedCandidate ? "&filter=all" : ""}&per_page=${PAGE_SIZE}&page=${n}`).check_runs,
     );
     history.push({ sha, checkRuns: runs });
     // Only a run that belongs to this PR counts (a commit shared with another PR may have been reviewed for it only).
-    if (graphifyReviewOf(sha, runs, reviews, now, { number, repo }).reviewed) break;
+    if (!carriedCandidate && graphifyReviewOf(sha, runs, reviews, now, { number, repo }).reviewed) break;
   }
-  return history;
+  return { commits: history, carried: carriedCandidate };
 }
 function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const pr = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${number}`);
@@ -324,11 +348,16 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   // Reviews before their comments: a review that is seen has its inline comments in the later read.
   const reviews = paged(io, "reviews", (n) => apiJson(io, ReviewSchema.array(), `repos/${repo}/pulls/${number}/reviews?per_page=${PAGE_SIZE}&page=${n}`));
   const reviewComments = paged(io, "comments", (n) => apiJson(io, ReviewCommentSchema.array(), `repos/${repo}/pulls/${number}/comments?per_page=${PAGE_SIZE}&page=${n}`));
-  const prCommitRuns = graphifyHistory(io, repo, number, head, [...checkRuns, ...headGraphifyRuns.filter(isGraphifyRun)], reviews);
+  // One clock reading for the whole gather and its evaluation: were the history read at one instant and the head
+  // judged at a later one, a head review settling in between would be judged with a history never read for it.
+  const now = io.now();
+  const history = graphifyHistory(io, repo, number, head, [...checkRuns, ...headGraphifyRuns.filter(isGraphifyRun)], reviews, now);
+  const prCommitRuns = history.commits;
   const main = mainSha(io, repo);
   // T: the PR's latest older commit with a settled Graphify review made for this PR (the history stops there).
-  // Only then are T and the head compared, and their full trees read (graphify-reviewed, onlyLedgerChangedSince).
-  const reviewed = prCommitRuns.find((c) => graphifyReviewOf(c.sha, c.checkRuns, reviews, io.now(), { number, repo }).reviewed)?.sha;
+  // Only then are T and the head compared, and their full trees read (graphify-reviewed, onlyLedgerChangedSince);
+  // not when the history was read for carriedFindingsOfHead: the head's own review decides then.
+  const reviewed = history.carried ? undefined : prCommitRuns.find((c) => graphifyReviewOf(c.sha, c.checkRuns, reviews, now, { number, repo }).reviewed)?.sha;
   const sinceReviewed: SinceReviewed | undefined =
     reviewed === undefined
       ? undefined
@@ -356,11 +385,12 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
     rules,
     ledger,
     sinceReviewed,
+    now,
   };
 }
 
-function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
-  return evaluateMergeReadiness({ ...g, expectedHead, now: io.now() });
+function evaluate(g: Gathered, expectedHead: string | undefined): MergeReadiness {
+  return evaluateMergeReadiness({ ...g, expectedHead });
 }
 
 /**
@@ -473,7 +503,7 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
     const repo = repoFromRemoteUrl(io.originUrl());
     io.log(`merge-pr: ${repo} PR #${args.pr} (method ${args.method}${args.dryRun ? ", dry run" : ""})`);
     const first = gather(io, repo, args.pr);
-    const result = evaluate(io, first, args.head);
+    const result = evaluate(first, args.head);
     io.log(renderConditions(result));
     if (!result.ready) {
       io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
@@ -485,7 +515,7 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
     }
     // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
     const sha = first.pr.head.sha;
-    const second = evaluate(io, gather(io, repo, args.pr), sha);
+    const second = evaluate(gather(io, repo, args.pr), sha);
     if (!second.ready) {
       io.log("re-check before merging failed:");
       io.log(renderConditions(second));

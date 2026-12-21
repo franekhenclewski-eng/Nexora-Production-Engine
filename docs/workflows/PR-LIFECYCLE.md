@@ -107,9 +107,23 @@ it (NEXORA-OP-1 §2.5, §11).
    review, a new push gets a new run). The author condition refuses with exit 1 a PR opened by another account than the
    one the gate runs as (leave that PR to the user). A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
-   mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
+   a re-run of the head's review queued, running or only started, mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
-   never are, push a new commit); a completed head review made for another PR only refuses with exit 1 as well: a
+   never are, push a new commit) — unless it reports only findings carried from earlier reviews of the PR: its
+   "Since the last review: X of Y fixed, Z open" line and findings line ("N P1, N P2, N P3 bugs") read, the total at
+   most Z (none new), every Graphify verdict on the PR's commits (superseded runs and the head's included) made for
+   this PR, concluded success or neutral, and posted by an inline-findings review of its commit that belongs to it
+   (the newest verdict completed before the review was submitted), clean or itself only carrying findings (so a
+   finding whose inline-findings review never arrived refuses, also when it is carried to the head: push a new
+   commit; a run on any commit of the PR, the head included, still queued or running, an earlier verdict settling (such a verdict completed after the head's settled one, so Graphify normally numbers it after the head's and the numbering refuses first: exit 1, re-run the head's review or push),
+   or a commit whose newest run is the placeholder "Review started for this commit": exit 3), every verdict
+   numbered by Graphify ("Review N · last reviewed `<commit>`") with the numbers exactly 1 to N and the head's N
+   (a gap means a review of a commit force-pushed away or of another PR: exit 1), the verdicts chaining (each one's
+   Y the bugs of the one before it), Z no more than the distinct findings Graphify posted on the PR's earlier commits or in an earlier review of the head
+   (a re-review of the head; each finding comment tied to its review), and
+   every finding on the PR
+   resolved in the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
+   `graphify-reviewed` says so (NEXORA-OP-1 §2.5); a completed head review made for another PR only refuses with exit 1 as well: a
    new commit on this PR's branch gets a review made for this PR.
    Exit 1 means a real problem: fix it (§5), push, re-validate — except a missing Verify or Graphify run
    right after a push (the detail says so): GitHub has not created the run yet, so wait a minute and re-run before

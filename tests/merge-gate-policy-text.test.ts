@@ -5,6 +5,7 @@
 // user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
 // per-PR approval in the other wordings tests/merge-approval.ts covers (its APPROVAL and USER_DECIDES lists; a wording
 // outside them is not caught).
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,6 +44,40 @@ function amendedRows(text: string): string[] {
 
 /** The row of the full-merge-autonomy amendment. */
 const autonomyRow = (text: string): string[] => amendedRows(text).filter((row) => /full merge autonomy/.test(row));
+/**
+ * Wording of the go-ahead route that the full-merge-autonomy amendment removed. Whole words only, so that ordinary
+ * words such as "independent reviewer" are not taken for the removed `independentReviews` route, and "go-ahead" with
+ * its hyphen, as every governing document spells it, so that an ordinary "we go ahead with …" is not either.
+ */
+const REMOVED_RULE = /\b(?:user-authorized|independent ?reviews?|protected[- ]paths?|go-ahead)\b/i;
+const SUPERSEDED = /superseded by the full-merge-autonomy amendment of 2026-12-20 below/;
+/**
+ * Amended rows after the autonomy row that a reviewer has read and accepted although they mention the removed route
+ * (for example to record it as history). None so far. A later row is not judged by its wording, since no word list
+ * tells a row that records the removal from one that restores it ("removed on 2026-12-20, is again required"): it
+ * passes only when its exact text is listed here, so a later mention of the route needs a deliberate, reviewed edit.
+ */
+const REVIEWED_LATER_ROWS: readonly string[] = [];
+/**
+ * The Amended rows up to and including the autonomy row are history and are frozen: the SHA-256 of their exact lines,
+ * joined by "\n". A row put in among them, or an edit of one (the autonomy row included), changes it, so the route
+ * cannot come back above the autonomy row or inside it either; a reviewed change to that history updates this digest
+ * in the same diff.
+ */
+const HISTORY_ROWS = 13;
+const HISTORY_DIGEST = "a98a1e6b4d0cac519e5f148c2209029aab7424b95635b5459261568e33140e2c";
+const historyDigest = (rows: string[], autonomyAt: number): string =>
+  createHash("sha256").update(rows.slice(0, autonomyAt + 1).join("\n")).digest("hex");
+/**
+ * The Amended rows that mention the removed route without being accounted for: a row before the autonomy row (at
+ * `autonomyAt`) needs the superseded marker; a row after it must be listed, verbatim, in `reviewed`. The autonomy row
+ * itself is the removal.
+ */
+function unmarkedRemovedRouteRows(rows: string[], autonomyAt: number, reviewed: readonly string[] = REVIEWED_LATER_ROWS): string[] {
+  return rows.filter(
+    (row, k) => k !== autonomyAt && REMOVED_RULE.test(row) && (k < autonomyAt ? !SUPERSEDED.test(row) : !reviewed.includes(row)),
+  );
+}
 
 /** Documents that restate the merge conditions (NEXORA-OP-1 §9 and the docs that describe the gate). */
 const RESTATEMENTS = [
@@ -146,7 +181,14 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     const rows = amendedRows(POLICY);
     const autonomy = autonomyRow(POLICY);
     expect(autonomy).toHaveLength(1);
-    expect(rows.at(-1)).toBe(autonomy[0]);
+    // It comes after every row it supersedes ("below"); later amendments may follow it.
+    const autonomyAt = rows.indexOf(autonomy[0] ?? "");
+    expect(autonomyAt).toBeGreaterThan(-1);
+    // Every row it supersedes says so and comes before it; a later row mentions the removed rule only once a reviewer
+    // has listed its exact text (REVIEWED_LATER_ROWS).
+    const superseded = rows.flatMap((row, k) => (SUPERSEDED.test(row) ? [k] : []));
+    expect(superseded.length).toBeGreaterThan(0);
+    expect(superseded.every((k) => k < autonomyAt)).toBe(true);
     expect(autonomy[0]).toMatch(/2026-12-20 — §2\.3\/§2\.5\/§3\/§7\/§8a\/§11/);
     expect(autonomy[0]).toMatch(/on the user's explicit instruction/);
     expect(autonomy[0]).toMatch(/the go-ahead machinery is removed/);
@@ -154,10 +196,88 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(autonomy[0]).toMatch(/PR #2 is the last PR opened by the agent that the user merges by hand/);
     expect(autonomy[0]).toMatch(/Gate integrity compares only the three gate files with `main`'s/);
     // Every earlier row that describes the go-ahead route stays as history, marked superseded.
-    const removedRule = /--user-authorized|independentReviews|protected paths|go-ahead/;
-    const older = rows.filter((row) => row !== autonomy[0] && removedRule.test(row));
+    const older = rows.slice(0, autonomyAt).filter((row) => REMOVED_RULE.test(row));
     expect(older.length).toBeGreaterThanOrEqual(5);
-    for (const row of older) expect(row).toMatch(/superseded by the full-merge-autonomy amendment of 2026-12-20 below/);
+    // Every row before the autonomy row that mentions the removed route is marked superseded; a later one is reviewed.
+    expect(unmarkedRemovedRouteRows(rows, autonomyAt)).toEqual([]);
+    // The history up to and including the autonomy row is frozen, so no row above it and no edit of it brings the route back.
+    expect(autonomyAt + 1).toBe(HISTORY_ROWS);
+    expect(historyDigest(rows, autonomyAt)).toBe(HISTORY_DIGEST);
+  });
+
+  it("the frozen history catches a row put in above the autonomy row and an edit of the autonomy row", () => {
+    const rows = amendedRows(POLICY);
+    const autonomyAt = rows.indexOf(autonomyRow(POLICY)[0] ?? "");
+    expect(historyDigest(rows, autonomyAt)).toBe(HISTORY_DIGEST);
+    // A row above the autonomy row that carries the superseded marker yet restores the route passes the marker check,
+    // and is caught by the digest (and the row count).
+    const above = "| Amended   | 2026-12-20 — §2.5: the go-ahead route, superseded by the full-merge-autonomy amendment of 2026-12-20 below, is again required |";
+    const inserted = [...rows.slice(0, autonomyAt), above, ...rows.slice(autonomyAt)];
+    expect(unmarkedRemovedRouteRows(inserted, autonomyAt + 1)).toEqual([]);
+    expect(historyDigest(inserted, autonomyAt + 1)).not.toBe(HISTORY_DIGEST);
+    // The autonomy row is exempt from the route check; an edit of it is caught by the digest.
+    const edited = rows.map((row, k) => (k === autonomyAt ? row.replace(/ \|$/, " The go-ahead (`--user-authorized`) is again required. |") : row));
+    expect(edited[autonomyAt]).not.toBe(rows[autonomyAt]);
+    expect(unmarkedRemovedRouteRows(edited, autonomyAt)).toEqual([]);
+    expect(historyDigest(edited, autonomyAt)).not.toBe(HISTORY_DIGEST);
+    // A row appended after the autonomy row leaves the frozen history as it is: the reviewed list judges it.
+    expect(historyDigest([...rows, "| Amended   | 2026-12-22 — §11: wording. |"], autonomyAt)).toBe(HISTORY_DIGEST);
+  });
+
+  it("the superseded marker is written once, as SUPERSEDED, and every check reuses it", () => {
+    // A second copy of the marker regex could drift from SUPERSEDED, so that the helper and an assertion classify rows
+    // differently (GF-0066). Test rows may still quote the marker words as text.
+    const source = read("tests/merge-gate-policy-text.test.ts");
+    const literal = ["/", SUPERSEDED.source, "/"].join("");
+    expect(source.split(literal)).toHaveLength(2);
+    expect(source).toContain(`const SUPERSEDED = ${literal};`);
+  });
+
+  it("a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text", () => {
+    const rows = amendedRows(POLICY);
+    const autonomyAt = rows.indexOf(autonomyRow(POLICY)[0] ?? "");
+    const stray = "| 2026-12-22 — §2.5: a merge of a permission-core PR runs `merge-pr -- <n> --user-authorized`. |";
+    const later = [...rows.slice(0, autonomyAt + 1), stray, ...rows.slice(autonomyAt + 1)];
+    expect(unmarkedRemovedRouteRows(later, autonomyAt)).toEqual([stray]);
+    const appended = [...rows, "| 2026-12-22 — §2.5: protected paths need the user's go-ahead. |"];
+    expect(unmarkedRemovedRouteRows(appended, autonomyAt)).toHaveLength(1);
+    // A later row is judged by the reviewed list, not by its words: the policy's own superseded rows put after the
+    // autonomy row without their marker (they say "no longer" or "is removed"), and other spellings of the route, are caught.
+    const marker = new RegExp(` — its [a-z-]+ route ${SUPERSEDED.source}`);
+    const revived = rows.slice(0, autonomyAt).filter((row) => marker.test(row) && /no longer/.test(row)).map((row) => row.replace(marker, ""));
+    expect(revived.length).toBeGreaterThanOrEqual(2);
+    expect(unmarkedRemovedRouteRows([...rows, ...revived], autonomyAt)).toEqual(revived);
+    const variants = [
+      "| 2026-12-22 — §2.5: a permission-core PR again needs the user's go-ahead (`--user-authorized`); the merge comment is removed. |",
+      "| 2026-12-22 — §2.5: Go-ahead restored: protected-paths PRs need `user-authorized` words. |",
+    ];
+    expect(unmarkedRemovedRouteRows([...rows, ...variants], autonomyAt)).toEqual(variants);
+    // Whole words only: an ordinary "independent reviewer" or "go-aheads" is not the removed route; `independentReviews` is.
+    const ordinary = ["| 2026-12-22 — §11: the independent reviewer's comment and the user's go-aheads on releases are now optional. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...ordinary], autonomyAt)).toEqual([]);
+    const field = ["| 2026-12-22 — §11: the ledger's `independentReviews` count again. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...field], autonomyAt)).toEqual(field);
+    // "go-ahead" only with its hyphen: an ordinary "we go ahead with …" is not the route.
+    const goAhead = ["| 2026-12-22 — §11: we go ahead with the release checklist. |"];
+    expect(unmarkedRemovedRouteRows([...rows, ...goAhead], autonomyAt)).toEqual([]);
+    // A later row is not judged by its wording: one that carries a history marker is caught whether it records the
+    // removal or restores the route, however it is phrased, until a reviewer lists its exact text.
+    const marked = [
+      "| 2026-12-22 — §2.5: the go-ahead route is restored; \"removed on 2026-12-20\" is false. |",
+      "| 2026-12-22 — §2.5: the `--user-authorized` route, removed on 2026-12-20, applies again. |",
+      "| 2026-12-22 — §2.5: protected paths, superseded by the full-merge-autonomy amendment of 2026-12-20, are reinstated. |",
+      "| 2026-12-22 — §2.5: the go-ahead route, removed on 2026-12-20, is again required. |",
+      "| 2026-12-22 — §2.5: the `--user-authorized` route, removed on 2026-12-20, stays out. |",
+    ];
+    expect(unmarkedRemovedRouteRows([...rows, ...marked], autonomyAt)).toEqual(marked);
+    // Listed verbatim by a reviewer, a later mention passes; a reworded copy of a listed row does not.
+    const recorded = "| 2026-12-22 — §2.5: the `--user-authorized` route, removed on 2026-12-20, stays out. |";
+    expect(unmarkedRemovedRouteRows([...rows, recorded], autonomyAt, [recorded])).toEqual([]);
+    const reworded = recorded.replace("stays out", "is again required");
+    expect(unmarkedRemovedRouteRows([...rows, reworded], autonomyAt, [recorded])).toEqual([reworded]);
+    // An earlier row needs the superseded marker itself; "removed" alone does not do there.
+    const early = ["| 2026-12-19 — §2.5: the go-ahead route is removed. |", ...rows];
+    expect(unmarkedRemovedRouteRows(early, autonomyAt + 1)).toHaveLength(1);
   });
 
   it("the one-topic Amended row names only §2.3 and §8a as amended (§11 is referenced, not amended)", () => {
@@ -271,7 +391,7 @@ describe("NEXORA-OP-1 history: the removed go-ahead comment (GF-0052, GF-0053)",
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatch(/never states that the PR is merged/);
     expect(rows[0]).toMatch(/reuses it instead of posting a second one/);
-    expect(rows[0]).toMatch(/superseded by the full-merge-autonomy amendment of 2026-12-20 below/);
+    expect(rows[0]).toMatch(SUPERSEDED);
   });
 
   it("the detectors find the sections and the Amended rows (the helpers themselves)", () => {
