@@ -115,11 +115,12 @@ it (NEXORA-OP-1 §2.5, §11).
    this PR, concluded success or neutral, and posted by an inline-findings review of its commit that belongs to it
    (the newest verdict completed before the review was submitted), clean or itself only carrying findings (so a
    finding whose inline-findings review never arrived refuses, also when it is carried to the head: push a new
-   commit; a run on any commit of the PR, the head included, still queued or running, an earlier verdict settling,
+   commit; a run on any commit of the PR, the head included, still queued or running, an earlier verdict settling (such a verdict completed after the head's settled one, so Graphify normally numbers it after the head's and the numbering refuses first: exit 1, re-run the head's review or push),
    or a commit whose newest run is the placeholder "Review started for this commit": exit 3), every verdict
    numbered by Graphify ("Review N · last reviewed `<commit>`") with the numbers exactly 1 to N and the head's N
    (a gap means a review of a commit force-pushed away or of another PR: exit 1), the verdicts chaining (each one's
-   Y the bugs of the one before it), Z no more than the distinct findings Graphify posted on the PR's earlier commits, and
+   Y the bugs of the one before it), Z no more than the distinct findings Graphify posted on the PR's earlier commits or in an earlier review of the head
+   (a re-review of the head; each finding comment tied to its review), and
    every finding on the PR
    resolved in the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
    `graphify-reviewed` says so (NEXORA-OP-1 §2.5); a completed head review made for another PR only refuses with exit 1 as well: a

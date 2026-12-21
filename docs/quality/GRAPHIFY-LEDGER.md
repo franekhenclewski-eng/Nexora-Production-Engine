@@ -138,11 +138,11 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   included) is made for this PR, concluded success or neutral, and has an inline-findings review of its commit
   that belongs to it (the newest verdict completed before the review was submitted), is clean or itself only carries
   findings (so every carried finding was posted on the PR and is triaged here; a run on any commit of the PR still
-  queued or running, an earlier verdict settling, or a commit whose newest run is the placeholder waits), every
+  queued or running, an earlier verdict settling (such a verdict completed after the head's settled one, so Graphify normally numbers it after the head's and the numbering refuses first: exit 1, re-run the head's review or push), or a commit whose newest run is the placeholder waits), every
   verdict carries Graphify's number ("Review N · last reviewed `<commit>`", its own commit) and the numbers are
   exactly 1 to N with the head's N (no review of a force-pushed commit or of another PR missing), the verdicts chain
   (each one's Y the bugs of the one before it), Z is no more than the distinct findings Graphify
-  posted on the PR's earlier commits, and every finding posted on the PR is
+  posted on the PR's earlier commits or in an earlier review of the head (a re-review of the head), and every finding posted on the PR is
   resolved here (no open entries); anything unreadable or any new finding keeps the refusal (NEXORA-OP-1 §2.5;
   PR #2's head a46cac6). When more than the ledger
   changed after the reviewed commit, it waits while Graphify's run on the head is queued or in progress and then

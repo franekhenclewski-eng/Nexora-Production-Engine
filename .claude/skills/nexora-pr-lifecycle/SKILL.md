@@ -41,7 +41,7 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     ledger changed since) with all its findings resolved; a completed head review, clean or with findings, is never
     passed over (exit 3 in the 5 minutes after it completes and while a re-run of it is queued, running or only
     started; then exit 1 when it was made for another PR only, or while its inline findings are missing [unless it
-    reports only findings carried from earlier reviews, each posted on an earlier commit by Graphify, every verdict
+    reports only findings carried from earlier reviews, each posted by Graphify on an earlier commit or in an earlier review of the head, every verdict
     of the PR posted or only carrying, numbered 1 to N without a gap, the verdicts chaining, all resolved; exit 3
     while a review of the PR is still pending]). When more than the ledger changed since the reviewed commit: exit 3
     while Graphify's run on the head is queued or in progress, exit 1 after that (step 7). Afterwards verify CI on

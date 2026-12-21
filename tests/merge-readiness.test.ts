@@ -1099,7 +1099,7 @@ describe("merge readiness: a head review that reports only findings carried from
     expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
   });
 
-  it("refuses when an earlier review without its inline findings cannot be read or has not settled", () => {
+  it("refuses when an earlier review without its inline findings cannot be read, or completed after the head's review", () => {
     const unreadable = carried({ prCommitRuns: [{ sha: MID, checkRuns: [midRun("2 issues found")] }, { sha: EARLIER, checkRuns: [earlierRun()] }] });
     expect(failing(unreadable)).toEqual(["graphify-reviewed"]);
     expect(detail(unreadable, "graphify-reviewed")).toMatch(/review of ddddddd .*reports findings, no inline-findings review of ddddddd belongs to it and its counts cannot be read/);
@@ -1140,7 +1140,7 @@ describe("merge readiness: a head review that reports only findings carried from
       const input = carried({ reviewComments });
       expect(failing(input)).toEqual(["graphify-reviewed"]);
       expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: null, headReviewed: false });
-      expect(detail(input, "graphify-reviewed")).toMatch(/Graphify posted only \d distinct finding\(s\) on the PR's earlier commits, fewer than the 8 still open, so at least \d was never posted or triaged/);
+      expect(detail(input, "graphify-reviewed")).toMatch(/Graphify posted only \d distinct finding\(s\) on the PR's earlier commits and in earlier reviews of the head, fewer than the 8 still open, so at least \d was never posted or triaged/);
     }
     // Control: exactly as many distinct keys posted as are open.
     expect(failing(carried({ reviewComments: postedOn(EARLIER, KEYS.slice(0, 8)) }))).toEqual([]);
@@ -1278,6 +1278,15 @@ describe("merge readiness: a head review that reports only findings carried from
     expect(failing(newer)).toEqual(["graphify-reviewed"]);
     expect(detail(newer, "graphify-reviewed")).toMatch(/the head's review is not Graphify's newest review of the PR \(review 3\)/);
     for (const input of [twice, other, unreadable]) expect(failing(input)).toEqual(["graphify-reviewed"]);
+    // A longer SHA that shares the head's first 7 characters names another commit; the head's SHA in upper case counts.
+    const headLine = (named: string): MergeReadinessInput => {
+      const input = carried();
+      const summary = withNumber(SUMMARY_A46, 2, HEAD).replace("`aaaaaaa`", `\`${named}\``);
+      return { ...input, checkRuns: input.checkRuns.map((r) => (r.name === GRAPHIFY_CHECK ? { ...r, output: { title: r.output?.title ?? null, summary } } : r)) };
+    };
+    expect(failing(headLine("aaaaaaa1"))).toEqual(["graphify-reviewed"]);
+    expect(detail(headLine("aaaaaaa1"), "graphify-reviewed")).toMatch(/review on aaaaaaa says it reviewed aaaaaaa, another commit/);
+    expect(failing(headLine(HEAD.slice(0, 12).toUpperCase()))).toEqual([]);
   });
 
   it("refuses, retryable, while a re-run of the head's own review is queued, in progress or only started", () => {
@@ -1292,6 +1301,73 @@ describe("merge readiness: a head review that reports only findings carried from
       expect(detail(input, "graphify-reviewed")).toMatch(/review of a+ has not settled \((a Graphify re-run of the head is still (queued|in_progress)|its newest Graphify run is "Review started for this commit")\)/);
       expect(evaluateMergeReadiness(input).retryable).toBe(true);
     }
+  });
+
+  it("waits (retryable) while a re-run follows a head review whose new findings were not posted (queued, in progress or only started)", () => {
+    for (const extra of [
+      run(GRAPHIFY_CHECK, null, "queued", { ...ofThisPr, id: 912 }),
+      run(GRAPHIFY_CHECK, null, "in_progress", { ...ofThisPr, id: 913 }),
+      run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Review started for this commit", summary: "" }, completed_at: new Date(NOW.getTime() - 1000).toISOString(), ...ofThisPr, id: 914 }),
+    ]) {
+      const verdict = headRun(SUMMARY_5FA, { id: 911 });
+      const input = carried({ checkRuns: [run(VERIFY_CHECK), verdict], headGraphifyRuns: [verdict, extra] });
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(detail(input, "graphify-reviewed")).toMatch(/at least 2 is new/);
+      expect(evaluateMergeReadiness(input).retryable).toBe(true);
+    }
+    // Control: with no re-run, waiting changes nothing (exit 1).
+    expect(evaluateMergeReadiness(carried({ checkRuns: [run(VERIFY_CHECK), headRun(SUMMARY_5FA)] })).retryable).toBe(false);
+  });
+
+  it("counts a re-review of the head that only carries what an earlier review of the head posted inline, also on a single-commit PR", () => {
+    // Review 1 of the head reported 9 findings and posted them inline (review 77); `@graphify review` brought Review 2
+    // of the same head: "0 of 9 fixed, 9 open", nothing new, so no inline-findings review of its own.
+    const first = headRun(withNumber(SUMMARY_FIRST, 1, HEAD), { id: 701, completed_at: minutesBefore(60) });
+    const again = headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 2, HEAD), { id: 702 });
+    const firstPosted: Review = { ...inlineReview(), id: 77, submitted_at: minutesBefore(59) };
+    const tied = postedOn(HEAD).map((c) => ({ ...c, pull_request_review_id: 77 }));
+    const input = carried({ checkRuns: [run(VERIFY_CHECK), again], headGraphifyRuns: [first, again], reviews: [firstPosted], reviewComments: tied, prCommitRuns: [] });
+    expect(failing(input)).toEqual([]);
+    expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
+    expect(detail(input, "graphify-reviewed")).toMatch(/inline-findings reviews of aaaaaaa;.*numbered 1 to 2/);
+    // With an earlier commit too: its keys and the head's earlier review's keys add up.
+    const twoCommits = carried({
+      checkRuns: [run(VERIFY_CHECK), headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 3, HEAD), { id: 702 })],
+      headGraphifyRuns: [
+        headRun(withNumber("**Since the last review:** 9 of 9 fixed, 0 open\n\n2 P1, 5 P2, 2 P3 bugs", 2, HEAD), { id: 701, completed_at: minutesBefore(30) }),
+        headRun(withNumber("**Since the last review:** 0 of 9 fixed, 9 open\n\n2 P1, 5 P2, 2 P3 bugs", 3, HEAD), { id: 702 }),
+      ],
+      reviews: [inlineReview(EARLIER), { ...inlineReview(), id: 77, submitted_at: minutesBefore(29) }],
+      reviewComments: [...postedOn(EARLIER, KEYS.slice(0, 1)), ...tied.slice(1)],
+      prCommitRuns: [{ sha: EARLIER, checkRuns: [earlierRun(withNumber(SUMMARY_FIRST, 1, EARLIER))] }],
+    });
+    expect(failing(twoCommits)).toEqual([]);
+    // A finding comment not tied to that review (no review id, or another review's) counts nowhere.
+    for (const reviewComments of [postedOn(HEAD), postedOn(HEAD).map((c) => ({ ...c, pull_request_review_id: 78 }))]) {
+      const unposted = carried({ ...input, reviewComments });
+      expect(failing(unposted)).toEqual(["graphify-reviewed"]);
+      expect(detail(unposted, "graphify-reviewed")).toMatch(/posted only 0 distinct finding\(s\) on the PR's earlier commits and in earlier reviews of the head/);
+      expect(evaluateMergeReadiness(unposted).retryable).toBe(false);
+    }
+    // The head's earlier review posted nothing inline: the backstop refuses (no review anywhere posted the findings).
+    const neverPosted = carried({ ...input, reviews: [] });
+    expect(failing(neverPosted)).toEqual(["graphify-reviewed"]);
+  });
+
+  it("waits (retryable) for an earlier commit's review still settling when Graphify numbered it before the head's (defence in depth)", () => {
+    // Completion order EARLIER (review 1), the head (review 3), MID (review 2, completed 10 s ago, still settling); the
+    // counts chain in completion order (9, then 8, then 8), so only the wait holds the merge.
+    const mid = midRun(withNumber("**Since the last review:** 0 of 8 fixed, 8 open\n\n1 P1, 5 P2, 2 P3 bugs", 2, MID), { completed_at: new Date(NOW.getTime() - 10_000).toISOString() });
+    const input = carried({
+      checkRuns: [run(VERIFY_CHECK), headRun(withNumber(SUMMARY_A46, 3, HEAD))],
+      prCommitRuns: [
+        { sha: MID, checkRuns: [mid] },
+        { sha: EARLIER, checkRuns: [earlierRun(withNumber(SUMMARY_FIRST, 1, EARLIER))] },
+      ],
+    });
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(detail(input, "graphify-reviewed")).toMatch(/review of ddddddd has not settled/);
+    expect(evaluateMergeReadiness(input).retryable).toBe(true);
   });
 
   it("refuses when the PR's earlier commits were not read, or GitHub lists only part of them", () => {
