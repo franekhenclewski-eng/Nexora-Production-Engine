@@ -111,8 +111,10 @@ it (NEXORA-OP-1 §2.5, §11).
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
    never are, push a new commit) — unless it reports only findings carried from earlier reviews of the PR: its
    "Since the last review: X of Y fixed, Z open" line and findings line ("N P1, N P2, N P3 bugs") read, the total at
-   most Z (none new), an earlier Graphify inline-findings review on the PR, and every finding on the PR resolved in
-   the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
+   most Z (none new), every earlier Graphify review of the PR that reports findings posted inline on its commit or
+   itself only carrying findings (so a finding whose inline-findings review never arrived refuses, also when it is
+   carried to the head: push a new commit), at least one earlier inline-findings review, and every finding on the PR
+   resolved in the ledger (Graphify posts inline findings only for new ones; PR #2's head a46cac6); then it counts, and
    `graphify-reviewed` says so (NEXORA-OP-1 §2.5); a completed head review made for another PR only refuses with exit 1 as well: a
    new commit on this PR's branch gets a review made for this PR.
    Exit 1 means a real problem: fix it (§5), push, re-validate — except a missing Verify or Graphify run
