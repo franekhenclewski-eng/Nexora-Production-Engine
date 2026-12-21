@@ -1161,10 +1161,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "The policy walk reads every file the repository tracks (git ls-files -z, no pathspec): a directory with its own .git entry, .claude/worktrees/, or one named node_modules, .git, dist, coverage or out is skipped only when the repository tracks nothing under it, and one that holds tracked files is read in tracked-only mode, so neither a .git entry nor a directory name (a ':'-named one included) hides a tracked file from the secret scan and the link checks; untracked build output and nested checkouts stay out (round 2 independent review R-other-0, R-other-3). In a git checkout a failing git ls-files (git missing, a refused repository such as dubious ownership, a broken index) fails the check instead of falling back to the plain-copy walk that skips those directories.",
       "evidence": [
-        "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan"
-      ],
-      "resolution": "A directory with its own .git entry is skipped by the policy walk only when the repository tracks nothing under it (git ls-files), so a .git placed next to tracked files no longer hides them from the secret scan and the link checks; .claude/worktrees stays skipped."
+        "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan",
+        "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory",
+        "test:tests/graphify-ledger.test.ts › fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)"
+      ]
     },
     {
       "id": "GF-0044",
@@ -1187,10 +1189,10 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "graphifyRunBelongsTo counts a check run's pull_requests entry only when it names this PR's number AND a base.repo.url of this repository (GitHub always gives it); an entry without a base repository no longer links the run to the PR.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › GF-0044 does not count a run whose pull_requests entry names no base repository"
-      ],
-      "resolution": "graphifyRunBelongsTo counts a check run's pull_requests entry only when it names this PR's number AND a base.repo.url of this repository (GitHub always gives it); an entry without a base repository no longer links the run to the PR."
+      ]
     },
     {
       "id": "GF-0045",
@@ -1213,10 +1215,11 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, the reason appended to its notes, an earlier note kept), instead of throwing and recording nothing; a dismissal the user decided stands. The triage report shows the reopened entry as open and blocking with the reason (\"Reopened by this update\"), and without --update says that recording the review reopens it (round 2 independent review R-other-2).",
       "evidence": [
-        "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording"
-      ],
-      "resolution": "recordReview reopens a false-positive entry dismissed without user-decision evidence when a review gates it as blocking (status open, blocking true, a note), instead of throwing and recording nothing; a dismissal the user decided stands."
+        "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording",
+        "test:tests/graphify-ledger.test.ts › R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note"
+      ]
     },
     {
       "id": "GF-0046",
@@ -1239,10 +1242,328 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
+      "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated).",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0046 a named booking system"
+      ]
+    },
+    {
+      "id": "GF-0047",
+      "title": "A PR can invent the independent review that unlocks merging",
+      "aliases": [],
+      "graphifyKeys": [
+        "9e9b9d293435711cc842b4daea1cec20dc9e782378b75c45c7bd1e10a87be6db"
       ],
-      "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated)."
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994016066"
+      ],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b88500bb7591277197d319607b369ab0b54f25f4244f464dd590a8be6e256cec"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "No record in the ledger can stand in for Graphify's review of the head. The go-ahead path and the ledger's independentReviews were removed on 2026-12-20 with the rule that the agent merges every ready PR it opened (NEXORA-OP-1 §2.5): the ledger schema refuses the key, so a ledger at the head that carries it stops the gate (exit 2). graphify-reviewed passes when the head has its own settled Graphify review made for this PR; otherwise when R, the PR's latest commit with such a review, is an ancestor of the head (compare R...H) and the only path that differs between R's and the head's full trees is docs/quality/graphify-ledger.json (any other added, removed, modified or mode-changed path, a rename, a symbolic link or a submodule breaks it); otherwise it waits (exit 3) while Graphify's run on the head is queued or in progress, and then refuses (exit 1): wait for Graphify's review of the head while the head has no Graphify run yet; when its run on the head completed without a review (\"Not reviewed: …\"), the refusal says that waiting brings none and a new push to the PR's branch gets a new run, while with only the placeholder \"Review started for this commit\" completed on the head it still says to wait, because the review runs in a newer run (NEXORA-OP-1 §2.5, §11).",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › refuses (exit 1) when more than the ledger changed since R and Graphify's run on the head is not going: only Graphify's review of the head unlocks the merge",
+        "test:tests/merge-readiness.test.ts › counts the head as reviewed when the ledger is the only path that differs since R",
+        "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: another file in docs/quality/ modified",
+        "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: the ledger's mode changed",
+        "test:tests/merge-readiness.test.ts › does not count the head as reviewed when anything but the ledger changed since R: the ledger renamed",
+        "test:tests/merge-readiness.test.ts › needs R to be an ancestor of the head and every read to have succeeded (fail closed)",
+        "test:tests/merge-readiness.test.ts › waits (retryable) while Graphify's run on the head is queued or in progress and more than the ledger changed",
+        "test:tests/merge-readiness.test.ts › with no Graphify run on the head yet, says to wait for Graphify's review of the head",
+        "test:tests/merge-readiness.test.ts › when Graphify's run on the head completed without a review (Not reviewed: review limit reached), says a new push gets a new run, not to wait (NEXORA-OP-1 §2.5)",
+        "test:tests/merge-readiness.test.ts › refuses (exit 1, no merge) after Graphify's run on the head completed without a review, and says a new push gets a new run",
+        "test:tests/merge-readiness.test.ts › with only the placeholder \"Review started for this commit\" completed on the head, says to wait (the review runs in a newer run), not to push",
+        "test:tests/merge-readiness.test.ts › GF-0047: the ledger at the head cannot record its way past the review: a ledger with independentReviews stops the gate (exit 2, no merge)",
+        "test:tests/merge-readiness.test.ts › merges with only the ledger changed since the reviewed commit",
+        "test:tests/graphify-ledger.test.ts › refuses a ledger that still carries independentReviews, empty or not (an unknown key)",
+        "test:tests/graphify-ledger.test.ts › check:ledger refuses a ledger file that still carries independentReviews"
+      ]
+    },
+    {
+      "id": "GF-0048",
+      "title": "A background subshell's trap is not re-checked in its own directory when a trap with the same text already exists",
+      "aliases": [],
+      "graphifyKeys": [
+        "411fec0157689a101384f4b2f9a5118b6811e9a270d45c909167186b6ade4597"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443461"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "registerTrap now registers a trap set in a background, pipeline or other asynchronous subshell for the check in that process's final state before the duplicate-text return (deduplicated per process and text), so a trap the subshell inherited from its parent with the same text is still checked after the line's later commands.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a parent trap and a background subshell that cds",
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies the trap text inherited from an enclosing subshell",
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a nested background subshell",
+        "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a pipeline member"
+      ]
+    },
+    {
+      "id": "GF-0049",
+      "title": "On Windows, npm resolved to npm.cmd is spawned without a shell and fails before `npm ci` runs",
+      "aliases": [],
+      "graphifyKeys": [
+        "e0a970752c065d1b9f7bd1332658ef04daaef67d4ed928518737977964f68b7b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443536"
+      ],
+      "file": "scripts/merge-pr.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/merge-pr.mjs (npmCommand) no longer spawns npm's Windows shim: on win32 it tries only PATHEXT's extensions, takes git only as a .exe or .com, and runs the node_modules/npm/bin/npm-cli.js beside npm.cmd or the extensionless sh script with this process's node (real path outside the local checkout), never a shell; without that file it stops with a clear SetupError before fetching instead of a spawn EINVAL/ENOENT. A native npm.exe runs as found; Linux is unchanged.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › on Windows runs the npm-cli.js beside npm's shim with this node, never npm.cmd or the extensionless sh script",
+        "test:tests/merge-pr-wrapper.test.ts › on Windows refuses an npm shim without its npm-cli.js or with one in the checkout, starts git only as a .exe, and runs an npm.exe as found"
+      ]
+    },
+    {
+      "id": "GF-0050",
+      "title": "CI check passes when any line reads `run: node scripts/check-policy.mjs`, even if that line is not an active step",
+      "aliases": [],
+      "graphifyKeys": [
+        "a8cd590cfe692b740a18cd8c7c2f574f3635a6174d493ac36468b699a007744c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443538"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "scripts/check-policy.mjs replaces the text regex with a parse of ci.yml by the yaml package (in a child process without the GitHub Actions file-command variables or RUNNER_* variables, which only raises the bar and is no isolation: the runner keeps those files at a predictable path the child could still write, and later steps run dependency code anyway; from the script's own node_modules; skipped when there is no node_modules, fails closed when node_modules lacks it and never runs it from a checkout that tracks a file under node_modules, which check:policy also refuses, so CI's first, pre-install step runs node built-ins only): the job verify must report the required check, keep only allowed workflow and job keys, start with checkout/setup-node (each at a version tag, not a commit SHA, and with only the inputs fetch-depth, or node-version-file, node-version and cache, so no ref, repository or path makes the policy steps check another tree; both readings check this, round-5 review), then the policy step, npm ci --ignore-scripts and the policy step again, each with only a name and a run, and run npm run check:ledger as a step; aliases, merge keys, directives (also after a byte order mark, and again from the directives the package read) and duplicate keys are refused. No other job in ci.yml or in any other workflow file may report or be able to report the required check (by its name or id in any letter case, by a name with a ${{ }} expression, or by a matrix that appends \" (<values>)\"). Because loading the yaml package runs its code, the parse runs last, after the node_modules/.bin scan, the lockfile checks, the secret scan and the line reading, so a tampered yaml can no longer hide a planted sh. The round-3 line reader still runs as well.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check skipped by if: false",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check only as text inside another step's block scalar",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check only in a job that never runs",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check in a job that no longer reports the required check",
+        "test:tests/merge-pr-wrapper.test.ts › accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check",
+        "test:tests/merge-pr-wrapper.test.ts › parses ci.yml only with the yaml package of the script's own checkout: skipped before the install, fails closed without it",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check while another job's name is an expression GitHub evaluates to the required check",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check while a matrix job reports it as its name and matrix values",
+        "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a job named after the required check",
+        "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a job whose name is an expression",
+        "test:tests/merge-pr-wrapper.test.ts › accepts another workflow file whose jobs cannot report the required check",
+        "test:tests/merge-pr-wrapper.test.ts › refuses a planted node_modules/.bin/sh even when the yaml package deletes it as it loads",
+        "test:tests/merge-pr-wrapper.test.ts › never runs a committed node_modules/yaml (CI's first policy step) and refuses tracked files under node_modules",
+        "test:tests/merge-pr-wrapper.test.ts › runs the installed yaml package without the GitHub Actions file-command variables or RUNNER_* variables",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step checks out another ref",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step checks out another repository",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step takes the action at a commit SHA",
+        "test:tests/merge-pr-wrapper.test.ts › accepts setup steps with only the allowed inputs, or none, at a version tag",
+        "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a %YAML 1.1 directive after a byte order mark"
+      ]
+    },
+    {
+      "id": "GF-0051",
+      "title": "A failed merge request is reported as \"not merged by this run\" without checking whether GitHub actually merged the PR",
+      "aliases": [],
+      "graphifyKeys": [
+        "17983e826e595baf81c5469636a76e889b7eb92f3a0de3e090964b7dd75dd9f3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443541"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "runMergePr no longer guesses the outcome of the merge request: whatever the PUT answers (accepted, an error such as a lost answer, merged: false, or an answer it cannot read), it reads the PR again and reports the state it reads (MERGE_OUTCOME_EXIT, within the CLI's documented 0-3): merged at the evaluated head, by this request or a concurrent one, exits 0; not merged exits 1, with GitHub's reason and the PR's state, merged flag, head and merge commit, only after GitHub definitely refused the request (an HTTP 4xx status, or merged: false; isDefiniteRefusal); a state it cannot vouch for (the re-read fails; an accepted request, an unreadable answer, or a call that failed without a definite answer, such as a 5xx, a timeout or a reset connection after which GitHub may still be applying the merge, reads unmerged; or the PR is merged at another head) exits 2 with 'check PR #N by hand'. The mapping is documented in the CLI header, PR-LIFECYCLE §8 and the nexora-pr-lifecycle Skill. The go-ahead comment, and NEXORA-OP-1 §2.5 step 4 that described it, were removed on 2026-12-20 with the rule that the agent merges every ready PR it opened; this re-read of the PR is kept; the header of scripts/merge-pr.mjs now restates the CLI's 0/1/2/3 meanings (tests/merge-pr-wrapper.test.ts).",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › GF-0051: a lost answer to a merge request that GitHub applied reads the PR again and reports it merged (exit 0)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state",
+        "test:tests/merge-readiness.test.ts › GF-0051: GitHub's answer merged: false is a refusal: the PR read again decides (exit 1 when it is not merged)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a failed merge request whose re-read fails reports the state as unknown (exit 2), never as not merged",
+        "test:tests/merge-readiness.test.ts › GF-0051: an unreadable answer is never taken as a merge: merged when the PR reads merged (exit 0), unknown when it reads unmerged (exit 2)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a PR merged by someone else at another head is not reported as merged by this run (exit 2)",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request that fails without a definite answer (gateway-timeout) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request that fails without a definite answer (reset) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'",
+        "test:tests/merge-readiness.test.ts › GF-0051: only an HTTP 4xx status is a definite refusal; a 5xx, a timeout, a reset or no status is not",
+        "test:tests/merge-readiness.test.ts › documents the outcome codes within the CLI's 0-3: merged 0, not merged 1, unknown 2"
+      ]
+    },
+    {
+      "id": "GF-0052",
+      "title": "A failed merge leaves a comment saying the PR was merged",
+      "aliases": [],
+      "graphifyKeys": [
+        "2dfae4660baec3ae07f98dc9e245f31e7ad4ecc48b53e635a65a3878978df881"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443547"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened without the user's go-ahead (NEXORA-OP-1 §2.5), so the gate posts no go-ahead comment at all (goAheadComment, goAheadMarker and --user-authorized are gone) and writes nothing but the merge request. What a run says about the merge comes only from reading the PR again after the merge request (GF-0051).",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › the CLI exports no goAheadComment",
+        "test:tests/merge-readiness.test.ts › the CLI exports no goAheadMarker",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request",
+        "test:tests/merge-readiness.test.ts › --user-authorized is an unknown option: exit 2 and nothing is called",
+        "test:tests/merge-readiness.test.ts › GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state"
+      ]
+    },
+    {
+      "id": "GF-0053",
+      "title": "A go-ahead comment whose response cannot be parsed makes the run exit with nothing merged, and a rerun posts a second comment",
+      "aliases": [],
+      "graphifyKeys": [
+        "bd79c476704c98d51b854a14cf4318577580ca750ddaa18935c3ccd2b1360530"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443556"
+      ],
+      "file": "src/github/merge-pr-cli.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened without the user's go-ahead (NEXORA-OP-1 §2.5), so there is no go-ahead comment to post, look up or reuse (recordGoAhead, findGoAheadComment and the issue-comment reads are gone); the gate's only write is the merge request. GET user is still read, now for pr-author, on each evaluation: once with --dry-run, and twice in a merge (the first evaluation and the pinned re-check right before the merge request, so pr-author is checked again just before merging); a failed read stops the run (exit 2) with nothing merged.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › the CLI exports no recordGoAhead",
+        "test:tests/merge-readiness.test.ts › the CLI exports no findGoAheadComment",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request",
+        "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the account the gate runs as cannot be read",
+        "test:tests/merge-readiness.test.ts › reads GET user on each evaluation: once with --dry-run, twice in a merge (the first read and the pinned re-check)",
+        "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the re-check cannot read the account the gate runs as"
+      ]
+    },
+    {
+      "id": "GF-0054",
+      "title": "Test named for a 'vitest-like' package actually uses @​x/eslint, so the case label misdescribes what is tested",
+      "aliases": [],
+      "graphifyKeys": [
+        "d6902f53370444a755c9d7da125f12224894c7a0a2a15575e6dce1906edc0072"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4994443559"
+      ],
+      "file": "tests/merge-readiness.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "4b2688abe1516931283c4c89ee03b52e81401d190b760d3df9a2ab877a053816"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The code was removed on 2026-12-20 with the rule: the agent merges every ready PR it opened, permission-core PRs included (NEXORA-OP-1 §2.5), so the gate no longer reads package.json or package-lock.json and the lockfile refusal (SHADOWABLE_BINS, changedGateRuntimeLock) and its mislabelled rows are gone with it.",
+      "evidence": [
+        "test:tests/merge-readiness.test.ts › the gate exports no SHADOWABLE_BINS",
+        "test:tests/merge-readiness.test.ts › the gate exports no changedGateRuntimeLock",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request"
+      ]
+    },
+    {
+      "id": "GF-0055",
+      "title": "The policy check accepts workflow edits that widen CI token permissions",
+      "aliases": [],
+      "graphifyKeys": [
+        "ad130039205ca0e2b2073aea6638a3f7d3ef00f6af9e8969f052481bbc305163"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4995388269"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "5fa82a29f7803043665bf81c0ac3d4ddcd5c600913122f08447687fa73f2eb4b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write-all token for the workflow",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write scope added at the workflow level",
+        "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with contents: write for the verify job"
+      ],
+      "resolution": "ciWorkflowProblems (scripts/check-policy.mjs) now checks the value of permissions at the workflow and the verify job level: only contents: read is allowed, and any other scope only as none; write-all, read-all, a write scope or a non-mapping value is refused (NEXORA-OP-1 §2.5 names the rule). The three new cases fail on the checker without the fix. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0."
+    },
+    {
+      "id": "GF-0056",
+      "title": "A finding title with a backslash before a pipe (\\\\|) splits its row in the triage table",
+      "aliases": [],
+      "graphifyKeys": [
+        "567af4d39a369be2d8f9f36084dc714675ccb5312e94b17ac52d410c583b488b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/2#discussion_r4995388282"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "5fa82a29f7803043665bf81c0ac3d4ddcd5c600913122f08447687fa73f2eb4b"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › a finding title with a backslash or a pipe stays in its own table cell"
+      ],
+      "resolution": "In JavaScript source the regex literal /\\\\/g is one escaped backslash, so it matches a single backslash, and the replacement string \"\\\\\\\\\" is two backslashes: renderTriage's cell() turns a title's a\\|b into a\\\\\\|b (an escaped backslash, then an escaped pipe), which stays in one cell. The finding reads the source as if the regex matched two backslashes. The regression test feeds a title with a backslash before a pipe and checks the escaped cell and that no unescaped pipe splits it. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0."
     }
   ]
 }

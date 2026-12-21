@@ -1,44 +1,44 @@
 // The gated merge (NEXORA-OP-1 §2.5): readiness conditions, argument parsing and the CLI flow with a
-// fake `gh` (no network).
+// fake `gh` (no network). Since 2026-12-20 the agent merges every ready PR it opened, permission-core PRs
+// included: the protected-paths condition, --user-authorized and the go-ahead comment are gone (tests below
+// prove it), and pr-author refuses a PR opened by anyone but the account the gate runs as.
 import { describe, expect, it } from "vitest";
-import { parseArgs, repoFromRemoteUrl, runMergePr, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
+import * as cliModule from "../src/github/merge-pr-cli.js";
+import { isDefiniteRefusal, MERGE_OUTCOME_EXIT, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
+import * as gateModule from "../src/github/merge-readiness.js";
 import {
   CONDITION_IDS,
   GATE_FILES,
-  GATE_PACKAGE_SCOPES,
-  GATE_RUNTIME_PACKAGES,
   GITHUB_ACTIONS_APP_ID,
   GRAPHIFY_APP,
   GRAPHIFY_BOT,
   GRAPHIFY_CHECK,
   GRAPHIFY_INLINE_REVIEW_MARKER,
   GRAPHIFY_SETTLE_MS,
-  PROTECTED_ANYWHERE,
-  PROTECTED_PATHS,
-  PROTECTED_PACKAGE_SCRIPTS,
+  LEDGER_PATH,
   REQUIRED_RULE_TYPES,
   VERIFY_CHECK,
-  changedGateRuntimeLock,
-  changedGateRuntimeManifest,
-  changedProtectedScripts,
   evaluateMergeReadiness,
-  foldPath,
   type BranchRule,
   type CheckRun,
-  type ChangedFile,
   type CommitRuns,
   type GateFile,
-  type HeadTree,
   type MergeReadinessInput,
   type PullRequest,
+  type CommitTree,
+  type RangeCompare,
   type Review,
   type ReviewComment,
+  type SinceReviewed,
+  type TreeEntry,
 } from "../src/github/merge-readiness.js";
 import { parseLedger, type Ledger } from "../src/quality/graphify-ledger.js";
 
 const REPO = "owner/repo";
-/** A PR that is not on the user-authorized list of PRs that change protected paths. */
+/** The PR under test. */
 const N = 2;
+/** The account the gate runs as (`gh api user`); the agent opened the PR under test with it. */
+const VIEWER = "agent";
 const HEAD = "a".repeat(8) + "0123456789abcdef".repeat(3) + "b".repeat(8);
 const OLD_HEAD = "c".repeat(64);
 const KEY_FIXED = "1".repeat(64);
@@ -59,7 +59,7 @@ function pr(overrides: Partial<PullRequest> = {}): PullRequest {
     merged: false,
     mergeable: true,
     mergeable_state: "clean",
-    changed_files: 1,
+    user: { login: VIEWER },
     head: { sha: HEAD, ref: "claude/x", repo: { full_name: REPO } },
     base: { ref: "main", repo: { full_name: REPO } },
     ...overrides,
@@ -96,6 +96,61 @@ const RULES: BranchRule[] = [
 
 const sameGate = (): GateFile[] => GATE_FILES.map((path) => ({ path, local: `// ${path}`, main: `// ${path}` }));
 
+/** A commit of the PR before the head that Graphify reviewed (git object ids here are SHA-256: 64 hex). */
+const EARLIER_SHA = "e".repeat(64);
+/**
+ * An independent-review record as the ledger's removed `independentReviews` list held it (until 2026-12-20): the
+ * ledger schema now refuses the key, so no record can stand in for Graphify's review of the head (GF-0047).
+ */
+const independentReview = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  pr: N,
+  graphifyReviewedCommit: EARLIER_SHA,
+  reviewedThrough: HEAD,
+  reviewedAt: "2026-12-20",
+  reviewer: "agent review workflow: review dimensions and adversarial verification",
+  scope: "every file changed between the two commits",
+  findings: 0,
+  resolution: "nothing to resolve",
+  verdict: "clean",
+  ...overrides,
+});
+
+/** A file (blob) or directory (tree) entry of a commit's recursive tree; the object ids are placeholders. */
+const blob = (sha: string, mode = "100644"): TreeEntry => ({ mode, type: "blob", sha: sha.padEnd(64, "0") });
+const dir = (sha: string): TreeEntry => ({ mode: "040000", type: "tree", sha: sha.padEnd(64, "0") });
+/** The tree of the commit Graphify reviewed (R), with the ledger and its neighbours. */
+const REVIEWED_TREE: Record<string, TreeEntry> = {
+  docs: dir("d1"),
+  "docs/STATUS.md": blob("51"),
+  "docs/quality": dir("a1"),
+  "docs/quality/GRAPHIFY-LEDGER.md": blob("61"),
+  [LEDGER_PATH]: blob("71"),
+  src: dir("81"),
+  "src/x.ts": blob("91"),
+};
+/** A commit's tree: REVIEWED_TREE with `changes` applied (null removes a path). */
+const treeAt = (commit: string, changes: Record<string, TreeEntry | null> = {}): CommitTree => {
+  const entries = new Map(Object.entries(REVIEWED_TREE));
+  for (const [path, entry] of Object.entries(changes)) {
+    if (entry === null) entries.delete(path);
+    else entries.set(path, entry);
+  }
+  return { commit, entries };
+};
+/** The ledger rewritten after R (the directories that hold it change with it). */
+const LEDGER_ONLY: Record<string, TreeEntry | null> = { docs: dir("d2"), "docs/quality": dir("a2"), [LEDGER_PATH]: blob("72") };
+/** R...H as GitHub compares them: R is an ancestor of the head. */
+const aheadOf = (reviewed: string, over: Record<string, unknown> = {}): RangeCompare =>
+  ({ base: reviewed, head: HEAD, compare: { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: reviewed }, ...over } }) as RangeCompare;
+/** What changed since R: the head's tree is R's with `changes` (by default only the ledger). */
+const sinceOf = (reviewed = EARLIER_SHA, changes: Record<string, TreeEntry | null> = LEDGER_ONLY, compare: RangeCompare = aheadOf(reviewed)): SinceReviewed => ({
+  compare,
+  reviewedTree: treeAt(reviewed),
+  headTree: treeAt(HEAD, changes),
+});
+/** Since R, more than the ledger changed: src/x.ts was modified. */
+const CODE_CHANGED: Record<string, TreeEntry | null> = { ...LEDGER_ONLY, src: dir("82"), "src/x.ts": blob("92") };
+
 function ledger(withOpen = false): Ledger {
   const base = {
     title: "a finding",
@@ -117,25 +172,15 @@ function ledger(withOpen = false): Ledger {
   });
 }
 
-/** The head's tree with every changed, not removed, file as an ordinary file (mode 100644), plus `modes`. */
-const treeOf = (files: readonly ChangedFile[], modes: Record<string, string> = {}): HeadTree => ({
-  modes: new Map([...files.filter((f) => f.status !== "removed").map((f): [string, string] => [f.filename, "100644"]), ...Object.entries(modes)]),
-});
-
-/** A ready input; unless `headTree` is overridden, the head's tree holds the changed files as ordinary files. */
+/** A ready input. */
 function ready(overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput {
-  const input = readyWithoutTree(overrides);
-  return "headTree" in overrides ? input : { ...input, headTree: treeOf(input.changedFiles) };
-}
-
-function readyWithoutTree(overrides: Partial<MergeReadinessInput>): MergeReadinessInput {
   return {
     pr: pr(),
+    viewer: VIEWER,
     checkRuns: [run(VERIFY_CHECK), run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success")],
     statuses: [],
     reviews: [inlineReview()],
     reviewComments: [{ body: marker(KEY_FIXED), commit_id: HEAD }],
-    changedFiles: [{ filename: "src/x.ts" }, { filename: "docs/STATUS.md" }],
     gateFiles: sameGate(),
     rules: RULES,
     ledger: ledger(),
@@ -166,9 +211,10 @@ describe("evaluateMergeReadiness (NEXORA-OP-1 §2.5)", () => {
     ["base-main", { pr: pr({ base: { ref: "develop", repo: { full_name: REPO } } }) }],
     ["same-repo", { pr: pr({ head: { sha: HEAD, ref: "x", repo: { full_name: "someone/repo" } } }) }],
     ["same-repo", { pr: pr({ head: { sha: HEAD, ref: "x", repo: null } }) }],
+    ["pr-author", { pr: pr({ user: { login: "someone" } }) }],
+    ["pr-author", { pr: pr({ user: null }) }],
     ["head-pinned", { expectedHead: "deadbee" }],
     ["gate-integrity", { gateFiles: sameGate().map((f, k) => (k === 0 ? { ...f, local: `${f.local} // weakened` } : f)) }],
-    ["protected-paths", { changedFiles: [{ filename: "src/github/merge-readiness.ts" }] }],
     ["server-rules", { rules: RULES.filter((r) => r.type !== "deletion") }],
     ["checks-complete", { checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK), run("Other", null, "in_progress")] }],
     ["verify-green", { checkRuns: [run(GRAPHIFY_CHECK)] }],
@@ -346,7 +392,7 @@ describe("merge readiness: a completed Graphify run is not yet a finished review
 
   it.each([
     [{ title: "2/5 · Fix before merging", summary: "2 issues found" }],
-    [{ title: "Review complete", summary: "3 findings" }],
+    [{ title: "3/5 · Review complete", summary: "3 findings" }],
     [{ title: "2/5 · Fix before merging", summary: "" }],
   ])("detects findings from other wordings and then requires the inline-findings review (%#)", (output) => {
     const input = ready({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success", "completed", { output })], reviews: [], reviewComments: [] });
@@ -374,29 +420,37 @@ describe("merge readiness: a completed Graphify run is not yet a finished review
   });
 });
 
-describe("merge readiness: one settled Graphify review of the PR suffices; the head's may be pending (NEXORA-OP-1 §2.5, §11)", () => {
-  const EARLIER = "e".repeat(40);
-  const OLDEST = "f".repeat(40);
+describe("merge readiness: one settled Graphify review of the PR, and the head's changes since covered before the merge (NEXORA-OP-1 §2.5, §11)", () => {
+  const EARLIER = EARLIER_SHA;
+  const OLDEST = "f".repeat(64);
   const queuedHead = [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")];
   /** GitHub lists the PR in a run whose check suite was pushed with the PR's branch. */
   const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
   const reviewedEarlier: CommitRuns[] = [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "neutral", "completed", ofThisPr)] }];
+  /** An earlier commit was reviewed; since then only the ledger changed (the head counts as reviewed). */
   const earlierInput = (overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
     ready({
       checkRuns: queuedHead,
       prCommitRuns: reviewedEarlier,
       reviews: [inlineReview(EARLIER)],
       reviewComments: [{ body: marker(KEY_FIXED), commit_id: HEAD, original_commit_id: EARLIER }],
+      ledger: ledger(),
+      sinceReviewed: sinceOf(EARLIER),
       ...overrides,
     });
 
-  it("is ready when the head's review is queued but an earlier commit was reviewed and its findings triaged", () => {
+  it("is ready when the head's review is queued, an earlier commit was reviewed and triaged, and only the ledger changed since", () => {
     const input = earlierInput();
     const result = evaluateMergeReadiness(input);
     expect(failing(input)).toEqual([]);
     expect(result.ready).toBe(true);
     expect(result.graphify).toEqual({ reviewedCommit: EARLIER, headReviewed: false });
-    expect(detail(input, "graphify-reviewed")).toMatch(new RegExp(`Graphify reviewed ${EARLIER.slice(0, 7)} .*review of the head ${HEAD.slice(0, 7)} is pending \\(queued.*triage it after the merge`));
+    expect(detail(input, "graphify-reviewed")).toMatch(
+      new RegExp(
+        `Graphify reviewed ${EARLIER.slice(0, 7)} .*not the head ${HEAD.slice(0, 7)} \\(queued.*the head counts as reviewed: the only path that differs between ${EARLIER.slice(0, 7)}'s tree and the head's is docs/quality/graphify-ledger\\.json, and ${EARLIER.slice(0, 7)} is an ancestor of the head`,
+      ),
+    );
+    expect(detail(input, "graphify-reviewed")).not.toMatch(/after the merge/);
     expect(detail(input, "checks-complete")).toMatch(/Graphify app's run on the head is queued \(not a required check\)/);
   });
 
@@ -483,6 +537,124 @@ describe("merge readiness: one settled Graphify review of the PR suffices; the h
     const input = earlierInput({ checkRuns: [...queuedHead, run("Other", null, "in_progress")] });
     expect(failing(input)).toEqual(["checks-complete"]);
     expect(evaluateMergeReadiness(input).retryable).toBe(true);
+  });
+
+  describe("GF-0047: the head counts as reviewed through Graphify's review of R only when the ledger is all that changed since R", () => {
+    const [r, h] = [EARLIER.slice(0, 7), HEAD.slice(0, 7)];
+    /** The head has no Graphify run (nothing to wait for), and more than the ledger changed since R. */
+    const settled = (overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
+      earlierInput({ checkRuns: [run(VERIFY_CHECK)], sinceReviewed: sinceOf(EARLIER, CODE_CHANGED), ...overrides });
+    const refusal = (input: MergeReadinessInput): string => {
+      const result = evaluateMergeReadiness(input);
+      expect(failing(input)).toEqual(["graphify-reviewed"]);
+      expect(result.ready).toBe(false);
+      expect(result.retryable).toBe(false);
+      return detail(input, "graphify-reviewed");
+    };
+
+    it("refuses (exit 1) when more than the ledger changed since R and Graphify's run on the head is not going: only Graphify's review of the head unlocks the merge", () => {
+      const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: review limit reached", summary: "" }, ...ofThisPr });
+      for (const input of [settled(), settled({ checkRuns: [run(VERIFY_CHECK), notReviewed] })]) {
+        const text = refusal(input);
+        expect(text).toContain(`Graphify reviewed ${r}`);
+        expect(text).toContain(`paths other than ${LEDGER_PATH} differ between ${r} and the head: src (modified), src/x.ts (modified)`);
+        expect(text).toContain("Graphify does not review a merged PR");
+        expect(text).not.toMatch(/after the merge|go-ahead|independent review|independentReviews|user-authorized/);
+      }
+    });
+
+    it("with no Graphify run on the head yet, says to wait for Graphify's review of the head", () => {
+      const text = refusal(settled());
+      expect(text).toContain(`wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push)`);
+      expect(text).not.toMatch(/push a new commit/);
+    });
+
+    it.each([
+      ["Not reviewed: review limit reached"],
+      ["Not reviewed: a newer commit was pushed"],
+    ])("when Graphify's run on the head completed without a review (%s), says a new push gets a new run, not to wait (NEXORA-OP-1 §2.5)", (title) => {
+      const completed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title, summary: "" }, ...ofThisPr });
+      for (const input of [settled({ checkRuns: [run(VERIFY_CHECK), completed] }), settled({ headGraphifyRuns: [completed] })]) {
+        const text = refusal(input);
+        expect(text).toContain(`Graphify's run on the head ${h} completed without a review, and waiting brings none: push a new commit to the PR's branch to get a new Graphify run`);
+        expect(text).not.toMatch(/wait for Graphify's review of the head/);
+      }
+    });
+
+    it("with only the placeholder \"Review started for this commit\" completed on the head, says to wait (the review runs in a newer run), not to push", () => {
+      const started = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Review started for this commit", summary: "" }, ...ofThisPr });
+      for (const input of [settled({ checkRuns: [run(VERIFY_CHECK), started] }), settled({ headGraphifyRuns: [started] })]) {
+        const text = refusal(input);
+        expect(text).toContain(`wait for Graphify's review of the head ${h} (its run "Review started for this commit" completed; the review itself runs in a newer Graphify run of the head)`);
+        expect(text).not.toMatch(/push a new commit/);
+      }
+      // A "Not reviewed: …" run beside the placeholder did end without a review: push advice.
+      const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: review limit reached", summary: "" }, ...ofThisPr });
+      expect(refusal(settled({ headGraphifyRuns: [started, notReviewed] }))).toContain("waiting brings none: push a new commit");
+    });
+
+    it("counts the head as reviewed when the ledger is the only path that differs since R", () => {
+      for (const checkRuns of [[run(VERIFY_CHECK)], queuedHead]) {
+        const input = settled({ checkRuns, sinceReviewed: sinceOf(EARLIER), ledger: ledger() });
+        expect(failing(input)).toEqual([]);
+        expect(detail(input, "graphify-reviewed")).toContain(`the head counts as reviewed: the only path that differs between ${r}'s tree and the head's is ${LEDGER_PATH}`);
+      }
+      // The head's tree identical to R's (an empty commit) holds exactly what Graphify reviewed.
+      const same = settled({ sinceReviewed: sinceOf(EARLIER, {}) });
+      expect(failing(same)).toEqual([]);
+      expect(detail(same, "graphify-reviewed")).toContain(`the head's tree is identical to ${r}'s`);
+    });
+
+    it.each<[string, Record<string, TreeEntry | null>, RegExp]>([
+      ["another file in docs/quality/ modified", { ...LEDGER_ONLY, "docs/quality/GRAPHIFY-LEDGER.md": blob("62") }, /docs\/quality\/GRAPHIFY-LEDGER\.md \(modified\)/],
+      ["another file in docs/quality/ added", { ...LEDGER_ONLY, "docs/quality/other.json": blob("63") }, /docs\/quality\/other\.json \(added\)/],
+      ["a file removed", { ...LEDGER_ONLY, "docs/STATUS.md": null }, /docs\/STATUS\.md \(removed\)/],
+      ["the ledger's mode changed", { ...LEDGER_ONLY, [LEDGER_PATH]: blob("72", "100755") }, /graphify-ledger\.json \(mode 100644 blob → 100755 blob\)/],
+      ["the ledger's mode changed, its content not", { [LEDGER_PATH]: blob("71", "100755") }, /graphify-ledger\.json \(mode 100644 blob → 100755 blob\)/],
+      ["another file's mode changed, its content not", { ...LEDGER_ONLY, "src/x.ts": blob("91", "100755") }, /src\/x\.ts \(mode 100644 blob → 100755 blob\)/],
+      ["the ledger renamed", { ...LEDGER_ONLY, [LEDGER_PATH]: null, "docs/quality/ledger.json": blob("71") }, /docs\/quality\/graphify-ledger\.json \(removed\)/],
+      ["the ledger renamed to a case variant", { ...LEDGER_ONLY, [LEDGER_PATH]: null, "docs/quality/Graphify-Ledger.json": blob("71") }, /Graphify-Ledger\.json \(added\)/],
+      ["the ledger turned into a symbolic link", { ...LEDGER_ONLY, [LEDGER_PATH]: { mode: "120000", type: "blob", sha: "73".padEnd(64, "0") } }, /\(mode 100644 blob → 120000 blob\)/],
+      ["a submodule added", { ...LEDGER_ONLY, "vendor/sub": { mode: "160000", type: "commit", sha: "c1".padEnd(64, "0") } }, /vendor\/sub \(added\)/],
+      ["a symbolic link added", { ...LEDGER_ONLY, "docs/quality/link": { mode: "120000", type: "blob", sha: "c2".padEnd(64, "0") } }, /docs\/quality\/link \(added\)/],
+      ["docs/quality replaced by a file", { [LEDGER_PATH]: null, "docs/quality/GRAPHIFY-LEDGER.md": null, "docs/quality": blob("a3") }, /docs\/quality \(mode 040000 tree → 100644 blob\)/],
+      ["a code file modified", CODE_CHANGED, /src\/x\.ts \(modified\)/],
+    ])("does not count the head as reviewed when anything but the ledger changed since R: %s", (_label, changes, message) => {
+      const text = refusal(settled({ sinceReviewed: sinceOf(EARLIER, changes) }));
+      expect(text).toContain(`paths other than ${LEDGER_PATH} differ between ${r} and the head: `);
+      expect(text).toMatch(message);
+    });
+
+    it("needs R to be an ancestor of the head and every read to have succeeded (fail closed)", () => {
+      for (const over of [{ status: "diverged", behind_by: 2 }, { status: "behind", ahead_by: 0, behind_by: 1 }, { status: "identical", ahead_by: 0 }, { merge_base_commit: { sha: OLD_HEAD } }])
+        expect(refusal(settled({ sinceReviewed: sinceOf(EARLIER, LEDGER_ONLY, aheadOf(EARLIER, over)) })), JSON.stringify(over)).toContain(`${r} is not an ancestor of the head`);
+      expect(refusal(settled({ sinceReviewed: sinceOf(EARLIER, LEDGER_ONLY, { base: EARLIER, head: HEAD, error: "HTTP 502: Bad Gateway" }) }))).toContain(
+        `comparing ${r} with the head failed (HTTP 502: Bad Gateway)`,
+      );
+      expect(refusal(settled({ sinceReviewed: sinceOf(EARLIER, LEDGER_ONLY, { ...aheadOf(EARLIER), head: OLD_HEAD } as RangeCompare) }))).toContain(`${r} was not compared with the head`);
+      expect(refusal(settled({ sinceReviewed: sinceOf(OLD_HEAD) }))).toContain(`${r} was not compared with the head`);
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), reviewedTree: { commit: EARLIER, error: "GitHub truncated the tree" } } }))).toContain(
+        `the tree of ${r} could not be read (GitHub truncated the tree)`,
+      );
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), headTree: { commit: HEAD, error: "HTTP 404" } } }))).toContain("the tree of the head could not be read (HTTP 404)");
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), reviewedTree: treeAt(OLD_HEAD) } }))).toContain(`the tree of ${r} was not read`);
+      expect(refusal(settled({ sinceReviewed: { ...sinceOf(EARLIER), headTree: treeAt(OLD_HEAD, LEDGER_ONLY) } }))).toContain("the tree of the head was not read");
+      expect(refusal(settled({ sinceReviewed: undefined }))).toContain(`what changed after ${r} was not read`);
+    });
+
+    it("waits (retryable) while Graphify's run on the head is queued or in progress and more than the ledger changed", () => {
+      for (const status of ["queued", "in_progress"]) {
+        const input = settled({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, status)] });
+        const result = evaluateMergeReadiness(input);
+        expect(failing(input)).toEqual(["graphify-reviewed"]);
+        expect(result.retryable).toBe(true);
+        expect(detail(input, "graphify-reviewed")).toMatch(/the head does not count as reviewed through e{7} \(paths other than .*\): waiting for Graphify's review of the head/);
+      }
+    });
+
+    it("the head's pinned SHA changes nothing: with more than the ledger changed since R and nothing to wait for, it refuses (exit 1)", () => {
+      for (const expectedHead of [undefined, HEAD, HEAD.slice(0, 7)]) expect(refusal(settled({ expectedHead }))).toContain(`wait for Graphify's review of the head ${h}`);
+    });
   });
 
   describe("a review of a commit this PR shares with another PR counts only when it belongs to this PR", () => {
@@ -572,523 +744,14 @@ describe("merge readiness: check runs count only from the expected app", () => {
   });
 });
 
-/** package.json text with the given scripts (and dependencies). */
-const pkg = (scripts: Record<string, string>, dependencies: Record<string, string> = { zod: "4.6.7" }): string => JSON.stringify({ name: "x", scripts, dependencies });
-const SCRIPTS: Record<string, string> = {
-  build: "tsc -p tsconfig.build.json",
-  typecheck: "tsc -p tsconfig.json --noEmit",
-  lint: "eslint .",
-  test: "vitest run",
-  "test:watch": "vitest",
-  "check:policy": "node scripts/check-policy.mjs",
-  "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
-  nexora: "tsx src/cli.ts",
-  "merge-pr": "tsx src/github/merge-pr-cli.ts",
-  verify: "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build",
-};
-
-describe("merge readiness: protected paths (the permission core) and the gate that runs", () => {
-  // A literal list, not PROTECTED_PATHS: dropping a path from the constant must fail this test.
-  const permissionCore = [
-    "docs/policy/OPERATING-POLICY.md",
-    "docs/policy/AMENDMENT.md",
-    ".claude/settings.json",
-    ".claude/settings.local.json",
-    "scripts/hooks/guard-git.mjs",
-    "scripts/hooks/another-hook.mjs",
-    "scripts/check-policy.mjs",
-    ".github/workflows/ci.yml",
-    "src/github/merge-readiness.ts",
-    "src/github/merge-pr-cli.ts",
-    "src/quality/graphify-ledger.ts",
-    // What decides which code the gate runs: tsx honours tsconfig `paths` (a mapping can swap zod).
-    "tsconfig.json",
-    "npm-shrinkwrap.json",
-    ".mcp.json",
-    // Protected in any directory.
-    "packages/site/.claude/settings.json",
-    "sub/.claude/settings.local.json",
-    "sub/.mcp.json",
-    ".npmrc",
-    "sub/.npmrc",
-    ".gitattributes",
-    ".claude/.gitattributes",
-    "node_modules/zod/index.js",
-    "src/node_modules/zod/index.js",
-    "src/github/node_modules/zod/package.json",
-  ];
-
-  it("protects exactly the permission core", () => {
-    expect([...PROTECTED_PATHS]).toEqual([
-      "docs/policy/",
-      ".claude/settings*.json",
-      "scripts/hooks/",
-      "scripts/check-policy.mjs",
-      ".github/workflows/ci.yml",
-      "src/github/",
-      "src/quality/graphify-ledger.ts",
-      "tsconfig.json",
-      "npm-shrinkwrap.json",
-      ".mcp.json",
-    ]);
-    expect([...PROTECTED_ANYWHERE]).toEqual([".claude/settings*.json", ".mcp.json", ".npmrc", ".gitattributes", "node_modules/"]);
-    expect([...GATE_PACKAGE_SCOPES]).toEqual(["src/package.json", "src/github/package.json", "src/quality/package.json"]);
-    expect([...GATE_RUNTIME_PACKAGES]).toEqual(["zod", "yaml", "tsx"]);
-    expect([...PROTECTED_PACKAGE_SCRIPTS]).toEqual(["verify", "merge-pr", "check:policy", "check:ledger", "lint", "typecheck", "test", "build"]);
-  });
-
-  it.each(permissionCore)("refuses a PR that changes %s (needs the user's go-ahead)", (filename) => {
-    const input = ready({ changedFiles: [{ filename: "src/x.ts" }, { filename }] });
-    expect(failing(input)).toEqual(["protected-paths"]);
-    expect(detail(input, "protected-paths")).toMatch(/explicit go-ahead.*§2\.5/);
-    expect(evaluateMergeReadiness(input).retryable).toBe(false);
-  });
-
-  it.each(permissionCore)("refuses a PR that renames %s away (old name checked)", (previous) => {
-    expect(failing(ready({ changedFiles: [{ filename: "elsewhere/moved.txt", previous_filename: previous }] }))).toEqual(["protected-paths"]);
-  });
-
-  it.each([
-    ".claude/agents/nexora-pr-steward.md",
-    ".claude/skills/nexora-pr-lifecycle/SKILL.md",
-    ".github/workflows/release.yml",
-    ".github/pull_request_template.md",
-    "docs/workflows/PR-LIFECYCLE.md",
-    "docs/STATUS.md",
-    "CLAUDE.md",
-    "tsconfig.build.json",
-    "src/quality/graphify-triage-cli.ts",
-    "tests/merge-readiness.test.ts",
-    ".nvmrc",
-  ])("merges an ordinary change to %s without the user (no longer protected)", (filename) => {
-    // Files under .claude/ are read at the head and checked for permission keys (see below); these carry none.
-    const input = ready({ changedFiles: [{ filename: "src/x.ts" }, { filename }], claudeFiles: [{ path: filename, text: "---\nname: x\ndescription: y\n---\n" }] });
-    expect(failing(input)).toEqual([]);
-    expect(detail(input, "protected-paths")).toMatch(/permission core/);
-  });
-
-  it("matches directories only as whole path segments, and exact files exactly", () => {
-    expect(failing(ready({ changedFiles: [{ filename: "src/githubber.ts" }, { filename: "docs/policy-notes.md" }, { filename: "package.json.bak" }, { filename: "notes/settings.json" }] }))).toEqual([]);
-    expect(failing(ready({ changedFiles: [{ filename: "scripts/hooks-notes.md" }, { filename: ".github/workflows/ci.yml.disabled" }, { filename: "src/my_node_modules.ts" }, { filename: "docs/tsconfig.json.md" }] }))).toEqual([]);
-  });
-
-  it.each([
-    ".claude/Settings.local.json",
-    ".CLAUDE/settings.json",
-    "scripts/Hooks/guard-git.mjs",
-    "docs/policy/operating-policy.md",
-    "Docs/Policy/new.md",
-    "TSCONFIG.JSON",
-    "SRC/GitHub/merge-readiness.ts",
-    ".NPMRC",
-    "src/Node_Modules/zod/index.js",
-    // NTFS drops trailing dots and spaces; full case folding maps the long s (ſ) to s and the Kelvin sign to k.
-    ".claude/settings.json.",
-    ".claude /settings.json",
-    "\u017fcripts/hooks/guard-git.mjs",
-    ".claude/settings.local.j\u017fon",
-    "pac\u212Aage.json",
-    "PACKAGE.JSON",
-    "Package-Lock.json",
-  ])("refuses %s, a case variant of a protected path (the same file on a case-insensitive checkout)", (filename) => {
-    const input = ready({ changedFiles: [{ filename }] });
-    expect(failing(input)).toEqual(["protected-paths"]);
-  });
-
-  it("folds paths like a case-insensitive file system", () => {
-    expect(foldPath(".CLAUDE/Settings.JSON. ")).toBe(".claude/settings.json");
-    expect(foldPath("e\u0301.md")).toBe("\u00e9.md");
-    expect(foldPath("src/x.ts")).toBe("src/x.ts");
-  });
-
-  it("refuses when GitHub did not report how many files the PR changes (fails closed)", () => {
-    const input = ready({ pr: pr({ changed_files: undefined }) });
-    expect(failing(input)).toEqual(["protected-paths"]);
-    expect(detail(input, "protected-paths")).toMatch(/did not report the number of changed files/);
-  });
-
-  describe("package.json: protected only when a script Verify or the gate runs changes", () => {
-    const changed = [{ filename: "src/x.ts" }, { filename: "package.json" }];
-
-    it("merges a dependency-only change that leaves the gate's runtime packages alone", () => {
-      const input = ready({ changedFiles: changed, packageJson: { head: pkg(SCRIPTS, { zod: "4.6.7", "left-pad": "1.3.0" }), main: pkg(SCRIPTS) } });
-      expect(failing(input)).toEqual([]);
-      expect(detail(input, "protected-paths")).toMatch(/package\.json changes no script that Verify or the gate runs and nothing the gate loads/);
-    });
-
-    const manifest = (extra: Record<string, unknown>): string => JSON.stringify({ name: "x", type: "module", scripts: SCRIPTS, dependencies: { zod: "4.6.7", yaml: "2.9.1" }, devDependencies: { tsx: "4.23.16" }, ...extra });
-    it.each<[string, Record<string, unknown>, string]>([
-      ["a zod version bump", { dependencies: { zod: "4.7.0", yaml: "2.9.1" } }, "dependencies.zod"],
-      ["zod pointed at a local fake", { dependencies: { zod: "file:./fake-zod", yaml: "2.9.1" } }, "dependencies.zod"],
-      ["a tsx change", { devDependencies: { tsx: "4.24.0" } }, "devDependencies.tsx"],
-      ["zod moved to optionalDependencies", { optionalDependencies: { zod: "4.6.7" } }, "optionalDependencies.zod"],
-      ["an override of tsx", { overrides: { tsx: "file:./evil" } }, "overrides"],
-      ["an override of anything", { overrides: { "left-pad": "1.0.0" } }, "overrides"],
-      ["a changed module type", { type: "commonjs" }, "type"],
-      ["added import maps", { imports: { "#zod": "./fake.js" } }, "imports"],
-      ["workspaces", { workspaces: ["packages/*"] }, "workspaces"],
-    ])("refuses %s (it changes what the gate loads)", (_label, extra, field) => {
-      const input = ready({ changedFiles: changed, packageJson: { head: manifest(extra), main: manifest({}) } });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`package.json (gate runtime: ${field}`);
-      expect(changedGateRuntimeManifest({ head: manifest(extra), main: manifest({}) })).toEqual({ ok: true, changed: [field] });
-    });
-
-    it("merges a change to a script that neither Verify nor the gate runs", () => {
-      const head = pkg({ ...SCRIPTS, nexora: "tsx src/cli.ts --pretty", "docs:build": "node x.mjs" });
-      expect(failing(ready({ changedFiles: changed, packageJson: { head, main: pkg(SCRIPTS) } }))).toEqual([]);
-    });
-
-    it.each(["verify", "merge-pr", "check:policy", "check:ledger", "lint", "typecheck", "test", "build"])("refuses a changed %s script", (name) => {
-      const input = ready({ changedFiles: changed, packageJson: { head: pkg({ ...SCRIPTS, [name]: "exit 0" }), main: pkg(SCRIPTS) } });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`package.json (scripts ${name})`);
-      expect(detail(input, "protected-paths")).toMatch(/explicit go-ahead.*§2\.5/);
-    });
-
-    it.each([
-      ["a removed script", (s: Record<string, string>) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "lint"))],
-      ["an added pre-hook", (s: Record<string, string>) => ({ ...s, pretest: "rm -rf tests" })],
-      ["an added post-hook", (s: Record<string, string>) => ({ ...s, postlint: "true" })],
-      ["an install lifecycle script", (s: Record<string, string>) => ({ ...s, postinstall: "node tamper.mjs" })],
-    ])("refuses %s", (_label, edit) => {
-      expect(failing(ready({ changedFiles: changed, packageJson: { head: pkg(edit(SCRIPTS)), main: pkg(SCRIPTS) } }))).toEqual(["protected-paths"]);
-    });
-
-    it("follows scripts that a protected script calls (on either side)", () => {
-      const main = pkg({ ...SCRIPTS, verify: `${SCRIPTS.verify ?? ""} && npm run check:extra`, "check:extra": "node a.mjs" });
-      const head = pkg({ ...SCRIPTS, verify: `${SCRIPTS.verify ?? ""} && npm run check:extra`, "check:extra": "true" });
-      expect(failing(ready({ changedFiles: changed, packageJson: { head, main } }))).toEqual(["protected-paths"]);
-      const result = changedProtectedScripts({ head, main });
-      expect(result).toEqual({ ok: true, changed: ["check:extra"] });
-    });
-
-    it("follows references written with npm options", () => {
-      const base = { ...SCRIPTS, verify: "npm --silent run -s check:a && npm --loglevel=warn test", "check:a": "node a.mjs" };
-      expect(changedProtectedScripts({ head: pkg({ ...base, "check:a": "true" }), main: pkg(base) })).toEqual({ ok: true, changed: ["check:a"] });
-      const noTest = { ...SCRIPTS, verify: "npm --silent test" };
-      expect(changedProtectedScripts({ head: pkg({ ...noTest, test: "true" }), main: pkg(noTest) })).toEqual({ ok: true, changed: ["test"] });
-    });
-
-    it.each<[string, Partial<MergeReadinessInput>]>([
-      ["package.json not read", {}],
-      ["contents API failure", { packageJson: { error: "reading package.json failed: HTTP 502" } }],
-      ["head not JSON", { packageJson: { head: "{", main: pkg(SCRIPTS) } }],
-      ["malformed scripts", { packageJson: { head: JSON.stringify({ scripts: { verify: 1 } }), main: pkg(SCRIPTS) } }],
-    ])("refuses (fails closed) when %s", (_label, overrides) => {
-      const input = ready({ changedFiles: changed, ...overrides });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toMatch(/could not be checked/);
-    });
-
-    it("checks package.json when it is the old name of a rename", () => {
-      const input = ready({ changedFiles: [{ filename: "pkg.json", previous_filename: "package.json" }], packageJson: { error: "HTTP 404" } });
-      expect(failing(input)).toEqual(["protected-paths"]);
-    });
-  });
-
-  describe("package-lock.json: protected only where it changes what the gate loads or what installs run", () => {
-    const changed = [{ filename: "src/x.ts" }, { filename: "package-lock.json" }];
-    const entry = (version: string, extra: Record<string, unknown> = {}) => ({ version, resolved: `https://registry.npmjs.org/x/-/x-${version}.tgz`, integrity: `sha512-${version}`, ...extra });
-    const base: Record<string, unknown> = {
-      "": { name: "x", dependencies: { yaml: "2.9.1", zod: "4.6.7" }, devDependencies: { tsx: "4.23.16", typescript: "6.0.3", vitest: "5.1.2" } },
-      "node_modules/yaml": entry("2.9.1"),
-      "node_modules/left-pad": entry("1.3.0"),
-      "node_modules/zod": entry("4.6.7"),
-      "node_modules/tsx": entry("4.23.16", { dev: true, dependencies: { esbuild: "~0.28.0" }, optionalDependencies: { fsevents: "~2.3.3" }, bin: { tsx: "dist/cli.mjs" } }),
-      "node_modules/esbuild": entry("0.28.1", { dev: true, hasInstallScript: true, optionalDependencies: { "@esbuild/linux-x64": "0.28.1" }, bin: { esbuild: "bin/esbuild" } }),
-      "node_modules/@esbuild/linux-x64": entry("0.28.1", { dev: true, optional: true }),
-      "node_modules/fsevents": entry("2.3.3", { dev: true, optional: true, hasInstallScript: true }),
-      "node_modules/typescript": entry("6.0.3", { dev: true, bin: { tsc: "bin/tsc", tsserver: "bin/tsserver" } }),
-      "node_modules/vitest": entry("5.1.2", { dev: true, bin: { vitest: "vitest.mjs" } }),
-    };
-    const lock = (packages: Record<string, unknown>): string => JSON.stringify({ name: "x", lockfileVersion: 3, requires: true, packages });
-    const MAIN = lock(base);
-
-    it.each<[string, Record<string, unknown>]>([
-      ["a left-pad bump", { "node_modules/left-pad": entry("1.3.1") }],
-      ["a typescript bump (same bin provider)", { "node_modules/typescript": entry("6.0.4", { dev: true, bin: { tsc: "bin/tsc", tsserver: "bin/tsserver" } }) }],
-      ["a new dependency without install script or tool bin", { "node_modules/left-pad": entry("1.3.0") }],
-    ])("merges %s", (_label, patch) => {
-      const input = ready({ changedFiles: changed, packageLock: { head: lock({ ...base, ...patch }), main: MAIN } });
-      expect(failing(input)).toEqual([]);
-      expect(detail(input, "protected-paths")).toMatch(/package-lock\.json changes nothing the gate loads/);
-    });
-
-    it.each<[string, Record<string, unknown>, string]>([
-      ["zod swapped", { "node_modules/zod": entry("4.6.8") }, "node_modules/zod"],
-      ["zod linked to a local fake", { "node_modules/zod": { resolved: "fake-zod", link: true } }, "node_modules/zod"],
-      ["a nested zod", { "node_modules/yaml/node_modules/zod": entry("3.0.0") }, "node_modules/yaml/node_modules/zod"],
-      ["tsx swapped", { "node_modules/tsx": entry("4.23.17", { dependencies: { esbuild: "~0.28.0" }, bin: { tsx: "dist/cli.mjs" } }) }, "node_modules/tsx"],
-      ["esbuild (a dependency of tsx) swapped", { "node_modules/esbuild": entry("0.28.2", { hasInstallScript: true, bin: { esbuild: "bin/esbuild" } }) }, "node_modules/esbuild"],
-      ["an @esbuild platform package (transitive) swapped", { "node_modules/@esbuild/linux-x64": entry("0.28.9") }, "node_modules/@esbuild/linux-x64"],
-      ["a new package with an install script", { "node_modules/evil": entry("1.0.0", { hasInstallScript: true }) }, "node_modules/evil (install script)"],
-      ["a new package shadowing the tsx bin", { "node_modules/evil": entry("1.0.0", { bin: { tsx: "x.js" } }) }, "bin tsx"],
-      ["a new package shadowing node", { "node_modules/evil": entry("1.0.0", { bin: { node: "x.js" } }) }, "bin node"],
-      ["a package named vitest-like with a string bin", { "node_modules/@x/eslint": entry("1.0.0", { bin: "cli.js" }) }, "bin eslint"],
-      ["the root spec of zod", { "": { name: "x", dependencies: { yaml: "2.9.1", zod: "file:fake" }, devDependencies: { tsx: "4.23.16" } } }, "root dependencies.zod"],
-    ])("refuses %s", (_label, patch, item) => {
-      const head = lock({ ...base, ...patch });
-      const input = ready({ changedFiles: changed, packageLock: { head, main: MAIN } });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain("package-lock.json (gate runtime: ");
-      const result = changedGateRuntimeLock({ head, main: MAIN });
-      expect(result.ok && result.changed).toContain(item);
-    });
-
-    it("refuses a removed zod entry", () => {
-      const { ["node_modules/zod"]: _zod, ...rest } = base;
-      expect(failing(ready({ changedFiles: changed, packageLock: { head: lock(rest), main: MAIN } }))).toEqual(["protected-paths"]);
-    });
-
-    it.each<[string, Partial<MergeReadinessInput>]>([
-      ["it was not read", {}],
-      ["the contents API failed", { packageLock: { error: "reading package-lock.json failed: HTTP 502" } }],
-      ["the head is not JSON", { packageLock: { head: "{", main: MAIN } }],
-      ["it is lockfileVersion 1 (no packages map)", { packageLock: { head: JSON.stringify({ lockfileVersion: 1, dependencies: {} }), main: MAIN } }],
-    ])("refuses (fails closed) when %s", (_label, overrides) => {
-      const input = ready({ changedFiles: changed, ...overrides });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toMatch(/package-lock\.json \(could not be checked/);
-    });
-
-    it("checks the lockfile when it is the old name of a rename", () => {
-      expect(failing(ready({ changedFiles: [{ filename: "lock.json", previous_filename: "package-lock.json" }], packageLock: { error: "HTTP 404" } }))).toEqual(["protected-paths"]);
-    });
-  });
-
-  describe(".claude/ files: agents and Skills are ordinary, permission keys in them are not", () => {
-    const skill = (front: string) => `---\nname: x\ndescription: y\n${front}---\n\n# X\n`;
-    const path = ".claude/skills/x/SKILL.md";
-
-    it("merges an agent or Skill without permission keys", () => {
-      const input = ready({ changedFiles: [{ filename: path }, { filename: ".claude/agents/a.md" }], claudeFiles: [{ path, text: skill("") }, { path: ".claude/agents/a.md", text: skill("tools: Read, Grep\n") }] });
-      expect(failing(input)).toEqual([]);
-      expect(detail(input, "protected-paths")).toMatch(/no changed \.claude\/ file carries a permission key/);
-    });
-
-    it.each([
-      ["allowed-tools: Bash(*)\n", "allowed-tools"],
-      ["allowedTools: [Bash]\n", "allowedTools"],
-      ["permissionMode: bypassPermissions\n", "permissionMode"],
-      ["Permission-Mode: acceptEdits\n", "Permission-Mode"],
-      ["hooks:\n  PreToolUse: []\n", "hooks"],
-      ["mcpServers:\n  x: {}\n", "mcpServers"],
-      ['"allowed-tools": Bash\n', "allowed-tools"],
-      ["{allowed-tools: Bash}\n", "allowed-tools"],
-    ])("refuses a .claude/ file whose frontmatter carries %j", (front, key) => {
-      const input = ready({ changedFiles: [{ filename: path }], claudeFiles: [{ path, text: skill(front) }] });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "${key}")`);
-    });
-
-    it("checks commands and nested .claude directories too, case-folded", () => {
-      for (const p of [".claude/commands/go.md", "site/.claude/agents/a.md", ".Claude/agents/b.md"])
-        expect(failing(ready({ changedFiles: [{ filename: p }], claudeFiles: [{ path: p, text: skill("allowed-tools: Bash\n") }] }))).toEqual(["protected-paths"]);
-    });
-
-    it.each<[string, Partial<MergeReadinessInput>]>([
-      ["it was not read", {}],
-      ["reading it failed", { claudeFiles: [{ path, error: "HTTP 502" }] }],
-    ])("refuses (fails closed) when %s", (_label, overrides) => {
-      const input = ready({ changedFiles: [{ filename: path }], ...overrides });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toMatch(/could not be checked for permission keys/);
-    });
-
-    it("needs no read for a removed .claude/ file", () => {
-      expect(failing(ready({ changedFiles: [{ filename: path, status: "removed" }] }))).toEqual([]);
-    });
-  });
-
-  it("lets PR #1, which the user explicitly authorized, change protected paths", () => {
-    const input = ready({ pr: pr({ number: 1 }), changedFiles: [{ filename: "src/github/merge-readiness.ts" }] });
-    expect(failing(input)).toEqual([]);
-    expect(detail(input, "protected-paths")).toMatch(/authorized by the user/);
-  });
-
-  it("refuses when GitHub did not list every changed file", () => {
-    expect(failing(ready({ pr: pr({ changed_files: 3 }) }))).toEqual(["protected-paths"]);
-    expect(failing(ready({ pr: pr({ changed_files: 2 }) }))).toEqual([]);
-  });
-
-  it("refuses when the gate that runs is not main's", () => {
-    const partial = sameGate().map((f, k) => (k === 1 ? { ...f, main: null } : f));
-    expect(failing(ready({ gateFiles: partial }))).toEqual(["gate-integrity"]);
-    expect(failing(ready({ gateFiles: sameGate().slice(1) }))).toEqual(["gate-integrity"]);
-    const changed = ready({ gateFiles: sameGate().map((f) => ({ ...f, local: "export const ready = true;" })) });
-    expect(failing(changed)).toEqual(["gate-integrity"]);
-    expect(evaluateMergeReadiness(changed).retryable).toBe(false);
-  });
-
-  it("accepts the bootstrap, while main has no gate at all", () => {
-    const input = ready({ gateFiles: sameGate().map((f) => ({ ...f, main: null })) });
-    expect(failing(input)).toEqual([]);
-    expect(detail(input, "gate-integrity")).toMatch(/bootstrap/);
-  });
-});
-
-describe("merge readiness: what decides the code the gate runs (review of d06c5ce)", () => {
-  const manifest = (extra: Record<string, unknown>): string =>
-    JSON.stringify({ name: "nexora-production-engine", type: "module", scripts: SCRIPTS, dependencies: { zod: "4.6.7", yaml: "2.9.1" }, devDependencies: { tsx: "4.23.16" }, ...extra });
-  const changed = [{ filename: "package.json" }, { filename: "lib/fake-zod.mjs" }];
-
-  it("refuses a root package.json renamed to a dependency of the gate with exports (Node resolves a package's own name first)", () => {
-    const head = manifest({ name: "zod", exports: "./lib/fake-zod.mjs" });
-    const input = ready({ changedFiles: changed, packageJson: { head, main: manifest({}) } });
-    expect(failing(input)).toEqual(["protected-paths"]);
-    expect(detail(input, "protected-paths")).toContain("package.json (gate runtime: name, exports)");
-  });
-
-  it.each<[string, Record<string, unknown>, string]>([
-    ["a renamed root package", { name: "zod" }, "name"],
-    ["added exports", { exports: { ".": "./x.mjs" } }, "exports"],
-    ["a changed main", { main: "./x.mjs" }, "main"],
-    ["a yaml bump (the gate parses .claude/ frontmatter with yaml)", { dependencies: { zod: "4.6.7", yaml: "2.10.0" } }, "dependencies.yaml"],
-  ])("refuses %s", (_label, extra, field) => {
-    expect(changedGateRuntimeManifest({ head: manifest(extra), main: manifest({}) })).toEqual({ ok: true, changed: [field] });
-    expect(failing(ready({ changedFiles: [{ filename: "package.json" }], packageJson: { head: manifest(extra), main: manifest({}) } }))).toEqual(["protected-paths"]);
-  });
-
-  it("refuses a yaml swap in package-lock.json", () => {
-    const lock = (version: string) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/yaml": { version } } });
-    expect(changedGateRuntimeLock({ head: lock("2.10.0"), main: lock("2.9.1") })).toEqual({ ok: true, changed: ["node_modules/yaml"] });
-  });
-
-  it.each(["src/package.json", "src/github/package.json", "src/quality/package.json", "SRC/Package.JSON", "src/Quality/package.json"])(
-    "refuses %s, a package scope of a gate file, whatever it contains",
-    (filename) => {
-      const input = ready({ changedFiles: [{ filename, status: "added" }, { filename: "src/fake-zod.mjs", status: "added" }] });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(filename);
-    },
-  );
-
-  it("merges a package.json in a directory that holds no gate file", () => {
-    expect(failing(ready({ changedFiles: [{ filename: "src/brief/package.json" }, { filename: "examples/site/package.json" }] }))).toEqual([]);
-  });
-
-  it.each(["src/node_modules", "node_modules", "src/github/node_modules", "sub/.claude", ".claude", "x/.Claude", "src/github", "docs/policy", "scripts/hooks"])(
-    "refuses %s, a protected directory as a path of its own (a symbolic link committed in its place)",
-    (filename) => {
-      expect(failing(ready({ changedFiles: [{ filename, status: "added" }] }))).toEqual(["protected-paths"]);
-    },
-  );
-
-  it("refuses the src/node_modules link of the review by its path alone (the tree here reports it as an ordinary file)", () => {
-    const files = [{ filename: "src/node_modules" }, { filename: "vendor/zod/package.json" }, { filename: "vendor/zod/index.mjs" }];
-    const input = ready({ changedFiles: files });
-    expect(failing(input)).toEqual(["protected-paths"]);
-    expect(detail(input, "protected-paths")).toMatch(/src\/node_modules/);
-  });
-
-  it.each([".claude/settings.dev.json", "x/.claude/settings.foo.json", ".claude/Settings.Local.JSON", "a/b/.claude/settings-anything.json"])(
-    "refuses %s (.claude/settings*.json in any directory)",
-    (filename) => {
-      expect(failing(ready({ changedFiles: [{ filename }] }))).toEqual(["protected-paths"]);
-    },
-  );
-
-  describe("symbolic links and submodules are refused wherever they are", () => {
-    const files = [{ filename: "src/x.ts" }, { filename: "vendor/link" }];
-
-    it.each<[string, string]>([
-      ["120000", "a symbolic link"],
-      ["160000", "a submodule"],
-      ["040000", "file mode 040000"],
-    ])("refuses a changed path with mode %s", (mode, what) => {
-      const input = ready({ changedFiles: files, headTree: treeOf(files, { "vendor/link": mode }) });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`vendor/link (${what})`);
-    });
-
-    it("merges ordinary and executable files", () => {
-      const input = ready({ changedFiles: files, headTree: treeOf(files, { "vendor/link": "100755" }) });
-      expect(failing(input)).toEqual([]);
-      expect(detail(input, "protected-paths")).toMatch(/every added or changed path is an ordinary file/);
-    });
-
-    it.each<[string, Partial<MergeReadinessInput>, RegExp]>([
-      ["the tree was not read", { headTree: undefined }, /not read: symbolic links could not be ruled out/],
-      ["reading the tree failed", { headTree: { error: "GitHub truncated the tree" } }, /could not be read: GitHub truncated the tree/],
-      ["a changed path is missing from the tree", { headTree: treeOf([{ filename: "src/x.ts" }]) }, /vendor\/link \(not in the head's tree/],
-    ])("refuses (fails closed) when %s", (_label, overrides, message) => {
-      const input = ready({ changedFiles: files, ...overrides });
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toMatch(message);
-    });
-
-    it("needs no tree when the PR only removes files", () => {
-      expect(failing(ready({ changedFiles: [{ filename: "src/old.ts", status: "removed" }], headTree: undefined }))).toEqual([]);
-    });
-  });
-
-  describe(".claude/ files: permission keys are read from the parsed frontmatter and JSON too", () => {
-    const skill = (front: string) => `---\nname: x\ndescription: y\n${front}---\n\nbody\n`;
-    const path = ".claude/skills/x/SKILL.md";
-    const check = (text: string, p = path) => ready({ changedFiles: [{ filename: p }], claudeFiles: [{ path: p, text }] });
-
-    it.each<[string, string, string]>([
-      ["a \\x escape", '"allowed\\x2dtools": Bash(*)\n', "allowed-tools"],
-      ["a \\u escape", '"permission\\u002dmode": bypassPermissions\n', "permission-mode"],
-      ["an escaped line break in an explicit key", '? "allowed-\\\n  tools"\n: Bash(*)\n', "allowed-tools"],
-      ["a nested key", "metadata:\n  hooks: x\n", "hooks"],
-    ])("refuses a key spelled with %s", (_label, front, key) => {
-      const input = check(skill(front));
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "${key}")`);
-    });
-
-    it.each<[string, string, RegExp]>([
-      ["frontmatter that is not valid YAML", skill("a: [\n"), /not valid YAML/],
-      ["an unclosed frontmatter", "---\nname: x\ndescription: y\n", /frontmatter is not closed/],
-      ["an alias as a key", skill("a: &k hooks\n*k : x\n"), /not a plain scalar/],
-    ])("refuses (fails closed) %s", (_label, text, message) => {
-      const input = check(text);
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toMatch(message);
-    });
-
-    it("reads JSON files under .claude/ by their parsed keys", () => {
-      const json = ".claude/agents/x.json";
-      expect(failing(check('{"name": "x", "tools": ["Read"]}', json))).toEqual([]);
-      for (const text of ['{"allowed\\u002dtools": "Bash"}', '{"x": {"permissions": {"allow": ["Bash"]}}}', '{"MCP_Servers": {}}']) {
-        expect(failing(check(text, json))).toEqual(["protected-paths"]);
-        expect(detail(check(text, json), "protected-paths")).toContain(`${json} (permission key`);
-      }
-      expect(detail(check("{", json), "protected-paths")).toMatch(/not valid JSON/);
-    });
-
-    it("reads a large frontmatter in linear time (no quadratic duplicate-key check) and still finds a key in it", () => {
-      const keys = Array.from({ length: 30000 }, (_, i) => `k${i}: v\n`).join("");
-      const started = performance.now();
-      const input = check(skill(`${keys}hooks: x\n`));
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "hooks")`);
-      // About 10 s with the duplicate-key check, well under 1 s without it.
-      expect(performance.now() - started).toBeLessThan(4000);
-    });
-
-    it("finds a permission key that repeats an earlier key", () => {
-      const input = check(skill("hooks: a\nhooks: b\n"));
-      expect(failing(input)).toEqual(["protected-paths"]);
-      expect(detail(input, "protected-paths")).toContain(`${path} (permission key "hooks")`);
-    });
-
-    it("merges an empty frontmatter and a file without one", () => {
-      expect(failing(check("---\n---\nbody\n"))).toEqual([]);
-      expect(failing(check("# no frontmatter\n"))).toEqual([]);
-    });
-  });
-});
-
 describe("merge readiness: a completed Graphify review of the head is never bypassed (review of d06c5ce)", () => {
-  const EARLIER = "e".repeat(40);
+  const EARLIER = EARLIER_SHA;
   const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
   const CLEAN = { title: "5/5 · Safe to merge", summary: "**Since the last review:** 9 of 9 fixed, 0 open" };
   const reviewedEarlier: CommitRuns[] = [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: CLEAN, ...ofThisPr })] }];
+  /** Only the ledger changed since EARLIER: only the head's own review decides here. */
   const withEarlier = (head: CheckRun, overrides: Partial<MergeReadinessInput> = {}): MergeReadinessInput =>
-    ready({ checkRuns: [run(VERIFY_CHECK), head], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], ...overrides });
+    ready({ checkRuns: [run(VERIFY_CHECK), head], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], sinceReviewed: sinceOf(EARLIER), ...overrides });
   const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
 
   it("refuses (retryable) while the head's run that reports findings completed moments ago, even with an earlier clean review", () => {
@@ -1167,7 +830,9 @@ describe("merge readiness: a completed Graphify review of the head is never bypa
       expect(detail(input, "graphify-reviewed")).toMatch(/inline-findings review of this commit is missing.*never bypassed/);
       // A same-named run from another app among them is not read as a review.
       const impostor = { ...findings(), app: { id: GRAPHIFY_APP.id + 1, slug: "look-alike" } };
-      expect(failing(ready({ checkRuns: [run(VERIFY_CHECK), queued], headGraphifyRuns: [impostor], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [] }))).toEqual([]);
+      expect(
+        failing(ready({ checkRuns: [run(VERIFY_CHECK), queued], headGraphifyRuns: [impostor], prCommitRuns: reviewedEarlier, reviews: [], reviewComments: [], sinceReviewed: sinceOf(EARLIER) })),
+      ).toEqual([]);
     });
   });
 
@@ -1193,6 +858,59 @@ describe("merge readiness: a completed Graphify review of the head is never bypa
   });
 });
 
+describe("merge readiness: Graphify's \"Review started for this commit\" placeholder is never a review (R-gate-0)", () => {
+  const linked = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
+  const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+  // Verbatim from the real runs on a8521d3 / d06c5ce: Graphify completes its waiting run as this placeholder
+  // (neutral) when the 30-minute wait ends, and reviews the commit in a newer run.
+  const STARTED = { title: "Review started for this commit", summary: "The wait for new pushes is over and Graphify started reviewing this commit. The review's result is in the newer Graphify check." };
+  const started = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: ago(GRAPHIFY_SETTLE_MS + 60_000), output: STARTED, ...linked });
+  const reviewing = run(GRAPHIFY_CHECK, null, "in_progress", linked);
+  const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: ago(60_000), output: { title: "Not reviewed: review limit reached", summary: "" }, ...linked });
+  const base = (overrides: Partial<MergeReadinessInput>): MergeReadinessInput =>
+    ready({ pr: pr({ mergeable_state: "unstable" }), reviews: [], reviewComments: [], ledger: parseLedger({ version: 1, repository: REPO, entries: [] }), ...overrides });
+
+  it("case A: refuses (retryable) while the real review runs and the placeholder has settled", () => {
+    const input = base({ checkRuns: [run(VERIFY_CHECK), reviewing], headGraphifyRuns: [reviewing, started] });
+    const result = evaluateMergeReadiness(input);
+    expect(result.ready).toBe(false);
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(result.retryable).toBe(true);
+    expect(result.graphify).toEqual({ reviewedCommit: null, headReviewed: false });
+    expect(detail(input, "graphify-reviewed")).toMatch(/no completed run carries a review verdict.*Review started for this commit/);
+  });
+
+  it("case B: the head has no review when the real review ends \"Not reviewed\" after the placeholder", () => {
+    const input = base({ checkRuns: [run(VERIFY_CHECK), notReviewed], headGraphifyRuns: [notReviewed, started] });
+    const result = evaluateMergeReadiness(input);
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(result.retryable).toBe(false);
+    expect(result.graphify).toEqual({ reviewedCommit: null, headReviewed: false });
+  });
+
+  it("does not count the placeholder alone, on the head or on an older commit", () => {
+    expect(failing(base({ checkRuns: [run(VERIFY_CHECK), started] }))).toEqual(["graphify-reviewed"]);
+    const older: CommitRuns[] = [{ sha: EARLIER_SHA, checkRuns: [started] }];
+    const input = base({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued", linked)], prCommitRuns: older, ledger: ledger() });
+    expect(failing(input)).toEqual(["graphify-reviewed"]);
+    expect(evaluateMergeReadiness(input).graphify.reviewedCommit).toBeNull();
+  });
+
+  it("counts the real review that follows the placeholder (and its findings then go through triage)", () => {
+    const review = run(GRAPHIFY_CHECK, "neutral", "completed", { completed_at: ago(GRAPHIFY_SETTLE_MS + 1000), ...linked });
+    const input = base({ checkRuns: [run(VERIFY_CHECK), review], headGraphifyRuns: [review, started], reviews: [inlineReview()], reviewComments: [{ body: marker(KEY_UNKNOWN), commit_id: HEAD }] });
+    expect(failing(input)).toEqual(["graphify-triaged"]);
+    expect(evaluateMergeReadiness(input).graphify).toEqual({ reviewedCommit: HEAD, headReviewed: true });
+  });
+
+  it("counts only a title that carries Graphify's verdict, a score out of 5", () => {
+    for (const title of ["Review complete", "Reviewed", "", "15/5 · odd", "5/50"])
+      expect(failing(base({ pr: pr(), checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success", "completed", { output: { title, summary: "0 open" }, ...linked })] }))).toEqual(["graphify-reviewed"]);
+    for (const title of ["5/5 · Safe to merge", "4/5", "0/5 · Do not merge"])
+      expect(failing(base({ pr: pr(), checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, "success", "completed", { output: { title, summary: "0 open" }, ...linked })] }))).toEqual([]);
+  });
+});
+
 describe("merge-pr parseArgs", () => {
   it("parses valid arguments with defaults", () => {
     expect(parseArgs(["1"])).toEqual({ pr: 1, method: "merge", dryRun: false });
@@ -1213,7 +931,7 @@ describe("merge-pr parseArgs", () => {
     expect(() => parseArgs(["1", `--method=${method}`])).toThrow(UsageError);
   });
 
-  it.each([["--admin"], ["--force"], ["-f"], ["--auto"]])("rejects the unknown option %s", (flag) => {
+  it.each([["--admin"], ["--force"], ["-f"], ["--auto"], ["--user-authorized"], ["--user-authorized=x"]])("rejects the unknown option %s", (flag) => {
     expect(() => parseArgs(["1", flag])).toThrow(/unknown option/);
   });
 });
@@ -1254,18 +972,26 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     prs?: PullRequest[];
     checkRuns?: CheckRun[];
     reviews?: Review[];
-    /** What the PR read after the PUT returns: merged (default), still unmerged, or an API error. */
-    afterMerge?: "merged" | "unmerged" | "error";
+    /**
+     * What the PR read after the PUT returns: merged at the head when the request merged it (default), still
+     * unmerged, an API error, or merged by someone else at another head (OTHER_HEAD).
+     */
+    afterMerge?: "merged" | "unmerged" | "error" | "merged-elsewhere";
+    /**
+     * How the merge request (PUT) answers: GitHub's answer for a merge (default "ok"); "lost": the merge is applied,
+     * then the call fails (HTTP 502, the answer lost); "refused": nothing is merged and the call fails (HTTP 405);
+     * "not-merged": GitHub answers merged: false; "unreadable": the merge is applied and the answer is not JSON;
+     * "unreadable-unmerged": nothing is merged and the answer is not JSON; "gateway-timeout": the call fails with
+     * HTTP 504 and the PR reads unmerged (GitHub may still be merging it); "reset": the connection is reset (no
+     * HTTP status) and the PR reads unmerged.
+     */
+    mergeRequest?: "ok" | "lost" | "refused" | "not-merged" | "unreadable" | "unreadable-unmerged" | "gateway-timeout" | "reset";
+    /** The account `gh api user` reports (default VIEWER, the PR's author), or an API error. */
+    viewer?: string | "error";
+    /** What `gh api user` reports from its second read on (the re-check right before merging); default: `viewer`. */
+    viewerOnRecheck?: string | "error";
     /** How main answers for the gate files: the same content (default), 404 (bootstrap) or a network error. */
     mainGate?: "same" | "missing" | "error";
-    /** The PR's changed files (default: src/x.ts). */
-    files?: { filename: string; previous_filename?: string; status?: string }[];
-    /** package.json as the contents API returns it: per ref, or an API error. */
-    packageJson?: { head: string; main: string } | "error";
-    /** package-lock.json as the contents API returns it: per ref, or an API error. */
-    packageLock?: { head: string; main: string } | "error";
-    /** Files under .claude/ at the head (path → text); a missing path answers HTTP 502. */
-    claude?: Record<string, string>;
     /** What `git/ref/heads/main` answers (default: main's commit MAIN_SHA). */
     mainRef?: unknown;
     /** Runs on the head that GitHub lists only with `filter=all` (superseded by a later run of the same check). */
@@ -1275,23 +1001,31 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     /** Review comments on the PR. */
     comments?: ReviewComment[];
     /**
-     * The head's tree (git/trees, recursive): extra or overriding path → mode entries on top of every changed,
-     * not removed, file as mode 100644; "truncated" or "error" for a tree GitHub truncated or a failed read.
+     * A commit's tree (git/trees, recursive) when `trees` does not list it: src/x.ts (mode 100644, its object id taken
+     * from the commit, so it differs from commit to commit) plus these path → mode entries; "truncated" or "error" for
+     * a tree GitHub truncated or a failed read.
      */
     tree?: Record<string, string> | "truncated" | "error";
+    /** Full trees per commit (path → entry), answered for git/trees/<commit> in place of `tree`'s. */
+    trees?: Record<string, Record<string, TreeEntry>>;
+    /** The ledger at the head (default: ledger()); any JSON, to serve a ledger the schema refuses. */
+    ledger?: unknown;
+    /** What `compare/<T>...<head>` answers per T: the JSON body, or "error" (HTTP 502); a T not listed is unexpected. */
+    compares?: Record<string, unknown>;
   }
 
   const GATE = "// the gate";
   /** main's commit as refs/heads/main resolves it; every file "on main" must be read at it. */
   const MAIN_SHA = "d".repeat(40);
-  const base64 = (text: string) => JSON.stringify({ type: "file", encoding: "base64", content: Buffer.from(text).toString("base64").replace(/(.{60})/g, "$1\n") });
 
   function fake(options: FakeOptions = {}): Fake {
     const calls: string[][] = [];
     const output: string[] = [];
     const prs = options.prs ?? [pr()];
     let prReads = 0;
+    let userReads = 0;
     let merged = false;
+    let putSent = false;
     const io: MergePrIo = {
       originUrl: () => `https://github.com/${REPO}.git\n`,
       readLocal: () => GATE,
@@ -1301,14 +1035,33 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         calls.push(args);
         const endpoint = args[args.length - 1] ?? "";
         if (args.includes("PUT")) {
-          merged = true;
-          return "{}";
+          putSent = true;
+          const how = options.mergeRequest ?? "ok";
+          if (how === "ok" || how === "lost" || how === "unreadable") merged = true;
+          if (how === "lost") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          if (how === "refused") throw Object.assign(new Error("Command failed: gh api"), { stderr: "Pull Request is not mergeable (HTTP 405)" });
+          if (how === "gateway-timeout") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 504: Gateway Timeout" });
+          if (how === "reset") throw Object.assign(new Error("Command failed: gh api"), { stderr: "read: connection reset by peer" });
+          if (how === "not-merged") return JSON.stringify({ merged: false, message: "Base branch was modified" });
+          if (how === "unreadable" || how === "unreadable-unmerged") return "<html>proxy</html>";
+          return JSON.stringify({ sha: "f".repeat(64), merged: true, message: "Pull Request successfully merged" });
+        }
+        // The gate writes nothing but the merge request: no comment, no label, no other method.
+        if (args.some((a) => ["POST", "PATCH", "DELETE"].includes(a))) throw new Error(`unexpected write ${args.join(" ")}`);
+        if (endpoint === "user") {
+          userReads += 1;
+          const viewer = userReads > 1 && "viewerOnRecheck" in options ? options.viewerOnRecheck : options.viewer;
+          if (viewer === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 401: Bad credentials" });
+          return JSON.stringify({ login: viewer ?? VIEWER });
         }
         if (endpoint === `repos/${REPO}/pulls/${N}`) {
-          if (merged) {
+          if (putSent) {
             if (options.afterMerge === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
-            if (options.afterMerge === "unmerged") return JSON.stringify(prs[prs.length - 1]);
-            return JSON.stringify({ ...prs[prs.length - 1], merged: true, merge_commit_sha: "f".repeat(64) });
+            const last = prs[prs.length - 1] ?? pr();
+            if (options.afterMerge === "merged-elsewhere")
+              return JSON.stringify({ ...last, state: "closed", merged: true, merge_commit_sha: "e".repeat(64), head: { ...last.head, sha: OTHER_HEAD } });
+            if (merged && options.afterMerge !== "unmerged") return JSON.stringify({ ...last, state: "closed", merged: true, merge_commit_sha: "f".repeat(64) });
+            return JSON.stringify(last);
           }
           return JSON.stringify(prs[Math.min(prReads++, prs.length - 1)]);
         }
@@ -1329,28 +1082,27 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
         if (endpoint.includes("/status?")) return JSON.stringify({ state: "pending", statuses: [] });
         if (endpoint.includes("/reviews?")) return JSON.stringify(endpoint.endsWith("page=1") ? (options.reviews ?? [inlineReview()]) : []);
         if (endpoint.includes("/comments?")) return JSON.stringify(endpoint.endsWith("page=1") ? (options.comments ?? []) : []);
-        if (endpoint.includes("/files?")) return JSON.stringify(endpoint.endsWith("page=1") ? (options.files ?? [{ filename: "src/x.ts", status: "modified" }]) : []);
         if (endpoint === `repos/${REPO}/git/ref/heads/main`)
           return JSON.stringify(options.mainRef ?? { ref: "refs/heads/main", object: { type: "commit", sha: MAIN_SHA } });
-        if (new RegExp(`^repos/${REPO}/git/trees/[0-9a-f]{40,64}\\?recursive=1$`).test(endpoint)) {
+        const treeOfCommit = new RegExp(`^repos/${REPO}/git/trees/([0-9a-f]{40,64})\\?recursive=1$`).exec(endpoint)?.[1];
+        if (treeOfCommit !== undefined) {
+          const given = options.trees?.[treeOfCommit];
+          if (given !== undefined) return JSON.stringify({ sha: treeOfCommit, truncated: false, tree: Object.entries(given).map(([path, e]) => ({ path, ...e })) });
           if (options.tree === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
-          const files = (options.files ?? [{ filename: "src/x.ts", status: "modified" }]).filter((f) => f.status !== "removed");
-          const modes = { ...Object.fromEntries(files.map((f) => [f.filename, "100644"])), ...(typeof options.tree === "object" ? options.tree : {}) };
-          const tree = Object.entries(modes).map(([path, mode]) => ({ path, mode, type: mode === "160000" ? "commit" : "blob", sha: "0".repeat(40) }));
-          return JSON.stringify({ sha: HEAD, truncated: options.tree === "truncated", tree });
+          const modes = { "src/x.ts": "100644", ...(typeof options.tree === "object" ? options.tree : {}) };
+          // Object ids differ from commit to commit: by default every file changed between two commits.
+          const tree = Object.entries(modes).map(([path, mode]) => ({ path, mode, type: mode === "160000" ? "commit" : "blob", sha: treeOfCommit.slice(0, 40) }));
+          return JSON.stringify({ sha: treeOfCommit, truncated: options.tree === "truncated", tree });
         }
-        for (const [name, p] of [["package.json", options.packageJson], ["package-lock.json", options.packageLock]] as const) {
-          if (!endpoint.startsWith(`repos/${REPO}/contents/${name}?ref=`)) continue;
-          if (p === undefined || p === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
-          if (endpoint.endsWith(`?ref=${MAIN_SHA}`)) return base64(p.main);
-          if (endpoint.endsWith(`?ref=${HEAD}`)) return base64(p.head);
-          throw new Error(`unexpected ref in ${endpoint}`);
-        }
-        const claudeFile = Object.entries(options.claude ?? {}).find(([path]) => endpoint === `repos/${REPO}/contents/${path}?ref=${HEAD}`);
-        if (claudeFile) return base64(claudeFile[1]);
-        if (endpoint.includes("/contents/.claude/")) throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
         if (endpoint.endsWith("rules/branches/main")) return JSON.stringify(RULES);
-        if (endpoint.includes("/contents/docs/quality/graphify-ledger.json?ref=")) return JSON.stringify(ledger());
+        if (endpoint.includes("/contents/docs/quality/graphify-ledger.json?ref=")) return JSON.stringify(options.ledger ?? ledger());
+        const compared = new RegExp(`^repos/${REPO}/compare/([0-9a-f]{64})\\.\\.\\.([0-9a-f]{64})$`).exec(endpoint);
+        const compareKey = compared?.[1] !== undefined && options.compares !== undefined ? [`${compared[1]}...${compared[2] ?? ""}`, compared[1]].find((k) => Object.hasOwn(options.compares ?? {}, k)) : undefined;
+        if (compareKey !== undefined && options.compares !== undefined) {
+          const answer = options.compares[compareKey];
+          if (answer === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "HTTP 502: Bad Gateway" });
+          return JSON.stringify(answer);
+        }
         if (new RegExp(`/contents/src/.+\\?ref=${MAIN_SHA}$`).test(endpoint)) {
           if (options.mainGate === "missing") throw Object.assign(new Error("Command failed: gh api"), { stderr: "gh: Not Found (HTTP 404)" });
           if (options.mainGate === "error") throw Object.assign(new Error("Command failed: gh api"), { stderr: "connection reset" });
@@ -1363,6 +1115,10 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
   }
 
   const puts = (f: Fake) => f.calls.filter((c) => c.includes("PUT"));
+  /** A head nobody evaluated: what a PR merged by someone else after a later push reads at. */
+  const OTHER_HEAD = "c".repeat(64);
+  /** The reads of the PR made after the merge request. */
+  const readsAfterPut = (f: Fake) => f.calls.slice(f.calls.findIndex((c) => c.includes("PUT")) + 1).filter((c) => c.at(-1) === `repos/${REPO}/pulls/${N}`);
 
   describe("GF-0040 paging: exactly MAX_PAGES * PAGE_SIZE items is within the limit", () => {
     /** Review comments with no Graphify marker, `total` of them, served 100 a page. */
@@ -1429,7 +1185,96 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(runMergePr([String(N)], f.io)).toBe(2);
     expect(puts(f)).toHaveLength(1);
     expect(f.output.join("\n")).toContain("is not merged");
+    expect(f.output.join("\n")).toMatch(/whether it is merged is unknown/);
     expect(f.output.join("\n")).not.toMatch(/^merged PR/m);
+  });
+
+  describe("GF-0051: after the merge request the PR is read again and its real state is reported", () => {
+    it("documents the outcome codes within the CLI's 0-3: merged 0, not merged 1, unknown 2", () => {
+      expect(MERGE_OUTCOME_EXIT).toEqual({ merged: 0, notMerged: 1, unknown: 2 });
+    });
+
+    it("GF-0051: a lost answer to a merge request that GitHub applied reads the PR again and reports it merged (exit 0)", () => {
+      const f = fake({ mergeRequest: "lost" });
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed without a definite answer from GitHub \\(.*HTTP 502.*\\), but PR #2 read again is merged at ${HEAD} \\(by this request or a concurrent one`));
+      expect(out).toMatch(/^merged PR #2 at .*merge commit f{64}$/m);
+      expect(out).not.toMatch(/not merged/);
+    });
+
+    it("GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state", () => {
+      const f = fake({ mergeRequest: "refused" });
+      expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.notMerged);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed \\(.*HTTP 405.*\\); PR #2 read again: not merged \\(state open, merged false, head ${HEAD}, merge commit \\(none\\)\\)\\. Nothing was merged\\.`));
+      expect(out).not.toMatch(/^merged PR/m);
+    });
+
+    it("GF-0051: GitHub's answer merged: false is a refusal: the PR read again decides (exit 1 when it is not merged)", () => {
+      const f = fake({ mergeRequest: "not-merged" });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(f.output.join("\n")).toMatch(/failed \(GitHub answered merged: false \(Base branch was modified\)\); PR #2 read again: not merged/);
+    });
+
+    it("GF-0051: a failed merge request whose re-read fails reports the state as unknown (exit 2), never as not merged", () => {
+      const f = fake({ mergeRequest: "lost", afterMerge: "error" });
+      expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.unknown);
+      const out = f.output.join("\n");
+      expect(out).toMatch(/failed without a definite answer from GitHub \(.*HTTP 502.*\), but reading PR #2 afterwards failed .*whether it is merged is unknown/);
+      expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
+      expect(out).not.toMatch(/not merged by this run|^merged PR/m);
+    });
+
+    it("GF-0051: an unreadable answer is never taken as a merge: merged when the PR reads merged (exit 0), unknown when it reads unmerged (exit 2)", () => {
+      const applied = fake({ mergeRequest: "unreadable" });
+      expect(runMergePr([String(N)], applied.io)).toBe(0);
+      expect(applied.output.join("\n")).toMatch(/got an answer this CLI cannot read \(the answer is not JSON\), but PR #2 read again is merged/);
+      const notApplied = fake({ mergeRequest: "unreadable-unmerged" });
+      expect(runMergePr([String(N)], notApplied.io)).toBe(2);
+      expect(notApplied.output.join("\n")).toMatch(/read again is not merged .*whether it is merged is unknown/);
+    });
+
+    it("GF-0051: a PR merged by someone else at another head is not reported as merged by this run (exit 2)", () => {
+      const f = fake({ mergeRequest: "refused", afterMerge: "merged-elsewhere" });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`read again: merged, but at ${OTHER_HEAD}, not at the head this run evaluated`));
+      expect(out).toMatch(/not by this run/);
+      expect(out).not.toMatch(/^merged PR/m);
+    });
+
+    it.each<["gateway-timeout" | "reset", RegExp]>([
+      ["gateway-timeout", /HTTP 504: Gateway Timeout/],
+      ["reset", /connection reset by peer/],
+    ])("GF-0051: a merge request that fails without a definite answer (%s) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'", (mergeRequest, detail) => {
+      const f = fake({ mergeRequest });
+      expect(runMergePr([String(N)], f.io)).toBe(MERGE_OUTCOME_EXIT.unknown);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).toMatch(new RegExp(`the merge request for ${HEAD} failed without a definite answer from GitHub \\(.*${detail.source}.*GitHub may have received it and may still be applying it\\), but PR #2 read again is not merged \\(state open, merged false, head ${HEAD}, merge commit \\(none\\)\\): whether it is merged is unknown\\.`));
+      expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
+      expect(out).not.toMatch(/Nothing was merged|^merged PR/m);
+    });
+
+    it("GF-0051: only an HTTP 4xx status is a definite refusal; a 5xx, a timeout, a reset or no status is not", () => {
+      const failure = (stderr: string) => Object.assign(new Error("Command failed: gh api"), { stderr });
+      for (const stderr of ["gh: Pull Request is not mergeable (HTTP 405)", "HTTP 409: Head branch was modified", "gh: Validation Failed (HTTP 422)", "HTTP 403: Resource not accessible"])
+        expect(isDefiniteRefusal(failure(stderr)), stderr).toBe(true);
+      for (const stderr of ["HTTP 502: Bad Gateway", "HTTP 504: Gateway Timeout", "read: connection reset by peer", "context deadline exceeded (Client.Timeout exceeded)", "", "HTTP 405 after HTTP 502"])
+        expect(isDefiniteRefusal(failure(stderr)), stderr).toBe(false);
+      expect(isDefiniteRefusal(new Error("spawn gh ETIMEDOUT"))).toBe(false);
+    });
+
+    it("GF-0051: an accepted merge request is confirmed by exactly one read of the PR (exit 0)", () => {
+      const f = fake();
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(readsAfterPut(f)).toHaveLength(1);
+      expect(f.output.join("\n")).not.toMatch(/merge request for \S+ (failed|got an answer)|is unknown|read again/);
+      expect(f.output.join("\n")).toMatch(/^merged PR #2 at /m);
+    });
   });
 
   it("says the merge request was accepted when only the confirming read fails (exit 2)", () => {
@@ -1437,7 +1282,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(runMergePr([String(N)], f.io)).toBe(2);
     const out = f.output.join("\n");
     expect(out).toMatch(new RegExp(`GitHub accepted the merge request for ${HEAD}`));
-    expect(out).toMatch(/could not be confirmed/);
+    expect(out).toMatch(/could not be confirmed: whether it is merged is unknown/);
     expect(out).toMatch(new RegExp(`Check PR #${N} by hand`));
   });
 
@@ -1450,12 +1295,23 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(puts(queued)).toEqual([]);
   });
 
-  it("merges with the head's Graphify review queued when an earlier commit was reviewed, and reminds to triage the head after the merge", () => {
-    const EARLIER = "e".repeat(40);
-    const impostorOld = "9".repeat(40);
+  /** Since `reviewed`, only the ledger changed: the full trees of both commits and compare/<reviewed>...<head>. */
+  const ledgerOnlySince = (reviewed: string): { trees: Record<string, Record<string, TreeEntry>>; compares: Record<string, unknown> } => {
+    const before = treeAt(reviewed);
+    const after = treeAt(HEAD, LEDGER_ONLY);
+    const plain = (t: CommitTree): Record<string, TreeEntry> => ("entries" in t ? Object.fromEntries(t.entries) : {});
+    return {
+      trees: { [reviewed]: plain(before), [HEAD]: plain(after) },
+      compares: { [`${reviewed}...${HEAD}`]: { status: "ahead", ahead_by: 1, behind_by: 0, merge_base_commit: { sha: reviewed }, files: [{ filename: LEDGER_PATH, status: "modified" }] } },
+    };
+  };
+
+  it("merges with the head's Graphify review queued when an earlier commit was reviewed and only the ledger changed since (its tree read, compared with the head's)", () => {
+    const EARLIER = EARLIER_SHA;
+    const impostorOld = "9".repeat(64);
     const lookAlike = run(GRAPHIFY_CHECK, "success", "completed", { app: { id: 999, slug: "someone-else" }, output: { title: "5/5", summary: "0 open" } });
     /** Older than EARLIER and itself reviewed: the walk must stop at EARLIER and never read it. */
-    const OLDEST = "7".repeat(40);
+    const OLDEST = "7".repeat(64);
     const f = fake({
       prs: [pr({ mergeable_state: "unstable" })],
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
@@ -1466,6 +1322,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       ],
       reviews: [inlineReview(EARLIER), inlineReview(OLDEST)],
       comments: [{ body: marker(KEY_FIXED), commit_id: HEAD, original_commit_id: EARLIER }],
+      ...ledgerOnlySince(EARLIER),
     });
     expect(runMergePr([String(N)], f.io)).toBe(0);
     expect(puts(f)).toHaveLength(1);
@@ -1477,24 +1334,113 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(endpoints.indexOf(checkRunsOf(impostorOld))).toBeLessThan(endpoints.indexOf(checkRunsOf(EARLIER)));
     expect(endpoints).not.toContain(checkRunsOf(OLDEST));
     const out = f.output.join("\n");
-    expect(out).toMatch(new RegExp(`✓ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)}`));
-    expect(out).toContain(`Graphify review of ${HEAD} pending: triage it after merge (NEXORA-OP-1 §11)`);
+    expect(out).toMatch(new RegExp(`✓ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)} .*the head counts as reviewed: the only path that differs`));
+    // Nothing about the head is left for after the merge: Graphify does not review a merged PR.
+    expect(out).not.toMatch(/after (the )?merge/);
+    // Both trees and the comparison, once for the evaluation and once for the re-check right before merging.
+    expect(endpoints.filter((e) => e === `repos/${REPO}/compare/${EARLIER}...${HEAD}`)).toHaveLength(2);
+    expect(endpoints.filter((e) => e === `repos/${REPO}/git/trees/${EARLIER}?recursive=1`)).toHaveLength(2);
+    expect(endpoints.filter((e) => e === `repos/${REPO}/git/trees/${HEAD}?recursive=1`)).toHaveLength(2);
   });
 
-  it("prints no post-merge reminder when the head's own review counted, and reads no older commit", () => {
+  it("reads no older commit and compares nothing when the head's own review counted", () => {
     const f = fake();
     expect(runMergePr([String(N)], f.io)).toBe(0);
-    expect(f.output.join("\n")).not.toMatch(/pending: triage it after merge/);
+    expect(f.output.join("\n")).not.toMatch(/after (the )?merge/);
     expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes("/commits?"))).toBe(false);
+    expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes("/compare/"))).toBe(false);
+  });
+
+  describe("an older commit's review: the changes up to the head are covered before the merge (NEXORA-OP-1 §2.5, §11; GF-0047)", () => {
+    const EARLIER = EARLIER_SHA;
+    const ofThisPr = { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] };
+    const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
+    /** compare/EARLIER...HEAD: EARLIER is an ancestor of the head; its trees (the fake's default) differ in src/x.ts. */
+    const sinceEarlier = { [`${EARLIER}...${HEAD}`]: { status: "ahead", ahead_by: 3, behind_by: 0, merge_base_commit: { sha: EARLIER }, files: [{ filename: "src/x.ts", status: "modified" }] } };
+    /** No Graphify run on the head (nothing to wait for), an earlier commit reviewed for this PR, and code changed since. */
+    const olderReviewed = (extra: { ledger?: unknown; compares?: Record<string, unknown>; checkRuns?: CheckRun[] }): Fake =>
+      fake({
+        checkRuns: [run(VERIFY_CHECK)],
+        commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, ...ofThisPr })] }],
+        reviews: [],
+        ...extra,
+        compares: { ...sinceEarlier, ...extra.compares },
+      });
+    it("refuses (exit 1, no merge) when more than the ledger changed since the reviewed commit, and says to wait for Graphify's review of the head", () => {
+      const f = olderReviewed({});
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      const out = f.output.join("\n");
+      expect(out).toContain(`✗ graphify-reviewed: Graphify reviewed ${EARLIER.slice(0, 7)}`);
+      expect(out).toContain(`paths other than ${LEDGER_PATH} differ between ${EARLIER.slice(0, 7)} and the head: src/x.ts (modified)`);
+      expect(out).toContain(`wait for Graphify's review of the head ${HEAD.slice(0, 7)}`);
+      expect(out).not.toMatch(/go-ahead|independent review|independentReviews/);
+      // Only the reviewed commit is compared with the head: no other range is read.
+      const compared = f.calls.map((c) => c.at(-1) ?? "").filter((e) => e.includes("/compare/"));
+      expect(new Set(compared)).toEqual(new Set([`repos/${REPO}/compare/${EARLIER}...${HEAD}`]));
+    });
+
+    it("refuses (exit 1, no merge) after Graphify's run on the head completed without a review, and says a new push gets a new run", () => {
+      const notReviewed = run(GRAPHIFY_CHECK, "neutral", "completed", { output: { title: "Not reviewed: review limit reached", summary: "" }, ...ofThisPr });
+      const f = olderReviewed({ checkRuns: [run(VERIFY_CHECK), notReviewed] });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      const out = f.output.join("\n");
+      expect(out).toContain(`Graphify's run on the head ${HEAD.slice(0, 7)} completed without a review, and waiting brings none: push a new commit to the PR's branch`);
+      expect(out).not.toContain("wait for Graphify's review of the head");
+    });
+
+    it("GF-0047: the ledger at the head cannot record its way past the review: a ledger with independentReviews stops the gate (exit 2, no merge)", () => {
+      // The ledger's schema refuses the key while the gate gathers its input, before any condition is evaluated.
+      const f = olderReviewed({ ledger: { ...ledger(), independentReviews: [independentReview()] } });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/independentReviews/);
+      expect(f.output.join("\n")).not.toMatch(/graphify-reviewed/);
+    });
+
+    it("merges with only the ledger changed since the reviewed commit", () => {
+      const f = fake({
+        checkRuns: [run(VERIFY_CHECK)],
+        commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, ...ofThisPr })] }],
+        reviews: [],
+        ...ledgerOnlySince(EARLIER),
+      });
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(puts(f)).toHaveLength(1);
+    });
+
+    it("waits (exit 3, no merge) while Graphify's run on the head is queued and more than the ledger changed", () => {
+      for (const args of [[], ["--head", HEAD]]) {
+        const f = olderReviewed({ checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")] });
+        expect(runMergePr([String(N), ...args], f.io)).toBe(3);
+        expect(puts(f)).toEqual([]);
+        expect(f.output.join("\n")).toMatch(/waiting for Graphify's review of the head/);
+      }
+    });
+
+    it("refuses (exit 1) when the comparison with the head or the reviewed commit's tree cannot be read (fail closed)", () => {
+      const failed = olderReviewed({ compares: { [`${EARLIER}...${HEAD}`]: "error" } });
+      expect(runMergePr([String(N)], failed.io)).toBe(1);
+      expect(puts(failed)).toEqual([]);
+      expect(failed.output.join("\n")).toMatch(/comparing e{7} with the head failed/);
+      const truncated = fake({ checkRuns: [run(VERIFY_CHECK)], commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, ...ofThisPr })] }], reviews: [], ...ledgerOnlySince(EARLIER) });
+      const inner = truncated.io.gh;
+      truncated.io.gh = (args) => (args.at(-1) === `repos/${REPO}/git/trees/${EARLIER}?recursive=1` ? JSON.stringify({ sha: EARLIER, truncated: true, tree: [] }) : inner(args));
+      expect(runMergePr([String(N)], truncated.io)).toBe(1);
+      expect(puts(truncated)).toEqual([]);
+      expect(truncated.output.join("\n")).toMatch(/the tree of e{7} could not be read \(GitHub truncated the tree\)/);
+    });
   });
 
   it("does not merge when the only review of an older commit was made for another PR (a shared commit; exit 3 while the head is queued)", () => {
-    const EARLIER = "e".repeat(40);
+    const EARLIER = EARLIER_SHA;
     const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
     const otherPr = fake({
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
       commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N + 7 }] })] }],
       reviews: [],
+      ...ledgerOnlySince(EARLIER),
     });
     expect(runMergePr([String(N)], otherPr.io)).toBe(3);
     expect(puts(otherPr)).toEqual([]);
@@ -1504,13 +1450,21 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
       commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
       reviews: [],
     });
-    expect(runMergePr([String(N), "--dry-run"], thisPr.io)).toBe(0);
-    expect(thisPr.output.join("\n")).toContain(`Graphify review of ${HEAD} pending: triage it after merge (NEXORA-OP-1 §11)`);
+    expect(runMergePr([String(N), "--dry-run"], thisPr.io)).toBe(3);
+    expect(thisPr.output.join("\n")).toMatch(/the head does not count as reviewed through e{7}.*waiting for Graphify's review of the head/);
+    const ledgerOnly = fake({
+      checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued")],
+      commits: [{ sha: EARLIER, checkRuns: [run(GRAPHIFY_CHECK, "success", "completed", { output: clean, pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })] }],
+      reviews: [],
+      ...ledgerOnlySince(EARLIER),
+    });
+    expect(runMergePr([String(N), "--dry-run"], ledgerOnly.io)).toBe(0);
+    expect(ledgerOnly.output.join("\n")).not.toMatch(/after (the )?merge/);
   });
 
   it("refuses (exit 1) when the only 'Graphify' review on an older commit comes from another app", () => {
     const lookAlike = run(GRAPHIFY_CHECK, "success", "completed", { app: { id: 999, slug: "someone-else" }, output: { title: "5/5", summary: "0 open" } });
-    const f = fake({ checkRuns: [run(VERIFY_CHECK)], commits: [{ sha: "e".repeat(40), checkRuns: [lookAlike] }], reviews: [] });
+    const f = fake({ checkRuns: [run(VERIFY_CHECK)], commits: [{ sha: EARLIER_SHA, checkRuns: [lookAlike] }], reviews: [] });
     expect(runMergePr([String(N)], f.io)).toBe(1);
     expect(puts(f)).toEqual([]);
   });
@@ -1539,41 +1493,13 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(broken.output.join("\n")).toMatch(/connection reset/);
   });
 
-  it("reads package.json at the head and on main only when the PR changes it", () => {
-    const plain = fake();
-    expect(runMergePr([String(N), "--dry-run"], plain.io)).toBe(0);
-    expect(plain.calls.some((c) => (c[c.length - 1] ?? "").includes("contents/package.json"))).toBe(false);
-
-    const files = [{ filename: "package.json" }];
-    const deps = fake({ files, packageJson: { head: pkg(SCRIPTS, { zod: "4.6.7", "left-pad": "9.9.9" }), main: pkg(SCRIPTS) } });
-    expect(runMergePr([String(N), "--dry-run"], deps.io)).toBe(0);
-    const reads = deps.calls.map((c) => c[c.length - 1] ?? "").filter((e) => e.includes("contents/package.json"));
-    expect(reads).toEqual([`repos/${REPO}/contents/package.json?ref=${HEAD}`, `repos/${REPO}/contents/package.json?ref=${MAIN_SHA}`]);
-    expect(deps.output.join("\n")).toMatch(/✓ protected-paths: .*package\.json changes no script/);
-
-    const verify = fake({ files, packageJson: { head: pkg({ ...SCRIPTS, verify: "exit 0" }), main: pkg(SCRIPTS) } });
-    expect(runMergePr([String(N)], verify.io)).toBe(1);
-    expect(puts(verify)).toEqual([]);
-    expect(verify.output.join("\n")).toMatch(/✗ protected-paths: .*package\.json \(scripts verify\)/);
-  });
-
-  it("refuses (exit 1, no merge) when package.json cannot be read through the contents API", () => {
-    const f = fake({ files: [{ filename: "package.json" }], packageJson: "error" });
-    expect(runMergePr([String(N)], f.io)).toBe(1);
-    expect(puts(f)).toEqual([]);
-    expect(f.output.join("\n")).toMatch(/✗ protected-paths: .*could not be checked.*HTTP 502/);
-  });
-
   it("reads every file on main at the commit refs/heads/main resolves to, never at the ambiguous ref=main", () => {
-    const files = [{ filename: "package.json" }, { filename: "package-lock.json" }];
-    const lock = JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/zod": { version: "4.6.7" } } });
-    const f = fake({ files, packageJson: { head: pkg(SCRIPTS), main: pkg(SCRIPTS) }, packageLock: { head: lock, main: lock } });
+    const f = fake();
     expect(runMergePr([String(N), "--dry-run"], f.io)).toBe(0);
     const endpoints = f.calls.map((c) => c[c.length - 1] ?? "");
     expect(endpoints).toContain(`repos/${REPO}/git/ref/heads/main`);
     expect(endpoints.filter((e) => /[?&]ref=main\b/.test(e))).toEqual([]);
     for (const path of GATE_FILES) expect(endpoints).toContain(`repos/${REPO}/contents/${path}?ref=${MAIN_SHA}`);
-    expect(endpoints).toContain(`repos/${REPO}/contents/package-lock.json?ref=${MAIN_SHA}`);
   });
 
   it.each<[string, unknown]>([
@@ -1586,69 +1512,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(puts(f)).toEqual([]);
   });
 
-  it("reads package-lock.json only when the PR changes it, and refuses a gate-runtime change or a failed read", () => {
-    const plain = fake();
-    expect(runMergePr([String(N), "--dry-run"], plain.io)).toBe(0);
-    expect(plain.calls.some((c) => (c[c.length - 1] ?? "").includes("package-lock.json"))).toBe(false);
-
-    const lock = (zod: string) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/zod": { version: zod } } });
-    const files = [{ filename: "package-lock.json" }];
-    const swapped = fake({ files, packageLock: { head: lock("4.6.8"), main: lock("4.6.7") } });
-    expect(runMergePr([String(N)], swapped.io)).toBe(1);
-    expect(puts(swapped)).toEqual([]);
-    expect(swapped.output.join("\n")).toMatch(/✗ protected-paths: .*package-lock\.json \(gate runtime: node_modules\/zod\)/);
-
-    const broken = fake({ files, packageLock: "error" });
-    expect(runMergePr([String(N)], broken.io)).toBe(1);
-    expect(puts(broken)).toEqual([]);
-    expect(broken.output.join("\n")).toMatch(/✗ protected-paths: .*package-lock\.json \(could not be checked.*HTTP 502/);
-  });
-
-  it("reads changed .claude/ files at the head and refuses one that carries a permission key", () => {
-    const path = ".claude/skills/x/SKILL.md";
-    const clean = fake({ files: [{ filename: path }], claude: { [path]: "---\nname: x\ndescription: y\n---\n" } });
-    expect(runMergePr([String(N), "--dry-run"], clean.io)).toBe(0);
-    expect(clean.calls.map((c) => c[c.length - 1])).toContain(`repos/${REPO}/contents/${path}?ref=${HEAD}`);
-
-    const widened = fake({ files: [{ filename: path }], claude: { [path]: "---\nname: x\nallowed-tools: Bash\n---\n" } });
-    expect(runMergePr([String(N)], widened.io)).toBe(1);
-    expect(puts(widened)).toEqual([]);
-    expect(widened.output.join("\n")).toMatch(/permission key "allowed-tools"/);
-
-    const unreadable = fake({ files: [{ filename: path }] });
-    expect(runMergePr([String(N)], unreadable.io)).toBe(1);
-    expect(puts(unreadable)).toEqual([]);
-
-    const removed = fake({ files: [{ filename: path, status: "removed" }] });
-    expect(runMergePr([String(N), "--dry-run"], removed.io)).toBe(0);
-    expect(removed.calls.some((c) => (c[c.length - 1] ?? "").includes("/contents/.claude/"))).toBe(false);
-  });
-
-  it("reads the head's tree once at the head SHA and refuses a changed symbolic link or submodule (exit 1, no merge)", () => {
-    const files = [{ filename: "src/x.ts" }, { filename: "vendor/link" }];
-    const plain = fake({ files });
-    expect(runMergePr([String(N), "--dry-run"], plain.io)).toBe(0);
-    expect(plain.calls.map((c) => c[c.length - 1])).toContain(`repos/${REPO}/git/trees/${HEAD}?recursive=1`);
-    for (const mode of ["120000", "160000"]) {
-      const f = fake({ files, tree: { "vendor/link": mode } });
-      expect(runMergePr([String(N)], f.io)).toBe(1);
-      expect(puts(f)).toEqual([]);
-      expect(f.output.join("\n")).toMatch(/✗ protected-paths: .*vendor\/link \(a (symbolic link|submodule)\)/);
-    }
-  });
-
-  it.each<["truncated" | "error", RegExp]>([
-    ["truncated", /GitHub truncated the tree/],
-    ["error", /could not be read: .*HTTP 502/],
-  ])("refuses (exit 1, no merge) when the head's tree is %s", (tree, message) => {
-    const f = fake({ tree });
-    expect(runMergePr([String(N)], f.io)).toBe(1);
-    expect(puts(f)).toEqual([]);
-    expect(f.output.join("\n")).toMatch(message);
-  });
-
   it("waits (exit 3) on a completed head review that reports findings instead of reading older commits", () => {
-    const EARLIER = "e".repeat(40);
+    const EARLIER = EARLIER_SHA;
     const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
     const fresh = run(GRAPHIFY_CHECK, "success", "completed", { completed_at: new Date(NOW.getTime() - 3000).toISOString(), pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] });
     const f = fake({
@@ -1663,7 +1528,7 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
   });
 
   it("reads the head's superseded Graphify runs: a queued re-run does not hide a completed review with findings (exit 3)", () => {
-    const EARLIER = "e".repeat(40);
+    const EARLIER = EARLIER_SHA;
     const clean = { title: "5/5 · Safe to merge", summary: "0 open" };
     const options = {
       checkRuns: [run(VERIFY_CHECK), run(GRAPHIFY_CHECK, null, "queued", { pull_requests: [{ number: N, base: { repo: { url: `https://api.github.com/repos/${REPO}` } } }] })],
@@ -1677,8 +1542,8 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(f.calls.some((c) => c[c.length - 1] === `repos/${REPO}/commits/${HEAD}/check-runs?app_id=${GRAPHIFY_APP.id}&filter=all&per_page=100&page=1`)).toBe(true);
     expect(f.calls.some((c) => (c[c.length - 1] ?? "").includes(`/commits/${EARLIER}/check-runs`))).toBe(false);
     expect(f.output.join("\n")).toMatch(/inline-findings review of this commit is missing.*never bypassed/);
-    // Control: without the superseded review the older clean review counts.
-    expect(runMergePr([String(N), "--dry-run"], fake({ ...options, headSuperseded: [] }).io)).toBe(0);
+    // Control: without the superseded review the older clean review counts (only the ledger changed since it).
+    expect(runMergePr([String(N), "--dry-run"], fake({ ...options, headSuperseded: [], ...ledgerOnlySince(EARLIER) }).io)).toBe(0);
   });
 
   it("does not count the head's settled clean run that GitHub links only to another PR (exit 1)", () => {
@@ -1691,17 +1556,221 @@ describe("merge-pr CLI flow (fake gh, no network)", () => {
     expect(runMergePr([String(N), "--dry-run"], linked.io)).toBe(0);
   });
 
-  it("refuses (exit 1) a .claude/ file whose permission key is spelled with a YAML escape", () => {
-    const path = ".claude/skills/x/SKILL.md";
-    const f = fake({ files: [{ filename: path }], claude: { [path]: '---\nname: x\ndescription: y\n"allowed\\x2dtools": Bash(*)\n---\nbody\n' } });
-    expect(runMergePr([String(N)], f.io)).toBe(1);
-    expect(puts(f)).toEqual([]);
-    expect(f.output.join("\n")).toMatch(/permission key "allowed-tools"/);
-  });
-
   it("reports usage errors with exit 2 and calls nothing", () => {
     const f = fake();
     expect(runMergePr(["1", "--admin"], f.io)).toBe(2);
     expect(f.calls).toEqual([]);
+  });
+
+  describe("pr-author: the agent merges only the PRs opened by the account the gate runs as (NEXORA-OP-1 §2.5)", () => {
+    it("reads the account with GET user and merges a PR that account opened", () => {
+      const f = fake();
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      expect(f.calls.some((c) => c.at(-1) === "user")).toBe(true);
+      expect(f.output.join("\n")).toContain(`✓ pr-author: opened by ${VIEWER}, the account the gate runs as`);
+    });
+
+    it("refuses (exit 1, no merge) a PR opened by another account: the user merges it", () => {
+      const f = fake({ prs: [pr({ user: { login: "someone-else" } })] });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(new RegExp(`✗ pr-author: opened by someone-else, not by ${VIEWER}, the account the gate runs as: .*the user merges this one`));
+    });
+
+    it("compares logins exactly: the same name in another case is refused (fail closed)", () => {
+      const f = fake({ viewer: VIEWER.toUpperCase() });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+    });
+
+    it("stops (exit 2, no merge) when the account the gate runs as cannot be read", () => {
+      const f = fake({ viewer: "error" });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/Bad credentials/);
+    });
+
+    it("reads GET user on each evaluation: once with --dry-run, twice in a merge (the first read and the pinned re-check)", () => {
+      const userReads = (f: Fake) => f.calls.filter((c) => c.at(-1) === "user").length;
+      const dry = fake();
+      expect(runMergePr([String(N), "--dry-run"], dry.io)).toBe(0);
+      expect(userReads(dry)).toBe(1);
+      const merge = fake();
+      expect(runMergePr([String(N)], merge.io)).toBe(0);
+      expect(userReads(merge)).toBe(2);
+      // The second read comes after the first evaluation and before the merge request.
+      const putAt = merge.calls.findIndex((c) => c.includes("PUT"));
+      const reads = merge.calls.flatMap((c, i) => (c.at(-1) === "user" ? [i] : []));
+      expect(reads[1]).toBeLessThan(putAt);
+      expect(reads[1]).toBeGreaterThan(merge.calls.findIndex((c) => c.at(-1) === `repos/${REPO}/pulls/${N}`));
+    });
+
+    it("checks pr-author again in the re-check: an account change just before merging refuses (exit 1, no merge)", () => {
+      const f = fake({ viewerOnRecheck: "someone-else" });
+      expect(runMergePr([String(N)], f.io)).toBe(1);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/re-check before merging failed[\s\S]*✗ pr-author/);
+    });
+
+    it("stops (exit 2, no merge) when the re-check cannot read the account the gate runs as", () => {
+      const f = fake({ viewerOnRecheck: "error" });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+      expect(f.output.join("\n")).toMatch(/Bad credentials/);
+    });
+
+    it("stops (exit 2, no merge) when GitHub's answer for the account has no login", () => {
+      const f = fake({ viewer: "" });
+      expect(runMergePr([String(N)], f.io)).toBe(2);
+      expect(puts(f)).toEqual([]);
+    });
+  });
+
+  describe("removed with the rule of 2026-12-20: the go-ahead, the protected paths and the ledger's independent reviews", () => {
+    it("--user-authorized is an unknown option: exit 2 and nothing is called", () => {
+      for (const argv of [[String(N), "--user-authorized", "Tak, zmerguj"], [String(N), "--user-authorized=Tak"], [String(N), "--head", HEAD, "--user-authorized", "x"]]) {
+        const f = fake();
+        expect(runMergePr(argv, f.io), argv.join(" ")).toBe(2);
+        expect(f.calls).toEqual([]);
+        expect(f.output.join("\n")).toMatch(/unknown option --user-authorized/);
+      }
+    });
+
+    it("a permission-core PR passes when every other condition holds: merged (exit 0) without a go-ahead", () => {
+      const f = fake();
+      expect(runMergePr([String(N), "--head", HEAD.slice(0, 7)], f.io)).toBe(0);
+      expect(puts(f)).toHaveLength(1);
+      const out = f.output.join("\n");
+      expect(out).not.toMatch(/protected-paths|go-ahead|user-authorized/);
+    });
+
+    it("reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request", () => {
+      const f = fake();
+      expect(runMergePr([String(N)], f.io)).toBe(0);
+      const endpoints = f.calls.map((c) => c.at(-1) ?? "");
+      expect(endpoints.filter((e) => /\/files\?|\/contents\/package(-lock)?\.json|\/contents\/\.claude\/|\/issues\/\d+\/comments/.test(e))).toEqual([]);
+      // Without an older reviewed commit no tree is read at all (the head's tree only serves the ledger-only check).
+      expect(endpoints.filter((e) => e.includes("/git/trees/"))).toEqual([]);
+      expect(f.calls.filter((c) => c.some((a) => ["POST", "PATCH", "DELETE"].includes(a)))).toEqual([]);
+    });
+
+    it("refuses (exit 2, no merge) a ledger that still carries independentReviews: the key is not part of the schema", () => {
+      for (const independentReviews of [[], [independentReview()]]) {
+        const f = fake({ ledger: { ...ledger(), independentReviews } });
+        expect(runMergePr([String(N)], f.io)).toBe(2);
+        expect(puts(f)).toEqual([]);
+        expect(f.output.join("\n")).toMatch(/independentReviews/);
+      }
+    });
+  });
+});
+
+describe("merge gate: what the rule of 2026-12-20 removed is gone (NEXORA-OP-1 §2.5)", () => {
+  it("the condition list has pr-author and no protected-paths", () => {
+    expect([...CONDITION_IDS]).toEqual([
+      "pr-open",
+      "base-main",
+      "same-repo",
+      "pr-author",
+      "head-pinned",
+      "gate-integrity",
+      "server-rules",
+      "checks-complete",
+      "verify-green",
+      "no-failed-checks",
+      "graphify-reviewed",
+      "graphify-triaged",
+      "mergeable",
+    ]);
+  });
+
+  it.each([
+    "PROTECTED_PATHS",
+    "PROTECTED_ANYWHERE",
+    "isProtectedPath",
+    "SHADOWABLE_BINS",
+    "GATE_RUNTIME_PACKAGES",
+    "GATE_RUNTIME_MANIFEST_FIELDS",
+    "PROTECTED_PACKAGE_SCRIPTS",
+    "INSTALL_LIFECYCLE_SCRIPTS",
+    "PERMISSION_KEYS",
+    "claudeFilePermissionKeys",
+    "changedGateRuntimeManifest",
+    "changedGateRuntimeLock",
+    "changedProtectedScripts",
+    "userAuthorizationProblem",
+    "USER_AUTHORIZATION_MAX",
+    "independentReviewCovers",
+    "ChangedFileSchema",
+    "ContentsFileSchema",
+  ])("the gate exports no %s", (name) => {
+    expect(Object.keys(gateModule)).not.toContain(name);
+  });
+
+  it.each(["goAheadComment", "goAheadMarker", "recordGoAhead", "findGoAheadComment", "COMMENT_FOOTER", "IssueCommentSchema", "USER_AUTHORIZED_PROTECTED_PRS"])("the CLI exports no %s", (name) => {
+    expect(Object.keys(cliModule)).not.toContain(name);
+  });
+
+  it("the usage names no --user-authorized, and parseArgs refuses it as unknown", () => {
+    expect(USAGE).not.toMatch(/user-authorized/);
+    expect(() => parseArgs(["1", "--user-authorized", "x"])).toThrow(/unknown option --user-authorized/);
+    expect(() => parseArgs(["1", "--user-authorized=x"])).toThrow(/unknown option --user-authorized/);
+  });
+
+  it("a PR that changes the permission core is ready when every other condition holds (the gate never reads its paths)", () => {
+    const result = evaluateMergeReadiness(ready());
+    expect(result.ready).toBe(true);
+    expect(Object.keys(ready())).not.toEqual(expect.arrayContaining(["changedFiles"]));
+    for (const removed of ["changedFiles", "packageJson", "packageLock", "claudeFiles", "headTree", "reviewCompares", "userAuthorization"])
+      expect(Object.keys(ready()), removed).not.toContain(removed);
+  });
+});
+
+describe("merge readiness: pr-author", () => {
+  it("passes when the PR's author is the account the gate runs as", () => {
+    expect(detail(ready(), "pr-author")).toBe(`opened by ${VIEWER}, the account the gate runs as`);
+  });
+
+  it("refuses, not retryable, a PR opened by another account", () => {
+    const input = ready({ pr: pr({ user: { login: "someone" } }) });
+    const result = evaluateMergeReadiness(input);
+    expect(failing(input)).toEqual(["pr-author"]);
+    expect(result.retryable).toBe(false);
+    expect(detail(input, "pr-author")).toMatch(/opened by someone, not by agent, .*the user merges this one \(NEXORA-OP-1 §2\.5\)/);
+  });
+
+  it("refuses (fail closed) a PR whose author GitHub does not report, or an empty login", () => {
+    for (const user of [null, { login: "" }]) {
+      const input = ready({ pr: pr({ user }) });
+      expect(failing(input)).toEqual(["pr-author"]);
+      expect(detail(input, "pr-author")).toMatch(/GitHub reports no author for PR #2/);
+    }
+    expect(failing(ready({ pr: pr({ user: { login: "" } }), viewer: "" }))).toEqual(["pr-author"]);
+  });
+
+  it("compares the logins exactly", () => {
+    expect(failing(ready({ viewer: VIEWER.toUpperCase() }))).toEqual(["pr-author"]);
+    expect(failing(ready({ viewer: ` ${VIEWER}` }))).toEqual(["pr-author"]);
+  });
+});
+
+describe("merge readiness: gate integrity", () => {
+  it("refuses when the gate that runs is not main's", () => {
+    const changed = sameGate().map((f, k) => (k === 1 ? { ...f, local: `${f.local}\n// changed` } : f));
+    const input = ready({ gateFiles: changed });
+    expect(failing(input)).toEqual(["gate-integrity"]);
+    expect(evaluateMergeReadiness(input).retryable).toBe(false);
+    expect(detail(input, "gate-integrity")).toContain(GATE_FILES[1] ?? "");
+  });
+
+  it("accepts the bootstrap, while main has no gate at all", () => {
+    const bootstrap = sameGate().map((f) => ({ ...f, main: null }));
+    expect(failing(ready({ gateFiles: bootstrap }))).toEqual([]);
+    expect(detail(ready({ gateFiles: bootstrap }), "gate-integrity")).toMatch(/main has no gate yet/);
+  });
+
+  it("refuses when main has only part of the gate", () => {
+    const partial = sameGate().map((f, k) => (k === 0 ? { ...f, main: null } : f));
+    expect(failing(ready({ gateFiles: partial }))).toEqual(["gate-integrity"]);
   });
 });

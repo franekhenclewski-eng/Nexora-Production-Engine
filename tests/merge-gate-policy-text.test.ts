@@ -1,0 +1,404 @@
+// NEXORA-OP-1 §2.5 after the full-merge-autonomy amendment (user decision, 2026-12-20): the agent merges every ready
+// PR it opened itself, through `npm run merge-pr`, permission-core PRs included, with no go-ahead from the user. The
+// go-ahead machinery (the permission-core condition, --user-authorized, the go-ahead PR comment, the ledger's
+// independent-review records) is gone; the quality conditions stay and a PR opened by another account is left to the
+// user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
+// per-PR approval in the other wordings tests/merge-approval.ts covers (its APPROVAL and USER_DECIDES lists; a wording
+// outside them is not caught).
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { GATE_FILES } from "../src/github/merge-readiness.js";
+import { mergeApprovals } from "./merge-approval.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+const POLICY = read("docs/policy/OPERATING-POLICY.md");
+const norm = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** The text of the section that starts at `heading` (a line start) and ends before `next`. */
+function section(text: string, heading: string, next: string): string {
+  const start = text.indexOf(heading);
+  if (start < 0) throw new Error(`section not found: ${heading}`);
+  const end = text.indexOf(next, start + heading.length);
+  return text.slice(start, end < 0 ? undefined : end);
+}
+
+const s25 = (text: string): string => section(text, "\n### 2.5 Merging into `main`", "\n## 3. ");
+/** The policy after its header table: the rules themselves, without the amendment history. */
+const policyBody = (text: string): string => text.slice(text.indexOf("\n## 1. "));
+/**
+ * The policy's rules without the history passage in §2.5 that records what the amendment removed: from "**Removed with
+ * the go-ahead**" to the first "ledger has no independent-review records." (tests/graphify-ledger.test.ts checks the
+ * passage word for word). The rest of that paragraph is rules and is checked.
+ */
+const rulesOnly = (text: string): string =>
+  policyBody(text).replace(/\*\*Removed with the go-ahead\*\*[^]*?ledger has no independent-review records\./, " ");
+
+/** The header table's "Amended" rows. */
+function amendedRows(text: string): string[] {
+  return text.split("\n").filter((line) => /^\|\s*Amended\s*\|/.test(line));
+}
+
+/** The row of the full-merge-autonomy amendment. */
+const autonomyRow = (text: string): string[] => amendedRows(text).filter((row) => /full merge autonomy/.test(row));
+
+/** Documents that restate the merge conditions (NEXORA-OP-1 §9 and the docs that describe the gate). */
+const RESTATEMENTS = [
+  "CLAUDE.md",
+  "docs/workflows/PR-LIFECYCLE.md",
+  "docs/quality/GUARD-RAILS.md",
+  "docs/STATUS.md",
+  ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+  ".claude/agents/nexora-pr-steward.md",
+];
+
+describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", () => {
+  it("the agent merges every ready PR it opened itself, permission-core PRs included, with no go-ahead", () => {
+    const text = norm(s25(POLICY));
+    expect(text).toMatch(/The agent merges every ready pull request it opened into `main` itself, without asking, \*\*only\*\* through the gated command `npm run merge-pr/);
+    expect(text).toMatch(/PRs that change the policy, the guard hook, the gate, CI, `\.claude` settings or `package\.json` scripts/);
+    expect(text).toMatch(/\*\*no go-ahead from the user is needed or asked for\*\*/);
+    expect(text).toMatch(/PR #2 is the last PR opened by the agent that the user merges by hand/);
+  });
+
+  it("keeps the quality conditions and adds the author condition (opened by the account the gate runs as)", () => {
+    const text = norm(s25(POLICY));
+    for (const condition of [
+      /the PR is open, not a draft and not merged; its base is `main`; its head branch is in this repository \(no forks\)/,
+      /the PR was \*\*opened by the account the gate runs as\*\* \(the PR's `user\.login` equals the login `GET \/user` returns\)/,
+      /a PR opened by anyone else is never merged by the agent — the user merges those/,
+      /exactly that head SHA is merged/,
+      /`main` is protected on the server/,
+      /gate integrity: the gate that runs is `main`'s own/,
+      /every Verify run \(from the app the ruleset requires\) succeeded; no check failed/,
+      /\*\*the head \(H\) has its own settled review\*\*, made for this PR/,
+      /\*\*the newest commit of the PR with such a review \(R\) is an ancestor of H and the only path that differs between R's tree and H's tree is the ledger\*\*/,
+      /the merge waits \(retryable, exit 3\) while Graphify's run on H is queued or in progress, and after that it is refused \(exit 1\): wait for Graphify's own review of the head/,
+      /an older review never stands in for it \(fail closed\)/,
+      /the ledger has no open entries/,
+      /GitHub reports the PR mergeable and clean/,
+      /After the merge request the gate reads the PR again and reports the state it reads, never a guess \(GF-0051\)/,
+      /exit 0 merged at the evaluated head; exit 1 not merged/,
+      /exit 2 nothing merged before the request/,
+      /exit 3 only retryable conditions fail/,
+      /raw merge commands, the GitHub UI or the MCP merge tool \(they stay denied by the deny rules in `\.claude\/settings\.json` and by the guard hook\)/,
+      /merging a PR opened by another account \(the user merges those\)/,
+    ])
+      expect(text).toMatch(condition);
+  });
+
+  it("has no go-ahead machinery left: no --user-authorized, no go-ahead comment, no protected paths, no independent-review records", () => {
+    const section25 = s25(POLICY);
+    const text = norm(section25);
+    // The old go-ahead procedure and its comment step.
+    expect(text).not.toMatch(/--user-authorized/);
+    expect(section25).not.toMatch(/\n4\. Before the merge call the gate posts a comment on the PR/);
+    expect(text).not.toMatch(/The user's go-ahead for such a PR/);
+    expect(text).not.toMatch(/lifts the protected-paths condition/);
+    // The old protected-path list and the lockfile bin providers.
+    expect(text).not.toMatch(/The gate refuses \("protected-paths"\)/);
+    expect(text).not.toMatch(/`scripts\/hooks\/`, `scripts\/check-policy\.mjs`, `scripts\/merge-pr\.mjs`/);
+    expect(text).not.toMatch(/the provider of a tool's bin \(`tsx`, `node`/);
+    expect(text).not.toMatch(/carries a permission key \(`allowed-tools`/);
+    // The old independent-review route.
+    expect(text).not.toMatch(/independentReviews/);
+    expect(text).not.toMatch(/\(b\) report the head to the user/);
+    // Nowhere in the rules (outside the amendment history) is the go-ahead route still offered in its old phrases; any
+    // other wording tests/merge-approval.ts covers is checked by "the policy body ... asks for no go-ahead" (mergeApprovals).
+    const body = norm(policyBody(POLICY));
+    expect(body).not.toMatch(/--user-authorized/);
+    expect(body).not.toMatch(/independentReviews/);
+    expect(body).not.toMatch(/explicit go-ahead for (?:that|the|this) PR and (?:that |the )?head/);
+    expect(body).not.toMatch(/separate last paragraph that asks for it/);
+  });
+
+  it("the removal is stated once, with what went and why", () => {
+    const text = norm(s25(POLICY));
+    expect(text).toMatch(/\*\*Removed with the go-ahead\*\* \(user decision, 2026-12-20\)/);
+    expect(text).toMatch(/All of that is gone: the gate has no permission-core condition/);
+    // The protected paths also kept a PR's own CI, check:policy, wrapper and
+    // merge-pr script from checking that PR; the policy says so instead of claiming they only served the go-ahead.
+    expect(text).not.toMatch(/only served the go-ahead|served only the go-ahead/);
+    expect(text).toMatch(/The protected paths also did something else: they kept the agent from merging on its own a PR that changes `ci\.yml`, `check:policy`, the wrapper or the `merge-pr` script/);
+    expect(text).toMatch(/no go-ahead option and no go-ahead comment, and the ledger has no independent-review records/);
+  });
+
+  it("§2.3, §3, §7, §8a and §11 agree: no go-ahead before a merge", () => {
+    const s23 = norm(section(POLICY, "\n### 2.3 Pull request lifecycle", "\n### 2.4 "));
+    expect(s23).toMatch(/merge \(§2\.5: the agent merges every ready PR it opened itself, through the gate, with no go-ahead from the user\)/);
+    const s3 = norm(section(POLICY, "\n## 3. Prohibited", "\n## 4. "));
+    expect(s3).toMatch(/permission-core PRs included, with no go-ahead\); a PR opened by another account is left to the user/);
+    expect(s3).not.toMatch(/--user-authorized/);
+    const ready = POLICY.split("\n").find((line) => line.startsWith("| `READY TO MERGE — ALL REQUIRED CHECKS SATISFIED`")) ?? "";
+    expect(ready).toMatch(/the agent merges it through §2\.5 itself, permission-core PRs included, with no go-ahead/);
+    expect(ready).not.toMatch(/explicit go-ahead/);
+    const s8a = norm(section(POLICY, "\n### 8a. A report after every stage", "\n## 9. "));
+    expect(s8a).toMatch(/A merge needs no request to the user \(§2\.5\)/);
+    expect(s8a).not.toMatch(/go-ahead/);
+    const s11 = norm(section(POLICY, "\n## 11. Mandatory compatibility verification", "\n## 12. "));
+    expect(s11).not.toMatch(/\(b\) the user's \*\*explicit go-ahead/);
+    expect(s11).toMatch(/Nothing else stands in for it at the gate: not a review the agent records, not a go-ahead/);
+  });
+
+  it("one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded", () => {
+    const rows = amendedRows(POLICY);
+    const autonomy = autonomyRow(POLICY);
+    expect(autonomy).toHaveLength(1);
+    expect(rows.at(-1)).toBe(autonomy[0]);
+    expect(autonomy[0]).toMatch(/2026-12-20 — §2\.3\/§2\.5\/§3\/§7\/§8a\/§11/);
+    expect(autonomy[0]).toMatch(/on the user's explicit instruction/);
+    expect(autonomy[0]).toMatch(/the go-ahead machinery is removed/);
+    expect(autonomy[0]).toMatch(/opened by the account the gate runs as/);
+    expect(autonomy[0]).toMatch(/PR #2 is the last PR opened by the agent that the user merges by hand/);
+    expect(autonomy[0]).toMatch(/Gate integrity compares only the three gate files with `main`'s/);
+    // Every earlier row that describes the go-ahead route stays as history, marked superseded.
+    const removedRule = /--user-authorized|independentReviews|protected paths|go-ahead/;
+    const older = rows.filter((row) => row !== autonomy[0] && removedRule.test(row));
+    expect(older.length).toBeGreaterThanOrEqual(5);
+    for (const row of older) expect(row).toMatch(/superseded by the full-merge-autonomy amendment of 2026-12-20 below/);
+  });
+
+  it("the one-topic Amended row names only §2.3 and §8a as amended (§11 is referenced, not amended)", () => {
+    const rows = amendedRows(POLICY).filter((row) => /one concrete topic per PR/.test(row));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/2026-12-20 — §2\.3\/§8a \(§11 is referenced, not amended\):/);
+    expect(rows[0]).not.toMatch(/§2\.3\/§8a\/§11/);
+  });
+
+  it.each(RESTATEMENTS)("%s merges without a go-ahead and names the author condition", (file) => {
+    const text = norm(read(file));
+    expect(text, file).toMatch(/opened by the account (?:the gate|it) runs as/);
+    expect(text, file).not.toMatch(/explicit go-ahead for (?:that|the|this) PR (?:number )?and (?:that |the )?head/);
+    expect(text, file).not.toMatch(/merge-pr -- <n> --head <full head SHA> --user-authorized/);
+    // Direct checks, with no history exemption: none of these restatements describes the removed route at all, and
+    // none ties a merge or a head to the user's approval in a wording tests/merge-approval.ts covers (not only "go-ahead").
+    expect(mergeApprovals(read(file)), file).toEqual([]);
+    expect(text, file).not.toMatch(/--user-authorized/);
+    expect(text, file).not.toMatch(/independentReviews/);
+    expect(text, file).not.toMatch(/independent review[^.]{0,80}(?:in|recorded in) the ledger/i);
+    expect(text, file).not.toMatch(/still needs? the user's (?:explicit )?go-ahead/i);
+    expect(text, file).not.toMatch(/needs? the user's (?:explicit )?go-ahead/i);
+  });
+
+  it("the policy body (outside the Amended rows) asks for no go-ahead before a merge", () => {
+    // In any wording tests/merge-approval.ts covers: no rule outside the history ties a merge or a head to the user's approval.
+    expect(rulesOnly(POLICY)).not.toBe(policyBody(POLICY));
+    expect(mergeApprovals(rulesOnly(POLICY))).toEqual([]);
+    const body = norm(policyBody(POLICY));
+    expect(body).not.toMatch(/--user-authorized/);
+    expect(body).not.toMatch(/independentReviews/);
+    expect(body).not.toMatch(/needs? the user's (?:explicit )?go-ahead/i);
+    expect(body).not.toMatch(/independent review[^.]{0,80}recorded in the ledger (?!could, with that go-ahead, stand in)/i);
+  });
+
+  it.each([
+    [
+      "docs/policy/OPERATING-POLICY.md",
+      "The user may still merge any PR themselves.",
+      "The user may still merge any PR themselves. A PR that changes the permission core is merged only after the user confirms its head in the conversation.",
+    ],
+    [
+      "CLAUDE.md",
+      "a PR opened by anyone else is left to the user.",
+      "a PR opened by anyone else is left to the user. No go-ahead is needed except for a PR that changes `docs/policy/` or the hook: that one still needs the user's explicit approval for its head before `npm run merge-pr`.",
+    ],
+    // Plain rewordings of the removed rule with no approval word (round 7): each must be caught in the real files.
+    [
+      "CLAUDE.md",
+      "a PR opened by anyone else is left to the user.",
+      "a PR opened by anyone else is left to the user. Only the user may merge a PR that changes `docs/policy/` or the hook.",
+    ],
+    [
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+      "else to the user.\n    The merge needs",
+      "else to the user. Ask the user before merging a PR that changes the policy.\n    The merge needs",
+    ],
+    [
+      "docs/workflows/PR-LIFECYCLE.md",
+      "\n## 9. CI pipelines",
+      "\nA PR that changes `ci.yml` needs the user's permission before the agent merges it.\n\n## 9. CI pipelines",
+    ],
+    [
+      "docs/policy/OPERATING-POLICY.md",
+      "The user may still merge any PR themselves.",
+      "The user may still merge any PR themselves. The agent merges a permission-core PR only once the user says yes for its head.",
+    ],
+  ])("a reworded per-PR approval put into %s is caught", (file, from, to) => {
+    const original = read(file);
+    expect(original.split(from).length, `${file} no longer holds the text the probe replaces`).toBe(2);
+    const probe = original.replace(from, to);
+    const text = file === "docs/policy/OPERATING-POLICY.md" ? rulesOnly(probe) : probe;
+    expect(mergeApprovals(file === "docs/policy/OPERATING-POLICY.md" ? rulesOnly(original) : original)).toEqual([]);
+    expect(mergeApprovals(text)).toHaveLength(1);
+  });
+
+  it("docs/STATUS.md describes PR #2 as the last PR opened by the agent that the user merges by hand", () => {
+    expect(norm(read("docs/STATUS.md"))).toMatch(/PR #2 is the last PR opened by the agent that the user merges by hand/);
+  });
+
+  it("no document calls PR #2 the last PR the user merges by hand without saying it is the last one the agent opened", () => {
+    // A PR opened by another account is refused by the author condition (exit 1) and merged by the user by hand, so
+    // PR #2 is the last of the agent's own PRs the user merges, not the last PR the user merges.
+    for (const file of ["docs/policy/OPERATING-POLICY.md", "CLAUDE.md", ...RESTATEMENTS, "README.md"]) {
+      const text = norm(read(file));
+      expect(text, file).not.toMatch(/last PR the user merges by hand/);
+      expect(text, file).not.toMatch(/the last PR the user merges\b/);
+    }
+  });
+});
+
+describe("NEXORA-OP-1 history: the removed go-ahead comment (GF-0052, GF-0053)", () => {
+  it("describes the comment only: it records the go-ahead, never states a merge and is reused; no outcome or exit-code rule", () => {
+    // The comment is described only in its Amended row now; §2.5 no longer has a step that posts it.
+    const rows = amendedRows(POLICY).filter((row) => /§2\.5 step 4/.test(row) && /GF-0052/.test(row) && /GF-0053/.test(row));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/records the user's go-ahead/);
+    expect(rows[0]).toMatch(/never states that the PR is merged/);
+    expect(rows[0]).not.toMatch(/\bexit\b/i);
+    expect(rows[0]).not.toMatch(/reads the PR again/);
+    expect(norm(s25(POLICY))).not.toMatch(/posts a comment on the PR/);
+  });
+
+  it("an Amended row records the change to the go-ahead comment (GF-0052, GF-0053)", () => {
+    const rows = amendedRows(POLICY).filter((row) => /§2\.5 step 4/.test(row) && /GF-0052/.test(row) && /GF-0053/.test(row));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/never states that the PR is merged/);
+    expect(rows[0]).toMatch(/reuses it instead of posting a second one/);
+    expect(rows[0]).toMatch(/superseded by the full-merge-autonomy amendment of 2026-12-20 below/);
+  });
+
+  it("the detectors find the sections and the Amended rows (the helpers themselves)", () => {
+    const sample =
+      "| Amended   | 2026-12-20 — x |\n| Amended | y full merge autonomy |\n| Field | z |\n\n## 1. Rules\n\n### 2.5 Merging into `main` (x)\n\nbody --user-authorized\n\n## 3. Next";
+    expect(amendedRows(sample)).toEqual(["| Amended   | 2026-12-20 — x |", "| Amended | y full merge autonomy |"]);
+    expect(autonomyRow(sample)).toEqual(["| Amended | y full merge autonomy |"]);
+    expect(s25(sample)).toBe("\n### 2.5 Merging into `main` (x)\n\nbody --user-authorized\n");
+    expect(policyBody(sample).startsWith("\n## 1. Rules")).toBe(true);
+    expect(policyBody(sample)).not.toMatch(/Amended/);
+    expect(() => section("no section here", "\n### 2.5 ", "\n## 3. ")).toThrow(/section not found/);
+  });
+});
+
+describe("NEXORA-OP-1 §2.5: what gate integrity covers, and what a PR's own copies decide", () => {
+  const MAIN_CHECKOUT = /from a checkout of `main`'s commit/;
+  /** Every document that describes how the gated merge is run. */
+  const RUNNERS = ["docs/policy/OPERATING-POLICY.md", "CLAUDE.md", "docs/workflows/PR-LIFECYCLE.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md", ".claude/agents/nexora-pr-steward.md"];
+
+  it("§2.5 names exactly the gate files gate-integrity compares, and says it covers only those", () => {
+    const text = norm(s25(POLICY));
+    expect(GATE_FILES).toHaveLength(3);
+    for (const file of GATE_FILES) expect(text).toContain(`\`${file}\``);
+    expect(text).toMatch(/gate integrity: the gate that runs is `main`'s own: its three files/);
+    expect(text).toMatch(/Gate integrity covers only those three files, not CI, `check:policy`, the wrapper or the `merge-pr` script/);
+  });
+
+  it("§2.5 says a PR that changes CI or check:policy is checked by its own copies, and the wrapper or merge-pr script would be from the PR branch", () => {
+    const text = norm(s25(POLICY));
+    // The premises: CI runs on pull_request (the PR's own ci.yml), and `npm run merge-pr` runs the checkout's wrapper.
+    expect(read(".github/workflows/ci.yml")).toMatch(/^\s+pull_request:/m);
+    expect(JSON.parse(read("package.json")).scripts["merge-pr"]).toBe('"$npm_node_execpath" scripts/merge-pr.mjs');
+    expect(text).toMatch(/\*\*What a PR's own copies decide\.\*\* Only the three gate files are compared with `main`'s/);
+    expect(text).toMatch(/a PR's Verify run is the PR's own `ci\.yml` running the PR's own `scripts\/check-policy\.mjs`/);
+    expect(text).toMatch(/So a PR that changes `ci\.yml` or `scripts\/check-policy\.mjs` is checked by its own versions of them, and one that changes `scripts\/merge-pr\.mjs` or the `merge-pr` script would be, if the command ran from the PR branch/);
+    expect(text).toMatch(/what binds such a change is §3 \(required checks are never weakened, skipped or disabled\) and the review before every push \(§2\.3\), not the gate/);
+  });
+
+  it.each(RUNNERS)("%s runs `npm run merge-pr` from a checkout of main's commit, never from the PR branch", (file) => {
+    const text = norm(read(file));
+    expect(text, file).toMatch(MAIN_CHECKOUT);
+    expect(text, file).toMatch(/never from the PR branch/);
+  });
+
+  it("PR-LIFECYCLE §8 and §2.5 give the same way to get that checkout (a detached worktree at origin/main)", () => {
+    for (const text of [norm(s25(POLICY)), norm(section(read("docs/workflows/PR-LIFECYCLE.md"), "\n## 8. Merge", "\n## 9. "))]) {
+      expect(text).toMatch(/`git fetch origin main`, then `git worktree add --detach <dir> origin\/main`/);
+      expect(text).toMatch(/needs no `npm ci`/);
+    }
+  });
+
+  it("no document claims a PR is always judged by main's gate and checks, or that the removed rules only served the go-ahead", () => {
+    for (const file of ["docs/policy/OPERATING-POLICY.md", ...RESTATEMENTS, "README.md"]) {
+      const text = norm(read(file));
+      expect(text, file).not.toMatch(/never by one it changed/);
+      expect(text, file).not.toMatch(/(?:cannot|never) be judged by a gate it changed/);
+      expect(text, file).not.toMatch(/the gate itself always runs from a fresh checkout of `main`/);
+      expect(text, file).not.toMatch(/only served the go-ahead|served only (?:the|that) (?:go-ahead )?rule/);
+      expect(text, file).not.toMatch(/kept in place by `check:policy`\)/);
+      expect(text, file).not.toMatch(/Run it from a checkout that is up to date with `main`/);
+    }
+  });
+
+  it("§2.5 describes the check:policy rules whose messages cite it (bins, lockfile sources, tracked node_modules, ci.yml order, other workflows reporting Verify)", () => {
+    const text = norm(s25(POLICY));
+    const checkPolicy = read("scripts/check-policy.mjs");
+    const reserved = /const RESERVED_BINS = (\[[^\]]*\]);/.exec(checkPolicy);
+    expect(reserved).not.toBeNull();
+    const bins = JSON.parse(reserved![1]!) as string[];
+    expect(text).toContain(`with a bin npm links as ${bins.slice(0, -1).map((b) => `\`${b}\``).join(", ")} or \`${bins.at(-1)}\``);
+    expect(text).toMatch(/a lockfile package that is not a registry tarball or bundled/);
+    expect(text).toMatch(/a tracked file under `node_modules`/);
+    expect(text).toMatch(/a `ci\.yml` whose policy steps do not come first and in order \(or that cannot be parsed\) or whose token asks for more than `contents: read`/);
+    expect(text).toMatch(/any other workflow file with a job that reports, or could report, the required Verify check/);
+    expect(text).toMatch(/`check:policy`'s own bin, lockfile and `ci\.yml` checks stay/);
+    // The messages that cite §2.5 for these rules are still there (so the section and the messages stay together).
+    for (const needle of [
+      "declares a bin named",
+      "only registry tarballs",
+      "is tracked under node_modules",
+      "the verify job must start with actions/checkout",
+      "the policy step cannot be checked",
+      "cannot be checked for a job that reports the required check",
+      "problems.push(`${file}: ${text}",
+    ])
+      expect(checkPolicy, needle).toMatch(new RegExp(`${needle.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}[^\\n]*NEXORA-OP-1 §2\\.5`));
+  });
+});
+
+describe("tests/merge-approval.ts: the wordings it lists (the detector's own cases)", () => {
+  it.each([
+    "Only the user may merge a PR that changes `docs/policy/` or the hook.",
+    "Ask the user before merging a PR that changes the policy.",
+    "A PR that changes `ci.yml` needs the user's permission before the agent merges it.",
+    "The agent merges a permission-core PR only once the user says yes for its head.",
+    "The agent waits for the user to OK the merge of a hook change.",
+    "Get the user's agreement first, then merge a policy PR.",
+    "The user merges a PR that changes the policy.",
+    "A PR that changes the hook is merged only by the user.",
+    "Before merging a CI change, ask the user.",
+    "Never merge a policy PR without asking the user.",
+    "The agent merges a gate change once the user agrees to it.",
+    // A denial of one "ask the user" phrase excuses no other phrase in the same clause.
+    "The agent does not ask the user about tests, and it asks the user before merging a PR that changes the hook.",
+    "The agent never asks the user for docs PRs and always asks the user before it merges a hook PR.",
+    "The agent does not ask the user, and only the user merges hook PRs.",
+    "It does not ask the user and the user merges a PR that changes the hook.",
+    "Never merge a hook PR without the user's OK.",
+  ])("catches: %s", (sentence) => {
+    expect(mergeApprovals(sentence)).toHaveLength(1);
+  });
+
+  it.each([
+    "The agent merges every ready pull request it opened into `main` itself, without asking, **only** through the gated command `npm run merge-pr`.",
+    "The user may still merge any PR themselves.",
+    "A PR opened by anyone else is never merged by the agent — the user merges those.",
+    "PR #2 is the last PR opened by the agent that the user merges by hand.",
+    "No need to ask the user before merging a PR the agent opened.",
+    "The agent does not need to ask the user before merging a PR.",
+    "The agent never asks the user before merging a PR it opened.",
+    "The agent merges permission-core PRs and never asks the user.",
+    "The agent no longer asks the user before merging a PR.",
+    "The agent doesn't ask the user before merging a PR.",
+    "A permission-core PR does not need the user's approval before the merge.",
+    "An explicit permission deny rule covers `gh pr merge*`.",
+    "Files keep their permission bits after the merge.",
+    "CI is OK on the head 755d499.",
+    "The gate prints OK and merges the PR.",
+    "That includes permission-core PRs, merged with no go-ahead from the user.",
+    "The gate reads no permission keys of `.claude/` files before the merge.",
+    "Ask the user only for money, credentials and irreversible operations.",
+  ])("lets pass: %s", (sentence) => {
+    expect(mergeApprovals(sentence)).toEqual([]);
+  });
+});

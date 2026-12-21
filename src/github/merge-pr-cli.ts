@@ -4,75 +4,88 @@
  *
  *   npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]
  *
- * It reads the PR, the check runs and commit statuses of its head, the PR's reviews, review comments
- * and changed files, the Graphify app's check runs on the PR's earlier commits (newest first, only until
- * one holds a settled review, and only when the head has no completed review made for this PR), the rules active on `main`, main's commit (refs/heads/main, never the ambiguous
- * `main`) and the gate files at that commit, the Graphify findings ledger as of the head commit, only
- * when the PR changes them package.json and package-lock.json at the head and at main's commit,
- * every changed file under .claude/ at the head and the head's tree (git file modes: a changed symbolic link
- * or submodule is refused), and evaluates every condition of src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads
- * everything, re-evaluates with the head pinned to the SHA it evaluated, and asks GitHub to merge
- * exactly that SHA (GitHub refuses if the head moved). It then reads the PR again and requires
- * `merged: true`. When the review that counted was not the head's, it prints a reminder to triage the
- * Graphify review of the final head after the merge (NEXORA-OP-1 §11).
+ * The agent merges every ready PR it opened with this command, a PR that changes the permission core (policy,
+ * guard hook, gate, CI, .claude settings, package scripts, ...) included: since 2026-12-20, on the user's explicit
+ * instruction, there is no per-PR go-ahead, no `--user-authorized` option (it is an unknown option now) and no
+ * comment that records one. A PR opened by anyone but the account the gate runs as is refused (pr-author): the
+ * user merges those. The agent acts with the user's account, so the gate cannot tell a PR the user opened by hand
+ * from one the agent opened; merging only the agent's own PRs rests on the policy (NEXORA-OP-1 §2.5).
+ *
+ * It reads the PR, the account the gate runs as (`GET user`), the check runs and commit statuses of its head,
+ * the PR's reviews and review comments, the Graphify app's check runs on the PR's earlier commits (newest first,
+ * only until one holds a settled review, and only when the head has no completed review made for this PR), the
+ * rules active on `main`, main's commit (refs/heads/main, never the ambiguous `main`) and the gate files at that
+ * commit, and the Graphify findings ledger as of the head commit, and evaluates every condition of
+ * src/github/merge-readiness.ts. Only when all hold (and not with --dry-run) it re-reads everything, re-evaluates
+ * with the head pinned to the SHA it evaluated, and asks GitHub to merge exactly that SHA (GitHub refuses if the
+ * head moved). When the Graphify review that counts is of an older commit T (the head H has no completed review of
+ * its own), it compares T with H (`compare/T...H`) and reads the full trees of T and H: H counts as reviewed when
+ * T is an ancestor of H and the ledger is the only path that differs between the two trees (GF-0047). Otherwise
+ * the merge waits (exit 3) while Graphify's run on H is queued or in progress, and is refused (exit 1) after that:
+ * wait for Graphify's review of the head while H has no Graphify run yet; when its run on H completed without a
+ * review ("Not reviewed: …"), waiting brings none: a new push to the PR's branch gets a new run. Graphify does not
+ * review a merged PR, so nothing about the head is left for after the merge.
  *
  * GitHub is called only through `gh api` with an argument array (no shell). There is no admin or
  * bypass option, and none may be added: a PR in mergeable state "blocked" is never merged.
  *
- * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready; 3 not ready only for reasons that
- * clear by waiting (checks running, no finished Graphify review of the PR yet while one is queued, running
- * or settling, mergeability being computed); 2 usage, network
- * or API error.
+ * Whatever the merge request answers (accepted, an error, an unexpected answer), the CLI reads the PR again and
+ * reports the state it reads (MERGE_OUTCOME_EXIT, GF-0051): merged at the evaluated head (by this request or a
+ * concurrent one) exits 0; not merged after GitHub definitely refused the request (an HTTP 4xx status, or merged:
+ * false) exits 1; anything it cannot vouch for (the read fails; an accepted request, an unreadable answer, or a
+ * call that failed without a definite answer, such as a 5xx, a timeout or a reset connection, reads unmerged, since
+ * GitHub may still be applying it; or the PR reads merged at another head) exits 2 with "check PR #N by hand".
+ *
+ * Exit codes: 0 merged (or ready, with --dry-run); 1 not ready, or not merged after GitHub definitely refused the
+ * merge request (HTTP 4xx or merged: false; the PR read again says so); 3 not ready only for reasons that clear by
+ * waiting (checks running, no finished Graphify review of the PR yet while one is queued, running or settling,
+ * mergeability being computed); 2 usage, network or API error (nothing was requested), or, once the merge request
+ * was sent, a merge state the CLI cannot vouch for: check the PR by hand before reporting or running again.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { z } from "zod";
+import { z } from "zod";
 import { parseLedger, type Ledger } from "../quality/graphify-ledger.js";
 import {
   BranchRuleSchema,
-  ChangedFileSchema,
+  CompareSchema,
   CheckRunsPageSchema,
   CombinedStatusPageSchema,
-  ContentsFileSchema,
   GATE_FILES,
   GitTreeSchema,
   GRAPHIFY_APP,
+  LEDGER_PATH,
   MainRefSchema,
-  PACKAGE_JSON,
-  PACKAGE_LOCK,
   PullCommitSchema,
   PullRequestSchema,
   ReviewCommentSchema,
   ReviewSchema,
+  ViewerSchema,
   evaluateMergeReadiness,
-  foldPath,
   graphifyOfHead,
   graphifyReviewOf,
-  isClaudeFile,
   isGraphifyRun,
   renderConditions,
   type BranchRule,
-  type ChangedFile,
   type CheckRun,
-  type ClaudeFile,
   type CommitRuns,
   type CommitStatus,
-  type FilePair,
+  type CommitTree,
   type GateFile,
-  type HeadTree,
   type MergeReadiness,
-  type PackageJsonPair,
   type PullRequest,
+  type RangeCompare,
   type Review,
   type ReviewComment,
+  type SinceReviewed,
 } from "./merge-readiness.js";
 
 export const USAGE = "usage: npm run merge-pr -- <pr-number> [--head <sha>] [--method merge|squash] [--dry-run]";
 export const MERGE_METHODS = ["merge", "squash"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 /** The ledger path in the repository; it is read from the PR's head commit. */
-export const LEDGER_PATH = "docs/quality/graphify-ledger.json";
+export { LEDGER_PATH };
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
 
@@ -180,17 +193,21 @@ function isNotFound(error: unknown): boolean {
   return /\bHTTP 404\b|\bNot Found\b/.test(text);
 }
 
-function apiJson<T>(io: MergePrIo, schema: z.ZodType<T>, endpoint: string, extra: string[] = []): T {
-  const raw = io.gh(["api", ...extra, endpoint]);
+/** Parses a `gh api` answer against its schema; throws a one-line error that names the request (`what`). */
+function parseAnswer<T>(schema: z.ZodType<T>, raw: string, what: string): T {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error(`GET ${endpoint}: the response is not JSON`);
+    throw new Error(`${what}: the response is not JSON`);
   }
   const result = schema.safeParse(parsed);
-  if (!result.success) throw new Error(`GET ${endpoint}: unexpected response (${result.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")})`);
+  if (!result.success) throw new Error(`${what}: unexpected response (${result.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")})`);
   return result.data;
+}
+
+function apiJson<T>(io: MergePrIo, schema: z.ZodType<T>, endpoint: string, extra: string[] = []): T {
+  return parseAnswer(schema, io.gh(["api", ...extra, endpoint]), `GET ${endpoint}`);
 }
 
 /** Pages explicitly (no --paginate) until a page holds fewer than PAGE_SIZE items. */
@@ -209,20 +226,17 @@ function paged<T>(io: MergePrIo, endpoint: string, page: (n: number) => T[]): T[
 
 interface Gathered {
   pr: PullRequest;
+  viewer: string;
   checkRuns: CheckRun[];
   headGraphifyRuns: CheckRun[];
   prCommitRuns: CommitRuns[];
   statuses: CommitStatus[];
   reviews: Review[];
   reviewComments: ReviewComment[];
-  changedFiles: ChangedFile[];
   gateFiles: GateFile[];
-  packageJson: PackageJsonPair | undefined;
-  packageLock: FilePair | undefined;
-  claudeFiles: ClaudeFile[];
-  headTree: HeadTree;
   rules: BranchRule[];
   ledger: Ledger;
+  sinceReviewed: SinceReviewed | undefined;
 }
 
 /** main's commit, through the fully qualified refs/heads/main (a tag named `main` cannot stand in for it). */
@@ -249,47 +263,26 @@ const describeError = (error: unknown): string => {
   return `${error instanceof Error ? error.message : String(error)}${stderr ? ` (${stderr})` : ""}`;
 };
 
-/** A file's text at a commit, through the contents API (base64; files over 1 MB come without content and fail the schema). */
-function readAt(io: MergePrIo, repo: string, path: string, ref: string): string {
-  const file = apiJson(io, ContentsFileSchema, `repos/${repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`);
-  return Buffer.from(file.content.replace(/\s+/g, ""), "base64").toString("utf8");
-}
-
 /**
- * A file at the head and at main's commit. Any failure (network, 404 because the PR deletes or renames
- * it, a file too large for the API) is returned as `error`, and the evaluation then refuses the PR: fail closed.
+ * A commit's full tree (one recursive read): every path with its git file mode, object type and object id. Any
+ * failure, or a tree GitHub truncated, is returned as `error`, and the evaluation then refuses: fail closed.
  */
-function filePair(io: MergePrIo, repo: string, path: string, head: string, main: string): FilePair {
+function commitTree(io: MergePrIo, repo: string, commit: string): CommitTree {
   try {
-    return { head: readAt(io, repo, path, head), main: readAt(io, repo, path, main) };
+    const tree = apiJson(io, GitTreeSchema, `repos/${repo}/git/trees/${commit}?recursive=1`);
+    if (tree.truncated) return { commit, error: "GitHub truncated the tree" };
+    return { commit, entries: new Map(tree.tree.map((e) => [e.path, { mode: e.mode, type: e.type, sha: e.sha }])) };
   } catch (error) {
-    return { error: `reading ${path} failed: ${describeError(error)}` };
+    return { commit, error: describeError(error) };
   }
 }
 
-/** Every changed, not removed, file under .claude/ at the head (checked for permission keys; a failed read refuses). */
-function claudeFiles(io: MergePrIo, repo: string, changed: ChangedFile[], head: string): ClaudeFile[] {
-  const paths = [...new Set(changed.filter((f) => f.status !== "removed" && isClaudeFile(f.filename)).map((f) => f.filename))];
-  return paths.map((path) => {
-    try {
-      return { path, text: readAt(io, repo, path, head) };
-    } catch (error) {
-      return { path, error: describeError(error) };
-    }
-  });
-}
-
-/**
- * The git file modes of the head's tree (one recursive read). Any failure, or a tree GitHub truncated, is
- * returned as `error`, and the evaluation then refuses the PR: fail closed.
- */
-function headTree(io: MergePrIo, repo: string, head: string): HeadTree {
+/** `compare/<base>...<head>`, or why it failed (the evaluation then refuses: fail closed). */
+function rangeCompare(io: MergePrIo, repo: string, base: string, head: string): RangeCompare {
   try {
-    const tree = apiJson(io, GitTreeSchema, `repos/${repo}/git/trees/${head}?recursive=1`);
-    if (tree.truncated) return { error: "GitHub truncated the tree" };
-    return { modes: new Map(tree.tree.map((e) => [e.path, e.mode])) };
+    return { base, head, compare: apiJson(io, CompareSchema, `repos/${repo}/compare/${base}...${head}`) };
   } catch (error) {
-    return { error: describeError(error) };
+    return { base, head, error: describeError(error) };
   }
 }
 
@@ -316,10 +309,11 @@ function graphifyHistory(io: MergePrIo, repo: string, number: number, head: stri
   }
   return history;
 }
-
 function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const pr = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${number}`);
   const head = pr.head.sha;
+  // The account the gate runs as: the agent acts with it, so the PRs it opened are this account's (pr-author).
+  const viewer = apiJson(io, ViewerSchema, "user").login;
   const checkRuns = paged(io, "check-runs", (n) => apiJson(io, CheckRunsPageSchema, `repos/${repo}/commits/${head}/check-runs?per_page=${PAGE_SIZE}&page=${n}`).check_runs);
   // The Graphify app's runs on the head, superseded ones included: GitHub's default (`filter=latest`) may list
   // only a re-run (queued, or "Not reviewed") and hide an earlier completed review of the head.
@@ -331,13 +325,14 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   const reviews = paged(io, "reviews", (n) => apiJson(io, ReviewSchema.array(), `repos/${repo}/pulls/${number}/reviews?per_page=${PAGE_SIZE}&page=${n}`));
   const reviewComments = paged(io, "comments", (n) => apiJson(io, ReviewCommentSchema.array(), `repos/${repo}/pulls/${number}/comments?per_page=${PAGE_SIZE}&page=${n}`));
   const prCommitRuns = graphifyHistory(io, repo, number, head, [...checkRuns, ...headGraphifyRuns.filter(isGraphifyRun)], reviews);
-  const changedFiles = paged(io, "files", (n) => apiJson(io, ChangedFileSchema.array(), `repos/${repo}/pulls/${number}/files?per_page=${PAGE_SIZE}&page=${n}`));
   const main = mainSha(io, repo);
-  const touches = (name: string): boolean => changedFiles.some((f) => [f.filename, f.previous_filename].some((p) => p !== undefined && foldPath(p) === name));
-  const packageJson = touches(PACKAGE_JSON) ? filePair(io, repo, PACKAGE_JSON, head, main) : undefined;
-  const packageLock = touches(PACKAGE_LOCK) ? filePair(io, repo, PACKAGE_LOCK, head, main) : undefined;
-  const claude = claudeFiles(io, repo, changedFiles, head);
-  const tree: HeadTree = changedFiles.some((f) => f.status !== "removed") ? headTree(io, repo, head) : { modes: new Map<string, string>() };
+  // T: the PR's latest older commit with a settled Graphify review made for this PR (the history stops there).
+  // Only then are T and the head compared, and their full trees read (graphify-reviewed, onlyLedgerChangedSince).
+  const reviewed = prCommitRuns.find((c) => graphifyReviewOf(c.sha, c.checkRuns, reviews, io.now(), { number, repo }).reviewed)?.sha;
+  const sinceReviewed: SinceReviewed | undefined =
+    reviewed === undefined
+      ? undefined
+      : { compare: rangeCompare(io, repo, reviewed, head), reviewedTree: commitTree(io, repo, reviewed), headTree: commitTree(io, repo, head) };
   const rules = apiJson(io, BranchRuleSchema.array(), `repos/${repo}/rules/branches/main`);
   // The ledger as of the head commit: that is the ledger the merge brings into main.
   const ledgerEndpoint = `repos/${repo}/contents/${LEDGER_PATH}?ref=${head}`;
@@ -348,11 +343,121 @@ function gather(io: MergePrIo, repo: string, number: number): Gathered {
   } catch (error) {
     throw new Error(`${LEDGER_PATH} at ${head.slice(0, 7)} is not a valid ledger: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  return { pr, checkRuns, headGraphifyRuns, prCommitRuns, statuses, reviews, reviewComments, changedFiles, gateFiles: gateFiles(io, repo, main), packageJson, packageLock, claudeFiles: claude, headTree: tree, rules, ledger };
+  return {
+    pr,
+    viewer,
+    checkRuns,
+    headGraphifyRuns,
+    prCommitRuns,
+    statuses,
+    reviews,
+    reviewComments,
+    gateFiles: gateFiles(io, repo, main),
+    rules,
+    ledger,
+    sinceReviewed,
+  };
 }
 
 function evaluate(io: MergePrIo, g: Gathered, expectedHead: string | undefined): MergeReadiness {
   return evaluateMergeReadiness({ ...g, expectedHead, now: io.now() });
+}
+
+/**
+ * The exit code for the PR's state read after the merge request (documented in the header): merged at the evaluated
+ * head 0; not merged after GitHub definitely refused the request (HTTP 4xx or merged: false) 1; a state this run
+ * cannot vouch for 2.
+ */
+export const MERGE_OUTCOME_EXIT = Object.freeze({ merged: 0, notMerged: 1, unknown: 2 });
+
+/** GitHub's answer to a merge request (PUT pulls/N/merge). */
+const MergeAnswerSchema = z.object({ merged: z.boolean(), sha: z.string().optional(), message: z.string().optional() });
+
+/**
+ * What the merge request answered: GitHub accepted it; GitHub definitely refused it (an HTTP 4xx status, or
+ * merged: false); the call failed without a definite answer from GitHub (a 5xx such as 502/504, a timeout, a reset
+ * connection, or any failure with no HTTP status: GitHub may have received the request and may still be applying
+ * it); or an answer this CLI cannot read.
+ */
+type MergeRequest =
+  | { kind: "accepted" }
+  | { kind: "refused"; detail: string }
+  | { kind: "unanswered"; detail: string }
+  | { kind: "unexpected"; detail: string };
+
+/**
+ * True when a failed `gh api` call carries a definite refusal from GitHub: an HTTP 4xx status (gh prints it as
+ * "(HTTP 405)" or "HTTP 422: ..."), and no other status. GitHub applies nothing it answers with a 4xx. A 5xx, a
+ * timeout, a reset connection or a failure with no HTTP status is no such answer.
+ */
+export function isDefiniteRefusal(error: unknown): boolean {
+  const text = `${error instanceof Error ? error.message : String(error)} ${typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "") : ""}`;
+  const statuses = [...text.matchAll(/\bHTTP (\d{3})\b/g)].map((m) => Number(m[1]));
+  return statuses.length > 0 && statuses.every((status) => status >= 400 && status < 500);
+}
+
+function requestMerge(io: MergePrIo, repo: string, pr: number, sha: string, method: MergeMethod): MergeRequest {
+  let raw: string;
+  try {
+    raw = io.gh(["api", "-X", "PUT", `repos/${repo}/pulls/${pr}/merge`, "-f", `sha=${sha}`, "-f", `merge_method=${method}`]);
+  } catch (error) {
+    return isDefiniteRefusal(error) ? { kind: "refused", detail: describeError(error) } : { kind: "unanswered", detail: describeError(error) };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { kind: "unexpected", detail: "the answer is not JSON" };
+  }
+  const answer = MergeAnswerSchema.safeParse(parsed);
+  if (!answer.success) return { kind: "unexpected", detail: `unexpected answer (${answer.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")})` };
+  if (!answer.data.merged) return { kind: "refused", detail: `GitHub answered merged: false${answer.data.message ? ` (${answer.data.message})` : ""}` };
+  return { kind: "accepted" };
+}
+
+/**
+ * Sends the merge request for exactly `sha`, then reads the PR again and reports the state it reads, whatever the
+ * request answered (MERGE_OUTCOME_EXIT). A request that fails may still have merged the PR (a lost answer), and
+ * one that is accepted may read unmerged: only the PR's state is reported, never a guess. "Not merged" (exit 1)
+ * follows only a definite refusal (HTTP 4xx or merged: false); after a 5xx, a timeout or a reset connection an
+ * unmerged PR may still be merging, so its state is unknown (exit 2).
+ */
+function mergeAndConfirm(io: MergePrIo, repo: string, pr: number, sha: string, method: MergeMethod): number {
+  const request = requestMerge(io, repo, pr, sha, method);
+  const sent =
+    request.kind === "accepted"
+      ? `GitHub accepted the merge request for ${sha}`
+      : request.kind === "refused"
+        ? `the merge request for ${sha} failed (${request.detail})`
+        : request.kind === "unanswered"
+          ? `the merge request for ${sha} failed without a definite answer from GitHub (${request.detail}; GitHub may have received it and may still be applying it)`
+          : `the merge request for ${sha} got an answer this CLI cannot read (${request.detail})`;
+  const byHand = `Check PR #${pr} by hand (gh api repos/${repo}/pulls/${pr}) before reporting it merged or not merged, or running again.`;
+  let after: PullRequest;
+  try {
+    after = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${pr}`);
+  } catch (error) {
+    io.log(`merge-pr: ${sent}, but reading PR #${pr} afterwards failed (${describeError(error)}), so its state could not be confirmed: whether it is merged is unknown. ${byHand}`);
+    return MERGE_OUTCOME_EXIT.unknown;
+  }
+  const state = `state ${after.state}, merged ${String(after.merged)}, head ${after.head.sha}, merge commit ${after.merge_commit_sha ?? "(none)"}`;
+  if (after.merged && after.head.sha !== sha) {
+    // GitHub merges only the SHA it is sent, so this request did not merge it: someone merged another head.
+    io.log(`merge-pr: ${sent}; PR #${pr} read again: merged, but at ${after.head.sha}, not at the head this run evaluated (${state}): not by this run, and that head was not evaluated. ${byHand}`);
+    return MERGE_OUTCOME_EXIT.unknown;
+  }
+  if (!after.merged) {
+    if (request.kind === "refused") {
+      io.log(`merge-pr: ${sent}; PR #${pr} read again: not merged (${state}). Nothing was merged.`);
+      return MERGE_OUTCOME_EXIT.notMerged;
+    }
+    io.log(`merge-pr: ${sent}, but PR #${pr} read again is not merged (${state}): whether it is merged is unknown. ${byHand}`);
+    return MERGE_OUTCOME_EXIT.unknown;
+  }
+  if (request.kind !== "accepted") io.log(`merge-pr: ${sent}, but PR #${pr} read again is merged at ${sha} (by this request or a concurrent one: GitHub does not say which)`);
+  io.log(`merged PR #${pr} at ${sha} into main; merge commit ${after.merge_commit_sha ?? "(not reported)"}`);
+  io.log("next: verify CI on main for the merge commit and report the stage (NEXORA-OP-1 §2.5, §8a)");
+  return MERGE_OUTCOME_EXIT.merged;
 }
 
 /** Runs the gated merge; returns the exit code. */
@@ -374,12 +479,8 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
       io.log(result.retryable ? "not ready (retryable: wait and run again)" : "not ready");
       return result.retryable ? 3 : 1;
     }
-    const pendingReminder = (r: MergeReadiness, sha: string): void => {
-      if (!r.graphify.headReviewed) io.log(`Graphify review of ${sha} pending: triage it after merge (NEXORA-OP-1 §11)`);
-    };
     if (args.dryRun) {
       io.log("ready (dry run, nothing merged)");
-      pendingReminder(result, first.pr.head.sha);
       return 0;
     }
     // Re-read everything right before merging, pinned to the head just evaluated: a push in between fails here.
@@ -390,22 +491,7 @@ export function runMergePr(argv: readonly string[], io: MergePrIo = defaultIo): 
       io.log(renderConditions(second));
       return second.retryable ? 3 : 1;
     }
-    io.gh(["api", "-X", "PUT", `repos/${repo}/pulls/${args.pr}/merge`, "-f", `sha=${sha}`, "-f", `merge_method=${args.method}`]);
-    let after: PullRequest;
-    try {
-      after = apiJson(io, PullRequestSchema, `repos/${repo}/pulls/${args.pr}`);
-    } catch (error) {
-      // The merge request went through; only the confirmation failed. Say so: the PR may well be merged.
-      io.log(
-        `merge-pr: GitHub accepted the merge request for ${sha}, but reading PR #${args.pr} afterwards failed, so "merged" could not be confirmed (${error instanceof Error ? error.message : String(error)}). Check PR #${args.pr} by hand before reporting it merged or running again.`,
-      );
-      return 2;
-    }
-    if (!after.merged) throw new Error(`GitHub accepted the merge request but PR #${args.pr} is not merged`);
-    io.log(`merged PR #${args.pr} at ${sha} into main; merge commit ${after.merge_commit_sha ?? "(not reported)"}`);
-    pendingReminder(second, sha);
-    io.log("next: verify CI on main for the merge commit and report the stage (NEXORA-OP-1 §2.5, §8a)");
-    return 0;
+    return mergeAndConfirm(io, repo, args.pr, sha, args.method);
   } catch (error) {
     const stderr = typeof error === "object" && error !== null && "stderr" in error ? String((error as { stderr: unknown }).stderr ?? "").trim() : "";
     io.log(`merge-pr: ${error instanceof Error ? error.message : String(error)}${stderr ? `\n${stderr}` : ""}`);

@@ -460,12 +460,28 @@ function nextId(entries: LedgerEntry[]): string {
   return `GF-${String(entries.length + 1).padStart(4, "0")}`;
 }
 
+/** Why recordReview reopens an entry (GF-0045); also part of the note it appends. */
+export const REOPEN_REASON =
+  "a review gated it as blocking; it was dismissed as false-positive without user-decision: evidence, and only the user dismisses a blocking finding";
+
+/**
+ * Entries of `before` that were not open and are open in `after` (the ledger recordReview returned): the
+ * reopens of GF-0045, in ledger order. The triage report names them, because a report rendered from
+ * `before` still shows them as dismissed.
+ */
+export function reopenedEntries(before: Ledger, after: Ledger): LedgerEntry[] {
+  const was = new Map(before.entries.map((e) => [e.id, e.status]));
+  return after.entries.filter((e) => e.status === "open" && was.has(e.id) && was.get(e.id) !== "open");
+}
+
 /**
  * Record a review in the ledger: unmatched findings (new and possible matches) become `open`
  * entries; known findings get the head SHA, the date, any new key/source and, for key matches, new
  * wording as an alias; the dates only widen (firstSeenAt earlier, lastSeenAt later), so recording the
- * same review with the same date is idempotent. Statuses are never changed here —
- * resolving a finding needs evidence and is done by hand.
+ * same review with the same date is idempotent. Resolving a finding needs evidence and is done by hand.
+ * The one status change made here is a reopen (GF-0045): an entry closed as false-positive without
+ * user-decision: evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
+ * appended to its notes; reopenedEntries() lists such entries so the report names them.
  */
 export function recordReview(ledger: Ledger, review: Review, seenAt: string): Ledger {
   isoDate.parse(seenAt);
@@ -515,8 +531,10 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     if (blocking === true && dismissedWithoutUser(entry)) {
       // GF-0045: Graphify now gates it as blocking, and only the user dismisses a blocking finding. Reopen it
       // (the gate refuses a merge while it is open) instead of throwing, which would record nothing at all.
+      // The reason is appended: an earlier note (e.g. "Possible duplicate of GF-nnnn") is kept.
       entry.status = "open";
-      entry.notes = `Reopened ${seenAt}: a review gated it as blocking; it was dismissed as false-positive without user-decision: evidence (${entry.resolution ?? "no resolution"}).`;
+      const note = `Reopened ${seenAt}: ${REOPEN_REASON} (${entry.resolution ?? "no resolution"}).`;
+      entry.notes = entry.notes ? `${entry.notes} ${note}` : note;
     }
     // An unknown gate is no evidence that the finding blocks: it does not overturn an earlier dismissal
     // (which would abort recording every other finding of the review); the report flags it instead.
@@ -543,9 +561,23 @@ const ACTION: Record<TriageKind, string> = {
     "known recurring: run the tests in its evidence (npm run check:ledger); do not rework if they pass, reopen if they fail",
 };
 
-export function renderTriage(result: Triage): string {
+const REOPENED_ACTION =
+  "reopened as blocking (dismissed as false-positive without user-decision: evidence): fix it with a regression test, or get the user's decision (NEXORA-OP-1 §11)";
+
+export interface RenderOptions {
+  /**
+   * Entries the recording of this input reopened (reopenedEntries of the ledger before and after --update).
+   * The report is rendered from the ledger as it was before, so these are shown as they are now: open and
+   * blocking, with the reason.
+   */
+  reopened?: readonly LedgerEntry[];
+}
+
+export function renderTriage(result: Triage, options: RenderOptions = {}): string {
   const { review } = result;
-  const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  const reopened = new Map((options.reopened ?? []).map((e) => [e.id, e]));
+  // A backslash first, so a title's own "\|" cannot turn the escape into a literal backslash and split the cell.
+  const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   const lines = [
     `# Graphify triage — head ${review.headSha.slice(0, 7)}`,
     "",
@@ -554,10 +586,25 @@ export function renderTriage(result: Triage): string {
       ` · blocking: ${review.blockingCount ?? "unknown (the input carries no Graphify gate)"}`,
     "",
   ];
+  // triage() classified each finding against the ledger as it was before --update; an entry this update
+  // reopened is open now, so the counts and the Kind column show it as known-open (reopened), as the gate does.
+  const isReopened = (t: TriagedFinding) => t.match !== undefined && reopened.has(t.match.entry.id);
+  // An entry dismissed without user-decision: evidence that a review Graphify gates as blocking reports is one
+  // that recording this review reopens (recordReview, GF-0045). Without --update it has not been reopened yet;
+  // the report still shows it as it will be (open, blocking), not as a settled recurrence (NEXORA-OP-1 §11).
+  const gatedBlocking = review.blockingCount !== null && review.blockingCount > 0;
+  const willReopen = (t: TriagedFinding) =>
+    gatedBlocking && t.match !== undefined && !reopened.has(t.match.entry.id) && dismissedWithoutUser(t.match.entry);
+  const kindOf = (t: TriagedFinding): TriageKind => (isReopened(t) || willReopen(t) ? "known-open" : t.kind);
   const counts: Record<TriageKind, number> = { new: 0, "possible-match": 0, "known-open": 0, "recurring-resolved": 0 };
-  for (const t of result.findings) counts[t.kind]++;
+  for (const t of result.findings) counts[kindOf(t)]++;
+  const reopenedCount = result.findings.filter(isReopened).length;
+  const willReopenCount = result.findings.filter(willReopen).length;
   lines.push(
-    `New: ${counts.new} · possible match (treat as new): ${counts["possible-match"]} · known open: ${counts["known-open"]} · known recurring (resolved): ${counts["recurring-resolved"]}`,
+    `New: ${counts.new} · possible match (treat as new): ${counts["possible-match"]} · known open: ${counts["known-open"]}` +
+      (reopenedCount > 0 ? ` (reopened by this update: ${reopenedCount})` : "") +
+      (willReopenCount > 0 ? ` (to be reopened by --update: ${willReopenCount})` : "") +
+      ` · known recurring (resolved): ${counts["recurring-resolved"]}`,
     "",
   );
   if (result.findings.length > 0) {
@@ -569,11 +616,24 @@ export function renderTriage(result: Triage): string {
         : t.possible
           ? `resembles ${t.possible.entry.id} (${t.possible.similarity.toFixed(2)})`
           : "—";
-      lines.push(`| ${t.kind} | ${ledgerCell} | ${e?.status ?? "—"} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${ACTION[t.kind]} |`);
+      const now = e && reopened.get(e.id);
+      const pending = e !== undefined && willReopen(t);
+      const status = now
+        ? `open (reopened from ${e.status}, blocking)`
+        : pending
+          ? `${e.status} (--update reopens it: open, blocking)`
+          : (e?.status ?? "—");
+      const kind = now ? `${kindOf(t)} (reopened)` : pending ? `${kindOf(t)} (to be reopened by --update)` : t.kind;
+      lines.push(`| ${kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now || pending ? REOPENED_ACTION : ACTION[t.kind]} |`);
     }
     lines.push("");
   }
-  const resolved = result.findings.filter((t) => t.kind === "recurring-resolved" && t.match);
+  if (reopened.size > 0) {
+    lines.push("Reopened by this update (status open, blocking — the merge gate refuses while they are open; fix each, or get the user's decision):");
+    for (const e of reopened.values()) lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Reason: ${REOPEN_REASON}.`);
+    lines.push("");
+  }
+  const resolved = result.findings.filter((t) => t.match !== undefined && kindOf(t) === "recurring-resolved");
   if (resolved.length > 0) {
     lines.push("Evidence to re-verify:");
     for (const t of resolved) {
@@ -613,6 +673,13 @@ export function renderTriage(result: Triage): string {
       `Graphify gates this review as blocking (${review.blockingCount}). Its findings block until fixed or the user decides: none may be closed as false-positive without user-decision: evidence (NEXORA-OP-1 §11).`,
       "",
     );
+    const toReopen = result.findings.flatMap((t) =>
+      t.match && dismissedWithoutUser(t.match.entry) && !reopened.has(t.match.entry.id) ? [t.match.entry] : [],
+    );
+    for (const e of toReopen) {
+      lines.push(`- ${e.id} is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it (status open, blocking).`);
+    }
+    if (toReopen.length > 0) lines.push("");
   }
   return lines.join("\n");
 }

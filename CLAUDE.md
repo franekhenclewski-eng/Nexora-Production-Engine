@@ -15,7 +15,8 @@ development lifecycle proceeds autonomously.
 | — | [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) | Architecture and ADRs |
 | — | [docs/integrations/MICROSOFT-365.md](docs/integrations/MICROSOFT-365.md) | "Nexora documents" folder (client document templates) |
 | — | [docs/quality/GRAPHIFY-LEDGER.md](docs/quality/GRAPHIFY-LEDGER.md) | Graphify findings history (ledger) and triage |
-| — | [docs/STATUS.md](docs/STATUS.md) | Current project status |
+| `NEXORA-RM-1` | [docs/roadmap/MASTER-ROADMAP.md](docs/roadmap/MASTER-ROADMAP.md) | Master product roadmap (stages I–V); current stage in STATUS |
+| — | [docs/STATUS.md](docs/STATUS.md) | Current project status and roadmap-stage assessment |
 
 ## Always-on rules (summary of NEXORA-OP-1 — the policy file wins on any conflict)
 
@@ -23,29 +24,38 @@ development lifecycle proceeds autonomously.
   (branch, commit, push feature branches, open/update PRs, fix CI, answer reviews). Document assumptions and continue.
 - **Never without explicit authorization:** force-push, history rewrite, merge into `main` except through the gated
   `npm run merge-pr` (NEXORA-OP-1 §2.5), deleting important branches/data, destructive cleanup, weakening required checks.
-- **Merging:** the agent merges its own ready PRs into `main` itself, only with `npm run merge-pr -- <n>` after the §11
-  verification of the head; never raw merge commands, the UI or an admin bypass (NEXORA-OP-1 §2.5). Ordinary changes
-  (dependencies, other workflows, agents, skills, docs, code) are merged by the agent; PRs not created by the agent, or
-  changing the permission core (`docs/policy/`, `.claude/settings*.json` in any directory, the hook, `check:policy`,
-  `ci.yml`, the gate and what decides the code it runs, Verify/gate scripts in `package.json`, symbolic links and
-  submodules, permission keys in `.claude/` files; full list in NEXORA-OP-1 §2.5), still need the user's go-ahead. The gate
-  refuses the permission-core ones; it does not check who opened a PR, so the authorship rule binds through the
-  policy alone.
+- **Merging:** the agent merges every ready PR it opened into `main` itself, only with `npm run merge-pr -- <n>` after
+  the §11 verification of the head; never raw merge commands, the UI or an admin bypass (they stay denied; NEXORA-OP-1
+  §2.5). That includes PRs that change the permission core (the policy, the hook, the gate, CI, `.claude` settings,
+  `package.json` scripts): no go-ahead from the user is needed or asked for (user decision, 2026-12-20: full merge
+  autonomy; PR #2 is the last PR opened by the agent that the user merges by hand). The gate merges only a PR opened
+  by the account it runs as; a PR opened by anyone else is left to the user. Run `npm run merge-pr` from a checkout
+  of `main`'s commit, never from the PR branch: gate integrity compares only the three gate files with `main`'s, so a
+  PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and
+  `merge-pr` script would decide which gate runs (NEXORA-OP-1 §2.5).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
-- **Before every push:** right branch, only intended changes, no secrets or sensitive data.
+- **Before every push:** right branch, only intended changes, no secrets or sensitive data. Review the changes since the
+  last reviewed state, and before a PR's final push the whole `main...head` diff, the way Graphify does, with adversarial
+  verification (NEXORA-OP-1 §2.3).
+- **One concrete topic per PR** (no size limit; the topic is the limit). When a new topic starts, say in the report in one
+  sentence whether it gets its own PR (NEXORA-OP-1 §2.3, §8a).
+- **Guard hook frozen after PR #2:** change it only for regressions or bypasses the GitHub ruleset does not stop; record
+  other variants as known limitations (NEXORA-OP-1 §2.3).
 - **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current
   head once it arrives) and fix every error; triage Graphify findings against the ledger (NEXORA-OP-1 §11,
-  `npm run graphify:triage`). A merge needs one finished Graphify review of the PR (made for this PR) with every
-  finding resolved, not a review of every head; a queued or running review of the final head is triaged after the
-  merge and fixed in a follow-up PR, but a completed head review (clean or with findings) is never passed over for an
-  older one and its findings are resolved first (§2.5, §11).
+  `npm run graphify:triage`). A merge needs a settled Graphify review made for this PR with every finding resolved;
+  a completed head review (clean or with findings) is never passed over for an older one. Graphify does not review a
+  merged PR, so when the commit it last reviewed is not the head, the head counts as reviewed only when that commit
+  is its ancestor and the ledger is the only path changed since (the gate compares the trees; GF-0047); otherwise
+  wait for Graphify's review of the head (§2.5, §11).
 - **Honest reporting:** never claim a push, PR, passing check or deployment that was not verified.
-  End PR reports with a status from NEXORA-OP-1 §7.
+  Give every PR report one status from NEXORA-OP-1 §7, in its body, before the closing sections.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,
   configuration change or blocker ends with a detailed report to the user (outcome, changes and reasons, evidence,
-  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task.
+  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task;
+  nothing follows them.
 
 ## Commands
 

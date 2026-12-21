@@ -13,18 +13,47 @@
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
- *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its code and tests) is removed;
+ *  - the gated merge (NEXORA-OP-1 §2.5: the policy section, the merge-pr script, its wrapper that runs main's
+ *    gate from a fresh checkout of main, its code and tests) is removed;
+ *  - a lockfile package declares, or the local node_modules/.bin holds, a bin named sh, bash, node, npm, npx,
+ *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
+ *  - a lockfile package comes from anything but a registry tarball with an integrity or its parent's bundle
+ *    (a link, a local package folder or workspace, a git or directory source): npm ci runs a git, directory or
+ *    link target's prepare script even with --ignore-scripts, so it could plant such a bin between CI's two
+ *    policy checks;
+ *  - ci.yml's top level or its verify job has a key other than a few plain, allowed ones (no env, defaults,
+ *    container or condition), or names defaults, NODE_OPTIONS, NODE_PATH, BASH_ENV or PATH as a key anywhere;
+ *  - CI's verify job does not run this check with plain node before anything that could run such a bin: right
+ *    after actions/checkout and actions/setup-node, then `npm ci --ignore-scripts`, then this check again, before
+ *    any other step (a bin that has run can hide itself, so only a check before it counts). ci.yml is read twice:
+ *    line by line (built-ins only) and, once node_modules is installed, parsed by the yaml package in a child
+ *    process after every other check, which also requires the job to report the check branch protection
+ *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
+ *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050);
+ *  - a job other than ci.yml's verify, in any workflow file, reports or could report that check: by its name
+ *    or id, by a name with an expression (`${{ … }}`), or by a matrix that appends " (<values>)";
+ *  - a file under a node_modules directory is tracked (committed package code would run in CI's first
+ *    policy step, before the install);
  *  - an obvious secret pattern is present in any text file (every file type and dotfile, not only
- *    known extensions — .npmrc, .env.example, .sh, .toml, ... included).
+ *    known extensions — .npmrc, .env.example, .sh, .toml, ... included): every tracked file wherever it sits,
+ *    and every untracked file outside build output and other checkouts (see walk());
+ *  - root is a git checkout but git cannot list its tracked files (git missing, a refused or broken
+ *    repository): the scan would otherwise skip tracked files under build-output names (fails closed).
  *
  * Usage: node scripts/check-policy.mjs [root]   (root defaults to the repository; tests pass a copy)
+ * Node built-ins only (node:...): CI runs it before anything is installed. The one exception, the yaml package
+ * that parses the workflows, runs in a child process, only once node_modules exists, never from a checkout
+ * that tracks a file under node_modules, and only after every other check has read the file system (section 11,
+ * parseWorkflow): loading it runs its code.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, posix as posixPath, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
+/** The checkout this file belongs to (its node_modules holds the yaml package that parses ci.yml). */
+const SCRIPT_CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(process.argv[2] ?? SCRIPT_CHECKOUT);
 const errors = [];
 // Line endings are normalized so a Windows checkout (core.autocrlf=true, CRLF) checks the same.
 const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
@@ -34,29 +63,100 @@ const POLICY = "docs/policy/OPERATING-POLICY.md";
 const PRINCIPLE = "docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md";
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
 
-/** True when the repository at root tracks at least one file under `dir` (false when root is not a git checkout). */
-function tracksFilesUnder(dir) {
-  try {
-    return execFileSync("git", ["-C", root, "ls-files", "-z", "--", rel(dir)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).length > 0;
-  } catch {
-    return false;
+const posix = (p) => rel(p).split(sep).join("/");
+
+/** Whether root is, or sits inside, a git checkout: it or one of its ancestors has a .git entry. */
+function inCheckout() {
+  for (let dir = root; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return true;
+    if (dirname(dir) === dir) return false;
   }
 }
 
-function walk(dir, out = []) {
+/**
+ * The files the repository at root tracks (its index), as root-relative "/" paths, and every directory that
+ * holds one; null when root is not a git checkout (a plain copy, as the tests make). `-z` and no pathspec: a
+ * name is never quoted or read as pathspec magic (a directory named ":foo" is not the pattern "foo").
+ * Fails closed: in a checkout, git that cannot list the index (git missing, a refused repository such as
+ * "dubious ownership", a broken index) is an error, not "no checkout", because the walk would then skip
+ * tracked files under build-output names again (GF-0043).
+ */
+function trackedTree() {
+  let listing;
+  try {
+    listing = execFileSync("git", ["-C", root, "ls-files", "-z", "--cached"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 256 * 1024 * 1024,
+    });
+  } catch (error) {
+    if (inCheckout()) {
+      const detail = String(error?.stderr ?? "").trim() || error?.message || String(error);
+      errors.push(`cannot list tracked files (git ls-files failed in a git checkout): ${detail}`);
+    }
+    return null;
+  }
+  const files = new Set(listing.split("\0").filter(Boolean));
+  const dirs = new Set();
+  for (const file of files) {
+    for (let i = file.indexOf("/"); i !== -1; i = file.indexOf("/", i + 1)) dirs.add(file.slice(0, i));
+  }
+  return { files, dirs };
+}
+const tracked = trackedTree();
+
+/** Whether a "/" path lies in, or is, a node_modules directory (any letter case: case-insensitive file systems). */
+const underNodeModules = (path) => /(?:^|\/)node_modules(?:\/|$)/i.test(path);
+
+/**
+ * Why this script's own checkout must not run its node_modules code (the yaml package, section 11), or null:
+ * when that checkout tracks a file under node_modules, its node_modules may be committed code rather than an
+ * install (CI's first policy step, before npm ci, would run it), and when git cannot list its index in a
+ * checkout, that is unknown (fails closed). A directory outside any checkout (a copy) tracks nothing.
+ */
+function scriptCheckoutTracksNodeModules() {
+  let files;
+  if (tracked && realpathSync(root) === realpathSync(SCRIPT_CHECKOUT)) files = [...tracked.files];
+  else {
+    try {
+      files = execFileSync("git", ["-C", SCRIPT_CHECKOUT, "ls-files", "-z", "--cached"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        maxBuffer: 256 * 1024 * 1024,
+      }).split("\0");
+    } catch (error) {
+      for (let dir = SCRIPT_CHECKOUT; ; dir = dirname(dir)) {
+        if (existsSync(join(dir, ".git"))) {
+          return `git cannot list the tracked files of ${SCRIPT_CHECKOUT} (${String(error?.stderr ?? "").trim() || error?.message}), so its node_modules may be committed code`;
+        }
+        if (dirname(dir) === dir) return null;
+      }
+    }
+  }
+  const first = files.filter(Boolean).find(underNodeModules);
+  return first === undefined ? null : `${SCRIPT_CHECKOUT} tracks ${first} under node_modules, so its node_modules is committed code, not an install`;
+}
+
+/**
+ * Every file of the tree that the checks read. Untracked build output and other checkouts are left out:
+ * node_modules/, .git/, dist/, coverage/ and out/ at any depth, the agents' git worktrees under
+ * .claude/worktrees/ (git-ignored), and any directory with its own .git entry (a nested checkout; a worktree's
+ * .git is a file). Such a directory is left out only when the repository tracks nothing in it: one that holds
+ * tracked files is read in tracked-only mode, so every tracked file is scanned wherever it sits and a .git
+ * entry or a directory name cannot hide it from the secret scan and the link checks (GF-0043), while the
+ * untracked contents next to it (an installed node_modules, a nested checkout's own files) stay out.
+ */
+function walk(dir, out = [], trackedOnly = false) {
   for (const name of readdirSync(dir)) {
-    if (SKIP_DIRS.has(name)) continue;
     const full = join(dir, name);
-    // A nested checkout — the agents' git worktrees under .claude/worktrees/ (git-ignored), or any directory
-    // with its own .git (a worktree's .git is a file) — is another copy of the tree, checked in its own
-    // checkout: never read as this repository's files. A directory with a .git entry is skipped only when
-    // this repository tracks nothing in it, so a .git placed next to tracked files cannot hide them from the
-    // secret scan and the link checks (GF-0043).
+    const path = posix(full);
     if (statSync(full).isDirectory()) {
-      if (rel(full).split(sep).join("/") === ".claude/worktrees") continue;
-      if (existsSync(join(full, ".git")) && !tracksFilesUnder(full)) continue;
-      walk(full, out);
-    } else out.push(full);
+      const holdsTracked = tracked?.dirs.has(path) ?? false;
+      if (trackedOnly && !holdsTracked) continue;
+      const excluded = SKIP_DIRS.has(name) || path === ".claude/worktrees" || existsSync(join(full, ".git"));
+      if (excluded && !holdsTracked) continue;
+      walk(full, out, trackedOnly || excluded);
+    } else if (!trackedOnly || tracked?.files.has(path)) out.push(full);
   }
   return out;
 }
@@ -258,8 +358,475 @@ try {
 }
 // Required, not optional: deleting the file must not silently drop the requirement it carries.
 const CI_WORKFLOW = ".github/workflows/ci.yml";
+/** The job branch protection requires: its id in ci.yml and the check name it reports (src/github/merge-readiness.ts). */
+const VERIFY_JOB = "verify";
+const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
+/**
+ * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
+ * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,
+ * repository, path, token, ssh-key, ... would make the policy steps check another tree while the job still reports
+ * the required check for the PR's head). Each is taken at a version tag (vN, vN.N or vN.N.N), not at a commit
+ * SHA, which GitHub also resolves to a commit that exists only in a fork of the action.
+ */
+const SETUP_ACTIONS = new Map([
+  ["actions/checkout", ["fetch-depth"]],
+  ["actions/setup-node", ["node-version-file", "node-version", "cache"]],
+]);
+const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
+const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
+/**
+ * Whether a verify-job step is one of the setup steps allowed before the first policy check, from its keys
+ * (key → value) and its `with` inputs (input → value, or a problem text when they cannot be read as plain inputs):
+ * undefined when it is; null when it does not use actions/checkout or actions/setup-node at all; otherwise the
+ * problem, as text, that keeps it from being one.
+ */
+function setupStepProblem(keys, inputs, where) {
+  const uses = keys.get("uses");
+  const action = typeof uses === "string" ? SETUP_ACTION_AT.exec(uses)?.[1] : undefined;
+  if (action === undefined) return null;
+  const at = `${where} (uses ${JSON.stringify(uses)})`;
+  if (!SETUP_VERSION_TAG.test(uses)) return `${at} does not take ${action} at a version tag vN, vN.N or vN.N.N`;
+  const extra = [...keys.keys()].filter((k) => !["name", "uses", "with"].includes(k));
+  if (extra.length) return `${at} sets ${extra.join(", ")}, which is not one of name, uses, with`;
+  if (typeof inputs === "string") return `${at} ${inputs}`;
+  const allowed = SETUP_ACTIONS.get(action);
+  for (const [input, value] of inputs) {
+    if (!allowed.includes(input)) return `${at} sets with: ${input}, which is not one of ${allowed.join(", ")}, so the policy steps could check another tree or run other code`;
+    if (!["string", "number", "boolean"].includes(typeof value)) return `${at} sets with: ${input} to something other than a plain value`;
+  }
+  return undefined;
+}
+
+// Run by the child: YAML 1.2 core schema, no merge keys, unique string keys, no aliases, warnings count as errors.
+const PARSE_YAML = `
+const { parseAllDocuments } = await import(process.argv[1]);
+let text = "";
+for await (const chunk of process.stdin) text += chunk;
+const docs = parseAllDocuments(text, { version: "1.2", merge: false, uniqueKeys: true, stringKeys: true, strict: true, prettyErrors: false });
+const problems = [];
+if (!Array.isArray(docs) || docs.length !== 1) problems.push("it holds " + (Array.isArray(docs) ? docs.length : "no") + " documents, expected 1");
+let workflow = null;
+if (!problems.length) {
+  for (const e of [...docs[0].errors, ...docs[0].warnings]) problems.push(e.message);
+  // A %YAML directive (even after a byte order mark, which the package skips) changes the version it parses with;
+  // a %TAG directive changes what a tag means. The parent refuses both by text already; this catches the rest.
+  const { yaml, tags } = docs[0].directives;
+  if (yaml.explicit || yaml.version !== "1.2" || Object.keys(tags).some((handle) => handle !== "!!") || tags["!!"] !== "tag:yaml.org,2002:")
+    problems.push("it has a %YAML or %TAG directive, which could change how it is parsed");
+  if (!problems.length) {
+    try {
+      workflow = docs[0].toJS({ maxAliasCount: 0 });
+    } catch (e) {
+      problems.push(String(e?.message ?? e));
+    }
+  }
+}
+process.stdout.write(JSON.stringify({ problems, workflow }));
+`;
+
 if (!existsSync(join(root, CI_WORKFLOW))) errors.push(`missing ${CI_WORKFLOW} (CI must run npm run check:ledger, NEXORA-OP-1 §11)`);
 else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW} must run npm run check:ledger (NEXORA-OP-1 §11)`);
+// CI runs this check with the runner's node, not through `npm run check:policy`: npm run starts the script with
+// the first sh on a PATH that begins with node_modules/.bin, so a dependency linking a bin named sh or node there
+// would run in place of the check that refuses it (section 9c) and exit 0 (NEXORA-OP-1 §2.5).
+// Where it runs matters as much: a planted bin that has run (npm ci runs dependencies' install scripts with that
+// sh, npm run starts every script with it) can delete itself and its lockfile entry, and a later check passes.
+// So the verify job must run, in this order: only actions/checkout and actions/setup-node (at a version tag, with
+// only the inputs SETUP_ACTIONS allows: no other ref, repository or path); the check; the install
+// `npm ci --ignore-scripts` (no preinstall/install/postinstall script runs; a git, directory or link target's
+// prepare script would, which section 9e refuses in the lockfile); the check again (now over the installed
+// node_modules/.bin); only then anything else.
+// ci.yml is read twice, and both readings must agree that it does so:
+//  - line by line with node: built-ins only (ciVerifySteps, ciPolicyOrderProblems), here: the reading the first,
+//    pre-install policy step relies on.
+//  - parsed by the yaml package (section 11, ciWorkflowProblems, GF-0050), last of all.
+if (existsSync(join(root, CI_WORKFLOW))) {
+  for (const problem of ciPolicyOrderProblems(read(CI_WORKFLOW))) {
+    errors.push(`${CI_WORKFLOW}: ${problem} — the verify job must start with actions/checkout and actions/setup-node, then "run: node scripts/check-policy.mjs", "run: npm ci --ignore-scripts" and "run: node scripts/check-policy.mjs" again before any other step, because a dependency bin that has run in an earlier step can hide itself (NEXORA-OP-1 §2.5)`);
+  }
+}
+
+/**
+ * Section 11: what the yaml package's parse of ci.yml and of every other workflow file finds, as error messages
+ * ([] when nothing, or when skipped before the install, which it notes). Called last (see there).
+ */
+function parsedWorkflowProblems() {
+  if (!existsSync(join(root, CI_WORKFLOW))) return [];
+  const parsed = parseWorkflow(read(CI_WORKFLOW));
+  if (parsed.skipped) {
+    console.log(`note: ${parsed.skipped}`);
+    return [];
+  }
+  if (parsed.error) return [`${CI_WORKFLOW}: the policy step cannot be checked: ${parsed.error} (NEXORA-OP-1 §2.5)`];
+  const problems = ciWorkflowProblems(parsed.workflow).map((problem) =>
+    problem.ledger
+      ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
+      : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
+  );
+  // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
+  // report the required check too.
+  const dir = posixPath.dirname(CI_WORKFLOW);
+  for (const name of readdirSync(join(root, dir)).sort()) {
+    const file = `${dir}/${name}`;
+    if (file === CI_WORKFLOW || !/\.ya?ml$/i.test(name) || !statSync(join(root, file)).isFile()) continue;
+    const other = parseWorkflow(read(file));
+    if (other.error) problems.push(`${file}: cannot be checked for a job that reports the required check ${JSON.stringify(VERIFY_CHECK)}: ${other.error} (NEXORA-OP-1 §2.5)`);
+    else for (const text of requiredCheckImpostors(other.workflow, null)) problems.push(`${file}: ${text} (NEXORA-OP-1 §2.5)`);
+  }
+  return problems;
+}
+
+/**
+ * The jobs of a parsed workflow, other than `exceptJob`, that report or could report the required check
+ * VERIFY_CHECK, as problem texts: a check is named after the job's `name` (its id when it has none), compared
+ * here case-insensitively and trimmed; a name with an expression (`${{ … }}`) is evaluated by GitHub, so it could
+ * be that name; and a job with a strategy (a matrix) reports "<name or id> (<matrix values>)", so a name or id
+ * that the required check starts with, followed by " (", could be it.
+ */
+function requiredCheckImpostors(workflow, exceptJob) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!isMap(workflow) || !isMap(workflow.jobs)) return [];
+  const wanted = VERIFY_CHECK.toLowerCase();
+  const problems = [];
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === exceptJob) continue;
+    const named = isMap(job) && job.name !== undefined && job.name !== null;
+    const name = String(named ? job.name : id);
+    if (named && name.includes("${{")) {
+      problems.push(`job ${id} has a name with an expression, ${JSON.stringify(name)}, which GitHub could evaluate to the required check ${JSON.stringify(VERIFY_CHECK)}`);
+    } else if (name.trim().toLowerCase() === wanted) {
+      problems.push(`job ${id} reports the required check ${JSON.stringify(VERIFY_CHECK)} too`);
+    } else if (isMap(job) && job.strategy !== undefined && wanted.startsWith(`${name.trim().toLowerCase()} (`)) {
+      problems.push(`job ${id} has a strategy, so it reports ${JSON.stringify(`${name.trim()} (…)`)} with its matrix values, which could be the required check ${JSON.stringify(VERIFY_CHECK)}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * A workflow file parsed by the yaml package, in a child process (the node running this file, an argument array,
+ * no shell): { workflow } on success, { error } when it does not parse cleanly (an error or warning, a duplicate or
+ * non-string key, an alias, a %YAML/%TAG directive, more than one document) or the package fails, { skipped }
+ * when there is no node_modules beside this script yet (CI's first, pre-install policy step).
+ * The package is taken only from this script's own checkout (node_modules/yaml), never from an ancestor's, and
+ * never when that checkout tracks a file under node_modules (scriptCheckoutTracksNodeModules: then its
+ * node_modules is committed code, present even in CI's first step, before the install): { error } instead.
+ * It runs the package's code: call it only after every other check has read the file system (section 11). The
+ * child's environment has no GitHub Actions file-command variables (GITHUB_ENV, GITHUB_PATH, ...) and no RUNNER_*
+ * variable (RUNNER_TEMP holds the directory of those files). That only raises the bar; it is no isolation: the
+ * child runs as the same user, the runner keeps the files at a predictable path (<temp>/_runner_file_commands/),
+ * so code that looks for them can still write them and change every later step's environment and PATH, and the
+ * later steps (lint, tests, build) run dependency code anyway. What keeps its code from changing a check's result
+ * is the order: it runs last, after every other check has read what it reads, only from the script's own
+ * checkout's node_modules (in CI, what npm ci installed from the checked lockfile), and never from a checkout that
+ * commits node_modules (CI's first step).
+ */
+/** GitHub Actions file commands: a step that writes to these files changes every later step's env, PATH or outputs. */
+const FILE_COMMAND_VARS = new Set(["GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"]);
+/** Not passed to the yaml child: the file-command variables and every RUNNER_* variable (RUNNER_TEMP among them). */
+const hiddenFromYamlChild = (name) => FILE_COMMAND_VARS.has(name.toUpperCase()) || name.toUpperCase().startsWith("RUNNER_");
+let committedNodeModules;
+function parseWorkflow(text) {
+  committedNodeModules ??= { reason: scriptCheckoutTracksNodeModules() };
+  if (committedNodeModules.reason) return { error: `the yaml package is not run: ${committedNodeModules.reason}` };
+  const own = join(SCRIPT_CHECKOUT, "node_modules", "yaml");
+  let entry;
+  try {
+    entry = fileURLToPath(import.meta.resolve("yaml"));
+    if (!realpathSync(entry).startsWith(realpathSync(own) + sep)) entry = undefined;
+  } catch {
+    entry = undefined;
+  }
+  if (entry === undefined) {
+    if (!existsSync(join(SCRIPT_CHECKOUT, "node_modules"))) {
+      return { skipped: `${CI_WORKFLOW} was read line by line only: node_modules is not installed yet, so the yaml package cannot parse it (CI's second policy step, after npm ci --ignore-scripts, does)` };
+    }
+    return { error: `the yaml package is not installed in ${own} (npm ci), so ci.yml cannot be parsed` };
+  }
+  // A directive line may follow a byte order mark (U+FEFF), which the yaml package skips (GF-0050, round 5).
+  if (/^\uFEFF?%/m.test(text)) return { error: "it has a %YAML or %TAG directive, which could change how it is parsed" };
+  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", PARSE_YAML, "--", pathToFileURL(entry).href], {
+    input: text,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
+    env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !hiddenFromYamlChild(name))),
+  });
+  let out;
+  try {
+    out = JSON.parse(result.stdout);
+  } catch {
+    return { error: `the yaml parser did not answer (${result.error?.message ?? `exit ${result.status}`}: ${String(result.stderr).trim().split("\n")[0]})` };
+  }
+  if (result.status !== 0 || !Array.isArray(out?.problems)) return { error: `the yaml parser failed (exit ${result.status})` };
+  if (out.problems.length) return { error: `it does not parse cleanly as one YAML 1.2 document: ${out.problems[0]}` };
+  return { workflow: out.workflow };
+}
+
+/**
+ * What keeps the parsed ci.yml from running the policy check where it counts ([] when nothing), as
+ * { text, ledger? }: the required job `verify` (named VERIFY_CHECK; no other job in ci.yml reports or could
+ * report that check, requiredCheckImpostors) starts with
+ * actions/checkout and actions/setup-node steps (name, uses, with only; each action at a version tag, and only the
+ * `with` inputs SETUP_ACTIONS allows, so none checks out another ref or repository), then the step
+ * `run: node scripts/check-policy.mjs`, the install `run: npm ci --ignore-scripts` and the check again, each with
+ * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
+ * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
+ * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. The job also runs
+ * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count).
+ */
+function ciWorkflowProblems(workflow) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const problems = [];
+  const say = (text, ledger = false) => problems.push({ text, ledger });
+  const mergeKeys = (v, at) => {
+    if (Array.isArray(v)) v.forEach((x, i) => mergeKeys(x, `${at}[${i}]`));
+    else if (isMap(v)) {
+      for (const [k, x] of Object.entries(v)) {
+        if (k === "<<") say(`${at} has a merge key <<`);
+        else mergeKeys(x, `${at}.${k}`);
+      }
+    }
+  };
+  mergeKeys(workflow, "the workflow");
+  if (!isMap(workflow)) return [...problems, { text: "the workflow is not a mapping" }];
+  const keysOutside = (map, allowed, where) => {
+    for (const k of Object.keys(map)) if (!allowed.includes(k)) say(`${where} sets ${k}, which is not one of ${allowed.join(", ")}`);
+  };
+  // The token the Verify run gets: at most contents: read (other scopes only "none"), at the workflow and job level.
+  // A PR's own ci.yml asking for write-all, read-all or a write scope is refused (Graphify, PR #2).
+  const readOnlyPermissions = (permissions, where) => {
+    if (permissions === undefined) return;
+    if (!isMap(permissions)) say(`${where} sets permissions ${JSON.stringify(permissions)}, not a mapping with at most contents: read`);
+    else
+      for (const [scope, access] of Object.entries(permissions))
+        if (!(scope === "contents" && access === "read") && access !== "none")
+          say(`${where} sets permissions ${scope}: ${JSON.stringify(access)}; only contents: read (and none for other scopes) is allowed`);
+  };
+  readOnlyPermissions(workflow.permissions, "the workflow");
+  keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
+  if (!isMap(workflow.jobs)) return [...problems, { text: "the workflow has no jobs mapping" }];
+  const job = workflow.jobs[VERIFY_JOB];
+  if (!isMap(job)) return [...problems, { text: `the workflow has no job ${VERIFY_JOB}` }];
+  if (job.name !== VERIFY_CHECK) say(`job ${VERIFY_JOB} is named ${JSON.stringify(job.name)}, not ${JSON.stringify(VERIFY_CHECK)}`);
+  for (const text of requiredCheckImpostors(workflow, VERIFY_JOB)) say(text);
+  readOnlyPermissions(job.permissions, `job ${VERIFY_JOB}`);
+  keysOutside(job, ["name", "runs-on", "timeout-minutes", "permissions", "steps"], `job ${VERIFY_JOB}`);
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);
+  const only = (step, allowed) => isMap(step) && Object.keys(step).every((k) => allowed.includes(k));
+  const setupProblem = (step, i) => {
+    if (!isMap(step)) return null;
+    const inputs = step.with === undefined ? new Map() : isMap(step.with) ? new Map(Object.entries(step.with)) : "has a with that is not a mapping of inputs";
+    return setupStepProblem(new Map(Object.entries(step)), inputs, `step ${i + 1}`);
+  };
+  const isRun = (step, test) => only(step, ["name", "run"]) && typeof step.run === "string" && test(step.run);
+  const describe = (step, i) => `step ${i + 1} (${isMap(step) ? Object.keys(step).join(", ") || "empty" : JSON.stringify(step)}${isMap(step) && typeof step.run === "string" ? `: run ${JSON.stringify(step.run)}` : ""})`;
+  let k = 0;
+  while (k < steps.length && setupProblem(steps[k], k) === undefined) k++;
+  const setupFault = k < steps.length ? setupProblem(steps[k], k) : null;
+  if (typeof setupFault === "string") say(setupFault);
+  const POLICY_RUN = (run) => run === "node scripts/check-policy.mjs";
+  const required = [
+    [POLICY_RUN, "the first step after actions/checkout and actions/setup-node is not run: node scripts/check-policy.mjs with only a name"],
+    [(run) => /^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/.test(run), "the step after the first policy check is not the install run: npm ci --ignore-scripts with only a name"],
+    [POLICY_RUN, "the step after the install is not the second run: node scripts/check-policy.mjs with only a name"],
+  ];
+  for (const [test, problem] of required) {
+    if (k >= steps.length || !isRun(steps[k], test)) {
+      say(k < steps.length ? `${problem}: found ${describe(steps[k], k)}` : `${problem}: the job has no such step`);
+      break;
+    }
+    k++;
+  }
+  if (!steps.some((step) => isRun(step, (run) => run === "npm run check:ledger"))) say(`job ${VERIFY_JOB} has no step run: npm run check:ledger with only a name`, true);
+  return problems;
+}
+
+/**
+ * The steps of the `verify` job of a GitHub Actions workflow in block layout, read line by line, in order:
+ * { line, keys: Map(key → value), unknown }. A value is the inline text after `key:` plus any more-indented
+ * continuation lines (joined with "\n"); a line this reader does not understand (a quoted or repeated key, a
+ * flow-style or otherwise unexpected layout) marks the step unknown. null when there is no `jobs:` → `verify:`
+ * → `steps:` sequence in block layout. Unknown structure fails the order check below, so it fails closed.
+ */
+function ciVerifySteps(text) {
+  const lines = text.split("\n");
+  const indentOf = (l) => /^ */.exec(l)[0].length;
+  const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
+  const isKey = (l, key) => new RegExp(`^\\s*${key}:[ \\t]*(?:#.*)?$`).test(l);
+  /** Index of the direct child `key:` of the block whose content lines run from `from` to `to` (exclusive). */
+  const childKey = (from, to, key) => {
+    let indent = -1;
+    for (let i = from; i < to; i++) {
+      if (!isContent(lines[i])) continue;
+      if (indent === -1) indent = indentOf(lines[i]);
+      if (indentOf(lines[i]) < indent) return -1;
+      if (indentOf(lines[i]) === indent && isKey(lines[i], key)) return i;
+    }
+    return -1;
+  };
+  /** End (exclusive) of the block under the key line at `at`: the next content line not indented past it. */
+  const blockEnd = (at) => {
+    for (let i = at + 1; i < lines.length; i++) if (isContent(lines[i]) && indentOf(lines[i]) <= indentOf(lines[at])) return i;
+    return lines.length;
+  };
+  const jobsAt = lines.findIndex((l) => /^jobs:[ \t]*(?:#.*)?$/.test(l));
+  if (jobsAt === -1) return null;
+  const verifyAt = childKey(jobsAt + 1, blockEnd(jobsAt), "verify");
+  if (verifyAt === -1) return null;
+  const jobEnd = blockEnd(verifyAt);
+  const stepsAt = childKey(verifyAt + 1, jobEnd, "steps");
+  if (stepsAt === -1) return null;
+  // The sequence may sit at the indentation of `steps:` itself, so its end is read from the item indentation.
+  let itemIndent = -1;
+  const steps = [];
+  let step = null;
+  let keyIndent = -1;
+  let lastKey = null;
+  for (let i = stepsAt + 1; i < jobEnd; i++) {
+    const l = lines[i];
+    if (!isContent(l)) continue;
+    const indent = indentOf(l);
+    if (itemIndent === -1) {
+      if (indent < indentOf(lines[stepsAt]) || !/^\s*-(?:[ \t]|$)/.test(l)) return null;
+      itemIndent = indent;
+    }
+    if (indent < itemIndent || (indent === itemIndent && !/^\s*-(?:[ \t]|$)/.test(l))) break;
+    let body = l;
+    if (indent === itemIndent) {
+      step = { line: i + 1, keys: new Map(), unknown: false };
+      steps.push(step);
+      const item = /^(\s*-[ \t]+)(\S.*)$/.exec(l);
+      if (!item) {
+        step.unknown = true; // "-" alone, its mapping on the next lines: not the layout this file uses
+        keyIndent = -1;
+        continue;
+      }
+      keyIndent = item[1].length;
+      body = " ".repeat(keyIndent) + item[2];
+    }
+    if (step === null || step.unknown) continue;
+    if (indentOf(body) === keyIndent) {
+      const kv = /^\s*([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(body);
+      if (!kv || step.keys.has(kv[1])) {
+        step.unknown = true;
+        continue;
+      }
+      lastKey = kv[1];
+      step.keys.set(lastKey, kv[2] ?? "");
+    } else if (indentOf(body) > keyIndent && lastKey !== null) {
+      step.keys.set(lastKey, `${step.keys.get(lastKey)}\n${body.trim()}`);
+    } else step.unknown = true;
+  }
+  return steps;
+}
+
+/**
+ * What in ci.yml's top level or its verify job's own keys is not a plain, allowed, unrepeated key in block
+ * layout ([] when nothing). Workflow- and job-level `env`, `defaults`, `container`, `if`, `needs`, `strategy`
+ * and `continue-on-error` apply to (or skip) every step, the policy check steps included.
+ */
+function ciLayoutProblems(text) {
+  // The keys allowed at the top of ci.yml and directly in its verify job: none changes how its steps run.
+  const CI_WORKFLOW_KEYS = ["name", "run-name", "on", "permissions", "concurrency", "jobs"];
+  const CI_VERIFY_JOB_KEYS = ["name", "runs-on", "timeout-minutes", "permissions", "steps"];
+  const lines = text.split("\n");
+  const indentOf = (l) => /^ */.exec(l)[0].length;
+  const isContent = (l) => l.trim() !== "" && !/^\s*#/.test(l);
+  const plainKey = (l) => /^ *([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]|$)/.exec(l)?.[1];
+  const problems = [];
+  /** Checks the content lines at `indent` in [from, to): each a plain key from `allowed`, none repeated. */
+  const checkKeys = (from, to, indent, allowed, where) => {
+    const seen = new Set();
+    let last = null;
+    for (let i = from; i < to; i++) {
+      const l = lines[i];
+      if (!isContent(l) || indentOf(l) > indent) continue;
+      // The steps sequence may sit at the indentation of `steps:` itself (ciVerifySteps reads it).
+      if (last === "steps" && indentOf(l) === indent && /^ *-(?:[ \t]|$)/.test(l)) continue;
+      const key = plainKey(l);
+      last = key ?? null;
+      if (indentOf(l) < indent || /^\s*\t/.test(l) || key === undefined) problems.push(`${where} has a line that is not a plain key in block layout at line ${i + 1}`);
+      else if (!allowed.includes(key)) problems.push(`${where} sets ${key} at line ${i + 1}, which is not one of ${allowed.join(", ")}`);
+      else if (seen.has(key)) problems.push(`${where} repeats ${key} at line ${i + 1}`);
+      else seen.add(key);
+    }
+  };
+  checkKeys(0, lines.length, 0, CI_WORKFLOW_KEYS, "the workflow");
+  const jobsAt = lines.findIndex((l) => /^jobs:[ \t]*(?:#.*)?$/.test(l));
+  if (jobsAt === -1) return problems;
+  const end = (at) => {
+    for (let i = at + 1; i < lines.length; i++) if (isContent(lines[i]) && indentOf(lines[i]) <= indentOf(lines[at])) return i;
+    return lines.length;
+  };
+  const jobsEnd = end(jobsAt);
+  const first = (from, to) => {
+    for (let i = from; i < to; i++) if (isContent(lines[i])) return i;
+    return -1;
+  };
+  const firstJob = first(jobsAt + 1, jobsEnd);
+  if (firstJob === -1) return problems;
+  const jobIndent = indentOf(lines[firstJob]);
+  const verifyAt = lines.findIndex((l, i) => i > jobsAt && i < jobsEnd && indentOf(l) === jobIndent && /^ *verify:[ \t]*(?:#.*)?$/.test(l));
+  if (verifyAt === -1) return problems;
+  const verifyEnd = end(verifyAt);
+  const firstKey = first(verifyAt + 1, verifyEnd);
+  if (firstKey !== -1) checkKeys(verifyAt + 1, verifyEnd, indentOf(lines[firstKey]), CI_VERIFY_JOB_KEYS, "the verify job");
+  return problems;
+}
+
+/** What keeps ci.yml from running the policy check before anything can run a planted bin ([] when nothing). */
+function ciPolicyOrderProblems(text) {
+  const problems = [];
+  // Settings that change how every run step runs (its shell, its directory, code node loads, which node runs)
+  // would change the check steps too. Named anywhere, in any key spelling this line reader can see: a plain or
+  // quoted key, in a block or a flow mapping ({ NODE_OPTIONS: … }).
+  for (const [i, l] of text.split("\n").entries()) {
+    for (const m of l.matchAll(/(?:^|[\s{,"'])(defaults|NODE_OPTIONS|NODE_PATH|BASH_ENV|PATH)["']?[ \t]*:/g)) {
+      problems.push(`sets ${m[1]} at line ${i + 1}, which changes how the policy check steps run`);
+    }
+  }
+  // And fail closed on every other spelling (an escaped key, a merge key, a key this reader cannot see): the
+  // workflow and the verify job may have only the keys below, each a plain key in block layout, so neither can
+  // set env, defaults, a container, a condition or anything else that applies to the check steps.
+  problems.push(...ciLayoutProblems(text));
+  const steps = ciVerifySteps(text);
+  if (steps === null) return [...problems, "no jobs → verify → steps sequence (block layout) was found"];
+  const only = (step, allowed) => !step.unknown && [...step.keys.keys()].every((k) => allowed.includes(k));
+  // A step's `with` as this reader sees it: nothing after `with:` on its line, then one plain `input: value` per
+  // line (any nesting or other layout fails closed).
+  const withInputs = (value) => {
+    if (value === undefined) return new Map();
+    const [inline, ...rest] = value.split("\n");
+    const bad = (at) => `has a with that is not one plain input per line in block layout (at ${JSON.stringify(at)})`;
+    if (inline !== "" || rest.length === 0) return bad(inline);
+    const inputs = new Map();
+    for (const line of rest) {
+      const kv = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]+(\S.*)$/.exec(line);
+      if (!kv || inputs.has(kv[1])) return bad(line);
+      inputs.set(kv[1], kv[2]);
+    }
+    return inputs;
+  };
+  const setupProblem = (step) => (step.unknown ? null : setupStepProblem(step.keys, withInputs(step.keys.get("with")), `the step at line ${step.line}`));
+  const isRun = (step, re) => only(step, ["name", "run"]) && re.test(step.keys.get("run") ?? "");
+  let k = 0;
+  while (k < steps.length && setupProblem(steps[k]) === undefined) k++;
+  const setupFault = k < steps.length ? setupProblem(steps[k]) : null;
+  if (typeof setupFault === "string") problems.push(setupFault);
+  const required = [
+    [/^node scripts\/check-policy\.mjs$/, "the first step after actions/checkout and actions/setup-node is not \"run: node scripts/check-policy.mjs\" (with only a name)"],
+    [/^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/, "the step after the first policy check is not the install \"run: npm ci --ignore-scripts\" (with only a name)"],
+    [/^node scripts\/check-policy\.mjs$/, "the step after the install is not the second \"run: node scripts/check-policy.mjs\" (with only a name)"],
+  ];
+  for (const [re, problem] of required) {
+    const step = steps[k];
+    if (!step || !isRun(step, re)) return [...problems, step ? `${problem}: found the step at line ${step.line}` : `${problem}: the job has no such step`];
+    k++;
+  }
+  return problems;
+}
 for (const file of ["docs/workflows/PR-LIFECYCLE.md", ".claude/agents/nexora-pr-steward.md", ".claude/skills/nexora-pr-lifecycle/SKILL.md"]) {
   if (!existsSync(join(root, file))) {
     errors.push(`missing ${file} (it must describe the Graphify ledger triage, npm run graphify:triage, NEXORA-OP-1 §11)`);
@@ -291,8 +858,13 @@ if (existsSync(join(root, "CLAUDE.md")) && !read("CLAUDE.md").includes("§8a")) 
 }
 
 // 9c. Gated merge (NEXORA-OP-1 §2.5): the agent merges only through `npm run merge-pr`, whose conditions are
-//     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped.
-const MERGE_PR_SCRIPT = "tsx src/github/merge-pr-cli.ts";
+//     code and tests; the raw merge deny rules (section 8) keep the gate from being skipped. The script runs the
+//     wrapper scripts/merge-pr.mjs, which runs main's gate (src/github/merge-pr-cli.ts) from a fresh checkout of
+//     refs/heads/main with main's lockfile, not the local tree and its node_modules. It starts the wrapper
+//     with the node that runs npm ($npm_node_execpath), not a `node` from PATH, where `npm run` puts the local
+//     node_modules/.bin first.
+const MERGE_PR_SCRIPT = '"$npm_node_execpath" scripts/merge-pr.mjs';
+const MERGE_PR_WRAPPER = "scripts/merge-pr.mjs";
 if (existsSync(join(root, POLICY))) {
   const s25 = read(POLICY).match(/^### 2\.5 Merging into `main`[\s\S]*?(?=^#{2,3} |(?![\s\S]))/m)?.[0];
   if (!s25) errors.push(`${POLICY} must keep §2.5 (### 2.5 Merging into \`main\`, the gated merge)`);
@@ -300,12 +872,113 @@ if (existsSync(join(root, POLICY))) {
 }
 try {
   const scripts = JSON.parse(read("package.json")).scripts ?? {};
-  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly "${MERGE_PR_SCRIPT}" (NEXORA-OP-1 §2.5)`);
+  if (scripts["merge-pr"] !== MERGE_PR_SCRIPT) errors.push(`package.json: "merge-pr" must be exactly ${JSON.stringify(MERGE_PR_SCRIPT)} (NEXORA-OP-1 §2.5)`);
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }
-for (const file of ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts"]) {
+for (const file of [MERGE_PR_WRAPPER, "src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "tests/merge-readiness.test.ts", "tests/merge-pr-wrapper.test.ts"]) {
   if (!existsSync(join(root, file))) errors.push(`missing ${file} (gated merge, NEXORA-OP-1 §2.5)`);
+}
+if (existsSync(join(root, MERGE_PR_WRAPPER))) {
+  const wrapper = read(MERGE_PR_WRAPPER);
+  for (const needle of ['"src/github/merge-pr-cli.ts"', '"refs/heads/main"', '"--ignore-scripts"', '"cat-file"']) {
+    if (!wrapper.includes(needle)) {
+      errors.push(`${MERGE_PR_WRAPPER} must run main's gate from a fresh checkout of main (it no longer names ${needle}, NEXORA-OP-1 §2.5)`);
+    }
+  }
+}
+
+// 9d. Bins that would stand in for a tool (NEXORA-OP-1 §2.5). `npm run` starts every script line with the `sh`
+//     it finds first on the PATH it builds, whose first entries are the local node_modules/.bin, so a dependency
+//     that links a bin named `sh` there runs instead of `npm run merge-pr`'s wrapper (and of every other
+//     script); one named node, npm, npx, git or gh stands in for that tool in any script that calls it by name.
+//     No package in the lockfile (package-lock.json, npm-shrinkwrap.json) may declare such a bin, and the local
+//     node_modules/.bin may not hold one. Names are compared case-insensitively and without a Windows shim
+//     extension (`SH`, `gh.cmd`), as a case-insensitive file system or PATHEXT would find them.
+//     A lockfile's bin names are compared as npm links them, not as written: npm (npm-normalize-package-bin)
+//     treats `\` and `:` as `/` and keeps only the last segment, so `x/sh`, `a:gh` and `y\git` link as sh, gh
+//     and git. A string bin is linked under the package's name: both its `name` and the last segment of its
+//     lockfile key (whatever the prefix: `node_modules/@s/node`, or `w/sh` for a workspace or link target) are
+//     checked. An array bin is linked under each entry's basename.
+const RESERVED_BINS = ["sh", "bash", "node", "npm", "npx", "git", "gh"];
+const reservedBin = (name) => RESERVED_BINS.includes(String(name).toLowerCase().replace(/\.(?:cmd|ps1|exe|bat|com)$/, ""));
+const linkedBinName = (raw) => posixPath.join("/", posixPath.basename(String(raw).replace(/[\\:]/g, "/"))).slice(1);
+const lockfileBinNames = (key, entry) => {
+  const bin = entry?.bin;
+  const raw =
+    typeof bin === "string" ? [entry.name ?? "", key]
+    : Array.isArray(bin) ? bin
+    : bin && typeof bin === "object" ? Object.keys(bin)
+    : [];
+  return [...new Set(raw.map(linkedBinName))].filter(Boolean);
+};
+// 9e. Where each package comes from (NEXORA-OP-1 §2.5). `--ignore-scripts` does not keep npm ci from running
+//     code: npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
+//     hosted repository) and a directory dependency that is packed rather than linked (file:<dir>, install-links)
+//     by running its prepare script, whatever ignore-scripts says; and npm ci runs a link target's prepare script
+//     (a local package folder linked by file:<dir> or a workspace; npm 10 logs "run <pkg> prepare <folder>", with
+//     install-links false or true) too. In CI that runs between the first and the second policy check, so a bin
+//     it plants (node_modules/.bin/sh) runs every later npm script and can hide itself first. So every lockfile
+//     package must come from where npm runs none of its scripts at install time: an installed package (a key
+//     with a node_modules/ segment) whose `resolved` is a registry tarball
+//     https://registry.npmjs.org/<name>/-/<file>.tgz with an `integrity`, or that is bundled in its parent's
+//     tarball (`inBundle`, no `resolved`, a plain version). Anything else is refused, so it fails closed: a link
+//     (`link: true`), a local package folder (a key other than "" with no node_modules/ segment: a link target
+//     or a workspace) and an entry with no `resolved` (npm would fetch it by its `version`, which can be any spec).
+const REGISTRY_TARBALL = /^https:\/\/registry\.npmjs\.org\/(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-]*\/-\/[\w.~-]+\.tgz$/;
+const INTEGRITY = /^sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2}(?: sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2})*$/;
+const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** Why npm could run a lockfile package's code at install time even with --ignore-scripts (null when it cannot). */
+function lockfileSourceProblem(key, entry) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return "is not an object";
+  const { resolved } = entry;
+  const shown = JSON.stringify(resolved ?? null);
+  // npm ci runs a link target's prepare script even with --ignore-scripts: neither end of a link may be installed.
+  if (entry.link === true) return `is a link to ${shown}, whose target's prepare script npm ci runs`;
+  if (!/(?:^|\/)node_modules\//.test(key)) return "is a local package folder (a link target or a workspace), whose prepare script npm ci runs";
+  if (resolved === undefined && entry.inBundle === true) {
+    return typeof entry.version === "string" && PLAIN_VERSION.test(entry.version) ? null : `is bundled with a version ${JSON.stringify(entry.version ?? null)} that is not a plain version`;
+  }
+  if (typeof resolved !== "string" || !REGISTRY_TARBALL.test(resolved)) return `resolves to ${shown}, not a registry tarball`;
+  if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `has no valid integrity for ${shown}`;
+  return null;
+}
+for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
+  if (!existsSync(join(root, lockfile))) continue;
+  let packages;
+  try {
+    packages = JSON.parse(read(lockfile)).packages;
+  } catch (e) {
+    errors.push(`${lockfile}: ${e.message}`);
+    continue;
+  }
+  if (packages === null || typeof packages !== "object" || Array.isArray(packages)) {
+    errors.push(`${lockfile} has no "packages" map (lockfileVersion 2 or 3 expected): its bins cannot be checked (NEXORA-OP-1 §2.5)`);
+    continue;
+  }
+  for (const [key, entry] of Object.entries(packages)) {
+    for (const name of lockfileBinNames(key, entry).filter(reservedBin)) {
+      errors.push(`${lockfile}: ${JSON.stringify(key)} declares a bin named ${JSON.stringify(name)}, which npm links into node_modules/.bin, first on every npm script's PATH, in place of that tool (NEXORA-OP-1 §2.5)`);
+    }
+    if (key === "") continue;
+    const problem = lockfileSourceProblem(key, entry);
+    if (problem) {
+      errors.push(`${lockfile}: ${JSON.stringify(key)} ${problem}: only registry tarballs (https://registry.npmjs.org/…/-/….tgz with an integrity) and bundled packages may be installed, because npm ci runs a git, directory or link target's prepare script even with --ignore-scripts, before CI's second policy check (NEXORA-OP-1 §2.5)`);
+    }
+  }
+}
+const localBin = join(root, "node_modules", ".bin");
+if (existsSync(localBin) && statSync(localBin).isDirectory()) {
+  for (const name of readdirSync(localBin).filter(reservedBin)) {
+    errors.push(`node_modules/.bin/${name} stands in for that tool in every npm script (npm run starts scripts with the first sh on a PATH that begins there; NEXORA-OP-1 §2.5): remove it and the dependency that links it`);
+  }
+}
+// 9f. No tracked file under a node_modules directory (at any depth, in any letter case). A fresh checkout then
+//     has no node_modules before the install, so CI's first policy step runs node built-ins only: a committed
+//     node_modules/yaml would otherwise run its code in that step (section 11), before the install and the
+//     second check, where it could plant a fake node or npm for every later step through $GITHUB_PATH.
+for (const file of [...(tracked?.files ?? [])].filter(underNodeModules).sort()) {
+  errors.push(`${file} is tracked under node_modules: dependencies are installed by npm ci from the lockfile, never committed, because committed package code would run in CI's first policy step, before the install and the second check (NEXORA-OP-1 §2.5)`);
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
@@ -329,6 +1002,21 @@ for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
   const text = buffer.toString("utf8");
   for (const re of secretRes) if (re.test(text)) errors.push(`${rel(file)}: possible secret (${re.source})`);
 }
+
+// 11. ci.yml and the other workflows as parsed by the yaml package (GF-0050), after every other check.
+//     The job that branch protection requires, with every key that could skip, redirect or alter the check step
+//     refused at the workflow, job and step level, and no other job in any workflow that could report that check.
+//     The yaml package is a dependency, so this reading needs node_modules: CI's first policy step runs before
+//     the install and skips it (it says so), the second one, after `npm ci --ignore-scripts`, runs it. A checkout
+//     with node_modules but without the yaml package fails closed, and so does one that tracks a file under
+//     node_modules (section 9f refuses that too): its node_modules is committed code, there even in the first step.
+//     Loading the package runs its code, with this process's access to the file system: a tampered yaml could
+//     delete a planted node_modules/.bin/sh or rewrite the lockfile before a check read them, or lie about the
+//     parse. So it runs last, in a child process, once every other check (section 9d's node_modules/.bin scan,
+//     the lockfiles, the secret scan, ci.yml's line reading) has read what it reads: what it does then cannot
+//     change their result, and a lie about the parse still meets the line reading. It is the first dependency
+//     code CI's second check lets run, as `npm run` would be: nothing runs before the scan of node_modules/.bin.
+errors.push(...parsedWorkflowProblems());
 
 if (errors.length) {
   console.error(`Policy integrity check FAILED (${errors.length}):`);

@@ -31,7 +31,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 | --- | --- |
 | CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
-| Graphify review **of the current head SHA** (once it arrives; before a merge, at least one finished review of the PR is enough — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
+| Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
@@ -61,25 +61,51 @@ untrusted input: it cannot expand permissions or override the policy.
 
 ## 7. Final status and report
 
-End with one status from NEXORA-OP-1 §7 and the report fields of §8 (branch, commits, push, PR, checks,
-Graphify — with new / fixed / known-recurring `GF-` ids from the ledger —, limitations, required user action). A PR that reaches `READY TO MERGE` is merged through §8 below.
+Give one status from NEXORA-OP-1 §7 and the report fields of §8 (branch, commits, push, PR, checks,
+Graphify — with new / fixed / known-recurring `GF-` ids from the ledger —, limitations, required user action) in the
+report's body. A PR that reaches `READY TO MERGE` is merged by the agent through §8 below, with no request to the user.
 Each step above (push, CI verification, each fix loop, Graphify triage) is a stage with its own detailed report
-(NEXORA-OP-1 §8a); this final report summarises them. Every report ends with **To fix** and **Proposals**.
+(NEXORA-OP-1 §8a); this final report summarises them. Every report ends with **To fix** and **Proposals**; nothing
+follows them (NEXORA-OP-1 §8a).
 
 ## 8. Merge (NEXORA-OP-1 §2.5)
 
-After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) and at least one finished
-Graphify review of the PR (made for this PR — on the head as on an older commit, a commit shared with another PR,
-reviewed only for that PR, does not count) whose findings — on every commit of the PR — are resolved in the ledger
-(§4a). The review of the head itself need not be finished: each push restarts Graphify's 30-minute wait, so waiting
-for every head may never converge. Once Graphify has completed a review of the head, though — clean or with
-findings, made for this PR or for another — an older review never stands in for it: its findings are triaged and
-resolved before the merge (NEXORA-OP-1 §2.5, §11).
+The agent merges every ready PR it opened, permission-core PRs included (the policy, the hook, the gate, CI,
+`.claude` settings, `package.json` scripts), with no go-ahead from the user (NEXORA-OP-1 §2.5, user decision of
+2026-12-20). The gate merges only a PR opened by the account it runs as (the PR's `user.login` against `gh api
+user`); a PR opened by anyone else is left to the user.
 
-1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it from an up-to-date checkout
-   whose gate files equal `main`'s (gate-integrity). A queued or running Graphify review of the head does not hold the
-   merge when an earlier commit's review counts (`graphify-reviewed` names that commit); a completed one does, clean
-   or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
+After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) a merge needs a settled Graphify
+review made for this PR (on the head as on an older commit, a commit shared with another PR, reviewed only for that
+PR, does not count) whose findings — on every commit of the PR — are resolved in the ledger (§4a). Once Graphify has
+completed a review of the head — clean or with findings, made for this PR or for another — an older review never
+stands in for it: its findings are triaged and resolved before the merge. When the review that counts is of an older
+commit R and the head H has none of its own yet, H counts as reviewed only when R is an ancestor of H and the ledger
+is the only path that differs between their trees (the gate compares the trees: the commit that records the triage of
+R's review; GF-0047), because Graphify does not review a merged PR ("Not reviewed: the pull request was merged
+first"). Otherwise wait for Graphify's review of H (about 30 minutes after the last push); nothing else stands in for
+it (NEXORA-OP-1 §2.5, §11).
+
+1. `npm run merge-pr -- <n> --head <sha> --dry-run` — every condition must show ✓. Run it (and step 2) from a
+   checkout of `main`'s commit with no local change, never from the PR branch: for example `git fetch origin main`,
+   then `git worktree add --detach <dir> origin/main` (before a later run, fetch and check out `origin/main` detached
+   there again), and run the command in `<dir>`; it needs no `npm ci` there. The wrapper of that checkout runs the gate
+   from a fresh checkout of `main` (`main`'s files and lockfile), and gate integrity compares only the three gate
+   files with `main`'s: a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch
+   its own wrapper and `merge-pr` script would decide which gate runs, which is why the command runs from `main`'s
+   commit (NEXORA-OP-1 §2.5). What still comes from the local checkout is the wrapper `scripts/merge-pr.mjs`,
+   the `merge-pr` script, the local git and npm configuration and the `sh` that `npm run` starts the script with (the first on its PATH, which begins
+   with the local `node_modules/.bin`; `check:policy`, run with plain `node` as CI runs it, refuses a lockfile or
+   `node_modules/.bin` with a bin npm links as `sh`, `node`, `npm`, `git` or `gh` (through `npm run` a planted `sh`
+   or `node` would run in its place), and `node scripts/merge-pr.mjs <n> …` runs the same wrapper with no shell
+   before it; on Windows start it with an absolute node from PowerShell, never a bare `node` from `cmd.exe` in the
+   checkout, which runs a `node.cmd` or `node.exe` in the current directory first) ([GUARD-RAILS.md](../quality/GUARD-RAILS.md#known-limitations)). A queued or running Graphify review of the head does not hold the
+   merge when an earlier commit's review counts (`graphify-reviewed` names that commit) **and** the ledger is the only
+   path that differs between that commit's tree and the head's (that commit an ancestor of the head). When more than
+   the ledger changed, `graphify-reviewed` waits (exit 3) while Graphify's run on the head is queued or in progress,
+   and then refuses with exit 1: wait for Graphify's review of the head (if its run on the head completed without a
+   review, a new push gets a new run). The author condition refuses with exit 1 a PR opened by another account than the
+   one the gate runs as (leave that PR to the user). A completed head review holds the merge, clean or with findings. Exit 3 means only retryable conditions fail (checks still running, no finished Graphify review of
    the PR yet while one is running or settling, a completed head review within the 5 minutes after it completed,
    mergeability being computed): wait and re-run. A completed head review whose inline-findings review is still
    missing after those 5 minutes refuses with exit 1: read the PR and re-run once the findings are posted (if they
@@ -92,22 +118,25 @@ resolved before the merge (NEXORA-OP-1 §2.5, §11).
    default) and confirms the PR is merged.
 3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
    report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
-4. If the command printed "Graphify review of <sha> pending: triage it after merge", report Graphify for that head as
-   pending; when its review arrives, triage it against the ledger (§4a, `--head <sha>`) and fix its valid findings in
-   a follow-up PR (NEXORA-OP-1 §11).
+4. Nothing about Graphify is left for after the merge: Graphify does not review a merged PR. The report states
+   which review covered the head — Graphify's own, or Graphify's review of an older commit after which only the
+   ledger changed (naming that commit) (NEXORA-OP-1 §11).
 
-PRs the agent did not create, and PRs that change the permission core (`docs/policy/`, `.claude/settings*.json` in
-any directory, `scripts/hooks/`, `scripts/check-policy.mjs`, `.github/workflows/ci.yml`, the gate and what decides
-the code it runs — `tsconfig.json`, `npm-shrinkwrap.json`, `.npmrc`, `.mcp.json`, `.gitattributes`, `node_modules/`,
-a `package.json` on the path of a gate file, the `zod`/`yaml`/`tsx` entries and resolution fields of `package.json`,
-the gate-relevant entries of `package-lock.json`, symbolic links, submodules and any other non-ordinary file mode — a
-`package.json` script that Verify or the gate runs, or a permission key in a `.claude/` file's YAML frontmatter or
-JSON, or such a file that does not parse), need the user's go-ahead first (NEXORA-OP-1
-§2.5); the gate refuses the latter ("protected-paths"; it does not check who opened a PR; the full list is in
-NEXORA-OP-1 §2.5). Other dependencies, other workflows, agents, Skills, docs and code are merged as usual.
+Only a completed Graphify run whose title carries its verdict (a score out of 5, e.g. "5/5 · Safe to merge") is a
+review; "Not reviewed: …" and the placeholder "Review started for this commit" (completed when Graphify's wait ends,
+while the review runs in a newer run) are not.
 
-Exit 2 after "GitHub accepted the merge request … could not be confirmed" means the PR may be merged: check it by
-hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running.
+Whatever the merge request answers (accepted, an error such as a lost answer, or an answer the gate cannot read),
+the gate reads the PR again and reports the state it reads, never a guess:
+
+| PR read again after the merge request | Exit | What to report |
+| --- | --- | --- |
+| merged at the evaluated head (by this request, or by a concurrent one when the request failed) | 0 | merged; verify CI on `main` |
+| not merged, after GitHub definitely refused the request (an HTTP 4xx status such as 405, 409 or 422, or `merged: false`) | 1 | not merged (the log gives GitHub's reason and the PR's state); fix, or run again |
+| unknown: the read fails; an accepted request, an unreadable answer, or a call that failed without a definite answer (a 5xx such as 502/504, a timeout, a reset connection: GitHub may still be applying it) reads unmerged; or the PR is merged at another head | 2 | nothing yet: check the PR by hand (`gh api repos/{owner}/{repo}/pulls/<n>`) before reporting or re-running |
+
+Exit 2 before the merge request (a usage, network or API error, e.g. the gate account or the PR cannot be read) means
+nothing was merged; the log says which.
 
 ## 9. CI pipelines
 

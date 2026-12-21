@@ -2,13 +2,22 @@
  * Merge readiness of a pull request into `main` (NEXORA-OP-1 §2.5).
  *
  * A PURE function of what GitHub reports about the PR, its head commit (and the Graphify app's runs on its
- * other commits), the active rules for `main` and the Graphify findings ledger. The gated command `npm run merge-pr` (src/github/merge-pr-cli.ts)
- * merges only when every condition here holds; nothing else in this repository merges.
+ * other commits), the account the gate runs as, the active rules for `main` and the Graphify findings ledger. The
+ * gated command `npm run merge-pr` (src/github/merge-pr-cli.ts) merges only when every condition here holds;
+ * nothing else in this repository merges.
+ *
+ * Since 2026-12-20 (NEXORA-OP-1 §2.5, on the user's explicit instruction) the agent merges every ready PR it
+ * opened, a PR that changes the permission core (policy, guard hook, gate, CI, .claude settings, package
+ * scripts, ...) included: there is no per-PR go-ahead, no `--user-authorized` and no protected-paths condition
+ * any more. What stays are conditions of quality, not of permission: the PR is open, from this repository and
+ * opened by the account the gate runs as (pr-author: a PR opened by anyone else is the user's to merge); main's
+ * server rules are in place; every check completed, Verify green, nothing failed; Graphify reviewed the head (or
+ * only the ledger changed since its last review of the PR) with every finding resolved in the ledger; GitHub
+ * reports the PR mergeable; and the gate that runs is main's (gate-integrity).
  *
  * The gate never proceeds on mergeable state "blocked": that is exactly the state in which only an
  * administrator's bypass of the ruleset could merge.
  */
-import { isScalar, parseDocument, visit } from "yaml";
 import { z } from "zod";
 import type { Ledger } from "../quality/graphify-ledger.js";
 
@@ -29,217 +38,8 @@ export const GRAPHIFY_INLINE_REVIEW_MARKER = "<!-- graphify-inline-findings:v1 -
  * (PR #1: 4-6 s). The review of a commit counts only once its run completed at least this long ago.
  */
 export const GRAPHIFY_SETTLE_MS = 5 * 60 * 1000;
-/**
- * The permission core: paths whose change takes a PR out of the agent's own merging (NEXORA-OP-1 §2.5).
- * They are the policy that defines the permissions (all of docs/policy/), the Claude Code permission
- * settings, the guard hook, check:policy, the workflow that defines the required Verify check, the gate
- * itself (src/github/ and the ledger code it imports: gate-integrity only proves that the gate which RUNS
- * is main's, so a PR that changes the gate must be refused here) and what decides which code the gate
- * runs: tsconfig.json (tsx honours its `paths`, which can redirect `zod`), npm-shrinkwrap.json (it
- * replaces package-lock.json) and .mcp.json (project MCP servers). Ordinary changes (dependencies, other
- * workflows, agents, skills, docs, code) are merged by the agent. A directory prefix ends in "/" (the
- * directory's own path, e.g. a symbolic link committed in its place, matches too); a `*` in the last segment
- * matches any characters but "/". Paths are compared case-folded (isProtectedPath), as a case-insensitive
- * checkout would see them.
- */
-export const PROTECTED_PATHS = [
-  "docs/policy/",
-  ".claude/settings*.json",
-  "scripts/hooks/",
-  "scripts/check-policy.mjs",
-  ".github/workflows/ci.yml",
-  "src/github/",
-  "src/quality/graphify-ledger.ts",
-  "tsconfig.json",
-  "npm-shrinkwrap.json",
-  ".mcp.json",
-] as const;
-/**
- * Protected in ANY directory: Claude Code settings (`.claude/settings*.json`) and .mcp.json (a session started
- * in a subdirectory reads them there), .npmrc (`node-options`/`script-shell` run code before any npm script,
- * the gate included), .gitattributes (`working-tree-encoding`/filters change a core file's checked-out bytes
- * without changing its blob) and anything inside node_modules/ (Node resolves `zod` from src/node_modules/
- * before the root). The directory of an entry is protected as a path of its own too (`src/node_modules`,
- * `sub/.claude`): a symbolic link committed there would put another directory's files in its place.
- */
-export const PROTECTED_ANYWHERE = [".claude/settings*.json", ".mcp.json", ".npmrc", ".gitattributes", "node_modules/"] as const;
-/**
- * Case-folds a repository path the way case-insensitive file systems (APFS, NTFS) treat it: Unicode NFC,
- * full case folding (upper then lower, so `ſ` and the Kelvin sign fold too) and, per segment, no trailing
- * dots or spaces (NTFS drops them). Two paths that fold alike can be the same file on such a checkout.
- */
-export function foldPath(path: string): string {
-  return path
-    .normalize("NFC")
-    .toUpperCase()
-    .toLowerCase()
-    .split("/")
-    .map((segment) => segment.replace(/[. ]+$/, ""))
-    .join("/");
-}
-/** A case-folded path pattern as a regular expression body: `*` matches any characters but "/". */
-function patternBody(folded: string): string {
-  return folded
-    .split("*")
-    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("[^/]*");
-}
-/** True when the folded path `p` matches the entry `q` of PROTECTED_PATHS (`anywhere` false) or PROTECTED_ANYWHERE. */
-function matchesEntry(p: string, q: string, anywhere: boolean): boolean {
-  const lead = anywhere ? "(?:^|/)" : "^";
-  const f = foldPath(q.endsWith("/") ? q.slice(0, -1) : q);
-  // A directory: the directory's own path (a file or symbolic link in its place) or anything inside it.
-  if (q.endsWith("/")) return new RegExp(`${lead}${patternBody(f)}(?:/|$)`).test(p);
-  if (new RegExp(`${lead}${patternBody(f)}$`).test(p)) return true;
-  // The directory of an entry protected anywhere (`.claude` of `.claude/settings*.json`) as a path of its own.
-  const dir = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "";
-  return anywhere && dir !== "" && new RegExp(`${lead}${patternBody(dir)}$`).test(p);
-}
-/**
- * True when `path` (as GitHub lists it) is in the permission core: PROTECTED_PATHS, PROTECTED_ANYWHERE or a
- * package.json in GATE_PACKAGE_SCOPES, case-folded.
- */
-export function isProtectedPath(path: string): boolean {
-  const p = foldPath(path);
-  return (
-    PROTECTED_PATHS.some((q) => matchesEntry(p, q, false)) ||
-    PROTECTED_ANYWHERE.some((q) => matchesEntry(p, q, true)) ||
-    GATE_PACKAGE_SCOPES.some((q) => p === foldPath(q))
-  );
-}
-/**
- * package.json: protected when a script in PROTECTED_PACKAGE_SCRIPTS or a field in
- * GATE_RUNTIME_MANIFEST_FIELDS / a dependency in GATE_RUNTIME_PACKAGES differs between the PR head and main.
- */
-export const PACKAGE_JSON = "package.json";
-/** package-lock.json: protected when an entry of the gate's runtime packages (or an install-script/bin-shadowing entry) differs. */
-export const PACKAGE_LOCK = "package-lock.json";
-/**
- * The packages the gate loads at run time (`tsx src/github/merge-pr-cli.ts`, which imports zod). A change to
- * their dependency entries in package.json, to their lockfile entries or to those of anything they depend on
- * changes the code that judges every later PR, so it is protected like the gate itself.
- */
-export const GATE_RUNTIME_PACKAGES = ["zod", "yaml", "tsx"] as const;
-/**
- * package.json fields that change how every package (the gate's included) resolves or installs: the fields
- * Node's resolver reads (`name` + `exports` let a package import ITSELF by name, before node_modules, so a
- * root package renamed to "zod" would hand the gate its own "zod"; `main`, `type`, `imports`) and npm's.
- */
-export const GATE_RUNTIME_MANIFEST_FIELDS = [
-  "name",
-  "exports",
-  "main",
-  "type",
-  "imports",
-  "overrides",
-  "resolutions",
-  "workspaces",
-  "bundleDependencies",
-  "bundledDependencies",
-  "packageManager",
-] as const;
-/** Commands the protected scripts and the gate run: a lockfile change in which package provides one of these bins is protected. */
-export const SHADOWABLE_BINS = ["tsx", "node", "npm", "npx", "tsc", "eslint", "vitest", "sh", "bash"] as const;
-/**
- * Frontmatter keys through which a file under .claude/ (an agent, a Skill, a command) widens permissions or
- * runs code: pre-approved tools, a permission mode, hooks, MCP servers. Agents and Skills are ordinary
- * changes; one that carries such a key is refused (case-insensitive, `-`/`_`/space variants included).
- */
-export const PERMISSION_FRONTMATTER_KEY = /(^|[\s{,])["']?(allowed[-_ ]?tools|permission[-_ ]?mode|hooks|mcp[-_ ]?servers)["']?\s*:/im;
-/**
- * The same keys (and `permissions`, the settings key) case- and separator-folded (foldKey): a .claude/ file's
- * YAML frontmatter and a JSON file under .claude/ are parsed, and every decoded key, at any depth, is folded and
- * compared with these. A key spelled with escapes (`"allowed\x2dtools"`) is caught here, not by the regex.
- */
-export const PERMISSION_KEYS: ReadonlySet<string> = new Set(["allowedtools", "permissionmode", "hooks", "mcpservers", "permissions"]);
-/** A key folded for comparison with PERMISSION_KEYS: NFKC, lower case, and no characters but letters and digits. */
-export function foldKey(key: string): string {
-  return key.normalize("NFKC").toUpperCase().toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-}
-/** YAML frontmatter: a first line `---` and the next line `---` (or `...`). */
-const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
-
-/**
- * The permission keys a changed file under .claude/ carries, or why it could not be checked (the PR is then
- * refused: fail closed). Three checks: PERMISSION_FRONTMATTER_KEY over the whole text; the YAML frontmatter
- * (a file that starts with `---`) parsed with `yaml`, every key decoded; a `.json` file parsed, every key.
- * A frontmatter or JSON that does not parse, an unclosed frontmatter and a non-scalar YAML key are refused.
- */
-export function claudeFilePermissionKeys(path: string, text: string): { ok: true; keys: string[] } | { ok: false; reason: string } {
-  const keys = new Set<string>();
-  const literal = PERMISSION_FRONTMATTER_KEY.exec(text)?.[2];
-  if (literal !== undefined) keys.add(literal);
-  const check = (key: string): void => {
-    if (PERMISSION_KEYS.has(foldKey(key))) keys.add(key);
-  };
-  // A file that cannot be parsed is refused; when it already shows a permission key, that key is the reason.
-  const fail = (reason: string): { ok: true; keys: string[] } | { ok: false; reason: string } => (keys.size > 0 ? { ok: true, keys: [...keys] } : { ok: false, reason });
-  if (foldPath(path).endsWith(".json")) {
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch {
-      return fail("it is not valid JSON");
-    }
-    const walk = (v: unknown): void => {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v !== null && typeof v === "object")
-        for (const [k, inner] of Object.entries(v)) {
-          check(k);
-          walk(inner);
-        }
-    };
-    walk(value);
-  } else if (/^\uFEFF?---/.test(text)) {
-    const front = FRONTMATTER.exec(text);
-    if (front === null) return fail("its frontmatter is not closed");
-    // uniqueKeys: false: the duplicate-key check is quadratic in the number of keys (a large frontmatter would
-    // stall the gate), and the walk below reads every key, duplicates included.
-    const doc = parseDocument(front[1] ?? "", { prettyErrors: false, uniqueKeys: false });
-    if (doc.errors.length > 0) return fail(`its frontmatter is not valid YAML (${doc.errors[0]?.message.split("\n")[0] ?? "parse error"})`);
-    let complexKey = false;
-    visit(doc, {
-      Pair(_, pair) {
-        const key: unknown = pair.key;
-        if (key === null) return;
-        if (isScalar(key)) check(String(key.value));
-        else complexKey = true;
-      },
-    });
-    if (complexKey) return fail("its frontmatter has a key that is not a plain scalar (an alias or a collection)");
-  }
-  return { ok: true, keys: [...keys] };
-}
-/**
- * The package.json scripts that the required Verify job or the gate runs. Their `pre`/`post` variants
- * (npm runs them around the script), the install lifecycle scripts (`npm ci` in the Verify job runs
- * them) and every script one of these calls through `npm run`/`npm test` are protected as well.
- */
-export const PROTECTED_PACKAGE_SCRIPTS = ["verify", "merge-pr", "check:policy", "check:ledger", "lint", "typecheck", "test", "build"] as const;
-/** Scripts `npm ci` runs for the root project (the Verify job installs with it). */
-const INSTALL_LIFECYCLE_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare"] as const;
-/**
- * PRs that change protected paths and that the user explicitly authorized the agent to merge
- * (NEXORA-OP-1 §2.5: PR #1, which introduces this gate, on 2026-12-20). The list cannot be extended by
- * the PR it would let through: the gate-integrity condition requires the gate that runs to be main's.
- */
-export const USER_AUTHORIZED_PROTECTED_PRS: ReadonlySet<number> = new Set([1]);
 /** The files that make up the gate; the copy that runs must equal main's (gate-integrity). */
 export const GATE_FILES = ["src/github/merge-readiness.ts", "src/github/merge-pr-cli.ts", "src/quality/graphify-ledger.ts"] as const;
-/**
- * The package.json files in the directories of the gate files (src/, src/github/, src/quality/): for a gate
- * file the nearest one is its package scope, so it decides the module `type` and, through a self-referencing
- * `name` + `exports` or through `imports`, which code `zod` is. They are protected whatever they contain; the
- * root package.json is checked field by field (GATE_RUNTIME_MANIFEST_FIELDS).
- */
-export const GATE_PACKAGE_SCOPES: readonly string[] = [
-  ...new Set(
-    GATE_FILES.flatMap((file) => {
-      const dirs = file.split("/").slice(0, -1);
-      return dirs.map((_, k) => `${dirs.slice(0, k + 1).join("/")}/package.json`);
-    }),
-  ),
-];
 /** Rule types that must be active on `main` before the agent merges. */
 export const REQUIRED_RULE_TYPES = ["deletion", "non_fast_forward", "pull_request", "required_status_checks"] as const;
 /** Check-run conclusions that mean a failed check. */
@@ -261,8 +61,8 @@ export const PullRequestSchema = z.object({
   mergeable: z.boolean().nullable(),
   mergeable_state: z.string().nullable(),
   merge_commit_sha: z.string().nullable().optional(),
-  /** Number of changed files (GitHub lists at most 3000 of them). */
-  changed_files: z.number().int().nonnegative().optional(),
+  /** The account that opened the PR (null when GitHub no longer knows it: refused, fail closed). */
+  user: z.object({ login: z.string() }).nullable(),
   /** Number of commits (GitHub's list of a PR's commits stops at 250). */
   commits: z.number().int().nonnegative().optional(),
   head: z.object({ sha, ref: z.string(), repo: z.object({ full_name: z.string() }).nullable() }),
@@ -299,12 +99,8 @@ export const ReviewSchema = z.object({
 });
 export type Review = z.infer<typeof ReviewSchema>;
 
-/** One entry of `GET repos/{r}/pulls/{n}/files`. */
-export const ChangedFileSchema = z.object({ filename: z.string(), previous_filename: z.string().optional(), status: z.string().optional() });
-export type ChangedFile = z.infer<typeof ChangedFileSchema>;
-
-/** `GET repos/{r}/contents/{path}?ref=<ref>` for a file (JSON, base64 content; files over 1 MB have none). */
-export const ContentsFileSchema = z.object({ type: z.literal("file"), encoding: z.literal("base64"), content: z.string() });
+/** `GET user`: the account the gate runs as (the agent acts with it; pr-author compares the PR's author with it). */
+export const ViewerSchema = z.object({ login: z.string().min(1) });
 
 /**
  * `GET repos/{r}/git/ref/heads/main`: main's commit, read once per evaluation. Files "on main" are read at
@@ -313,26 +109,37 @@ export const ContentsFileSchema = z.object({ type: z.literal("file"), encoding: 
 export const MainRefSchema = z.object({ ref: z.literal("refs/heads/main"), object: z.object({ type: z.literal("commit"), sha }) });
 
 /**
- * A file as of the PR head and as of main (text), read only when the PR changes it; `error` when either
- * could not be read (the PR is then refused: fail closed).
- */
-export type FilePair = { head: string; main: string } | { error: string };
-/** package.json at the head and on main (see FilePair). */
-export type PackageJsonPair = FilePair;
-/**
- * `GET repos/{r}/git/trees/{head}?recursive=1`: every entry of the head's tree with its git file mode. A
- * truncated tree is refused (fail closed).
+ * `GET repos/{r}/git/trees/{commit}?recursive=1`: every entry of a commit's tree with its git file mode, object
+ * type and id (read for onlyLedgerChangedSince). A truncated tree is refused (fail closed).
  */
 export const GitTreeSchema = z.object({
   truncated: z.boolean(),
-  tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string() })),
+  tree: z.array(z.object({ path: z.string(), mode: z.string(), type: z.string(), sha: z.string() })),
 });
-/** The git file modes of the head's tree (path → mode), or why they could not be read (the PR is then refused). */
-export type HeadTree = { modes: ReadonlyMap<string, string> } | { error: string };
-/** Git file modes of ordinary files; any other mode on a changed path (120000 symlink, 160000 submodule) is refused. */
+/** One entry of a commit's recursive tree: git file mode, object type (blob, tree, commit) and object id. */
+export interface TreeEntry {
+  mode: string;
+  type: string;
+  sha: string;
+}
+/** A commit's full recursive tree (path → entry), or why it could not be read (fail closed). */
+export type CommitTree = { commit: string; entries: ReadonlyMap<string, TreeEntry> } | { commit: string; error: string };
+/**
+ * What changed between T, the PR's latest commit with a settled Graphify review made for this PR, and the head H,
+ * read only when T is not H: GitHub's compare T...H (is T an ancestor of H?) and the full trees of both commits
+ * (which paths differ). The head counts as reviewed when the ledger is the only path that differs
+ * (onlyLedgerChangedSince).
+ */
+export interface SinceReviewed {
+  compare: RangeCompare;
+  reviewedTree: CommitTree;
+  headTree: CommitTree;
+}
+/**
+ * Git file modes of ordinary files: since Graphify's last review the ledger may change only as an ordinary file
+ * (onlyLedgerChangedSince; a symbolic link, 120000, or a submodule, 160000, in its place breaks it).
+ */
 export const REGULAR_FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
-/** A changed file under .claude/ as of the PR head, or why it could not be read (the PR is then refused). */
-export type ClaudeFile = { path: string; text: string } | { path: string; error: string };
 
 /** One gate file: the copy that runs (`local`) and main's copy (`main`, null when main has no such file). */
 export interface GateFile {
@@ -367,6 +174,24 @@ export interface CommitRuns {
   checkRuns: CheckRun[];
 }
 
+/** The Graphify findings ledger in the repository; the gate reads it as of the PR's head. */
+export const LEDGER_PATH = "docs/quality/graphify-ledger.json";
+
+/**
+ * `GET repos/{r}/compare/{A}...{B}` (only the fields read): whether A is an ancestor of B (status "ahead",
+ * behind_by 0, merge base A). The gate reads T...H: T, the PR's latest commit with a settled Graphify review
+ * made for this PR, with the head H (which paths differ comes from the two trees, not from GitHub's file list).
+ */
+export const CompareSchema = z.object({
+  status: z.string(),
+  ahead_by: z.number().int().nonnegative(),
+  behind_by: z.number().int().nonnegative(),
+  merge_base_commit: z.object({ sha }),
+});
+export type Compare = z.infer<typeof CompareSchema>;
+/** A comparison `base`...`head` (T...H, see CompareSchema), or why it failed (the head then does not count as reviewed through T). */
+export type RangeCompare = { base: string; head: string; compare: Compare } | { base: string; head: string; error: string };
+
 /** One entry of `GET repos/{r}/rules/branches/main` (the rules active on the branch). */
 export const BranchRuleSchema = z.object({ type: z.string(), parameters: z.unknown().optional() });
 export type BranchRule = z.infer<typeof BranchRuleSchema>;
@@ -379,6 +204,12 @@ const RequiredStatusChecksParameters = z.object({
 
 export interface MergeReadinessInput {
   pr: PullRequest;
+  /**
+   * The login of the account the gate runs as (`GET user`). pr-author refuses a PR opened by any other account; it
+   * cannot tell the agent's PRs from ones the user opened by hand with the same account, so merging only the
+   * agent's own PRs rests on the policy (NEXORA-OP-1 §2.5).
+   */
+  viewer: string;
   /** The head SHA (or a prefix of at least 7 hex characters) the caller expects to merge. */
   expectedHead?: string | undefined;
   /** Every check run on the PR's head SHA (the latest run per check, as GitHub lists them by default). */
@@ -400,22 +231,17 @@ export interface MergeReadinessInput {
   reviews: Review[];
   /** Every review comment on the PR. */
   reviewComments: ReviewComment[];
-  /** Every file the PR changes. */
-  changedFiles: ChangedFile[];
   /** The gate files as they run and as they are on main. */
   gateFiles: GateFile[];
-  /** package.json at the head and on main; needed only when the PR changes package.json (missing → refused). */
-  packageJson?: PackageJsonPair | undefined;
-  /** package-lock.json at the head and on main; needed only when the PR changes it (missing → refused). */
-  packageLock?: FilePair | undefined;
-  /** Every changed (not removed) file under a .claude/ directory, as of the head (missing → refused). */
-  claudeFiles?: ClaudeFile[] | undefined;
-  /** The git file modes of the head's tree; needed when the PR adds or changes any file (missing → refused). */
-  headTree?: HeadTree | undefined;
   /** The rules active on `main`. */
   rules: BranchRule[];
   /** The Graphify findings ledger as of the PR's head. */
   ledger: Ledger;
+  /**
+   * What changed between the PR's latest commit with a settled Graphify review made for this PR (T) and the head;
+   * needed only when T is not the head (missing → the head does not count as reviewed through T).
+   */
+  sinceReviewed?: SinceReviewed | undefined;
   /** The time of the evaluation (Graphify's settle period is measured against it). */
   now: Date;
 }
@@ -432,8 +258,10 @@ export interface MergeReadiness {
   /** Not ready, but only for reasons that can clear by waiting (checks or GitHub still computing). */
   retryable: boolean;
   /**
-   * Which commit's Graphify review counted (null: none) and whether it is the head's. When it is not,
-   * the review of the final head is triaged after the merge (NEXORA-OP-1 §11).
+   * Which commit's Graphify review counted (null: none) and whether it is the head's. When it is not, the PR is
+   * ready only when that commit is an ancestor of the head and the ledger is the only path changed since it
+   * (NEXORA-OP-1 §2.5, §11): Graphify does not review a merged PR, so its review of the head can no longer come
+   * after the merge.
    */
   graphify: { reviewedCommit: string | null; headReviewed: boolean };
 }
@@ -472,6 +300,20 @@ const FINDING_COUNT = /\b[1-9]\d*\s+(?:open|P\d|issues?|findings?|bugs?|problems
 const FIX_VERDICT = /\bfix before merg/i;
 /** The title of a Graphify run that did not review the commit ("Not reviewed: a newer commit was pushed"). */
 const NOT_REVIEWED = /^not reviewed\b/i;
+/** The title of the placeholder Graphify completes when its wait ends; the review runs in a newer run of the commit. */
+const REVIEW_STARTED = /^\s*review started for this commit\b/i;
+/**
+ * The title of a completed Graphify run that carries its review verdict, a merge-confidence score out of 5
+ * ("2/5 · Fix before merging · High impact", "5/5 · Safe to merge"). Only such a run is a finished review. Every
+ * other completed run is not: "Not reviewed: …", and the placeholder "Review started for this commit" that
+ * Graphify completes (neutral) when its 30-minute wait ends, while the review itself runs in a newer run of the
+ * same commit (its summary: "The review's result is in the newer Graphify check").
+ */
+const REVIEW_VERDICT = /^\s*[0-5]\s*\/\s*5(?![\d/])/;
+/** True when a completed Graphify run is a finished review: its title carries Graphify's verdict (REVIEW_VERDICT). */
+export function isGraphifyVerdict(run: CheckRun): boolean {
+  return REVIEW_VERDICT.test(run.output?.title ?? "");
+}
 
 /** The state of Graphify's review of one commit. */
 export type GraphifyReviewState =
@@ -490,8 +332,9 @@ export type GraphifyReviewState =
 
 /**
  * Whether Graphify finished reviewing `commit`. A completed run alone is not a finished review: the run must
- * come from the Graphify app, conclude success or neutral, be an actual review (not "Not reviewed: a newer
- * commit was pushed"), have completed at least GRAPHIFY_SETTLE_MS ago (Graphify posts its inline findings
+ * come from the Graphify app, conclude success or neutral, be an actual review whose title carries Graphify's
+ * verdict (isGraphifyVerdict; not "Not reviewed: a newer commit was pushed" nor the placeholder "Review started
+ * for this commit"), have completed at least GRAPHIFY_SETTLE_MS ago (Graphify posts its inline findings
  * seconds AFTER the run completes) and, when it reports findings, Graphify's inline-findings review of this
  * commit must exist. `retryable`: the review can still arrive by waiting (a run is queued, running or settling).
  * With `pr`, only runs that belong to that PR count (graphifyRunBelongsTo): the gate passes it for every
@@ -506,12 +349,13 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
   const runningNote = running.length ? `; ${running.map((r) => r.status).join(", ")} (it starts once pushes stop for 30 minutes)` : "";
   if (graphifyRuns.length === 0) return { reviewed: false, detail: "no Graphify run", retryable: false, completedReview: false };
   const completedMs = (r: CheckRun): number => (r.completed_at ? Date.parse(r.completed_at) : NaN);
-  // The newest completed actual review; a "Not reviewed" run only when there is none. A later "Not reviewed"
-  // run (a re-run that hit a limit) does not undo a review of the same commit: its findings still stand.
+  // The newest completed run that carries a review verdict; a run without one ("Not reviewed", the "Review
+  // started for this commit" placeholder) only when there is none, and then it is never a review. A later run
+  // without a verdict (a re-run that hit a limit) does not undo a review of the same commit: its findings stand.
   const finished = graphifyRuns
     .filter((r) => r.status === "completed" && (r.conclusion === "success" || r.conclusion === "neutral"))
     .sort((a, b) => (completedMs(b) || 0) - (completedMs(a) || 0));
-  const latest = finished.find((r) => !NOT_REVIEWED.test(r.output?.title ?? "")) ?? finished[0];
+  const latest = finished.find(isGraphifyVerdict) ?? finished[0];
   if (latest === undefined) {
     if (running.length > 0)
       return { reviewed: false, detail: running.map((r) => r.status).join(", ") + " (it starts once pushes stop for 30 minutes)", retryable: true, completedReview: false };
@@ -523,7 +367,13 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
   const age = now.getTime() - completedMs(latest);
   const reportsFindings = FINDING_COUNT.test(summary) || FINDING_COUNT.test(title) || FIX_VERDICT.test(title) || FIX_VERDICT.test(summary);
   const inline = reviews.some((r) => r.user?.login === GRAPHIFY_BOT && r.commit_id === commit && (r.body ?? "").includes(GRAPHIFY_INLINE_REVIEW_MARKER));
-  if (NOT_REVIEWED.test(title)) return { reviewed: false, detail: `not reviewed: "${title}"${runningNote}`, retryable: running.length > 0, completedReview: false };
+  if (!isGraphifyVerdict(latest))
+    return {
+      reviewed: false,
+      detail: `${NOT_REVIEWED.test(title) ? "not reviewed" : "no completed run carries a review verdict (a score out of 5), so it is not a finished review"}: "${title}"${runningNote}`,
+      retryable: running.length > 0,
+      completedReview: false,
+    };
   if (!(age >= GRAPHIFY_SETTLE_MS))
     return {
       reviewed: false,
@@ -544,7 +394,8 @@ export function graphifyReviewOf(commit: string, runs: readonly CheckRun[], revi
 /**
  * Graphify's review of the PR's head, made for `pr` (`state`), and whether an older commit's review may count
  * instead (`olderMayCount`): only while the head has no completed review at all, i.e. no Graphify run, a
- * queued or in-progress one, or one that says "Not reviewed". A completed review of the head, which may report
+ * queued or in-progress one, or completed ones without a review verdict ("Not reviewed", "Review started for this
+ * commit"). A completed review of the head, which may report
  * findings, is never bypassed: not while it settles or lacks its inline-findings review, and not when GitHub
  * does not link it to this PR (fail closed). `retryable`: waiting can change the outcome.
  */
@@ -566,14 +417,81 @@ export function graphifyOfHead(
   return { state, olderMayCount: !completed, retryable: state.reviewed ? false : state.retryable };
 }
 
+/** The directories that hold the ledger (`docs`, `docs/quality`): their tree objects change with it. */
+const LEDGER_DIRS: readonly string[] = LEDGER_PATH.split("/")
+  .slice(0, -1)
+  .map((_, k, parts) => parts.slice(0, k + 1).join("/"));
+
+/**
+ * Whether the head H counts as reviewed through T, the PR's latest commit with a settled Graphify review made for
+ * this PR (NEXORA-OP-1 §2.5, §11): T is an ancestor of H (compare T...H: status "ahead", behind_by 0, ahead_by > 0,
+ * merge base T) and the ONLY path that differs between T's tree and H's tree is the ledger (recording the triage of
+ * T's review changes the head). The trees are compared, not commit messages or GitHub's file list: every path of
+ * either tree must be the same entry (mode, type, object id) on both sides, except the ledger, which must be an
+ * ordinary file of the same mode on both sides, and the directories that hold it, which must stay directories
+ * (their object ids change with the ledger). Any other added, removed, modified or mode-changed path, a rename
+ * (the ledger's included), a symbolic link or a submodule breaks it. A tree that could not be read, a comparison
+ * that failed or was made for other commits refuses (fail closed).
+ */
+export function onlyLedgerChangedSince(reviewed: string, head: string, since: SinceReviewed | undefined): { ok: boolean; detail: string } {
+  const r = reviewed.slice(0, 7);
+  if (since === undefined) return { ok: false, detail: `what changed after ${r} was not read` };
+  const c = since.compare;
+  if (c.base !== reviewed || c.head !== head) return { ok: false, detail: `${r} was not compared with the head` };
+  if ("error" in c) return { ok: false, detail: `comparing ${r} with the head failed (${c.error})` };
+  const { compare } = c;
+  if (compare.status !== "ahead" || compare.behind_by !== 0 || compare.ahead_by === 0 || compare.merge_base_commit.sha !== reviewed)
+    return { ok: false, detail: `${r} is not an ancestor of the head (compare status ${compare.status}, ahead ${compare.ahead_by}, behind ${compare.behind_by})` };
+  const trees: ReadonlyMap<string, TreeEntry>[] = [];
+  for (const [tree, commit, name] of [
+    [since.reviewedTree, reviewed, r],
+    [since.headTree, head, "the head"],
+  ] as const) {
+    if (tree.commit !== commit) return { ok: false, detail: `the tree of ${name} was not read` };
+    if ("error" in tree) return { ok: false, detail: `the tree of ${name} could not be read (${tree.error})` };
+    trees.push(tree.entries);
+  }
+  const [before = new Map<string, TreeEntry>(), after = new Map<string, TreeEntry>()] = trees;
+  const differing: string[] = [];
+  let ledgerChanged = false;
+  for (const path of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+    const a = before.get(path);
+    const b = after.get(path);
+    if (a !== undefined && b !== undefined && a.mode === b.mode && a.type === b.type && a.sha === b.sha) continue;
+    if (a === undefined || b === undefined) {
+      differing.push(`${path} (${a === undefined ? "added" : "removed"})`);
+      continue;
+    }
+    if (a.mode !== b.mode || a.type !== b.type) {
+      differing.push(`${path} (mode ${a.mode} ${a.type} → ${b.mode} ${b.type})`);
+      continue;
+    }
+    if (path === LEDGER_PATH && a.type === "blob" && REGULAR_FILE_MODES.has(a.mode)) {
+      ledgerChanged = true;
+      continue;
+    }
+    if (LEDGER_DIRS.includes(path) && a.type === "tree") continue;
+    differing.push(`${path} (modified)`);
+  }
+  if (differing.length > 0)
+    return {
+      ok: false,
+      detail: `paths other than ${LEDGER_PATH} differ between ${r} and the head: ${differing.slice(0, 5).join(", ")}${differing.length > 5 ? `, … (${differing.length})` : ""}`,
+    };
+  return {
+    ok: true,
+    detail: ledgerChanged ? `the only path that differs between ${r}'s tree and the head's is ${LEDGER_PATH}` : `the head's tree is identical to ${r}'s`,
+  };
+}
+
 /** The condition ids, in evaluation order. */
 export const CONDITION_IDS = [
   "pr-open",
   "base-main",
   "same-repo",
+  "pr-author",
   "head-pinned",
   "gate-integrity",
-  "protected-paths",
   "server-rules",
   "checks-complete",
   "verify-green",
@@ -614,6 +532,21 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     headRepo === undefined ? "the head repository no longer exists" : headRepo === baseRepo ? `head is in ${baseRepo}` : `head is in ${headRepo}, a fork of ${baseRepo}: fork PRs are not merged`,
   );
 
+  // pr-author: refuses a PR opened by any account other than the one the gate runs as; such a PR is the user's to
+  // merge (NEXORA-OP-1 §2.5), which keeps third-party code out of main through the agent. The agent acts with the
+  // user's account, so this cannot tell the agent's PRs from ones the user opened by hand with it: merging only the
+  // PRs the agent opened rests on the policy, not on this condition. Compared exactly; an unknown author refuses
+  // (fail closed).
+  const author = pr.user?.login;
+  if (author === undefined || author === "") add("pr-author", false, `GitHub reports no author for PR #${pr.number}: the agent merges only the PRs opened by ${input.viewer}, the account the gate runs as`);
+  else if (author === input.viewer) add("pr-author", true, `opened by ${author}, the account the gate runs as`);
+  else
+    add(
+      "pr-author",
+      false,
+      `opened by ${author}, not by ${input.viewer}, the account the gate runs as: the agent merges only the PRs it opened; the user merges this one (NEXORA-OP-1 §2.5)`,
+    );
+
   // head-pinned
   const expected = input.expectedHead?.toLowerCase();
   if (expected === undefined) add("head-pinned", true, `no expected head given; merging exactly ${head}`);
@@ -635,80 +568,6 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       `the gate that runs differs from main's (${[...differing, ...gateFiles.filter((f) => f.main === null).map((f) => `${f.path} not on main`)].join(", ")}): run it from an up-to-date, unmodified checkout of main`,
     );
   else add("gate-integrity", true, `the gate that runs is main's (${gateFiles.length} files identical)`);
-
-  // protected-paths: PRs that change the permission core (the policy, the permission settings, the guard
-  // hook, check:policy, the Verify workflow, the gate and what decides which code it runs, the scripts Verify
-  // and the gate run, permission keys in .claude/ files) need the user's go-ahead.
-  const paths = [...new Set(input.changedFiles.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]))];
-  const touched = paths.filter(isProtectedPath);
-  const notes: string[] = [];
-  /** A path that folds to `name` but is not exactly `name` would replace it on a case-insensitive checkout. */
-  const variants = (name: string): string[] => paths.filter((p) => p !== name && foldPath(p) === name);
-  for (const name of [PACKAGE_JSON, PACKAGE_LOCK]) for (const v of variants(name)) touched.push(`${v} (a case variant of ${name})`);
-  if (paths.includes(PACKAGE_JSON)) {
-    const scripts = changedProtectedScripts(input.packageJson);
-    const runtime = changedGateRuntimeManifest(input.packageJson);
-    if (!scripts.ok) touched.push(`${PACKAGE_JSON} (its scripts could not be checked: ${scripts.reason})`);
-    else if (!runtime.ok) touched.push(`${PACKAGE_JSON} (could not be checked: ${runtime.reason})`);
-    else {
-      if (scripts.changed.length > 0) touched.push(`${PACKAGE_JSON} (scripts ${scripts.changed.join(", ")})`);
-      if (runtime.changed.length > 0) touched.push(`${PACKAGE_JSON} (gate runtime: ${runtime.changed.join(", ")})`);
-      if (scripts.changed.length + runtime.changed.length === 0) notes.push(`${PACKAGE_JSON} changes no script that Verify or the gate runs and nothing the gate loads`);
-    }
-  }
-  if (paths.includes(PACKAGE_LOCK)) {
-    const lock = changedGateRuntimeLock(input.packageLock);
-    if (!lock.ok) touched.push(`${PACKAGE_LOCK} (could not be checked: ${lock.reason})`);
-    else if (lock.changed.length > 0) touched.push(`${PACKAGE_LOCK} (gate runtime: ${lock.changed.join(", ")})`);
-    else notes.push(`${PACKAGE_LOCK} changes nothing the gate loads, no install script and no tool's bin`);
-  }
-  const claudePaths = input.changedFiles.filter((f) => f.status !== "removed" && isClaudeFile(f.filename)).map((f) => f.filename);
-  for (const path of [...new Set(claudePaths)]) {
-    if (isProtectedPath(path)) continue;
-    const file = (input.claudeFiles ?? []).find((f) => f.path === path);
-    if (file === undefined) touched.push(`${path} (not read: it could not be checked for permission keys)`);
-    else if ("error" in file) touched.push(`${path} (could not be checked for permission keys: ${file.error})`);
-    else {
-      const result = claudeFilePermissionKeys(path, file.text);
-      if (!result.ok) touched.push(`${path} (could not be checked for permission keys: ${result.reason})`);
-      else if (result.keys.length > 0) touched.push(`${path} (permission key ${result.keys.map((k) => `"${k}"`).join(", ")})`);
-    }
-  }
-  if (claudePaths.length > 0 && touched.length === 0) notes.push(`no changed .claude/ file carries a permission key`);
-  // Symbolic links and submodules: a link checked out in place of a directory (src/node_modules → vendor/,
-  // sub/.claude → elsewhere/) puts files that no protected path names where Node or Claude Code reads them.
-  // Every added or changed path must be an ordinary file in the head's tree.
-  const present = [...new Set(input.changedFiles.filter((f) => f.status !== "removed").map((f) => f.filename))];
-  if (present.length > 0) {
-    const tree = input.headTree;
-    if (tree === undefined) touched.push(`the head's file modes (not read: symbolic links could not be ruled out)`);
-    else if ("error" in tree) touched.push(`the head's file modes (could not be read: ${tree.error})`);
-    else {
-      const odd = present.flatMap((path) => {
-        const mode = tree.modes.get(path);
-        if (mode === undefined) return [`${path} (not in the head's tree: its file mode could not be checked)`];
-        if (REGULAR_FILE_MODES.has(mode)) return [];
-        return [`${path} (${mode === "120000" ? "a symbolic link" : mode === "160000" ? "a submodule" : `file mode ${mode}`})`];
-      });
-      touched.push(...odd);
-      if (odd.length === 0) notes.push("every added or changed path is an ordinary file (no symbolic link or submodule)");
-    }
-  }
-  const packageNote = notes.length ? `; ${notes.join("; ")}` : "";
-  const expectedFiles = pr.changed_files;
-  if (expectedFiles === undefined)
-    add("protected-paths", false, "GitHub did not report the number of changed files: the PR cannot be checked for protected paths");
-  else if (input.changedFiles.length < expectedFiles)
-    add("protected-paths", false, `GitHub listed ${input.changedFiles.length} of ${expectedFiles} changed files: the PR cannot be checked for protected paths`);
-  else if (touched.length === 0) add("protected-paths", true, `none of the ${input.changedFiles.length} changed file(s) is in the permission core${packageNote}`);
-  else if (USER_AUTHORIZED_PROTECTED_PRS.has(pr.number))
-    add("protected-paths", true, `changes protected paths (${touched.length}), but PR #${pr.number} is explicitly authorized by the user (NEXORA-OP-1 §2.5)`);
-  else
-    add(
-      "protected-paths",
-      false,
-      `changes protected paths (${touched.join(", ")}): needs the user's explicit go-ahead (NEXORA-OP-1 §2.5)`,
-    );
 
   // server-rules
   const types = new Set(rules.map((r) => r.type));
@@ -774,13 +633,18 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   );
 
   // graphify-reviewed (NEXORA-OP-1 §2.5, §11): at least ONE settled Graphify review of a commit of this PR,
-  // newest first, made for this PR. The review of the head need not exist yet: each push restarts Graphify's
-  // 30-minute wait, so requiring it for every head may never converge; the final head's review is triaged
-  // after the merge. An older commit's review counts only while the head has no completed review (no run,
-  // queued or in progress, or "Not reviewed"): a completed review of the head — clean or with findings, made
-  // for this PR or only for another one — is never bypassed. It holds the merge as retryable while it
-  // settles; after that, missing inline findings or a review made only for another PR refuse. A "Graphify" run from another app never counts (and one on the head refuses); a Graphify
-  // run on the head that concluded anything but success/neutral refuses.
+  // newest first, made for this PR. An older commit's review (R) counts only while the head (H) has no
+  // completed review (no run, queued or in progress, or completed without a review verdict: "Not reviewed", the
+  // "Review started for this commit" placeholder): a completed review of the head —
+  // clean or with findings, made for this PR or only for another one — is never bypassed. It holds the merge
+  // as retryable while it settles; after that, missing inline findings or a review made only for another PR
+  // refuse. When R is not H, the changes R..H must be covered BEFORE the merge: Graphify does not review a
+  // merged PR ("Not reviewed: the pull request was merged first"), so a head merged without its own review
+  // never gets one. The head counts as reviewed through R when R is an ancestor of the head and the ledger is the
+  // only path changed since R (onlyLedgerChangedSince; GF-0047); otherwise the merge waits for Graphify's review of
+  // the head (retryable while it is queued or in progress, refused after that). A "Graphify" run from another app
+  // never counts (and one on the head refuses); a Graphify run on the head that concluded anything but
+  // success/neutral refuses.
   const graphifyImpostors = checkRuns.filter((r) => r.name === GRAPHIFY_CHECK && !isGraphifyRun(r));
   const graphifyBad = checkRuns.filter((r) => isGraphifyRun(r) && r.status === "completed" && r.conclusion !== "success" && r.conclusion !== "neutral");
   const reviewedPr: ReviewedPr = { number: pr.number, repo: pr.base.repo.full_name };
@@ -813,15 +677,43 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       `Graphify completed a review of the head ${head.slice(0, 7)}, but it does not count yet (${headOwn.detail}): a completed review of the head is never bypassed by an older commit's review (NEXORA-OP-1 §2.5)`,
       headRetryable,
     );
-  else if (reviewedAt !== undefined)
-    add(
-      "graphify-reviewed",
-      true,
-      `Graphify reviewed ${reviewedAt.sha.slice(0, 7)}${headReviewed ? " (the head)" : ""} (${reviewedAt.state.detail})${
-        headReviewed ? "" : `; the review of the head ${head.slice(0, 7)} is pending (${headState?.detail ?? "unknown"}): triage it after the merge (NEXORA-OP-1 §11)`
-      }${truncatedNote}`,
-    );
-  else
+  else if (reviewedAt !== undefined && headReviewed)
+    add("graphify-reviewed", true, `Graphify reviewed ${reviewedAt.sha.slice(0, 7)} (the head) (${reviewedAt.state.detail})${truncatedNote}`);
+  else if (reviewedAt !== undefined) {
+    // The head has no review of its own; T (reviewedAt) is the PR's latest commit with one (NEXORA-OP-1 §2.5, §11):
+    //  1. the ledger is the only path changed since T: the head counts as reviewed;
+    //  2. otherwise, while Graphify's run on the head is queued or in progress: wait (retryable);
+    //  3. otherwise refuse: wait for Graphify's review of the head while it has no Graphify run yet; when its run on
+    //     the head completed without a review ("Not reviewed: …"), waiting brings none: a new push to the PR's branch
+    //     gets a new run (NEXORA-OP-1 §2.5). Nothing in the ledger stands in for it (the PR writes the ledger itself,
+    //     GF-0047).
+    const r = reviewedAt.sha.slice(0, 7);
+    const h = head.slice(0, 7);
+    const what = `Graphify reviewed ${r} (${reviewedAt.state.detail}), not the head ${h} (${headState?.detail ?? "unknown"})`;
+    const ledgerOnly = onlyLedgerChangedSince(reviewedAt.sha, head, input.sinceReviewed);
+    if (ledgerOnly.ok)
+      add("graphify-reviewed", true, `${what}; the head counts as reviewed: ${ledgerOnly.detail}, and ${r} is an ancestor of the head (NEXORA-OP-1 §2.5, §11)${truncatedNote}`);
+    else if (headRetryable)
+      add("graphify-reviewed", false, `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): waiting for Graphify's review of the head${truncatedNote}`, true);
+    else {
+      // headRetryable is false, so nothing on the head is queued or in progress. A completed Graphify run there
+      // other than the placeholder ended without a review, and only a new push starts another (NEXORA-OP-1 §2.5).
+      // The placeholder "Review started for this commit" alone is no such end: the review runs in a newer run of
+      // the same commit that is not listed yet, and a push would only restart Graphify's wait.
+      const headGraphifyDone = headRuns.filter((run) => isGraphifyRun(run) && run.status === "completed");
+      const headRunEnded = headGraphifyDone.some((run) => !REVIEW_STARTED.test(run.output?.title ?? ""));
+      const next = headRunEnded
+        ? `Graphify's run on the head ${h} completed without a review, and waiting brings none: push a new commit to the PR's branch to get a new Graphify run, and merge after Graphify's review of that head (it starts about 30 minutes after the last push)`
+        : headGraphifyDone.length > 0
+          ? `wait for Graphify's review of the head ${h} (its run "Review started for this commit" completed; the review itself runs in a newer Graphify run of the head)`
+          : `wait for Graphify's review of the head ${h} (it starts about 30 minutes after the last push)`;
+      add(
+        "graphify-reviewed",
+        false,
+        `${what}; the head does not count as reviewed through ${r} (${ledgerOnly.detail}): Graphify does not review a merged PR, so before merging ${next} (NEXORA-OP-1 §2.5, §11)${truncatedNote}`,
+      );
+    }
+  } else
     add(
       "graphify-reviewed",
       false,
@@ -919,168 +811,6 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   };
 }
 
-const PackageJsonScriptsSchema = z.object({ scripts: z.record(z.string(), z.string()).optional() });
-/** npm options between `npm`, the subcommand and the script name (`npm --silent run -s lint`). */
-const NPM_FLAGS = String.raw`(?:-{1,2}[\w-]+(?:=\S+)?\s+)*`;
-/** `npm run <name>`, `npm run-script <name>` (and npm's aliases rum/urn) inside a script. */
-const NPM_RUN_REF = new RegExp(String.raw`\bnpm\s+${NPM_FLAGS}(?:run-script|run|rum|urn)\s+${NPM_FLAGS}([^\s;&|<>()'"\x60-][^\s;&|<>()'"\x60]*)`, "g");
-/** `npm test` / `npm t` / `npm tst` inside a script. */
-const NPM_TEST_REF = new RegExp(String.raw`\bnpm\s+${NPM_FLAGS}(?:test|tst|t)(?![\w:-])`);
-
-/**
- * The protected scripts (PROTECTED_PACKAGE_SCRIPTS, their pre/post variants, the install lifecycle
- * scripts and, transitively, every script they call) whose text differs between the head and main.
- */
-export function changedProtectedScripts(pair: PackageJsonPair | undefined): { ok: true; changed: string[] } | { ok: false; reason: string } {
-  if (pair === undefined) return { ok: false, reason: "package.json was not read" };
-  if ("error" in pair) return { ok: false, reason: pair.error };
-  const parse = (text: string, side: string): Record<string, string> | string => {
-    try {
-      const result = PackageJsonScriptsSchema.safeParse(JSON.parse(text));
-      return result.success ? (result.data.scripts ?? {}) : `package.json at ${side} has malformed scripts`;
-    } catch {
-      return `package.json at ${side} is not JSON`;
-    }
-  };
-  const head = parse(pair.head, "the head");
-  const main = parse(pair.main, "main");
-  if (typeof head === "string") return { ok: false, reason: head };
-  if (typeof main === "string") return { ok: false, reason: main };
-  const own = (scripts: Record<string, string>, name: string): string | undefined => (Object.hasOwn(scripts, name) ? scripts[name] : undefined);
-  const names = new Set<string>();
-  const queue: string[] = [...PROTECTED_PACKAGE_SCRIPTS, ...INSTALL_LIFECYCLE_SCRIPTS];
-  for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
-    for (const n of [name, `pre${name}`, `post${name}`]) {
-      if (names.has(n)) continue;
-      names.add(n);
-      for (const body of [own(head, n), own(main, n)]) {
-        if (body === undefined) continue;
-        for (const m of body.matchAll(NPM_RUN_REF)) if (m[1] && !names.has(m[1])) queue.push(m[1]);
-        if (NPM_TEST_REF.test(body) && !names.has("test")) queue.push("test");
-      }
-    }
-  }
-  return { ok: true, changed: [...names].filter((n) => own(head, n) !== own(main, n)).sort() };
-}
-
-/** True when `path` lies in a .claude/ directory (any depth, case-folded). */
-export function isClaudeFile(path: string): boolean {
-  const p = foldPath(path);
-  return p.startsWith(".claude/") || p.includes("/.claude/");
-}
-
-/** JSON text with object keys sorted, so that two equal values compare equal whatever their key order. */
-function canonical(value: unknown): string {
-  const sortKeys = (v: unknown): unknown =>
-    Array.isArray(v) ? v.map(sortKeys) : v !== null && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k])])) : v;
-  return JSON.stringify(sortKeys(value)) ?? "undefined";
-}
-
-type Changed = { ok: true; changed: string[] } | { ok: false; reason: string };
-const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const;
-const JsonObject = z.record(z.string(), z.unknown());
-
-/** Parses both sides of a pair as JSON objects; a string is the reason they could not be. */
-function parsePair(pair: FilePair | undefined, name: string): [Record<string, unknown>, Record<string, unknown>] | string {
-  if (pair === undefined) return `${name} was not read`;
-  if ("error" in pair) return pair.error;
-  const parse = (text: string, side: string): Record<string, unknown> | string => {
-    try {
-      const result = JsonObject.safeParse(JSON.parse(text));
-      return result.success ? result.data : `${name} at ${side} is not a JSON object`;
-    } catch {
-      return `${name} at ${side} is not JSON`;
-    }
-  };
-  const head = parse(pair.head, "the head");
-  const main = parse(pair.main, "main");
-  if (typeof head === "string") return head;
-  if (typeof main === "string") return main;
-  return [head, main];
-}
-
-/**
- * package.json: the GATE_RUNTIME_MANIFEST_FIELDS and the dependency entries of GATE_RUNTIME_PACKAGES that
- * differ between the head and main (e.g. `devDependencies.tsx`, `overrides`).
- */
-export function changedGateRuntimeManifest(pair: PackageJsonPair | undefined): Changed {
-  const parsed = parsePair(pair, PACKAGE_JSON);
-  if (typeof parsed === "string") return { ok: false, reason: parsed };
-  const [head, main] = parsed;
-  const own = (o: unknown, k: string): unknown => (o !== null && typeof o === "object" && Object.hasOwn(o, k) ? (o as Record<string, unknown>)[k] : undefined);
-  const changed: string[] = GATE_RUNTIME_MANIFEST_FIELDS.filter((f) => canonical(own(head, f)) !== canonical(own(main, f)));
-  for (const field of DEPENDENCY_FIELDS)
-    for (const name of GATE_RUNTIME_PACKAGES)
-      if (canonical(own(own(head, field), name)) !== canonical(own(own(main, field), name))) changed.push(`${field}.${name}`);
-  return { ok: true, changed };
-}
-
-const LockEntrySchema = z.looseObject({
-  name: z.string().optional(),
-  dependencies: z.record(z.string(), z.string()).optional(),
-  optionalDependencies: z.record(z.string(), z.string()).optional(),
-  peerDependencies: z.record(z.string(), z.string()).optional(),
-  bin: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
-  hasInstallScript: z.boolean().optional(),
-});
-type LockEntry = z.infer<typeof LockEntrySchema>;
-const LockfileSchema = z.object({ packages: z.record(z.string(), LockEntrySchema) });
-
-/** The package name of a lockfile key (`node_modules/a/node_modules/@s/b` → `@s/b`; the root "" → ""). */
-function lockName(key: string, entry: LockEntry | undefined): string {
-  const at = key.lastIndexOf("node_modules/");
-  return at === -1 ? (entry?.name ?? key) : key.slice(at + "node_modules/".length);
-}
-
-/**
- * package-lock.json (lockfileVersion 2/3 `packages`): what differs between the head and main among
- *  - the entries of GATE_RUNTIME_PACKAGES and, transitively, of everything they depend on (by name, on
- *    either side, at any nesting: over-approximating fails closed), and the root's specs for them;
- *  - entries with an install script (`npm ci` runs it and it can rewrite node_modules, the gate's included);
- *  - which entries provide one of SHADOWABLE_BINS (node_modules/.bin comes first on an npm script's PATH).
- */
-export function changedGateRuntimeLock(pair: FilePair | undefined): Changed {
-  const parsed = parsePair(pair, PACKAGE_LOCK);
-  if (typeof parsed === "string") return { ok: false, reason: parsed };
-  const sides: Record<string, LockEntry>[] = [];
-  for (const [side, value] of [["the head", parsed[0]], ["main", parsed[1]]] as const) {
-    const result = LockfileSchema.safeParse(value);
-    if (!result.success) return { ok: false, reason: `${PACKAGE_LOCK} at ${side} has no valid "packages" map (lockfileVersion 2 or 3 expected)` };
-    sides.push(result.data.packages);
-  }
-  const [head = {}, main = {}] = sides;
-  const keys = [...new Set([...Object.keys(head), ...Object.keys(main)])].sort();
-  const closure = new Set<string>(GATE_RUNTIME_PACKAGES);
-  for (let size = -1; size !== closure.size; ) {
-    size = closure.size;
-    for (const packages of [head, main])
-      for (const [key, entry] of Object.entries(packages))
-        if (key !== "" && closure.has(lockName(key, entry)))
-          for (const deps of [entry.dependencies, entry.optionalDependencies, entry.peerDependencies]) for (const dep of Object.keys(deps ?? {})) closure.add(dep);
-  }
-  const changed = new Set<string>();
-  const differs = (key: string): boolean => canonical(head[key]) !== canonical(main[key]);
-  for (const key of keys) {
-    if (key === "") continue;
-    const name = lockName(key, head[key] ?? main[key]);
-    if (closure.has(name) && differs(key)) changed.add(key);
-    if (head[key]?.hasInstallScript === true && differs(key)) changed.add(`${key} (install script)`);
-  }
-  const root = (packages: Record<string, LockEntry>): Record<string, unknown> => (packages[""] ?? {}) as Record<string, unknown>;
-  for (const field of DEPENDENCY_FIELDS)
-    for (const name of closure) {
-      const spec = (o: Record<string, unknown>): string => canonical((o[field] as Record<string, unknown> | undefined)?.[name]);
-      if (spec(root(head)) !== spec(root(main))) changed.add(`root ${field}.${name}`);
-    }
-  const providers = (packages: Record<string, LockEntry>, bin: string): string =>
-    Object.entries(packages)
-      .filter(([key, e]) => (typeof e.bin === "string" ? lockName(key, e).split("/").pop() === bin : e.bin !== undefined && Object.hasOwn(e.bin, bin)))
-      .map(([key]) => key)
-      .sort()
-      .join(",");
-  for (const bin of SHADOWABLE_BINS) if (providers(head, bin) !== providers(main, bin)) changed.add(`bin ${bin}`);
-  return { ok: true, changed: [...changed] };
-}
 
 /** One line per condition, ✓/✗ and detail. */
 export function renderConditions(result: MergeReadiness): string {

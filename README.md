@@ -42,4 +42,5 @@ features:
 | [PR lifecycle](docs/workflows/PR-LIFECYCLE.md) | PR and CI procedure |
 | [Development standards](docs/standards/DEVELOPMENT-STANDARDS.md) | Engineering and website quality bars |
 | [Microsoft 365](docs/integrations/MICROSOFT-365.md) | "Nexora documents" folder for client document templates |
-| [Status](docs/STATUS.md) | Current state and next steps |
+| [Roadmap `NEXORA-RM-1`](docs/roadmap/MASTER-ROADMAP.md) | Master product roadmap, stages I–V |
+| [Status](docs/STATUS.md) | Current state, roadmap stage and next steps |

@@ -10,7 +10,11 @@
  * `{ head_sha, findings }`. The triage is for the review of the CURRENT head (`git rev-parse HEAD`) unless
  * --head names another commit; without a review of that head it fails, because an older review proves
  * nothing about the current code (report Graphify as pending). --update records every review in the
- * input, oldest first, in the ledger; statuses are never changed by the tool. Each review is dated by its
+ * input, oldest first, in the ledger. The tool changes one status only: an entry closed as false-positive
+ * without user-decision: evidence is reopened (open, blocking, reason appended to its notes) when a review
+ * gates it as blocking (GF-0045), and the report lists it under "Reopened by this update" (without --update
+ * the report already shows it as known-open, to be reopened by --update, not as a resolved recurrence). Resolving a
+ * finding is done by hand, with evidence. Each review is dated by its
  * own date (the comments' or review_status's); --date (a real calendar date, YYYY-MM-DD) is only the
  * fallback for a review that carries none, and today's date is the last resort.
  *
@@ -34,7 +38,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { checkEvidence, citedTestFiles, gitCommitLookup, runCitedTests } from "./graphify-evidence.js";
-import { isIsoDate, parseLedger, parseReviews, recordReview, renderTriage, triage } from "./graphify-ledger.js";
+import { isIsoDate, parseLedger, parseReviews, recordReview, renderTriage, reopenedEntries, triage } from "./graphify-ledger.js";
 
 export const DEFAULT_LEDGER = "docs/quality/graphify-ledger.json";
 
@@ -274,10 +278,12 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
   try {
     const original = readFileSync(ledgerPath);
     const ledger = parseLedger(JSON.parse(original.toString("utf8")));
-    const output = renderTriage(triage(ledger, review));
     const today = new Date().toISOString().slice(0, 10);
     // A review's own date wins: --date must not re-date every review in the input to one day.
     const next = reviews.reduce((acc, r) => recordReview(acc, r, r.seenAt ?? values.date ?? today), ledger);
+    // Rendered from the ledger before the update (a finding recorded now still reads as new), with the
+    // entries the update reopened (GF-0045) shown as they are now: open, blocking, and why.
+    const output = renderTriage(triage(ledger, review), { reopened: reopenedEntries(ledger, next) });
     options.beforeWrite?.();
     writeIfUnchanged(ledgerPath, sha256(original), `${JSON.stringify(next, null, 2)}\n`, values.ledger);
     return { output: `${output}\nLedger updated: ${values.ledger}\n`, updated: true, ok: true };

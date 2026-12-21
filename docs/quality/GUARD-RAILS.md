@@ -56,20 +56,38 @@ the GraphQL merge mutations, the MCP merge tool) and the other §3 operations.
 
 ## The gated merge (NEXORA-OP-1 §2.5)
 
-On the user's instruction of 2026-12-20 the agent merges its own ready pull requests into `main` itself, through one
-command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`
+On the user's instruction of 2026-12-20 the agent merges every ready pull request it opened into `main` itself,
+through one command: `npm run merge-pr -- <n> [--head <sha>] [--method merge|squash] [--dry-run]`
 ([`src/github/merge-pr-cli.ts`](../../src/github/merge-pr-cli.ts), conditions in
 [`src/github/merge-readiness.ts`](../../src/github/merge-readiness.ts), tests in
-[`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). It merges only when the PR is open, targets
-`main` from this repository, has the expected head; the gate that runs equals `main`'s copy (so a PR cannot be
-judged by a gate it weakened) and the PR changes nothing in the permission core — the full list, with the rules for `package.json`, `package-lock.json`, nested `package.json` files, non-ordinary file modes (symbolic links, submodules) and the YAML/JSON permission-key check for `.claude/` files, is in [NEXORA-OP-1 §2.5](../policy/OPERATING-POLICY.md) and is enforced by `PROTECTED_PATHS` and the checks next to it in `merge-readiness.ts`. Those
-need the user's go-ahead (PR #1 is the one authorized exception); other dependencies, other workflows, agents,
-Skills, docs and code are ordinary changes;
-`main`'s server rules are in place; every check on the head has completed (except the Graphify app's own run, which
-is not a required check and may still be queued or in progress), every Verify run (from the app the ruleset pins)
-succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a same-named check run from another app — reviewed the PR at least once, under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes), real review made for this PR, with its inline findings read when it reports any; an older commit's review stands in only while the head has no completed review, and a completed review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When the review that
-counted is not the head's, it prints a reminder to triage the final head's review after the merge (§11). It re-reads
-everything right before merging and asks GitHub to merge exactly the evaluated head SHA. It has no admin or bypass
+[`tests/merge-readiness.test.ts`](../../tests/merge-readiness.test.ts)). Since the full-merge-autonomy amendment of
+2026-12-20 that includes PRs that change the permission core (the policy, the hook, the gate, CI, `.claude`
+settings, `package.json` scripts), with no go-ahead from the user; the go-ahead option, its PR comment, the
+permission-core ("protected-paths") condition and the ledger's independent-review records were removed. With them
+went what kept a PR that changes `ci.yml`, `check:policy`, the wrapper or the `merge-pr` script from being merged on
+the agent's own: its Verify run is its own `ci.yml` and `check:policy`, and run from the PR branch its own wrapper and
+`merge-pr` script would decide which gate runs, so the agent runs `npm run merge-pr` from a checkout of `main`'s
+commit, never from the PR branch (NEXORA-OP-1 §2.5). It merges only when the PR is open, targets `main` from this repository, was
+opened by the account the gate runs as (the PR's `user.login` against `GET /user`: a PR opened by anyone else is
+left to the user, so third-party code in this public repository does not reach `main` through the agent), and has
+the expected head; the three gate files that run (`src/github/merge-readiness.ts`, `src/github/merge-pr-cli.ts`,
+`src/quality/graphify-ledger.ts`) equal `main`'s copy, so a PR is never judged by gate files it changed (gate
+integrity covers only those three files); `main`'s server rules are in place; every check on the head has completed (except the Graphify
+app's own run, which is not a required check and may still be queued or in progress), every Verify run (from the app
+the ruleset pins) succeeded and none failed (a failed Graphify run included); Graphify — its own app, never a
+same-named check run from another app — reviewed the PR under the rules of NEXORA-OP-1 §2.5: a settled (5 minutes),
+real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not
+reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when
+it reports any; an older commit's review stands in only while the head has no completed review, and a completed
+review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger
+and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued,
+running or neutral run). When the review that counted is not the head's, the head must count as reviewed through
+it, because Graphify does not review a merged PR (§11): the reviewed commit is an ancestor of the head and the
+ledger is the only path that differs between the two commits' trees (the gate reads both trees; any other added,
+removed, modified or mode-changed path, a rename, a symbolic link or a submodule breaks it; GF-0047). Otherwise the
+gate waits (exit 3) while Graphify's run on the head is queued or in progress, then refuses (exit 1) until
+Graphify reviews the head. It re-reads everything right before merging and asks GitHub to merge exactly the
+evaluated head SHA, then reads the PR again and reports the state it reads (GF-0051). It has no admin or bypass
 option. Raw merge commands stay denied by layers 1 and 2, so the gate's conditions cannot be skipped; the hook's
 deny message points to the gated command. `npm run check:policy` fails if the gate, its tests, its npm script or §2.5
 are removed.
@@ -135,6 +153,9 @@ are removed.
   not apply until it is called), and again at every call, in the state at the call
   (`f() { git push; }; git checkout main && f` is denied); a quoted command name computed at run time (`"$F"`)
   may call any function defined so far, so every one is checked there; a function that calls itself is denied.
+  A function is looked up by the whole command word: bash lets a function name hold a `/` (`./run() { …; }`,
+  `function a/b { …; }`), and `./run` then calls that function, not the file (`B=x; ./run() { B=main; }; ./run;
+  git push origin "$B"` is denied).
   Such a name may also be `git` or `gh` (checked as both, with the rules for run-time options: `"$G" api -i$X …`
   is denied like `gh api -i$X …`) or a wrapper (`"$X" git push --force …` is checked from `git` on). Bash runs
   `command_not_found_handle` by itself for any command it cannot find, which the guard cannot tell apart, so a
@@ -149,17 +170,124 @@ are removed.
   (`readonly`, `declare`/`typeset`/`local -r`) may keep its value through `unset` and a `for` loop over it.
   `coproc CMD` runs CMD in a subshell, and a program (`env`, `nohup`, `sudo`, `xargs`, `nice`, `timeout`,
   `exec` …) cannot run a shell builtin, so `env unset F`, `nohup cd x` or `nice export B=x` change nothing in the
-  shell; only `command`, `builtin` and `time` run one. A `select` variable comes from a reply read at run time
+  shell; only `command`, `builtin` and the `time` keyword run one. `time` is the keyword only as the unquoted first
+  word of a command with no prefix assignment and no redirection before it, followed by at most one unquoted
+  `-p` (and then `--`): `\time`, `"time"`, `X=1 time`, `>/dev/null time`, `command time` and `time -f x` run the
+  `time` program, and `time "-p" cmd` or `time -p -p cmd` run the command `-p`, so `\time unset B` or
+  `>/dev/null time unset B` leaves `B` as it was. After the keyword (and its `-p` / `--`) bash reads a pipeline
+  again, so a further unquoted `time` or `!` there is the keyword too (`time time …`, `time -p -- time …`,
+  `time time ! …`). The keyword's command is read as if those words were not there: `time B=main` (also
+  `time -p B=main` and `time time B=main`) assigns `B` in this shell, and `time B=x cmd` gives `cmd` a prefix
+  assignment. Only bash is sure to have the keyword: `sh` (dash here, which has none) runs the `time` program, and
+  so does bash in POSIX mode when the next word starts with `-` (`time -p unset B`). So a `time` in a script that
+  bash does not run for certain (`sh -c`, `dash -c`, `su -c`, a git alias, `xargs`/`find -exec`/`watch` …, which
+  may use another shell), and a `time` followed by a word that starts with `-` while the line may be in POSIX
+  mode (see below), is read both ways: as the keyword and as the program, whose arguments (`!` among them:
+  `time ! unset B` in dash runs a program called `!`) run nothing in this shell. The state after it is the union
+  of the two readings, so `sh -c 'B=main; time unset B; git push origin "${B:-claude/x}"'` and
+  `set -o posix; B=main; time -p unset B; git push origin "${B:-claude/x}"` are denied (`B` may still be `main`),
+  while `bash -c 'B=main; time unset B; …'` and `bash --posix -c 'B=main; time unset B; …'` (no `-`) read only the
+  keyword. Where `time` may be the program, `time` before a compound command (`sh -c 'time { …; }'`, `time if
+  …`, `time ! { …; }`, and `time -p { …; }` in POSIX mode) is denied: the program takes the words up to the first
+  `;` or newline and the commands after them run in this shell unchecked. `eval` under a program (`nohup eval
+  '…'`, `timeout 5 eval '…'`) cannot
+  run at all: its script is still checked, but what it would change here (`unset B`, a `for` loop) does not
+  happen. A prefix assignment on `eval` (also `command eval`) or on a function call stays in effect while the
+  script or body runs, as in bash: `X='a-main'; IFS=- eval 'git push origin claude/x$X'` and `X='a-main'; f() {
+  git push origin claude/x$X; }; IFS=- f` split at `-` and are denied. In POSIX mode (`sh`/`dash` and the other
+  shells but bash, `bash --posix`/`-o posix`, bash started with argv[0] `sh` or `-sh` (`exec -a sh bash …`, `env
+  -a sh bash …`; any argv[0] other than `bash`/`rbash`, or one computed at run time, counts too), `set -o posix`,
+  `POSIXLY_CORRECT` set, or `posix` in an exported `SHELLOPTS`) a prefix assignment on a special builtin (`:`,
+  `eval`, `export`, `set`, `.` …) or on a command name known only at run time stays after it, so `sh -c 'B=claude/x; B=main :; git push origin "$B"'` is
+  denied (the variable becomes a run-time value). `set -k` / `set -o keyword` (also `bash -k`, a run-time
+  `set` option, or `keyword` in an exported `SHELLOPTS`) makes every later `NAME=value` argument an assignment to
+  the command's environment: such an argument after it is denied (`set -k; git push origin HEAD GIT_DIR=…`).
+  The positional parameters
+  follow `set -- …`, `set ARG…` and `shift` (they become run-time values) and a function call's arguments (`$1`
+  in the body is the call's first argument). `${X:=word}` and `${X=word}` also assign `word` to `X` when `X` is
+  unset (or, with `:`, empty), so `B=; : ${B:=main}; git push origin "$B"` is denied; so do the indirect
+  `${!N:=word}` (to the variable `N` names; denied when `N` is only known at run time) and `${A[i]:=word}` (`A`
+  then holds a run-time value). A `select` variable comes from a reply read at run time
   (empty for an invalid one) and keeps its old value at end of input: it is a run-time value. Namerefs
   (`declare`/`typeset`/`local -n r=B`, where `$r` reads and assigns `B`) are not modelled and are denied, and so
   is a `declare`/`typeset`/`local` option computed at run time (it may be `-n`); a run-time operand
   (`declare $V`, `export "$V"` with `V=B=main`) may assign any variable, which then holds a run-time value.
-  `env "NAME=$x"` assigns a run-time value; an `env` option computed at run time (it may be `-S`) is denied.
+  An element assignment given to a declaration builtin (`declare B[0]=main`, `typeset`, `local B[$i]+=x`) makes
+  the array's value (`$B`, which is `${B[0]}`) a run-time value, its attributes kept, and its subscript is checked.
+  The builtins that assign the variables they name from input or a format (`read`, `mapfile`/`readarray`,
+  `printf -v`, `getopts`, `let`, and `wait -p NAME`, which unsets `NAME` and then may assign it a job id) make
+  those variables run-time values (`B=claude/x; wait -p B; git push origin "${B-main}"` is denied). Their options are parsed as the builtin
+  parses them, with a value attached to its letter or in the next word, up to `--` or the first operand: `read
+  -a NAME` / `-aNAME` / `-raNAME` and `printf -v NAME` / `-vNAME` name the variable assigned (so `B=x; printf
+  -vB '%.2sin' ma-; git push origin "$B"` and `A=x; read -aA <<< main; git push origin "$A"` are denied), the
+  other value options (`read -d -i -n -N -p -t -u`, `mapfile -d -n -O -s -u -C -c`) take a value that names
+  nothing, `wait -p NAME` / `-pNAME` names the variable assigned, every `read` operand, the first `mapfile` operand and the second `getopts` operand name a variable
+  (`REPLY`, `MAPFILE`, `OPTARG` and `OPTIND` too), and `printf -- -vB` prints `-vB`. A subscript in such a name
+  (also an attached one, `printf -v'A[…]'`) is checked like the others. A variable name known only at run time
+  (`read "$N"`, `printf -v"$N"`, `wait -p "$N"`), a run-time word where an option may stand and that may start
+  with `-` (`printf "$FMT" …`, `read "$O"`, `wait "$PID"`: a leading run-time part or wildcard, or a literal `-`;
+  it may be `-vNAME`, `-aNAME` or `-pNAME`) and an unquoted run-time option value (`read -p $P`: it may be several
+  words) may assign any variable, an element of `BASH_CMDS` or `BASH_ALIASES` among them (`printf -v "$N" /usr/bin/git` with
+  `N='BASH_CMDS[ls]'` makes `ls` run git): they are denied. A `let` expression with a run-time part (`let "$E"`:
+  the text is evaluated after expansion and may assign any variable, though only a number) makes every variable,
+  `HOME` and `IFS` included, a run-time value. A run-time word that cannot start with `-` ends the options:
+  `printf "Total: $n\n"` and `printf "Built at $(date)\n"` (a literal start) and `printf "$B"` with a
+  ref-printing `B` are the format, and a number (`$!`, `$?`, `$((…))`, or a variable assigned only one, such as
+  `pid=$!`) is never an option that names a variable (`wait $!`, `wait "$pid"` are allowed). `getopts` takes no
+  options, so a run-time optstring names no variable (`getopts "$OPTSPEC" opt` is allowed; since that word may be
+  `--`, the word after the next one counts as a name too, so `getopts "$S" opt "$@"` is denied). A `{NAME}<file` /
+  `{NAME}>&-` redirection assigns `NAME` a descriptor number, so `exec {fd}<f; read -u $fd line` is allowed. `printf`'s only
+  option is `-v NAME` / `-vNAME`, and a name (or `NAME[subscript]`) ends in a name character or `]`, so a format
+  whose literal end no name can end in (`printf "${GREEN}ok${RESET}\n"`) is the format too.
+  `env "NAME=$x"` assigns a run-time value; an `env` option computed at run time (it may be `-S`) is denied, and
+  so is an `env -S` string with a backslash or `$` (`env -S` decodes `\_` as a word break, `\c`, `\t`, `${VAR}`
+  … itself: `env -S 'git\_push\_origin\_main'` runs `git push origin main`).
+  An `env` or `sudo` operand `BASH_FUNC_NAME%%=…` (a shell function passed to a bash the command runs) is denied,
+  also when it holds a run-time part (`"BASH_FUNC_f%%=() { …; }$E"`), whatever the function's name: bash imports
+  names that are not identifiers too, so `"BASH_FUNC_a-b$E%%=() { …; }"` and `"BASH_FUNC_a.b$E%%=…"` are denied,
+  as is any operand whose literal text before its first run-time part starts with `BASH_FUNC_`. An operand with
+  a file-name pattern is a run-time operand too, each wildcard a run-time part: pathname expansion may give it a
+  file's name (`env ?ASH_FUNC_f%%=* bash -c f` with a file called `BASH_FUNC_f%%=() { … }` passes that
+  function), so `env`, `env -i`, `env --` and `sudo` with such an operand before a command that runs anything
+  are denied, and `env BASH_FUNC_* …` is denied by its literal start. `env` and `sudo`
+  take every operand holding a `=` as an assignment, so a run-time operand without a literal `=` before its
+  first run-time part (`env A=1 "$X" cmd`, `env "BASH_F$E" …`, `env "./a-b$E" cmd`), whatever characters its
+  literal text has, may be an assignment (a `BASH_FUNC_` function, `GIT_DIR` …) for the command after it: that
+  command must be one that runs nothing else (`echo`, `test`, `ls` …), else it is denied.
   A `trap` action (`trap '…' EXIT`, `ERR`, `DEBUG`, `RETURN`, any other signal, or a function: `trap f EXIT`)
   runs later than the `trap` command, in the state the shell is in then. It is checked when it is set and again
   after every later command of that shell and its subshells (EXIT can also run after any command, through
   `exit`, `set -e` or a signal), and what it may change (`trap 'git checkout main' DEBUG`) applies to the
   commands after it. So `trap 'git push origin HEAD' EXIT; git checkout main` is denied.
+  A trap set inside a function body counts from the first place the function may be called: any call,
+  including one in a loop, a branch, another function or a trap action, through a shell alias (`alias g=f; g`,
+  `eval g`), and a call through a command name or script only known at run time (`"$F"`, `eval`). A file
+  sourced into the shell (`source FILE`, `. FILE`, whatever the file) may call any function defined so far,
+  and a script or program run as a new process (`./x.sh`, `bash x.sh`, `python3 x.py`, `nohup ./x.sh`, any
+  command other than a few builtins and file utilities) may call any exported one (`export -f`,
+  `declare`/`typeset -fx`, `set -a`/`set -o allexport`, `bash -a`; a run-time operand of `export`/`declare`
+  may export any function): each such function counts as called there. A function that is never called sets
+  no trap, so `f() { trap 'git push origin HEAD' EXIT; }; git checkout main` is allowed and
+  `f() { trap 'git push origin HEAD' EXIT; }; f; git checkout main`, `…; source ./x.sh; git checkout main` and
+  `…; export -f f; git checkout main; ./x.sh` are denied. A trap set in a subshell or shell that may still be
+  running when the next commands run (`( … ) &`, `( … ) | …`, `coproc`, `<(…)`/`>(…)`, `bash -c '…' &`) fires
+  when that process ends, so it is also checked after every later command of the line, in that process's
+  state: `(f) & git checkout main`, `coproc f; git checkout main` and `bash -c f & git checkout main` are
+  denied. This holds also when the parent (or an enclosing subshell) already set the same action, which the
+  subshell inherits: `T; (T; cd B) & git -C B checkout main` with `T` = `trap 'git push origin HEAD' EXIT` is
+  denied (GF-0048).
+  A command that runs in the background (`cmd &`, and every command of an and-or list that ends in `&`:
+  `a && b &`), in a pipeline (whose commands run at the same time), a coprocess or a process substitution may
+  run its commands, and fire the traps it sets, after any later command of the line. It is checked where it
+  stands and again after every later command, from the state it started in (its directories and variables)
+  with the branches as the line leaves them, wherever it is: in a subshell, a command substitution, a nested
+  shell or a function (`git push origin HEAD & git checkout main`, `(f &); git checkout main`,
+  `bash -c 'f &'; git checkout main`, `{ (trap '…' EXIT; sleep 5); } & git checkout main` and
+  `git push origin HEAD | git checkout main` are denied). The earlier commands of a pipeline that is not in
+  the background are checked again once after its last command.
+  A shell alias (`alias g='git push origin'`) is checked where it is defined and again wherever a command word
+  names it (also inside `eval`, and the next word when its value ends in a blank), with its value put in place
+  of the word as bash does: `alias g='git push origin'; eval g --force x` is denied.
   `cd` without an operand and `~` use `HOME` as the command line sets it (`HOME=/x; cd`, `HOME=/x cd`, and in
   a nested `bash -c`, since `HOME` comes from the environment and stays exported). A
   relative `cd`/`pushd` operand that does not start with `./` or `../` makes the directory unknown when
@@ -182,16 +310,42 @@ are removed.
   ordinary arguments). The standard input of a compound command or subshell (a pipe, here-string or
   here-document) reaches the commands inside it, and the standard input of `bash -c '…'` reaches its script:
   `… | while read l; do bash; done` and `echo … | bash -c bash` are scripts fed to a shell. A `for` variable
-  over literal words takes each word in turn; over a list computed at run time (`$(…)`, `"$@"`) it is a
-  run-time value, ref-safe only when the list is a single ref-printing substitution such as
+  over literal words takes each word in turn; over a list computed at run time (`$(…)`, `"$@"`, or a word with a
+  file-name pattern, which takes the names of the files it matches: `for f in -*` with a file called `-vB`,
+  `for g in gi[t]`, `for b in --f*`) it is a run-time value, ref-safe only when the list is a single ref-printing substitution such as
   `"$(git branch --show-current)"`. Bash runs a `$(…)` or backtick inside an array subscript whenever it
   evaluates one: in `(( ))`, `$(( ))`, `for ((…))`, `let`, `[[ x -eq y ]]`, `${a[x]}`, and in the names given
-  to `[[ -v ]]`, `test -v`, `unset`, `declare`, `printf -v`, `read`, … and `a[x]=v`. Such subscripts, also in
+  to `[[ -v ]]`, `test -v`, `unset`, `declare`, `printf -v`, `read`, … and `a[x]=v`. `NAME[subscript]=value` and
+  `NAME[subscript]+=value` (an unquoted `NAME`, its brackets balanced, quotes and expansions in the subscript
+  allowed) are assignment words, as in bash, not a command name with a file-name pattern: `A[0]=x`, `arr[1]=foo`,
+  `A[$i]+=x` and `X=1 A[0]=x echo hi` are allowed, and the array's value (`$A`, which is `${A[0]}`) becomes a
+  run-time value. Their subscript is checked like the others, and `BASH_CMDS[ls]=…` and `BASH_ALIASES[g]=…` are
+  denied (see below). Only bash has arrays: in a script another shell may run (`sh -c`, `dash -c`, `su -c`, a git
+  alias, `xargs`/`find -exec` …) such a word is the command name, pathname-expanded (dash runs `A[0]=/usr/bin/git
+  …` as a file called `A0=/usr/bin/git`), and it is denied as a command name with a file-name pattern.
+  Such subscripts, also in
   the known value of a variable named there (followed from variable to variable), are scanned like shell text
-  the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied.
+  the guard cannot parse (rule 7), so `x='a[$(git push --force …)]'; (( x ))` is denied. An array subscript in an
+  assignment target or a variable name (`A[x]=v`, `declare A[x]=v`, `printf -v 'A[x]'`, `read 'A[x]'`, `unset
+  'A[x]'`, `[[ -v A[x] ]]`, `let 'A[x]=…'`) that assigns a variable (`=`, `+=` and the other `op=`, `++`, `--`;
+  `<=` and `>=` count too) is denied, since bash evaluates it as arithmetic: `A[IFS=1]=x`, `A[IFS++]=x` and
+  `A[++IFS]=x` would make `IFS` a digit and split `main1` into `main`. A word in command position (or after
+  assignment words) that starts with `NAME[` and holds a blank or one of `< > | & ; ( )` before its closing `]` is
+  denied outright: bash reads it up to the matching `]` as one assignment word and evaluates the subscript
+  (`A[IFS<<=1]=x`, `A[IFS|=1]=x`, `A[IFS = 1]=x`, `A[ IFS=1 ]=x`), while the guard would end the word at that
+  character. So is any arithmetic (also `(( ))`,
+  `$(( ))`, `${A[i]}`, `[[ x -eq y ]]`) that names a variable whose known value assigns (`i='IFS=1'; A[i]=x`,
+  `i='IFS=1'; (( i ))`), and arithmetic that names `BASH_CMDS` or `BASH_ALIASES` and assigns (`(( BASH_CMDS[ls]=1
+  ))`). The variables that the literal text of `$(( ))` and `${A[…]}` assigns (`$(( IFS=1 ))`) become run-time
+  values, as for `(( ))`. Arithmetic that only reads a value known at run time (`n=$(wc -l < f); (( n > 0 ))`,
+  `$((count + 1))`, `((i++))` in a loop, `M[$k]=v` with `k` read at run time) changes nothing else the guard
+  knows, so `git push origin $BR` with `BR=claude/feature-2` after it is allowed; that such a value could hold an
+  assignment is a known limitation (see "Array subscripts with run-time values").
 - **Everything that runs.** The hook checks commands inside `$(…)`, backticks, `<(…)`/`>(…)`, subshells, the
   compound commands above, function bodies (both `f() { …; }` and `function f { …; }`), `bash -c`, `eval`,
-  `su -c`/`-lc`, `script -qc`, `flock -c`, `runuser -u USER -- cmd`, `at`/`batch` jobs, and wrappers (`env`,
+  `su -c`/`-lc` (every `-c`/`--command` script, also one after the user, and `su USER -- -c '…'`, all as a
+  POSIX shell; an unquoted run-time operand of `su`/`runuser` is denied, since it may hold `-c` and a script),
+  `script -qc`, `flock -c`, `runuser -u USER -- cmd`, `at`/`batch` jobs, and wrappers (`env`,
   `sudo`, `timeout`, `nice`, `nohup`, `stdbuf`, `xargs`, `find -exec`, `watch`, `parallel`, `tmux`, `screen`).
   Package runners that run a shell script are treated like `bash -c`: `npx -c`/`--call`, `npm exec -c`/`--call`
   (also `npm x`), `pnpm dlx|exec -c`/`--shell-mode`, `yarn dlx -c` and `yarn exec`. TypeScript and other
@@ -203,6 +357,39 @@ are removed.
   `GIT_EDITOR`/`GIT_PAGER`/…, and the commands run by `git submodule foreach`, `git rebase -x/--exec`,
   `git bisect run` and `git difftool -x/--extcmd`. `git send-pack` and `git http-push` get the same refspec and
   force checks as `git push`.
+- **Command names computed at run time.** A quoted run-time command name (`"$X" args…`, `"$G" api …`) may be any
+  builtin or program. Besides `git`, `gh`, a wrapper (the line is re-analysed from every later word that can run
+  a command) and any function defined so far, it is checked as each of: `eval` and `source` (the arguments are a
+  script), `trap` and `mapfile -C` (an argument is an action), `alias`, `command`/`builtin`, `cd`/`pushd`/`popd`
+  (and `command cd`), the builtins that assign, unset or declare the variables their arguments name
+  (`declare B=main`, `typeset`, `local`, `printf -v B …`, `read B`, `wait -p B`, `unset B` …; these readings apply
+  when an argument may name a variable: a `NAME`, `NAME=…` or `NAME[…]` word, an option with an attached name such
+  as `-vB`, `-raA` or `-pB`, or a word computed at run time), `set`/`shift` (`"$X" -k` may
+  be `set -k`), `shopt` (`"$X" -os keyword` may be `shopt -o -s keyword`), `hash` (`"$X" -p /usr/bin/git ls` may
+  be `hash -p`, denied), a shell
+  (`sh -c '…'`, a script on standard input), the interpreters (`python -c`, `node -e`, `perl`, `ruby`, `php`,
+  `awk`), the runners that build the command they run from input or `{}` (`xargs`, `find -exec`, `parallel`:
+  `echo in | "$X" -I{} git push origin ma{}` is denied like the `xargs` form), `env` (`-S`) and `su -c`; every argument is
+  also checked as a script run in this shell. A deny in any reading is final, and the state after the command is
+  the union of what the readings may leave (so the directory may be unknown, and a variable an argument names
+  holds a run-time value), unless the name is run by a program (`nohup "$X" …`) or is a path (`"$ROOT/x.sh"`),
+  neither of which can be a builtin. An
+  unquoted run-time argument of such a name (`"$X" $Y`) may be a whole command line for `eval` and is denied; so
+  is a quoted run-time argument, since `eval` of text computed at run time is (rule 1). `mapfile`/`readarray -C`
+  callbacks are checked as scripts run in this shell, and `flock FILE -c '…'` like `bash -c`.
+- **Completion builtins.** `compgen -C CMD` runs `CMD` as a command line (in a subshell; `complete -C` at
+  completion time), so it is checked as a script there; `compgen -F f` calls `f` in this shell (a run-time `-F`
+  may be any function), and `compgen -W LIST` expands its word list, command substitutions included. A run-time
+  `-C` or `-W` value, a `-W` list that holds a command substitution or arithmetic (see "Prompt strings"), and a
+  run-time word where an option may stand (`compgen "$O" '…' x`, `compgen -W 'a b' "$cur"`: it may be
+  `-Ccommand`; after `--` it is an operand) are denied.
+- **Prompt strings.** bash expands `PS4` as a prompt string before every command it traces (`set -x`,
+  `set -o xtrace`, `bash -x`, `SHELLOPTS`, or a script that turns tracing on), and `${X@P}` expands `X`'s value
+  the same way: command substitution and arithmetic in the value run. So `PS4` (set in the line, also as a
+  prefix assignment or through `env`) and the value of `${X@P}` must not hold `$(…)`, `` `…` ``, `$((…))`,
+  `$[…]`, a `${…}` other than `${NAME}` / `${NAME[N]}`, or a prompt escape `\NNN` (which can produce a `$`);
+  a value known only at run time (`PS4=$(cat f)`, `read PS4`, `X=$(cat f); echo ${X@P}`) and `@P` on anything
+  but a plain variable (`${A[@]@P}`, `${!N@P}`) are denied. `PS4='+ ${BASH_SOURCE}:${LINENO}: '` stays allowed.
 - **Unknown wrappers.** For a command the hook does not model, it re-analyses the line from every later word that
   can run a command: a shell, `eval`, `env`, `sudo`/`su`/`runuser`/`doas`, `xargs`, `find`, `watch`, `script`,
   `flock`, `screen`, `tmux`, `unshare`, `strace`, `parallel`, an interpreter, or `git`/`gh`/`hub`. This covers
@@ -217,8 +404,17 @@ content:
 1. **Scripts computed at run time and then executed.** This covers `bash`/`sh`/`zsh`/… `-c` whose script contains
    a variable or command substitution; `eval` of anything that is not fully literal; a pipe, here-string,
    here-document or process substitution **into** a shell, `source`/`.` (including `/dev/stdin`) or `at`;
-   `bash <(…)`, `source <(…)` and `. <(…)`; `env -S "$X"`; `trap "$X"`; `npx -c "$X"`; and an unquoted `$VAR`,
-   `$(…)`, `"$@"`, `"${@:N}"` or `"${ARR[@]}"` used as the command name. A **literal, fully static** script is
+   `bash <(…)`, `source <(…)` and `. <(…)`; a shell startup file (`BASH_ENV`, `ENV` for an interactive shell,
+   `--rcfile`/`--init-file`) computed at run time, given as a process substitution (`BASH_ENV=<(…) bash -c …`)
+   or as standard input (`/dev/stdin`), or written earlier in the line (a fixed path on disk is treated like a
+   script file); `env -S "$X"`; `trap "$X"`; `npx -c "$X"`; an unquoted `$VAR`,
+   `$(…)`, `"$@"`, `"${@:N}"` or `"${ARR[@]}"` used as the command name; a quoted run-time command name with a
+   run-time argument (`"$X" $Y`, `"$X" "$Y"`: it may be `eval`); and an unquoted wildcard in a word that names
+   what runs, which the shell expands to file names: a command name (`/usr/bin/gi? …`), a git subcommand or
+   global option (`git pus[h] …`, `git -[C] x …`), a gh command word (`gh pr merg[e]`, `gh repo delet?`), a
+   gh api method, option name or write endpoint segment (`-X DELET?`, `--metho[d]`, `rep?s/o/r`,
+   `graphq[l]`), and a word after a command runner the hook has no parser for that may match a command it
+   follows (`strace -f gi[t] push …` is read as `git push …`). A **literal, fully static** script is
    still analysed recursively, so `bash -c 'git status'` and `bash -c 'npm test'` stay allowed.
 2. **xargs, find -exec and parallel.** These are denied when they feed a shell `-c` without a literal script,
    when the script contains the replacement string (`{}`, `-I R`), when they put the git subcommand or command
@@ -239,13 +435,29 @@ content:
    argument computed at run time that could start with `-` (such as `--force` or `--hard`) is denied. For
    `gh api`, a short-flag group with a run-time part (`-i$X`), and a run-time argument that may be an option
    (an unquoted `$X` that may split into words, or one followed by another endpoint candidate:
-   `gh api $X repos/o/r`), are denied, since either may be `-X DELETE`. Exceptions
+   `gh api $X repos/o/r`), are denied, since either may be `-X DELETE`. An unquoted run-time expansion may
+   split into several words wherever it stands in a word, so a partly literal word counts too: it is checked
+   as the words it may become, the literal text before the expansion going with the first and the text after
+   it with the last (`git push origin claude/x$X` and `gh api repos/o/r$X` are denied, since `X=' --force'` or
+   `X=' -XDELETE'` adds an option). Such an expansion among the operands of `git checkout`/`switch`/
+   `symbolic-ref`/`rebase`/`worktree add` may also be no word or several, so the branch they leave counts as
+   unknown. An unquoted run-time expansion that an option parser would take as one option value or operand
+   before the command (`git -C $X status`, `git -c $X …`, `--git-dir`/`--work-tree`/`--namespace $X`,
+   `timeout $X cmd`, `nice -n $X`, `env -u $X`, `sudo -u $X`, `xargs -n $X`, `exec -a $X`, `flock $X cmd`,
+   `watch -n $X`, `bash $X`, `python3 $X`, `npx $X`, `git push --repo $X`, any unquoted run-time argument of
+   `find` or of a command runner the hook has no parser for, such as `chroot`, `strace` or `unshare`) is denied,
+   and so is an unquoted file-name pattern in those positions (`git -C pu* status`, `nice -n 1* cmd`), which
+   expands to as many words as it matches:
+   it may be several words, or none, and shift the command that runs (`X='. push --force origin main'; git -C $X
+   status` runs `git push`). The quoted form (`git -C "$X" status`, `timeout "$X" cmd`) stays allowed. Exceptions
    that stay allowed: `"$(git branch --show-current)"` and similar ref-printing substitutions; a variable
    assigned exactly such a substitution (`B=$(git branch --show-current); git push -u origin "$B"`) as long as
    it is not reassigned, `read`, `printf -v`'d, `let`-assigned, assigned in an arithmetic expression or exposed
    to a `source`d file; and a `for` loop over literal words, whose values are known. A push refspec `src:dst` whose destination is computed at run
    time is denied. For `${X:-word}`, `${X:=word}`, `${X-word}` and `${X:+word}`, the literal word counts as a
-   possible value, so `git push origin ${UNSET:-main}` is denied. A variable assigned two different values (for
+   possible value, so `git push origin ${UNSET:-main}` is denied. A push refspec with an unquoted wildcard
+   (`ma[i]n`, `ma?n`, `claude/*`) is denied: the shell may expand it to a file name (a file called `main`), and
+   git reads `*` as a pattern refspec. A variable assigned two different values (for
    example in `cond && X=…`) counts as unknown.
 5. **Git configuration that cannot be known.** `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` and
    `GIT_CONFIG_PARAMETERS` are read like `-c` entries. A key or value computed at run time, an unreadable or
@@ -262,12 +474,19 @@ content:
    `merge`/`delete`/`api`/`alias`/`sync`. The literal text of an arithmetic command (`(( … ))`, `for ((…))`) is
    scanned the same way, in case the shell reads it as a command.
 8. **Analysis that does not fit the hook's time limit.** A command whose loops would need more than 1024
-   checking passes, that calls shell functions more than 256 times, sets more than 64 trap actions, or needs
-   more than 200 000 evaluation steps or 4 s of analysis is denied. Claude Code runs a command whose
-   PreToolUse hook times out (10 s) or crashes, so the check also runs in a worker thread under a 7 s watchdog:
-   when the worker has not decided by then, runs out of memory (1 GB) or stops without a decision, the command
-   is denied. No input can make the hook exceed its timeout. Past 256 written paths (or 256 file names) any
-   file counts as written earlier in the line (rule 6).
+   checking passes, that calls shell functions more than 256 times, sets more than 64 trap actions, defines
+   more than 64 aliases, or needs more than 200 000 evaluation steps or 4 s of analysis is denied. Claude Code
+   runs a command whose PreToolUse hook times out (10 s) or crashes, so the check runs in two stages. First in
+   the hook's own thread, under a hard 750 ms limit (V8 interrupts the analysis, loops and regular
+   expressions included): this stage decides nearly every command. It hands the command to the second stage
+   when it reaches that limit, when its heap grows by more than 256 MB, when a git call it makes would outlast
+   the limit, or when its stack runs out. The second stage is a worker thread with a 1 GB heap and the full
+   evaluation budget, under a 7 s watchdog counted from the start of the hook (the first stage's time
+   included): when the worker has not decided by then, runs out of memory or stops without a decision, the
+   command is denied; when it fails in another way, the fail-closed scan of rule 7 decides. No input can make
+   the hook exceed its timeout. Past 256 written paths (or 256 file names) any file counts as written earlier
+   in the line (rule 6). (`NEXORA_GUARD_FAST_MS`, `NEXORA_GUARD_BUDGET_MS` and `NEXORA_GUARD_WATCHDOG_MS` can
+   only lower these limits; they exist for the tests of the fail-closed paths.)
 
 Everyday honest commands remain allowed. Examples: `git commit -m "… git push --force …"`,
 `git commit -F - <<'EOF' … EOF`, `git commit -m "$(cat <<'EOF' … EOF)"`, `echo`/`printf` of literal text that is
@@ -276,6 +495,46 @@ not piped into a shell, `grep` patterns, `node -e "console.log('… git push --f
 "$BRANCH"`, `git checkout -b claude/x && git push -u origin HEAD`, `cd "$(git rev-parse --show-toplevel)" && git
 push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm test'`, `npx tsx src/cli.ts …`,
 `gh api` reads, pull request and comment writes, and npm/npx/node scripts that do not shell out to git.
+
+## Frozen after PR #2 (user decision 2026-12-20)
+
+The user decided on 2026-12-20 to freeze the hook (`scripts/hooks/guard-git.mjs`) after PR #2: for `main`, the
+GitHub ruleset (layer 3) is the real boundary, and the hook is the convenience layer in front of it. From then on
+the hook is changed only for:
+
+- **regressions that deny honest commands**, and
+- **bypasses of a rule the GitHub ruleset does not enforce**: raw merge commands (`gh pr merge`, the merge APIs and
+  mutations, the MCP merge tool), destructive local git operations (`git reset --hard`, `git clean -f`, `git branch
+  -D`, history rewrites) and deleting data. (A force-push to a branch other than `main` is not covered by the
+  ruleset either.)
+
+Other shell-variant findings, such as one more spelling that reaches a push to `main` or a force-push of `main`,
+which the ruleset rejects anyway, are not fixed in the hook. They are recorded as known limitations, here and in
+the findings ledger with status `user-accepted` and `user-decision:` evidence. The last round before the freeze
+(GUARD4) closed GF-0048 (a background trap with the same text as its parent's) and the round-3 final check's
+defects: arithmetic assignments in array subscripts (an assigning subscript is denied, and so is a leading
+`NAME[` word whose subscript holds a blank or one of `< > | & ; ( )`, which bash reads as one assignment word:
+`A[IFS<<=1]=x`, `A[ IFS=1 ]=x`), the command and alias tables as loop or redirection variables, and the
+over-denial of `getopts "$OPTSPEC"` and `read -u $fd`. Arithmetic that merely reads a value known only at run
+time (`(( n > 0 ))` with `n=$(wc -l < f)`, `$((count + 1))`, `((i++))` loops, `A[$k]=v`) is treated as before
+GUARD4: it does not make `IFS`, `HOME` or `CDPATH` run-time values, so `git push origin $BR` with
+`BR=claude/feature-2` after it stays allowed (an earlier GUARD4 attempt denied it, a regression that was
+removed).
+
+Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
+does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
+
+- Arithmetic that evaluates a value known only at run time (`i=$(…); (( i ))`, `A[$k]=v` with `k` read at run
+  time) can assign a variable unseen if that value holds an assignment (`i=$(echo IFS=1); (( i )); git $X` makes
+  `IFS` a digit and splits a known `X=reset1--hard` into `reset --hard`). This needs a contrived value, the agent
+  does not write such commands, and it is accepted under the freeze (see "Array subscripts with run-time
+  values"). The integer attribute (`declare -i n; n=$x`) is not followed either. Associative arrays are not
+  told apart from indexed ones: a run-time key (`M[$k]=v` after `declare -A M`) is treated as arithmetic, and a
+  literal key with `=`, `++` or `--` is denied.
+- Trap actions, background jobs, aliases and functions are over-approximated (stricter than the shell), and
+  `trap - EXIT` does not remove an action.
+- The intended over-denials listed at the end of this file stay: write such commands with literal values, run a
+  script file, or ask the user.
 
 ## Known limitations
 
@@ -289,7 +548,124 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   GitHub's own refusal when the head moved. The hook normalizes `gh api` endpoints (percent-escapes, case, repeated
   slashes) and denies a non-GET pull-request endpoint with a run-time part after `pulls/<n>/`, so spellings such as
   `…/pulls/1/MERGE` or `…/pulls/1/merg$(printf e)` do not reach the merge API around the gate; a run-time pull
-  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed.
+  number on its own (`-X PATCH repos/o/r/pulls/$N`) stays allowed. The gate does not run from the local tree:
+  `npm run merge-pr` runs `scripts/merge-pr.mjs` (Node built-ins only), which fetches `refs/heads/main`, writes
+  exactly that commit's tree into a fresh temporary directory, installs `main`'s lockfile there
+  (`npm ci --include=dev --ignore-scripts`, so NODE_ENV=production or `omit=dev` cannot leave out `main`'s tsx) and
+  runs `main`'s gate with `main`'s tsx, so neither the local tree's files nor the local `node_modules` are the code
+  that judges and merges; the directory is removed afterwards. `npm ci` and the gate get the caller's environment
+  without the variables that load code or change module resolution (`NODE_OPTIONS`, `NODE_PATH`,
+  `TSX_TSCONFIG_PATH`, `ESBUILD_BINARY_PATH`, npm's `node-options`). `npm run` itself still looks one program up
+  on the PATH it builds, whose first entries are the local `node_modules/.bin` (and every ancestor directory's) and
+  npm's `node-gyp-bin`: it starts the script line with the first `sh` there, or with the program named by npm's
+  `script-shell` setting. A dependency can link a bin named `sh` (or `git`, `gh`, `npm`, `node`) into the local
+  `node_modules/.bin`, and a `sh` there runs instead of the wrapper, before any of the wrapper's checks: until the
+  wrapper starts, the local `node_modules` still decides what runs. One check keeps such a bin out of `main`,
+  `check:policy` (CI runs it twice, see below), comparing bin names as npm links them (npm-normalize-package-bin: `\` and `:` read as `/`, only the last segment
+  kept, so `x/sh`, `a:node` and `y\git` link as sh, node and git; a string bin under the package's name;
+  case-insensitively and without a Windows shim extension). `check:policy` refuses a lockfile
+  (`package-lock.json`, `npm-shrinkwrap.json`) in which any package declares a bin linked as `sh`, `bash`, `node`,
+  `npm`, `npx`, `git` or `gh`, and a local `node_modules/.bin` that holds one. It can only refuse them when it is
+  not started through `npm run`: `npm run check:policy` (and `npm run verify`) is itself started by the first
+  `sh` on npm's PATH and runs `node` from it, so a planted `sh` or `node` runs in its place and can exit 0. Nor
+  does a check count that runs after such a bin could run: a bin installed by an earlier step that runs scripts
+  (`npm ci` without `--ignore-scripts` starts dependencies' install scripts with that `sh`, and `npm run` starts
+  every script with it) can hide itself, deleting itself and its lockfile entry, so a later check passes. Only a
+  check before any such step counts. CI's verify job therefore starts, right after actions/checkout and
+  actions/setup-node, with `node scripts/check-policy.mjs` run by the runner's node (the lockfile check needs no
+  `node_modules`), then installs with `npm ci --ignore-scripts`, then runs
+  `node scripts/check-policy.mjs` again over the installed `node_modules/.bin`, and only then `npm run` and every
+  other step. `--ignore-scripts` keeps npm from running dependencies' `preinstall`, `install` and `postinstall`
+  scripts, but not a git dependency's (or a packed directory dependency's) `prepare` script, nor a link target's
+  (a `file:<dir>` dependency locked as a link, a workspace folder; with `install-links` false or true): npm
+  prepares such a source whatever `ignore-scripts` says, so it could plant a bin between the two checks. The first
+  check therefore refuses every lockfile package that does not come from a registry tarball
+  (`https://registry.npmjs.org/<name>/-/<file>.tgz` with an `integrity`) or a parent's bundle (`inBundle`, a plain
+  version): git URLs, `github:` and other host shorthands, `file:` directories, links (`link: true`) and local
+  package folders (link targets, workspaces), tarballs on other hosts and entries without `resolved` (npm would
+  fetch them by their `version`) are refused, so the install runs no dependency's script. `check:policy` refuses
+  a `ci.yml` that does not keep this order or that gives those three steps anything but a name (an `if:`,
+  `continue-on-error`, `env`, a `shell`). It also fails closed on settings that apply to every step: the workflow's
+  top level may hold only `name`, `run-name`, `on`, `permissions`, `concurrency` and `jobs`, and the verify job only
+  `name`, `runs-on`, `timeout-minutes`, `permissions` and `steps`, each a plain, unrepeated key in block layout (so
+  no workflow- or job-level `env`, `defaults`, `container`, `if`, whatever its spelling), and `defaults`,
+  `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV` and `PATH` may not appear as a key anywhere in the file, plain, quoted or
+  in a flow mapping. Those rules come from reading `ci.yml` line by line with node's built-ins, which is all the
+  first, pre-install check has. Once `node_modules` is installed (CI's second check, a local run), `check:policy`
+  also parses `ci.yml` with the `yaml` package (GF-0050; before, one text regex accepted any line that read
+  `run: node scripts/check-policy.mjs`, even inside another step's string or in a job that never runs): one YAML
+  1.2 document without aliases, merge keys, directives, duplicate or non-string keys; the job `verify` reports the
+  check branch protection requires, "Verify (lint, types, tests, policy, build)", and no other job, in `ci.yml`
+  or any other file in `.github/workflows`, reports it or could: not by its name or id (compared
+  case-insensitively), not by a name with an expression (`${{ … }}`, which GitHub evaluates), and not by a matrix
+  (a job with a `strategy` reports "<name or id> (<matrix values>)"); the
+  workflow and the job keep only the keys above; the job starts with actions/checkout and actions/setup-node
+  steps (a `name`, `uses` and `with` only; each action at a version tag `vN`, `vN.N` or `vN.N.N`, not a commit
+  SHA, which GitHub also resolves to a commit that exists only in a fork; and only the `with` inputs
+  `fetch-depth` for checkout and `node-version-file`, `node-version` and `cache` for setup-node, so no `ref`,
+  `repository`, `path` or `token` makes the policy steps check another tree while the job reports the required
+  check for the PR's head; both readings check this), then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
+  `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass.
+  Loading the `yaml` package runs its code with the check's access to the file system: a tampered one could
+  delete a planted `node_modules/.bin/sh` or rewrite the lockfile, or misreport the parse. It is harmless only
+  because it runs last, in a child process, after every other check has read what it reads (the scan of
+  `node_modules/.bin`, the lockfiles, the secret scan, the line reading of `ci.yml`), so what it does then cannot
+  change their result, and a misreported parse still meets the line reading; nothing else runs dependency code
+  before that scan. It is taken only from the `node_modules` of the checkout that holds the script, and a
+  `node_modules` without it fails the check. It is never run from a checkout that tracks a file under
+  `node_modules` (or when git cannot say whether it does): such a `node_modules` is committed code, present even
+  in CI's first check, before the install, where it could plant a fake `node` or `npm` for every later step
+  through `$GITHUB_PATH`; the check then fails closed, and `check:policy` refuses any tracked file under
+  `node_modules`, at any depth and in any letter case. So in a fresh checkout the first check runs node's
+  built-ins only. The child also gets no GitHub Actions file-command variables (`GITHUB_ENV`, `GITHUB_PATH`,
+  `GITHUB_OUTPUT`, `GITHUB_STATE`, `GITHUB_STEP_SUMMARY`) and no `RUNNER_*` variable (`RUNNER_TEMP` holds those
+  files). That only raises the bar and is no isolation: the child runs as the same user, the runner keeps the files
+  at a predictable path (`_runner_file_commands` in its temp directory), so code that looks for them can still
+  change every later step's environment and `PATH`, and the later steps (lint, tests, build) run dependency code
+  anyway; what keeps the `yaml` package from changing a check's result is the order above. A `%YAML` or `%TAG`
+  directive is refused also after a byte order mark (which the package skips), and again in the child from the
+  directives the package read. A local `npm run verify` proves nothing about such a bin. Until 2026-12-20
+  `main`'s gate also refused a lockfile change that changed which package provides such a tool, so that such a PR
+  needed the user; that check went with the go-ahead (NEXORA-OP-1 §2.5), and what keeps such a bin out of `main` is
+  `check:policy` in CI's required Verify check (the PR's own copy, run by the PR's own `ci.yml`: a PR that changes
+  either is checked by its own versions, NEXORA-OP-1 §2.5), which covers only the tool names above (`sh`, `bash`, `node`,
+  `npm`, `npx`, `git`, `gh`), not the provider of another tool a script runs (`tsx`, `tsc`, `eslint`, `vitest`).
+  It does not cover a `node_modules` installed by hand or from another lockfile, an ancestor directory's
+  `node_modules/.bin` or a local `script-shell`. Started directly, as `node scripts/merge-pr.mjs <n> [--head <sha>] [--dry-run]` from a shell
+  whose PATH has no `node_modules/.bin` entry (on Windows, with an absolute node and not from `cmd.exe` in the
+  checkout, see below), the same wrapper runs with no shell and no npm before it. Once the
+  wrapper runs, no program is looked up on npm's PATH: the `merge-pr` script names the node that runs npm
+  (`"$npm_node_execpath"`, not a `node` from PATH); the wrapper resolves `git` and `npm` to absolute paths on the
+  caller's PATH without relative entries, entries with a `node_modules` component and entries in the local
+  checkout, runs npm's JavaScript entry with its own node, runs the gate with its own node and gives every child
+  (git, `npm ci`, the gate and the `gh` and `git` the gate starts) that reduced PATH; it stops before fetching
+  when `git` or `npm` is not on it. On Windows (GF-0049) it tries only PATHEXT's extensions, takes `git` only as a
+  `.exe` or `.com`, and does not start npm's shim: Node 22 refuses a `.cmd` without a shell (spawn EINVAL) and
+  cannot start the extensionless sh script beside it, and the wrapper never uses a shell. It runs the
+  `node_modules\npm\bin\npm-cli.js` beside the shim (where the Node.js installer and an npm prefix put it) with
+  its own node, provided that file's real path is outside the local checkout, and otherwise stops with a clear
+  message before fetching. Unlike `npm.cmd`, it does not switch to a newer npm in the global prefix. `npm run
+  merge-pr` itself may not start on Windows, where npm runs scripts with `cmd.exe`, which does not expand
+  `$npm_node_execpath`; start the wrapper there with an absolute node, from PowerShell, for example
+  `& "$env:ProgramFiles\nodejs\node.exe" scripts\merge-pr.mjs <n>`, never a bare `node` from `cmd.exe` in the
+  checkout: `cmd.exe` looks a bare command up in the current directory (with PATHEXT) before PATH, so a `node.cmd`,
+  `node.bat` or `node.exe` committed at the root of the checked-out branch would run in place of node, before any
+  of the wrapper's rules apply (`check:policy` refuses tool-named bins only in the lockfile and in
+  `node_modules/.bin`). Only Linux runs in CI. The tree is written
+  by the wrapper from raw objects (`git cat-file --batch`, replace refs off), each checked against its id from the
+  fetched commit down, not with `git archive`: untracked local git state (`.git/info/attributes`, filter drivers,
+  `core.autocrlf`, export-ignore, replace refs, a tampered object) cannot change or drop `main`'s files, and a
+  mismatch stops the run. What remains local, and can still decide what runs, is the wrapper itself (the copy in the
+  checkout the command is started in; `check:policy` checks only that it still names `main`'s gate, and a PR's CI
+  runs the PR's own `check:policy`, so the command runs from a checkout of `main`'s commit, never from the PR
+  branch, NEXORA-OP-1 §2.5), the caller's environment and npm configuration (`npm run` turns a local,
+  even uncommitted, `.npmrc` `node-options` into `NODE_OPTIONS` before the wrapper starts, so that code runs in the
+  wrapper's own process; only its children are cleaned), `git` with the repository's `origin` URL (which `main` is
+  fetched from) and local git configuration, `npm` with the user's npm configuration (packages are checked against
+  the lockfile's integrity hashes), the `node` that runs npm, the `sh` (or `script-shell`) that `npm run` starts
+  the script line with, and the `git`, `npm` and `gh` found on the reduced PATH (the user's own directories outside
+  the checkout). The wrapper does not stop a local change to any of these; it gives no more than a local edit of
+  the wrapper itself would.
 - **A script written to a file and run in a later tool call** (`printf '…' > s.sh` in one call, `bash s.sh` in
   the next) is not seen. The hook cannot read a script file's contents. The same applies to npm scripts, Make
   targets and Git hooks. In particular a program or script run earlier in the same command line may itself
@@ -334,19 +710,85 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   Readonly variables are tracked by name for the whole command line (a variable made readonly anywhere, also in
   a subshell or only on one branch, counts as possibly readonly), which is stricter than the shell.
 - **Trap actions are over-approximated.** A trap is never removed (`trap - EXIT` and `trap '' EXIT` keep the
-  earlier action checked), a trap set in a function body counts from the function's definition, subshells keep
-  their parent's traps, and every action is checked after every later command (so a branch the line leaves only
-  briefly counts: `trap 'git push origin HEAD' EXIT; git checkout main && git checkout claude/x` is denied).
+  earlier action checked), subshells keep their parent's traps, and every action is checked after every later
+  command (so a branch the line leaves only briefly counts: `trap 'git push origin HEAD' EXIT; git checkout main
+  && git checkout claude/x` is denied). A trap set in a function body counts from the first place the function
+  may be called; every call counts as possible (one in an `if` branch that never runs, a call through a command
+  name or script known only at run time, which may be any function defined so far, or through an alias used
+  on the line that defines it, where bash does not yet expand it; a sourced file may call any function, and a
+  script or program any exported one, whether or not it does), and a function defined inside another
+  function's body counts as defined even if that function is never called. A function that is already running
+  when a file it sources (or a script it runs) could call it again is not checked a second time from there
+  (that would be a recursion through the file; an explicit recursion is denied). An exported function called
+  by git or gh themselves (a hook or an alias in a configuration file) or by one of the builtins and file
+  utilities the guard treats as running no scripts (`set`, `sleep`, `ls`, `cp`, `jq` …) is not seen. A trap set
+  in a background subshell, a subshell piped into another command, a coprocess, process substitution or
+  background shell is checked after every later command of the line, even when that process has long ended
+  (`(trap '…' EXIT; …) | cat; git checkout main` counts).
+- **Background and pipeline commands are over-approximated.** A command run in the background (also inside a
+  subshell, substitution, nested shell or function), a coprocess or a process substitution is checked again
+  after every later command of the line, even when it has long ended (`git push origin HEAD & wait; git
+  checkout main` is denied); each of them counts as starting from the state where it stands. A line that
+  starts more than 256 distinct background commands, or makes more than 256 function calls (also the
+  possible calls of a sourced file or script, one per function), is denied.
+- **Shell aliases are over-approximated.** Every alias defined earlier in the command line counts as defined
+  (also one defined in a nested shell, a subshell or only on one branch, and one removed with `unalias`), and a
+  command word that names one is checked both expanded and as written. An alias used together with a
+  here-document is denied. Aliases from the user's shell profile are not seen (see "Aliases defined in
+  configuration files").
 - **`HOME` and `CDPATH` from outside the command line.** They are read from the command line and from the hook's
   own environment. A `CDPATH` (or `HOME`) set only in the user's shell profile, which the Bash tool may load, is
   not seen.
-- **Word splitting of partly literal words.** Only a word made entirely of expansions (an unquoted `$X`,
-  `$(…)`) counts as one that may split into several words. A partly literal unquoted word whose run-time part
-  holds spaces (`git push origin claude/x$X` or `gh api repos/o/r$X` with `X=' --force'` or `X=' -XDELETE'`)
-  is checked as one word. Quote such words.
+- **Word splitting and pathname expansion are approximated.** Every unquoted run-time expansion counts as one
+  that may split (also one whose value never holds a blank), except `$((…))`, `$?`, `$#`, `$$`, `$!`, `$-`,
+  `~user`, ref-printing substitutions and a variable assigned exactly `$((…))` or `$?` once and never reassigned
+  (`T=$((5*60)); timeout $T cmd`), while `IFS` holds only blanks; so `git push origin claude/x$N` is
+  denied when `N` is a number known only from elsewhere (quote it). A known value is split at `IFS` as the command line sets it (an
+  `IFS` only known at run time makes the value a run-time one); the empty words a non-blank `IFS` character can
+  produce (`a::b` with `IFS=:`) are dropped. A quoted empty string (`''`, `""`, `$''`, also next to an
+  expansion that is empty: `''$E`) is one empty word, as in the shell, so it keeps its place as an option value
+  (`git -C '' push` runs in the current directory; `mapfile -d '' -C '…'` runs its callback). A process
+  substitution is part of the word it stands in (`BASH_ENV=<(…)`, `a<(…)b`), as in bash. After `command` or `builtin`, a declaration command's
+  `NAME=$X` arguments are split like any other command's (bash outside POSIX mode does), so `command export
+  A=$X` may assign other variables. Pathname expansion is approximated: an unquoted pattern that starts with
+  a wildcard, or with `-` and holds one (`git reset *`, `git clean -n -*`), counts as a possible option, also when
+  the pattern comes from an unquoted known value or positional parameter (`X='?-hard'; git reset $X`,
+  `bash -c 'git reset $1' _ '[-]-hard'`); a pattern whose last path component could match `main` (`ma[i]n`,
+  `ma?n`, `origin/ma*`, `*`) counts as a run-time value wherever it stands (a `git checkout` operand, a `for`
+  word, a `cd` directory), since with a file called `main` it expands to that; a push refspec, a command name,
+  a git subcommand or global option, a gh command word, a gh api method, option name or write endpoint segment,
+  and an option value or operand before the command (`git -C pu* status`) with any wildcard are denied (see rule
+  1 and rule 4). Elsewhere (`git add src/*.ts`, `x/ma?n` as a file operand) a pattern is checked as written: the
+  file names it may expand to are taken not to be `main`, not to start with `-` and not to change which command
+  runs. One gap stays: after a command runner the hook has no parser for (`strace`, `docker exec c`), a pattern
+  whose last component is only `*` (`strace -f * push origin main` with a file called `git` first in the
+  directory) is not read as a command name, because that form is the everyday "every file" argument
+  (`tar czf x.tgz *`); other patterns there are read as every command name they may match. A bracket expression
+  is matched as any one character, whatever it lists, so `ma[[:alpha:]]n`, `ma[[.i.]]n` and `ma[[=i=]]n` count
+  as possibly `main` (the `]` of a `[:class:]`, `[.x.]` or `[=x=]` inside it does not close it; a `[` without a
+  closing `]`, as in `[ -f x ]`, is literal). Whether a pattern may match `main` or a command name is decided
+  in any letter case, as if `shopt -s nocaseglob` were on (`MA[I]N` counts as possibly `main`, `GI[T]` as
+  `git`), which is stricter than the shell without it. `set -f`, `shopt -s nullglob`/`failglob`/`dotglob`/`globstar`
+  and `GLOBIGNORE` are not modelled, and extended-glob patterns (`@(main)`, with `shopt -s extglob`) outside a
+  `case` pattern do not parse and fall back to rule 7.
 - **Array subscripts with run-time values.** Code in an array subscript is found only in literal text and in
   variable values known to the guard. A value known only at run time (`x=$(cat file); (( x ))`) is not checked,
-  and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`).
+  and neither is arithmetic triggered by the integer attribute (`declare -i n; n=$x`). An arithmetic command or
+  expansion with a run-time part (`(( $E ))`, `$(( $E ))`, `for (( $E; ; ))`), an element subscript known only
+  at run time (`A[$k]=v`) and arithmetic that names a variable whose value is known only at run time (`i=$(…);
+  (( i ))`) may assign a number to any variable, which the guard does not follow (only the names written in its
+  literal text become run-time values); `let` with a run-time part makes every variable a run-time value. Such an
+  assignment needs a run-time value that holds one (`i=$(echo IFS=1)`), a contrived command the agent does not
+  write; it is accepted under the freeze (see "Frozen after PR #2"). It can still matter: a number in `IFS`
+  splits a later unquoted known value at that digit (`X=reset1--hard; i=$(echo IFS=1); (( i )); git $X` runs
+  `git reset --hard`), a number in `HOME` or `CDPATH` changes where `~` and `cd` lead, and a run-time assignment
+  to `BASH_CMDS[name]` makes `name` run a file whose name is that number. The guard does not see these.
+- **Prompt strings are checked by value, not by use.** `PS4` is checked wherever the line gives it a value,
+  whether or not tracing is ever on (`PS4='+$(date) '` is denied even without `set -x`), and a `PS4` that may
+  hold different values (assigned only on one branch: `[ -n "$CI" ] && PS4='+ '`) counts as a run-time value
+  and is denied. A `PS4` inherited from outside the command line (the user's profile or environment) is not
+  seen, and nor are the prompt strings bash uses only in an interactive shell (`PS0`, `PS1`, `PS2`,
+  `PROMPT_COMMAND`).
 - **git worktree.** `git worktree add` is tracked as a branch switch that may apply to any repository in the
   command line (stricter than git, which leaves the current work tree alone). `git worktree remove --force`
   (which discards a work tree's uncommitted changes) is not denied by the hook; NEXORA-OP-1 §3 still forbids
@@ -355,7 +797,41 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   are not followed, except when the local command line itself contains a shell, `eval` or git word (for example
   `docker exec c bash -c '…'`).
 - **Executables and `PATH`.** A different `git` earlier on `PATH`, `GIT_EXEC_PATH`, or a renamed copy of the git
-  binary is not modelled (dashed `git-<subcommand>` names are).
+  binary is not modelled (dashed `git-<subcommand>` names are). `hash -p FILE NAME` and an assignment to
+  `BASH_CMDS` (bash's command table: `BASH_CMDS[ls]=/usr/bin/git`, `BASH_CMDS=(…)`, `declare -A BASH_CMDS=…`,
+  `${BASH_CMDS[ls]:=…}`, `read -a BASH_CMDS`) are denied, since they make a harmless-looking name run git. So is
+  any assignment to `BASH_ALIASES` (bash's alias table, which `alias NAME=…` also fills): `BASH_ALIASES[g]='git
+  push origin main'`, `BASH_ALIASES[g]+=…`, `BASH_ALIASES=(…)`, `BASH_ALIASES+=(…)`, `declare BASH_ALIASES[g]=…`,
+  `${BASH_ALIASES[g]:=…}`, `printf -v 'BASH_ALIASES[g]' …`, `read 'BASH_ALIASES[g]'`: the alias it defines is not
+  followed (the `alias` builtin is). A variable-writing builtin whose variable name is computed at run time (it
+  may name an element of either table) is denied as well, and so is either table as a `for`/`select` loop
+  variable (`for BASH_CMDS in /usr/bin/git`), as a `{NAME}` redirection variable, or as the target of an
+  arithmetic assignment (`(( BASH_CMDS[ls]=1 ))`). The
+  other builtins that change what a command name runs are not modelled: `enable -f`/`-n` (loading or disabling
+  builtins), and `shopt`/`set` options
+  other than `allexport`, `posix` and `keyword` (for example `expand_aliases` off, which makes the guard's alias
+  check stricter than the shell).
+- **POSIX mode and `set -k` are followed one way only.** Once the line may be in POSIX mode or under `set -k`, it
+  stays so for the rest of that shell: `set +o posix`, `unset POSIXLY_CORRECT` and `set +k` are not followed
+  (stricter than the shell). A prefix assignment on a special builtin in POSIX mode makes the variable a run-time
+  value rather than the assigned one. A bash started with another argv[0] (`exec -a NAME`, `env -a`/`--argv0`)
+  is taken as possibly in POSIX mode unless that name is `bash` or `rbash`; bash itself enters it only for `sh`
+  and `-sh`. The shell the Bash tool starts is taken as bash outside POSIX mode unless
+  the hook's own environment has `POSIXLY_CORRECT` or `posix` in `SHELLOPTS`; `set -o posix` (or `set -k`) in the
+  user's shell profile is not seen. (`shopt -o -s posix`/`keyword` count like `set -o`.) The user's login shell that
+  `su -c` runs is always taken to be a POSIX shell. `time` is read both as the keyword and as the program in every
+  script that bash does not run for certain and, while the line may be in POSIX mode, before a word starting with
+  `-` (see "Branch-dependent pushes"); the readings are joined, so what the keyword reading changes becomes a
+  run-time value. `time` before a compound command (`time { …; }`, `time if …`, `time ! { …; }`) where it may be the
+  program is denied rather than read both ways: dash (and bash in POSIX mode for `time -p {`) takes the compound
+  command's words as the program's arguments up to the first `;` or newline and runs the commands after them in
+  this shell (`time { unset B; git push origin "$B"` pushes with `B` unchanged, before the `}` on a later line is
+  a syntax error), which the parser does not model.
+- **Command names computed at run time are read as a fixed list.** A quoted run-time command name (`"$X" …`) is
+  checked as the builtins and programs listed under "Command names computed at run time" (`hash` and `shopt`
+  among them); a builtin outside that list that changes how later commands run (`enable`, `bind -x`, `fc`) is
+  not considered. The readings
+  over-approximate: a bare push after `"$EDITOR" notes.txt` is denied, because `"$EDITOR"` may be `popd`.
 - **False positives by design.** Fail-closed rules also deny some honest commands. Examples are
   `eval "$(ssh-agent -s)"`, `bash -c "npm test $ARGS"`, `cat script | bash`, `bash <<'EOF' … EOF`,
   `cat > s.mjs <<'EOF' … EOF` followed by `node s.mjs` in the same command, `node` or `python` code that shells
@@ -369,6 +845,39 @@ push`, pushes of the current feature branch, `bash -c 'npm test'`, `npx -c 'npm 
   `if`/`case` alternatives set to different values and then used as a push argument, a variable unset (or a loop
   variable set) only conditionally or inside a called function and then used as a push argument, a trap action
   that would push while the line switches branches, `gh api $EP` with an unquoted run-time endpoint,
-  `gh repo sync "$X"`, a nameref (`declare -n`), `declare $OPTS x` with run-time options, a definition of
-  `command_not_found_handle`, `env "$X" cmd`, and a push of a variable that was made readonly and then unset.
+  `gh repo sync "$X"`, `gh pr close "$N"` (a run-time argument may be `--delete-branch`; a quoted `--comment`
+  or `--repo` value is allowed), a command run in the background (or in a pipeline) that pushes HEAD while
+  a later command of the line switches branches, even after `wait`, a quoted run-time command name with a
+  run-time argument (`"$EDITOR" "$FILE"`) or with an argument whose text names a prohibited command
+  (`"$G" pr create --body '… git push --force …'`: it may be `eval`), a bare or `HEAD` push after a quoted
+  run-time command name that is not a path (it may be `cd`), `"$PAGER"` reading a pipe or file (it may be a
+  shell), a `NAME=value` argument after a quoted run-time command name with a `-k` argument (`"$CURL" -k URL;
+  make A=1`: it may be `set -k`), a quoted run-time command name inside `xargs` or
+  `find -exec`, unquoted run-time option values and operands (`git -C $DIR status`, `find $DIR -name x`,
+  `timeout $T cmd`, `su -c '…' $USER`), `env -S` with a backslash or `$` in its string, `env A=1 "$X" npm test`, a refspec, command name, git or gh subcommand, or option value before the command
+  with an unquoted wildcard (`git -C src* status`, `strace -f ls *`), `BASH_ENV=$F bash -c …` with a run-time
+  startup file, `hash -p` (also `"$X" -p A B`, which may be `hash -p`), a `PS4` or `${X@P}` value with a command
+  substitution (`PS4='+$(date) '`), `compgen -W "$WORDS"` and `compgen -W 'a b' "$cur"` without `--`, a function
+  body that pushes `"$1"` at the top level (the body is checked where it is defined, with run-time positional
+  parameters), a nameref (`declare -n`), `declare $OPTS x`
+  with run-time options, a definition of `command_not_found_handle`, `env "$X" cmd` and `env "./bin/$X" cmd` (any
+  run-time operand with no literal `=` before its first run-time part, or with a file-name pattern: `env ./run-*
+  cmd`), `printf "$FMT" …`, `wait "$PID"` with a `PID` not assigned a number in the line, `read "$NAME"` and
+  `printf -v "$NAME"` (the format may be `-vNAME`, and a run-time name may be an element of `BASH_CMDS` or
+  `BASH_ALIASES`), a push of a variable after `let "$E"` (it may assign any variable), a push of `$A` after an
+  element assignment `A[1]=x` or `declare A[1]=x` (the whole array becomes a run-time value), an array subscript
+  that assigns (`A[i++]=x`, `A[n+=1]=x`; write the assignment as its own command), an associative-array key that
+  holds `=`, `++` or `--` (`declare -A seen; seen[--force]=1`, `M[a=b]=c`: the guard does not track `declare -A`
+  and reads the key as arithmetic; use a key without them, such as `seen[force]=1`, or a key known only at run
+  time, such as `seen[$o]=1` in `for o in "$@"`), an element subscript in command position with a blank or one
+  of `< > | & ; ( )` (`A[i + 1]=x`, `A[(i)]=x`; write `A[i+1]=x`), `getopts "$S" opt "$@"`, `sh -c 'A[0]=x'`
+  (an element assignment in a script another shell may run), a push of a variable bound by `for f in src/*` (a
+  pattern makes the loop variable a run-time value), a push of a
+  variable that was made readonly and then unset, an
+  unquoted run-time part in a word with literal text where it could add an option or words
+  (`git push -u origin claude/$TOPIC`, `gh api repos/o/r/pulls/$N`, `git -c user.name=$NAME push`,
+  `env A=$X cmd`, `git checkout -b claude/$X && git push`) or in a command name
+  (`$(git rev-parse --show-toplevel)/scripts/x.sh`), and an unquoted pattern that starts with a wildcard in a
+  push, reset, clean, branch or update-ref argument (`git reset HEAD *`). Quote run-time parts
+  (`"claude/$TOPIC"`) and write patterns with a literal start (`./*`).
   Write these with literal values, use `&&`, push an explicit refspec, run a script file, or ask the user.
