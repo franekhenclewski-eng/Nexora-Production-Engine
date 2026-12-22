@@ -1,11 +1,13 @@
 /**
  * Requirement conflicts (Stage I Part I P11, NX-AUD-003) and the domain/hosting split (NX-AUD-043).
  *
- * A brief whose requirements contradict each other must not come out ready-with-assumptions: each
- * contradiction is a blocking gap with a question and no assumption. The fixture
+ * A brief whose requirements certainly contradict each other must not come out ready-with-assumptions:
+ * each contradiction is a blocking gap with a question and no assumption. A free-text reading that is
+ * not certain never blocks: it is an important gap whose assumption says what the plan builds. The fixture
  * tests/fixtures/contradictory-brief.yaml (fictional data) holds one of each kind; no example brief
  * holds any. A seeded property test checks the gap conditions both ways: briefs built without a
- * contradiction never get a conflict gap, and one injected contradiction gives exactly its gap.
+ * contradiction never get a conflict gap, and are never blocked by one when they hold limiting wording;
+ * one injected contradiction gives exactly its gap.
  */
 import { readdirSync } from "node:fs";
 import { extname } from "node:path";
@@ -23,7 +25,7 @@ import { loadDocumentsRegistry } from "../src/integrations/documents.js";
 import { buildPlan as buildPlanWith } from "../src/plan/build.js";
 import { loadCatalog } from "../src/workflows/catalog.js";
 import { PROJECT_TYPES } from "../src/types.js";
-import type { Capability, ProjectPlan, ProjectType } from "../src/types.js";
+import type { Capability, ProjectPlan, ProjectType, RequirementGap } from "../src/types.js";
 
 // The catalog and the registry are loaded once: the property tests plan hundreds of briefs.
 const catalog = loadCatalog();
@@ -52,6 +54,9 @@ const conflicts = (plan: ProjectPlan): string[] => plan.gaps.filter((gap) => CON
  * tests plan hundreds of briefs and need no workflows or documents.
  */
 function conflictsOf(input: ProjectBrief): string[] {
+  return conflictGapsOf(input).map((entry) => entry.id);
+}
+function conflictGapsOf(input: ProjectBrief): RequirementGap[] {
   const validated = validateBrief(input);
   if (!validated.ok) throw new Error(validated.pretty);
   const planBrief = validated.brief;
@@ -60,9 +65,21 @@ function conflictsOf(input: ProjectBrief): string[] {
   const classification = classifyProject(planBrief, capabilities);
   const { locales } = resolveLocales(planBrief, capabilities);
   const profile = buildProfile(planBrief, classification, features, locales, constraintCapabilities(planBrief));
-  return analyzeGaps(planBrief, profile, classification)
-    .filter((gap) => CONFLICT_IDS.includes(gap.id))
-    .map((gap) => gap.id);
+  return analyzeGaps(planBrief, profile, classification).filter((entry) => CONFLICT_IDS.includes(entry.id));
+}
+/** Certain contradictions block; uncertain readings are important gaps with an assumption. */
+type Tier = "blocking" | "important";
+function expectTier(plan: ProjectPlan, id: string, tier: Tier): void {
+  const found = gap(plan, id);
+  expect(found?.severity).toBe(tier);
+  if (tier === "blocking") {
+    expect(found?.assumption).toBeUndefined();
+    expect(plan.blockingQuestions).toContain(found?.question);
+  } else {
+    expect(found?.assumption).toMatch(/^The .* can correct /);
+    expect(plan.assumptions).toContain(`${id}: ${found?.assumption ?? ""}`);
+    expect(plan.blockingQuestions).not.toContain(found?.question);
+  }
 }
 const gap = (plan: ProjectPlan, id: string) => plan.gaps.find((entry) => entry.id === id);
 
@@ -216,47 +233,94 @@ describe("excludedCapabilities", () => {
 });
 
 describe("capability-conflict", () => {
-  it.each<[string, string[], Partial<ProjectBrief> & { type?: ProjectType }]>([
-    ["a feature", ["Online shop", "No online shop"], {}],
-    ["Polish wording", ["Sklep internetowy", "Bez sklepu internetowego"], {}],
-    ["project.type e-commerce", ["Product pages", "Bez sklepu"], { type: "e-commerce" }],
-    ["constraints.mustUse", ["Contact form", "No online payments"], { constraints: { mustUse: ["Stripe"] } }],
-    ["a later feature", ["No user accounts", "Member login"], {}],
-    ["a feature that keeps another capability", ["Newsletter sign-up", "Contact form, no newsletter"], {}],
-    ["a shop feature that rules out the newsletter", ["Newsletter sign-up", "Online shop with product catalogue and cart, no newsletter"], {}],
-    ["a feature with a break word", ["Online shop with checkout", "Blog but no online shop"], {}],
-    ["Polish genitive accounts", ["Bez kont użytkowników", "Konta użytkowników"], {}],
-    ["a Polish client zone", ["Client zone with login", "Bez strefy klienta"], {}],
-    ["Polish translations", ["Bez tłumaczeń", "Strona w dwóch językach"], {}],
-    ["a customer login next to a staff login", ["Staff login", "Customer login", "No customer accounts"], {}],
+  it.each<[string, string[], Partial<ProjectBrief> & { type?: ProjectType }, Tier]>([
+    ["a feature", ["Online shop", "No online shop"], {}, "blocking"],
+    ["Polish wording", ["Sklep internetowy", "Bez sklepu internetowego"], {}, "blocking"],
+    ["project.type e-commerce", ["Product pages", "Bez sklepu"], { type: "e-commerce" }, "blocking"],
+    ["constraints.mustUse", ["Contact form", "No online payments"], { constraints: { mustUse: ["Stripe"] } }, "blocking"],
+    ["a later feature", ["No user accounts", "Member login"], {}, "important"],
+    ["a feature that keeps another capability", ["Newsletter sign-up", "Contact form, no newsletter"], {}, "blocking"],
+    ["a shop feature that rules out the newsletter", ["Newsletter sign-up", "Online shop with product catalogue and cart, no newsletter"], {}, "important"],
+    ["a feature with a break word", ["Online shop with checkout", "Blog but no online shop"], {}, "important"],
+    ["Polish genitive accounts", ["Bez kont użytkowników", "Konta użytkowników"], {}, "blocking"],
+    ["a Polish client zone", ["Client zone with login", "Bez strefy klienta"], {}, "important"],
+    ["Polish translations", ["Bez tłumaczeń", "Strona w dwóch językach"], {}, "important"],
+    ["a customer login next to a staff login", ["Staff login", "Customer login", "No customer accounts"], {}, "important"],
     // The whole site without accounts, however it is described.
-    ["a simple website", ["Simple company website without user accounts", "Customer accounts"], {}],
-    ["a modern website", ["Modern website without login", "Client portal with login"], {}],
-    ["a Polish company website", ["Prosta strona firmowa bez logowania", "Panel klienta z logowaniem"], {}],
-    ["a landing page", ["Landing page without registration", "Customer login"], {}],
-    ["a clinic website", ["Website for our clinic without user accounts", "Patient portal with login"], {}],
+    ["a simple website", ["Simple company website without user accounts", "Customer accounts"], {}, "important"],
+    ["a modern website", ["Modern website without login", "Client portal with login"], {}, "important"],
+    ["a Polish company website", ["Prosta strona firmowa bez logowania", "Panel klienta z logowaniem"], {}, "important"],
+    ["a landing page", ["Landing page without registration", "Customer login"], {}, "important"],
+    ["a clinic website", ["Website for our clinic without user accounts", "Patient portal with login"], {}, "important"],
     // A time or an emphasis does not narrow the negation.
-    ["for now", ["Online shop", "No online shop for now"], {}],
-    ["na razie", ["Sklep internetowy", "Bez sklepu na razie"], {}],
-    ["na start", ["Sklep internetowy", "Bez sklepu na start"], {}],
-    ["na tym etapie", ["Sklep internetowy", "Bez sklepu na tym etapie"], {}],
-    ["na razie (payments)", ["Płatności online kartą", "Bez płatności online na razie"], {}],
-    ["na początek", ["Zapis na newsletter", "Bez newslettera na początek"], {}],
-    ["for the moment", ["Live chat", "No live chat for the moment"], {}],
-    ["of any kind", ["Contact form", "No contact form of any kind"], {}],
-    ["on this website", ["Customer accounts", "No customer accounts on this website"], {}],
-    ["for patients", ["Patient portal with login", "No accounts for patients"], {}],
+    ["for now", ["Online shop", "No online shop for now"], {}, "important"],
+    ["na razie", ["Sklep internetowy", "Bez sklepu na razie"], {}, "important"],
+    ["na start", ["Sklep internetowy", "Bez sklepu na start"], {}, "important"],
+    ["na tym etapie", ["Sklep internetowy", "Bez sklepu na tym etapie"], {}, "important"],
+    ["na razie (payments)", ["Płatności online kartą", "Bez płatności online na razie"], {}, "important"],
+    ["na początek", ["Zapis na newsletter", "Bez newslettera na początek"], {}, "important"],
+    ["for the moment", ["Live chat", "No live chat for the moment"], {}, "important"],
+    ["of any kind", ["Contact form", "No contact form of any kind"], {}, "important"],
+    ["on this website", ["Customer accounts", "No customer accounts on this website"], {}, "important"],
+    ["for patients", ["Patient portal with login", "No accounts for patients"], {}, "important"],
     // Staff wording next to the visitors' accounts in one feature.
-    ["customer accounts and an admin panel", ["Customer accounts and admin panel", "No customer accounts"], {}],
-    ["a customer login with an admin panel", ["Customer login with an admin panel", "No customer accounts"], {}],
-    ["customer accounts managed by staff", ["Customer accounts managed by our staff", "No customer accounts"], {}],
-    ["Polish customer accounts and an admin panel", ["Konta klientów i panel administratora", "Bez kont klientów"], {}],
-    ["a login for staff and customers", ["Login for staff and customers", "No customer accounts"], {}],
-    ["a Polish login for staff and customers", ["Logowanie dla zespołu i klientów", "Bez kont klientów"], {}],
-    ["user accounts and an admin panel", ["User accounts and admin panel", "No user accounts"], {}],
-    ["a preferred CMS", ["Contact form", "No CMS"], { constraints: { preferredStack: "Next.js + Sanity" } }],
-  ])("is raised when %s requires what a feature rules out", (_, features, extra) => {
-    expect(conflicts(buildPlan(brief(features, extra)))).toContain("capability-conflict");
+    ["customer accounts and an admin panel", ["Customer accounts and admin panel", "No customer accounts"], {}, "important"],
+    ["a customer login with an admin panel", ["Customer login with an admin panel", "No customer accounts"], {}, "important"],
+    ["customer accounts managed by staff", ["Customer accounts managed by our staff", "No customer accounts"], {}, "important"],
+    ["Polish customer accounts and an admin panel", ["Konta klientów i panel administratora", "Bez kont klientów"], {}, "important"],
+    ["a login for staff and customers", ["Login for staff and customers", "No customer accounts"], {}, "important"],
+    ["a Polish login for staff and customers", ["Logowanie dla zespołu i klientów", "Bez kont klientów"], {}, "important"],
+    ["user accounts and an admin panel", ["User accounts and admin panel", "No user accounts"], {}, "important"],
+    ["a preferred CMS", ["Contact form", "No CMS"], { constraints: { preferredStack: "Next.js + Sanity" } }, "important"],
+    // The same plain statement on both sides, in Polish and English.
+    ["customer accounts", ["Customer accounts", "No customer accounts"], {}, "blocking"],
+    ["a Polish online booking", ["Rezerwacja online", "Nie potrzebujemy rezerwacji"], {}, "blocking"],
+    ["a Polish chat", ["Czat na żywo", "Bez czatu na żywo"], {}, "blocking"],
+    ["a Polish newsletter", ["Zapis na newsletter", "Bez newslettera"], {}, "blocking"],
+    ["a list of plain negations", ["Online booking", "No online shop, no booking"], {}, "blocking"],
+    ["another name of a shop", ["Online store", "No e-commerce"], {}, "blocking"],
+    ["a required CMS", ["Contact form", "No CMS"], { constraints: { mustUse: ["WordPress"] } }, "blocking"],
+    ["a required booking engine", ["Kontakt", "Bez rezerwacji online"], { constraints: { mustUse: ["Calendly"] } }, "blocking"],
+    // One side names something narrower, or something else.
+    ["a wider requirement", ["Accounts", "No customer accounts"], {}, "important"],
+    ["a requirement not said to be online", ["Shop", "No online shop"], {}, "important"],
+    ["a newsletter without a sign-up", ["Newsletter", "No newsletter sign-up"], {}, "important"],
+    ["a login next to accounts", ["Customer login", "No user accounts"], {}, "important"],
+    ["a shop without online payments", ["Online shop", "No online payments"], {}, "important"],
+    ["a shop type without online payments", ["Product pages", "Bez płatności online"], { type: "e-commerce" }, "important"],
+    ["a provider used elsewhere", ["Contact form", "No online payments"], { constraints: { mustUse: ["Stripe Terminal at the counter"] } }, "important"],
+    ["a required site builder, which nobody called a CMS", ["Contact form", "No CMS"], { constraints: { mustUse: ["Webflow"] } }, "important"],
+    ["a partner booking", ["Rezerwacja online dla partnerów", "Bez rezerwacji online"], {}, "important"],
+    ["a later phase", ["Online shop in phase two", "No online shop"], {}, "important"],
+    // A place or a manner next to the negation.
+    ["a place in a list", ["Newsletter sign-up", "Home page, no newsletter"], {}, "important"],
+    ["a place before a colon", ["Newsletter sign-up", "Blog: no newsletter"], {}, "important"],
+    ["a Polish place", ["Zapis na newsletter", "Strona główna - bez newslettera"], {}, "important"],
+    ["a calculator that needs no login", ["Client login", "Price calculator, no login"], {}, "important"],
+    ["a form that needs no login", ["Logowanie klientów", "Formularz kontaktowy, bez logowania"], {}, "important"],
+    ["a login that is not required", ["Client login", "No login required"], {}, "important"],
+  ])("is raised when %s requires what a feature rules out", (_, features, extra, tier) => {
+    expectTier(buildPlan(brief(features, extra)), "capability-conflict", tier);
+  });
+
+  it("says in the assumption what the plan builds", () => {
+    const plan = buildPlan(brief(["Online shop", "Newsletter sign-up", "No online shop for now", "Blog, bez newslettera na razie"]));
+    expect(gap(plan, "capability-conflict")).toMatchObject({
+      severity: "important",
+      question:
+        'The brief may both require and rule out e-commerce (required by "Online shop"; ruled out by "No online shop for now"); newsletter (required by "Newsletter sign-up"; ruled out by "Blog, bez newslettera na razie"): which applies?',
+      assumption:
+        "The plan builds e-commerce, newsletter, as required: the other wording is not read as ruling it out altogether. The client can correct this.",
+    });
+    expect(plan.profile.capabilities).toEqual(expect.arrayContaining(["e-commerce", "newsletter"]));
+    expect(plan.workflows.map((workflow) => workflow.id)).toContain("commerce-integration");
+  });
+
+  it("blocks once, for every capability, when one of the contradictions is certain", () => {
+    const plan = buildPlan(brief(["Online shop", "No online shop", "Newsletter sign-up", "No newsletter for now"]));
+    expect(conflicts(plan)).toEqual(["capability-conflict"]);
+    expectTier(plan, "capability-conflict", "blocking");
+    expect(gap(plan, "capability-conflict")?.question).toContain('ruled out by "No newsletter for now"');
   });
 
   it("names the source of the requirement", () => {
@@ -338,20 +402,34 @@ describe("capability-conflict", () => {
 });
 
 describe("project-type-conflict", () => {
-  it.each<[ProjectType, string]>([
-    ["landing-page", "Online shop"],
-    ["marketing-site", "Sklep internetowy"],
-    ["portfolio", "Client login"],
-    ["blog-content", "Member accounts"],
-    ["landing-page", "Magic link login"],
+  it.each<[ProjectType, string, Tier]>([
+    ["landing-page", "Online shop", "blocking"],
+    ["marketing-site", "Sklep internetowy", "blocking"],
+    ["portfolio", "Client login", "blocking"],
+    ["blog-content", "Member accounts", "blocking"],
+    ["landing-page", "Magic link login", "important"],
     // A link that belongs to accounts built here.
-    ["landing-page", "Customer login with password reset link"],
-    ["marketing-site", "Member registration with e-mail confirmation link"],
-    ["portfolio", "Client login (link in the main menu)"],
-    ["landing-page", "Strefa klienta z logowaniem, link w menu"],
-    ["landing-page", "Login with a link to reset the password"],
-  ])("is raised for an explicit %s with %s", (type, feature) => {
-    expect(conflicts(buildPlan(brief([feature], { type })))).toEqual(["project-type-conflict"]);
+    ["landing-page", "Customer login with password reset link", "important"],
+    ["marketing-site", "Member registration with e-mail confirmation link", "important"],
+    ["portfolio", "Client login (link in the main menu)", "important"],
+    ["landing-page", "Strefa klienta z logowaniem, link w menu", "important"],
+    ["landing-page", "Login with a link to reset the password", "important"],
+    // Another audience or a narrower thing than a shop or accounts.
+    ["marketing-site", "Staff login", "important"],
+    ["marketing-site", "Logowanie dla pracowników", "important"],
+    ["landing-page", "Online shop for partners", "important"],
+  ])("is raised for an explicit %s with %s (%s)", (type, feature, tier) => {
+    const plan = buildPlan(brief([feature], { type }));
+    expect(conflicts(plan)).toEqual(["project-type-conflict"]);
+    expectTier(plan, "project-type-conflict", tier);
+  });
+
+  it("says in the assumption that the type stays and the feature is built", () => {
+    const plan = buildPlan(brief(["Staff login"], { type: "marketing-site" }));
+    expect(gap(plan, "project-type-conflict")?.assumption).toBe(
+      "The project stays a marketing-site, as given, and the plan also builds user-accounts, as the features are read. The client can correct either.",
+    );
+    expect(plan.profile).toMatchObject({ type: "marketing-site", capabilities: ["user-accounts"] });
   });
 
   it.each<[ProjectType | undefined, string]>([
@@ -401,7 +479,6 @@ describe("must-use-conflict", () => {
 describe("preferred-stack-conflict", () => {
   it.each<[string, string[]]>([
     ["Astro", ["Next.js"]],
-    ["React", ["Next.js"]],
     ["Astro + Sanity", ["WordPress"]],
     ["Next.js with Shopify", ["Next.js", "BigCommerce"]],
     ["Next.js with Laravel", ["Django"]],
@@ -411,10 +488,44 @@ describe("preferred-stack-conflict", () => {
     ["Astro instead of WordPress", ["WordPress"]],
     ["Next.js zamiast WordPressa", ["WordPress"]],
     ["Next.js, never WordPress", ["WordPress"]],
+    ["TypeScript, not Next.js", ["Next.js"]],
+    // Another framework, a library of another framework, and a CMS next to a required one.
+    ["Remix", ["Next.js"]],
+    ["Vue", ["Next.js"]],
+    ["Next.js, Sanity or Strapi", ["Astro"]],
+    ["Sanity and Tailwind CSS", ["Next.js", "WordPress"]],
   ])("is raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
-    expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([
-      "preferred-stack-conflict",
-    ]);
+    const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } }));
+    expect(conflicts(plan)).toEqual(["preferred-stack-conflict"]);
+    expectTier(plan, "preferred-stack-conflict", "blocking");
+  });
+
+  it("does not call a framework left out when only the CMS is", () => {
+    const constraints = { preferredStack: "Sanity and Tailwind CSS", mustUse: ["Next.js", "WordPress"] };
+    expect(gap(buildPlan(brief(["Contact form"], { constraints })), "preferred-stack-conflict")?.question).toBe(
+      'The preferred stack ("Sanity and Tailwind CSS") leaves out WordPress, required by constraints.mustUse: which applies?',
+    );
+  });
+
+  // A preferred stack that names no framework of its own is used with the required one.
+  it.each<[string, string[], string, string]>([
+    ["TypeScript and Tailwind CSS", ["Next.js"], "Next.js", "TypeScript"],
+    ["TypeScript i Tailwind CSS", ["Astro"], "Astro", "TypeScript"],
+    ["React", ["Next.js"], "Next.js", "TypeScript"],
+    ["Vue or React", ["Next.js"], "Next.js", "TypeScript"],
+    ["Tailwind CSS, no jQuery", ["Django"], "Django", "Python"],
+    ["Our in-house framework", ["Next.js"], "Next.js", "TypeScript"],
+    ["Tailwind CSS", ["Next.js", "Django"], "Next.js with Django", "TypeScript"],
+  ])("asks about preferredStack %s with mustUse %j and uses both", (preferredStack, mustUse, framework, language) => {
+    const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } }));
+    expect(conflicts(plan)).toEqual(["preferred-stack-conflict"]);
+    expectTier(plan, "preferred-stack-conflict", "important");
+    expect(gap(plan, "preferred-stack-conflict")?.assumption).toBe(
+      `The plan uses ${framework}, required by constraints.mustUse, together with the preferred stack ("${preferredStack}"). The client can correct this.`,
+    );
+    expect(plan.stack.framework.startsWith(`${framework} + `)).toBe(true);
+    expect(plan.stack.language).toContain(language);
+    expect(plan.assumptions.some((entry) => entry.includes("preferred stack from the brief"))).toBe(false);
   });
 
   it.each<[string, string[]]>([
@@ -442,6 +553,8 @@ describe("preferred-stack-conflict", () => {
     ["Zamiast WordPressa Next.js", ["Next.js"]],
     ["Next.js, Nuxt or Astro", ["Nuxt"]],
     ["WordPress or Astro", ["Astro"]],
+    ["React with a FastAPI backend", ["Next.js"]],
+    ["Next.js, Sanity or Strapi", ["Next.js", "Strapi"]],
   ])("is not raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([]);
   });
@@ -568,7 +681,7 @@ function prng(seed: number): () => number {
 const POSITIVE: Readonly<Record<Capability, string>> = {
   "contact-form": "Contact form",
   "e-commerce": "Online shop",
-  payments: "Online donations",
+  payments: "Online payments",
   blog: "Blog",
   cms: "CMS for editing pages",
   booking: "Online booking",
@@ -706,6 +819,66 @@ function toBrief(draft: Draft): ProjectBrief {
   });
 }
 
+/** The NEGATIVE features in Polish. */
+const NEGATIVE_PL: typeof NEGATIVE = {
+  "e-commerce": "Bez sklepu internetowego",
+  payments: "Bez płatności online",
+  booking: "Bez rezerwacji online",
+  "user-accounts": "Bez kont użytkowników",
+  newsletter: "Bez newslettera",
+  "live-chat": "Bez czatu na żywo",
+  "contact-form": "Bez formularza kontaktowego",
+};
+/** Wording that limits an exclusion or a requirement to a time, a place, an audience, a part or a manner. */
+const LIMITS: Readonly<Record<"en" | "pl", ReadonlyArray<(text: string) => string>>> = {
+  en: [
+    (text) => `${text} for now`,
+    (text) => `${text} in the first phase`,
+    (text) => `${text} on the home page`,
+    (text) => `${text} for partners`,
+    (text) => `${text} at the reception desk`,
+    (text) => `Staff area: ${text}`,
+    (text) => `Campaign page, ${text}`,
+    (text) => `${text} (mobile version)`,
+  ],
+  pl: [
+    (text) => `${text} na razie`,
+    (text) => `${text} w pierwszym etapie`,
+    (text) => `${text} na stronie głównej`,
+    (text) => `${text} dla partnerów`,
+    (text) => `${text} w recepcji`,
+    (text) => `Strefa pracownika: ${text}`,
+    (text) => `Strona kampanii, ${text}`,
+    (text) => `${text} (wersja mobilna)`,
+  ],
+};
+
+/**
+ * A consistent draft with limiting wording: exclusions of planned capabilities limited to a part of
+ * the site, limited requirements next to a plain exclusion, a staff login on a content site and a
+ * preferred stack that names only tools. It may raise a question, never a blocking one.
+ */
+function limitedBrief(random: () => number): ProjectBrief {
+  const draft = consistentDraft(random);
+  if (draft.platforms.framework !== undefined && random() < 0.5) {
+    draft.preferredStack = pick(random, ["TypeScript and Tailwind CSS", "Tailwind CSS i TypeScript", "Sass", "Our own components"]);
+  }
+  const extra: string[] = [];
+  for (const capability of Object.keys(NEGATIVE) as Capability[]) {
+    if (random() < 0.5) continue;
+    const language = pick(random, ["en", "pl"] as const);
+    const limit = pick(random, LIMITS[language]);
+    if (planned(draft).has(capability)) {
+      extra.push(limit((language === "en" ? NEGATIVE : NEGATIVE_PL)[capability] ?? ""));
+    } else if (draft.excluded.includes(capability)) {
+      extra.push(pick(random, LIMITS.en)(POSITIVE[capability]));
+    }
+  }
+  if (draft.type !== undefined && CONTENT_TYPES.includes(draft.type)) extra.push("Staff login to the admin panel");
+  const planBrief = toBrief(draft);
+  return { ...planBrief, features: [...planBrief.features, ...extra] };
+}
+
 /** Inject one contradiction into a consistent draft; returns the conflict gap it must give. */
 function contradict(random: () => number, draft: Draft): string {
   const kinds = ["capability-conflict", "project-type-conflict", "must-use-conflict", "preferred-stack-conflict"] as const;
@@ -713,7 +886,8 @@ function contradict(random: () => number, draft: Draft): string {
   switch (kind) {
     case "capability-conflict": {
       const capability = pick(random, Object.keys(NEGATIVE) as Capability[]);
-      if (!planned(draft).has(capability)) draft.capabilities.push(capability);
+      // Required by a feature of its own (a shop alone does not say that it takes payments online).
+      if (!draft.capabilities.includes(capability)) draft.capabilities.push(capability);
       // Adding a shop to a content type would also contradict the type.
       if (draft.type !== undefined && CONTENT_TYPES.includes(draft.type)) draft.type = undefined;
       draft.excluded = [...draft.excluded.filter((entry) => planned(draft).has(entry) === false), capability];
@@ -771,13 +945,31 @@ describe("conflict gap conditions (seeded property test)", () => {
     }
   });
 
+  it("never blocks a consistent brief that holds limiting wording", { timeout: 120_000 }, () => {
+    const random = prng(0x3e1);
+    const asked = new Set<string>();
+    for (let run = 0; run < 400; run++) {
+      const planBrief = limitedBrief(random);
+      for (const found of conflictGapsOf(planBrief)) {
+        expect(found.severity, `${found.question} ${JSON.stringify(planBrief)}`).toBe("important");
+        expect(found.assumption).toBeTruthy();
+        asked.add(found.id);
+      }
+    }
+    // The generator does reach the uncertain tier of every kind that has one.
+    expect([...asked].sort()).toEqual(["capability-conflict", "preferred-stack-conflict", "project-type-conflict"]);
+  });
+
   it("gives exactly the conflict gap of one injected contradiction", { timeout: 120_000 }, () => {
     const random = prng(0x043);
     for (let run = 0; run < 300; run++) {
       const draft = consistentDraft(random);
       const expected = contradict(random, draft);
       const planBrief = expandMustUse(toBrief(draft));
-      expect(conflictsOf(planBrief), JSON.stringify(planBrief)).toEqual([expected]);
+      const found = conflictGapsOf(planBrief);
+      expect(found.map((entry) => entry.id), JSON.stringify(planBrief)).toEqual([expected]);
+      // Joined to another feature ("Blog, no user accounts"), an exclusion may say how that feature works.
+      if (!draft.mixed) expect(found[0]?.severity, JSON.stringify(planBrief)).toBe("blocking");
     }
   });
 });

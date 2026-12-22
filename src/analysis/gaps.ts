@@ -1,8 +1,11 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
-import { containsTerm, excludedCapabilities, normalizeFeatures, normalizeText } from "./features.js";
+import { contradictsPlainly, requiresPlainly } from "./certainty.js";
+import { containsTerm, excludedCapabilities, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
 import {
+  frameworksUsedWithPreferred,
   isServerFramework,
+  KNOWN_PLATFORMS,
   migrationSourcePlatforms,
   missingFrameworks,
   mustUsePlatforms,
@@ -143,6 +146,21 @@ export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
     capabilities.push("cms");
   }
   return capabilities;
+}
+
+/** Products an entry of constraints.mustUse may name alone ("Stripe"); a site builder is no plain CMS, so none is listed. */
+const REQUIRED_PRODUCT_TERMS = [
+  ...PAYMENT_PROVIDER_TERMS,
+  ...BOOKING_PROVIDER_TERMS,
+  ...KNOWN_PLATFORMS.filter((platform) => platform.layer !== "builder").map((platform) => platform.term),
+];
+
+/** mustUseCapabilities of the entries that name only products ("Stripe", not "Stripe Terminal in the shop"). */
+function plainMustUseCapabilities(brief: ProjectBrief): Capability[] {
+  const mustUse = (brief.constraints?.mustUse ?? []).filter(
+    (entry) => !/\p{L}/u.test(removeTerms(entry, REQUIRED_PRODUCT_TERMS)),
+  );
+  return mustUseCapabilities({ ...brief, constraints: { ...brief.constraints, mustUse } });
 }
 
 /**
@@ -853,9 +871,12 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
 }
 
 /**
- * Blocking gaps for requirements that contradict each other (NX-AUD-003). A contradiction is never
+ * Gaps for requirements that contradict each other (NX-AUD-003). A certain contradiction is never
  * resolved by an assumption: only the client knows which requirement applies, so the plan is blocked
- * on the question. Detected deterministically:
+ * on the question. The first two kinds read free text, so they block only when both sides are plain
+ * statements (certainty.ts); any other wording that may contradict is an "important" gap with the same
+ * question, whose assumption says what the plan builds. One gap per kind, blocking when any
+ * contradiction in it is certain. Detected deterministically:
  * - capability-conflict: a capability the plan builds (from a feature, constraints.mustUse or
  *   project.type) that a feature explicitly rules out ("No online shop", see excludedCapabilities),
  *   except staff accounts next to ruled-out visitor accounts (accountsOfDifferentPeople);
@@ -865,11 +886,12 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
  *   two commerce platforms, two site or two server frameworks; a site framework with a server
  *   framework as its back end is no conflict);
- * - preferred-stack-conflict: constraints.preferredStack, which replaces the framework, without a
- *   framework that constraints.mustUse requires (a required back end next to a preferred front end, or
- *   the reverse, is combined with it: missingFrameworks in stack/select.ts), naming a different
- *   platform for a layer that constraints.mustUse fills, or ruling out a required platform
- *   ("Next.js, not WordPress"). Of alternatives ("WordPress or Astro") one that fits is enough.
+ * - preferred-stack-conflict: constraints.preferredStack naming a different platform for a layer that
+ *   constraints.mustUse fills (a required back end next to a preferred front end, or the reverse, is
+ *   combined with it: missingFrameworks in stack/select.ts), or ruling out a required platform
+ *   ("Next.js, not WordPress"). Of alternatives ("WordPress or Astro") one that fits is enough. One
+ *   that names no framework ("TypeScript and Tailwind CSS") is used with the required one: an
+ *   important gap (frameworksUsedWithPreferred in stack/select.ts, which the stack follows).
  */
 function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
   const gaps: RequirementGap[] = [];
@@ -900,12 +922,30 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
       const ruledOutBy = rulingOut(capability).map((feature) => quote(feature.source));
       return `${capability} (required by ${requiredBy.join(", ")}; ruled out by ${ruledOutBy.join(", ")})`;
     });
-    gaps.push({
-      id: "capability-conflict",
-      field: "features",
-      severity: "blocking",
-      question: `The brief both requires and rules out ${details.join("; ")}: which applies?`,
-    });
+    const plainMustUse = plainMustUseCapabilities(brief);
+    const certain = conflicting.some((capability) =>
+      contradictsPlainly(
+        capability,
+        requiring(capability).map((feature) => feature.source),
+        rulingOut(capability).map((feature) => feature.source),
+        plainMustUse.includes(capability) || (capability === "e-commerce" && brief.project.type === "e-commerce"),
+      ),
+    );
+    const gap = { id: "capability-conflict", field: "features" };
+    gaps.push(
+      certain
+        ? {
+            ...gap,
+            severity: "blocking",
+            question: `The brief both requires and rules out ${details.join("; ")}: which applies?`,
+          }
+        : {
+            ...gap,
+            severity: "important",
+            question: `The brief may both require and rule out ${details.join("; ")}: which applies?`,
+            assumption: `The plan builds ${conflicting.join(", ")}, as required: the other wording is not read as ruling it out altogether. The client can correct this.`,
+          },
+    );
   }
 
   const type = brief.project.type;
@@ -924,12 +964,24 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     );
     const [first] = signals;
     if (first !== undefined) {
-      gaps.push({
+      const signalled = signals.map(([capability]) => capability).join(" and ");
+      const gap = {
         id: "project-type-conflict",
         field: "project.type",
-        severity: "blocking",
-        question: `The project type is given as "${type}", but the brief requires ${signals.map(([capability]) => capability).join(" and ")}, which point to the "${first[1]}" type: which type applies?`,
-      });
+        question: `The project type is given as "${type}", but the brief requires ${signalled}, which point to the "${first[1]}" type: which type applies?`,
+      };
+      const certain = signals.some(([capability]) =>
+        requiring(capability).some((feature) => requiresPlainly(feature.source, capability)),
+      );
+      gaps.push(
+        certain
+          ? { ...gap, severity: "blocking" }
+          : {
+              ...gap,
+              severity: "important",
+              assumption: `The project stays a ${type}, as given, and the plan also builds ${signalled}, as the features are read. The client can correct either.`,
+            },
+      );
     }
   }
 
@@ -951,9 +1003,10 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
   const preferred = preferredStack(brief);
   if (preferred !== undefined) {
     const { alternatives, ruledOut } = preferred;
+    const together = frameworksUsedWithPreferred(preferred, mustUse).map((platform) => platform.name);
     const leftOut = alternatives.map((alternative) => {
       const named = platformsIn([alternative]);
-      const missing = new Set(missingFrameworks(alternative, mustUse));
+      const missing = new Set(missingFrameworks(alternative, mustUse, alternatives));
       // The preferred stack always replaces the frameworks; other layers only when it names one.
       return CONFLICT_LAYERS.flatMap((layer) => {
         if (layer === "framework" || layer === "server") {
@@ -973,6 +1026,14 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
         field: "constraints.preferredStack",
         severity: "blocking",
         question: `The preferred stack ("${preferred.text}") leaves out ${overridden.join(", ")}, required by constraints.mustUse: which applies?`,
+      });
+    } else if (together.length > 0) {
+      gaps.push({
+        id: "preferred-stack-conflict",
+        field: "constraints.preferredStack",
+        severity: "important",
+        question: `The preferred stack ("${preferred.text}") does not name ${together.join(" or ")}, required by constraints.mustUse: are they used together?`,
+        assumption: `The plan uses ${together.join(" with ")}, required by constraints.mustUse, together with the preferred stack ("${preferred.text}"). The client can correct this.`,
       });
     }
   }
@@ -1051,7 +1112,7 @@ function ownDomain(url: string | undefined): string | undefined {
 /**
  * Identify missing but necessary requirements. Every non-blocking gap carries an explicit
  * assumption NEXORA proceeds with; blocking gaps (decisions only the client can make, e.g.
- * financial/legal, or requirements that contradict each other, see conflictGaps) carry none. Result order: blocking, important, optional — stable within each.
+ * financial/legal, or requirements that certainly contradict each other, see conflictGaps) carry none. Result order: blocking, important, optional — stable within each.
  */
 export function analyzeGaps(
   brief: ProjectBrief,

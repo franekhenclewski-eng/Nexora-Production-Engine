@@ -64,7 +64,7 @@ export function containsTerm(text: string, terms: readonly string[]): boolean {
 }
 
 /** Normalized `text` with every occurrence of the keywords replaced by a space. */
-function removeTerms(text: string, terms: readonly string[]): string {
+export function removeTerms(text: string, terms: readonly string[]): string {
   return terms.reduce(
     (result, term) =>
       result.replace(new RegExp(cachedTerm(term).source, "g"), " "),
@@ -1662,7 +1662,7 @@ function termGroups(text: string): Set<string> {
 }
 
 /** Words (normalized) that negate the capability wording after them. */
-const NEGATORS = new Set([
+export const NEGATORS: ReadonlySet<string> = new Set([
   "no",
   "not",
   "without",
@@ -3157,7 +3157,7 @@ function describesWholeSite(feature: NormalizedFeature): boolean {
 }
 
 /** Capabilities a negation in a booking or shop feature waives as a manner ("Online booking, no payments"). */
-const MANNER_CAPABILITIES: ReadonlySet<Capability> = new Set([
+export const MANNER_CAPABILITIES: ReadonlySet<Capability> = new Set([
   "payments",
   "user-accounts",
 ]);

@@ -391,6 +391,35 @@ describe("001: a preferred stack that rules out or offers alternatives", () => {
   });
 });
 
+describe("001: a preferredStack without a framework is used with the required one", () => {
+  it.each<[string, string[], string, string, RegExp]>([
+    ["TypeScript and Tailwind CSS", ["Next.js"], "Next.js + TypeScript and Tailwind CSS", "TypeScript", /next-intl/],
+    ["React", ["Next.js"], "Next.js + React", "TypeScript", /next-intl/],
+    ["TypeScript i Tailwind CSS", ["Nuxt"], "Nuxt + TypeScript i Tailwind CSS", "TypeScript", /Nuxt i18n/],
+    ["Tailwind CSS, no jQuery", ["Django"], "Django + Tailwind CSS", "Python", /Django's i18n/],
+    ["React with a FastAPI backend", ["Next.js"], "Next.js with React with a FastAPI backend", "TypeScript", /next-intl/],
+  ])("preferredStack %s with mustUse %j gives %s", (preferredStack, mustUse, framework, language, i18n) => {
+    const stack = selectStack(brief({ preferredStack, mustUse }), profile("marketing-site", ["cms"], ["pl", "en"]));
+    expect(stack).toMatchObject({ framework, overridden: true });
+    expect(stack.language).toContain(language);
+    expect(i18nLine(stack.rationale)).toMatch(i18n);
+  });
+
+  it("the framework is labelled as required, and the rationale names both", () => {
+    const constraints = { preferredStack: "TypeScript and Tailwind CSS", mustUse: ["Next.js"] };
+    const built = buildPlan(brief(constraints));
+    expect(built.stack.frameworkSource).toBe("mustUse");
+    expect(built.stack.rationale.filter((line) => line.startsWith("Next.js, required by constraints.mustUse, and the preferred stack"))).toHaveLength(1);
+    expect(built.stack.rationale.some((line) => line.startsWith("Framework overridden by client preference"))).toBe(false);
+    expect(renderPlanMarkdown(built)).toContain("Next.js + TypeScript and Tailwind CSS (required by constraints.mustUse)");
+  });
+
+  it("a CMS named in it still fills the CMS layer", () => {
+    const stack = selectStack(brief({ preferredStack: "Sanity and Tailwind CSS", mustUse: ["Next.js"] }), profile());
+    expect(stack).toMatchObject({ framework: "Next.js + Sanity and Tailwind CSS", cms: "Sanity (constraints.preferredStack)" });
+  });
+});
+
 describe("001: platforms named in preferredStack fill their layers", () => {
   const dependency = (constraints: Constraints, features: string[], id: string) =>
     buildPlan(brief(constraints, features)).dependencies.find((entry) => entry.id === id)?.reason;

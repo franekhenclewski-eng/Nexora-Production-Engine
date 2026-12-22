@@ -47,10 +47,12 @@ Examples: [`examples/briefs/`](../../examples/briefs/).
 | Start productive work without repeated clarification | plan readiness: `ready-to-start` / `ready-with-assumptions` |
 
 Only **blocking** gaps — those NEXORA must not assume because they involve money, legal commitments,
-credentials or fundamental product direction (`NEXORA-OP-1 §4`), or because the brief's requirements contradict
-each other (a capability both required and ruled out, an explicit project type against the requirements, several
-required platforms for one stack layer, a preferred stack without a required platform) — are turned into questions
-for the user. Everything else proceeds on documented assumptions.
+credentials or fundamental product direction (`NEXORA-OP-1 §4`), or because the brief's requirements certainly
+contradict each other (a capability plainly required and plainly ruled out, an explicit project type against a plain
+requirement, several required platforms for one stack layer, a preferred stack naming another platform than the
+required one) — are turned into questions for the user. Everything else proceeds on documented assumptions,
+including wording that only may contradict ("No online shop for now" next to "Online shop"): the plan says which side
+it follows, and the client can correct it.
 
 ## 4. Adaptive workflows — foundations, not templates
 

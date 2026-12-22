@@ -240,19 +240,52 @@ function namesFramework(option: string, platform: KnownPlatform): boolean {
   return platform.layer === "framework" && knownFrameworks(option).some((profile) => profile.name === platform.name);
 }
 
+/** Frameworks an option names, without the libraries a required framework is used with ("React" next to Next.js). */
+function frameworksBeside(option: string, required: readonly KnownPlatform[]): FrameworkProfile[] {
+  const libraries = FRAMEWORK_PROFILES.filter((profile) => required.some((platform) => platform.name === profile.name))
+    .flatMap((profile) => profile.libraries ?? []);
+  return knownFrameworks(option).filter((profile) => !libraries.includes(profile.name));
+}
+
 /**
- * Required frameworks (constraints.mustUse) that a preferred stack leaves out: those it does not name
- * although it names another framework of the same kind (site or server), or no known framework at
- * all. One of the other kind is not left out: a front end and its back end are combined.
+ * Required frameworks (constraints.mustUse) that a preferred alternative replaces: those it does not
+ * name although it names another framework of the same kind (site or server). One of the other kind is
+ * not replaced: a front end and its back end are combined. An alternative that names no framework
+ * ("Next.js, Sanity or Strapi") goes with the first one of the `alternatives` that does.
  */
-export function missingFrameworks(option: string, required: readonly KnownPlatform[]): KnownPlatform[] {
-  const named = knownFrameworks(option);
+export function missingFrameworks(
+  option: string,
+  required: readonly KnownPlatform[],
+  alternatives: readonly string[] = [option],
+): KnownPlatform[] {
+  const naming = [option, ...alternatives].find((entry) => knownFrameworks(entry).length > 0) ?? option;
+  const beside = frameworksBeside(naming, required);
   return required.filter(
     (platform) =>
       platform.layer === "framework" &&
-      !namesFramework(option, platform) &&
-      (named.length === 0 || named.some((profile) => profile.server === isServerFramework(platform))),
+      !namesFramework(naming, platform) &&
+      beside.some((profile) => profile.server === isServerFramework(platform)),
   );
+}
+
+/**
+ * Required frameworks (constraints.mustUse) that are used together with a preferred stack naming no
+ * framework of its own ("TypeScript and Tailwind CSS", "React" next to Next.js): the site framework
+ * and the server one, if any. Empty when the preferred stack names a framework or nothing wanted.
+ * Read by the stack and the preferred-stack-conflict gap alike.
+ */
+export function frameworksUsedWithPreferred(
+  { alternatives }: PreferredStack,
+  required: readonly KnownPlatform[],
+): KnownPlatform[] {
+  const [option] = alternatives;
+  if (option === undefined || frameworksBeside(option, required).length > 0) return [];
+  if (knownFrameworks(option).length === 0 && alternatives.some((entry) => knownFrameworks(entry).length > 0)) return [];
+  const frameworks = required.filter((platform) => platform.layer === "framework");
+  return [
+    frameworks.find((platform) => !isServerFramework(platform)),
+    frameworks.find((platform) => isServerFramework(platform)),
+  ].filter((platform) => platform !== undefined);
 }
 
 /** The commerce platform constraints.preferredStack names, unless constraints.mustUse requires one. */
@@ -539,6 +572,8 @@ interface FrameworkProfile {
   server: boolean;
   cms?: boolean;
   i18n?: string;
+  /** Known UI libraries (listed below on their own) it is built on or used with: no other framework next to it. */
+  libraries?: readonly string[];
 }
 
 const NEXT_PROFILE: FrameworkProfile = {
@@ -547,6 +582,7 @@ const NEXT_PROFILE: FrameworkProfile = {
   language: "TypeScript",
   server: false,
   i18n: "next-intl",
+  libraries: ["React"],
 };
 
 /**
@@ -556,11 +592,11 @@ const NEXT_PROFILE: FrameworkProfile = {
  */
 const FRAMEWORK_PROFILES: readonly FrameworkProfile[] = [
   NEXT_PROFILE,
-  { terms: ["nuxt", "nuxt.js", "nuxtjs"], name: "Nuxt", language: "TypeScript", server: false, i18n: "Nuxt i18n (@nuxtjs/i18n)" },
-  { terms: ["astro"], name: "Astro", language: "TypeScript", server: false, i18n: "Astro i18n" },
-  { terms: ["sveltekit", "svelte kit"], name: "SvelteKit", language: "TypeScript", server: false },
+  { terms: ["nuxt", "nuxt.js", "nuxtjs"], name: "Nuxt", language: "TypeScript", server: false, i18n: "Nuxt i18n (@nuxtjs/i18n)", libraries: ["Vue"] },
+  { terms: ["astro"], name: "Astro", language: "TypeScript", server: false, i18n: "Astro i18n", libraries: ["React", "Vue", "Svelte"] },
+  { terms: ["sveltekit", "svelte kit"], name: "SvelteKit", language: "TypeScript", server: false, libraries: ["Svelte"] },
   { terms: ["remix"], name: "Remix", language: "TypeScript", server: false },
-  { terms: ["gatsby"], name: "Gatsby", language: "TypeScript", server: false },
+  { terms: ["gatsby"], name: "Gatsby", language: "TypeScript", server: false, libraries: ["React"] },
   { terms: ["hugo"], name: "Hugo", language: "Go", server: false },
   { terms: ["jekyll"], name: "Jekyll", language: "Ruby", server: false },
   // After the frameworks built on them, so "Next.js (React)" is Next.js.
@@ -986,11 +1022,14 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
 /**
  * Framework of a preferred stack: the client's text, or the alternative that fits when it is not the
  * first one naming a framework. A framework of the other kind that constraints.mustUse requires is
- * combined with it ("Next.js front end with Django") and noted in constraintNotes.
+ * combined with it ("Next.js front end with Django") and noted in constraintNotes. A stack naming no
+ * framework is used with the required one ("Next.js + TypeScript and Tailwind CSS").
  */
 function preferredFramework(draft: Draft, brief: ProjectBrief, preferred: PreferredStack): string {
   const [option = preferred.text] = preferred.alternatives;
-  const named = knownFrameworks(option);
+  const together = frameworksUsedWithPreferred(preferred, mustUsePlatforms(brief));
+  if (together.length > 0) return `${together.map((platform) => platform.name).join(" with ")} + ${option}`;
+  const named = frameworksBeside(option, mustUsePlatforms(brief));
   const literal = named.length === 0 || option === firstNamingFramework(preferred.text) ? preferred.text : option;
   const site = named.find((profile) => !profile.server);
   const server = named.find((profile) => profile.server);
@@ -1087,10 +1126,13 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
   draft.rationale.push(...draft.constraintNotes);
 
   if (overriding) {
+    const together = frameworksUsedWithPreferred(preferred, mustUsePlatforms(brief)).map((platform) => platform.name);
     draft.overridden = true;
-    draft.frameworkSource = "preferredStack";
+    draft.frameworkSource = together.length > 0 ? "mustUse" : "preferredStack";
     draft.rationale.push(
-      `Framework overridden by client preference (constraints.preferredStack = "${preferred.text}"); rule-based choice was ${original}. Compatibility with the remaining stack is validated in the architecture workflow.`,
+      together.length > 0
+        ? `${listJoin(together)}, required by constraints.mustUse, and the preferred stack (constraints.preferredStack = "${preferred.text}") are used together; rule-based choice was ${original}. Compatibility with the remaining stack is validated in the architecture workflow.`
+        : `Framework overridden by client preference (constraints.preferredStack = "${preferred.text}"); rule-based choice was ${original}. Compatibility with the remaining stack is validated in the architecture workflow.`,
     );
     if (draft.framework !== original) {
       draft.alternatives.unshift(`${original} (rule-based recommendation)`);

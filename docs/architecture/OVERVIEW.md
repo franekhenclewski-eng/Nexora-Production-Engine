@@ -99,9 +99,16 @@ AI, dashboard, ...) stay custom.
   a migration leaves is not recommended again; both are recorded in `StackRecommendation.constraintNotes` and listed
   as `stack:` assumptions.
 - `preferredStack` / `missingFrameworks` (`src/stack/select.ts`) — how `constraints.preferredStack` is read: the wanted
-  alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they leave out. Used by
-  stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
+  alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they replace.
+  `frameworksUsedWithPreferred` — the required frameworks a preferred stack without one of its own ("TypeScript and
+  Tailwind CSS") is used with. Read by stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
   platform a migration leaves to what is ruled out: neither the stack nor the dependencies recommend one of them.
+- `contradictsPlainly` / `requiresPlainly` (`src/analysis/certainty.ts`) — the one certainty test of the two conflict
+  gaps that read free text (`capability-conflict`, `project-type-conflict`). They block only when both sides are plain
+  statements: a capability's own name with neutral words ("Online shop", "No online shop"), `constraints.mustUse` or
+  `project.type`. Any other wording that may contradict (a part, audience, place, time, manner or link, or a word the
+  test does not know) gives an `important` gap whose assumption says what the plan builds, so a misread phrase costs a
+  question and never blocks the plan.
 - `bookingContext` (`src/analysis/gaps.ts`) — rooms, tables or appointments, so the booking gap and dependency name
   the same class of provider (hotel booking engines, table reservation systems or schedulers).
 - `lifecycleOrder` / `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) — the one workflow lifecycle order: a
@@ -125,7 +132,7 @@ AI, dashboard, ...) stay custom.
 | --- | --- | --- |
 | `ready-to-start` | No gaps | Execute workflows |
 | `ready-with-assumptions` | Only non-blocking gaps, each with a documented assumption | Execute workflows; assumptions visible in plan |
-| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction, requirements that contradict each other) | Ask only the blocking questions (CLI exit code 2) |
+| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction, requirements that certainly contradict each other) | Ask only the blocking questions (CLI exit code 2) |
 
 ## 5. Extension points
 
