@@ -1927,7 +1927,7 @@
       "symbol": "frontMatterName",
       "category": "bug",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
@@ -1954,7 +1954,7 @@
       "symbol": "agentTools",
       "category": "bug",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
@@ -1980,7 +1980,7 @@
       "symbol": "toolsOf",
       "category": "bug",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
@@ -2006,7 +2006,7 @@
       "symbol": "progress",
       "category": "bug",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
@@ -2032,7 +2032,7 @@
       "symbol": "rows",
       "category": "bug",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
@@ -2042,6 +2042,57 @@
       "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts finds the PR and State cells by the header's column names, so a further column changes nothing, and a table without them is an error. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
+      ]
+    },
+    {
+      "id": "GF-0075",
+      "title": "Notes with Windows line endings (CRLF) are rejected as containing a forbidden control character",
+      "aliases": [],
+      "graphifyKeys": [
+        "9523c001599efd6c66f66bfe7483e075bb1ba7678ad7bfe3c18a5cde9b809ce8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015713495"
+      ],
+      "file": "src/brief/schema.ts",
+      "symbol": "notes",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "bacc5dc19fdead2ff30ebf8e2435b89055e8d1cc1742f1e165bccfefdb5070e3"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in fcc932f: every brief text reads a Windows line end (CRLF) as a newline before the character check, as YAML already does, so notes written on Windows pass from a JSON brief too; a carriage return alone is still refused. Graphify's gate for this review (review_status for PR #7 at bacc5dc): advisory, blocking_count 0; the review said its investigation did not finish.",
+      "evidence": [
+        "test:tests/brief-input.test.ts › reads a Windows line end as a newline in every text, and refuses a carriage return alone (GF-0075)"
+      ]
+    },
+    {
+      "id": "GF-0076",
+      "title": "Verify-run step check repeats part of the ordered block check",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/runs/157572844763"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "ciWorkflowProblems",
+      "category": "cleanup",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "bacc5dc19fdead2ff30ebf8e2435b89055e8d1cc1742f1e165bccfefdb5070e3"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in fcc932f: the separate search for the lint, typecheck, test and build steps anywhere in the job is gone; the ordered block after the second policy check requires the same steps and more, so every ci.yml the search refused is still refused, with one message instead of two. Graphify reported it only in its review summary (investigation, cleanup), with no inline comment and so no finding key. Graphify's gate for this review (review_status for PR #7 at bacc5dc): advisory, blocking_count 0; the review said its investigation did not finish.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its lint step (Part I finding 004)",
+        "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its build step (Part I finding 004)"
       ]
     }
   ]
