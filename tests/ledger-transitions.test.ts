@@ -44,10 +44,11 @@ const step = (from: string, to: string) => ({ date: DAY, from, to, reason: "why"
 const change = (was: Patch, now: Patch) => checkTransitions(ledgerOf(entry(1, was)), ledgerOf(entry(1, now))).map((p) => p.problem);
 
 describe("Part I P25 checkTransitions: ordinary changes need none of the optional fields", () => {
-  it("the repository's ledger passes against itself and against an empty ledger", () => {
+  // Not against an empty ledger: a step that needs no history item leaves no trace, so a valid ledger need not replay
+  // from nothing. Real changes are checked in CI (check:ledger -- --since origin/main).
+  it("the repository's ledger passes against itself", () => {
     const ledger = parseLedger(JSON.parse(readFileSync(join(ROOT, DEFAULT_LEDGER), "utf8")));
     expect(checkTransitions(ledger, ledger)).toEqual([]);
-    expect(checkTransitions(ledgerOf(), ledger)).toEqual([]);
   });
 
   it("open to a resolved status with evidence, a new entry and an appended head pass", () => {
@@ -62,35 +63,46 @@ describe("Part I P25 checkTransitions: ordinary changes need none of the optiona
     for (const resolved of [REFUTED, ACCEPTED]) expect(change(OPEN, resolved)).toEqual([]);
   });
 
-  it("adding a state that refines the status, a category or a relation to a resolved entry passes", () => {
-    expect(change(FIXED, { ...FIXED, state: "stale", rootCauseCategory: "functional" })).toEqual([]);
-    expect(change(REFUTED, { ...REFUTED, state: "not-actionable", severityLevel: "low" })).toEqual([]);
+  it("adding a category, a severity level or a root cause group to a resolved entry passes", () => {
+    expect(change(FIXED, { ...FIXED, rootCauseCategory: "functional" })).toEqual([]);
+    expect(change(REFUTED, { ...REFUTED, severityLevel: "low", rootCauseGroup: "g" })).toEqual([]);
   });
 });
 
 describe("Part I P25 checkTransitions: the transitions of PART-I.md §4", () => {
   const state = (s: string) => ({ status: "open", state: s });
 
-  it.each([
-    ["new", state("new"), [state("investigating"), state("confirmed"), state("known-open"), REFUTED, ACCEPTED]],
-    ["investigating", state("investigating"), [state("confirmed"), state("known-open"), FIXED, REFUTED, ACCEPTED]],
-    ["confirmed", state("confirmed"), [state("known-open"), FIXED, REFUTED, ACCEPTED]],
-    ["known-open", state("known-open"), [FIXED, REFUTED, ACCEPTED]],
-    ["reopened", state("reopened"), [state("investigating"), state("confirmed"), state("known-open"), FIXED, REFUTED, ACCEPTED]],
-  ])("from %s, each allowed step passes without a history item", (_name, was, allowed) => {
-    for (const now of allowed) expect(change(was, now), JSON.stringify(now)).toEqual([]);
+  it.each(["new", "investigating", "confirmed", "known-open", "reopened"])("from %s, each allowed step passes without a history item", (from) => {
+    for (const now of [state("investigating"), state("confirmed"), state("known-open"), FIXED, REFUTED, ACCEPTED]) {
+      expect(change(state(from), now), JSON.stringify(now)).toEqual([]);
+    }
   });
 
   it("refuses steps §4 does not allow", () => {
-    expect(change(state("new"), FIXED)).toEqual([expect.stringContaining("new → fixed is not an allowed transition")]);
+    const reopened = [expect.stringContaining("new → reopened is not an allowed transition")];
     expect(change(state("confirmed"), OPEN)).toEqual([expect.stringContaining("confirmed → new is not an allowed transition")]);
-    expect(change(OPEN, state("reopened"))).toEqual([expect.stringContaining("new → reopened is not an allowed transition")]);
+    expect(change(OPEN, state("reopened"))).toEqual(reopened);
+    expect(change(OPEN, { ...state("reopened"), history: [step("open", "reopened")] })).toEqual(reopened);
+  });
+
+  it.each([
+    ["stale", FIXED],
+    ["not-actionable", REFUTED],
+  ])("a resolved entry whose status stays becomes %s only with a history item", (refined, was) => {
+    const now = { ...was, state: refined };
+    expect(change(was, now)).toEqual([`${was.status} → ${refined} needs a history item`]);
+    expect(change(was, { ...now, history: [step(was.status, refined)] })).toEqual([]);
+    expect(change(now, now)).toEqual([]);
+    expect(change(OPEN, now)).toEqual([]); // resolved in this change
+    expect(change(was, { ...now, history: [step(was.status, "reopened")] })).toEqual([]); // resolved again in it
+    expect(checkTransitions(ledgerOf(), ledgerOf(entry(1, now)))).toEqual([]);
   });
 
   it("history items carry an entry over several steps made since the base, and each step must be allowed", () => {
     expect(change(state("new"), { ...FIXED, history: [step("new", "confirmed"), step("confirmed", "fixed")] })).toEqual([]);
     expect(change(state("new"), { ...FIXED, history: [step("new", "confirmed")] })).toEqual([]);
-    expect(change(state("new"), { ...FIXED, history: [step("new", "fixed")] })).toEqual([expect.stringContaining("new → fixed is not an allowed transition")]);
+    expect(change(state("new"), { ...FIXED, history: [step("new", "fixed")] })).toEqual([]);
+    expect(change(state("new"), { ...FIXED, history: [step("confirmed", "new")] })).toEqual([expect.stringContaining("confirmed → new is not an allowed transition")]);
     expect(change(OPEN, { ...FIXED, history: [step("open", "fixed")] })).toEqual([]);
   });
 
@@ -158,6 +170,29 @@ describe("Part I P25 checkTransitions: the transitions of PART-I.md §4", () => 
     expect(from(was, { ...FIXED, ...link("GF-0002") })).toEqual([expect.stringContaining("duplicateOf changed from GF-0001 to GF-0002")]);
     expect(from(was, { ...FIXED, ...link("GF-0002"), history: [step("duplicate", "duplicate")] })).toEqual([]);
   });
+
+  it("an entry linked without an item may then follow its canonical entry with one, or leave it", () => {
+    const link = { state: "duplicate", duplicateOf: "GF-0001" };
+    const after = (canonical: Patch, was: Patch, now: Patch) =>
+      checkTransitions(ledgerOf(entry(1), entry(2, was)), ledgerOf(entry(1, canonical), entry(2, now))).map((p) => p.problem);
+    const fixed = step("open", "fixed");
+    expect(after(FIXED, OPEN, { ...FIXED, ...link, history: [fixed] })).toEqual([]);
+    expect(after(FIXED, state("confirmed"), { ...FIXED, ...link, history: [fixed] })).toEqual([]);
+    const refuted = [fixed, step("duplicate", "reopened")];
+    expect(after(FIXED, OPEN, { ...state("reopened"), history: refuted })).toEqual([]);
+    expect(after(FIXED, OPEN, { ...FIXED, history: refuted })).toEqual([]);
+    // Its canonical entry was reopened and dismissed after the fix: a duplicate follows, an entry of its own may not.
+    const redecided = [fixed, step("fixed", "false-positive")];
+    const canonical = { ...REFUTED, history: [fixed, step("fixed", "reopened")] };
+    expect(after(canonical, OPEN, { ...REFUTED, ...link, history: redecided })).toEqual([]);
+    expect(after(canonical, OPEN, { ...REFUTED, history: redecided })).toEqual([
+      expect.stringContaining("fixed → false-positive: a resolved entry changes only by a reopen"),
+    ]);
+    // Linked only after its own fix, as its first item shows, or resolved in the base: the link needs an item.
+    const needsItem = [expect.stringContaining("fixed → duplicate needs a history item")];
+    expect(after(FIXED, OPEN, { ...FIXED, ...link, history: [step("open", "confirmed"), step("confirmed", "fixed")] })).toEqual(needsItem);
+    expect(after(FIXED, FIXED, { ...FIXED, ...link })).toEqual(needsItem);
+  });
 });
 
 describe("Part I P25 checkTransitions: nothing recorded is lost", () => {
@@ -171,6 +206,17 @@ describe("Part I P25 checkTransitions: nothing recorded is lost", () => {
     const keyless = { graphifyKeys: [] };
     expect(change(keyless, { ...keyless, title: "Something else" })).toEqual([expect.stringContaining("replaced by another finding")]);
     expect(change(keyless, { ...keyless, title: "Clearer wording", aliases: ["Finding number 1"] })).toEqual([]);
+  });
+
+  it("refuses a blocking flag lowered from true, which would let an agent dismiss a blocking finding", () => {
+    const decided = { ...REFUTED, evidence: [...REFUTED.evidence, "user-decision:2026-12-20 chat"] };
+    const lowered = (to: string) => [`blocking was lowered from true to ${to}: only the user dismisses a blocking finding (user-decision: evidence)`];
+    expect(change({ blocking: true }, { ...REFUTED, blocking: false })).toEqual(lowered("false"));
+    expect(change({ blocking: true }, { blocking: "unknown" })).toEqual(lowered("unknown"));
+    expect(change({ ...decided, blocking: true }, { ...REFUTED, blocking: false })).toEqual(lowered("false"));
+    expect(change({ blocking: true }, { ...decided, blocking: true })).toEqual([]);
+    expect(change({ blocking: "unknown" }, { blocking: false })).toEqual([]); // settled by reading the gate
+    expect(change({ blocking: false }, { blocking: true })).toEqual([]);
   });
 
   it("history and recurrences are append-only; only a pending recurrence may change, by its classification", () => {
@@ -206,6 +252,29 @@ describe("Part I P25 checkTransitions: nothing recorded is lost", () => {
     expect(change(FIXED, { ...FIXED, history, recurrences: [regression] })).toEqual([]);
     // Once recorded, it needs no second reopen.
     expect(change({ ...FIXED, history, recurrences: [regression] }, { ...FIXED, history, recurrences: [regression] })).toEqual([]);
+  });
+
+  it("a regression needs a reopen dated on or after it, from a resolved entry or a duplicate", () => {
+    const post = (commit: string, date: string) => ({ key: KEY, commit, date, outcome: "regression", note: "the test fails there" });
+    const reopen = (date: string) => ({ ...step("fixed", "reopened"), date });
+    const recurrences = [post(HEAD_B, "2026-12-21"), post("c".repeat(40), "2026-12-23")];
+    expect(change(FIXED, { ...FIXED, history: [reopen("2026-12-21")], recurrences })).toEqual([
+      expect.stringContaining("recurrence 2 (commit ccccccc) is a regression, but the entry was not reopened on or after 2026-12-23"),
+    ]);
+    expect(change(FIXED, { ...FIXED, history: [reopen("2026-12-21"), reopen("2026-12-23")], recurrences })).toEqual([]);
+    expect(change(FIXED, { ...FIXED, history: [reopen("2026-12-23")], recurrences })).toEqual([]);
+
+    const refused = [expect.stringContaining("is a regression, but the entry was not reopened")];
+    const one = [post(HEAD_B, DAY)];
+    // Items between open states reopen nothing.
+    const added = (now: Patch) => checkTransitions(ledgerOf(), ledgerOf(entry(1, now))).map((p) => p.problem);
+    expect(added({ ...FIXED, history: [step("open", "open")], recurrences: one })).toEqual(refused);
+    expect(added({ ...FIXED, history: [step("confirmed", "open")], recurrences: one })).toEqual(refused);
+    // Open in the base, but fixed before the finding was posted again.
+    expect(change(OPEN, { ...FIXED, recurrences: one })).toEqual(refused);
+    // Already posted again while open in the base: classified when the entry is fixed.
+    const pending = { key: KEY, commit: HEAD_B, date: DAY, outcome: "pending" };
+    expect(change({ ...OPEN, state: "reopened", recurrences: [pending] }, { ...FIXED, recurrences: one })).toEqual([]);
   });
 });
 

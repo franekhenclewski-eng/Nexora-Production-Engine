@@ -16,6 +16,7 @@ import {
   POSSIBLE_MATCH_THRESHOLD,
   RECURRENCE_OUTCOMES,
   REOPEN_REASON,
+  STATES_BY_STATUS,
   type Ledger,
   type LedgerEntry,
   type LedgerState,
@@ -41,7 +42,8 @@ const sameCommit = (a: string, b: string): boolean => a.startsWith(b) || b.start
 
 /**
  * Completes one recordReview call: `before` is the ledger it was given and `after` the one it returned, for the same
- * `review` and `seenAt`. Changes no status, and recording the same review again adds nothing.
+ * `review` and `seenAt`. Changes no status, and recording the same review again adds nothing. A reopened entry loses
+ * its `resolvedAt`: a stale one would later turn the reviews recorded while it was open into recurrences.
  *
  * A recurrence is a finding with a Graphify key whose entry was resolved in `before`, on a commit that the entry's
  * `heads` did not hold. Two dates refine that when the entry has a `resolvedAt`: a review older than it is no
@@ -61,6 +63,7 @@ export function recordRegistry(before: Ledger, after: Ledger, review: Review, se
       next.recurrences = [...(next.recurrences ?? []), { key, commit: review.headSha, date: seenAt, outcome: "pending" }];
     }
     if (reopened.has(entry.id)) {
+      delete next.resolvedAt;
       const follows = entry.state === "duplicate"; // reopened with its canonical entry, and still its duplicate
       if (!follows) next.state = "reopened";
       const item: HistoryItem = {
@@ -102,7 +105,7 @@ export function renderPendingRecurrences(ledger: Ledger): string {
   if (pending.length === 0) return "";
   return [
     "Recurrences to classify (outcome pending): re-run the entry's evidence on the commit, then set the outcome with a note.",
-    "`regression`: the defect is back, so reopen the entry (status open, state reopened, a history item);",
+    "`regression`: the defect is back, so reopen the entry (status open, state reopened, a history item) and remove its resolvedAt;",
     "`stale`: the fix still holds; `not-actionable`: the dismissal or the accepted risk still stands.",
     ...pending.map(
       ({ entry, recurrence: r }) =>
@@ -127,18 +130,16 @@ export interface TransitionProblem {
 type Stage = Exclude<LedgerState, "duplicate" | "stale" | "not-actionable"> | Exclude<LedgerStatus, "open">;
 type Target = Stage | "duplicate";
 
-const RESOLUTIONS: readonly Target[] = ["fixed", "duplicate", "false-positive", "user-accepted"];
+/** Open work moves freely between these states, and from each to a resolution. */
+const FROM_OPEN: readonly Target[] = ["investigating", "confirmed", "known-open", "fixed", "duplicate", "false-positive", "user-accepted"];
 
-/**
- * The changes allowed without a history item (PART-I.md §4 "Allowed transitions"). §4 names no way out of known-open
- * and reopened, and no step from investigating to confirmed; the ones here are the least that let work go on.
- */
+/** The changes allowed without a history item (PART-I.md §4 "Allowed transitions"). */
 const ALLOWED: Record<Stage, readonly Target[]> = {
-  new: ["investigating", "confirmed", "known-open", "duplicate", "false-positive", "user-accepted"],
-  investigating: ["confirmed", "known-open", ...RESOLUTIONS],
-  confirmed: ["known-open", ...RESOLUTIONS],
-  "known-open": RESOLUTIONS,
-  reopened: ["investigating", "confirmed", "known-open", ...RESOLUTIONS],
+  new: FROM_OPEN,
+  investigating: FROM_OPEN,
+  confirmed: FROM_OPEN,
+  "known-open": FROM_OPEN,
+  reopened: FROM_OPEN,
   fixed: [],
   "false-positive": [],
   "user-accepted": [],
@@ -149,12 +150,7 @@ const ALLOWED_WITH_HISTORY: readonly Target[] = ["reopened", "duplicate"];
 const isResolved = (stage: Stage): boolean => ALLOWED[stage].length === 0;
 
 type Position =
-  | {
-      duplicate: false;
-      stage: Stage;
-      /** An open entry that records no state: its investigation is not tracked, so it may go straight to fixed. */
-      untracked: boolean;
-    }
+  | { duplicate: false; stage: Stage }
   | { duplicate: true; /** undefined: whatever its canonical entry's is */ status: LedgerStatus | undefined };
 
 function stageOf(label: Exclude<LedgerStatus | LedgerState, "duplicate" | "open">): Stage {
@@ -165,9 +161,8 @@ function stageOf(label: Exclude<LedgerStatus | LedgerState, "duplicate" | "open"
 
 function positionOf(entry: Pick<LedgerEntry, "status" | "state">): Position {
   if (entry.state === "duplicate") return { duplicate: true, status: entry.status };
-  const untracked = entry.status === "open" && entry.state === undefined;
   const stage = entry.state !== undefined ? stageOf(entry.state) : entry.status === "open" ? "new" : entry.status;
-  return { duplicate: false, stage, untracked };
+  return { duplicate: false, stage };
 }
 
 class RefusedTransition extends Error {}
@@ -179,8 +174,8 @@ function moveSilently(at: Position, target: Target): Position {
     throw new RefusedTransition(`duplicate → ${target} needs a history item duplicate → reopened (the link was refuted)`);
   }
   if (target === at.stage) return at;
-  if (ALLOWED[at.stage].includes(target) || (at.untracked && target === "fixed")) {
-    return target === "duplicate" ? { duplicate: true, status: undefined } : { duplicate: false, stage: target, untracked: false };
+  if (ALLOWED[at.stage].includes(target)) {
+    return target === "duplicate" ? { duplicate: true, status: undefined } : { duplicate: false, stage: target };
   }
   if (isResolved(at.stage)) {
     throw new RefusedTransition(
@@ -208,19 +203,42 @@ function followItem(at: Position, item: HistoryItem): Position {
   }
   if (here.duplicate) {
     if (to === "duplicate") return here;
-    if (to === "reopened" || (from === "duplicate" && to === "open")) return { duplicate: false, stage: "reopened", untracked: false };
+    if (to === "reopened" || (from === "duplicate" && to === "open")) return { duplicate: false, stage: "reopened" };
     if (isStatus(to)) return { duplicate: true, status: to };
     throw new RefusedTransition(`${name}: a duplicate follows its canonical entry's status, or leaves it as reopened`);
   }
-  if (to === "open") return isResolved(here.stage) ? { duplicate: false, stage: "reopened", untracked: false } : here;
+  if (to === "open") return isResolved(here.stage) ? { duplicate: false, stage: "reopened" } : here;
   const target: Target = to === "duplicate" ? to : stageOf(to);
   if (isResolved(here.stage) && ALLOWED_WITH_HISTORY.includes(target)) {
-    return target === "duplicate" ? { duplicate: true, status: undefined } : { duplicate: false, stage: "reopened", untracked: false };
+    return target === "duplicate" ? { duplicate: true, status: undefined } : { duplicate: false, stage: "reopened" };
   }
   return moveSilently(here, target);
 }
 
-const isReopen = (item: HistoryItem): boolean => item.to === "reopened" || item.to === "open";
+/**
+ * Replays the appended history `items` from `at` and passes the position they lead to on to `finish`; throws
+ * RefusedTransition when the items or `finish` refuse. An open entry may become a duplicate without an item, so when
+ * the plain replay is refused, an item open → <resolution> is also read as that duplicate following its canonical entry.
+ */
+function replay(at: Position, items: readonly HistoryItem[], finish: (end: Position) => void): void {
+  const [item, ...rest] = items;
+  if (!item) return finish(at);
+  try {
+    replay(followItem(at, item), rest, finish);
+  } catch (refusal) {
+    const maybeLinked = !at.duplicate && !isResolved(at.stage) && item.from === "open" && item.to !== "open" && isStatus(item.to);
+    if (!(refusal instanceof RefusedTransition) || !maybeLinked) throw refusal;
+    try {
+      replay(followItem({ duplicate: true, status: "open" }, item), rest, finish);
+    } catch (error) {
+      throw error instanceof RefusedTransition ? refusal : error;
+    }
+  }
+}
+
+/** An item that takes a resolved entry, or a duplicate, back to open work; open → open reopens nothing. */
+const isReopen = ({ from, to }: HistoryItem): boolean =>
+  (to === "reopened" || to === "open") && (from === "duplicate" || (from !== "open" && !(STATES_BY_STATUS.open as readonly string[]).includes(from)));
 
 /**
  * Checks every change from `base` to `head` against PART-I.md §4 and returns what it refuses ([] when all is
@@ -242,7 +260,7 @@ export function checkTransitions(base: Ledger, head: Ledger): TransitionProblem[
   return problems;
 }
 
-/** What `now` no longer holds of the lists that only grow. */
+/** What `now` no longer holds of the lists that only grow, and a lowered `blocking`. */
 function lostRecords(was: LedgerEntry, now: LedgerEntry): string[] {
   const problems: string[] = [];
   const lost = (what: string, gone: string[]) => {
@@ -250,6 +268,9 @@ function lostRecords(was: LedgerEntry, now: LedgerEntry): string[] {
   };
   lost("heads", was.heads.filter((h) => !now.heads.some((n) => n.startsWith(h))));
   lost("graphifyKeys", was.graphifyKeys.filter((k) => !now.graphifyKeys.includes(k)));
+  if (was.blocking === true && now.blocking !== true) {
+    problems.push(`blocking was lowered from true to ${now.blocking}: only the user dismisses a blocking finding (user-decision: evidence)`);
+  }
   lost("externalIds", (was.externalIds ?? []).filter((id) => !now.externalIds?.includes(id)));
   const titles = new Set([now.title, ...now.aliases].map(normalizeTitle));
   const sharesKey = was.graphifyKeys.some((k) => now.graphifyKeys.includes(k));
@@ -273,18 +294,25 @@ function stateProblems(was: LedgerEntry | undefined, now: LedgerEntry): string[]
   const problems: string[] = [];
   const appended = (now.history ?? []).slice(was?.history?.length ?? 0);
   try {
-    let at: Position = was ? positionOf(was) : { duplicate: false, stage: "new", untracked: true };
-    for (const item of appended) at = followItem(at, item);
-    const end = positionOf(now);
-    if (end.duplicate) {
-      at = moveSilently(at, "duplicate");
-      if (at.duplicate && at.status !== undefined && at.status !== now.status) {
-        throw new RefusedTransition(`a duplicate's status changed from ${at.status} to ${now.status}: it needs a history item ${at.status} → ${now.status}`);
+    replay(was ? positionOf(was) : { duplicate: false, stage: "new" }, appended, (at) => {
+      const end = positionOf(now);
+      if (!end.duplicate) {
+        moveSilently(at, end.stage);
+        return;
+      }
+      const linked = moveSilently(at, "duplicate");
+      if (linked.duplicate && linked.status !== undefined && linked.status !== now.status) {
+        throw new RefusedTransition(`a duplicate's status changed from ${linked.status} to ${now.status}: it needs a history item ${linked.status} → ${now.status}`);
       }
       if (was?.duplicateOf !== undefined && was.duplicateOf !== now.duplicateOf && !appended.some((h) => h.to === "duplicate")) {
         throw new RefusedTransition(`duplicateOf changed from ${was.duplicateOf} to ${now.duplicateOf}: it needs a history item duplicate → duplicate`);
       }
-    } else moveSilently(at, end.stage);
+    });
+    // `stale` and `not-actionable` are no stages, so the replay does not see them appear on a resolved entry.
+    const refined = now.state === "stale" || now.state === "not-actionable" ? now.state : undefined;
+    if (refined && was?.status === now.status && was.state !== refined && !appended.some((h) => h.to === refined || isReopen(h))) {
+      throw new RefusedTransition(`${now.status} → ${refined} needs a history item`);
+    }
   } catch (error) {
     if (!(error instanceof RefusedTransition)) throw error;
     problems.push(error.message);
@@ -294,8 +322,10 @@ function stateProblems(was: LedgerEntry | undefined, now: LedgerEntry): string[]
     // While the entry is open it is being worked on, and the merge gate refuses it anyway.
     if (r.outcome === "pending" && now.status !== "open") problems.push(`${what} is not classified: set its outcome (regression, stale or not-actionable) and a note`);
     const newlyRegression = r.outcome === "regression" && was?.recurrences?.[i]?.outcome !== "regression";
-    if (newlyRegression && was?.status !== "open" && !appended.some(isReopen)) {
-      problems.push(`${what} is a regression, but the entry was not reopened: set status open, state reopened and add a history item`);
+    // Open in the base when the finding was posted again, or open now: there was or is nothing to reopen.
+    const wasOpen = was?.status === "open" && (now.status === "open" || was.recurrences?.[i] !== undefined);
+    if (newlyRegression && !wasOpen && !appended.some((h) => isReopen(h) && h.date >= r.date)) {
+      problems.push(`${what} is a regression, but the entry was not reopened on or after ${r.date}: set status open, state reopened and add a history item`);
     }
   });
   return problems;
@@ -321,7 +351,7 @@ export interface LookupQuery {
   file?: string | undefined;
   symbol?: string | undefined;
   title?: string | undefined;
-  /** Words that must all occur somewhere in the entry (title, aliases, file, symbol, resolution, notes, ...). */
+  /** Words that must all occur somewhere in the entry (id, external ids, title, aliases, file, symbol, resolution, notes, ...). */
   words?: string | undefined;
 }
 
@@ -355,9 +385,9 @@ export function lookupFindings(ledger: Ledger, query: LookupQuery): LookupResult
     const similarity = title ? Math.max(...titles.map((t) => titleSimilarity(t, title))) : undefined;
     const entryPath = normalizePath(entry.file);
     const searched = () =>
-      normalizeTitle([entry.id, ...titles, entry.file, entry.symbol, entry.category, entry.rootCauseCategory, entry.rootCauseGroup, entry.resolution, entry.notes].filter(Boolean).join(" "));
+      normalizeTitle([entry.id, ...(entry.externalIds ?? []), ...titles, entry.file, entry.symbol, entry.category, entry.rootCauseCategory, entry.rootCauseGroup, entry.resolution, entry.notes].filter(Boolean).join(" "));
     const holds: Record<LookupBasis, boolean> = {
-      id: id !== undefined && (entry.id.toLowerCase() === id.toLowerCase() || (entry.externalIds ?? []).includes(id)),
+      id: id !== undefined && [entry.id, ...(entry.externalIds ?? [])].some((known) => known.toLowerCase() === id.toLowerCase()),
       key: key !== undefined && entry.graphifyKeys.some((k) => k.startsWith(key)),
       fingerprint:
         path !== undefined && title !== undefined && titles.some((t) => fingerprint({ file: entry.file, symbol: entry.symbol, title: t }) === fingerprint({ file: path, symbol, title })),

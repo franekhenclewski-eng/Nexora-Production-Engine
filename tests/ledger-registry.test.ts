@@ -82,6 +82,8 @@ describe("Part I P25 recordRegistry: recurrences of resolved findings", () => {
     expect(keyless.entries[0]!.heads).toEqual([HEAD_A, HEAD_B]);
     const dated: Review = { ...review([posted(1)]), seenAt: "2026-12-21" };
     expect(record(keyless, dated).entries[0]!.recurrences).toHaveLength(1);
+    // Dates have no time of day: a review from the day of the resolution may be older than it.
+    expect(record(keyless, { ...dated, seenAt: "2026-12-20" }).entries[0]).not.toHaveProperty("recurrences");
     // Without a date of its own the review could be a replay of an old one.
     expect(record(keyless, review([posted(1)])).entries[0]).not.toHaveProperty("recurrences");
   });
@@ -91,7 +93,7 @@ describe("Part I P25 recordRegistry: recurrences of resolved findings", () => {
     expect(pendingRecurrences(after).map((p) => p.entry.id)).toEqual(["GF-0002"]);
     const report = renderPendingRecurrences(after);
     expect(report).toContain("- GF-0002 (fixed): commit bbbbbbb, 2026-12-21, key 222222222222… — Finding number 2");
-    expect(report).toContain("reopen the entry (status open, state reopened, a history item)");
+    expect(report).toContain("reopen the entry (status open, state reopened, a history item) and remove its resolvedAt");
     expect(renderPendingRecurrences(ledgerOf(entry(1, FIXED)))).toBe("");
   });
 });
@@ -114,6 +116,19 @@ describe("Part I P25 recordRegistry: the GF-0045 reopen", () => {
     // Fixed later in the same PR, its recurrence has to be classified.
     const fixed = ledgerOf({ ...after.entries[0], ...FIXED, state: undefined });
     expect(checkTransitions(base, fixed).map((p) => p.problem)).toEqual([expect.stringContaining("is not classified")]);
+  });
+
+  it("a reopened entry loses its resolvedAt, so a review recorded while it was open is no recurrence after the next fix", () => {
+    const after = record(ledgerOf(entry(1, { ...REFUTED, resolvedAt: "2026-12-20" })), blocking);
+    expect(after.entries[0]).toMatchObject({ status: "open", state: "reopened" });
+    expect(after.entries[0]).not.toHaveProperty("resolvedAt");
+    const whileOpen: Review = { ...review([posted(1)], HEAD_C), seenAt: "2026-12-22" };
+    const reposted = record(after, whileOpen, "2026-12-22");
+    const fixed = ledgerOf({ ...reposted.entries[0], ...FIXED, state: undefined });
+    expect(fixed.entries[0]!.recurrences?.map((r) => r.commit)).toEqual([HEAD_B]);
+    // --update is normally given the PR's whole comment list, so it replays that review.
+    expect(record(fixed, whileOpen, "2026-12-22").entries[0]!.recurrences).toEqual(fixed.entries[0]!.recurrences);
+    expect(ledgerMetrics(fixed).daysToResolve.measured).toBe(0);
   });
 
   // The ledgers a recordReview that keeps state and duplicateOf valid returns, built by hand: the registry step must
@@ -211,6 +226,8 @@ describe("Part I P25 ledger:lookup", () => {
   it("finds an entry by id, external id, key prefix or exact title in any file", () => {
     expect(ids({ id: "gf-0003" })).toEqual(["GF-0003"]);
     expect(ids({ id: "R-guard-1" })).toEqual(["GF-0002"]);
+    expect(ids({ id: "r-guard-1" })).toEqual(["GF-0002"]);
+    expect(ids({ words: "R-guard-1" })).toEqual(["GF-0002"]);
     expect(ids({ key: "44444444" })).toEqual(["GF-0004"]);
     expect(lookupFindings(ledger, { title: "a PIPE splits the table row!" })[0]).toMatchObject({ entry: { id: "GF-0003" }, bases: ["title", "similar-title"] });
     expect(() => ids({ key: "123" })).toThrow(/at least its first 8 characters/);

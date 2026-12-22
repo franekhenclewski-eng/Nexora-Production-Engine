@@ -130,7 +130,9 @@ no `state`.
    - **known-open** — already recorded and still being fixed;
    - **recurring-resolved** — recorded as fixed / false positive / user-accepted. `npm run check:ledger`
      re-runs its evidence. If it holds, do not re-work it: report it as *known recurring (GF-nnnn)* and answer the
-     Graphify comment with the entry and evidence. If it fails, set the entry back to `open` and fix it.
+     Graphify comment with the entry and evidence. If it fails, reopen the entry (`status: open`,
+     `state: reopened` and a `history` item, see [Recurrences](#recurrences)) and fix it; keep the item even when the
+     fix is in the same PR.
      An entry closed as `false-positive` without `user-decision:` evidence that a review Graphify gates as
      blocking reports is not left alone: step 3 reopens it, and this report already shows it as
      *known-open (to be reopened by --update)* and names its duplicates — fix it, or get the user's
@@ -163,15 +165,17 @@ still to classify. For each, re-run the entry's evidence on that commit and set 
 - `stale`: the fix still holds;
 - `not-actionable`: the dismissal, or the risk the user accepted, still stands;
 - `regression`: the defect is back. Reopen the entry: `status: open`, `state: reopened`, and a `history` item such as
-  `{ "date": "2026-12-22", "from": "fixed", "to": "reopened", "reason": "…" }`.
+  `{ "date": "2026-12-22", "from": "fixed", "to": "reopened", "reason": "…" }`, dated on or after the recurrence. Remove
+  its `resolvedAt`.
 
-Set `resolvedAt` when you resolve an entry. It keeps a late-recorded review from before the resolution from counting as a
-recurrence. It also catches a re-post on a commit that was first recorded from keyless `review_status` input; without
-`resolvedAt` that recurrence is lost, so prefer the PR's comments as input.
+Set `resolvedAt` when you resolve an entry, and again when you resolve it after a reopen. It keeps a late-recorded review
+from before the resolution from counting as a recurrence. It also catches a re-post on a commit that was first recorded
+from keyless `review_status` input, when the review is dated after the day in `resolvedAt`; on the same day, or without
+`resolvedAt`, that recurrence is lost, so prefer the PR's comments as input.
 
 An entry that `--update` itself reopens (GF-0045, step 3 above) gets `state: reopened` and a `history` item, and a
-duplicate that is reopened with its canonical entry gets a `history` item too. A pending recurrence of an open entry may
-wait until the entry is resolved.
+duplicate that is reopened with its canonical entry gets a `history` item too; both lose their `resolvedAt`. A pending
+recurrence of an open entry may wait until the entry is resolved.
 
 `--update` can now write `recurrences`, `history` and `state`, so it needs a `main` whose schema knows them
 ([Extending the schema](#extending-the-schema)).
@@ -184,27 +188,28 @@ that. CI runs it with `--since origin/main`, right after the build; `npm run ver
 when there is no such commit, no ledger there, or a ledger that the current schema refuses.
 
 - An entry is never removed or replaced by another finding. `heads`, `graphifyKeys`, `externalIds`, `history` and
-  `recurrences` only grow; the one change inside them is the classification of a pending recurrence.
+  `recurrences` only grow; the one change inside them is the classification of a pending recurrence. `blocking` is never
+  lowered from `true`.
 - An entry without a `state` needs no new field for an ordinary change: open → resolved, a new entry, more heads.
-- With a `state`: `new` → `investigating`, `confirmed`, `known-open`, a duplicate, `false-positive` or `user-accepted`,
-  but not straight to `fixed`; `investigating` → `confirmed`; `investigating`, `confirmed`, `known-open` and `reopened` →
-  any resolution or a duplicate; `investigating`, `confirmed` and `reopened` → `known-open`; `reopened` → `investigating`
-  or `confirmed`.
+- An open entry, whatever its `state`, may become `investigating`, `confirmed`, `known-open`, a duplicate or resolved
+  without a `history` item, but not `new` again, and `reopened` only from a resolution or a refuted duplicate link.
+- A resolved entry whose status stays gets `state: stale` or `not-actionable` only with a `history` item.
 - A resolved entry goes back to `open` only as `state: reopened` with a `history` item. One resolution becomes another
   only through such a reopen.
 - A resolved entry becomes a duplicate, a duplicate changes status with its canonical entry or names another one
   (`duplicate` → `duplicate`), and a duplicate whose link is refuted becomes `reopened`, each only with a `history` item.
 - The check sees only the two ends. When a PR made several steps, the new `history` items carry the entry from one to the
   other (for example `fixed` → `reopened`, and the entry is `fixed` again), and each step must be allowed.
-- A resolved entry has no `pending` recurrence, and a recurrence newly classified as `regression` needs a reopened entry.
+- A resolved entry has no `pending` recurrence, and a recurrence newly classified as `regression` needs a reopened entry:
+  when the entry is resolved again, a reopen in its new `history` items dated on or after the recurrence.
 
 ## Lookup and metrics
 
 Both commands only read the ledger and never affect triage; add `--json` for the full data.
 
 - `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>] [--symbol <s>] [--key <hex>] [--id <id>]`: run it
-  before you investigate a defect, whatever reported it. It searches every file and other wordings, says why each entry
-  matched (id, key, fingerprint, title, similar title, words, symbol, file) and names the linked entries. The results are
+  before you investigate a defect, whatever reported it. `<id>` is an entry id or an external id, in any case; the words
+  search covers both too. It searches every file and other wordings, says why each entry matched (id, key, fingerprint, title, similar title, words, symbol, file) and names the linked entries. The results are
   candidates: only a key or an exact title in the same file makes a finding known ([Matching](#matching)). The
   fingerprint (a hash of the normalised path, symbol and title) is computed, never stored.
 - `npm run ledger:metrics`: counts by status, state, origin, severity, root cause and file; open entries and duplicates;
