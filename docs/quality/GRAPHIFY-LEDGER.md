@@ -52,7 +52,8 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 
 Added in Stage I Part I (P24; design: [PART-I.md §4](../roadmap/stage-1/PART-I.md#4-error-intelligence-design-summary)).
 An entry may leave out any of them, and nothing fills in a default. `status` stays authoritative: apart from the
-schema check, triage and the merge gate read none of these fields.
+schema check and the reopen [below](#reopening-and-the-optional-fields), triage and the merge gate read none of these
+fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -86,10 +87,18 @@ know. So a new field takes two PRs:
    stays 1. No ledger entry uses the field in this PR.
 2. **Phase B, data.** Only after Phase A is merged may a PR write the field into `graphify-ledger.json`.
 
-Before Phase B writes `state` or `duplicateOf` (P25, P26): when `--update` reopens an entry (GF-0045, step 3 below), it
-changes `status` and leaves the other fields alone. An entry with `state: not-actionable`, or one that is linked to
-another by `duplicateOf`, then no longer meets the schema, and the whole `--update` fails without writing anything. P25
-has to handle this reopen before such data exists.
+### Reopening and the optional fields
+
+When `--update` reopens a dismissed entry (GF-0045, step 3 below), it keeps `state` and `duplicateOf` valid:
+
+- an entry that has a `state` gets `state: reopened`; an entry without one gets none;
+- a duplicate whose canonical entry is not reopened by the same review is detached from it: `duplicateOf` is removed, its
+  `state` becomes `reopened`, and its `notes` name the former canonical entry. Only `user-decision:` evidence cited on
+  the duplicate itself keeps it dismissed: the canonical entry's does not prevent this reopen;
+- the duplicates of a reopened entry follow it to `open` and stay its duplicates, even one the user dismissed. The
+  report lists them under "Duplicates reopened with their canonical entry".
+
+`--update` writes no `history` item for these changes yet; P25 adds that.
 
 ## Procedure after every push
 
@@ -121,7 +130,8 @@ has to handle this reopen before such data exists.
    any new key and source. The tool changes one status only: an entry closed as `false-positive` without
    `user-decision:` evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
    appended to its `notes`, and the report lists it under "Reopened by this update" (fix it, or get the user's
-   decision). Every other status change is made by hand.
+   decision). Its duplicates are reopened with it ([above](#reopening-and-the-optional-fields)). Every other status
+   change is made by hand.
 4. When a finding is fixed or refuted, edit its entry: `status`, `resolution`, `evidence`. Commit the ledger with
    the fix; `commit:` evidence can only name an earlier commit, so rely on `test:` evidence for the fix itself.
 5. Report in the PR (NEXORA-OP-1 §8): new / fixed / known recurring, each with its `GF-` id.

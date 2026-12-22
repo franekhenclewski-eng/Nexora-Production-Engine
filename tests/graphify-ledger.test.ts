@@ -11,6 +11,7 @@ import {
   LEDGER_STATUSES,
   LedgerEntrySchema,
   RECURRENCE_OUTCOMES,
+  REOPEN_REASON,
   ROOT_CAUSE_CATEGORIES,
   SEVERITY_LEVELS,
   type Ledger,
@@ -22,6 +23,7 @@ import {
   parseReviews,
   recordReview,
   renderTriage,
+  reopenedEntries,
   titleSimilarity,
   triage,
 } from "../src/quality/graphify-ledger.js";
@@ -281,13 +283,137 @@ describe("ledger schema", () => {
       expect(() => parse({ ...open, externalIds: ["review-1", "review-1"] })).toThrow(/already recorded/);
     });
 
-    it("known limitation: the GF-0045 reopen leaves the state alone, so an entry marked not-actionable fails the whole recording", () => {
-      const keyed = { ...dismissed, graphifyKeys: [KEY1] };
-      const blockingReview = review([finding({ key: KEY1 })], HEAD_B, { blocking_count: 1 });
-      expect(recordReview(parse(keyed), blockingReview, "2026-12-21").entries[0]).toMatchObject({ status: "open", blocking: true });
-      expect(() => recordReview(parse({ ...keyed, state: "not-actionable" }), blockingReview, "2026-12-21")).toThrow(
-        /state not-actionable does not belong to status open/,
-      );
+    describe("the GF-0045 reopen keeps the optional fields valid", () => {
+      const DAY = "2026-12-21";
+      const blockingReview = (...keys: string[]) =>
+        review(keys.map((key) => finding({ title: `Finding ${key[0]}`, key })), HEAD_B, { blocking_count: 1 });
+      const first = { ...dismissed, graphifyKeys: [KEY1] };
+      const duplicate = { ...dismissed, ...second, graphifyKeys: [KEY2], state: "duplicate", duplicateOf: "GF-0001" };
+      const decided = { evidence: ["user-decision:chat 2026-12-20"] };
+
+      it("an entry without optional fields is reopened as before, with no new key", () => {
+        const before = parse(first);
+        const after = recordReview(before, blockingReview(KEY1), DAY).entries[0]!;
+        expect(JSON.stringify(after)).toBe(
+          JSON.stringify({
+            ...before.entries[0],
+            aliases: ["Finding 1"],
+            symbol: finding().symbol,
+            blocking: true,
+            status: "open",
+            heads: [HEAD_A, HEAD_B],
+            lastSeenAt: DAY,
+            notes: `Reopened ${DAY}: ${REOPEN_REASON} (${WHY}).`,
+          }),
+        );
+      });
+
+      it("a reopened entry that has a state gets state reopened and keeps its other optional fields", () => {
+        const optional = { origin: "pr-review", externalIds: ["review-1"], relatedTo: ["GF-0002"], resolvedAt: "2026-12-20" };
+        const before = parse({ ...first, ...optional, state: "not-actionable" }, { ...open, ...second });
+        const after = recordReview(before, blockingReview(KEY1), DAY);
+        expect(after.entries[0]).toMatchObject({ ...optional, status: "open", state: "reopened", blocking: true });
+        expect(reopenedEntries(before, after).map((e) => e.id)).toEqual(["GF-0001"]);
+      });
+
+      it("a reopened duplicate is detached from its canonical entry, which stays dismissed", () => {
+        for (const canonical of [first, { ...first, ...decided }]) {
+          const before = parse(canonical, duplicate);
+          const after = recordReview(before, blockingReview(KEY2), DAY);
+          expect(after.entries[0]).toEqual(before.entries[0]);
+          expect(after.entries[1]).toMatchObject({ status: "open", state: "reopened", blocking: true });
+          expect(after.entries[1]).not.toHaveProperty("duplicateOf");
+          expect(after.entries[1]!.notes).toMatch(/^Reopened 2026-12-21: a review gated it as blocking.* No longer recorded as a duplicate of GF-0001\.$/);
+          expect(reopenedEntries(before, after).map((e) => e.id)).toEqual(["GF-0002"]);
+        }
+      });
+
+      it("the duplicates of a reopened entry follow its status and stay its duplicates, also one the user dismissed", () => {
+        const third = { ...duplicate, ...decided, id: "GF-0003", graphifyKeys: [] };
+        const unrelated = { ...first, id: "GF-0004", graphifyKeys: [], state: "not-actionable" };
+        const before = parse(first, duplicate, third, unrelated);
+        const after = recordReview(before, blockingReview(KEY1), DAY);
+        expect(after.entries.map((e) => [e.id, e.status, e.state, e.duplicateOf, e.blocking])).toEqual([
+          ["GF-0001", "open", undefined, undefined, true],
+          ["GF-0002", "open", "duplicate", "GF-0001", false],
+          ["GF-0003", "open", "duplicate", "GF-0001", false],
+          ["GF-0004", "false-positive", "not-actionable", undefined, false],
+        ]);
+        expect(after.entries[1]).toMatchObject({ heads: [HEAD_A], notes: "Reopened 2026-12-21 with GF-0001, its canonical entry." });
+        expect(reopenedEntries(before, after).map((e) => e.id)).toEqual(["GF-0001", "GF-0002", "GF-0003"]);
+        // Recording the same review again changes nothing.
+        expect(recordReview(after, blockingReview(KEY1), DAY)).toEqual(after);
+      });
+
+      it("a review that blocks on an entry and on its duplicate reopens both and keeps the link, in either order", () => {
+        const before = parse(first, duplicate);
+        const after = recordReview(before, blockingReview(KEY1, KEY2), DAY);
+        expect(after.entries.map((e) => [e.status, e.state, e.duplicateOf, e.blocking])).toEqual([
+          ["open", undefined, undefined, true],
+          ["open", "duplicate", "GF-0001", true],
+        ]);
+        expect(recordReview(before, blockingReview(KEY2, KEY1), DAY)).toEqual(after);
+      });
+
+      it("the history items of the reopen can be added to its result (P25)", () => {
+        const before = parse({ ...first, state: "not-actionable", history: [item] }, duplicate);
+        const after = recordReview(before, blockingReview(KEY1), DAY);
+        expect(after.entries.map((e) => e.history)).toEqual([[item], undefined]);
+        const was = new Map(before.entries.map((e) => [e.id, e]));
+        for (const e of reopenedEntries(before, after)) {
+          const old = was.get(e.id)!;
+          const change = e.state === "reopened" ? { from: old.state ?? old.status, to: e.state } : { from: old.status, to: e.status };
+          e.history = [...(e.history ?? []), { date: DAY, ...change, reason: REOPEN_REASON }];
+        }
+        expect(parseLedger(after).entries.map((e) => e.history?.map((h) => [h.from, h.to]))).toEqual([
+          [["fixed", "reopened"], ["not-actionable", "reopened"]],
+          [["false-positive", "open"]],
+        ]);
+      });
+
+      it("the input ledger is not changed, and the result shares no list or object with it", () => {
+        const before = parse(
+          { ...first, state: "not-actionable", externalIds: ["review-1"], relatedTo: ["GF-0002"], recurrences: [recurrence], history: [item], verification: { fixedIn: HEAD_A } },
+          duplicate,
+        );
+        const copy = structuredClone(before);
+        const after = recordReview(before, blockingReview(KEY1), DAY);
+        expect(before).toEqual(copy);
+        const [was, is] = [before.entries[0]!, after.entries[0]!];
+        for (const field of ["externalIds", "relatedTo", "recurrences", "history", "verification"] as const) {
+          expect(is[field], field).toEqual(was[field]);
+          expect(is[field], field).not.toBe(was[field]);
+        }
+        expect(is.history![0]).not.toBe(was.history![0]);
+      });
+
+      it("the report names a reopened duplicate with its canonical entry, before and after --update", () => {
+        const before = parse(first, { ...duplicate, ...decided });
+        const both = blockingReview(KEY1, KEY2);
+        const dry = renderTriage(triage(before, both));
+        expect(dry).toMatch(/\| known-open \(to be reopened by --update\) \| GF-0001 [^|]*\| false-positive \(--update reopens it: open, blocking\) \|/);
+        expect(dry).toMatch(
+          /\| known-open \(to be reopened by --update\) \| GF-0002 [^|]*\| false-positive \(--update reopens it with GF-0001: open\) \|[^\n]*resolve the two together/,
+        );
+        expect(dry).toContain("known open: 2 (to be reopened by --update: 2) · known recurring (resolved): 0");
+        const wet = renderTriage(triage(before, both), { reopened: reopenedEntries(before, recordReview(before, both, DAY)) });
+        expect(wet).toMatch(/\| known-open \(reopened\) \| GF-0001 [^|]*\| open \(reopened from false-positive, blocking\) \|/);
+        expect(wet).toMatch(/\| known-open \(reopened\) \| GF-0002 [^|]*\| open \(reopened from false-positive with GF-0001\) \|[^\n]*resolve the two together/);
+        expect(wet).toContain("known open: 2 (reopened by this update: 2) · known recurring (resolved): 0");
+
+        // A duplicate the review does not report is still listed, with its own reason.
+        const one = blockingReview(KEY1);
+        const listed = renderTriage(triage(before, one), { reopened: reopenedEntries(before, recordReview(before, one, DAY)) });
+        expect(listed).toMatch(/Reopened by this update[^\n]*\n- GF-0001: [^\n]*Reason: a review gated it as blocking[^\n]*\n\n/);
+        expect(listed).toMatch(/Duplicates reopened with their canonical entry[^\n]*\n- GF-0002: [^\n]*Duplicate of GF-0001\.\n/);
+
+        // A detached duplicate is reported as any reopened entry.
+        const linked = parse(first, duplicate);
+        const alone = blockingReview(KEY2);
+        const detached = renderTriage(triage(linked, alone), { reopened: reopenedEntries(linked, recordReview(linked, alone, DAY)) });
+        expect(detached).toMatch(/\| GF-0002 [^|]*\| open \(reopened from false-positive, blocking\) \|/);
+        expect(detached).not.toContain("Duplicates reopened");
+      });
     });
   });
 });
