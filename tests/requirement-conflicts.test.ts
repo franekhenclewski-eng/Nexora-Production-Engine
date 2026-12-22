@@ -442,6 +442,15 @@ describe("project-type-conflict", () => {
     ["portfolio", "Client login (link in the main menu)", "important"],
     ["landing-page", "Strefa klienta z logowaniem, link w menu", "important"],
     ["landing-page", "Login with a link to reset the password", "important"],
+    // Accounts named outside the link, or a link that is itself the login.
+    ["landing-page", "User accounts, link to the terms", "important"],
+    ["portfolio", "Client portal with download links and link sharing", "important"],
+    ["marketing-site", "User accounts with login link", "important"],
+    ["marketing-site", "Link to the terms and customer login", "important"],
+    ["marketing-site", "Link to the terms - customer login", "important"],
+    ["landing-page", "Customer accounts with a link to order history", "important"],
+    ["marketing-site", "Login link sent by email", "important"],
+    ["marketing-site", "Link do logowania wysyłany mailem", "important"],
     // Another audience or a narrower thing than a shop or accounts.
     ["marketing-site", "Staff login", "important"],
     ["marketing-site", "Logowanie dla pracowników", "important"],
@@ -477,6 +486,10 @@ describe("project-type-conflict", () => {
     ["landing-page", "Login link to the app"],
     ["marketing-site", "Link do logowania do systemu zamówień"],
     ["marketing-site", "Link to customer login in our CRM"],
+    ["marketing-site", "Link logowania do systemu"],
+    ["marketing-site", "Odnośnik do panelu klienta"],
+    ["portfolio", "Link to the customer portal"],
+    ["portfolio", "Contact form, sign-in link"],
   ])("is not raised for %s with %s", (type, feature) => {
     expect(conflicts(buildPlan(brief([feature], type ? { type } : {})))).toEqual([]);
   });

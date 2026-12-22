@@ -2198,7 +2198,7 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["No hidden fees", "excluded"],
     // Every clause negated: the bespoke one and the capability one.
     ["No AI configurator, no newsletter", "excluded"],
-    // "needed" at the end of the negation, or before a time word only, names nothing wanted.
+    // "needed" at the end of the negation, or before a time or place only, names nothing wanted.
     ["No AI configurator needed", "excluded"],
     ["No AI configurator needed yet", "excluded"],
     ["No configurator needed anymore", "excluded"],
@@ -2227,6 +2227,10 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["We really don't want a newsletter", "excluded"],
     ["Please don't add live chat", "excluded"],
     ["No claims form", "excluded"],
+    ["No configurator needed before launch", "excluded"],
+    ["No configurator needed today", "excluded"],
+    ["No configurator required any longer", "excluded"],
+    ["No configurator needed this year", "excluded"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });

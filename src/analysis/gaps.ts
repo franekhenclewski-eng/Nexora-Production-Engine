@@ -842,14 +842,19 @@ const VISITOR_ACCOUNTS = [
   /(?<![a-z0-9])panel[a-z]* (?:(?:klienta|uzytkownika|pacjenta)(?![a-z0-9])|dla (?:[a-z]+ (?:i|oraz|lub) )?(?:klient|uzytkownik|pacjent)[a-z]*)/,
 ] as const;
 
-/** A link to a login in another system ("Login link to the app", "Link do logowania"), not any link. */
-const LOGIN_LINK_TERMS = ["login link", "link to", "link do", "linki do", "odnosnik* do"] as const;
+/**
+ * Wording of a link to a login in another system, up to the end of its phrase: "Login link", "Login
+ * link to the app", "Link do logowania do systemu zamówień". Accounts named outside it are built here
+ * ("User accounts, link to the terms", "Link to the terms and customer login").
+ */
+const LOGIN_LINK =
+  /(?<![\p{L}\p{N}])(?:(?:login|log[\s-]in|sign[\s-]in)\s+links?(?:\s+to(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)?|(?:links?|linki|odno[sś]nik\p{L}*)(?:\s+logowania)?\s+(?:to|do)(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)(?![\p{L}\p{N}])/giu;
 /**
  * A feature that is only "Login": on a content site often the header link to a product that runs
  * elsewhere, so it does not make the project type certain to be wrong. "Client login" does.
  */
 const BARE_LOGIN = /^(?:log ?in|logowanie)[.!]?$/;
-/** Links that belong to accounts built here: a magic link, a password reset or a confirmation. */
+/** Links that belong to accounts built here: a password reset, a confirmation or a login link sent to the user. */
 const ACCOUNT_LINK_TERMS = [
   "magic",
   "reset*",
@@ -861,7 +866,20 @@ const ACCOUNT_LINK_TERMS = [
   "potwierdz*",
   "weryfik*",
   "aktyw*",
+  "email",
+  "e mail",
+  "mail*",
+  "sms*",
 ] as const;
+
+/** True when the feature names accounts only as the target of a link to a login in another system. */
+function isLoginLinkOnly(feature: NormalizedFeature): boolean {
+  if (containsTerm(feature.source, ACCOUNT_LINK_TERMS)) return false;
+  const source = feature.source.normalize("NFC");
+  const rest = source.replace(LOGIN_LINK, " ");
+  if (rest === source) return false;
+  return !/[\p{L}\p{N}]/u.test(rest) || !normalizeFeatures([rest]).some((part) => part.capabilities.includes("user-accounts"));
+}
 
 /**
  * True when the accounts required and those ruled out are different people's: every feature that
@@ -965,10 +983,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     const loginLinkOnly =
       !required.includes("user-accounts") &&
       accounts.length > 0 &&
-      accounts.every(
-        (feature) =>
-          containsTerm(feature.source, LOGIN_LINK_TERMS) && !containsTerm(feature.source, ACCOUNT_LINK_TERMS),
-      );
+      accounts.every(isLoginLinkOnly);
     const signals = TYPE_DECIDING_CAPABILITIES.filter(
       ([capability]) => profile.capabilities.includes(capability) && !(capability === "user-accounts" && loginLinkOnly),
     );

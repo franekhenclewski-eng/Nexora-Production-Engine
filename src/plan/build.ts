@@ -84,7 +84,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     features,
     profile,
     gaps,
-    assumptions: collectAssumptions(gaps, stack),
+    assumptions: collectAssumptions(gaps, stack, brief.constraints?.preferredStack),
     stack,
     dependencies,
     workflows,
@@ -146,16 +146,23 @@ function adaptWorkflowsToStack(workflows: PlannedWorkflow[], stack: StackRecomme
 
 /**
  * Gap assumptions as "<gap id>: <assumption>", plus a note when the stack was user-overridden and
- * one per stack choice fixed by the brief (constraints.mustUse, migration source platform).
+ * one per stack choice fixed by the brief (constraints.mustUse, migration source platform). The
+ * preferred stack is quoted as the brief gives it; a framework planned from it in other words (one of
+ * its alternatives, or combined with a required one) is named next to it.
  */
-function collectAssumptions(gaps: RequirementGap[], stack: StackRecommendation): string[] {
+function collectAssumptions(
+  gaps: RequirementGap[],
+  stack: StackRecommendation,
+  preferred: string = stack.framework,
+): string[] {
   const assumptions = gaps
     .filter((gap): gap is RequirementGap & { assumption: string } => gap.assumption !== undefined)
     .map((gap) => `${gap.id}: ${gap.assumption}`);
   // A framework required by constraints.mustUse already has its own constraint note.
   if (stack.overridden && stack.frameworkSource !== "mustUse") {
+    const planned = preferred === stack.framework ? "" : `, planned as ${stack.framework}`;
     assumptions.push(
-      `stack: the preferred stack from the brief (${stack.framework}) overrides the rule-based recommendation; ` +
+      `stack: the preferred stack from the brief (${preferred}${planned}) overrides the rule-based recommendation; ` +
         "NEXORA assumes it is a firm client requirement.",
     );
   }

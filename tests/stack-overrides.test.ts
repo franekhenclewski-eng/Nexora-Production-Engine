@@ -465,6 +465,70 @@ describe("001: platforms named in preferredStack fill their layers", () => {
     );
   });
 
+  it.each([
+    "Next.js, not WordPress with WooCommerce",
+    "Next.js, nie WordPress z WooCommerce",
+    "Next.js zamiast WordPressa z WooCommerce",
+    "Next.js, not WordPress with WooCommerce or PrestaShop",
+    "Next.js, not WordPress with a WooCommerce shop",
+    "Next.js, nie WordPress z Medusą",
+  ])('"%s" does not select the shop platform it rules out', (preferredStack) => {
+    const constraints = { preferredStack };
+    const stack = selectStack(brief(constraints), profile("e-commerce", ["e-commerce", "payments"]));
+    expect(stack.data).toBe(selectStack(brief({}), profile("e-commerce", ["e-commerce", "payments"])).data);
+    expect(dependency(constraints, ["Online shop"], "commerce-platform-account")).not.toMatch(/WooCommerce|PrestaShop/);
+  });
+
+  it('"Astro, not WordPress with Strapi" does not select Strapi', () => {
+    const stack = selectStack(brief({ preferredStack: "Astro, not WordPress with Strapi" }), profile("blog-content", ["blog"]));
+    expect(stack.cms).toBe(GIT_CMS);
+  });
+
+  it("must not regress: a platform wanted next to a negation is selected", () => {
+    const data = (constraints: Constraints) => selectStack(brief(constraints), profile("e-commerce", ["e-commerce"])).data;
+    expect(data({ preferredStack: "Not WordPress but Next.js with Shopify" })).toContain("Shopify (constraints.preferredStack)");
+    expect(data({ preferredStack: "Not WordPress with WooCommerce but Next.js with Shopify" })).toContain(
+      "Shopify (constraints.preferredStack)",
+    );
+    expect(data({ preferredStack: "WordPress with WooCommerce" })).toContain("WooCommerce (constraints.preferredStack)");
+    // After "instead of", "without" or a negation that names no platform, "with" joins the wanted stack.
+    for (const preferredStack of [
+      "Zamiast WordPressa Next.js z Shopify",
+      "Next.js instead of Gatsby with Shopify",
+      "Next.js without WordPress with Shopify",
+      "Next.js, no templates with Shopify",
+    ]) {
+      expect(data({ preferredStack }), preferredStack).toContain("Shopify (constraints.preferredStack)");
+    }
+    const planned = buildPlan(brief({ preferredStack: "Next.js instead of Gatsby with Shopify", mustUse: ["Shopify"] }, ["Online shop"]));
+    expect(planned.gaps.map((entry) => entry.id)).not.toContain("preferred-stack-conflict");
+  });
+
+  it.each<[Constraints, string]>([
+    [{ preferredStack: "Next.js + Shopify", budgetTier: "high" }, "paid"],
+    [{ mustUse: ["Shopify"], budgetTier: "high" }, "paid"],
+    [{ preferredStack: "Next.js + Medusa", budgetTier: "low" }, "freemium"],
+    [{ mustUse: ["Medusa"], budgetTier: "low" }, "freemium"],
+    [{ mustUse: ["WooCommerce"], budgetTier: "low" }, "freemium"],
+    [{ mustUse: ["Magento"], budgetTier: "low" }, "varies"],
+    // No platform named: the budget decides.
+    [{ budgetTier: "low" }, "paid"],
+    [{ budgetTier: "high" }, "freemium"],
+  ])("the commerce account of %j costs %s", (constraints, cost) => {
+    const account = buildPlan(brief(constraints, ["Online shop"])).dependencies.find((entry) => entry.id === "commerce-platform-account");
+    expect(account?.cost).toBe(cost);
+  });
+
+  it.each<[Constraints, string]>([
+    [{ preferredStack: "Next.js front end", mustUse: ["Django"] }, "(Next.js front end, planned as Next.js front end with Django)"],
+    [{ preferredStack: "WordPress or Astro", mustUse: ["Astro"] }, "(WordPress or Astro, planned as Astro)"],
+    [{ preferredStack: "Next.js, not WordPress" }, "(Next.js, not WordPress)"],
+  ])("the assumption quotes the preferred stack of %j as the brief gives it", (constraints, quoted) => {
+    expect(buildPlan(brief(constraints)).assumptions).toContainEqual(
+      expect.stringContaining(`the preferred stack from the brief ${quoted} overrides`),
+    );
+  });
+
   it('"Next.js + Sanity" gives Sanity as the CMS', () => {
     const constraints = { preferredStack: "Next.js + Sanity" };
     const stack = selectStack(brief(constraints), profile("blog-content", ["blog"]));
@@ -537,6 +601,9 @@ describe("001: what depends on the overridden stack follows it", () => {
     expect(hosting({ preferredStack: "Next.js + Shopify" })).toBe(serverless);
     expect(hosting({ preferredStack: "WooCommerce" })).toBe(serverless);
     expect(hosting({ mustUse: ["Medusa"] })).toBe(`${serverless} or Node hosting for Medusa`);
+    expect(hosting({ preferredStack: "Shopify" })).toBe(serverless);
+    expect(hosting({ preferredStack: "Next.js + Medusa" })).toBe(`${serverless} or Node hosting for Medusa`);
+    expect(hosting({})).toBe(`${serverless} or Node hosting for Medusa`);
   });
 
   it.each<[string, Constraints, ProjectProfile]>([

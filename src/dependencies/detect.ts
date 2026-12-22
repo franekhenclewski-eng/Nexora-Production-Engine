@@ -10,6 +10,7 @@ import {
 } from "../stack/select.js";
 import type {
   Capability,
+  CostClass,
   ExternalDependency,
   ProjectProfile,
   StackRecommendation,
@@ -24,6 +25,15 @@ import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows
  * user can provide (money, accounts in the client's name, legal decisions, secrets) is marked
  * `requiresUser` and, where it falls under the operating policy, carries a `policyRef`.
  */
+
+/** Open-source commerce platforms (KNOWN_PLATFORMS names) the client hosts: no licence or subscription. */
+const SELF_HOSTED_COMMERCE_PLATFORMS: ReadonlySet<string> = new Set(["Medusa", "Saleor", "WooCommerce", "PrestaShop"]);
+
+/** Cost of a commerce platform the brief names. Magento is open source, or paid as Adobe Commerce. */
+function commercePlatformCost(name: string): CostClass {
+  if (name === "Magento") return "varies";
+  return SELF_HOSTED_COMMERCE_PLATFORMS.has(name) ? "freemium" : "paid";
+}
 
 /**
  * Workflow ids `neededBy` may name, in lifecycle order: the bundled catalog's one lifecycle order
@@ -314,11 +324,12 @@ export function detectDependencies(
   if (commerce) {
     // Low/medium budgets use a managed subscription platform (paid); high budgets go headless with
     // open-source Medusa (licence-free, infrastructure on freemium tiers). A platform required by
-    // constraints.mustUse or named in constraints.preferredStack is named instead; one the client
-    // migrates away from or rules out (excludedPlatforms) never is.
+    // constraints.mustUse or named in constraints.preferredStack is named instead, with its own cost;
+    // one the client migrates away from or rules out (excludedPlatforms) never is.
     const paid = profile.budgetTier !== "high";
     const required = mustUsePlatforms(brief).find((platform) => platform.layer === "commerce");
     const preferred = preferredCommerce(brief);
+    const named = required ?? preferred;
     const example = commerceExample(paid ? "managed" : "self-hosted", excludedPlatforms(brief, profile));
     add({
       id: "commerce-platform-account",
@@ -331,7 +342,7 @@ export function detectDependencies(
           : paid
             ? `Managed commerce platform subscription${example === undefined ? "" : ` (e.g. ${example})`} in the client's name.`
             : `Headless commerce backend (${example === undefined ? "" : `e.g. ${example}, `}open-source) — infrastructure accounts in the client's name.`,
-      cost: paid ? "paid" : "freemium",
+      cost: named ? commercePlatformCost(named.name) : paid ? "paid" : "freemium",
       requiresUser: true,
       neededBy: "commerce-integration",
       policyRef: POLICY_FINANCIAL,

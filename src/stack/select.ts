@@ -161,6 +161,20 @@ export function plainMustUsePlatforms(brief: ProjectBrief): ReadonlySet<string> 
  */
 const RULED_OUT =
   /(?<![\p{L}\p{N}])(?:(?:we|please|proszę)\s+)*(?:not(?!\s+only)|do\s+not|don['’]?t|never|avoid|anything\s+but|no(?!\s+code(?![\p{L}\p{N}]))|without|instead\s+of|rather\s+than|nie(?!\s+tylko)|nigdy(?:\s+nie)?|bez|zamiast)(?![\p{L}\p{N}-])(?:\s+(?:want|need|to|use|using|chcemy|używa\p{L}*|uzywa\p{L}*)(?![\p{L}\p{N}-]))*[^,;()+]*?(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|with|ale|lecz|z|use|tylko|użyj|uzyj)\s|$)(?:(?<=wordpress\p{L}*\s*)\s*(?:with|z|\+)\s*woocommerce(?![\p{L}\p{N}]))?/giu;
+/** A commerce platform or CMS joined to other wording, with an article and a Polish ending ("z Medusą"). */
+const JOINED_PLATFORM = `(?:(?:an?|the)\\s+)?(?:${KNOWN_PLATFORMS.filter(({ layer }) => layer === "commerce" || layer === "cms")
+  .map(({ term }) => term.replace(/a$/, "[aą]"))
+  .join("|")})(?:['’]?(?:a|i?em|ie|u|owi))?(?:\\s+(?:shop|store|sklep\\p{L}*))?(?![\\p{L}\\p{N}])`;
+/**
+ * RULED_OUT, and in group 1 the shop platforms and CMSs joined to what it rules out ("not WordPress
+ * with Strapi", "nie WordPress z Shopify lub Medusą").
+ */
+const RULED_OUT_JOINED = new RegExp(
+  `${RULED_OUT.source}((?:\\s(?:with|z|and|or|i|oraz|lub|albo)\\s+${JOINED_PLATFORM})*)`,
+  "giu",
+);
+/** Openers after which "with" joins the wanted stack, not the ruled-out platform ("Astro instead of WordPress with Sanity"). */
+const WITH_IS_WANTED = /^(?:(?:we|please|proszę)\s+)*(?:instead|rather|zamiast|without|bez)/iu;
 /** Openers of RULED_OUT that name a replaced platform, which the wanted one may follow directly. */
 const REPLACED = /^(?:(?:we|please|proszę)\s+)*(?:instead|rather|zamiast)/iu;
 /** A negated decision, which rules out none of the platforms after it ("No preference between Shopify and Medusa"). */
@@ -236,14 +250,20 @@ function withoutLeft(text: string, ruledOut: string[]): string {
   return rest;
 }
 
-/** A stack text without what it rules out, and the ruled-out parts. */
+/**
+ * A stack text without what it rules out, and the ruled-out parts. A platform joined to a ruled-out one
+ * ("not WordPress with Strapi") is not wanted, but not ruled out for every other combination either.
+ */
 function splitRuledOut(text: string): { affirmed: string; ruledOut: string[] } {
   const ruledOut: string[] = [];
   const wanted = withoutLeft(withKept(text, ruledOut), ruledOut);
-  const affirmed = wanted.replace(RULED_OUT, (match: string, offset: number) => {
+  const affirmed = wanted.replace(RULED_OUT_JOINED, (whole: string, joined: string, offset: number) => {
+    const match = whole.slice(0, whole.length - joined.length);
     const end = ruledOutEnd(match, wanted.slice(0, offset));
-    ruledOut.push(UNDECIDED.test(match) ? "" : baseNames(match.slice(0, end)));
-    return ` ${match.slice(end)}`;
+    const undecided = UNDECIDED.test(match);
+    ruledOut.push(undecided ? "" : baseNames(match.slice(0, end)));
+    const joinedIsWanted = undecided || WITH_IS_WANTED.test(match) || match.search(PLATFORM_NAME) < 0;
+    return ` ${match.slice(end)}${joinedIsWanted ? joined : ""}`;
   });
   return { affirmed, ruledOut };
 }

@@ -2111,9 +2111,12 @@ const REFUSED_WORK =
   /^nie (?:chce|chcemy|bedzie|potrzebuje|potrzebujemy) (?:juz )?(?:miec )?(?!miec )(?:reczn[a-z]*|[a-z]+[aeiyusz]c)(?: |$)/;
 /** Ends a negated noun phrase ("No tools required kitchen configurator": what follows is wanted). */
 const NEEDED_WORD = /^(?:needed|required|necessary)$/;
-/** Time, place and courtesy words after NEEDED_WORD ("No calculator needed yet") that name nothing wanted. */
+/**
+ * Words after NEEDED_WORD that start a time, a place or a courtesy ("No calculator needed yet",
+ * "... needed before launch", "... required any longer") and name nothing wanted.
+ */
 const NEEDED_WHEN =
-  /^(?:yet|now|right|at|in|initially|anymore|here|currently|this|either|please|thanks|thank)$/;
+  /^(?:yet|now|right|at|in|initially|before|after|until|till|by|during|today|currently|anymore|any|longer|this|here|as|either|please|thanks|thank)$/;
 
 /**
  * True when a whole normalized clause is the scope of a leading negation of wording that names no
