@@ -126,11 +126,13 @@ function partsOf(numeral: string): { part: string; title: string; path: string }
   });
 }
 
-/** The numbers of the stage's exit criteria that a Part says it settles, whole or in part. */
-function settledCriteria(body: string): number[] {
+/** The stage's exit criteria that a Part says it settles; only partly when it settles "part of" one or one "except" something. */
+function settledCriteria(body: string): { criterion: number; partial: boolean }[] {
   const condition = (body.split("**Complete when:**")[1] ?? "").replace(/\s+/g, " ");
   return [...condition.matchAll(/\bsettles? ([^.]*)/g)].flatMap((m) =>
-    [...(m[1] ?? "").matchAll(/\bexit criteri(?:on|a) (\d(?:(?:, | and )\d)*)/g)].flatMap((c) => (c[1] ?? "").match(/\d/g)?.map(Number) ?? []),
+    [...(m[1] ?? "").matchAll(/(\bpart of )?\bexit criteri(?:on|a) (\d(?:(?:, | and )\d)*)( except\b)?/g)].flatMap((c) =>
+      (c[2]?.match(/\d/g) ?? []).map((d) => ({ criterion: Number(d), partial: c[1] !== undefined || c[3] !== undefined })),
+    ),
   );
 }
 
@@ -269,6 +271,7 @@ describe("NEXORA-RM-1: stages", () => {
 
   it.each(DONE)("complete Stage %s records what it was closed against", (numeral) => {
     expect(stageBody(ROADMAP, numeral)).toMatch(/^\*\*Closed against:\*\* \S/m);
+    expect([...openPartsOf(numeral)], `Stage ${numeral}: Parts that are not complete`).toEqual([]);
   });
 
   it.each(OPEN_STAGES)("Stage %s has 2–4 numbered exit criteria", (numeral) => {
@@ -289,23 +292,29 @@ describe("NEXORA-RM-1: stages", () => {
     expect(parts.map(({ part }) => ROMAN[part])).toEqual(parts.map((_, k) => k + 1));
     expect(new Set(parts.map(({ title }) => title)).size).toBe(parts.length);
     for (const { part, body } of parts) {
-      const fields = [...body.matchAll(/^\*\*([^*]+)\*\*(?=\s+\S)/gm)].map((m) => m[1]);
+      const fields = [...body.matchAll(/^\*\*([^*]+)\*\*(?=\s+(?!\*\*|#)\S)/gm)].map((m) => m[1]);
       expect(fields.filter((field) => field !== "Document:"), `Stage ${numeral}, Part ${part}`).toEqual(PART_FIELDS);
       expect(fields.indexOf("Document:"), `Stage ${numeral}, Part ${part}: Document: comes first`).toBeLessThanOrEqual(0);
     }
   });
 
-  it.each(OPEN_STAGES)("each exit criterion of Stage %s is settled by one of its Parts, and no Part names another", (numeral) => {
+  it.each(OPEN_STAGES)("each exit criterion of Stage %s is settled by its Parts, in full or by at least two of them in part, and no Part settles another", (numeral) => {
     const criteria = stageBody(ROADMAP, numeral).split("**Exit criteria:**")[1]?.split(/\n\*\*/)[0] ?? "";
     const numbers = [...criteria.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
     const settled = roadmapParts(numeral).flatMap(({ body }) => settledCriteria(body));
-    expect([...new Set(settled)].sort()).toEqual(numbers);
+    expect([...new Set(settled.map((s) => s.criterion))].sort()).toEqual(numbers);
+    for (const n of numbers) {
+      const own = settled.filter((s) => s.criterion === n);
+      expect(own.some((s) => !s.partial) || own.length >= 2, `Stage ${numeral}: exit criterion ${n} is settled only in part`).toBe(true);
+    }
   });
 
   it("reads the criteria a Part settles, not those it only mentions", () => {
-    const part = (condition: string): number[] => settledCriteria(`**Complete when:** ${condition}`);
-    expect(part("It settles exit criteria 1, 2 and 3, and\nexit criterion 4 except the contract.")).toEqual([1, 2, 3, 4]);
-    expect(part("Every check of exit criterion 2 runs. It settles exit criterion 1.")).toEqual([1]);
+    const part = (condition: string): string[] =>
+      settledCriteria(`**Complete when:** ${condition}`).map((s) => `${s.criterion}${s.partial ? " in part" : ""}`);
+    expect(part("It settles exit criteria 1, 2 and 3, and\nexit criterion 4 except the contract.")).toEqual(["1", "2", "3", "4 in part"]);
+    expect(part("It settles exit criterion 3 and the remaining part of exit\ncriterion 1.")).toEqual(["3", "1 in part"]);
+    expect(part("Every check of exit criterion 2 runs. It settles exit criterion 1.")).toEqual(["1"]);
     expect(part("The checks of exit criterion 2 pass.")).toEqual([]);
   });
 
@@ -540,7 +549,8 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     }
     expect(position?.[3]).toBe(parts.at(-1)?.part);
     expect(STATUS).toContain(`](roadmap/stage-${ROMAN[numeral]}/PART-${position?.[3]}.md)`);
-    // Parts follow each other: every Part before the latest is complete.
+    // Parts follow each other: none before the latest is left out, and each of those is complete.
+    expect(parts.map((p) => p.part)).toEqual(roadmapParts(numeral).slice(0, parts.length).map((p) => p.part));
     expect(parts.map((p) => partState(read(p.path)))).toEqual(parts.map((_, k) => (k < parts.length - 1 ? "complete" : position?.[4])));
   });
 

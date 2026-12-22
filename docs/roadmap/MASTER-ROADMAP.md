@@ -283,7 +283,7 @@ change is attributed to one agent and task, and a test shows that conflicting ch
 
 - Functional and end-to-end tests with Playwright in the browser.
 - Responsive validation and visual regression.
-- Accessibility and SEO checks, and performance measurement.
+- Accessibility and SEO checks, and performance measurement and optimization.
 - Audits of existing websites.
 - A quality report for each run.
 
@@ -299,7 +299,7 @@ the quality workflows running through the agents, it settles exit criterion 1.
 **Scope:**
 
 - Automatic failure analysis and classification of defects.
-- Corrective implementation, performance optimization included.
+- Corrective implementation.
 - Controlled re-execution with a limit on attempts, and tests that prevent a regression.
 - Recording in the existing findings registry.
 
@@ -362,7 +362,7 @@ production. It settles exit criterion 2, which every later deployment must keep.
 **Delivers:** Deployed websites with evidence of their operational state.
 
 **Complete when:** A website is deployed to a target environment, passes its post-deployment checks, and has been rolled
-back and deployed again. It settles the deployment part of exit criterion 1.
+back and deployed again. It settles exit criterion 1 except the client handover and the maintenance workflow.
 
 #### Part III — Client Documentation & Delivery
 
@@ -376,8 +376,9 @@ back and deployed again. It settles the deployment part of exit criterion 1.
 
 **Delivers:** Complete client handover packages, ready for the user to send.
 
-**Complete when:** A deployed website has a handover package generated from the templates, and its maintenance
-workflow has been executed. It settles exit criterion 3 and the maintenance part of exit criterion 1.
+**Complete when:** A deployed website has a handover package generated from the templates, and its deployment and
+maintenance workflows have been executed to the end. It settles exit criterion 3 and the remaining part of exit
+criterion 1.
 
 ### Stage V — Production Readiness & Continuous Improvement
 
@@ -484,7 +485,7 @@ change to the product direction must be documented with its rationale (§7).
 | --- | --- | --- |
 | 1.0 | 2026-12-20 | Initial roadmap draft, adopted on the user's explicit instruction. |
 | 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; a stage's detailed tasks are held in Part documents, and an item an earlier Part defers to a stage stays in that stage's scope until it is resolved or deferred again; every open stage (I–V) gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified, and Stage 0 records what it was closed against; Stage I's scope restates the areas Stage 0 validated as component-level audit and stabilization work; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV; responsive validation and the deployment and maintenance workflows are placed in the stages whose tooling verifies them (III and IV). The product direction is unchanged. |
-| 1.2 | 2026-12-22 | On the user's instruction: every open stage is divided into Parts, each with its objective, scope, deliverables and completion condition, and the exit criteria it settles; an overview shows what each stage hands to the next. Objectives, exit criteria, dependencies and completion outcomes of the stages are unchanged, and so is Part I of Stage I. The former scope lists of Stages II–V are now the scopes of their Parts, or their boundaries. Four adjustments to the proposed division: the minimal quality harness and the development secret handling start in the first Part of Stage II, because an exit criterion wants them in every generated project; the modernization of existing websites is not optional, because an example brief needs it; in Stage III the criterion that all workflows run through the agents is settled with the quality workflows, not before them; and the final verification of security, quality and delivery stays in Stage V. |
+| 1.2 | 2026-12-22 | On the user's instruction: every open stage is divided into Parts, each with its objective, scope, deliverables and completion condition, and the exit criteria it settles; an overview shows what each stage hands to the next. Objectives, exit criteria, dependencies and completion outcomes of the stages are unchanged, and so is Part I of Stage I. The former scope lists of Stages II–V are now the scopes of their Parts, or their boundaries. Four adjustments to the proposed division: the minimal quality harness and the development secret handling start in the first Part of Stage II, because an exit criterion wants them in every generated project; the modernization of existing websites is not optional, because an example brief needs it; in Stage III the criterion that all workflows run through the agents is settled with the quality workflows, not before them, so performance optimization, a step of the performance workflow, is done there too; and the final verification of security, quality and delivery stays in Stage V. |
 
 ## Final Product Vision
 
