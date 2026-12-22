@@ -2,7 +2,7 @@ import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { containsTerm, excludedCapabilities, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+import { containsTerm, escapeRegExp, excludedCapabilities, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
 import {
   frameworksUsedWithPreferred,
   isServerFramework,
@@ -121,7 +121,7 @@ const BOOKING_CHANNEL_TERMS = [
 function withoutBookingChannels(entry: string): string {
   return BOOKING_CHANNEL_TERMS.reduce((text, term) => {
     const stem = term.endsWith("*");
-    const body = (stem ? term.slice(0, -1) : term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const body = escapeRegExp(stem ? term.slice(0, -1) : term);
     return text.replace(new RegExp(`(?<![a-z0-9])${body}${stem ? "[a-z0-9]*" : "(?:s|es)?(?![a-z0-9])"}`, "g"), " ");
   }, normalizeText(entry));
 }
