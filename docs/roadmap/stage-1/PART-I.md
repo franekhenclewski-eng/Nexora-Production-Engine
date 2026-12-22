@@ -80,7 +80,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P15 | triage-cli: error context and BOM | Merged on 2026-12-22 as PR #7 (179986f) |
 | P16 | plan: ProjectPlanSchema and version policy | Merged on 2026-12-22 as PR #15 (def6884) |
 | P17 | plan: workflow execution inputs | Merged on 2026-12-22 as PR #16 (cf48fd5) |
-| P18 | plan: provenance and identity | In progress |
+| P18 | plan: provenance and identity | Merged on 2026-12-22 as PR #17 (d3cd909) |
 | P19 | check-policy: require Verify steps and pin scripts | Merged on 2026-12-22 as PR #7 (179986f) |
 | P20 | ci: checkout persist-credentials false and dev-inclusive audit | Merged on 2026-12-22 as PR #7 (179986f) |
 | P21 | ci: dependabot configuration | Merged on 2026-12-22 as PR #7 (179986f) |
