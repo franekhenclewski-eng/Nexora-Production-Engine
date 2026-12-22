@@ -315,11 +315,12 @@ export function slugify(text: string, fallback = "feature"): string {
     .toLowerCase()
     .replace(/[łđøæœßþðħı]/g, (ch) => TRANSLITERATIONS[ch] ?? ch)
     .replace(/[\u0300-\u036f]/g, "");
+  // The first step leaves no two hyphens in a row, so at most one stands at each end.
   const slug = ascii
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-|-$/g, "")
     .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-+$/g, "");
+    .replace(/-$/, "");
   return slug === "" ? fallback : slug;
 }
 
