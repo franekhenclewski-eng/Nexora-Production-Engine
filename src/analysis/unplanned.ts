@@ -53,7 +53,33 @@ const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
   [["user-accounts"], /(?<![a-z])(?:sie (?:za)?logowac|(?:za)?logowac sie|loguja sie)(?![a-z])/],
 ];
 
-function capabilitiesIn(text: string): Capability[] {
+const CLAUSE_SEPARATOR = /[,;:()\n]|\s[-–—]\s|(?<=\s)(?:but|ale)(?=\s)/u;
+/** "... and we need", "... i chcemy": a new statement, which a refusal before it does not cover. */
+const NEW_STATEMENT = /\s(?=(?:and|so)\s+(?:we|i|the client)\s|(?:i|a|oraz|więc)\s+(?:chc|potrzeb|klient|musi|prosi)\p{L}*)/iu;
+/** A refusal after what it refuses ("Blog isn't needed", "Sklep nie jest planowany"): the clause wishes for nothing. */
+const REFUSED_BEFORE =
+  /(?<!\p{L})(?:(?:isn['’]?t|aren['’]?t|won['’]?t\s+be|(?:is|are|will)\s+not(?:\s+be)?)\s+(?:\p{L}+\s+)?(?:needed|required|necessary|wanted|planned)|nie\s+(?:jest|są|będzie|będą)\s+(?:\p{L}+\s+){0,2}(?:potrzebn|planowan|wymagan|konieczn|przewidzian)\p{L}*)(?!\p{L})/iu;
+/**
+ * From a negated verb to the end of the clause ("We don't want to sell online"). A doubt, a reminder or the
+ * present state ("not sure if", "don't forget", "nie mamy jeszcze") refuses nothing; "no", "bez" and "without"
+ * are left to the feature rules.
+ */
+const REFUSED_AFTER =
+  /(?<!\p{L})(?:(?!(?:ca|is|are|was|have|has)n['’])\p{L}+n['’]t|dont|not|nie)(?!\p{L})(?!\s+(?:(?:only|just|sure|certain|know|forget|work|have(?!\s+to(?!\p{L})))(?!\p{L})|tylko|zapom|wie|mam|działa)).*$/iu;
+/** "Nie chcemy, by ..." refuses what follows its comma. */
+const REFUSED_CONTENT = /,\s+(?=(?:żeby|aby|by)\s)/giu;
+
+/** The text without what its clauses refuse; the text itself when they refuse nothing. */
+function withoutRefusals(text: string): string {
+  const clauses = text.replace(REFUSED_CONTENT, " ").split(CLAUSE_SEPARATOR).flatMap((clause) => clause.split(NEW_STATEMENT));
+  const kept = clauses.map((clause) => (REFUSED_BEFORE.test(clause) ? "" : clause.replace(REFUSED_AFTER, "")));
+  if (kept.every((clause, index) => clause === clauses[index])) return text;
+  return kept.map((clause) => clause.trim()).filter((clause) => clause !== "").join(", ");
+}
+
+function capabilitiesIn(sentence: string): Capability[] {
+  const text = withoutRefusals(sentence);
+  if (text === "") return [];
   const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(text))).flatMap(([capabilities]) => capabilities);
   return [...new Set([...normalizeFeatures([text]).flatMap((feature) => feature.capabilities), ...prose])];
 }
@@ -220,7 +246,6 @@ const COMPLEMENT = /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|abou
 
 const LIST_SEPARATOR = /[,;&+\n]|(?<=\s)(?:and|i|oraz|plus)(?=\s)/u;
 const PART_SEPARATOR = /[,;:&+()\n]|\s[-–—]\s|(?<=\s)(?:and|i|oraz|plus|with|z|ze|incl\.|including|but|ale)(?=\s)/u;
-const CLAUSE_SEPARATOR = /[,;:()\n]|\s[-–—]\s|(?<=\s)(?:but|ale)(?=\s)/u;
 
 /** True when a clause holds a negation: what it names may be what the client does not want. */
 const isNegated = (clause: string): boolean => {
@@ -403,7 +428,10 @@ function wishedCapabilities(sentence: string): Capability[] {
 function asRefusal(sentence: string): string {
   return sentence
     .replace(/\s+/g, " ")
-    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require)\s+(?:(?:any|an?)\s+)?/i, "No ")
+    .replace(REFUSED_BEFORE, (words) => (/^nie/i.test(words) ? "nie jest potrzebne" : "not needed"))
+    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require|plan|intend|take|accept)\s+(?!.*\b(?:without|unless)\b)(?:(?:any|an?)\s+)?/i, "No ")
+    .replace(/^No to sell (?:anything )?online(?=\s*(?:[.,!]|$))/i, "No online shop")
+    .replace(/^No (?:customers|clients|patients|guests|users|people) to book online(?=\s*(?:[.,!]|$))/i, "No online booking")
     .replace(/^\s*(?:klient(?:ka)?\s+)?(?:nie\s+(?:chce|potrzebuje)|rezygnuje(?:my)?\s+z)(?=\s)/i, (words) => (/z$/i.test(words) ? "Bez" : "Nie chcemy"))
     .replace(/[\s,]+(?:please|at this stage|prosz[eę]|na tym etapie)(?=\s*[.!]?\s*$)/i, "")
     .replace(/\s+(?:on|in)\s+(?:the|this|our)\s+(?:web)?site(?=\s*[.!]?\s*$)|\s+na\s+(?:naszej\s+|tej\s+)?stronie(?=\s*[.!]?\s*$)/i, "");

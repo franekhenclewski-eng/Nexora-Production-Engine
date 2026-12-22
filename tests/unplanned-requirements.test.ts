@@ -116,6 +116,8 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["a timetable", { purpose: "Schedule of classes on the website" }],
     ["a negated sale", { purpose: "Company website, we do not sell furniture online" }],
     ["a negated purpose", { purpose: "Company website without an online shop" }],
+    ["a refused sale in its own sentence", { purpose: "Website for our farm. We do not want to sell online." }],
+    ["sklep, który nie jest planowany", { purpose: "Strona pracowni, sklep internetowy nie jest planowany." }],
   ])("%s gives none", (_name, parts) => {
     expect(ask(parts)).toBeUndefined();
   });
@@ -337,6 +339,70 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["No newsletter popups on mobile.", ["Newsletter"]],
   ])("%s gives none", (notes, features) => {
     expect(ask(notes, ...features)).toBeUndefined();
+  });
+
+  // The third entry is null where the sentence may say how the planned thing works, not whether it is wanted.
+  it.each<[string, string, string | null]>([
+    ["We don't want to sell anything online, only take orders by e-mail.", "Online shop", "e-commerce"],
+    ["I do not want to sell online.", "Online shop", "e-commerce"],
+    ["We do not plan to sell online.", "Online shop", "e-commerce"],
+    ["We don't take online bookings.", "Online booking", "booking"],
+    ["We don\u2019t want customers to book online.", "Online booking", "booking"],
+    ["Blog isn't needed.", "Blog", "blog"],
+    ["Online payments aren't needed.", "Online payments", "payments"],
+    ["Users should not have to log in.", "Customer accounts", null],
+    ["Sprzedajemy na miejscu i na targu, sklep internetowy nie jest planowany.", "Sklep internetowy", "e-commerce"],
+    ["Rezerwacja online nie będzie potrzebna.", "Rezerwacja online", "booking"],
+    ["Newsletter nie jest teraz potrzebny.", "Newsletter", "newsletter"],
+    ["Blog nie będzie potrzebny.", "Blog", "blog"],
+    ["Sklep internetowy nie będzie na razie potrzebny.", "Sklep internetowy", "e-commerce"],
+    ["Nie chcemy też, by klienci zakładali konta.", "Konta klientów", null],
+    ["Klient nie chce, aby strona miała sklep internetowy.", "Sklep internetowy", null],
+  ])("the refusal %s is no wish and contradicts the planned %s", (notes, feature, capability) => {
+    expect(ask(notes, "Contact form")).toBeUndefined();
+    const found = ask(notes, "Contact form", feature);
+    if (capability === null) {
+      expect(found).toBeUndefined();
+      return;
+    }
+    expect(found?.question).toContain(`refuse something the plan builds: "${notes}" (${capability}`);
+    expect(found?.question).not.toContain("no feature asks for");
+  });
+
+  it.each<[string, string]>([
+    ["We want an online shop without registration.", "e-commerce"],
+    ["No blog, but we need a newsletter.", "newsletter"],
+    ["We need an online shop; we don't need a blog.", "e-commerce"],
+    ["A blog isn't needed and we want an online shop.", "e-commerce"],
+    ["The site does not work on phones and we need an online shop.", "e-commerce"],
+    ["Strona nie działa na telefonach i potrzebujemy sklepu internetowego.", "e-commerce"],
+    ["Chcemy nie tylko katalog, ale i sklep internetowy.", "e-commerce"],
+    ["Nie mamy jeszcze sklepu internetowego, a chcemy sprzedawać online.", "e-commerce"],
+    ["Don't forget the online shop.", "e-commerce"],
+    ["We don't have an online shop yet and need one.", "e-commerce"],
+    ["There isn't an online shop yet, we need one.", "e-commerce"],
+    ["We're not sure if we need an online shop.", "e-commerce"],
+    ["Nie wiemy, czy potrzebujemy sklepu internetowego.", "e-commerce"],
+  ])("the negation in %s refuses no %s", (notes, capability) => {
+    const found = ask(notes);
+    expect(found?.question).toContain(`name something no feature asks for: "${notes}" (${capability}`);
+    expect(found?.question).not.toContain("blog)");
+  });
+
+  it.each([
+    "We don't want the shop to look cheap.",
+    "We do not want to sell wine online.",
+    "We don't plan to change the shop.",
+    "We don't take bookings on Sundays.",
+    "We don't take bookings by phone.",
+    "We don't take online bookings for large groups.",
+    "We don't want customers to book online on Sundays.",
+    "We don't accept cash payments.",
+    "We don't accept payments in euro.",
+    "We don't accept online payments from abroad.",
+    "We don't accept bookings without a deposit.",
+  ])("%s limits a planned shop or booking and refuses none", (notes) => {
+    expect(ask(notes, "Online shop", "Online booking", "Online payments")).toBeUndefined();
   });
 
   it("without notes the plan and the report have nothing about them", () => {
