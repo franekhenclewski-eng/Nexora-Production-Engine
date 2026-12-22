@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PROJECT_TYPES } from "../types.js";
+import { KEBAB_CASE_ID } from "../workflows/schema.js";
 
 /** Most items a brief list (features, KPIs, regions, competitors, mustUse, locales) may hold. */
 export const MAX_LIST_ITEMS = 200;
@@ -7,6 +8,8 @@ export const MAX_LIST_ITEMS = 200;
 export const MAX_STRING_LENGTH = 2000;
 /** Most characters (Unicode code points) in the free-form `notes` field. */
 export const MAX_NOTES_LENGTH = 20000;
+/** Most characters in a slug: the brief's optional `project.slug`, and every slug the engine derives. */
+export const MAX_SLUG_LENGTH = 40;
 
 /**
  * Characters a brief string must not contain: C0 controls other than tab and newline (so also NUL and
@@ -76,16 +79,39 @@ function briefList<T extends z.ZodType>(item: T) {
   return z.array(item).max(MAX_LIST_ITEMS, `must have at most ${MAX_LIST_ITEMS} items`);
 }
 
+/** Slugs that cannot name a folder: device names that OneDrive and Windows reserve. */
+export const RESERVED_FOLDER_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
+
+/**
+ * Project slug: a folder name, so only lower-case ASCII letters and digits in words joined by single
+ * hyphens, and no name that OneDrive and Windows reserve. Apart from surrounding whitespace, which is
+ * trimmed as in every brief text, another form is refused, not converted, so the folder is always named
+ * as the brief says.
+ */
+const SlugSchema = z
+  .string()
+  .trim()
+  .max(MAX_SLUG_LENGTH, `must be at most ${MAX_SLUG_LENGTH} characters`)
+  .regex(KEBAB_CASE_ID, 'must be lower-case ASCII letters and digits joined by single hyphens, e.g. "piekarnia-zloty-klos"')
+  .refine((slug) => !RESERVED_FOLDER_NAME.test(slug), {
+    error: (issue) =>
+      `must be another name: OneDrive and Windows reserve "${String(issue.input)}", so no folder can have it (e.g. "${String(issue.input)}-project")`,
+  });
+
 /**
  * Website address of the client's current site. People usually write it without a scheme
  * ("www.example.com", "//www.example.com"), so "https://" is added when no "scheme://" is present; the
- * length limit applies to the address as written, before the scheme is added. Afterwards only http(s)
- * URLs with a dotted host name (or localhost) and no credentials are accepted — never javascript:,
+ * length limit applies to the address with its scheme, so the value kept is itself valid. Afterwards only
+ * http(s) URLs with a dotted host name (or localhost) and no credentials are accepted — never javascript:,
  * mailto:, file: or similar values. Whitespace, a backslash and more than two slashes after the scheme
  * are refused: the URL parser repairs them, so it would check another address than the one kept.
  */
 const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
   .transform((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value.replace(/^\/\//, "")}`))
+  .refine((value) => codePointLength(value) <= MAX_STRING_LENGTH, {
+    error: `must be at most ${MAX_STRING_LENGTH} characters, including https://`,
+    abort: true,
+  })
   .refine((value) => {
     if (/[\s\\]|^[^:]*:\/{3}/.test(value)) return false;
     try {
@@ -110,12 +136,17 @@ export const DOMAIN_NAME =
 
 /**
  * Domain name the new website uses ("example.com", "www.example.pl"), without scheme, path or port.
- * Canonicalized to lowercase (internationalized names in punycode, as browsers resolve them).
+ * Canonicalized to lowercase (internationalized names in punycode, as browsers resolve them). Punycode is
+ * longer than the name given, so the length limit applies to it too: the value kept is itself valid.
  */
 const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform((value, ctx) => {
   try {
     const url = new URL(`https://${value}`);
-    if (/^[^/:?#@\s]+$/.test(value) && url.pathname === "/" && DOMAIN_NAME.test(url.hostname)) return url.hostname;
+    if (/^[^/:?#@\s]+$/.test(value) && url.pathname === "/" && DOMAIN_NAME.test(url.hostname)) {
+      if (codePointLength(url.hostname) <= MAX_STRING_LENGTH) return url.hostname;
+      ctx.addIssue({ code: "custom", message: `must be at most ${MAX_STRING_LENGTH} characters in its canonical form` });
+      return z.NEVER;
+    }
   } catch {
     // reported below
   }
@@ -123,11 +154,19 @@ const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform(
   return z.NEVER;
 });
 
-/** BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. */
+/**
+ * BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. The
+ * canonical tag can be longer ("sh" -> "sr-Latn"), so the length limit applies to it too: the value kept is
+ * itself valid.
+ */
 const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).transform((tag, ctx) => {
   try {
     const [canonical] = Intl.getCanonicalLocales(tag);
-    if (canonical !== undefined) return canonical;
+    if (canonical !== undefined) {
+      if (codePointLength(canonical) <= MAX_STRING_LENGTH) return canonical;
+      ctx.addIssue({ code: "custom", message: `must be at most ${MAX_STRING_LENGTH} characters in its canonical form` });
+      return z.NEVER;
+    }
   } catch {
     // reported below
   }
@@ -147,6 +186,12 @@ export const ProjectBriefSchema = z
     project: z
       .object({
         name: briefText("project.name is required"),
+        /**
+         * Stable id of the project, naming its working folder and its Microsoft 365 subfolder. Derived
+         * from the name when absent (projectSlug, src/plan/identity.ts); set it when another project
+         * already uses that slug, or to keep the folders when the name changes.
+         */
+        slug: SlugSchema.optional(),
         purpose: briefText("project.purpose is required"),
         type: z.enum(PROJECT_TYPES).optional(),
         /** BCP 47 language tags, e.g. ["pl", "en"]. First entry is the primary locale. */
@@ -161,7 +206,10 @@ export const ProjectBriefSchema = z
         existingWebsite: WebsiteUrlSchema.optional(),
         /** Domain the new website uses, when already decided; settles the domain gap. */
         domain: DomainSchema.optional(),
-        /** Informational only: validated, but no planning rule reads it, so it does not change the plan. */
+        /**
+         * Informational only: validated and carried in the plan's `brief` (so also covered by
+         * `briefDigest`), but no planning rule reads it, so it changes nothing else in the plan.
+         */
         competitors: briefList(briefText()).optional(),
       })
       .strict()
@@ -196,8 +244,9 @@ export const ProjectBriefSchema = z
         brandGuidelines: z.boolean().optional(),
         content: z.enum(["ready", "partial", "none"]).optional(),
         /**
-         * Informational only: validated, but no planning rule reads it (content readiness comes from
-         * `content`), so it does not change the plan.
+         * Informational only: validated and carried in the plan's `brief` (so also covered by
+         * `briefDigest`), but no planning rule reads it (content readiness comes from `content`), so it
+         * changes nothing else in the plan.
          */
         images: z.enum(["ready", "partial", "none"]).optional(),
       })

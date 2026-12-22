@@ -82,11 +82,12 @@ Update `verifiedAt` / `contentsAtVerification` in the registry after re-verifyin
 ## 6. Client data
 
 A client's brief and plan and the filled copies of templates are client data (ADR-0003; NEXORA-OP-1 §6). They
-live in Microsoft 365, never in this repository, in one subfolder per client project:
+live in Microsoft 365, never in this repository, in one subfolder per client project. A plan in JSON (`--format json`)
+contains the whole brief, so it is handled like the brief:
 
 | Topic | Rule |
 | --- | --- |
-| Location | `Nexora documents/Clients/<project>/`, one subfolder per client project; `<project>` is the project's slug, as in the working folder `out/projects/<slug>/`. The templates stay at the top level of "Nexora documents". |
+| Location | `Nexora documents/Clients/<project>/`, one subfolder per client project; `<project>` is the project's slug (`project.slug` in the plan), as in the working folder `out/projects/<slug>/`. The templates stay at the top level of "Nexora documents". |
 | Contents | The brief and the plan (`brief.yaml`, `PLAN.md`), which the main session copies there after intake (`nexora-intake` Skill, step 4), and the filled templates (`nexora-client-documents` Skill). Project ADRs and code stay in the working folder; where they are kept beyond it is a Stage II decision ([OVERVIEW §7](../architecture/OVERVIEW.md#7-execution-layer)). |
 | Writes | Only the main Claude Code session writes there, through the connector on the account owner's sign-in. Of the agents only `nexora-intake-analyst` has Microsoft 365 tools, and they are read-only. |
 | Access | The account owner, and anyone the owner shares "Nexora documents" or a subfolder with. A client subfolder inherits the folder's sharing, so "Nexora documents" itself is never shared with a client and never through an "anyone with the link" link (§2). Sharing a client's subfolder or a document with the client is external communication and needs the user's authorization (NEXORA-OP-1 §4.4). |

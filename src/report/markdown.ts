@@ -233,7 +233,8 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
 
 /**
  * Render a project plan as a Markdown document for the user and the delivery team.
- * Output is a pure function of the plan (no timestamps), so it is safe to diff and snapshot.
+ * Output is a pure function of the plan (it never reads the clock: every date in it comes from the plan),
+ * so it can be compared between runs. The embedded brief is not rendered.
  */
 export function renderPlanMarkdown(plan: ProjectPlan): string {
   const { classification, profile, stack } = plan;
@@ -242,6 +243,12 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
   lines.push(`# NEXORA project plan: ${inline(plan.project.name)}`, "");
   lines.push(`> ${READINESS_BANNERS[plan.readiness]}`, "");
   lines.push(`**Purpose:** ${inline(plan.project.purpose)}`, "");
+  const planningDate = plan.planningDate === null ? "not given (deadline not checked)" : text(plan.planningDate);
+  lines.push(
+    `**Project slug:** \`${plan.project.slug}\` · **Planning date:** ${planningDate} · ` +
+      `**Engine version:** ${text(plan.engineVersion)}`,
+    "",
+  );
 
   lines.push("## Classification", "");
   lines.push(

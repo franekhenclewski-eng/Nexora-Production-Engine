@@ -1,9 +1,58 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Fundacja Zielony Przystanek",
+    "slug": "fundacja-zielony-przystanek",
     "purpose": "Strona fundacji, która opisuje projekty ochrony zieleni miejskiej i zbiera darowizny online."
   },
+  "brief": {
+    "project": {
+      "name": "Fundacja Zielony Przystanek",
+      "purpose": "Strona fundacji, która opisuje projekty ochrony zieleni miejskiej i zbiera darowizny online.",
+      "locales": [
+        "pl"
+      ]
+    },
+    "business": {
+      "name": "Fundacja Zielony Przystanek",
+      "industry": "organizacja pozarządowa",
+      "brandContext": "Zieleń miejska, działania sąsiedzkie, przejrzyste rozliczanie zebranych środków."
+    },
+    "goals": {
+      "primaryOutcome": "Więcej darowizn online i nowych wolontariuszy.",
+      "kpis": [
+        "Kwota darowizn miesięcznie",
+        "Liczba zgłoszeń wolontariuszy"
+      ]
+    },
+    "audience": {
+      "primary": "Mieszkańcy miast wspierający lokalne inicjatywy ekologiczne",
+      "regions": [
+        "Polska"
+      ]
+    },
+    "features": [
+      "Darowizny online (karta, BLIK, przelew)",
+      "Formularz zgłoszenia wolontariusza",
+      "Aktualności z realizowanych projektów",
+      "Raporty roczne do pobrania"
+    ],
+    "constraints": {
+      "budgetTier": "low",
+      "mustUse": [
+        "PayU"
+      ]
+    },
+    "assets": {
+      "logo": true,
+      "brandGuidelines": false,
+      "content": "partial",
+      "images": "partial"
+    }
+  },
+  "briefDigest": "eae9010bd1e3e03d5bffd597ce6cd6f85cb9bf84971ed9a93c0d627dcd9c8065",
   "classification": {
     "type": "marketing-site",
     "confidence": 0.5,

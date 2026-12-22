@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { loadBriefFile } from "./brief/load.js";
 import { loadDocumentsRegistry } from "./integrations/documents.js";
 import { buildPlan } from "./plan/build.js";
+import { projectSlug } from "./plan/identity.js";
 import { renderPlanMarkdown } from "./report/markdown.js";
 import type { WorkflowCondition } from "./types.js";
 import { loadCatalog } from "./workflows/catalog.js";
@@ -29,7 +30,7 @@ Usage:
       The deadline is checked against --today (default: the current date, UTC).
       Exit code 0 when ready, 2 when blocked (the plan is still printed), 1 on errors.
   nexora validate <brief>
-      Validate a brief. Exit code 0 when valid, 1 when invalid (errors on stderr).
+      Validate a brief and print its project slug. Exit code 0 when valid, 1 when invalid (errors on stderr).
   nexora workflows [--json]
       List the adaptive workflow catalog.
   nexora documents [--json]
@@ -143,7 +144,7 @@ function runValidate(args: string[], io: CliIo): number {
     io.stderr(`${briefFailureHeading(loaded)}:\n${withNewline(loaded.pretty)}`);
     return EXIT_ERROR;
   }
-  io.stdout(`Brief is valid: ${loaded.brief.project.name}\n`);
+  io.stdout(`Brief is valid: ${loaded.brief.project.name} (project slug: ${projectSlug(loaded.brief)})\n`);
   return EXIT_OK;
 }
 

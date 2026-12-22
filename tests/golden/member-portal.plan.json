@@ -1,9 +1,54 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "FitPath member portal",
+    "slug": "fitpath-member-portal",
     "purpose": "Member portal where gym members log in, track progress and receive personalised training."
   },
+  "brief": {
+    "project": {
+      "name": "FitPath member portal",
+      "purpose": "Member portal where gym members log in, track progress and receive personalised training.",
+      "type": "web-application",
+      "locales": [
+        "en"
+      ]
+    },
+    "business": {
+      "name": "FitPath Gyms",
+      "industry": "fitness"
+    },
+    "goals": {
+      "primaryOutcome": "Increase member retention through personalised training.",
+      "kpis": [
+        "Monthly active members",
+        "Plan completion rate"
+      ]
+    },
+    "audience": {
+      "primary": "Gym members of all fitness levels",
+      "regions": [
+        "United Kingdom"
+      ]
+    },
+    "features": [
+      "Member login and user accounts",
+      "AI-generated training plans"
+    ],
+    "constraints": {
+      "budgetTier": "high",
+      "deadline": "2027-09-01"
+    },
+    "assets": {
+      "logo": true,
+      "brandGuidelines": true,
+      "content": "ready",
+      "images": "ready"
+    }
+  },
+  "briefDigest": "41757f2b640f7e4a23d50bc76bad142df7679473b6d6a11a81367c181b0eec66",
   "classification": {
     "type": "web-application",
     "confidence": 1,

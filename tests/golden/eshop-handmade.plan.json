@@ -1,9 +1,60 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Handmade by Ola",
+    "slug": "handmade-by-ola",
     "purpose": "Online shop selling handmade ceramics and jewellery directly to customers."
   },
+  "brief": {
+    "project": {
+      "name": "Handmade by Ola",
+      "purpose": "Online shop selling handmade ceramics and jewellery directly to customers.",
+      "type": "e-commerce",
+      "locales": [
+        "pl",
+        "en"
+      ]
+    },
+    "business": {
+      "name": "Handmade by Ola",
+      "industry": "handmade crafts",
+      "brandContext": "Natural materials, calm earthy colours, personal story of the maker."
+    },
+    "goals": {
+      "primaryOutcome": "Sell products online without marketplace fees.",
+      "kpis": [
+        "Monthly online orders",
+        "Newsletter subscribers"
+      ]
+    },
+    "audience": {
+      "primary": "Women 25-45 interested in unique handmade home decor and gifts",
+      "regions": [
+        "Poland",
+        "Germany"
+      ]
+    },
+    "features": [
+      "Online shop with product catalogue and cart",
+      "Card and BLIK payments",
+      "Newsletter sign-up with discount code"
+    ],
+    "constraints": {
+      "budgetTier": "low",
+      "mustUse": [
+        "Przelewy24"
+      ]
+    },
+    "assets": {
+      "logo": true,
+      "brandGuidelines": false,
+      "content": "partial",
+      "images": "ready"
+    }
+  },
+  "briefDigest": "ce9e030b87e3b33b4b6914c8ed77f5b5dbeb37bf185ff8a591b65c29b0ea70aa",
   "classification": {
     "type": "e-commerce",
     "confidence": 1,

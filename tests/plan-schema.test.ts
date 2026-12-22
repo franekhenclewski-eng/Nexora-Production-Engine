@@ -89,7 +89,10 @@ describe("ProjectPlanSchema refuses a plan that breaks the contract", () => {
     ["an unknown readiness", { readiness: "ready" }, "readiness"],
     ["another schema version", { schemaVersion: 2 }, "schemaVersion"],
     ["a schema version given as text", { schemaVersion: "1" }, "schemaVersion"],
-    ["an empty project name", { project: { name: "", purpose: "Shop" } }, "project.name"],
+    ["an empty project name", { project: { name: "", slug: "shop", purpose: "Shop" } }, "project.name"],
+    ["a project slug that is no folder name", { project: { name: "Shop", slug: "../shop", purpose: "Shop" } }, "project.slug"],
+    ["a planning date that does not exist", { planningDate: "2026-02-30" }, "planningDate"],
+    ["a brief digest that is no SHA-256", { briefDigest: "abc" }, "briefDigest"],
   ])("with %s", (_label, change, path) => {
     expect(issuePaths({ ...golden(), ...change })).toEqual([path]);
   });

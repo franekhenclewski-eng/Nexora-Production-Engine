@@ -1,9 +1,39 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Coffee Corner shop",
+    "slug": "coffee-corner-shop",
     "purpose": "Online shop selling freshly roasted coffee beans."
   },
+  "brief": {
+    "project": {
+      "name": "Coffee Corner shop",
+      "purpose": "Online shop selling freshly roasted coffee beans.",
+      "type": "e-commerce",
+      "locales": [
+        "en"
+      ]
+    },
+    "goals": {
+      "primaryOutcome": "Sell coffee subscriptions and single bags online."
+    },
+    "audience": {
+      "primary": "Home coffee enthusiasts",
+      "regions": [
+        "Ireland"
+      ]
+    },
+    "features": [
+      "Online store with product pages",
+      "Online payments at checkout"
+    ],
+    "constraints": {
+      "budgetTier": "medium"
+    }
+  },
+  "briefDigest": "63d9dc7922e3654e8a4a404abab7abdc4c6f98437c2b47e0224cab01e05d5a10",
   "classification": {
     "type": "e-commerce",
     "confidence": 1,

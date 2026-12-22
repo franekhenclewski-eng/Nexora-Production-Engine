@@ -23,5 +23,6 @@ hands the Microsoft 365 write back to the main session.
 1. Read the template with `read_resource(<file uri>?as=file)` to get the original .docx.
 2. Fill it from the project plan/brief (use the docx Skill), keeping the template's structure.
 3. Save the filled copy to the client's subfolder `Clients/<project>/` in "Nexora documents" — never to Git. The
-   location, access and retention of client data: docs/integrations/MICROSOFT-365.md §6.
+   location, access and retention of client data: docs/integrations/MICROSOFT-365.md §6. `<project>` is the plan's
+   `project.slug`.
 4. Tell the user the document is ready; do not send it to the client without authorization.

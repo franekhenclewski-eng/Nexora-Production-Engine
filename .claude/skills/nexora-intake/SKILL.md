@@ -18,8 +18,13 @@ step.
    If one of the five is genuinely absent and cannot be inferred from the message, ask for it — once, together.
 2. Save as `out/projects/<slug>/brief.yaml` (see `examples/briefs/` for the format). `out/` is git-ignored:
    a client's brief and plan are client data and never enter the repository (ADR-0003; `npm run check:policy`
-   fails when a `projects/` folder exists in the repository).
-3. `npm run nexora -- validate out/projects/<slug>/brief.yaml`
+   fails when a `projects/` folder exists in the repository). `<slug>` (and `<project>` in `Clients/<project>/`)
+   is the plan's `project.slug`: derived from the project name ("Piekarnia Złoty Kłos" → `piekarnia-zloty-klos`:
+   lower-case ASCII, words joined by hyphens, at most 40 characters) unless the brief sets `project.slug`. When
+   another project already uses the slug, or the project is renamed and keeps its folder, set `project.slug` in the
+   brief. Never save into another project's folder.
+3. `npm run nexora -- validate out/projects/<slug>/brief.yaml`. It prints the project slug: when the folder has
+   another name, rename the folder to the slug.
 4. `npm run nexora -- plan out/projects/<slug>/brief.yaml --out out/projects/<slug>/PLAN.md`
    (exit code 2 = blocked: present only the blocking questions). Keep the brief and the plan in the client's
    subfolder of the Microsoft 365 "Nexora documents" folder (`Clients/<project>/`, `nexora-client-documents` Skill;

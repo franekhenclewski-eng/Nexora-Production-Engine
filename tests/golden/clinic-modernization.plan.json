@@ -1,9 +1,47 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Medica Clinic website modernization",
+    "slug": "medica-clinic-website-modernization",
     "purpose": "Modernization and redesign of the outdated clinic website to improve trust and patient self-service."
   },
+  "brief": {
+    "project": {
+      "name": "Medica Clinic website modernization",
+      "purpose": "Modernization and redesign of the outdated clinic website to improve trust and patient self-service."
+    },
+    "business": {
+      "name": "Medica Clinic",
+      "industry": "private healthcare",
+      "existingWebsite": "https://example.com"
+    },
+    "goals": {
+      "primaryOutcome": "More appointments booked online and fewer phone calls to reception."
+    },
+    "audience": {
+      "primary": "Patients of the clinic, including foreign residents",
+      "regions": [
+        "Poland"
+      ]
+    },
+    "features": [
+      "Online appointment booking",
+      "Multilingual content for foreign patients",
+      "Doctor profiles and services list"
+    ],
+    "constraints": {
+      "budgetTier": "medium",
+      "deadline": "2027-06-30"
+    },
+    "assets": {
+      "logo": true,
+      "brandGuidelines": true,
+      "content": "partial"
+    }
+  },
+  "briefDigest": "482d9a43a24fc0428299da41f28a6084447708ebfce3599388796537caebb662",
   "classification": {
     "type": "modernization",
     "confidence": 0.9,

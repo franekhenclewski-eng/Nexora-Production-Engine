@@ -9,7 +9,9 @@
  *  - a relative Markdown link points to a missing file;
  *  - an agent/Skill lacks valid frontmatter (Skill name must equal its directory);
  *  - the Microsoft 365 registry is malformed;
- *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
+ *  - client project data is stored in the repository (ADR-0003): a `projects/` folder, or a plan the engine wrote
+ *    (JSON or Markdown, under any file name) that is not a golden plan (tests/golden/*.plan.json) or untracked
+ *    build output (out/);
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
@@ -265,6 +267,21 @@ try {
 //    out/projects/ locally and in the client's Microsoft 365 folder.
 if (existsSync(join(root, "projects"))) {
   errors.push("projects/: client briefs and plans must not be stored in the repository (ADR-0003) — use out/projects/");
+}
+// `nexora plan` writes wherever --out or a shell redirection sends it, and a plan holds the client's brief, so a plan
+// is recognized by its content: the Markdown plan by its heading, the JSON plan by the digest of the brief it embeds.
+// Either may stand on any line, because npm's banner and the CLI's messages on stderr can surround a redirected plan.
+// A file is decoded only when it is text: UTF-8, or UTF-16 with a byte order mark (a PowerShell redirection).
+function isGeneratedPlan(buffer) {
+  const utf16 = buffer[0] === 0xff && buffer[1] === 0xfe;
+  if (!utf16 && buffer.subarray(0, 8000).includes(0)) return false;
+  const text = buffer.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
+  return /^# NEXORA project plan: /m.test(text) || /"briefDigest"\s*:\s*"[0-9a-f]{64}"/.test(text);
+}
+for (const file of allFiles) {
+  const path = posix(file);
+  if (/^tests\/golden\/[^/]+\.plan\.json$/.test(path) || !isGeneratedPlan(readFileSync(file))) continue;
+  errors.push(`${path}: a generated project plan holds the client's brief and must not be stored in the repository (ADR-0003) — use out/projects/`);
 }
 
 // 8. Guard-rail deny rules (NEXORA-OP-1 §3) stay in .claude/settings.json and are not weakened.

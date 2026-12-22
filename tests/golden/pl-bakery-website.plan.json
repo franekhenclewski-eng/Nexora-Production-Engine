@@ -1,9 +1,46 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Piekarnia Pod Kłosem",
+    "slug": "piekarnia-pod-klosem",
     "purpose": "Strona internetowa rodzinnej piekarni rzemieślniczej, która prezentuje ofertę i zachęca do odwiedzin."
   },
+  "brief": {
+    "project": {
+      "name": "Piekarnia Pod Kłosem",
+      "purpose": "Strona internetowa rodzinnej piekarni rzemieślniczej, która prezentuje ofertę i zachęca do odwiedzin."
+    },
+    "business": {
+      "name": "Piekarnia Pod Kłosem s.c.",
+      "industry": "piekarnia rzemieślnicza",
+      "brandContext": "Tradycyjne receptury, chleb na zakwasie, ciepła i rodzinna atmosfera."
+    },
+    "goals": {
+      "primaryOutcome": "Więcej klientów odwiedzających piekarnię i zamówień okolicznościowych przez formularz."
+    },
+    "audience": {
+      "primary": "Mieszkańcy okolicy i osoby szukające zdrowego pieczywa",
+      "regions": [
+        "Polska"
+      ]
+    },
+    "features": [
+      "Formularz kontaktowy do zamówień okolicznościowych",
+      "Galeria zdjęć wypieków",
+      "Mapa dojazdu z godzinami otwarcia"
+    ],
+    "constraints": {
+      "budgetTier": "low"
+    },
+    "assets": {
+      "logo": true,
+      "content": "partial",
+      "images": "partial"
+    }
+  },
+  "briefDigest": "17a1ecc2cb579a5d6a05c30b3efca3e63c16e361bec8e65fed3ce321c771c7b8",
   "classification": {
     "type": "marketing-site",
     "confidence": 0.5,

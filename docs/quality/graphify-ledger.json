@@ -3081,10 +3081,38 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "medium",
       "resolution": "Intended and documented. OVERVIEW §2 (Plan contract, 'Older plan, newer reader') says that a field the engine always writes is required, so an older plan can be refused with the path of the missing field, and that the brief is planned again. A default of [] would accept the plan and claim that the workflow has no executor and delivers nothing. No plan is stored in the repository, the package is private, and planning is deterministic, so a new plan costs one command. The schema's comment named only newer plans; it now says this too. The same review names, without an inline comment, TypeScript callers that build a PlannedWorkflow themselves: only the planner builds one, and typecheck covers every caller. Graphify's gate for this review (review_status for PR #16 at a755491): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/plan-schema.test.ts › without the field outputs of a planned workflow"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0101",
+      "title": "The whole client brief is now embedded in every plan, though the comment says client plans must never enter the repository",
+      "aliases": [],
+      "graphifyKeys": [
+        "16d7799594aca476bee01cff2b55af01f3539236c39e01f51682092b4a9fc820"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/17#discussion_r5018088539"
+      ],
+      "file": "src/types.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d50bb10ec1ae0f50b52d10311b20b57e688e811167e7ab2a2ebbabcadcf9eb39"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "Fixed in df961b1 and acb943d: the policy check, which runs in npm run verify before a push and in CI, refuses a plan the engine wrote, recognized by its content under any file name, other than tests/golden/*.plan.json and the git-ignored out/. The CLI still writes where --out says: a plan outside the repository is legitimate, and only storing it in the repository breaks ADR-0003. The same review names, without an inline comment, TypeScript callers that build a ProjectPlan themselves: only the planner builds one, and a plan from an older engine is refused on purpose (GF-0100). Graphify's gate for this review (review_status for PR #17 at d50bb10): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › rejects a generated plan in the repository, under any file name; golden plans, out/ and texts about plans pass"
       ]
     }
   ]
