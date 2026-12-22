@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import documentsRegistry from "../integrations/microsoft365/nexora-documents.json" with { type: "json" };
 import { WORKFLOW_PHASES } from "../src/types.js";
-import type { NormalizedFeature, ProjectProfile, WorkflowDefinition } from "../src/types.js";
+import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../src/types.js";
 import { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "../src/workflows/catalog.js";
 import { matchesCondition } from "../src/workflows/conditions.js";
 import { lifecycleOrder, WORKFLOW_LIFECYCLE_ORDER } from "../src/workflows/lifecycle.js";
-import { planWorkflows, slugify } from "../src/workflows/planner.js";
+import { GENERATED_WORKFLOW_DEFAULTS, planWorkflows, slugify } from "../src/workflows/planner.js";
 import { WorkflowConditionSchema, WorkflowDefinitionSchema } from "../src/workflows/schema.js";
 import { frontMatterOf } from "./agent-tools.js";
 
@@ -57,8 +57,11 @@ function claudeNames(dir: string): { agents: string[]; skills: string[] } {
   return { agents, skills };
 }
 
-/** The catalog workflows' references to agents or Skills that `known` does not hold, as "<workflow> -> <name>". */
-function unknownReferences(workflows: WorkflowDefinition[], known: { agents: string[]; skills: string[] }): string[] {
+/** The workflows' references (catalog or planned) to agents or Skills that `known` does not hold, as "<workflow> -> <name>". */
+function unknownReferences(
+  workflows: Array<Pick<PlannedWorkflow, "id" | "agents" | "skills">>,
+  known: { agents: string[]; skills: string[] },
+): string[] {
   return workflows.flatMap((wf) => [
     ...wf.agents.filter((agent) => !known.agents.includes(agent)).map((agent) => `${wf.id} -> agent ${agent}`),
     ...wf.skills.filter((skill) => !known.skills.includes(skill)).map((skill) => `${wf.id} -> skill ${skill}`),
@@ -523,7 +526,14 @@ describe("planWorkflows with the bundled catalog", () => {
         "Design and implement the feature with tests",
         "Add e2e coverage and update documentation",
       ],
+      outputs: [
+        "Working feature that meets its acceptance criteria",
+        "Unit and e2e tests of the feature",
+        "Updated documentation with the feature's assumptions",
+      ],
       validation: ["unit tests", "e2e test of the feature"],
+      agents: ["nexora-implementer", "nexora-qa-validator"],
+      skills: ["nexora-pr-lifecycle"],
       notes: ["No reusable catalog workflow matched this feature; NEXORA designs it specifically for the project."],
       clientDocuments: [],
     });
@@ -791,6 +801,54 @@ describe("lifecycle order and dependency closure (findings 025, 026)", () => {
     expect(deps("deploy")).toEqual(["seo"]);
     const order = plan.map((wf) => wf.id);
     expect(order.indexOf("custom-feature-widget")).toBeLessThan(order.indexOf("seo"));
+  });
+});
+
+describe("workflow execution inputs (finding 022)", () => {
+  it("a planned catalog workflow carries its catalog agents, skills and outputs, in every mode", () => {
+    const full = profile({
+      type: "e-commerce",
+      capabilities: ["e-commerce", "payments", "blog", "cms", "contact-form"],
+      hasExistingSite: true,
+      locales: ["en", "pl"],
+      budgetTier: "high",
+      contentReadiness: "none",
+    });
+    const donations = profile({ capabilities: ["payments"] });
+    const plans = [full, donations].flatMap((p) => planWorkflows(catalog, p, []));
+    // Together the two plans select the whole catalog and use every adaptation mode.
+    expect(new Set(plans.map((wf) => wf.id))).toEqual(new Set(catalog.map((wf) => wf.id)));
+    expect(new Set(plans.map((wf) => wf.mode))).toEqual(new Set(["reuse", "configure", "custom"]));
+    for (const { id, agents, skills, outputs } of plans) {
+      const source = byId.get(id);
+      expect({ agents, skills, outputs }, id).toEqual({
+        agents: source?.agents,
+        skills: source?.skills,
+        outputs: source?.outputs,
+      });
+    }
+  });
+
+  it("generated workflows carry the defaults, which name existing agents and Skills", () => {
+    const plan = planWorkflows([], profile(), [feature("About us", false, true), feature("Widget"), feature("Gadget")]);
+    const { agents, skills, outputs } = GENERATED_WORKFLOW_DEFAULTS;
+    expect(plan.map((wf) => [wf.id, wf.agents, wf.skills, wf.outputs])).toEqual([
+      ["standard-pages", agents, skills, outputs.standardPages],
+      ["custom-feature-widget", agents, skills, outputs.customFeature],
+      ["custom-feature-gadget", agents, skills, outputs.customFeature],
+    ]);
+    expect(plan.every((wf) => wf.agents.length > 0 && wf.skills.length > 0 && wf.outputs.length > 0)).toBe(true);
+    expect(unknownReferences(plan, { agents: KNOWN_AGENTS, skills: KNOWN_SKILLS })).toEqual([]);
+  });
+
+  it("the lists are copies: changing a plan changes neither the catalog nor the next plan", () => {
+    const features = [feature("Widget")];
+    const catalogBefore = structuredClone(catalog);
+    const first = planWorkflows(catalog, profile(), features);
+    const firstBefore = structuredClone(first);
+    for (const wf of first) for (const list of [wf.agents, wf.skills, wf.outputs]) list.push("changed");
+    expect(catalog).toEqual(catalogBefore);
+    expect(planWorkflows(catalog, profile(), features)).toEqual(firstBefore);
   });
 });
 

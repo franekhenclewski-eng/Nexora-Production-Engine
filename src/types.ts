@@ -233,7 +233,15 @@ export interface PlannedWorkflow {
   /** Notes of the matched configure/redesign rules (or generated explanation). */
   notes: string[];
   steps: string[];
+  /** What the workflow delivers. */
+  outputs: string[];
   validation: string[];
+  /**
+   * Who executes the workflow: agent names (.claude/agents/) and Skill names (.claude/skills/), as in
+   * the catalog; a generated workflow gets GENERATED_WORKFLOW_DEFAULTS (src/workflows/planner.ts).
+   */
+  agents: string[];
+  skills: string[];
   dependsOn: string[];
   clientDocuments: string[];
   /**

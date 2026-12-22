@@ -288,6 +288,31 @@ describe("renderPlanMarkdown", () => {
     expect(md).toContain("generated for a custom feature");
     expect(md).toMatch(/\| custom \|/);
   });
+
+  it("lists the agents, Skills and outputs of every workflow, generated ones included (finding 022)", () => {
+    const plan = planFor("member-portal.yaml");
+    expect(plan.workflows.some((workflow) => workflow.generated)).toBe(true);
+    const sections = renderPlanMarkdown(plan).split(/^#{2,3} /m);
+    for (const workflow of plan.workflows) {
+      const section = sections.find((part) => part.split("\n")[0]?.endsWith(`(\`${workflow.id}\`)`)) ?? "";
+      expect(section, workflow.id).toContain(
+        `\nAgents: ${workflow.agents.join(", ")} · Skills: ${workflow.skills.join(", ")}\n`,
+      );
+      const outputs = workflow.outputs.map((output) => `- ${inline(output)}\n`).join("");
+      expect(section, workflow.id).toContain(`\nOutputs:\n\n${outputs}\n`);
+    }
+  });
+
+  it("leaves out the lines a workflow has nothing for, and escapes the names of a custom catalog", () => {
+    const [intake] = loadCatalog().filter((def) => def.id === "project-intake");
+    const render = (change: Partial<WorkflowDefinition>): string =>
+      renderPlanMarkdown(buildPlan(minimalBrief, { catalog: [{ ...(intake as WorkflowDefinition), ...change }] }));
+    const bare = render({ agents: [], skills: [], outputs: [] });
+    for (const label of ["Agents:", "Skills:", "Outputs:"]) expect(bare).not.toContain(label);
+    const named = render({ agents: ["my_agent_x"], skills: [] });
+    expect(named).toContain("\nAgents: my\\_agent\\_x\n");
+    expect(named).not.toContain("Skills:");
+  });
 });
 
 describe("parseBrief / loadBriefFile", () => {

@@ -94,11 +94,11 @@ describe("ProjectPlanSchema refuses a plan that breaks the contract", () => {
     expect(issuePaths({ ...golden(), ...change })).toEqual([path]);
   });
 
-  it("without a field of a planned workflow", () => {
+  it.each(["mode", "agents", "skills", "outputs"] as const)("without the field %s of a planned workflow", (field) => {
     const plan = golden() as unknown as ProjectPlan;
     const [first, ...others] = plan.workflows;
-    const { mode: _mode, ...incomplete } = first as ProjectPlan["workflows"][number];
-    expect(issuePaths({ ...plan, workflows: [incomplete, ...others] })).toEqual(["workflows.0.mode"]);
+    const { [field]: _removed, ...incomplete } = first as ProjectPlan["workflows"][number];
+    expect(issuePaths({ ...plan, workflows: [incomplete, ...others] })).toEqual([`workflows.0.${field}`]);
   });
 
   it("with an assumption on a blocking gap, or none on another gap", () => {

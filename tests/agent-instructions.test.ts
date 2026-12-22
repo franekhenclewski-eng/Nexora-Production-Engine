@@ -245,7 +245,7 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     const naming = readdirSync(join(ROOT, "workflows/catalog"))
       .filter((f) => f.endsWith(".yaml") && /^\s+- nexora-pr-steward$/m.test(read(`workflows/catalog/${f}`)));
     expect(naming.length).toBeGreaterThan(0);
-    expect(text).toMatch(/Some catalog workflows of a client project name `nexora-pr-steward` and the `nexora-pr-lifecycle` Skill\. Until a client project has its own repository \(Stage II\) nothing of it is published as a pull request/);
+    expect(text).toMatch(/Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and some catalog workflows name `nexora-pr-steward`\. Until a client project has its own repository \(Stage II\) nothing of it is published as a pull request/);
   });
 
   it.each(AGENT_FILES)("%s has a hand-back line saying what it hands back", (file) => {

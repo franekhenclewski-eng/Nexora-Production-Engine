@@ -92,6 +92,11 @@ before use. The schema checks the structure of the plan, not the agreement betwe
 gaps, for example), which `buildPlan` guarantees and its tests check. CI's smoke step parses every example plan of the
 built CLI with it.
 
+Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
+delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
+one (`custom-feature-*`, `standard-pages`) has those of one constant, `GENERATED_WORKFLOW_DEFAULTS`
+(`src/workflows/planner.ts`). The Markdown report lists them under each workflow.
+
 `schemaVersion` is the version of this contract. It rises only when an existing reader would refuse the plan or
 misread it:
 
@@ -198,8 +203,9 @@ agent below as a subagent, asks the user the blocking questions (`NEXORA-OP-1` �
 and every Microsoft 365 step of a workflow whose agent has no Microsoft 365 tools (`nexora-client-documents` Skill;
 only `nexora-intake-analyst` has Microsoft 365 tools, the read-only `sharepoint_folder_search` and `read_resource`)
 and reports every stage (§8a). An agent never starts another agent: it stops and hands back to the main session,
-which starts the next one. Like the rest of the layer this is run manually today (§1); automated orchestration is
-Stage III of [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
+which starts the next one. Each workflow in the plan names its agents and Skills (§2, Plan contract). Like the rest
+of the layer this is run manually today (§1); automated orchestration is Stage III of
+[`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
 
 Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
 `out/projects/<slug>/`; the brief and the plan are also kept in the client's subfolder of the Microsoft 365
@@ -207,9 +213,10 @@ Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignor
 are kept beyond the working folder is not decided yet: a separate project repository is Stage II. This repository's
 ADRs (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
-Some catalog workflows of a client project name `nexora-pr-steward` and the `nexora-pr-lifecycle` Skill. Until a
-client project has its own repository (Stage II) nothing of it is published as a pull request: the steward drives
-only this engine repository's PRs, and for a client project the main session reports.
+Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and
+some catalog workflows name `nexora-pr-steward`. Until a client project has its own repository (Stage II) nothing of
+it is published as a pull request: the steward drives only this engine repository's PRs, and for a client project
+the main session reports.
 
 | Agent | Runs when | Input | Output, handed back to the main session | Next |
 | --- | --- | --- | --- | --- |

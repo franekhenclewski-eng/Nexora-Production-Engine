@@ -76,7 +76,11 @@ const PlannedWorkflowSchema = z.object({
   mode: z.enum(["reuse", "configure", "custom"]),
   notes: z.array(text),
   steps: z.array(text),
+  outputs: z.array(text),
   validation: z.array(text),
+  // Names as the catalog gives them: its schema asks only for non-empty text.
+  agents: z.array(text),
+  skills: z.array(text),
   dependsOn: z.array(id),
   clientDocuments: z.array(id),
   generated: z.boolean(),
@@ -93,8 +97,10 @@ const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, 
  *
  * Unknown fields are dropped, not refused, so a reader accepts a plan from a newer engine that only
  * added fields: the schemaVersion policy keeps version 1 for such changes (docs/architecture/OVERVIEW.md,
- * "Plan contract"). A field the engine writes and this schema does not declare is caught by the tests
- * and by CI's smoke step, which compare the parsed plan with the original.
+ * "Plan contract"). A plan from an older engine can lack a field added since; it is refused on purpose,
+ * with the path of the field, because a default would hide that the plan does not say it: plan the brief
+ * again. A field the engine writes and this schema does not declare is caught by the tests and by CI's
+ * smoke step, which compare the parsed plan with the original.
  */
 export const ProjectPlanSchema = z.object({
   schemaVersion: z.literal(1),

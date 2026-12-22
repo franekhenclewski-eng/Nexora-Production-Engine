@@ -29,6 +29,24 @@ const STANDARD_PAGES_STEPS = [
 const STANDARD_PAGES_VALIDATION = ["every listed page is reachable from the navigation"];
 
 /**
+ * Execution inputs of the generated workflows, which have no catalog entry to take them from: the
+ * implementer builds and the QA validator checks, as in the catalog's commerce-integration and
+ * payments-integration. The names must exist in .claude/ (tests/workflows.test.ts).
+ */
+export const GENERATED_WORKFLOW_DEFAULTS = {
+  agents: ["nexora-implementer", "nexora-qa-validator"],
+  skills: ["nexora-pr-lifecycle"],
+  outputs: {
+    customFeature: [
+      "Working feature that meets its acceptance criteria",
+      "Unit and e2e tests of the feature",
+      "Updated documentation with the feature's assumptions",
+    ],
+    standardPages: ["Implemented standard pages, reachable from the navigation"],
+  },
+} as const;
+
+/**
  * Adapt the reusable catalog to one project.
  *
  * 1. Select catalog workflows whose `appliesWhen` matches the profile.
@@ -40,7 +58,9 @@ const STANDARD_PAGES_VALIDATION = ["every listed page is reachable from the navi
  *    configure note of core-development, which builds them. A catalog that does not select
  *    core-development for the profile (the bundled one always does: it has no `appliesWhen`) never
  *    drops them: one generated "standard-pages" workflow builds them instead, placed like the
- *    custom-feature workflows that also lose their core-development home there.
+ *    custom-feature workflows that also lose their core-development home there. Generated workflows
+ *    get their agents, skills and outputs from GENERATED_WORKFLOW_DEFAULTS; a catalog workflow
+ *    keeps the ones of its catalog entry.
  * 4. Make the later lifecycle wait for the generated workflows: their ids are added to the
  *    dependsOn of every planned catalog workflow in a phase after "development" that depends on no
  *    other such workflow (the entry points of the later phases; in the bundled catalog,
@@ -179,7 +199,10 @@ function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, depends
     // Rules with the same note (e.g. one per alternative condition) are reported once.
     notes: [...new Set([...redesign, ...configure].map((rule) => rule.note))],
     steps: [...def.steps],
+    outputs: [...def.outputs],
     validation: [...def.validation],
+    agents: [...def.agents],
+    skills: [...def.skills],
     dependsOn,
     clientDocuments: [...def.clientDocuments],
     generated: false,
@@ -223,7 +246,10 @@ function generateStandardPagesWorkflow(features: NormalizedFeature[], usedIds: S
         `Standard pages: ${pages.join(", ")} — ordinary content pages built from the sitemap; the catalog selected no ${CORE_DEVELOPMENT_ID} workflow for this project, so NEXORA plans them here.`,
       ],
       steps: [...STANDARD_PAGES_STEPS],
+      outputs: [...GENERATED_WORKFLOW_DEFAULTS.outputs.standardPages],
       validation: [...STANDARD_PAGES_VALIDATION],
+      agents: [...GENERATED_WORKFLOW_DEFAULTS.agents],
+      skills: [...GENERATED_WORKFLOW_DEFAULTS.skills],
       dependsOn: [],
       clientDocuments: [],
       generated: true,
@@ -250,7 +276,10 @@ function generateCustomFeatureWorkflows(
       mode: "custom",
       notes: [CUSTOM_FEATURE_NOTE],
       steps: [...CUSTOM_FEATURE_STEPS],
+      outputs: [...GENERATED_WORKFLOW_DEFAULTS.outputs.customFeature],
       validation: [...CUSTOM_FEATURE_VALIDATION],
+      agents: [...GENERATED_WORKFLOW_DEFAULTS.agents],
+      skills: [...GENERATED_WORKFLOW_DEFAULTS.skills],
       dependsOn: [...dependsOn],
       clientDocuments: [],
       generated: true,

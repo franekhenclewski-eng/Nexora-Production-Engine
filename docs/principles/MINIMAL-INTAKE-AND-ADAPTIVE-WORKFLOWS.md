@@ -41,7 +41,7 @@ Examples: [`examples/briefs/`](../../examples/briefs/).
 | Make and **document** reasonable assumptions for non-critical details | `src/analysis/gaps.ts` → plan `assumptions` |
 | Select technology stack and architecture | `src/stack/select.ts` |
 | Identify infrastructure, account, access and external dependencies **early** | `src/dependencies/detect.ts` |
-| Select workflows, agents, Skills, templates and automation | `src/workflows/planner.ts` + `workflows/catalog/` |
+| Select and adapt the workflows, and name the agents, Skills and outputs of each one in the plan (the agents and Skills are started by hand today: [OVERVIEW §7](../architecture/OVERVIEW.md#7-execution-layer)) | `src/workflows/planner.ts` + `workflows/catalog/` |
 | Establish implementation and validation plan | `src/plan/build.ts` |
 | Attach the client documents needed at each stage | `src/integrations/documents.ts` (Microsoft 365 "Nexora documents") |
 | Start productive work without repeated clarification | plan readiness: `ready-to-start` / `ready-with-assumptions` |
