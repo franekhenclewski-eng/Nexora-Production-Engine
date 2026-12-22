@@ -663,6 +663,90 @@ describe("graphify-triage CLI", () => {
     expect(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update", "--date", "2026-02-30"], cwd)).toThrow();
   });
 
+  /** The error `fn` throws (fails the test when it does not throw). */
+  const thrown = (fn: () => unknown): Error & { cause?: unknown } => {
+    try {
+      fn();
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+      return error as Error & { cause?: unknown };
+    }
+    throw new Error("expected an error");
+  };
+  const BOM = "\uFEFF";
+
+  it("Part I 042 a corrupt ledger names its path in every mode, with the parse error as cause", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    writeFileSync(ledgerPath, '{ "version": 1, "entries": [');
+    for (const args of [
+      ["review.json", "--ledger", "ledger.json", "--head", HEAD_A],
+      ["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update"],
+      ["--check-evidence", "--ledger", "ledger.json"],
+    ]) {
+      const error = thrown(() => run(args, cwd));
+      expect(error.message, args.join(" ")).toBe(`the ledger ${ledgerPath} is not valid JSON: ${(error.cause as Error).message}`);
+      expect(error.cause, args.join(" ")).toBeInstanceOf(SyntaxError);
+    }
+    // --update wrote nothing and released its lock.
+    expect(readFileSync(ledgerPath, "utf8")).toBe('{ "version": 1, "entries": [');
+    expect(existsSync(lockFileFor(ledgerPath))).toBe(false);
+  });
+
+  it("Part I 042 a corrupt or missing review names its path, with the original error as cause", () => {
+    const cwd = setup({});
+    const reviewPath = join(cwd, "review.json");
+    writeFileSync(reviewPath, "not json");
+    const corrupt = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(corrupt.message).toBe(`the review ${reviewPath} is not valid JSON: ${(corrupt.cause as Error).message}`);
+    expect(corrupt.cause).toBeInstanceOf(SyntaxError);
+
+    const missing = thrown(() => run(["missing.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(missing.message).toBe(`cannot read the review ${join(cwd, "missing.json")}: ${(missing.cause as Error).message}`);
+    expect((missing.cause as { code?: string }).code).toBe("ENOENT");
+  });
+
+  it("Part I 042 a ledger or review that fails validation names its path and keeps the validation error", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    writeFileSync(ledgerPath, JSON.stringify({ version: 2, repository: "r", entries: [] }));
+    const ledgerError = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(ledgerError.message).toContain(`the ledger ${ledgerPath} is invalid: `);
+    expect(ledgerError.message).toContain((ledgerError.cause as Error).message);
+    expect(ledgerError.message).toMatch(/version/);
+
+    writeFileSync(join(cwd, "review.json"), JSON.stringify({ findings: [] }));
+    const reviewError = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(reviewError.message).toBe(`the review ${join(cwd, "review.json")} is invalid: ${(reviewError.cause as Error).message}`);
+    expect(reviewError.message).toMatch(/unrecognised Graphify review input/);
+  });
+
+  it("Part I 042 a BOM-prefixed review and ledger load (triage, --update and --check-evidence)", () => {
+    const cwd = setup({});
+    const ledgerPath = join(cwd, "ledger.json");
+    const review = { review: { head_sha: HEAD_A, status: "completed", findings_total: 1, top_findings: [finding()], updated_at: "2026-12-19T10:00:00Z" } };
+    writeFileSync(join(cwd, "review.json"), `${BOM}${JSON.stringify(review)}`);
+    writeFileSync(ledgerPath, `${BOM}${JSON.stringify({ version: 1, repository: "r", entries: [] })}`);
+    expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd).output).toContain("New: 1");
+    expect(run(["--check-evidence", "--ledger", "ledger.json"], cwd).ok).toBe(true);
+    expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update"], cwd).updated).toBe(true);
+    // The ledger is written as before (plain JSON, no BOM) and reads back with the recorded finding.
+    const saved = readFileSync(ledgerPath, "utf8");
+    expect(saved.startsWith("{")).toBe(true);
+    expect(parseLedger(JSON.parse(saved)).entries.map((e) => e.id)).toEqual(["GF-0001"]);
+  });
+
+  it("Part I 042 only one leading BOM is dropped: a BOM-only file or a second BOM is still invalid JSON, naming the path", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    for (const content of [BOM, `${BOM}${BOM}{}`, ""]) {
+      writeFileSync(ledgerPath, content);
+      const error = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+      expect(error.message, JSON.stringify(content)).toContain(`the ledger ${ledgerPath} is not valid JSON: `);
+      expect(error.cause).toBeInstanceOf(SyntaxError);
+    }
+  });
+
   it("GF-0035 --date must be a real YYYY-MM-DD date (usage error, also without --update) and never overrides a review's own date", () => {
     const comment = (head: string, createdAt: string, key: string) => ({
       user: { login: "graphify-labs[bot]" },
