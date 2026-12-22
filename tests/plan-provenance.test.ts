@@ -208,6 +208,8 @@ describe("finding 035: the project slug", () => {
     // Capitals that NFKD gives, and letters it does not decompose.
     ["№ 1 Bakery", "no-1-bakery"],
     ["Пекарня №1", "no1"],
+    ["Flowcast™", "flowcast"],
+    ["Acme™ Shop℠", "acme-shop"],
     ["Işık Kahve", "isik-kahve"],
     ["Ðavid", "david"],
     ["Ħamrun", "hamrun"],
