@@ -19,7 +19,7 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
   moves from `reuse` to `configure` when the brief's standard pages attach to it) and generates only its own
   `standard-pages` and `custom-feature-*` workflows (`src/workflows/planner.ts`, ADR-0002).
 - A catalog workflow or rule that is wrong for every project of its kind is an engine defect: fix it in the engine
-  with a regression test, in its own engine PR under NEXORA-OP-1 — never a copy for one project.
+  with a regression test, in an engine PR scoped by NEXORA-OP-1 §2.3 — never a copy for one project.
 - Record the project's decisions with lasting consequences as ADRs in `out/projects/<slug>/adr/` (git-ignored,
   like the brief and the plan of ADR-0003). Client-project artefacts never enter this engine repository: its ADRs
   and its workflow catalog record engine decisions only. Where project ADRs are kept beyond the working folder is

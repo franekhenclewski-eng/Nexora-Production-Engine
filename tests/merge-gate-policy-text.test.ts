@@ -291,11 +291,15 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(rows).toHaveLength(1);
     const policy = norm(POLICY);
     expect(policy).toContain("A PR carries one concrete topic, or several topics that do not depend on each other");
-    expect(policy).toContain("keep their own PR");
+    // The operative §2.3 sentence, not the Amended row that repeats its last words.
+    expect(policy).toContain(
+      "Topics that depend on each other's result, and risky changes (the guard hook, the gate files, one phase of a phased change), keep their own PR.",
+    );
     expect(policy).toContain("whether that topic gets its own PR or which bundle it joins");
     expect(policy).not.toMatch(/Work that spans several topics is split into separate PRs/);
     const claude = norm(read("CLAUDE.md"));
     expect(claude).toContain("One topic per PR, or a bundle of independent topics");
+    expect(claude).toContain("Dependent or risky changes (guard hook, gate files, a phase of a phased change) keep their own PR.");
     expect(claude).not.toMatch(/\*\*One concrete topic per PR\*\*/);
   });
 

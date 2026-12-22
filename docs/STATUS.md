@@ -1,6 +1,6 @@
 # NEXORA — Project Status
 
-_Last updated: 2026-12-21_
+_Last updated: 2026-12-22_
 
 ## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part I in progress (v0.1.0)
 
@@ -46,7 +46,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   workflow per lifecycle phase or capability (file stem = id).
 - **Fixed here (documentation only):** the OVERVIEW module table left out `src/index.ts` (public API) and
   `scripts/merge-pr.mjs` (the gate's wrapper); both rows are added.
-- **Follow-ups** (small, not Stage 0 blockers; each gets its own PR when taken up). Stage I Part I takes up 1 as
+- **Follow-ups** (small, not Stage 0 blockers; each is taken up in its own PR or in a bundle of independent topics,
+  NEXORA-OP-1 §2.3). Stage I Part I takes up 1 as
   NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II (P2
   corrects only 031's OVERVIEW diagram); 3 is taken up in part as NX-AUD-065 (P3: the PR steward's restatement left out
   the ancestor condition). The five, with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
@@ -141,10 +142,12 @@ the assessment is done.
   "Nexora documents" is procedural, not technical. Client data lives in its `Clients/<project>/` subfolders, with
   the access and retention rules of [MICROSOFT-365.md §6](integrations/MICROSOFT-365.md#6-client-data) (NX-AUD-015,
   019).
-- Commit metadata is public: some commits by the account owner carry a personal e-mail address in their author
-  field. It stays in the history, since removing it would need a history rewrite (NEXORA-OP-1 §3). For future
+- Commit metadata is public: some commits by the account owner, PR merge commits included, carry a personal e-mail
+  address in their author field. It stays in the history, since removing it would need a history rewrite (NEXORA-OP-1 §3). For future
   commits the account owner can turn on GitHub's "Keep my email addresses private" and "Block command line pushes
-  that expose my email" settings; the agent's commits use a no-reply address (NX-AUD-020).
+  that expose my email" settings. The commits the agent authors use a no-reply address, but the merge
+  commits GitHub creates for a gated merge carry the account owner's address until the first setting is on
+  (NX-AUD-020).
 - NEXORA subagents get only read-only MCP tools plus the PR-activity subscription: Graphify review tools (`nexora-pr-steward`), Context7 (`nexora-architect`) and the Microsoft 365 folder read (`nexora-intake-analyst` only). Every Microsoft 365 write, and every Microsoft 365 step of another agent's workflow, stays in the main session ([OVERVIEW §7](architecture/OVERVIEW.md#7-execution-layer)).
 - Guard rails for NEXORA-OP-1 §3, in two layers:
   - **Deny rules** in `.claude/settings.json` block force-push, pushes to `main`, remote branch deletion, hard reset, destructive `git clean`, history rewrites and raw PR merges.

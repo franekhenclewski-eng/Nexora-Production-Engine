@@ -18,12 +18,13 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 ## 3. PR preparation checklist
 
 - [ ] Source/target branches correct
-- [ ] Full diff inspected; no unrelated changes
+- [ ] Full diff inspected; no changes outside the PR's topic or topics (NEXORA-OP-1 §2.3)
 - [ ] No secrets, credentials, personal or client data (NEXORA-OP-1 §6)
 - [ ] Architecture consistent with `docs/architecture/OVERVIEW.md`; ADR added for significant changes
 - [ ] Docs and `docs/STATUS.md` updated
 - [ ] Tests added/updated for behaviour changes
-- [ ] Description follows `.github/pull_request_template.md` (scope, risks, limitations, verification)
+- [ ] Description follows `.github/pull_request_template.md` (scope, risks, limitations, verification); a bundled PR names
+      every topic it carries
 
 ## 4. Validation signals to inspect after each push
 

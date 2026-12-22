@@ -17,7 +17,7 @@ session's. The rest is below.
 - A client's brief and plan are client data: they stay in the git-ignored `out/projects/<slug>/` and never enter
   this repository (ADR-0003).
 - Review the plan critically. If a rule produced a wrong result, fix the engine rule and add a regression test
-  instead of hand-editing the plan (an engine change, in its own PR under NEXORA-OP-1).
+  instead of hand-editing the plan (an engine change, in an engine PR scoped by NEXORA-OP-1 §2.3).
 - Only **blocking** questions go to the user (money, legal, credentials, product direction — NEXORA-OP-1 §4), and
   you do not ask them yourself: they go into the hand-back, with any required brief field the Skill would ask for
   (its step 1). Everything else proceeds on the documented assumptions.

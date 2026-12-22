@@ -108,7 +108,7 @@ describe("NX-AUD-019: the connector's scopes are a recorded known limitation", (
 describe("NX-AUD-020: public commit metadata is recorded without a history rewrite", () => {
   it("STATUS records it, names the user's settings and rules out a rewrite", () => {
     const status = norm(read("docs/STATUS.md"));
-    expect(status).toMatch(/some commits by the account owner carry a personal e-mail address in their author field\. It stays in the history, since removing it would need a history rewrite \(NEXORA-OP-1 §3\)/);
+    expect(status).toMatch(/some commits by the account owner, PR merge commits included, carry a personal e-mail address in their author field\. It stays in the history, since removing it would need a history rewrite \(NEXORA-OP-1 §3\)/);
     expect(status).toMatch(/"Keep my email addresses private" and "Block command line pushes that expose my email"/);
   });
 
