@@ -92,13 +92,15 @@ Capabilities take precedence over standard pages and over bespoke functionality:
 configurator, AI or a dashboard is custom only when it names no capability. A feature that names a capability together
 with a page or a plainly named bespoke function ("Booking with a 3D room configurator", "Contact form, about us and
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
-`feature-parts-unplanned` gap quotes it. Other bespoke wording next to a capability (AI, a dashboard, an integration)
-gives no gap: list it as a feature of its own.
+`feature-parts-unplanned` gap quotes it. Other bespoke wording next to a capability (AI, a dashboard, a loyalty
+programme, a job board) gives no gap: list it as a feature of its own. A system the feature connects ("integrated with
+our ERP") is an access dependency.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
-`notes-requirements` (notes that name a capability the plan lacks or refuse one it has) and `must-use-unplanned`
-(`constraints.mustUse` entries reflected nowhere in the plan).
+`notes-requirements` (notes that name a capability or a language of the site the plan lacks, or refuse a capability it
+has) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not settle on: named nowhere, or only as one
+of several options).
 
 ### Plan contract (`ProjectPlan`)
 

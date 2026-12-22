@@ -49,7 +49,8 @@ features:
 
 Write every requirement in `features`, `constraints` or `project.locales`. The optional `notes` are read only for a
 redesign or migration, the platform being left and the language the brief is written in. A sentence there that names a
-capability the plan lacks, or refuses one it has, gives a question, and the report quotes the notes.
+capability or a language of the site the plan lacks, or refuses a capability it has, gives a question, and the report
+quotes the notes.
 
 Brief input rules (`src/brief/`): the file is `.yaml`, `.yml` or `.json`, UTF-8 (a UTF-8 BOM is allowed; UTF-16,
 UTF-32 and other encodings such as Latin-1 are rejected), a regular file (not a pipe or device) and at most

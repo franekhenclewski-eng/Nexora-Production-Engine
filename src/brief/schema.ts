@@ -255,8 +255,8 @@ export const ProjectBriefSchema = z
     /**
      * Free-form; may be empty, but is capped at MAX_NOTES_LENGTH characters and has no forbidden characters.
      * Read only for a redesign or migration, the platform being left and the language the brief is written
-     * in; a sentence that names a capability the plan lacks, or refuses one it has, gives a question
-     * (notes-requirements gap), never work. Requirements belong in features, constraints and project.locales.
+     * in; a sentence that names a capability or a language of the site the plan lacks, or refuses a capability
+     * it has, gives a question (notes-requirements gap), never work. Requirements belong in features, constraints and project.locales.
      */
     notes: safeString(z.string(), MAX_NOTES_LENGTH).optional(),
   })

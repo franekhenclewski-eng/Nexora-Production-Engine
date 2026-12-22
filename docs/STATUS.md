@@ -147,7 +147,7 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, re-checked on 2026-12-22 on ec99792 (later changes: `PART-I.md` §6) by normalizing each quoted
+  misreadings, re-checked on 2026-12-22 after the fixes of Part II by normalizing each quoted
   phrase, and by planning the `preferredStack` and hosting examples below; each still gives the stated result:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
@@ -162,7 +162,10 @@ the assessment is done.
     as payments;
   - "Reserve a book" (a library hold) is booking; "Sign up to book" loses user accounts; "Discount voucher shop" gets no
     capability (planned as a custom feature);
-  - a time is not read: "Online shop later" plans the shop now (`PART-I.md` §3, remainders).
+  - a time is not read: "Online shop later" plans the shop now (`PART-I.md` §3, remainders);
+  - an AI assistant, a dashboard, a loyalty programme or a job board named in the same feature as a capability ("Online
+    shop with an AI assistant") is neither planned nor asked about; as a feature of its own it is planned
+    (NX-AUD-083, `PART-II.md` §5.2).
 - Refusals and contradictions exclude or block only in plain wording; details and examples are in `PART-I.md` §2, rows
   001 to 003. A refusal the vocabulary does not know ("No pop-ups") stays a custom feature. A contradiction in other
   words is asked about, not blocked, and a few give no gap. A `preferredStack` that is not plain ("skip WordPress")
@@ -179,9 +182,11 @@ the assessment is done.
   "Wizytowka lokalnej piekarni", "Wiecej zamowien tortow", "galeria wypiekow") is planned as English (`en`). The
   inferred language is shown as a `locales` assumption in the plan, and `project.locales` sets it explicitly;
   better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045). A feature that says
-  nothing but the site's language sets the locales ("English only", "Wersja ukraińska", "Strona po polsku i
-  angielsku"); the same words in the purpose, the notes or beside another feature ("Online shop, English only") do
-  not, and "Przepisy w wersji włoskiej" is read as an Italian version of the site (NX-AUD-089).
+  nothing but the language of the site or shop sets the locales ("English only", "Wersja ukraińska", "Strona także po
+  angielsku", "Język strony: polski", "Languages: Polish and English", "Online shop, English only"). The same words
+  beside another feature ("Contact form, English only") or in the purpose do not, and in the notes they give a
+  question. A list of language names without a heading ("Norwegian and English") stays a custom feature, and
+  "Przepisy w wersji włoskiej" is read as an Italian version of the site (NX-AUD-089).
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
 - Microsoft 365 connector scopes (`Files.Read.All`, `Files.ReadWrite.All`) are account-wide; keeping the work inside
   "Nexora documents" is procedural, not technical. Client data lives in its `Clients/<project>/` subfolders, with

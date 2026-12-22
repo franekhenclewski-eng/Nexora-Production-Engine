@@ -105,9 +105,9 @@ holds the inputs that showed the problem.
 | 087 | Guard hook, deny rules | Neither covered the REST route for auto-merge that the session's proxy names. Auto-merge set through it would merge without the gate (inferred from the proxy's message and the repository's settings; the route was not called) | medium | no | Fixed in its own PR (permission core) | tests/guard-rails.test.ts |
 | 088 | Classification | An explicit type "modernization" without a URL promised an audit and planned none | medium | no | Fixed: it counts as an existing site, so the audit, its dependencies and the question for the address follow | tests/regressions-plans.test.ts |
 | 089 | Locale | Plain statements of the site language ("Strona tylko w języku angielskim", "Wersja ukraińska") became custom features and the language stayed wrong | medium | no | Fixed | tests/regressions-classification.test.ts |
-| 090 | Constraints | A `constraints.mustUse` entry the engine has no rule for disappeared from the plan | medium | no | Fixed: a gap lists each such entry | tests/unplanned-requirements.test.ts |
-| 091 | Brief notes | Requirements and refusals written in `notes` were ignored, and nothing said so | medium | no | Fixed: a gap quotes them, the report shows the notes, and the schema and Skill say what notes are read for | tests/unplanned-requirements.test.ts |
-| 092 | Dependency detection | Services the brief names (Mailchimp, Intercom, HubSpot) were missing or replaced by other suggestions | medium | no | Fixed | tests/stack-dependencies.test.ts |
+| 090 | Constraints | A `constraints.mustUse` entry the engine has no rule for disappeared from the plan | medium | no | Fixed: a gap lists each entry the plan does not settle on, also one it only offers among several options (Netlify, Resend) | tests/unplanned-requirements.test.ts |
+| 091 | Brief notes | Requirements and refusals written in `notes` were ignored, and nothing said so | medium | no | Fixed: a gap quotes a sentence that names a capability or a language of the site the plan lacks, or plainly refuses a capability it has; the report shows the notes, and the schema and Skill say what they are read for | tests/unplanned-requirements.test.ts |
+| 092 | Dependency detection | Services the brief names (Mailchimp, Intercom, HubSpot) were missing or replaced by other suggestions | medium | no | Fixed: they are quoted, a system that a feature connects gets its own access entry, and one list of known services (`src/analysis/known-services.ts`) also serves the payment and booking questions | tests/stack-dependencies.test.ts |
 | 093 | Stack selection | "Next.js or Astro" was planned as one framework of that name, against row 001 of Part I | medium | no | Fixed: one is planned and the choice is stated | tests/stack-overrides.test.ts |
 | 094 | Planner | Custom features that need the shop or the payments were planned before them, without a dependency | medium | no | Fixed: they depend on the planned shop and payment workflows (ADR-0002) | tests/workflows.test.ts |
 | 095 | Workflow catalog | `seo-accessibility` changes code but named only an agent that cannot write files | low | no | Fixed: it names the implementer first | tests/workflows.test.ts |
@@ -116,7 +116,7 @@ holds the inputs that showed the problem.
 | 098 | `check:policy` | It accepted a `ci.yml` without its permissions block or its `pull_request` trigger | low | no | Fixed in the PR of 087 | tests/merge-pr-wrapper.test.ts |
 | 099 | `check:policy` | The secret search missed the usual variable names, service keys and credentials in URLs | low | no | Fixed in the PR of 087 | tests/regressions.test.ts |
 | 100 | Feature analysis | "Home" and "Start page" became custom features with a workflow of their own | low | no | Fixed | tests/regressions-classification.test.ts |
-| 101 | Plan contract | A plan whose parts contradict each other passes the schema, and no requirement of Stage II covered that | low | no | Fixed: `readPlan` checks the agreement and the brief's digest and is the documented way to read a plan | tests/plan-schema.test.ts |
+| 101 | Plan contract | A plan whose parts contradict each other passes the schema, and no requirement of Stage II covered that | low | no | Fixed: `readPlan` is the documented way to read a plan; it checks the brief's digest and the agreement listed in [OVERVIEW](../../architecture/OVERVIEW.md) §2, "Plan contract". What it does not notice is in §5.2 | tests/plan-schema.test.ts |
 | 102 | Golden plans | They did not notice changes of several rules: no portfolio, no chosen framework, no refused feature, no inferred shop | low | no | Fixed: two more examples, and table tests of the confidence and language tables | tests/golden-plans.test.ts, tests/analysis.test.ts |
 | 103 | CLI | A reader that closes the pipe early gave a stack trace and a wrong exit code | low | no | Fixed | tests/cli.test.ts |
 
@@ -203,7 +203,7 @@ regression test ([planning-scenarios.yaml](../../../tests/fixtures/planning-scen
 | Dependent capabilities | 20, 21 | Accounts and payments follow from the wording, and custom features come after the payments | 21 failed (order) | Passed; in 20 the order of booking and payments is not derived (§5.2) | 094 |
 | Modernization | 22, 23 | Audit, access and export of the old site | Passed; 23 with a limitation (order) | Passed | 094 |
 | Several languages, past deadline | 24 | Four locales in order, the deadline reported | Passed | Passed | — |
-| Requirement outside the features | 25, 26 | A shop in the goal, a refusal in the notes: asked | Both failed | Passed | 082, 091 |
+| Requirement outside the features | 25, 26 | A shop in the goal, a refusal and a further language in the notes: asked | Both failed | Passed | 082, 091 |
 | Language of the site | 27 | An English site from a Polish brief | Failed | Passed | 089 |
 | Refused features | 29 | Three refusals excluded | Passed | Passed | — |
 
@@ -227,14 +227,14 @@ exit code 2; `readPlan` refuses one whose readiness was edited.
 
 | Test | Result |
 | --- | --- |
-| 1. Valid plans | Every golden plan and 200 generated ones are accepted unchanged; every reference resolves |
+| 1. Valid plans | Every golden plan and 200 generated ones, made with the bundled catalog, are accepted unchanged; every reference resolves |
 | 2. Invalid plans | Wrong types and values are refused with the path of the field |
 | 3. Incomplete plans | A missing field is refused by path; unknown fields are dropped, as documented |
 | 4. Blocked plans | The engine's are right; a contradictory one passed the schema and is now refused by `readPlan` (101) |
 | 5. Several pages and capabilities | Several capabilities per feature work; pages have no list of their own (085) |
 | 6. External integrations | Stable ids and references; the provider is named in text (096) |
 | 7. Different stacks | Astro, Next.js, SvelteKit, WordPress and Django plans pass; the values are text (030) |
-| 8. Workflow dependencies | Topologically ordered and complete; broken references are now refused (101) |
+| 8. Workflow dependencies | Topologically ordered and complete; a reference to a workflow that is not planned, a wrong order and a custom feature without its workflow are now refused (101) |
 | 9. Versions | Another `schemaVersion` is refused, added fields are accepted, a plan without a required field is refused by path |
 
 What a website production engine needs, and where it is:
@@ -250,8 +250,8 @@ What a website production engine needs, and where it is:
 | Know the constraints | `brief.constraints`, `gaps`, `stack.constraintNotes` | Yes, since 090; hosting against framework is with 030 |
 | Know what to verify | `validation` of each workflow, `validationPlan` | As text: enough for the minimal harness; typed checks are 029 (Stage III) |
 
-**Verdict: READY WITH DOCUMENTED LIMITATIONS.** The contract is versioned, checked at run time in structure and agreement,
-and reproducible from its own brief. The limitations (030 with 096, 085, 029) are additions that keep `schemaVersion` 1,
+**Verdict: READY WITH DOCUMENTED LIMITATIONS.** The contract is versioned, its structure and the agreement listed in
+OVERVIEW are checked at run time, and it is reproducible from its own brief. The limitations (030 with 096, 085, 029) are additions that keep `schemaVersion` 1,
 and each has its place before the work that needs it.
 
 ### 5.2 Stage II dependency register
@@ -269,10 +269,12 @@ The reasons for the items of Part I, and its remaining known limitations, are in
 | Architectural constraint | A supported Node version, tested in CI (007) | The start; at the latest 2027-04-30 |
 | Known limitation | The rules match keywords. Time wording ("Online shop later" plans the shop now) belongs to the split of 078 | New planning rules, Stage II |
 | Known limitation | Tentative wording ("maybe") is not read | — |
-| Known limitation | An AI assistant, a dashboard, an integration, a loyalty programme or a job board named in the same feature as a capability is neither planned nor asked about; as a feature of its own it is (rest of 083) | New planning rules, Stage II |
+| Known limitation | An AI assistant, a dashboard, a loyalty programme or a job board named in the same feature as a capability is neither planned nor asked about; as a feature of its own it is (rest of 083) | New planning rules, Stage II |
 | Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | — |
 | Known limitation | Language detection of Polish without diacritics (045) | Content production, Stage II |
-| Known limitation | `readPlan` does not notice a catalog workflow, a gap, an assumption, a feature or a validation entry removed by hand with everything that names it; planning the embedded brief again and comparing does (rest of 101) | — |
+| Known limitation | `readPlan` compares only what OVERVIEW lists. It does not notice, for example, an assumption or validation entry removed or edited, one of several gaps or a dependency removed, or another stack; planning the embedded brief again and comparing does (rest of 101) | — |
+| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction (rest of 091) | — |
+| Known limitation | A list of language names without a heading ("Norwegian and English") stays a custom feature, as it can name what a school or translator offers; a person or city after "integrated with" can be taken for a system (rest of 089, 092) | — |
 | Known limitation | Recurrences, reopened findings and duplicates have met test data only; their metrics have no data | Stage III |
 | Known limitation | TypeScript 7 waits for typescript-eslint (080) | — |
 | Deferred improvement | CLI configuration, another catalog, package exports (033, 040); the gate split (079) | When needed in Stage II |
