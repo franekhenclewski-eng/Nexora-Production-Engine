@@ -46,7 +46,7 @@ const CLAUSE_SEPARATOR = /([,:])/;
  * its own subject ("Przebudowa strony, nie planujemy sklepu").
  */
 const REFUSAL_END =
-  "(?:(?<![,:]\\s*nie\\s[^,:]*)|(?=(?:\\s+(?:teraz|obecnie|jeszcze|na\\s+(?:razie|ten\\s+moment|tym\\s+etapie)|w\\s+(?:tym|najblizszym|przyszlym)\\s+\\S+))?\\s*(?:$|[,:]|\\s(?:bo|gdyz|poniewaz)\\s)))";
+  "(?:(?<![,:]\\s*nie\\s[^,:]*)|(?=\\s*(?:$|[,:])|\\s+(?:teraz|obecnie|jeszcze|juz|tego|jej|go|ich|zadnej|przy|przed|po|w|na|od|dla|przez|do|i|ani|bo|gdyz|poniewaz)(?![a-z0-9])))";
 
 /**
  * Remove negated modernization statements ("no migration needed", "we do not plan a redesign",

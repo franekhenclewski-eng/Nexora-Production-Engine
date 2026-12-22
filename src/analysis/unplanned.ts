@@ -10,7 +10,7 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
-import { containsTerm, excludedCapabilities, NEGATORS, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+import { containsTerm, excludedCapabilities, NEGATORS, normalizeFeatures, normalizeText, refusedGenitive, removeTerms } from "./features.js";
 import { LANGUAGE_NAMES } from "./languages.js";
 
 /**
@@ -87,8 +87,30 @@ const NOT_LISTED =
   /(?<!\p{L})(?:we|you|they|it|is|are|will|would|can|could|has|have|do|just|only|instead|rather|enough|because|so|tylko|jedynie|raczej|zamiast|wystarcz\p{L}*|jest|są|będ\p{L}*|może|mogą|bo|więc|natomiast|wol\p{L}*|za\s+to)(?!\p{L})/iu;
 /** "without a shop, payments or accounts": "or" says that the refusal goes on; after "and" the list may be what is wanted. */
 const WITHOUT = /(?<!\p{L})(?:without|no|bez)\s+\p{L}[^,]*$/iu;
-const NAMED = /(?<!\p{L})(?:shops?|stores?|sklep\p{L}*)(?!\p{L})/iu;
 const OR_LIST = /(?<!\p{L})(?:or|nor|lub|ani|czy)(?!\p{L})/iu;
+
+const NAMED = /(?<!\p{L})(?:shops?|stores?|sklep\p{L}*)(?!\p{L})/iu;
+const AND_LIST = /(?<!\p{L})(?:and|i|oraz)(?!\p{L})/iu;
+/** What a refused list does not hold: "with online booking", "customers book online", "include a map", "contact by email or chat". */
+const OPENS_WISH = /^\s*(?:(?:or|and|nor|lub|i|ani|oraz)\s+)?(?:with|plus|include|z|ze|customers?|clients?|guests?|patients?|members?|klien\p{L}*|pacjen\p{L}*|go[śs]ci\p{L}*)\s|(?<!\p{L})(?:by|via|through|przez)(?!\p{L})/iu;
+const MAX_LISTED = 10;
+
+/** Index of the last part of the list a refusal opens at `from`; `from` when what follows is no refused list. */
+function refusedListEnd(parts: readonly string[], from: number, verb: boolean): number {
+  for (let at = from + 2; at < parts.length && at <= from + 2 * MAX_LISTED && [",", ":"].includes(parts[at - 1] ?? ""); at += 2) {
+    const item = (parts[at] ?? "").split(NEW_STATEMENT)[0] ?? "";
+    if (!LISTED.test(item) || NOT_LISTED.test(item) || OPENS_WISH.test(item) || containsTerm(item, WISH_TERMS)) return from;
+    const or = OR_LIST.test(item);
+    const and = AND_LIST.test(item);
+    // Each thing is a plain name: "płatność kartą lub gotówką" and "breakfast or half board" are no things of a list.
+    const names = item.replace(/[.!]+\s*$/, "").split(/(?<!\p{L})(?:or|nor|and|lub|ani|i|oraz)(?!\p{L})/iu).map((name) => name.trim()).filter((name) => name !== "");
+    const polish = /(?<!\p{L})(?:nie|bez)(?!\p{L})/iu.test(parts[from] ?? "");
+    if (!names.every((name) => normalizeFeatures([`No ${name}`]).some((part) => part.excluded === true))) return from;
+    if (polish && !names.every((name) => refusedGenitive(name))) return from;
+    if (or || (and && verb)) return at;
+  }
+  return from;
+}
 
 /** The text without what its clauses refuse; the text itself when they refuse nothing. */
 function withoutRefusals(text: string): string {
@@ -96,23 +118,26 @@ function withoutRefusals(text: string): string {
   const clauses: string[] = [];
   const kept: string[] = [];
   const parts = text.replace(REFUSED_CONTENT, " ").split(new RegExp(`(${CLAUSE_SEPARATOR.source})`, "u"));
-  const lastOr = parts.findLastIndex((part) => OR_LIST.test(part));
+  let listEnd = -1;
   for (let at = 0; at < parts.length; at += 2) {
     // The refusal goes on over the commas of a list ("We don't want a blog, a newsletter or live chat").
     const listed = list && [",", ":"].includes(parts[at - 1] ?? "");
     for (const [index, clause] of (parts[at] ?? "").split(NEW_STATEMENT).entries()) {
       clauses.push(clause);
-      if (listed && index === 0 && LISTED.test(clause) && !NOT_LISTED.test(clause) && !containsTerm(clause, WISH_TERMS)) {
+      if (listed && index === 0 && at <= listEnd) {
         kept.push("");
         continue;
       }
       const refuses = !NO_REFUSAL.test(clause);
       const whole = refuses && (REFUSED_BEFORE.test(clause) || REFUSED_FIRST.test(clause));
       const left = whole ? "" : refuses ? clause.replace(REFUSED_AFTER, "") : clause;
-      const orList = lastOr > at + 1;
-      const names = (words: string): boolean =>
-        NAMED.test(words) || normalizeFeatures([words]).some((part) => part.capabilities.length > 0 || part.excluded === true);
-      list = refuses && !whole && (left !== clause ? orList || names(clause.slice(left.length)) : WITHOUT.test(clause) && orList);
+      list = refuses && !whole && (left !== clause || WITHOUT.test(clause));
+      if (list) {
+        const refusedWords = clause.slice(left.length);
+        const named = NAMED.test(refusedWords) || normalizeFeatures([refusedWords]).some((part) => part.capabilities.length > 0 || part.excluded === true);
+        // "Patients don't need an account, booking and payment online" waives the account and wants the rest.
+        listEnd = refusedListEnd(parts, at, left !== clause && named && !containsTerm(left, VISITORS));
+      }
       kept.push(left);
     }
   }
@@ -394,10 +419,15 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
   };
 }
 
+/** Articles, prepositions and words that fit any calculator or configurator ("simple", "3D", "product"). */
+const QUALIFIES_NOTHING =
+  /^(?:an?|the|our|your|of|for|with|in|on|and|or|to|online|z|ze|do|dla|na|i|w|o|simple|interactive|small|easy|below|products?|produkt[a-z]*|3d|prost[a-z]*|interaktywn[a-z]*)$/;
 /** The words that say which calculator or configurator is meant, as stems: "kredytu" and "kredytowy" are the same one. */
 function qualifiers(text: string, name: string): string[] {
   const words = text.replace(name, " ").match(/[a-z0-9]+/g) ?? [];
-  return words.filter((word) => !/^(?:an?|the|our|your|of|for|with|in|on|and|or|to|online|z|ze|do|dla|na|i|w|o)$/.test(word)).map((word) => word.slice(0, 5));
+  return words
+    .filter((word) => !QUALIFIES_NOTHING.test(word))
+    .map((word) => (/^(?:quotes?|costs?)$/.test(word) ? "price" : word).slice(0, 4));
 }
 
 /** A page name without the words around it, for comparison. */
@@ -495,7 +525,7 @@ const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
   "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", "email account*", "e mail account*", "konta e mail", "konta email", "kont e mail", "kont email", "google ads", "wplac* na konto", "wplac* na nasze konto", "przelew* na konto", "przela* na konto", ...ACCOUNTING_TERMS],
   "file-downloads": ["dropbox", "drive", "zip", "logo", "wetransfer", "photo*", "zdjec*", "brief"],
   gallery: ["dropbox", "drive", "wetransfer"],
-  maps: ["find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
+  maps: ["rank*", "visib*", "widoczn*", "reviews", "opinie", "find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
   cms: ["login detail*", "password*", "hasl*", "credential*"],
   search: ["google", "seo", "rank*", "found", "find us", "pozycj*", "in search result*", "in the search result*", "of search result*", "of the search result*", "search engines", "wysoko", "wyszukiwarkach", "widoczn* w wyszukiwarce", "stronie wyszukiwarki"],
 };

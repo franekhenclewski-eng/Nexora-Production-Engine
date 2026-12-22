@@ -65,6 +65,9 @@ const EN_LANGUAGE = `(${ENGLISH_NAMES.join("|")})(?: language)?`;
 const PL_LANGUAGE = `(${POLISH_STEMS.join("|")})`;
 const EN_SHOP = "(?:(?:online|web|internet) )?shop|online store|webshop|e ?shop";
 const PL_SHOP = "sklep(?: (?:internetowy|online))?|e ?sklep";
+/** One language of a list, and one with the shop after it ("English, German online shop"). */
+export const LISTED_LANGUAGE = new RegExp(`^${EN_LANGUAGE}$`);
+export const LANGUAGE_SHOP = new RegExp(`^${EN_LANGUAGE} (?:${EN_SHOP})$`);
 /** The whole site, or the shop it is, as the subject; one page, a form or a service ("Workshops in English only") is none. */
 const EN_SITE =
   `(?:(?:the|our|this|an?|new|simple|company|whole|entire|full) )*(?:web ?sites?|sites?|page|content|texts?|copy|${EN_SHOP})`;

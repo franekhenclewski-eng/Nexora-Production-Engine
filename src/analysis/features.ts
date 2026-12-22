@@ -4,6 +4,8 @@ import {
   FURTHER_LANGUAGES,
   LANGUAGE_VERSION_TERMS,
   languageCodes,
+  LISTED_LANGUAGE,
+  LANGUAGE_SHOP,
   ONE_LANGUAGE,
   POLISH_AND_OTHER_VERSION,
   REFUSED_VERSION,
@@ -2294,6 +2296,27 @@ const LAST_JOINER = /(?:^| )(or|nor|and|lub|ani|i|oraz)(?= )/;
 const REFUSED_GENITIVE =
   /(?:^| )(?:bloga|newslettera|cz?h?atu|sklepu|galerii|mapy|formularza|koszyka|kalkulatora|konfiguratora|panelu|forum|kont|aplikacji|rejestracji|rezerwacji|wyszukiwarki|platnosci|logowania)(?= |$)/;
 
+/** The genitives above that are nominatives too: "Bez kolejek, płatności i mapy" may want the last two. */
+const EITHER_CASE = /(?:^| )(?:mapy|platnosci|forum)(?= |$)/;
+/** The things of a list that are not read as functions are at most this long ("czatu na żywo", "opinii klientów"). */
+const MAX_NAME_WORDS = 4;
+
+export const refusedGenitive = (name: string): boolean => REFUSED_GENITIVE.test(normalizeText(name));
+
+/**
+ * True when the case of the last thing alone shows that a Polish refusal takes the whole list, whatever else it
+ * names: "Bez bloga, czatu na żywo i newslettera", "Bez reklam, aktualności i bloga".
+ */
+function refusedByCase(named: string, items: readonly string[]): boolean {
+  const last = (items.at(-1) ?? "").replace(/^(?:lub|ani|i|oraz) /, "").split(/ (?:lub|ani|i|oraz) /);
+  const end = last.at(-1) ?? "";
+  return (
+    REFUSED_GENITIVE.test(end) &&
+    !EITHER_CASE.test(end) &&
+    [named, ...items.slice(0, -1), ...last].every((name) => name.split(" ").length <= MAX_NAME_WORDS && !/(?:^| )(?:z|ze)(?= |$)/.test(name))
+  );
+}
+
 /** "no newsletter or live chat" as "no newsletter no live chat": a negator reaches a few words only. A sentence is read whole. */
 function repeatInClause(lead: string, list: string, sentence: boolean): string {
   const names = list.split(/ (?:or|nor|lub|ani) /);
@@ -2305,7 +2328,7 @@ function repeatInClause(lead: string, list: string, sentence: boolean): string {
  * Repeat a refusal before the further things of its list: a negation does not cross a comma, so "No blog,
  * newsletter or live chat" would ask for the last two. Only a list of plain names whose last one is joined by
  * "or" counts, or by "and" after a refusal in a sentence ("We don't want a blog, a newsletter and a chat"); in
- * Polish "i" also needs the genitive. "No login, newsletter" and "No shop, blog and gallery" may name what is wanted.
+ * Polish "i" also needs the genitive, which is enough for any list (refusedByCase). "No login, newsletter" and "No shop, blog and gallery" may name what is wanted.
  */
 function repeatRefusals(clauses: string[], breaks: readonly string[]): void {
   for (let at = 0; at < clauses.length; at++) {
@@ -2313,11 +2336,26 @@ function repeatRefusals(clauses: string[], breaks: readonly string[]): void {
     const sentence = REFUSAL.exec(clause)?.[1];
     const [, negator = "", named = ""] = REFUSED_LAST.exec(clause) ?? [];
     const lead = sentence === undefined ? negator : clause.slice(0, -sentence.length);
-    if (lead === "" || plainlyRefused((sentence ?? named).split(" ")) === undefined) continue;
-    if (sentence === undefined) clauses[at] = clause.slice(0, -named.length - lead.length) + repeatInClause(lead, named, false);
+    if (lead === "") continue;
+    // Cheap first: the names are read only where a joiner ends a list, here or a few clauses further on.
+    let joined = -1;
+    for (let next = at + 1; joined < 0 && next <= at + MAX_REFUSED_ITEMS && next < clauses.length && breaks[next - 1] === ","; next++) {
+      if (NEGATORS.has((clauses[next] ?? "").split(" ")[0] ?? "")) break;
+      if (LAST_JOINER.test(clauses[next] ?? "")) joined = next;
+    }
     const polish = /^(?:.* )?(?:bez|brak|nie) /.test(lead);
+    if (joined > 0 && polish && refusedByCase(sentence ?? named, clauses.slice(at + 1, joined + 1))) {
+      for (let next = at + 1; next <= joined; next++) {
+        clauses[next] = (clauses[next] ?? "").replace(/^(?:lub|ani|i|oraz) /, "").split(/ (?:lub|ani|i|oraz) /).map((name) => `${lead}${name}`).join(" ");
+      }
+      at = joined;
+      continue;
+    }
+    const inside = sentence === undefined && / (?:or|nor|lub|ani) /.test(named);
+    if ((joined < 0 && !inside) || plainlyRefused((sentence ?? named).split(" ")) === undefined) continue;
+    if (sentence === undefined) clauses[at] = clause.slice(0, -named.length - lead.length) + repeatInClause(lead, named, false);
     const items: string[] = [];
-    for (let next = at + 1; next < clauses.length && breaks[next - 1] === "," && items.length < MAX_REFUSED_ITEMS; next++) {
+    for (let next = at + 1; next <= joined; next++) {
       const item = clauses[next] ?? "";
       const joiner = LAST_JOINER.exec(item)?.[1];
       const plain = item.replace(/^(?:or|nor|and|lub|ani|i|oraz) /, "").replace(/ (?:i|oraz) /g, " ani ");
@@ -2395,7 +2433,7 @@ function prepareFeature(feature: string): PreparedFeature {
     let clause = refused?.text ?? normalized[index] ?? "";
     // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
     // one (whose own negations are taken again with it).
-    if (clauses.length > 0 && TRAILING_NEGATION.exec(clause)?.index === 0) {
+    if (clauses.length > 0 && (clauses.at(-1)?.length ?? 0) < 300 && TRAILING_NEGATION.exec(clause)?.index === 0) {
       clause = `${clauses.pop() ?? ""} ${clause}`;
       compound = hyphenated.pop() ?? false;
       spans.pop();
@@ -2945,6 +2983,8 @@ function matchCapabilities(feature: string): Capability[] {
       // A page or tool in two languages ("Cennik w wersji polskiej i angielskiej") stays in the plan.
       (matched.size > 0 ||
         /^(?:strona|witryna|serwis)(?! (?:z|ze|o) )/.test(feature) ||
+        // "Wersja polska i angielska całej strony, cennik i oferta": the version is of the site, the pages stand beside it.
+        /^wersj[aei] [^|]* cal(?:ej (?:strony|witryny)|ego serwisu)(?![a-z])/.test(feature) ||
         !containsTerm(feature, [...STANDARD_PAGE_TERMS, ...CUSTOM_FUNCTIONALITY_TERMS])))
   ) {
     matched.add("multilingual");
@@ -3228,8 +3268,10 @@ const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
 export function languageClauses(source: string): string[] {
   return prepareFeature(source)
     .text.split(" | ")
-    .filter((clause) => {
+    .filter((clause, index, clauses) => {
       if (REFUSED_VERSION.test(clause)) return false;
+      // "Multilingual site: English, German online shop": the last language of the list, not where the goods come from.
+      if (LANGUAGE_SHOP.test(clause) && LISTED_LANGUAGE.test(clauses[index - 1] ?? "")) return true;
       const capabilities = matchCapabilities(clause);
       return !capabilities.includes("e-commerce") || capabilities.includes("multilingual") || siteLanguage([clause]) !== undefined;
     });

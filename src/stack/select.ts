@@ -209,7 +209,7 @@ export interface PreferredStack {
   asks: boolean;
   /** Whether it refuses a tool, a host or a language that the plan may use all the same: the same gap, next to any conflict. */
   refusesTool: boolean;
-  /** Whether an alternative that is not planned names a CMS or shop the planned one lacks ("Next.js or Nuxt with Sanity"). */
+  /** Whether another framework that is not planned comes with a CMS or shop the planned one lacks ("Next.js or Nuxt with Sanity"). */
   leavesPlatform: boolean;
 }
 

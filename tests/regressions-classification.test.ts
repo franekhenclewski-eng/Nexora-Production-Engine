@@ -3070,6 +3070,12 @@ describe("sweep: a refused list refuses each of its things", () => {
     "Bez newslettera ani czatu na żywo",
     "Nie chcemy sklepu, bloga i newslettera",
     "Nie potrzebujemy bloga, galerii, mapy ani newslettera",
+    // The genitive of the last thing decides for the list, whatever else it names.
+    "Bez bloga, czatu na żywo i newslettera",
+    "Bez bloga, newslettera i czatu na żywo",
+    "Bez bloga, aktualności i newslettera",
+    "Bez aktualności, bloga i newslettera",
+    "Nie chcemy bloga, aktualności i newslettera",
   ])("%s is excluded", (source) => {
     expect(kindOf(classify(source))).toBe("excluded");
   });
@@ -3085,6 +3091,12 @@ describe("sweep: a refused list refuses each of its things", () => {
     ["Bez bloga, galeria i czat", ["gallery", "live-chat"]],
     ["Bez logowania, newsletter i czat", ["newsletter", "live-chat"]],
     ["Nie chcemy sklepu, galeria i blog", ["blog", "gallery"]],
+    ["Formularz kontaktowy, bez reklam, bloga i newslettera", ["contact-form"]],
+    ["Galeria, bez cennika, bloga i czatu", ["gallery"]],
+    ["Bez bloga, opinii klientów i newslettera", []],
+    ["Bez kolejek, płatności i mapy", ["payments", "maps"]],
+    ["Bez logowania, czat i płatności", ["live-chat", "payments"]],
+    ["Bez sklepu, strona z galerią i newsletterem", ["newsletter", "gallery"]],
     ["Newsletter, blog or live chat", ["blog", "newsletter", "live-chat"]],
   ])("%s keeps %j", (source, capabilities) => {
     expect([...caps(source)].sort()).toEqual([...capabilities].sort());
@@ -3115,6 +3127,10 @@ describe("sweep: languages and rebuilds", () => {
     ["English version, no German version", "pl", ["pl", "en"]],
     ["Sklep z włoską kawą, wersja angielska", "pl", ["pl", "en"]],
     ["Online shop with Italian wine, English version", "en", ["en"]],
+    // The last language of a list stands before the shop.
+    ["Multilingual site: English, German online shop", "en", ["en", "de"]],
+    ["Several languages: English, German, Czech online store", "en", ["en", "de", "cs"]],
+    ["Wersja polska i angielska całej strony, cennik i oferta", "pl", ["pl", "en"]],
     // Countries, not languages.
     ["Website in UK and DE", "en", ["en"]],
     ["Strona UK/DE", "pl", ["pl"]],
@@ -3152,7 +3168,24 @@ describe("sweep: languages and rebuilds", () => {
     ["Przebudowy strony nie planujemy w tym roku", "marketing-site"],
     ["Przebudowa strony - nie planujemy w tym roku", "marketing-site"],
     ["Migracja strony - nie jest potrzebna, robimy nową", "marketing-site"],
+    ["Migracja strony: nie jest potrzebna przed startem", "marketing-site"],
+    ["Migracja obecnej strony - nie jest potrzebna i nie planujemy jej", "marketing-site"],
+    ["Przebudowa strony - nie jest planowana w 2027 roku", "marketing-site"],
+    ["Przebudowa strony: nie planujemy tego", "marketing-site"],
+    ["Redesign obecnej strony - nie planujemy w pierwszym etapie", "marketing-site"],
   ])("the notes %j give a %s", (notes, type) => {
     expect(buildPlan(brief(["O nas"], { project: { name: "Hotel", purpose: "Strona hotelu" }, notes })).profile.type).toBe(type);
+  });
+});
+
+describe("sweep: refused lists at the size limits of the brief", () => {
+  it.each<[string, string]>([
+    ["a list that repeats its refusal", "We don't want a blog, a newsletter, a shop, "],
+    ["a refusal after every clause", "przebudowa strony, nie planujemy "],
+  ])("%s is planned in a few seconds", (_, phrase) => {
+    const features = Array.from({ length: 10 }, (_unused, index) => `${index} ${phrase.repeat(50)}`.slice(0, 1900));
+    const started = performance.now();
+    buildPlan(brief(features));
+    expect(performance.now() - started).toBeLessThan(8000);
   });
 });

@@ -655,6 +655,8 @@ describe("sweep: what the notes, the purpose and a feature name", () => {
     { purpose: "Take into account the needs of older visitors" },
     { purpose: "Shop in Leeds" },
     { notes: "Strona nie tylko po angielsku." },
+    { notes: "We need better ranking in Google Maps." },
+    { notes: "We want our reviews in Google Maps to grow." },
   ])("%j asks about nothing", (parts) => {
     expect(gapOf("notes-requirements", parts)).toBeUndefined();
     expect(gapOf("unlisted-capabilities", parts)).toBeUndefined();
@@ -666,6 +668,19 @@ describe("sweep: what the notes, the purpose and a feature name", () => {
     [{ notes: "No blog, no shop, a newsletter would be nice." }, "notes-requirements", "(newsletter)"],
     [{ notes: "We don't want to pay much, a blog is a must." }, "notes-requirements", "(blog)"],
     [{ features: ["Newsletter"], notes: "There should be no newsletter." }, "notes-requirements", "(newsletter)"],
+    // What stands after a refusal is wanted unless it goes on with the list of plain names.
+    [{ purpose: "Salon bez kolejek, rezerwacja online, płatność kartą lub gotówką" }, "unlisted-capabilities", "payments, booking"],
+    [{ purpose: "Hotel site without ads, room booking and online payments, contact by phone or email" }, "unlisted-capabilities", "payments, booking"],
+    [{ purpose: "Hotel site without ads, room booking, online payments, contact by email or chat" }, "unlisted-capabilities", "payments, booking"],
+    [{ purpose: "Clinic without queues, online booking, consultations in the office or by video" }, "unlisted-capabilities", "booking"],
+    [{ purpose: "Nie prowadzimy sklepu, klienci rezerwują wizyty online" }, "unlisted-capabilities", "booking"],
+    [{ purpose: "Pacjenci nie muszą zakładać konta, rezerwacja i płatność online" }, "unlisted-capabilities", "payments, booking"],
+    [{ purpose: "Customers don't have to register, online booking and payment by card" }, "unlisted-capabilities", "payments, booking"],
+    [{ purpose: "We don't run a shop, customers order and pay online" }, "unlisted-capabilities", "e-commerce, payments"],
+    [{ purpose: "To nie sklep, rezerwacja wizyt online" }, "unlisted-capabilities", "booking"],
+    [{ purpose: "Company site without a shop, with online booking or enquiries" }, "unlisted-capabilities", "booking"],
+    [{ notes: "We don't need a shop, include online booking." }, "notes-requirements", "(booking)"],
+    [{ notes: "Potrzebujemy strony bez logowania, z blogiem, newsletterem lub galerią." }, "notes-requirements", "(blog, newsletter, gallery)"],
     // A place or a language in the sentence hides a shop or a payment only.
     [{ notes: "We also need a blog in English." }, "notes-requirements", "(blog)"],
     [{ notes: "We need a map of our offices in Leeds and York." }, "notes-requirements", "(maps)"],
@@ -679,6 +694,7 @@ describe("sweep: what the notes, the purpose and a feature name", () => {
     [{ purpose: "Strona wizytówka pracowni", notes: "Strona ma być tylko po angielsku." }, "notes-requirements", "(language: en)"],
     [{ purpose: "Strona wizytówka pracowni", notes: "Strona ma być w całości po angielsku." }, "notes-requirements", "(language: en)"],
     [{ features: ["Contact form and mortgage calculator", "Fuel calculator"] }, "feature-parts-unplanned", "mortgage calculator"],
+    [{ features: ["Contact form with loan calculator", "Price calculator"] }, "feature-parts-unplanned", "loan calculator"],
     [{ features: ["Services / pricing / contact form"] }, "feature-parts-unplanned", "pricing"],
     [{ features: ["O nas / cennik / galeria"] }, "feature-parts-unplanned", "cennik"],
     [{ features: ["Pricing and gallery", "About us"] }, "feature-parts-unplanned", "Pricing"],
@@ -690,6 +706,11 @@ describe("sweep: what the notes, the purpose and a feature name", () => {
     [["Contact form and mortgage calculator", "Mortgage calculator"]],
     [["Contact form with an AI price calculator", "Price calculator"]],
     [["Contact form and calculator", "Fuel calculator"]],
+    [["Contact form with simple calculator", "Savings calculator"]],
+    [["Contact form with quote calculator", "Price calculator"]],
+    [["Online shop with shoe configurator", "Configurator for shoes"]],
+    [["Online shop with product configurator", "3D configurator"]],
+    [["Sklep z konfiguratorem mebli", "Konfigurator meblowy"]],
     [["Portfolio / gallery"]],
     [["Contact form and pricing", "Pricing table"]],
     [["Contact form and pricing", "Services and pricing"]],

@@ -101,7 +101,10 @@ only in half (1 high, 13 medium, 10 low). Most are wordings that the new rules a
 ("Web store in English") and a price list in two languages were lost, a refused language was planned, and planning 200
 features that name a service took seconds instead of milliseconds. All 24 are fixed here, and so is a defect found
 beside them, which `main` has too: of a list refused in one feature ("No blog, newsletter or live chat") the later
-items were planned. The tests are in tests/unplanned-requirements.test.ts, tests/regressions-classification.test.ts,
+items were planned. A last reviewer then compared about 550 wordings before and after these fixes and named eleven
+points: a wish after a refusal ("We don't run a shop, customers order and pay online") that was no longer asked about, a
+refused migration read as ordered, two slow readings of long lists, and smaller ones; they are fixed too, except where
+§5.2 names a limit. The tests are in tests/unplanned-requirements.test.ts, tests/regressions-classification.test.ts,
 tests/stack-dependencies.test.ts and tests/stack-overrides.test.ts.
 
 | ID | Component | Problem | Severity | Blocks | State and resolution | Test |
@@ -288,7 +291,7 @@ misread.
 | Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | The architecture workflow of the project, which confirms the plan |
 | Known limitation | Language detection of Polish without diacritics (045) | Content production, Stage II |
 | Known limitation | `readPlan` compares only what OVERVIEW lists. It does not notice, for example, an assumption or validation entry removed or edited, one of several gaps or a dependency removed, or another stack; planning the embedded brief again and comparing does (rest of 101) | The first generator, Stage II: plan the embedded brief again and compare |
-| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction. In a feature, what follows a refusal after a comma counts as wanted unless "or" or, in Polish, the genitive continues the list ("No shop, blog and gallery" plans the last two) (rest of 091) | New planning rules, Stage II (with the split of 078) |
+| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction. In a feature, what follows a refusal after a comma counts as wanted unless the list goes on: with "or", with "and" after a refusal in a sentence ("We don't need a shop, a blog and gallery"), or in Polish with a last thing in the genitive. "No shop, blog and gallery" plans the last two, and so does a list whose first thing is no function of the site ("No cookies, analytics or tracking" plans analytics) (rest of 091) | New planning rules, Stage II (with the split of 078) |
 | Known limitation | A list of language names without a heading ("Norwegian and English") stays a custom feature, as it can name what a school or translator offers; a person or city after "integrated with" or "connected to" can be taken for a system, a product whose name begins with a word of the site ("Order Desk", "Email Octopus") is not, and a page that names a system without saying it is connected ("Katalog produktów z Subiekta") asks for no access. The origin of goods named without a shop ("Menu z włoską kuchnią, wersja angielska") is read as a language of the site (rest of 089, 092) | New planning rules, Stage II (with the split of 078) |
 | Known limitation | Less usual wording of a rebuild ("Zmiana wyglądu strony") is not read, and one that is postponed counts as wanted now; `business.existingWebsite` or the type states it (rest of 088) | New planning rules, Stage II (with the split of 078) |
 | Known limitation | Recurrences, reopened findings and duplicates have met test data only; their metrics have no data | Stage III |

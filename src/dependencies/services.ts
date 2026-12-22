@@ -15,14 +15,14 @@ import type { Capability, NormalizedFeature } from "../types.js";
 const CLAUSE_BREAK = /[,;:()\n]|\s[-–—]\s|[.!?](?=\s|$)/;
 /** Words (normalized) that refuse what follows them, up to the end of the clause or a contrast. */
 const REFUSED_AFTER =
-  /(?<![a-z0-9])(?:(?:without|bez) (?!wysyl|integr|send|sync)[^ ]+(?= ).*?(?=(?<![a-z0-9])(?:via|using|through|przez|but|only|just|ale|lecz|tylko)(?![a-z0-9])|$)|(?:no|not|never|without|(?:do|does|did|wo|ca)n['’]?t|bez|brak|nie|zamiast|instead of|rather than)(?![a-z0-9]).*?(?=(?<![a-z0-9])(?:but|only|just|ale|lecz|tylko)(?![a-z0-9])|$))/g;
+  /(?<![a-z0-9])(?:(?:without|bez) (?!wysyl|integr|send|sync|(?:any |the )?(?:going|data|stor|pass|przekaz|zapis|przesyl))[^ ]+(?= ).*?(?=(?<![a-z0-9])(?:via|using|through|przez|but|only|just|ale|lecz|tylko)(?![a-z0-9])|$)|(?:no|not|never|without|(?:do|does|did|wo|ca)n['’]?t|bez|brak|nie|zamiast|instead of|rather than)(?![a-z0-9]).*?(?=(?<![a-z0-9])(?:but|only|just|ale|lecz|tylko)(?![a-z0-9])|$))/g;
 /** The service a client leaves, up to the word that names the next one ("moving from Mailchimp to Brevo") or as above. */
 const LEFT_SERVICE = new RegExp(
   [
-    ["(?:away|(?:migrat|switch|mov)(?:e|ing)|migration) from", "to"],
+    ["(?:away|(?:migrat|switch|mov)(?:e|ing)|migration) from", "to|with"],
     ["replac(?:e|es|ing)", "with|by"],
     ["leaving", "for"],
-    ["(?:odchodzimy od|rezygnujemy z|migracj[a-z]* z|przenosimy sie z|przechodzimy z)", "na|do"],
+    ["(?:odchodzimy od|rezygnujemy z|migracj[a-z]* z|przenosimy sie z|przechodzimy z)", "na|do|z|ze"],
   ]
     .map(([left, next]) => `(?<![a-z0-9])${left}(?![a-z0-9]).*?(?=(?<![a-z0-9])(?:${next}|but|only|just|ale|lecz|tylko)(?![a-z0-9])|$)`)
     .join("|"),
@@ -95,10 +95,12 @@ const OWN_SYSTEM = new RegExp(
 
 /** Kinds of system outside the website, normalized. "Magazyn energii" is an energy store, not a warehouse. */
 const SYSTEM_KIND =
-  "(?:crm|erp|wms|pim|pos|api|accounting|warehouse|inventory|booking|reservation)(?![a-z0-9])" +
+  "(?:crm|erp|wms|pim|pos|api|accounting|warehouse|inventory)(?![a-z0-9])" +
+  // "Connected to the booking form" stays on the site.
+  "|(?:booking|reservation)s? (?:system|engine|software|platform|service|tool|provider|api)(?![a-z])" +
   "|(?:ksiegow|kadrow|fakturow|finansow|kurier|courier)[a-z]*" +
   "|magazyn(?:em|owym|u|owego)?(?![a-z0-9])(?! (?:energii|ciepla))|system(?:em|u)? rezerwacji";
-const INTEGRATION = "(?:integrat(?:ion|ions|e|es|ed|ing)|integracj[a-z]*|zintegrowan[a-z]*|integruj[a-z]*|(?:z)?synchroni[sz][a-z]*|sync(?:ed|s)?|connect(?:ed|ion)|(?:po|pod)lacz[a-z]*)";
+const INTEGRATION = "(?:integrat(?:ion|ions|e|es|ed|ing)|integracj[a-z]*|zintegrowan[a-z]*|integruj[a-z]*|(?:z)?synchroni[sz][a-z]*|sync(?:ed|s)?|(?<!(?:stay|keep|get) )connect(?:ed|ion)|(?:po|pod)lacz[a-z]*)";
 
 /** "Integrated with our CRM", "Synchronizacja stanów z systemem ERP": the kind follows its preposition closely. */
 const INTEGRATED_WITH_KIND = new RegExp(
@@ -120,7 +122,7 @@ const FROM_SYSTEM =
 
 const SYSTEM_PATTERNS = [INTEGRATED_WITH_KIND, KIND_INTEGRATION, KNOWN_INTEGRATION, FROM_SYSTEM, CRM_EXCHANGE, OWN_SYSTEM];
 
-const INTEGRATION_WORD = "(?:[Ii]ntegrat(?:ion|ed|e)|[Ii]ntegracj[aięeą]|[Zz]integrowan\\p{L}*|[Ss]ync(?:ed)?|(?:[Ss]|[Zz]s)ynchroni[sz]\\p{L}*|[Cc]onnected|[Pp]od?łączon\\p{L}*)";
+const INTEGRATION_WORD = "(?:[Ii]ntegrat(?:ion|ed|e)|[Ii]ntegracj[aięeą]|[Zz]integrowan\\p{L}*|[Ss]ync(?:ed)?|(?:[Ss]|[Zz]s)ynchroni[sz]\\p{L}*|(?<!(?:[Ss]tay|[Kk]eep|[Gg]et) )[Cc]onnected|[Pp]od?łączon\\p{L}*)";
 /** Acronyms of a technique, a law or a place, not of a system. */
 const NO_SYSTEM =
   "(?!(?:AI|AR|VR|EU|UE|UI|UX|PDF|SEO|QR|SaaS|PWA|CMS|IT|HR|RSS|FAQ|SMTP|CAPTCHA|SSL|VAT|GDPR|RODO|WCAG|UK|USA)(?![\\p{L}\\p{N}]))";
@@ -136,6 +138,7 @@ const NO_PRODUCT = [
   "(?!(?:January|February|March|April|May|June|July|August|September|October|November|December|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Monday(?= (?:to|and|till|until|through|morning|evening)(?!\\p{L}))|Christmas|Easter|Black Friday|Boż\\p{L}+ Narodz\\p{L}+|Świ[ęą]t\\p{L}*|Wielkan\\p{L}+)(?![\\p{L}.]))",
   // Parts of the site and of the business; "Customer.io" and "Kalendarz Google" are products.
   "(?!(?:(?:About|Contact|Our|Online|Social|Customer|Client|User|Member|Shop|Store|Product|Service|Gallery|Calendar|News|E-?mail|Mail|Website|Site|Payment|Order|Stock|Checkout|Cart|Comment|Review|Search|Form|Page|Database)s?|Mediami)(?![\\p{L}.]))",
+  "(?!(?:Account|Inbox|Booking|Reservation|Newsletter|Blog|Map|Chat|Login|Panel)s?(?![\\p{L}.]| (?!(?:Form|Calendar|Page|Section|Module|Panel)(?!\\p{L}))\\p{Lu}))",
   "(?!(?:Sklep|Kalendarz|Galeri|Kontakt|Płatno|Rezerwac|Zamówie|Stron|Koszyk)\\p{L}*(?![\\p{L}.]| \\p{Lu}))",
 ].join("");
 const NAMED_SYSTEM = [

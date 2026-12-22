@@ -484,6 +484,9 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     ["newsletter-provider", "Newsletter bez wysyłki przez Mailchimp", /Buttondown/],
     ["newsletter-provider", "Newsletter without sending via Mailchimp", /Buttondown/],
     ["newsletter-provider", "Newsletter without using Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter without going through Mailchimp", /Buttondown/],
+    ["form-email-delivery", "Contact form without storing leads via HubSpot", /e\.g\. Resend/],
+    ["form-email-delivery", "Formularz kontaktowy bez przekazywania danych przez HubSpot", /e\.g\. Resend/],
     ["live-chat-provider", "Live chat with crisp design", /Tawk\.to/],
     ["live-chat-provider", "Czat na żywo", /Tawk\.to/],
     ["analytics-account", "Privacy-friendly analytics without Google Analytics", /Plausible/],
@@ -820,6 +823,7 @@ describe("sweep: systems and services the features name", () => {
     "Connection to SAP",
     "Contact Form Integrated with EmailLabs",
     "Online shop integrated with Order.co",
+    "Price list connected to Booking Factory",
   ])("%j needs access to one system", (feature) => {
     expect(access(feature)).toHaveLength(1);
   });
@@ -837,11 +841,25 @@ describe("sweep: systems and services the features name", () => {
     "Mapa połączeń z Berlinem",
     "Kalkulator połączeń kolejowych z Krakowem",
     "Connection to Berlin timetable quiz",
+    // Parts of the site itself, and people.
+    "Calendar connected to booking",
+    "Gallery connected to the booking form",
+    "Online payments connected to the booking calendar",
+    "Online Shop Connected to Accounts",
+    "Contact Form Connected to Inbox",
+    "Stay connected with Facebook and Instagram links",
     "Połącz się z Anną, quiz",
     "HubSpot",
   ])("%j needs no access to a system", (feature) => {
     expect(access(feature)).toEqual([]);
   });
+
+  it.each(["Migration from WordPress with Mailchimp newsletter", "Migracja z WordPressa z newsletterem w Mailchimp"])(
+    "%j names the newsletter service that stays",
+    (feature) => {
+      expect(planned([feature]).dependencies.find((entry) => entry.id === "newsletter-provider")?.reason).toContain(`(${feature})`);
+    },
+  );
 
   it.each(["Integration with Booksy", "Integracja z Booksy", "Booksy"])("%j next to the booking names its provider", (feature) => {
     const plan = planned(["Online booking", feature]);
