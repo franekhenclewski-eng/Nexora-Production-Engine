@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
-import type { Capability, Classification } from "../src/types.js";
+import type { Capability, Classification, ProjectType } from "../src/types.js";
 import { collectCapabilities, containsTerm, normalizeFeatures, normalizeText } from "../src/analysis/features.js";
 import { classifyProject } from "../src/analysis/classify.js";
 import { detectPolish, resolveLocales } from "../src/analysis/locale.js";
@@ -170,6 +170,18 @@ describe("classifyProject", () => {
     expect(result.confidence).toBe(0.5);
     expect(result.reasons.length).toBeGreaterThan(0);
   });
+
+  it.each<[ProjectType, number, BriefOverrides]>([
+    ["modernization", 0.9, { project: { purpose: "Redesign our outdated company website" } }],
+    ["e-commerce", 0.85, { features: ["Online shop"] }],
+    ["web-application", 0.75, { features: ["Member login area"] }],
+    ["blog-content", 0.8, { project: { purpose: "Cooking blog" }, features: ["Blog"] }],
+    ["portfolio", 0.8, { project: { purpose: "Portfolio of a photographer" } }],
+    ["landing-page", 0.7, { project: { purpose: "Landing page for the product launch" } }],
+    ["marketing-site", 0.5, {}],
+  ])("NX-AUD-102: an inferred %s has the confidence %d", (type, confidence, overrides) => {
+    expect(classify(makeBrief(overrides))).toMatchObject({ type, confidence });
+  });
 });
 
 describe("resolveLocales", () => {
@@ -214,6 +226,38 @@ describe("resolveLocales", () => {
       locales: ["pl", "de"],
       assumed: false,
     });
+  });
+
+  // The primary locale is one no row names, so each language, English and Polish included, is an added one.
+  it.each([
+    ["en", "Multilingual site: English", "Strona wielojęzyczna, wersja angielska"],
+    ["pl", "Multilingual site: Polish", "Strona wielojęzyczna, wersja polska"],
+    ["de", "Multilingual site: German", "Strona wielojęzyczna, wersja niemiecka"],
+    ["fr", "Multilingual site: French", "Strona wielojęzyczna, wersja francuska"],
+    ["es", "Multilingual site: Spanish", "Strona wielojęzyczna, wersja hiszpańska"],
+    ["it", "Multilingual site: Italian", "Strona wielojęzyczna, wersja włoska"],
+    ["uk", "Multilingual site: Ukrainian", "Strona wielojęzyczna, wersja ukraińska"],
+    ["ru", "Multilingual site: Russian", "Strona wielojęzyczna, wersja rosyjska"],
+    ["cs", "Multilingual site: Czech", "Strona wielojęzyczna, wersja czeska"],
+    ["sk", "Multilingual site: Slovak", "Strona wielojęzyczna, wersja słowacka"],
+    ["lt", "Multilingual site: Lithuanian", "Strona wielojęzyczna, wersja litewska"],
+    ["nl", "Multilingual site: Dutch", "Strona wielojęzyczna, wersja niderlandzka"],
+    ["nl", "Multilingual site: Dutch", "Strona wielojęzyczna, wersja holenderska"],
+    ["pt", "Multilingual site: Portuguese", "Strona wielojęzyczna, wersja portugalska"],
+    ["sv", "Multilingual site: Swedish", "Strona wielojęzyczna, wersja szwedzka"],
+    ["no", "Multilingual site: Norwegian", "Strona wielojęzyczna, wersja norweska"],
+    ["da", "Multilingual site: Danish", "Strona wielojęzyczna, wersja duńska"],
+    ["fi", "Multilingual site: Finnish", "Strona wielojęzyczna, wersja fińska"],
+    ["hu", "Multilingual site: Hungarian", "Strona wielojęzyczna, wersja węgierska"],
+    ["ro", "Multilingual site: Romanian", "Strona wielojęzyczna, wersja rumuńska"],
+    ["zh", "Multilingual site: Chinese", "Strona wielojęzyczna, wersja chińska"],
+    ["ja", "Multilingual site: Japanese", "Strona wielojęzyczna, wersja japońska"],
+    ["ar", "Multilingual site: Arabic", "Strona wielojęzyczna, wersja arabska"],
+  ])("NX-AUD-102: %s is named by '%s' and '%s'", (tag, english, polish) => {
+    for (const feature of [english, polish]) {
+      const brief = makeBrief({ project: { locales: ["el"] }, features: [feature] });
+      expect(localesOf(brief, ["multilingual"]).locales).toEqual(["el", tag]);
+    }
   });
 });
 

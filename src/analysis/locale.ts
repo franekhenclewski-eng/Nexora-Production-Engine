@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
-import { containsTerm, normalizeText } from "./features.js";
+import { containsTerm, normalizeText, siteLanguages } from "./features.js";
+import { LANGUAGE_NAMES } from "./languages.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
 
@@ -81,32 +82,6 @@ export function detectPolish(brief: ProjectBrief): boolean {
   return hits >= POLISH_WORD_THRESHOLD;
 }
 
-/** Language names (EN + PL, normalized stems) mapped to their BCP 47 tag. */
-const LANGUAGE_NAMES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["en", ["english", "angielsk*"]],
-  ["pl", ["polish", "polsk*"]],
-  ["de", ["german", "niemieck*"]],
-  ["fr", ["french", "francusk*"]],
-  ["es", ["spanish", "hiszpansk*"]],
-  ["it", ["italian", "wlosk*"]],
-  ["uk", ["ukrainian", "ukrainsk*"]],
-  ["ru", ["russian", "rosyjsk*"]],
-  ["cs", ["czech", "czesk*"]],
-  ["sk", ["slovak", "slowack*"]],
-  ["lt", ["lithuanian", "litewsk*"]],
-  ["nl", ["dutch", "niderlandzk*", "holendersk*"]],
-  ["pt", ["portuguese", "portugalsk*"]],
-  ["sv", ["swedish", "szwedzk*"]],
-  ["no", ["norwegian", "norwesk*"]],
-  ["da", ["danish", "dunsk*"]],
-  ["fi", ["finnish", "finsk*"]],
-  ["hu", ["hungarian", "wegiersk*"]],
-  ["ro", ["romanian", "rumunsk*"]],
-  ["zh", ["chinese", "chinsk*"]],
-  ["ja", ["japanese", "japonsk*"]],
-  ["ar", ["arabic", "arabsk*"]],
-];
-
 /** Canonical BCP 47 form of a tag ("EN" -> "en", "en-gb" -> "en-GB"); lower case when invalid. */
 export function canonicalLocale(tag: string): string {
   try {
@@ -132,10 +107,12 @@ function namedLanguages(features: readonly NormalizedFeature[]): string[] {
 /**
  * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given
  * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale); otherwise
- * Polish is detected from the brief, falling back to English. A multilingual site with a single
+ * the one language the features state for the whole site ("English only") is taken, else Polish is
+ * detected from the brief, falling back to English. A multilingual site with a single
  * locale gets the languages its multilingual features name ("English, French and German" -> en,
  * fr, de); when none is named, a second locale is assumed: "en", or — when English is primary —
- * "pl" only for a Polish brief/audience. `assumed` is true whenever any locale was inferred.
+ * "pl" only for a Polish brief/audience. "Wersja polska" adds Polish only to a site whose primary
+ * locale is another one. `assumed` is true whenever any locale was inferred.
  * `features` are the normalized features of the brief.
  */
 export function resolveLocales(
@@ -147,18 +124,24 @@ export function resolveLocales(
   let assumed = false;
   let locales: string[];
   const polish = detectPolish(brief);
+  const stated = siteLanguages(features);
+  const own = stated.filter((language) => !language.only).map((language) => language.tag);
   if (given && given.length > 0) {
     locales = [...new Set(given.map(canonicalLocale))];
   } else {
-    locales = [polish ? "pl" : "en"];
+    // Two different statements ("English only", "Tylko po polsku") contradict each other: neither is taken.
+    const only = new Set(stated.filter((language) => language.only).map((language) => language.tag));
+    locales = [(only.size === 1 ? [...only][0] : undefined) ?? (polish ? "pl" : "en")];
     assumed = true;
   }
 
-  if (capabilities.includes("multilingual") && locales.length === 1) {
+  const multilingual = capabilities.includes("multilingual");
+  if ((multilingual || own.length > 0) && locales.length === 1) {
     const primary = locales[0] ?? "en";
     const language = (tag: string): string => tag.split("-")[0] ?? tag;
-    const named = namedLanguages(features).filter((tag) => tag !== language(primary));
-    const added = named.length > 0 ? named : language(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
+    const named = [...new Set([...namedLanguages(features), ...own])].filter((tag) => tag !== language(primary));
+    const guess = language(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
+    const added = named.length > 0 ? named : multilingual ? guess : [];
     // English primary, no other language named and nothing Polish: nothing is added — the second
     // language stays an open question (locales gap) rather than a guess, so nothing is assumed here.
     if (added.length > 0) {
