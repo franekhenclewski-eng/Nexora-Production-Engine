@@ -4234,18 +4234,21 @@ const PRINT_ONLY_RISK = {
 };
 const SHELL_OUT_CALL =
   /\b(?:execSync|execFileSync|execFile|spawnSync|spawn|exec|fork|execa|execaSync|execaCommand|execaCommandSync|system|popen|Popen|run|call|check_call|check_output|getoutput|getstatusoutput|execv|execvp|execvpe|execl|execlp|execle|execve|spawnv|spawnvp|spawnl|spawnlp|posix_spawn|posix_spawnp|qx|shell_exec|passthru|proc_open|Command|eval|Function|require|import|__import__|import_module|getattr|compile|capture2|capture2e|capture3|popen2|popen3|popen2e|pipeline|send|instance_eval|script)\b/g;
+/** Those that load code, compile a pattern or send a message: their first string is no shell command. */
+const NO_SHELL_CALL = /^(?:eval|Function|require|import|__import__|import_module|getattr|compile|send|instance_eval)$/;
 
 /**
  * Fail-closed check of interpreter code that can shell out: every shell-out (or dynamic code loading)
  * call must take only literal arguments, and each literal string is checked as a shell command. A
- * call whose arguments are built at run time (variables, concatenation, decoding) is denied. Only a call's
- * first string, the string after a `-c` and a backtick command surely are commands (`commands`: their places in
- * `stripped`); the others (a file's text, a commit message) are guessed to be.
+ * call whose arguments are built at run time (variables, concatenation, decoding) is denied. Only the first string
+ * of a call that runs a command, the string after a shell's `-c` and a backtick command surely are commands
+ * (`commands`: their places in `stripped`); the others (a file's text, a commit message) are guessed to be.
  */
 function checkShellOuts(lang, code, cc) {
   if (!code || !SHELL_OUT_HINT[lang]?.test(code)) return;
   const literals = [];
   const commands = new Set();
+  let shellAt = Infinity; // where the last string that names a shell stands in `stripped`
   let stripped = "";
   for (let k = 0; k < code.length; ) {
     let prefix = "";
@@ -4273,8 +4276,14 @@ function checkShellOuts(lang, code, cc) {
       text.includes(UNK) ||
       (q !== "'" && !["js", "py", "awk"].includes(lang) && /[$@]|#\{/.test(text));
     if (q === "`" && lang !== "js" && dynamic) throw new Deny("a shell command in interpreter code that is computed at run time cannot be checked");
-    if (q === "`" && (lang !== "js" || code[k - 1] === "$")) commands.add(stripped.length + 1);
-    if (/^-[a-z]*c$/.test(literals.at(-1)?.text ?? "")) commands.add(stripped.length + 1);
+    // Outside JavaScript, a backtick after a `/` or an `s{` in its statement is taken for a pattern's (s/`a`/`b`/).
+    const statement = q === "`" ? stripped.slice(Math.max(stripped.lastIndexOf(";"), stripped.lastIndexOf("\n")) + 1) : "";
+    const isCommand = lang === "js" ? code[k - 1] === "$" : !/\/|\b(?:s|m|qr)[{|#!,(]/.test(statement);
+    // A `-c` is a shell's only after a shell's name in the same argument list: grep has one too.
+    const afterShellC = /^-[a-z]*c$/.test(literals.at(-1)?.text ?? "") && /^[^;=()\]]+$/.test(stripped.slice(shellAt));
+    if ((q === "`" && isCommand) || afterShellC) commands.add(stripped.length + 1);
+    const program = text.replace(/^.*\//, "");
+    if (SHELLS.has(program) || program === "su") shellAt = stripped.length;
     if (!dynamic) literals.push({ text, at: stripped.length + 1 });
     stripped += dynamic ? " V " : " S ";
     k = Math.min(code.length, j + open.length);
@@ -4294,7 +4303,10 @@ function checkShellOuts(lang, code, cc) {
     } else if (["perl", "ruby", "php", "osa"].includes(lang)) args = /^[^;\n}]*/.exec(stripped.slice(j))[0];
     else continue; // a reference such as `const { execSync } = …`, not a call
     const first = /^[\s([]*(?:[a-z]+\s*=[\s([]*)?(?=S )/.exec(args);
-    if (first) commands.add(j + (stripped[j] === "(" ? 1 : 0) + first[0].length);
+    // python's exec runs code; JavaScript's is a pattern's after /…/ or when the code names no module that has one.
+    const noShellExec =
+      m[0] === "exec" && (lang === "py" || (lang === "js" && (/\/[dgimsuvy]*\.$/.test(stripped.slice(Math.max(0, m.index - 10), m.index)) || !/child_process|shelljs/.test(code))));
+    if (first && !NO_SHELL_CALL.test(m[0]) && !noShellExec) commands.add(j + (stripped[j] === "(" ? 1 : 0) + first[0].length);
     const rest = args
       .replace(/\b[A-Za-z_]\w*\s*[:=](?![:=])/g, " ")
       .replace(/\b(?:S|true|false|null|undefined|None|True|False|nil)\b/g, " ")
@@ -4996,8 +5008,8 @@ function checkConfigWrite(args, gitPrefix, cc, parsed) {
   if (/^clean\.requireforce$/i.test(key.text) && (value.unknown || !/^(true|yes|on|1)$/i.test(value.text)))
     throw new Deny("disabling clean.requireForce lets git clean delete untracked files without -f and needs explicit authorization");
   if (parsed && !reads && mayBeNow(value)) {
-    if (/^gc\.pruneexpire$/i.test(key.text)) throw new Deny("setting gc.pruneExpire to now lets git gc delete unreachable objects at once and needs explicit authorization");
-    if (REFLOG_EXPIRE_KEY.test(key.text)) throw new Deny("setting gc.reflogExpire to now lets git gc delete recovery history and needs explicit authorization");
+    if (/^gc\.pruneexpire$/i.test(key.text)) throw new Deny("setting gc.pruneExpire to now (or a value known only at run time) lets git gc delete unreachable objects at once and needs explicit authorization");
+    if (REFLOG_EXPIRE_KEY.test(key.text)) throw new Deny("setting gc.reflogExpire to now (or a value known only at run time) lets git gc delete recovery history and needs explicit authorization");
   }
   // push.default=upstream/tracking/simple sends a bare push to the upstream branch; an upstream set to main
   // (branch.<b>.merge) makes it a push to main. A bare push later in the line is then denied.

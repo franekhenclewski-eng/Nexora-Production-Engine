@@ -152,6 +152,8 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     ["GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git gc", /git gc --prune=now/],
     ["git config gc.pruneExpire now", /setting gc\.pruneExpire to now/],
     ["git config --global gc.pruneexpire now", /setting gc\.pruneExpire to now/],
+    ['git config gc.pruneExpire "$AGE"', /setting gc\.pruneExpire to now \(or a value known only at run time\)/],
+    ['git config gc.reflogExpire "$AGE"', /setting gc\.reflogExpire to now \(or a value known only at run time\)/],
     // the reflog expiry gc runs, whatever --prune says
     ["git -c gc.reflogExpire=now -c gc.reflogExpireUnreachable=now gc", /git gc with gc\.reflogExpire=now/],
     ["git -c gc.reflogExpireUnreachable=0 gc --no-prune", /git gc with gc\.reflogExpire=now/],
@@ -190,6 +192,10 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     [`awk 'BEGIN { system("git stash drop") }'`, /git stash drop/],
     [`node -e "require('child_process').execFileSync('bash', ['-c', 'git checkout -- .'])"`, /git checkout of the whole directory/],
     ["ruby -e 'puts `git stash clear`'", /git stash clear/],
+    ["perl -e 's/a/b/; my $x = `git restore .`;'", /git restore of the whole directory/],
+    [`node -e "const cp = require('child_process'); cp.exec('git stash drop')"`, /git stash drop/],
+    [`node -e "require('child_process').spawnSync('/bin/bash', ['-o', 'pipefail', '-c', 'git stash drop'])"`, /git stash drop/],
+    [`python3 -c "import subprocess; subprocess.run(['su', 'ci', '-c', 'git stash drop'])"`, /git stash drop/],
     // --help and -h as an option's value, and --get as one, ask for nothing
     ["git branch --format --help -f claude/x HEAD~1", /overwrites a branch/],
     ["git checkout -f -- --help", /git checkout --force/],
@@ -266,6 +272,9 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     "git config --unset gc.reflogExpire",
     // a key known only at run time stays allowed (a recorded limitation)
     'git -c "$X" gc',
+    // as does the whole tree named as a directory (another one)
+    "git checkout -- /repo",
+    "git restore src/..",
     "git reflog",
     "git reflog show expire",
     "git reflog expire --dry-run --all",
@@ -350,6 +359,14 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     `case $x in a) ${Array.from({ length: 300 }, (_, n) => `git checkout x${n} ;`).join(" ")} ;; esac; case`,
     `python3 - <<'EOF'\nimport subprocess\nsubprocess.run(["git", "commit", "-m", "Run git checkout main, then docker build -t app ."])\nEOF`,
     '"$DOTNET" restore .',
+    // calls that run no command, a -c that is no shell's, and backticks in a pattern
+    `python3 - <<'EOF'\nimport re\nprint(len(re.compile(r"git stash drop").findall(open("a.md").read())))\nEOF`,
+    `node -e "const fs = require('fs'); const re = /drop/; console.log(re.exec('git stash drop').index)"`,
+    `node -e "const cp = require('child_process'); console.log(/drop/i.exec('git stash drop').index)"`,
+    `python3 -c "import subprocess; subprocess.run(['bash', 'x.sh']); subprocess.run(['grep', '-c', 'git stash drop', 'a.md'])"`,
+    "perl -pi -e 's/`git stash drop`/`git stash pop`/g' a.md",
+    "perl -pi -e 's{Use `git checkout .` here}{x}' a.md",
+    "ruby -pi -e 'gsub(/`git stash drop`/, \"x\")' a.md",
   ];
   it.each(otherWords)("allows a harmless git command next to other words: %s", (command) => {
     expect(hookDecision(command)).toBeNull();
@@ -365,6 +382,7 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     `python3 - <<'EOF'\nfrom invoke import Context\nContext().run("git restore .")\nEOF`,
     `python3 - <<'EOF'\nimport subprocess\n# don't keep local edits\nsubprocess.run('git restore .', shell=True)\nEOF`,
     "ruby -e 'x = %x(git checkout .)'",
+    "perl -pe 's/x/`git stash drop`/e' a.md",
     "case $x in a) git checkout . ;; esac; case",
     '"$GIT" checkout .',
   ])("leaves a destructive form in words it only guesses allowed: %s", (command) => {

@@ -110,16 +110,21 @@ are removed.
   `git gc --prune=now`, `--prune=all` and a zero age (`--prune=0`, `--prune=0.seconds.ago`), also when
   `gc.pruneExpire` gives the date (on the command line or in the environment); `git gc` with `gc.reflogExpire` or
   `gc.reflogExpireUnreachable` (also `gc.<pattern>.…`) set to such a date there, since gc then empties the reflogs;
-  writing `now`, `all` or a zero age to any of these keys with `git config`. Restoring named files or a pattern such
+  writing `now`, `all` or a zero age to any of these keys with `git config`. For these keys a value known only at run
+  time (`git config gc.pruneExpire "$AGE"`, `git -c "gc.pruneExpire=$AGE" gc`) counts as `now`: write the age
+  literally. Restoring named files or a pattern such
   as `src/*`, `-p` (which asks about each hunk; see the limitations for piped answers), an unforced
   `git branch -m`, `git stash push`/`pop`/`apply` and a plain `git gc` stay allowed. The destructive forms known not
   to be denied, `git checkout -B` and `git switch -C` among them, are listed with the reasons under "Known
   limitations that remain at the freeze" below.
   These rules judge only a git command the hook really parses: in shell text (also through `bash -c`, `env`, `sudo`,
-  `xargs`, `git -C`, an alias …) and in the command string of a call that runs a shell from interpreter code (the
-  first string of `execSync("…")`, `subprocess.run("…", shell=True)`, `system("…")`, a string after `-c`, a backtick
-  command). They do not judge words the hook only guesses to be a git command (interpreter code, script arguments,
-  text that does not parse), because `.`, `-f` and `drop` are ordinary words there; the older rules (push, reset,
+  `xargs`, `git -C`, an alias …) and in the command string of a call that runs a command from interpreter code (the
+  first string of `execSync("…")`, `subprocess.run("…", shell=True)`, `system("…")`, a string after the `-c` of a
+  named shell, a backtick command). The hook knows such a call by its name (`run`, `call`, `exec`, `system` …; a
+  JavaScript `exec` only in code that names `child_process` or `shelljs`); `re.compile("…")` and a pattern's
+  `/…/.exec("…")` are none, and a perl or ruby backtick after a `/` or `s{` in its statement is taken for a pattern's
+  (``s/`a`/`b`/``). They do not judge words the hook only guesses to be a git command (other interpreter code, script
+  arguments, text that does not parse), because `.`, `-f` and `drop` are ordinary words there; the older rules (push, reset,
   clean, `branch -D` …) still do. A request for help (`--help`, `-h`) and `git config --get`, `--list` or `--unset`
   are not denied by them.
 - **GitHub API writes (`gh api`).** The method is read from `-X`/`--method` in any spelling (`-XDELETE`,
@@ -565,6 +570,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   - Other pathspecs that match the whole tree, or nearly all of it, in `git checkout` and `git restore`: `:.`,
     `':(glob)**'`, `?*` (quoted or not) and exclude-only pathspecs such as `':!README.md'` (everything except that
     file). They are further spellings of `.`. Denying every pattern would refuse `src/*` and `*.ts`.
+  - The whole tree named as a directory, by its literal absolute path (`git checkout -- /path/to/repo`) or by a path
+    that leads back to it (`git restore src/..`). The rules read only the path's text and do not look up where the
+    work tree is; restoring a named directory (`src/`) stays allowed.
   - Paths known only at run time: `git checkout -- $P` (with `P` not set in the line; `P=.; git checkout -- $P` is
     denied), `echo . | xargs git checkout --` and `--pathspec-from-file=<file>`, and the same with `git restore`.
     The hook cannot tell `.` from a file name there, and denying them would refuse restoring a computed list of files
@@ -586,7 +594,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
     `gc.reflogExpire` with that value) or a run-time one (`--prune=$D`): no age separates an honest cleanup from a
     destructive one. `git maintenance run` also runs gc and obeys `gc.pruneExpire` and `gc.reflogExpire`, and is not
     checked, even with `-c gc.pruneExpire=now` or `-c gc.reflogExpire=now`; without such a setting it keeps git's
-    default ages. (`git config gc.pruneExpire now` and `git config gc.reflogExpire now` are denied.)
+    default ages. (`git config gc.pruneExpire now` and `git config gc.reflogExpire now` are denied, also with a
+    run-time value.)
   - `git prune`, which deletes unreachable objects of any age unless `--expire` is given, and `git reflog delete`,
     which removes single reflog entries: other commands, outside the finding.
   - `git checkout -B` and `git switch -C` (`--force-create`), which move an existing branch to another commit: they
@@ -600,6 +609,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
     - a command string in several parts (`'git checkout ' '.'`, `spawnSync('git checkout', ['.'], { shell: true })`),
       in a call the hook does not know (python `invoke`, a renamed `execSync`, ruby `%x(…)`, awk `| getline`), or
       after a comment whose apostrophe makes the hook misread the program's strings;
+    - a perl or ruby backtick command after a `/` in the same statement (the replacement of
+      ``s/x/`git stash drop`/e``), and a command in code passed as a string (`eval`, python `exec`);
     - the arguments of a script the hook does not see into (`node run.mjs git checkout .`,
       `node run.mjs 'git stash drop'`);
     - shell text the hook cannot parse, and a command name known only at run time (`"$GIT" checkout .`, which may as
@@ -956,8 +967,10 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   `eval "$(ssh-agent -s)"`, `bash -c "npm test $ARGS"`, `cat script | bash`, `bash <<'EOF' … EOF`,
   `cat > s.mjs <<'EOF' … EOF` followed by `node s.mjs` in the same command, `node` or `python` code that shells
   out (or calls `re.compile`) with computed arguments, a git command such code or a script's argument only
-  mentions when an older rule covers it (`node note.mjs 'never run git reset --hard'`), a git command given as separate
-  words to a program the hook does not know and followed by that program's own `.` or `-f`
+  mentions when an older rule covers it (`node note.mjs 'never run git reset --hard'`), a destructive local git
+  command as the first string of a call that only shares its name with one that runs commands
+  (`suite.run("git stash drop")`, or `re.exec("git stash drop")` in code that names `child_process`), a git command
+  given as separate words to a program the hook does not know and followed by that program's own `.` or `-f`
   (`./run.sh git checkout x --root .`; quote the git command, or put the program's options first),
   `git push origin "$X"`, `git checkout - && git push`, a switch followed by `;` (not `&&`) and a push from a session on `main`, a bare push in the same command line as
   `git checkout -b x origin/main`, a branch-dependent push after a loop whose body changes directory without a
