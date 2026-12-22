@@ -82,13 +82,19 @@ type Cell = string | MarkdownCell;
 
 const markdown = (value: string): MarkdownCell => ({ markdown: value });
 
+/** A backslash escape, kept as it is, or a pipe that no backslash escapes yet. */
+const ESCAPED_OR_PIPE = /\\[\s\S]|\|/g;
+
 /**
  * Render a Markdown table cell: a plain string gets text() escaping; in every cell pipes are escaped
  * and line breaks flattened so the value stays in its column.
  */
 function cell(value: Cell): string {
   const rendered = typeof value === "string" ? text(value) : value.markdown;
-  return rendered.replace(/\|/g, "\\|").replace(LINE_BREAKS, " ").trim();
+  return rendered
+    .replace(ESCAPED_OR_PIPE, (match) => (match === "|" ? "\\|" : match))
+    .replace(LINE_BREAKS, " ")
+    .trim();
 }
 
 /** A Markdown table; the headers are the engine's own text, so they are not escaped beyond pipes. */

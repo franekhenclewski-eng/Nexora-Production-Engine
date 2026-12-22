@@ -345,7 +345,7 @@ describe("brief file encoding (finding 041)", () => {
   });
 
   it("rejects Latin-1 bytes instead of turning them into U+FFFD", () => {
-    const path = tempFile("latin1.yaml", Buffer.from(yaml.replaceAll("ł", "l").replaceAll("ó", "\u00F3"), "latin1"));
+    const path = tempFile("latin1.yaml", Buffer.from(yaml.replaceAll("ł", "l"), "latin1"));
     const failure = loadFailure(path);
     expect(failure.reason).toBe("load");
     expect(failure.errors).toEqual([`Brief file ${path} is not valid UTF-8 (Latin-1 or Windows-1250?): save it as UTF-8`]);
