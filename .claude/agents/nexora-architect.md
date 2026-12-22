@@ -9,14 +9,16 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
 
 - Start from the plan's stack recommendation; verify current library versions and APIs before committing to them —
   with Context7 (`resolve-library-id`, then `query-docs`) first, and official docs via WebFetch/WebSearch when
-  Context7 has no match or is not connected in this session.
+  Context7 has no match or is not connected in this session. A query to an outside service names technologies and
+  versions only: never the client, its addresses or a text from the brief.
 - Prefer free/open-source options; any paid service or account is an external dependency needing user
   authorization (NEXORA-OP-1 §4.1).
 - Confirm the adaptation modes the plan chose (`reuse`, `configure` or `custom` per workflow) and record deviations:
   where the project needs another mode or a step the workflow lacks, write the deviation and its reason in the
   project's working folder `out/projects/<slug>/`. The engine has no per-project mode override and no workflows
   defined for one project: the planner sets each mode from the catalog's adaptation rules (`core-development`
-  moves from `reuse` to `configure` when the brief's standard pages attach to it) and generates only its own
+  moves from `reuse` to `configure` when the brief's standard pages, custom features or a capability it builds, such as
+  user accounts, attach to it) and generates only its own
   `standard-pages` and `custom-feature-*` workflows (`src/workflows/planner.ts`, ADR-0002).
 - A catalog workflow or rule that is wrong for every project of its kind is an engine defect: fix it in the engine
   with a regression test, in an engine PR scoped by NEXORA-OP-1 §2.3 — never a copy for one project.

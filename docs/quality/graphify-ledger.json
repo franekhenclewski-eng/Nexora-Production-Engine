@@ -3165,12 +3165,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "The placeholder exclusion of the URL pattern was a prefix, so a password that began with \"pass\", \"secret\" or \"haslo\" was not reported. Only whole placeholders are exempt now: such a word with up to four digits (\"password123\", \"secret2026\"), \"your-...\", \"changeme...\", \"replace_with_...\", \"example-password1\". The pattern was new in this PR; the generic pattern is main's and has no such exemption. Graphify's gate for this review (review_status for PR #21 at e53ae37): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0104",
@@ -3194,11 +3194,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "The command the finding names (gh api -X PUT repos/o/r/$X) was already denied at e53ae37, for another reason: the variable can also name main's ref. Checking it showed forms next to it that did pass, on main too: a variable right after pulls/ (5/merge, 5/ccr/auto_merge) or in place of the repository (repositories/$R, repos/o/$R). They are denied now, with two variables side by side and with the ending written out (repos/o/$R/merge), too; PATCH, which edits a PR or the repository's settings, stays allowed. GUARD-RAILS.md names the two forms that are still not seen. The ruleset does not stop such a merge once the required check has passed, so the hook's freeze allows the change. Graphify's gate for this review: advisory, blocking_count 0.",
-      "rootCauseCategory": "permission-guard-bypass",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/guard-rails.test.ts › denies gh api -X PUT \"repos/o/r/pulls/$X\", whatever the reason given"
-      ]
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0105",
@@ -3222,12 +3222,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "The password part of the URL pattern refused $ and * so that variables and masked values would not be reported. Both characters, a colon and an @ are accepted now; a password that is only a variable ($DB_PASSWORD) or holds *** is skipped by name. A review of all the new patterns then closed the rest of this kind: hosts that only begin like an example (example-firma.pl), a variable as user or host, no host, a value on the next line, in backticks or beside its name, and real passwords that only begin like a placeholder; it also stopped false reports on usual placeholders. What stays unseen is listed in GUARD-RAILS.md. Graphify's gate for this review (review_status for PR #21 at 2aa26f5): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0106",
@@ -3251,10 +3251,10 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "The finding reads String.raw`\\/\\/` as two backslashes; the file holds one, so the pattern asks for // and nothing else. Run at f8453e8, the search reports the finding's own examples; they are test rows now. The pattern is written as plain regular expression literals since, which leaves nothing to misread; the compiled patterns are equal before and after. Graphify's gate for this review (review_status for PR #21 at f8453e8): advisory, blocking_count 0.",
-      "severityLevel": "info",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
-      ]
+      ],
+      "severityLevel": "info"
     },
     {
       "id": "GF-0107",
@@ -3278,10 +3278,10 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "The same misreading of String.raw as GF-0106: the exclusion of references does match. Run at f8453e8, const SMTP_PASSWORD = process.env.SMTP_PASSWORD1 is not reported; it is a test row now, with two more references. Graphify notes that it read the source and ran nothing. Graphify's gate for this review (review_status for PR #21 at f8453e8): advisory, blocking_count 0.",
-      "severityLevel": "info",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
-      ]
+      ],
+      "severityLevel": "info"
     },
     {
       "id": "GF-0108",
@@ -3305,11 +3305,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "A value under a secret-looking name was read only while its characters were those of a key (A-Z a-z 0-9 _ - + / = . ~), a limit GUARD-RAILS.md listed. A quoted value, or one on a line of its own under an upper-case name, may hold any character now, and counts from 8 characters when it holds a letter and one of !@#$%^&*?. The two long patterns became patterns that find the place and named rules that judge the value; nothing that was found before is lost. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0109",
@@ -3333,11 +3333,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "An unquoted value of dotted words was always taken for a reference such as config.mail.password. On a line of its own under an upper-case name (.env, YAML) it is a literal and is reported now; only env references are skipped there. In code (smtpPassword: config.mail.password,) it stays a reference. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0110",
@@ -3361,12 +3361,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "The search reads 400 characters of a value, so a value whose first digit comes later was taken for one without a digit. An unbroken value of 400 characters counts without a digit now. The finding's own example (400 times x, then 1) stays unreported on purpose: six equal characters in a row are a mask, whatever the length, and the suggested change does not alter that. Reading the whole value, as suggested, was tried and takes quadratic time on a long line (12.8 s instead of 0.1 s for 40,000 names). Graphify's gate for this review (review_status for PR #21 at b5c317f): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0111",
@@ -3390,12 +3390,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "A quoted value ended at its first quote, also at one after a backslash, so \"abc\\\"defghijklmnop9\" was read as abc. A quote after a backslash and a doubled one belong to the value now. A probe of 118 ordinary notations then found the neighbours, and those of one group each are closed too: the default in ${NAME:-...}, a password that holds a run of equal characters, an unquoted password before more text, a quote with a prefix, the argument after an upper-case name, and the names pass, pwd, passphrase, haslo and encryption key. 19 of the 118 stay unseen (56 before); GUARD-RAILS.md says that the search promises only the forms it names. No new report on 4,513 files of the installed packages. Graphify's gate for this review (review_status for PR #21 at a55551a): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0112",
@@ -3418,12 +3418,468 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "resolution": "Abcd1234 with six stars after it, under SMTP_PASSWORD, was read as a mask, because the rest without the run is under 16 characters. A rest of 8 or more letters and digits with both letter cases and a digit is a whole password now, so the value is reported. The suggested change is not used: it would report ordinary masks such as ab12******, which the existing tests pass on purpose. Graphify's gate for this review (review_status for PR #21 at f564bfc): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0113",
+      "title": "Secrets in brief notes appear in Markdown reports",
+      "aliases": [],
+      "graphifyKeys": [
+        "859f866803cea4b125f1419eb67a45475e1d9e3e971cdd52dfac54647c44c2cf"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735340"
+      ],
+      "file": "src/report/markdown.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "A brief in which a password or a key is recognized is refused by validateBrief, in any field, before anything is planned or written, so neither the report nor the JSON plan can hold it (src/brief/credentials.ts). The first fix, a filter in the Markdown report (4a7cd3d), left the JSON plan as it was and missed forms (GF-0120 to GF-0123); it is gone. The report no longer repeats the notes either. Not every secret can be recognized; OVERVIEW, Credentials and private data, says what is and what is not. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a live key of a payment provider",
+        "test:tests/brief-credentials.test.ts › a private key",
+        "test:tests/unplanned-requirements.test.ts › the report says that there are notes and what they are read for, but does not repeat them (GF-0113)"
+      ]
+    },
+    {
+      "id": "GF-0114",
+      "title": "Required mustUse entries check only SERVICES, while other features also accept SUITES terms",
+      "aliases": [],
+      "graphifyKeys": [
+        "a619dbfaebf194a2ab58af55867e66bd96cd3a14212059e51abcd10c7432bde0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735356"
+      ],
+      "file": "src/dependencies/services.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Intended and documented at SUITES: HubSpot, Salesforce or Zendesk in constraints.mustUse does not say what it is for, so it is not presented as the provider of the newsletter, the chat or the form. The wish is not lost: the plan asks about it in the gap must-use-unplanned, also when the entry says what it is for (HubSpot newsletter). The suggested change would name one suite as the provider of up to four things. A comment at the line says so now. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-dependencies.test.ts › a service required in constraints.mustUse is named too",
+        "test:tests/unplanned-requirements.test.ts › [\"HubSpot\",\"No cookies\",\"WCAG 2.2 AAA\"] gives one gap that quotes each"
+      ]
+    },
+    {
+      "id": "GF-0115",
+      "title": "Two custom features that use the same external system get the same dependency id, so the returned list has duplicate ids",
+      "aliases": [],
+      "graphifyKeys": [
+        "23070ff19ff5ebe4b39e63a866678449cb69050bf793ec0a9f978e9c9f672d2c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735388"
+      ],
+      "file": "src/dependencies/detect.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "normalizeFeatures drops a feature that is listed twice, whatever its case, punctuation or white space, so two custom features with the same source never reach detectDependencies. Run on 3cfac17 with the same feature in three spellings: one workflow and one dependency. A test holds this now, and the comment of detectDependencies says it. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-dependencies.test.ts › the external system of a feature listed twice needs access once"
+      ]
+    },
+    {
+      "id": "GF-0116",
+      "title": "Car-service wording such as \"serwis autoryzowany\" is not excluded from site rebuild detection",
+      "aliases": [],
+      "graphifyKeys": [
+        "51b41f183cfbc7f4773a056c3d116553fbd9b4bc35ca75c9fb894d97ae9ec278"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735422"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced: the rebuild of an authorized service station was planned as a modernization of a website. The exclusion names the words of cars, authorization and automation, so a site whose name begins with the same letters (autohandel.pl) is still a website; the first fix (4a7cd3d) excluded every word that begins with aut except those of an author. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/regressions-plans.test.ts › Przebudowa serwisu autoryzowanego is a new site",
+        "test:tests/regressions-plans.test.ts › Przebudowa serwisu autorskiego",
+        "test:tests/regressions-plans.test.ts › Przebudowa serwisu autohandel.pl"
+      ]
+    },
+    {
+      "id": "GF-0117",
+      "title": "Explicit `project.locales` of one language get extra languages added, despite the doc saying they are used as given",
+      "aliases": [],
+      "graphifyKeys": [
+        "a97dfa23b7e8b022cba18dfb3ff73734cf6d51dd1b563b14497eeb0808fba6d4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735437"
+      ],
+      "file": "src/analysis/locale.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Adding the languages the features ask for to a single explicit locale is intended, and is so on main: not adding them would drop a language the client asked for. The finding is right in that the plan did not say so. It says it now, in the assumption of the gap locales. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › the plan says which languages it adds to the one locale the brief gives (GF-0117)",
+        "test:tests/analysis.test.ts › adds a second locale for multilingual sites"
+      ]
+    },
+    {
+      "id": "GF-0118",
+      "title": "Language codes are taken from every feature, not only the multilingual ones, so a plain feature can add a site language",
+      "aliases": [],
+      "graphifyKeys": [
+        "cbac1fab099e5bc9bef0b861e81862d755fc4542ca440dc5a2758161e10793b1"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735451"
+      ],
+      "file": "src/analysis/locale.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "languageCodes reads only a feature that is nothing but a list of codes, and normalizeFeatures gives such a feature the multilingual capability, so there is no other feature to filter out. Run on 3cfac17: Blog in PL / EN adds no locale, with or without a multilingual feature next to it. A test holds this now, and the comment of namedLanguages says it. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions-classification.test.ts › codes inside another feature add no locale, also on a multilingual site"
+      ]
+    },
+    {
+      "id": "GF-0119",
+      "title": "Custom-system access dependencies are appended unsorted after the sorted list, so the result is not in lifecycle order",
+      "aliases": [],
+      "graphifyKeys": [
+        "7c239b59475beff2c0885405ebf5e95cd6c04dd91e0c16044a2bdea1e58fcf3d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021735466"
+      ],
+      "file": "src/dependencies/detect.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The order of the plan is set in buildPlan by orderByPlannedWorkflows, which places these entries by their own workflow; detectDependencies cannot, because it does not know where a generated workflow stands. The integration tests check for every plan that the dependencies follow the workflows. The comment of detectDependencies says so now. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-dependencies.test.ts › orderByPlannedWorkflows follows the plan, keeps ties stable, and puts unplanned workflows last (finding 026)"
+      ]
+    },
+    {
+      "id": "GF-0120",
+      "title": "Passwords containing a slash in a web address are not masked at all, so the whole password stays visible",
+      "aliases": [],
+      "graphifyKeys": [
+        "308653a8af82c369c5a7a4c68319c7e5524c5e193ef3a278c0134264f5057b41"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934473"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced on 4a7cd3d. The password of a web address is read up to its last @, with a slash, also URL-encoded and without the scheme. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a slash in the password of a web address",
+        "test:tests/brief-credentials.test.ts › percent-encoded password"
+      ]
+    },
+    {
+      "id": "GF-0121",
+      "title": "A key or password containing a comma or semicolon is cut short and its remainder is shown",
+      "aliases": [],
+      "graphifyKeys": [
+        "5a27be92d982766961f550a552d042289b2e81622c9ea58a97591716805aeeb7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934511"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced on 4a7cd3d. Nothing has to be cut out of a text any more, so no part of a value can be left over. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a comma in a key",
+        "test:tests/brief-credentials.test.ts › a semicolon in a password"
+      ]
+    },
+    {
+      "id": "GF-0122",
+      "title": "Plain-word passwords remain visible in the Markdown report",
+      "aliases": [],
+      "graphifyKeys": [
+        "f6a4be6a61f96431fd77160fb415365d985fe3549161b9d4b6ac15b49178dcdb"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934531"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced on 4a7cd3d. A single word after password, haslo and the like counts as one, except words that describe a requirement (required, reset). A password that nothing introduces is still not recognized; OVERVIEW says so. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a password that is a plain word",
+        "test:tests/brief-credentials.test.ts › a plain word in a sentence"
+      ]
+    },
+    {
+      "id": "GF-0123",
+      "title": "Long passwords can leave a visible suffix",
+      "aliases": [],
+      "graphifyKeys": [
+        "32766a18b4c44ca3a2852bb6eeddd54fb06a88b312bee561f76f9f245aab1bc4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934542"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced on 4a7cd3d. The length of a value no longer matters, as the text is refused whole. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a password of 300 characters"
+      ]
+    },
+    {
+      "id": "GF-0124",
+      "title": "On file systems without hard links, the no-overwrite guarantee for new plans is lost",
+      "aliases": [],
+      "graphifyKeys": [
+        "ce2e6e4f335f637b37ac37e4e4659de729072f53a59052a689c430f3f4d020c3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5024209044"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "aaf5e74b1b155f0b4ff6a2b7037ea17663c1fc4087d4fc9ef88e142db890b299"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "publish renamed the finished file when a hard link failed for any reason but EEXIST, and renaming replaces what another run had written there meanwhile. The first fix (abe975a), an empty file that takes the name and a plan renamed over it, left a moment in which two runs could still replace each other (GF-0126). Now the plan is written straight to a file opened with the flag wx, which only one run can make; nothing is renamed to a new name. Graphify's suggestion, to throw the error, would refuse every new plan on a file system without hard links. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › the plan of another project that came first is not replaced",
+        "test:tests/plan-file-race.test.ts › a plan is written whole and is readable by its owner only"
+      ]
+    },
+    {
+      "id": "GF-0125",
+      "title": "An unreadable existing plan file produces a raw error without the path context the other write errors have",
+      "aliases": [],
+      "graphifyKeys": [
+        "69e9e985e7f349b473a6f4bc486f24e1d0e20ca8cddb85d7a63f5d0a5e305c84"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5024209079"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "aaf5e74b1b155f0b4ff6a2b7037ea17663c1fc4087d4fc9ef88e142db890b299"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "An error met while the file at the path was opened or read went to the user as Node wrote it. writePlanFile now says that the plan cannot be written to that path, the code of the error, and that the path cannot be read, so nothing was written. No file was replaced or lost before either. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › nothing is written where the path cannot be read, and the message names the path and the reason"
+      ]
+    },
+    {
+      "id": "GF-0126",
+      "title": "A concurrent write can replace another project's plan",
+      "aliases": [],
+      "graphifyKeys": [
+        "2f461feca3b3ad409c5053bd1c9b24263aff0e55f33233dcf55cec5cf978d827"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5024765908"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "abe975a52775117077a899233084ebd0fae6e30352058aa0a1931a6bc036e2e7"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced on abe975a, where OVERVIEW named it as a limit. An empty file counted as free, so a second run could replace the file that held the name for the first, and the first then renamed its plan over that of the second. An empty file is no plan any more and is not replaced, and without hard links the plan is written straight to the file that only this run can have made, its first byte last, so that it is no plan in either format until it is whole. A second run that meets it before that is refused. A run that is killed there leaves a part of a plan, which OVERVIEW says. Graphify's gate for this review (review_status for PR #22 at abe975a): advisory, blocking_count 0.",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › a run of another project that meets the file still empty is refused, and the plan is kept whole",
+        "test:tests/plan-file-race.test.ts › a run of the same project that meets the file whole but for its first byte is refused, and the plan is kept whole",
+        "test:tests/plan-file-race.test.ts › a write that fails when the text is stored removes only its own file, which no other run has replaced",
+        "test:tests/plan-file-race.test.ts › an empty file is not replaced, as another run may be writing it"
+      ]
+    },
+    {
+      "id": "GF-0127",
+      "title": "A failed fallback write can delete another process’s replacement",
+      "aliases": [],
+      "graphifyKeys": [
+        "edf024a86b2b6761e820e6d5a9c21986ab0ea91df08340e883e4f39154565ecc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5025003900"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "8e03dcb02e31fd9371aaa6e97b6073d1beaca5d35ea8493fc5b16c67f4e13a6f"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Reproduced on 8e03dcb: a write that failed removed whatever stood at the path by its name. It takes someone who removes the unfinished file and puts another there while the run is still writing, on a file system without hard links, and then an error of that run. The file is now removed only when it is still the one this run holds open (same device and file number, which cannot be given to another file while it is open). No system call removes a file by its open handle, so the instant between that look and the removal stays. Graphify's gate for this review (review_status for PR #22 at 8e03dcb): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › a write that fails does not remove a file that someone has put in the place of its own"
+      ]
+    },
+    {
+      "id": "GF-0128",
+      "title": "Any write failure reports a missing or unwritable folder, even when the cause is different, such as a full disk",
+      "aliases": [],
+      "graphifyKeys": [
+        "9451c1ed3dd068bc14961f7920f434a6dfd66f3d0da93b310333586d826b7b90"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5025003907"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "8e03dcb02e31fd9371aaa6e97b6073d1beaca5d35ea8493fc5b16c67f4e13a6f"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "Correct: every error of the file system ended in the advice to look at the folder. The advice now follows the code: no room left (ENOSPC, and a used-up quota, which Node gives only as the number of the system), a folder that is missing or not writable, a path that names a folder, or, for any other code, that the file system refused to write. An error of the clean-up no longer takes the place of the first one. Graphify's gate for this review (review_status for PR #22 at 8e03dcb): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › the message of a write that fails with ENOSPC says what to look at, and nothing is left behind",
+        "test:tests/plan-file-race.test.ts › a temporary file that cannot be removed changes neither a success nor the reason of a failure",
+        "test:tests/plan-file-race.test.ts › an unfinished plan that cannot be removed does not change the reason of the failure",
+        "test:tests/plan-file-race.test.ts › a path that names a folder is refused with that reason, and nothing is left behind"
       ]
     }
   ]

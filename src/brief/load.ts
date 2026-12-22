@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { extname } from "node:path";
-import { parse as parseYaml } from "yaml";
+import { Lexer, parse as parseYaml, YAMLParseError } from "yaml";
+import { findCredential, NO_CREDENTIALS } from "./credentials.js";
 import { validateBrief } from "./schema.js";
 import type { BriefValidationResult, ProjectBrief } from "./schema.js";
 
@@ -36,6 +37,51 @@ function yamlHasNoContent(text: string): boolean {
   return text.split(/\r\n|\r|\n/).every((line) => /^\s*(?:#.*)?$/.test(line) || /^(?:---|\.\.\.)(?:\s+#.*|\s*)$/.test(line));
 }
 
+/**
+ * The comments of YAML text, each in its own line. A line of the brief without one is a "#": a label at the end of a
+ * comment does not take a comment further down as its value.
+ */
+function yamlComments(text: string): string {
+  let comments = "";
+  // The lexer gives a comment as a token of its own; a scalar follows a marker or starts with its quotation mark.
+  for (const token of new Lexer().lex(text)) comments += token.startsWith("#") ? token.slice(1) : token.replace(/[^\n]+/g, "");
+  const lines = text.split("\n");
+  return comments
+    .split("\n")
+    .map((comment, index) => (comment.trim() === "" && !/^\s*(?:#.*)?$/.test(lines[index] ?? "") ? "#" : comment))
+    .join("\n");
+}
+
+/** " at line 3, column 7" of an offset in the text. */
+function position(text: string, offset: number): string {
+  const before = text.slice(0, offset).split("\n");
+  return ` at line ${before.length}, column ${(before.at(-1) ?? "").length + 1}`;
+}
+
+/**
+ * Where and what a syntax error is, without the piece of the brief that both parsers quote in their messages: it may
+ * hold something private, and a message ends up in terminals and logs.
+ */
+function syntaxError(error: unknown, text: string): string {
+  if (error instanceof YAMLParseError) {
+    const reason = error.message.split(/ at line \d|\n/)[0] ?? "";
+    // A reason with a quotation mark, a colon, a backslash or a tag repeats the text: its code says enough.
+    return `${position(text, error.pos[0])}: ${/["':\\!]|version/i.test(reason) ? error.code.toLowerCase().replaceAll("_", " ") : reason}`;
+  }
+  if (error instanceof SyntaxError) {
+    const offset = /position (\d+)/.exec(error.message)?.[1];
+    if (offset !== undefined) return position(text, Number(offset));
+    // Without a position the message quotes the text around the error; it is looked up when it stands there once.
+    const quoted = /, (\.\.\.)?"([\s\S]*?)"(?:\.\.\.)? is not valid JSON$/.exec(error.message);
+    const start = quoted === null ? -1 : text.indexOf(quoted[2] ?? "");
+    if (start !== -1 && start === text.lastIndexOf(quoted?.[2] ?? "")) return ` near${position(text, start).slice(3)}`;
+    return /end of JSON/.test(error.message) ? ": the text ends too early" : ": a character that JSON does not allow there";
+  }
+  if (!(error instanceof ReferenceError)) return ": it cannot be read (nested too deeply?)";
+  if (error.message.startsWith("Excessive alias count")) return ': too many aliases ("*name"): write the values out';
+  return ': an alias ("*name") without its anchor ("&name"); put a text that starts with "*" in quotation marks';
+}
+
 /** Parse brief text in the given format and validate it. Never throws. */
 export function parseBrief(text: string, format: BriefFormat): BriefValidationResult {
   let data: unknown;
@@ -48,12 +94,16 @@ export function parseBrief(text: string, format: BriefFormat): BriefValidationRe
     );
   }
   try {
-    data = format === "json" ? JSON.parse(content) : parseYaml(content);
+    // "error": the parser would print its warnings itself, with the line of the brief they are about.
+    data = format === "json" ? JSON.parse(content) : parseYaml(content, { logLevel: "error" });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return failure(`${format.toUpperCase()} syntax error: ${message}`);
+    return failure(`${format.toUpperCase()} syntax error${syntaxError(error, content)}`);
   }
-  return validateBrief(data);
+  const result = validateBrief(data);
+  if (!result.ok || format === "json") return result;
+  // A comment is in no field, but the file is kept and copied like the plan.
+  const found = findCredential(yamlComments(content));
+  return found === undefined ? result : failure(`A comment in line ${found.line} looks like it holds ${found.kind}. ${NO_CREDENTIALS}`);
 }
 
 /** Map a file extension to a brief format; undefined when unsupported. */

@@ -60,8 +60,9 @@ export interface NormalizedFeature {
   capabilities: Capability[];
   /**
    * True when the feature is an ordinary content page (pricing, about us, team, FAQ, services,
-   * testimonials, careers, legal pages, contact details, ...) built by core-development. Only set
-   * when no capability matched; `custom` is then false.
+   * testimonials, careers, legal pages, contact details, ...) built by core-development, or only
+   * states the site's language ("English only"). Only set when no capability matched; `custom` is
+   * then false.
    */
   standardPage: boolean;
   /**

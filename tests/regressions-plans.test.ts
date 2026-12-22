@@ -381,15 +381,24 @@ describe("plans#12: generated workflows come right after core-development", () =
     contentReadiness: "ready",
   });
 
-  it("precede the cms, commerce and forms integrations that sort before core-development", () => {
-    const order = planWorkflows(catalog, profile(["blog", "e-commerce", "payments", "contact-form"]), [
+  it("precede the cms and forms integrations that sort before core-development", () => {
+    const order = planWorkflows(catalog, profile(["blog", "contact-form"]), [
       feature("Loyalty points"),
     ]).map((entry) => entry.id);
     const core = order.indexOf("core-development");
     expect(order[core + 1]).toBe("custom-feature-loyalty-points");
-    for (const id of ["cms-integration", "commerce-integration", "forms-and-integrations"]) {
+    for (const id of ["cms-integration", "forms-and-integrations"]) {
       expect(order.indexOf(id), id).toBeGreaterThan(core + 1);
     }
+  });
+
+  it("NX-AUD-094: but come right after the shop they may extend, before the forms", () => {
+    const order = planWorkflows(catalog, profile(["blog", "e-commerce", "payments", "contact-form"]), [
+      feature("Loyalty points"),
+    ]).map((entry) => entry.id);
+    const shop = order.indexOf("commerce-integration");
+    expect(shop).toBeGreaterThan(order.indexOf("core-development"));
+    expect(order.slice(shop, shop + 3)).toEqual(["commerce-integration", "custom-feature-loyalty-points", "forms-and-integrations"]);
   });
 
   it("must not regress: without core-development they follow the catalog workflows", () => {
@@ -435,5 +444,211 @@ describe("review round 2 (r2#7): a hospitality industry does not turn restaurant
       }),
     );
     expect(gap(plan, "booking-provider")?.question).toMatch(/Profitroom/);
+  });
+});
+
+describe("NX-AUD-088: an explicit modernization without a URL plans the audit it promises", () => {
+  const planOf = (type: "modernization" | "marketing-site") =>
+    buildPlan(brief(["Contact form"], { project: { name: "Test", purpose: "Present the company and win customers", type } }));
+
+  it("the audit, the dependencies and the question for the address are in the plan", () => {
+    const plan = planOf("modernization");
+    const ids = workflowIds(plan);
+    expect(plan.classification).toMatchObject({ type: "modernization", confidence: 1, hasExistingSite: true });
+    expect(ids).toContain("site-audit");
+    expect(ids.indexOf("site-audit")).toBeLessThan(ids.indexOf("architecture-and-stack"));
+    expect(gapIds(plan)).toEqual(expect.arrayContaining(["existing-site-url", "existing-site-access"]));
+    expect(plan.dependencies.map((entry) => entry.id)).toEqual(
+      expect.arrayContaining(["existing-site-access", "existing-content-export"]),
+    );
+  });
+
+  it("another explicit type without a URL has no audit", () => {
+    const plan = planOf("marketing-site");
+    expect(plan.classification.hasExistingSite).toBe(false);
+    expect(workflowIds(plan)).not.toContain("site-audit");
+    expect(gapIds(plan)).not.toContain("existing-site-url");
+  });
+});
+
+describe("a Polish purpose that names the rebuild of the site is a modernization", () => {
+  const planOf = (purpose: string, notes?: string): ProjectPlan =>
+    buildPlan(brief(["O nas", "Migracja treści"], { project: { name: "Test", purpose }, ...(notes === undefined ? {} : { notes }) }));
+
+  it.each([
+    "Przebudowa strony hotelu",
+    "Przebudowa strony internetowej kancelarii",
+    "Odświeżenie strony firmy",
+    "Nowa wersja strony gabinetu",
+    "Stworzenie nowej wersji strony",
+    "Modernizacja serwisu",
+    "Przebudowa serwisu autorskiego",
+    "Przebudowa serwisu autohandel.pl",
+    "Modernizacja serwisu autyzm.pl",
+    "Modernizacja serwisu internetowego gminy",
+    "Migracja strony na nowy system",
+    "Redesign strony hotelu",
+    "Kompleksowa przebudowa naszej strony www",
+    "Odświeżenie i przebudowa strony fundacji",
+    "Hotel Morski - przebudowa strony internetowej",
+    "Chcemy odświeżyć stronę firmy",
+    "Planujemy przebudowę strony hotelu.",
+    "Celem jest przebudowa strony hotelu",
+    "Przebudowa sklepu internetowego",
+    "Potrzebna jest przebudowa strony hotelu",
+    "Przeprojektowanie strony internetowej",
+    "Unowocześnienie strony hotelu",
+    "Modernizacja i rozbudowa strony internetowej",
+  ])("%s", (purpose) => {
+    const plan = planOf(purpose);
+    expect(plan.classification).toMatchObject({ type: "modernization", hasExistingSite: true });
+    expect(workflowIds(plan)).toContain("site-audit");
+    expect(gapIds(plan)).toContain("existing-site-url");
+  });
+
+  it.each([
+    "Strona firmy zajmującej się przebudową domów",
+    "Przebudowa mieszkań",
+    "Modernizacja kotłowni",
+    "Strona firmy: przebudowa domów i modernizacja kotłowni",
+    "Strona agencji, która wykonuje przebudowę stron internetowych",
+    "Agencja interaktywna: pozycjonowanie, przebudowa strony, hosting",
+    "Przebudowa stron internetowych dla firm",
+    "Modernizacja serwisu samochodowego",
+    "Przebudowa serwisu autoryzowanego",
+    "Przebudowa serwisu automatyki przemysłowej",
+    "Przebudowa serwisu aut dostawczych",
+    "Modernizacja serwisu rowerowego w Gdyni",
+    "Przebudowa sklepu w Krakowie",
+    "Odświeżenie witryny sklepowej",
+    "Nowa strona hotelu po przebudowie",
+    "Nowa wersja kalkulatora",
+    "Strona hotelu. Przebudowa strony nie jest potrzebna.",
+    "Strona hotelu, bez przebudowy strony",
+    "Nie planujemy przebudowy strony",
+    "Nie mamy jeszcze strony. Chcemy odświeżyć markę.",
+  ])("%s is a new site", (purpose) => {
+    const plan = planOf(purpose);
+    expect(plan.classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
+    expect(workflowIds(plan)).not.toContain("site-audit");
+  });
+
+  it.each([
+    "Migracja strony: nie dotyczy",
+    "Migracja strony - nie dotyczy",
+    "Migracja strony internetowej - nie dotyczy",
+    "Migracja strony: nie",
+    "Migracja strony: brak",
+    "Przebudowa strony nie jest konieczna.",
+    "Przebudowa strony internetowej hotelu nie jest potrzebna.",
+    "Migracja strony nie jest wymagana.",
+    "Przebudowa strony nie jest planowana.",
+    "Przeprojektowanie strony nie jest potrzebne.",
+  ])("the note %j refuses one", (notes) => {
+    expect(planOf("Strona hotelu", notes).classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
+  });
+
+  it.each([
+    "Przebudowa strony hotelu, nowe zdjęcia nie są potrzebne.",
+    "Przebudowa strony, zdjęcia nie są potrzebne.",
+    "Przebudowa strony, termin: brak",
+    "Migracja strony - sklep nie jest planowany",
+  ])("the note %j refuses something else", (notes) => {
+    expect(planOf("Strona hotelu", notes).classification.type).toBe("modernization");
+  });
+
+  it.each([
+    "Hotel website redesign",
+    "Hotel website redesign next year",
+    "Hotel website redesign in spring",
+    "Website redesign later",
+    "Website redesign by the end of March",
+    "Hotel website redesign in March 2027",
+    "Hotel website redesign by the end of March 2027",
+    "Hotel website redesign by 31 March 2027",
+    "Hotel website redesign by March 31, 2027",
+    "Hotel website redesign in Q2 2027",
+    "Hotel website redesign within three months",
+    "Hotel website redesign at the end of the year",
+    "Redesign of the hotel website next year",
+    "Redesign the hotel website next year",
+    "Website migration in Q2",
+    "Hotel website redesign in 2027",
+    "Website redesign in the future",
+    "Website redesign this year for our hotel",
+    "Website redesign",
+    "Website redesign for a hotel",
+    "Redesign of the hotel website",
+    "Complete rebuild of the Harbour Hotel website",
+    "Harbour Hotel - website refresh",
+    "Company website redesign with a new blog",
+    "Migration of the website to a new CMS",
+    "Website redesign for Harbour Hotel",
+    "Website migration from Wix to WordPress",
+    "Rebuild of the website from 2015",
+    "We need a website redesign for our hotel",
+    "Redesign the hotel website",
+    "Rebuild our online shop",
+    "Hotel site redesign",
+    "Website redesign to attract more guests",
+    "Website redesign for a construction company",
+    "Yoga studio - website redesign and new photos",
+    "Website redesign and a new services page",
+    "Website redesign with a price list",
+    "Website redesign as it was built in 2012",
+    "Website redesign because the old one is not readable on phones",
+  ])("%s, in English", (purpose) => {
+    const plan = planOf(purpose);
+    expect(plan.classification).toMatchObject({ type: "modernization", hasExistingSite: true });
+    expect(gapIds(plan)).toContain("existing-site-url");
+  });
+
+  it.each([
+    "Website redesign services",
+    "Website redesign services next year",
+    "Website redesign this year for hotels",
+    "Website redesign in Krakow",
+    "New company website. Website redesign in 2019",
+    "New company website. Website redesign in March, 2019",
+    "Refresh of the camp site next year",
+    "Hotel website, no redesign of the website next year",
+    "Website redesign for small businesses",
+    "Website of a studio that does website redesign",
+    "Studio offering website redesign",
+    "Agency for website redesign",
+    "Agency: SEO, website redesign, hosting",
+    "Redesign of websites for small firms",
+    "Redesign of kitchens and bathrooms",
+    "Hotel website. No website redesign.",
+    "Hotel website, no redesign of the website",
+    "Hotel website after the redesign of the hotel",
+    "Website redesign and SEO agency",
+    "Website redesign and hosting services",
+    "Website redesign for the hospitality industry",
+    "Website redesign for a monthly fee",
+    "Digital agency - website redesign and SEO",
+    "Freelance web designer - website redesign and maintenance",
+    "Guide to website redesign",
+    "Agency website presenting website redesign and SEO",
+    "Refresh of the camp site",
+  ])("%s is a new site, in English", (purpose) => {
+    expect(planOf(purpose).classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
+  });
+
+  it.each([
+    "The website redesign for our hotel was completed in 2023.",
+    "Website redesign and migration are out of scope.",
+    "Website migration with redirects is not part of this project.",
+    "Website refresh with new photos every season.",
+    "Przebudowa strony hotelu była w 2022 roku.",
+    "Przebudowa strony zakończona w zeszłym roku.",
+  ])("the note %s orders no rebuild", (notes) => {
+    expect(planOf("Strona hotelu", notes).classification.type).toBe("marketing-site");
+  });
+
+  it("the notes are read the same way", () => {
+    expect(planOf("Strona hotelu", "Przebudowa strony hotelu, która była zrobiona w 2015 roku.").classification.type).toBe("modernization");
+    expect(planOf("Strona hotelu", "Przebudowa strony hotelu z 2015 roku.").classification.type).toBe("modernization");
+    expect(planOf("Strona hotelu", "Hotel jest po przebudowie.").classification.type).toBe("marketing-site");
   });
 });

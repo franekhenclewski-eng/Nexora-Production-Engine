@@ -1,14 +1,15 @@
+import { z } from "zod";
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES, sortGaps } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
+import { mustUseGap } from "../analysis/unplanned.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
 import { selectStack, stackToolchain, TYPESCRIPT_TOOLCHAIN } from "../stack/select.js";
 import type {
-  ClientDocumentTemplate,
   DocumentsRegistry,
   PlannedWorkflow,
   ProjectPlan,
@@ -18,12 +19,16 @@ import type {
   StackRecommendation,
   WorkflowDefinition,
 } from "../types.js";
-import { loadCatalog } from "../workflows/catalog.js";
+import { loadCatalog, validateCatalog } from "../workflows/catalog.js";
 import { planWorkflows } from "../workflows/planner.js";
+import { WorkflowDefinitionSchema } from "../workflows/schema.js";
 import { digestBrief, ENGINE_VERSION, projectSlug } from "./identity.js";
 
 export interface BuildPlanOptions {
-  /** Workflow catalog to plan from; defaults to the bundled workflows/catalog. */
+  /**
+   * Workflow catalog to plan from; defaults to the bundled workflows/catalog. A catalog without one of the
+   * bundled workflow ids can give a plan that readPlan refuses: a dependency needed by the missing workflow.
+   */
   catalog?: WorkflowDefinition[];
   /** Client-document registry; defaults to integrations/microsoft365/nexora-documents.json. */
   registry?: DocumentsRegistry;
@@ -52,7 +57,9 @@ function isIsoDate(value: string): boolean {
  *
  * The brief is re-validated at runtime because buildPlan is public API: JavaScript callers can pass
  * unvalidated data (e.g. an unknown project type), which must fail loudly instead of producing a
- * plan with undefined fields. Throws an Error listing the validation issues.
+ * plan with undefined fields; an injected catalog is checked for the same reason. Throws an Error that lists what is
+ * wrong with the brief, the date or the catalog, and one for a bundled file that cannot be read, a dependency cycle or
+ * a client document the registry lacks. What a valid brief leaves open is never thrown: it is in the plan's gaps.
  */
 export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): ProjectPlan {
   const validated = validateBrief(input);
@@ -66,17 +73,17 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities, features);
   const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
-  const gaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
+  const requirementGaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
   const stack = selectStack(brief, profile);
   const workflows = adaptWorkflowsToStack(
-    filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
+    filterWorkflowDocuments(planWorkflows(options.catalog === undefined ? loadCatalog() : checkedCatalog(options.catalog), profile, features), profile),
     stack,
   );
-  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features), workflows);
-  const clientDocuments = filterByProfile(
-    documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
-    profile,
-  );
+  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows), workflows);
+  // Only now is it known which constraints.mustUse entries the plan took up.
+  const unplanned = mustUseGap(brief, { gaps: requirementGaps, stack, dependencies, workflows });
+  const gaps = unplanned ? sortGaps([...requirementGaps, unplanned]) : requirementGaps;
+  const clientDocuments = documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows);
 
   return {
     schemaVersion: 1,
@@ -103,12 +110,13 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
 /** Client documents that only apply when the project processes personal data. */
 const PERSONAL_DATA_DOCUMENTS: readonly string[] = ["data-processing-agreement"];
 
-/**
- * Drop documents the project does not need: the DPA is listed by the intake workflow for every
- * project, but a site without any personal-data capability has nothing to put in it.
- */
-function filterByProfile(documents: ClientDocumentTemplate[], profile: ProjectProfile): ClientDocumentTemplate[] {
-  return processesPersonalData(profile) ? documents : documents.filter((doc) => !PERSONAL_DATA_DOCUMENTS.includes(doc.id));
+/** An injected catalog, checked as the bundled one is when it is loaded. It may lack bundled workflows (see `catalog`). */
+function checkedCatalog(catalog: WorkflowDefinition[]): WorkflowDefinition[] {
+  const parsed = z.array(WorkflowDefinitionSchema).safeParse(catalog);
+  const errors = parsed.success ? validateCatalog(parsed.data) : [z.prettifyError(parsed.error)];
+  if (!parsed.success || errors.length > 0) throw new Error(`Invalid workflow catalog:\n${errors.join("\n")}`);
+  // The parsed one has the default of every field the caller left out.
+  return parsed.data;
 }
 
 function processesPersonalData(profile: ProjectProfile): boolean {
@@ -116,8 +124,8 @@ function processesPersonalData(profile: ProjectProfile): boolean {
 }
 
 /**
- * Apply the same personal-data rule to each planned workflow's client documents, so a workflow
- * (e.g. project-intake) never lists the DPA that the plan's client-documents table leaves out.
+ * Drop documents the project does not need from its workflows, and so from the plan, which lists what they name: the
+ * intake workflow lists the DPA for every project, but a site without any personal-data capability has nothing to put in it.
  */
 function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectProfile): PlannedWorkflow[] {
   if (processesPersonalData(profile)) return workflows;

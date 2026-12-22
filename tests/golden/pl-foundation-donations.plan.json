@@ -145,7 +145,7 @@
       "field": "constraints.deadline",
       "severity": "optional",
       "question": "Is there a fixed launch date or deadline?",
-      "assumption": "No fixed deadline: a standard timeline is estimated per workflow phase in the plan."
+      "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
     },
     {
       "id": "brand-guidelines",
@@ -167,7 +167,7 @@
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
-    "deadline: No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
+    "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
   ],
@@ -437,8 +437,10 @@
       "id": "core-development",
       "name": "Core component and page development",
       "phase": "development",
-      "mode": "reuse",
-      "notes": [],
+      "mode": "configure",
+      "notes": [
+        "File downloads — build the download list with file type and size, and keep the files replaceable without a code change."
+      ],
       "steps": [
         "Implement layouts and shared page sections",
         "Build every page from the sitemap with real or placeholder content",
@@ -634,6 +636,7 @@
         "Lighthouse: accessibility >= 95, SEO >= 95"
       ],
       "agents": [
+        "nexora-implementer",
         "nexora-qa-validator"
       ],
       "skills": [

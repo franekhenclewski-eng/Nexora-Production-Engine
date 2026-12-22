@@ -17,6 +17,8 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
+import { customFeatureName, slugify, uniqueId } from "../workflows/planner.js";
+import { connectsBusinessSystem, namedServices, servicesNamed, usesExternalSystem } from "./services.js";
 
 /**
  * External dependency detection.
@@ -89,13 +91,18 @@ function compareDependencies(a: Dependency, b: Dependency): number {
 
 /**
  * Detect external dependencies for a project. Pure and deterministic; ids are unique. `features` are
- * the normalized features of the brief, the ones the profile was built from.
+ * the normalized features of the brief, the ones the profile was built from. `workflows` are the
+ * planned ones: a custom feature that works with an external system needs access to it before its own
+ * generated workflow, so without them that access is not listed. It comes last here, because only the plan knows
+ * where that workflow stands: buildPlan orders the list by it (orderByPlannedWorkflows). Its ids are unique because
+ * normalizeFeatures drops a feature that is listed twice.
  */
 export function detectDependencies(
   brief: ProjectBrief,
   profile: ProjectProfile,
   stack: StackRecommendation,
   features: readonly NormalizedFeature[],
+  workflows: readonly { id: string; name: string }[] = [],
 ): ExternalDependency[] {
   const found = new Map<string, Dependency>();
   // First registration wins — guarantees no duplicate ids even if rules overlap.
@@ -142,7 +149,8 @@ export function detectDependencies(
 
   // --- Existing website (audit / migration) ----------------------------------------------------
   if (profile.hasExistingSite) {
-    const url = brief.business?.existingWebsite;
+    // Without the query: a preview link can carry a key there.
+    const url = brief.business?.existingWebsite?.split(/[?#]/)[0];
     add({
       id: "existing-site-access",
       kind: "access",
@@ -209,12 +217,15 @@ export function detectDependencies(
     });
   }
   if (has(profile, "contact-form")) {
+    const named = namedServices(brief, features, "contact-form");
     add({
       id: "form-email-delivery",
       kind: "account",
       title: "Form / transactional e-mail delivery",
       reason:
-        "Contact form submissions need an e-mail delivery service (e.g. Resend / Formspree); the sender domain must be verified via DNS by the client.",
+        named.length > 0
+          ? `Contact form submissions go to the service named in the brief (${named.join("; ")}); the client grants NEXORA integration access, and the sender domain of any e-mail must be verified via DNS by the client.`
+          : "Contact form submissions need an e-mail delivery service (e.g. Resend / Formspree); the sender domain must be verified via DNS by the client.",
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -222,12 +233,15 @@ export function detectDependencies(
     });
   }
   if (has(profile, "newsletter")) {
+    const named = namedServices(brief, features, "newsletter");
     add({
       id: "newsletter-provider",
       kind: "account",
       title: "Newsletter provider account",
       reason:
-        "Newsletter sign-up needs a mailing provider (e.g. Buttondown / MailerLite / Brevo) with double opt-in.",
+        named.length > 0
+          ? `Newsletter sign-up uses the mailing service named in the brief (${named.join("; ")}) with double opt-in; the client grants NEXORA integration access.`
+          : "Newsletter sign-up needs a mailing provider (e.g. Buttondown / MailerLite / Brevo) with double opt-in.",
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -314,12 +328,16 @@ export function detectDependencies(
     });
   }
   if (has(profile, "live-chat")) {
+    const named = namedServices(brief, features, "live-chat");
     add({
       id: "live-chat-provider",
       kind: "account",
       title: "Live chat provider account",
-      reason:
-        "Live chat needs a chat service (e.g. Tawk.to / Crisp) in the client's name, staffed by the client; the widget loads only after consent.",
+      reason: `${
+        named.length > 0
+          ? `Live chat uses the chat service named in the brief (${named.join("; ")})`
+          : "Live chat needs a chat service (e.g. Tawk.to / Crisp)"
+      } in the client's name, staffed by the client; the widget loads only after consent.`,
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -377,12 +395,16 @@ export function detectDependencies(
     });
   }
   if (has(profile, "analytics")) {
+    const named = namedServices(brief, features, "analytics");
     add({
       id: "analytics-account",
       kind: "account",
-      title: "Privacy-friendly analytics",
-      reason:
-        "Analytics via a privacy-friendly tool (Plausible / Umami self-hosted); cookie-based analytics requires a consent banner (GDPR/ePrivacy).",
+      title: named.length > 0 ? "Analytics account" : "Privacy-friendly analytics",
+      reason: `Analytics via ${
+        named.length > 0
+          ? `the tool named in the brief (${named.join("; ")})`
+          : "a privacy-friendly tool (Plausible / Umami self-hosted)"
+      }; cookie-based analytics requires a consent banner (GDPR/ePrivacy).`,
       cost: "freemium",
       requiresUser: true,
       neededBy: "deployment-preparation",
@@ -405,7 +427,65 @@ export function detectDependencies(
     });
   }
 
-  return [...found.values()].sort(compareDependencies);
+  // --- Business systems connected to a capability or a page ("Price list synced with our ERP") -------
+  const custom = externalSystemAccess(features, workflows);
+  const usedIds = new Set(custom.map((dep) => dep.id));
+  const named = servicesNamed([
+    ...(["contact-form", "newsletter", "live-chat", "analytics"] as const)
+      .filter((capability) => has(profile, capability))
+      .flatMap((capability) => namedServices(brief, features, capability)),
+    ...(["payments", "booking"] as const)
+      .filter((capability) => has(profile, capability))
+      .flatMap((capability) => namedProviders(brief, features, capability)),
+  ]);
+  for (const feature of features.filter((candidate) => connectsBusinessSystem(candidate, named))) {
+    const id = uniqueId(`external-system-${slugify(feature.source)}`, usedIds);
+    usedIds.add(id);
+    add({ ...systemAccess(feature.source), id, neededBy: integratingWorkflow(feature.capabilities, commerce) });
+  }
+
+  return [...[...found.values()].sort(compareDependencies), ...custom];
+}
+
+/** The workflow that connects a system to a feature: that of the shop or the payments, else the forms, the CMS or the site. */
+function integratingWorkflow(capabilities: readonly Capability[], commerce: boolean): DependencyWorkflowId {
+  const any = (...wanted: Capability[]): boolean => wanted.some((capability) => capabilities.includes(capability));
+  if (any("e-commerce")) return "commerce-integration";
+  if (any("payments")) return commerce ? "commerce-integration" : "payments-integration";
+  if (any("contact-form", "newsletter", "booking", "maps", "live-chat")) return "forms-and-integrations";
+  return any("cms", "blog") ? "cms-integration" : "core-development";
+}
+
+/** What access to the external system of a feature asks of the client. */
+function systemAccess(source: string): Omit<ExternalDependency, "id" | "neededBy"> {
+  return {
+    kind: "access",
+    title: `Access to the external system: ${source}`,
+    reason: `"${source}" works with a system outside the website: the client provides access to it (account or API key, stored as a secret) and its documentation.`,
+    cost: "varies",
+    requiresUser: true,
+    policyRef: POLICY_SECRETS,
+  };
+}
+
+/** Access to the external system of each custom feature that works with one, needed by its generated workflow. */
+function externalSystemAccess(
+  features: readonly NormalizedFeature[],
+  workflows: readonly { id: string; name: string }[],
+): ExternalDependency[] {
+  return features
+    .filter((feature) => feature.custom && usesExternalSystem(feature.source))
+    .flatMap(({ source }) => {
+      const workflow = workflows.find((wf) => wf.name === customFeatureName(source));
+      if (workflow === undefined) return [];
+      return [
+        {
+          ...systemAccess(source),
+          id: workflow.id.replace(/^custom-feature-/, "external-system-"),
+          neededBy: workflow.id,
+        },
+      ];
+    });
 }
 
 /**

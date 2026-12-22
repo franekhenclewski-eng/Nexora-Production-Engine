@@ -36,8 +36,8 @@ function rows(): Map<string, string> {
 describe("NX-AUD-015: MICROSOFT-365.md §6 documents client data", () => {
   const table = rows();
 
-  it("has a row for location, contents, writes, access and retention", () => {
-    expect([...table.keys()]).toEqual(["Location", "Contents", "Writes", "Access", "Retention"]);
+  it("has a row for location, contents, writes, access, retention, the local copy and credentials", () => {
+    expect([...table.keys()]).toEqual(["Location", "Contents", "Writes", "Access", "Retention", "Local copy", "Passwords and keys"]);
   });
 
   it("names the per-client subfolder and keeps templates apart", () => {

@@ -2,6 +2,7 @@ import type { ProjectBrief } from "../brief/schema.js";
 import { CAPABILITIES } from "../types.js";
 import type { Capability, Classification, NormalizedFeature, ProjectProfile } from "../types.js";
 import { collectCapabilities } from "./features.js";
+import { furtherLanguageFeatures } from "./locale.js";
 
 /**
  * Build the ProjectProfile that workflow conditions are evaluated against.
@@ -11,6 +12,8 @@ import { collectCapabilities } from "./features.js";
  * An e-commerce project always has the e-commerce and payments capabilities, even when its feature
  * list does not spell out "shop" or "checkout" (e.g. type given explicitly with "Product pages"):
  * the commerce workflow, payment-provider decision and commerce accounts depend on them.
+ *
+ * A plain statement of a further language ("Website in English" in a Polish brief) makes the site multilingual.
  *
  * `required` adds capabilities the brief requires outside its features — buildPlan passes those of
  * the constraints (a payment provider such as Stripe means payments, a booking engine means
@@ -26,7 +29,11 @@ export function buildProfile(
 ): ProjectProfile {
   return {
     type: classification.type,
-    capabilities: profileCapabilities(classification, features, required),
+    capabilities: profileCapabilities(
+      classification,
+      features,
+      furtherLanguageFeatures(features, locales).length > 0 ? [...required, "multilingual"] : required,
+    ),
     hasExistingSite: classification.hasExistingSite,
     hasCustomFeatures: features.some((feature) => feature.custom),
     locales: [...locales],

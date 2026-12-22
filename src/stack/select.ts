@@ -209,6 +209,8 @@ export interface PreferredStack {
   asks: boolean;
   /** Whether it refuses a tool, a host or a language that the plan may use all the same: the same gap, next to any conflict. */
   refusesTool: boolean;
+  /** Whether another framework that is not planned comes with a CMS or shop the planned one lacks ("Next.js or Nuxt with Sanity"). */
+  leavesPlatform: boolean;
 }
 
 export function preferredStack(brief: ProjectBrief): PreferredStack | undefined {
@@ -228,12 +230,19 @@ export function preferredStack(brief: ProjectBrief): PreferredStack | undefined 
     fits[0];
   // PHP, Python and Ruby are asked about unless every platform wanted or in constraints.mustUse uses another language.
   const wanted = [...alternatives, ...(brief.constraints?.mustUse ?? [])];
+  const ordered = fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)];
+  const site = (option: string): boolean => platformsIn([option]).some((platform) => platform.layer === "framework");
+  const beside = (option: string): KnownPlatform[] =>
+    platformsIn([option]).filter(({ layer }) => layer === "cms" || layer === "commerce");
+  const [planned, ...others] = ordered;
+  const covered = [...required, ...beside(planned ?? "")].map(({ layer }) => layer);
   return {
     text,
     ...reading,
+    leavesPlatform:
+      planned !== undefined && site(planned) && others.some((option) => site(option) && beside(option).some(({ layer }) => !covered.includes(layer))),
     refusesTool: refusedTools.some((tool) => !SERVER_LANGUAGES.has(tool) || wanted.some((entry) => mayUse(entry, tool))),
-    alternatives:
-      fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)],
+    alternatives: ordered,
   };
 }
 
@@ -1404,10 +1413,17 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
   }
 }
 
+/** An alternative cut out of a bracket ("React (Next.js", "Astro)" of "React (Next.js or Remix)") with its brackets paired. */
+function pairBrackets(option: string): string {
+  const opened = option.split("(").length - option.split(")").length;
+  if (opened > 0) return `${option}${")".repeat(opened)}`;
+  return opened < 0 && !option.includes("(") ? option.replaceAll(")", "") : option;
+}
+
 /**
- * Framework of a preferred stack: the client's text, or the alternative that fits when it is not the
- * first one naming a framework. A framework of the other kind that constraints.mustUse requires is
- * combined with it ("Next.js front end with Django") and noted in constraintNotes. A stack naming no
+ * Framework of a preferred stack: the client's text, or the chosen one of its alternatives. A framework
+ * of the other kind that constraints.mustUse requires is combined with it ("Next.js front end with
+ * Django") and noted in constraintNotes. A stack naming no
  * framework is used with the required one ("Next.js + TypeScript and Tailwind CSS"), or with a required
  * CMS in whose language it is ("WordPress + PHP and MySQL"; see requiredWithPreferred). A text that is
  * not plain stands alone.
@@ -1416,9 +1432,13 @@ function preferredFramework(draft: Draft, brief: ProjectBrief, preferred: Prefer
   const [option] = preferred.alternatives;
   if (option === undefined) return preferred.text;
   const together = requiredWithPreferred(brief, preferred);
-  if (together.length > 0) return `${together.map((platform) => platform.name).join(" with ")} + ${option}`;
+  if (together.length > 0) return `${together.map((platform) => platform.name).join(" with ")} + ${pairBrackets(option)}`;
   const named = frameworksBeside(option, requiredPlatforms(brief));
-  const literal = named.length === 0 || option === firstNamingFramework(preferred.text) ? preferred.text : option;
+  // Of alternatives ("Next.js or Astro", "Shopify or WooCommerce") one is built, so only it is the framework
+  // (NX-AUD-093). Unknown words that name no framework ("Whatever is best or cheapest") offer no such choice.
+  const choice = named.length > 0 || !stackWords(preferred.text).kinds.includes("?");
+  const literal =
+    preferred.alternatives.length === 1 || !choice ? preferred.text : pairBrackets(chosenAlternative(brief) ?? option);
   const site = named.find((profile) => !profile.server);
   const server = named.find((profile) => profile.server);
   if ((site === undefined) === (server === undefined)) return literal;

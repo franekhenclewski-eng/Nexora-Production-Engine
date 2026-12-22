@@ -7,6 +7,7 @@ import type {
   Readiness,
   StackRecommendation,
 } from "../types.js";
+import { siteLanguages } from "../analysis/features.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
 const AUTHORIZATION_POLICY = "NEXORA-OP-1 §4.1";
@@ -119,11 +120,13 @@ function frameworkLabel(stack: StackRecommendation): Cell {
     : markdown(`${text(stack.framework)} (client preference)`);
 }
 
-/** How a feature is delivered: catalog workflows (capabilities), a standard page, custom, or not at all. */
+/** How a feature is delivered: catalog workflows (capabilities), a standard page, the site's language, custom, or not at all. */
 function featureHandling(feature: NormalizedFeature): string {
   if (feature.excluded) return "excluded (negated in the brief)";
   if (feature.custom) return "**custom** (bespoke workflow)";
-  if (feature.standardPage) return "standard page (core-development)";
+  if (feature.standardPage) {
+    return siteLanguages([feature]).length > 0 ? "site language (see Locales)" : "standard page (core-development)";
+  }
   return "catalog workflows";
 }
 
@@ -232,15 +235,32 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
 }
 
 /**
+ * Says that the brief has notes and what they are read for, but not what they say: the report is passed on, and notes
+ * are where a client writes a password or a private remark, which no rule finds reliably (GF-0113).
+ */
+function renderNotes(notes: string | undefined): string[] {
+  if ((notes ?? "").trim() === "") return [];
+  return [
+    "## Notes from the brief",
+    "",
+    "The brief has notes. They are not repeated here, because they may hold something private; they are in the brief itself. The notes are read only for a redesign or migration, the platform being left and the language the brief is written in; any other requirement there gives at most a question and is planned only when the features, the constraints or the locales of the brief list it.",
+    "",
+  ];
+}
+
+/** How the first line of every report starts. */
+export const PLAN_HEADING = "# NEXORA project plan: ";
+
+/**
  * Render a project plan as a Markdown document for the user and the delivery team.
  * Output is a pure function of the plan (it never reads the clock: every date in it comes from the plan),
- * so it can be compared between runs. The embedded brief is not rendered.
+ * so it can be compared between runs. The embedded brief is not rendered, only that it has notes.
  */
 export function renderPlanMarkdown(plan: ProjectPlan): string {
   const { classification, profile, stack } = plan;
   const lines: string[] = [];
 
-  lines.push(`# NEXORA project plan: ${inline(plan.project.name)}`, "");
+  lines.push(`${PLAN_HEADING}${inline(plan.project.name)}`, "");
   lines.push(`> ${READINESS_BANNERS[plan.readiness]}`, "");
   lines.push(`**Purpose:** ${inline(plan.project.purpose)}`, "");
   const planningDate = plan.planningDate === null ? "not given (deadline not checked)" : text(plan.planningDate);
@@ -277,6 +297,8 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
     ),
     "",
   );
+
+  lines.push(...renderNotes(plan.brief.notes));
 
   lines.push("## Blocking questions", "");
   lines.push(...bullets(plan.blockingQuestions, "None — nothing blocks the start of work."), "");

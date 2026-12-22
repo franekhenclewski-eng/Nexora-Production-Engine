@@ -20,6 +20,7 @@ import { describe, expect, it } from "vitest";
 import { loadBriefFile } from "../src/brief/load.js";
 import { EXIT_BLOCKED, EXIT_OK, main } from "../src/cli.js";
 import type { CliIo } from "../src/cli.js";
+import { PROJECT_TYPES } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
 
 const EXAMPLES_DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
@@ -80,6 +81,25 @@ describe("golden example plans", () => {
     );
     // Then the exact text (key order, formatting, trailing newline) the CLI writes; only a CRLF checkout is forgiven.
     expect(result.stdout).toBe(expected);
+  });
+});
+
+describe("what the golden plans cover (NX-AUD-102)", () => {
+  const plans = EXAMPLE_FILES.map((file) => JSON.parse(readFileSync(goldenPath(file), "utf8")) as ProjectPlan);
+
+  it("every project type", () => {
+    expect(new Set(plans.map((plan) => plan.classification.type))).toEqual(new Set(PROJECT_TYPES));
+  });
+
+  it.each<[string, (plan: ProjectPlan) => boolean]>([
+    ["a framework the client chose", (plan) => plan.stack.overridden],
+    ["a stack choice fixed by the brief", (plan) => plan.stack.constraintNotes.length > 0],
+    ["a refused feature", (plan) => plan.features.some((feature) => feature.excluded)],
+    ["a custom feature", (plan) => plan.profile.hasCustomFeatures],
+    ["a blocked plan", (plan) => plan.readiness === "blocked"],
+    ["an inferred shop", (plan) => plan.classification.type === "e-commerce" && plan.brief.project.type === undefined],
+  ])("%s", (_, covered) => {
+    expect(plans.some(covered)).toBe(true);
   });
 });
 

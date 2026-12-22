@@ -1,0 +1,1045 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
+  "project": {
+    "name": "Ridgeline Outfitters",
+    "slug": "ridgeline-outfitters",
+    "purpose": "Online store for outdoor gear with guided trips and a journal."
+  },
+  "brief": {
+    "project": {
+      "name": "Ridgeline Outfitters",
+      "purpose": "Online store for outdoor gear with guided trips and a journal.",
+      "locales": [
+        "en",
+        "de"
+      ]
+    },
+    "business": {
+      "name": "Ridgeline Outfitters",
+      "industry": "outdoor equipment",
+      "brandContext": "Rugged and friendly, large landscape photography, plain language."
+    },
+    "goals": {
+      "primaryOutcome": "Sell gear and guided trips online.",
+      "kpis": [
+        "Monthly online orders",
+        "Trip bookings"
+      ]
+    },
+    "audience": {
+      "primary": "Hikers and climbers",
+      "regions": [
+        "United Kingdom",
+        "Germany"
+      ]
+    },
+    "features": [
+      "Product catalogue with cart and checkout",
+      "Card payments",
+      "Customer accounts with order history",
+      "Booking of guided trips",
+      "Blog with trip reports",
+      "Site search with filters",
+      "Newsletter sign-up",
+      "Live chat support",
+      "Analytics dashboard for the owner"
+    ],
+    "constraints": {
+      "budgetTier": "high",
+      "deadline": "2027-10-01",
+      "mustUse": [
+        "Stripe"
+      ]
+    },
+    "assets": {
+      "logo": true,
+      "content": "partial",
+      "images": "ready"
+    }
+  },
+  "briefDigest": "f327291338464e8a299fee2f0164f4fc7f881261f38b97c33adb4eff399b5228",
+  "classification": {
+    "type": "e-commerce",
+    "confidence": 0.85,
+    "reasons": [
+      "Features include e-commerce (shop, cart or checkout)."
+    ],
+    "hasExistingSite": false
+  },
+  "features": [
+    {
+      "source": "Product catalogue with cart and checkout",
+      "capabilities": [
+        "e-commerce",
+        "payments"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Card payments",
+      "capabilities": [
+        "payments"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Customer accounts with order history",
+      "capabilities": [
+        "user-accounts"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Booking of guided trips",
+      "capabilities": [
+        "booking"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Blog with trip reports",
+      "capabilities": [
+        "blog"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Site search with filters",
+      "capabilities": [
+        "search"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Newsletter sign-up",
+      "capabilities": [
+        "newsletter"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Live chat support",
+      "capabilities": [
+        "live-chat"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Analytics dashboard for the owner",
+      "capabilities": [
+        "analytics"
+      ],
+      "standardPage": false,
+      "custom": false
+    }
+  ],
+  "profile": {
+    "type": "e-commerce",
+    "capabilities": [
+      "e-commerce",
+      "payments",
+      "blog",
+      "booking",
+      "newsletter",
+      "user-accounts",
+      "search",
+      "analytics",
+      "live-chat"
+    ],
+    "hasExistingSite": false,
+    "hasCustomFeatures": false,
+    "locales": [
+      "en",
+      "de"
+    ],
+    "budgetTier": "high",
+    "contentReadiness": "partial"
+  },
+  "gaps": [
+    {
+      "id": "product-catalog",
+      "field": "features",
+      "severity": "important",
+      "question": "How many products will be sold and where does the product data (descriptions, prices, stock) come from?",
+      "assumption": "Up to ~100 products, entered and managed in the commerce platform's admin panel."
+    },
+    {
+      "id": "booking-provider",
+      "field": "constraints.mustUse",
+      "severity": "important",
+      "question": "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?",
+      "assumption": "An external scheduling provider is embedded; the provider is chosen during architecture."
+    },
+    {
+      "id": "privacy-compliance",
+      "field": "audience.regions",
+      "severity": "important",
+      "question": "Does the client have a privacy policy, a designated data controller and data processing agreements?",
+      "assumption": "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review."
+    },
+    {
+      "id": "domain",
+      "field": "business.domain",
+      "severity": "important",
+      "question": "Do you own a domain for the website, or should one be registered?",
+      "assumption": "The client owns or will purchase the domain; any purchase remains the client's decision."
+    },
+    {
+      "id": "hosting",
+      "field": "constraints.hosting",
+      "severity": "important",
+      "question": "Is there a preferred or existing hosting provider?",
+      "assumption": "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision."
+    },
+    {
+      "id": "project-type",
+      "field": "project.type",
+      "severity": "optional",
+      "question": "The project was classified as \"e-commerce\" (confidence 85%). Is this the right archetype?",
+      "assumption": "Project is planned as a e-commerce (inferred: Features include e-commerce (shop, cart or checkout).)"
+    },
+    {
+      "id": "brand-guidelines",
+      "field": "assets.brandGuidelines",
+      "severity": "optional",
+      "question": "Are there brand guidelines beyond the logo?",
+      "assumption": "Design tokens (palette, typography) are derived from the existing logo and approved by the client."
+    },
+    {
+      "id": "content-completion",
+      "field": "assets.content",
+      "severity": "optional",
+      "question": "Which content is still missing and who will supply it?",
+      "assumption": "Missing content is drafted by NEXORA from the existing material and submitted for client approval."
+    }
+  ],
+  "assumptions": [
+    "product-catalog: Up to ~100 products, entered and managed in the commerce platform's admin panel.",
+    "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
+    "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
+    "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
+    "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
+    "project-type: Project is planned as a e-commerce (inferred: Features include e-commerce (shop, cart or checkout).)",
+    "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
+  ],
+  "stack": {
+    "framework": "Next.js (App Router)",
+    "language": "TypeScript",
+    "styling": "Tailwind CSS",
+    "cms": "Headless CMS for editorial content (Sanity free tier / Payload, open-source)",
+    "hosting": "Vercel / Netlify (serverless) or Node hosting for Medusa",
+    "data": "Commerce platform: Medusa (open-source, self-hosted) or Shopify Storefront API (managed) — headless architecture for flexibility",
+    "testing": [
+      "Vitest",
+      "Playwright (e2e + visual regression)",
+      "axe-core (accessibility)",
+      "Lighthouse CI (performance budgets)"
+    ],
+    "rationale": [
+      "Next.js (App Router): server rendering + incremental revalidation suits product catalogues and cart/checkout flows.",
+      "High budget: headless commerce gives full control over UX, integrations and data model.",
+      "Headless CMS separates editorial content from the commerce catalogue.",
+      "Multilingual: i18n routing with next-intl, locale-prefixed URLs and hreflang alternates."
+    ],
+    "alternatives": [
+      "Hosted Shopify theme (no custom frontend) for the lowest cost and fastest launch",
+      "WooCommerce if the client already operates WordPress"
+    ],
+    "overridden": false,
+    "constraintNotes": []
+  },
+  "dependencies": [
+    {
+      "id": "repository-access",
+      "kind": "access",
+      "title": "Source repository access",
+      "reason": "NEXORA works in a Git repository; CI, previews and deployments are wired to it.",
+      "cost": "free",
+      "requiresUser": false,
+      "neededBy": "project-intake"
+    },
+    {
+      "id": "client-content",
+      "kind": "content",
+      "title": "Website content from the client",
+      "reason": "Content readiness is \"partial\": texts, images and approvals are needed (placeholder content is used until delivered).",
+      "cost": "varies",
+      "requiresUser": true,
+      "neededBy": "content-production"
+    },
+    {
+      "id": "auth-provider",
+      "kind": "account",
+      "title": "Authentication provider",
+      "reason": "Customer accounts come with the commerce platform; accounts beyond them (e.g. a member area) need an auth provider (Auth.js with OAuth apps, or Supabase Auth).",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "core-development",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "database",
+      "kind": "account",
+      "title": "Managed database",
+      "reason": "Account data beyond the commerce platform's customer records needs a database: PostgreSQL (Supabase / Neon free tier).",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "core-development",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "cms-access",
+      "kind": "account",
+      "title": "CMS editor access",
+      "reason": "Content editing via Headless CMS for editorial content (Sanity free tier / Payload, open-source); a client-owned workspace is required.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "cms-integration",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "commerce-platform-account",
+      "kind": "account",
+      "title": "Commerce platform account",
+      "reason": "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "commerce-integration",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "payment-provider-account",
+      "kind": "account",
+      "title": "Payment provider account",
+      "reason": "Online payments via the provider named in the brief (Stripe) need a merchant account verified in the client's legal name; transaction fees apply.",
+      "cost": "paid",
+      "requiresUser": true,
+      "neededBy": "commerce-integration",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "booking-provider",
+      "kind": "account",
+      "title": "Booking / scheduling provider",
+      "reason": "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "forms-and-integrations",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "live-chat-provider",
+      "kind": "account",
+      "title": "Live chat provider account",
+      "reason": "Live chat needs a chat service (e.g. Tawk.to / Crisp) in the client's name, staffed by the client; the widget loads only after consent.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "forms-and-integrations",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "newsletter-provider",
+      "kind": "account",
+      "title": "Newsletter provider account",
+      "reason": "Newsletter sign-up needs a mailing provider (e.g. Buttondown / MailerLite / Brevo) with double opt-in.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "forms-and-integrations",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "analytics-account",
+      "kind": "account",
+      "title": "Privacy-friendly analytics",
+      "reason": "Analytics via a privacy-friendly tool (Plausible / Umami self-hosted); cookie-based analytics requires a consent banner (GDPR/ePrivacy).",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "domain-and-dns",
+      "kind": "account",
+      "title": "Domain registration and DNS access",
+      "reason": "Production launch needs a domain owned by the client and DNS access for hosting, e-mail and verification records.",
+      "cost": "varies",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "hosting-account",
+      "kind": "account",
+      "title": "Hosting account",
+      "reason": "Hosting per stack recommendation: Vercel / Netlify (serverless) or Node hosting for Medusa. The account must be owned by the client; free tiers may require upgrading as traffic grows.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "legal-documents",
+      "kind": "decision",
+      "title": "Privacy policy and data processing agreement",
+      "reason": "Personal data is processed (e-commerce, payments, booking, newsletter, user-accounts, analytics, live-chat): the client must approve a privacy policy (drafted by NEXORA) and sign a DPA based on the data-processing-agreement template in the Microsoft 365 'Nexora documents' folder.",
+      "cost": "varies",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.4"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "project-intake",
+      "name": "Project intake and requirements analysis",
+      "phase": "intake",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Collect the minimal brief (purpose, outcome, audience, essential features) via the client brief questionnaire",
+        "Validate the brief against the NEXORA brief schema",
+        "Classify the project type and normalize features into canonical capabilities",
+        "Detect requirement gaps and record assumptions for non-critical details",
+        "Identify accounts, access, credentials and external dependencies that only the client can provide",
+        "Prepare the commercial offer, service agreement and (when personal data is processed) the DPA",
+        "Confirm blocking questions with the client before work starts"
+      ],
+      "outputs": [
+        "Validated project brief",
+        "Project plan (classification, gaps, assumptions, dependencies, workflows)",
+        "Signed commercial offer and service agreement"
+      ],
+      "validation": [
+        "brief schema validation passes",
+        "no unresolved blocking gaps",
+        "every external dependency has an owner"
+      ],
+      "agents": [
+        "nexora-intake-analyst"
+      ],
+      "skills": [
+        "nexora-intake",
+        "nexora-client-documents"
+      ],
+      "dependsOn": [],
+      "clientDocuments": [
+        "client-brief-questionnaire",
+        "commercial-offer",
+        "service-agreement",
+        "data-processing-agreement"
+      ],
+      "generated": false
+    },
+    {
+      "id": "architecture-and-stack",
+      "name": "Architecture and technology stack",
+      "phase": "architecture",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Confirm the recommended stack against constraints, budget and must-use technologies",
+        "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own working folder, never in the NEXORA engine repository",
+        "Define the sitemap and information architecture",
+        "Scaffold the repository with TypeScript strict mode, linting and formatting",
+        "Configure CI (lint, typecheck, tests, build) and preview deployments",
+        "Create environment configuration templates without secrets"
+      ],
+      "outputs": [
+        "Project architecture decision records (in the project's working folder)",
+        "Sitemap / information architecture",
+        "Scaffolded repository with CI"
+      ],
+      "validation": [
+        "eslint + tsc",
+        "CI pipeline green on the scaffold",
+        "no secrets committed"
+      ],
+      "agents": [
+        "nexora-architect"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "project-intake"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "design-system",
+      "name": "Design system preparation",
+      "phase": "design-system",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Derive the visual direction from brand context and guidelines",
+        "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
+        "Verify colour contrast for WCAG 2.2 AA",
+        "Build core components (buttons, forms, navigation, cards, layout primitives)",
+        "Document components and their states",
+        "Obtain client sign-off of the design system and key page designs"
+      ],
+      "outputs": [
+        "Design tokens",
+        "Core component library",
+        "Signed design approval record"
+      ],
+      "validation": [
+        "all text colour pairs meet WCAG AA contrast",
+        "visual regression screenshots",
+        "design approval record signed"
+      ],
+      "agents": [
+        "nexora-architect",
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-client-documents"
+      ],
+      "dependsOn": [
+        "architecture-and-stack"
+      ],
+      "clientDocuments": [
+        "design-approval"
+      ],
+      "generated": false
+    },
+    {
+      "id": "content-production",
+      "name": "Content and asset production",
+      "phase": "content",
+      "mode": "configure",
+      "notes": [
+        "Content is partially ready — run a gap analysis and draft only the missing pieces.",
+        "Multiple locales — add a translation workflow (source locale first, then translation and native review per locale)."
+      ],
+      "steps": [
+        "Send the content and assets checklist to the client",
+        "Map available content and assets to the sitemap",
+        "Fill gaps with drafted copy and placeholder assets marked for review",
+        "Optimize and organize images (formats, sizes, alt text)",
+        "Prepare SEO metadata (titles, descriptions) per page",
+        "Obtain client approval of final content"
+      ],
+      "outputs": [
+        "Content inventory mapped to pages",
+        "Optimized asset library",
+        "Approved page copy and metadata"
+      ],
+      "validation": [
+        "every page in the sitemap has approved content",
+        "every image has meaningful alt text or is marked decorative"
+      ],
+      "agents": [
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-client-documents"
+      ],
+      "dependsOn": [
+        "architecture-and-stack"
+      ],
+      "clientDocuments": [
+        "content-and-assets-checklist"
+      ],
+      "generated": false
+    },
+    {
+      "id": "core-development",
+      "name": "Core component and page development",
+      "phase": "development",
+      "mode": "configure",
+      "notes": [
+        "User accounts — build registration or invitation, sign-in and sign-out, password reset (or provider login) and the protected pages on the chosen auth provider and database; a shop's customer accounts are those of its commerce platform.",
+        "Site search — build the search index, the search field and the results page, with an empty state, over the published content; a shop's product search is that of its commerce platform."
+      ],
+      "steps": [
+        "Implement layouts and shared page sections",
+        "Build every page from the sitemap with real or placeholder content",
+        "Wire navigation, routing and metadata",
+        "Add unit tests for components with logic",
+        "Deliver changes in small pull requests with previews"
+      ],
+      "outputs": [
+        "Implemented pages and components",
+        "Unit test suite"
+      ],
+      "validation": [
+        "eslint + tsc",
+        "vitest",
+        "preview deployment builds successfully"
+      ],
+      "agents": [
+        "nexora-implementer",
+        "nexora-pr-steward"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "architecture-and-stack",
+        "design-system"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "cms-integration",
+      "name": "CMS and blog integration",
+      "phase": "development",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Model content types and fields in the CMS",
+        "Import approved content into the CMS",
+        "Connect pages and blog templates to CMS data",
+        "Configure previews, roles and publishing workflow",
+        "Document editing instructions for the client"
+      ],
+      "outputs": [
+        "Configured CMS with content model",
+        "Editor guide"
+      ],
+      "validation": [
+        "vitest",
+        "content edits appear on preview builds",
+        "playwright e2e"
+      ],
+      "agents": [
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "core-development",
+        "content-production"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "commerce-integration",
+      "name": "Commerce integration",
+      "phase": "development",
+      "mode": "configure",
+      "notes": [
+        "Payments required — integrate the payment provider (sandbox first), webhooks and refund handling; live keys are provided by the client only."
+      ],
+      "steps": [
+        "Configure the commerce platform and product data model",
+        "Implement product listing, product detail, cart and checkout flows",
+        "Integrate order confirmation e-mails and order management",
+        "Configure taxes, shipping and legal checkout requirements",
+        "Test the full purchase flow in sandbox mode"
+      ],
+      "outputs": [
+        "Working catalog, cart and checkout",
+        "Commerce configuration documentation"
+      ],
+      "validation": [
+        "playwright e2e",
+        "end-to-end purchase in sandbox succeeds",
+        "structured data validation"
+      ],
+      "agents": [
+        "nexora-implementer",
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "core-development"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "forms-and-integrations",
+      "name": "Forms and third-party integrations",
+      "phase": "development",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Implement forms with client- and server-side validation",
+        "Add spam protection and rate limiting",
+        "Connect third-party services (e-mail delivery, newsletter, booking, maps, chat)",
+        "Add consent handling and privacy notices for personal data",
+        "Test success and failure paths of every integration"
+      ],
+      "outputs": [
+        "Working forms and integrations",
+        "Integration configuration documentation"
+      ],
+      "validation": [
+        "vitest",
+        "playwright e2e",
+        "consent is collected before personal data is sent to third parties"
+      ],
+      "agents": [
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "core-development"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "responsive-implementation",
+      "name": "Responsive implementation",
+      "phase": "responsive",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Verify layouts at defined breakpoints (360, 768, 1024, 1440 px)",
+        "Fix overflow, touch target size and typography scaling issues",
+        "Serve responsive images (srcset/sizes, modern formats)",
+        "Check keyboard and touch interaction on all interactive components"
+      ],
+      "outputs": [
+        "Responsive layouts across breakpoints",
+        "Baseline screenshots per breakpoint"
+      ],
+      "validation": [
+        "visual regression screenshots",
+        "no horizontal overflow at any breakpoint",
+        "touch targets at least 24x24 CSS px"
+      ],
+      "agents": [
+        "nexora-implementer",
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "core-development",
+        "commerce-integration",
+        "cms-integration",
+        "forms-and-integrations"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "seo-accessibility",
+      "name": "SEO and accessibility",
+      "phase": "seo-accessibility",
+      "mode": "configure",
+      "notes": [
+        "Multiple locales — add hreflang annotations, localized metadata and per-locale sitemaps."
+      ],
+      "steps": [
+        "Add titles, meta descriptions, canonical URLs and Open Graph tags",
+        "Generate sitemap.xml and robots.txt",
+        "Add structured data (Organization, BreadcrumbList and page-specific types)",
+        "Fix semantic structure, landmarks, headings and form labels",
+        "Run automated accessibility checks and a manual keyboard/screen-reader pass"
+      ],
+      "outputs": [
+        "SEO metadata and structured data",
+        "Accessibility report"
+      ],
+      "validation": [
+        "axe-core: zero serious/critical violations",
+        "structured data validation",
+        "Lighthouse: accessibility >= 95, SEO >= 95"
+      ],
+      "agents": [
+        "nexora-implementer",
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "responsive-implementation",
+        "content-production"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "quality-assurance",
+      "name": "Quality assurance and visual validation",
+      "phase": "testing",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Run the full unit and end-to-end test suites",
+        "Execute critical user journeys in Chromium, Firefox and WebKit",
+        "Capture and review visual regression screenshots against approved designs",
+        "Check all links, forms and error pages",
+        "Log defects and verify fixes"
+      ],
+      "outputs": [
+        "Test report",
+        "Approved visual baselines"
+      ],
+      "validation": [
+        "vitest",
+        "playwright e2e",
+        "visual regression screenshots",
+        "broken-link check"
+      ],
+      "agents": [
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "responsive-implementation",
+        "seo-accessibility"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "performance-optimization",
+      "name": "Performance optimization",
+      "phase": "performance",
+      "mode": "configure",
+      "notes": [
+        "Dynamic application — add performance budgets for data fetching and interaction-heavy views (listing, search, checkout or dashboards) and test them under realistic data volume."
+      ],
+      "steps": [
+        "Measure Lighthouse and Core Web Vitals on key templates",
+        "Optimize images, fonts and critical CSS",
+        "Reduce and split JavaScript bundles",
+        "Configure caching headers and CDN",
+        "Re-measure and compare against the budget"
+      ],
+      "outputs": [
+        "Performance report with before/after metrics"
+      ],
+      "validation": [
+        "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95",
+        "LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on key templates"
+      ],
+      "agents": [
+        "nexora-qa-validator",
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
+      ],
+      "dependsOn": [
+        "responsive-implementation"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "deployment-preparation",
+      "name": "Deployment preparation and handover",
+      "phase": "deployment",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Confirm production accounts, domain and DNS access provided by the client",
+        "Configure production environment variables and secrets with the client",
+        "Apply redirects and verify HTTPS",
+        "Deploy to production and run smoke tests",
+        "Set up uptime monitoring, analytics and backups",
+        "Complete the acceptance protocol and handover document with the client"
+      ],
+      "outputs": [
+        "Live production website",
+        "Signed acceptance protocol",
+        "Handover document"
+      ],
+      "validation": [
+        "production smoke tests pass",
+        "broken-link check",
+        "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95"
+      ],
+      "agents": [
+        "nexora-pr-steward",
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle",
+        "nexora-client-documents"
+      ],
+      "dependsOn": [
+        "quality-assurance",
+        "performance-optimization",
+        "seo-accessibility"
+      ],
+      "clientDocuments": [
+        "acceptance-protocol",
+        "handover-document"
+      ],
+      "generated": false
+    },
+    {
+      "id": "maintenance-plan",
+      "name": "Maintenance and continuous improvement",
+      "phase": "maintenance",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Agree the maintenance scope and SLA with the client",
+        "Schedule dependency and security updates",
+        "Monitor uptime, errors and Core Web Vitals",
+        "Review analytics against KPIs and propose improvements",
+        "Handle change requests with estimates and approval"
+      ],
+      "outputs": [
+        "Maintenance agreement",
+        "Recurring maintenance reports"
+      ],
+      "validation": [
+        "eslint + tsc",
+        "vitest",
+        "no known high/critical vulnerabilities in dependencies"
+      ],
+      "agents": [
+        "nexora-pr-steward"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle",
+        "nexora-client-documents"
+      ],
+      "dependsOn": [
+        "deployment-preparation"
+      ],
+      "clientDocuments": [
+        "maintenance-agreement",
+        "change-request"
+      ],
+      "generated": false
+    }
+  ],
+  "validationPlan": [
+    "brief schema validation passes",
+    "no unresolved blocking gaps",
+    "every external dependency has an owner",
+    "eslint + tsc",
+    "CI pipeline green on the scaffold",
+    "no secrets committed",
+    "all text colour pairs meet WCAG AA contrast",
+    "visual regression screenshots",
+    "design approval record signed",
+    "every page in the sitemap has approved content",
+    "every image has meaningful alt text or is marked decorative",
+    "vitest",
+    "preview deployment builds successfully",
+    "content edits appear on preview builds",
+    "playwright e2e",
+    "end-to-end purchase in sandbox succeeds",
+    "structured data validation",
+    "consent is collected before personal data is sent to third parties",
+    "no horizontal overflow at any breakpoint",
+    "touch targets at least 24x24 CSS px",
+    "axe-core: zero serious/critical violations",
+    "Lighthouse: accessibility >= 95, SEO >= 95",
+    "broken-link check",
+    "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95",
+    "LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on key templates",
+    "production smoke tests pass",
+    "no known high/critical vulnerabilities in dependencies"
+  ],
+  "clientDocuments": [
+    {
+      "id": "client-brief-questionnaire",
+      "title": "Client brief questionnaire",
+      "purpose": "Collects the minimal NEXORA brief (purpose, outcome, audience, essential features) plus optional context from the client.",
+      "stage": "intake",
+      "fileName": "client-brief-questionnaire.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "commercial-offer",
+      "title": "Commercial offer / quotation",
+      "purpose": "Scope, price and timeline offer generated from the NEXORA project plan.",
+      "stage": "intake",
+      "fileName": "commercial-offer.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "service-agreement",
+      "title": "Website development service agreement",
+      "purpose": "Contract governing scope, deliverables, IP transfer, payment and acceptance.",
+      "stage": "intake",
+      "fileName": "service-agreement.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "data-processing-agreement",
+      "title": "Data processing agreement (GDPR/RODO)",
+      "purpose": "Required when NEXORA processes personal data on the client's behalf (forms, accounts, newsletter, analytics).",
+      "stage": "intake",
+      "fileName": "data-processing-agreement.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "design-approval",
+      "title": "Design approval record",
+      "purpose": "Client sign-off of the design system and key page designs before development.",
+      "stage": "design-system",
+      "fileName": "design-approval.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "content-and-assets-checklist",
+      "title": "Content and assets request checklist",
+      "purpose": "List of texts, images, logo and brand materials requested from the client.",
+      "stage": "content",
+      "fileName": "content-and-assets-checklist.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "acceptance-protocol",
+      "title": "Acceptance protocol",
+      "purpose": "Formal acceptance of the delivered website against the agreed scope and validation results.",
+      "stage": "deployment",
+      "fileName": "acceptance-protocol.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "handover-document",
+      "title": "Handover document",
+      "purpose": "Accounts, access transfer, operating instructions and maintenance contacts handed to the client.",
+      "stage": "deployment",
+      "fileName": "handover-document.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "maintenance-agreement",
+      "title": "Maintenance and support agreement (SLA)",
+      "purpose": "Post-delivery maintenance scope, response times and pricing.",
+      "stage": "maintenance",
+      "fileName": "maintenance-agreement.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "change-request",
+      "title": "Change request form",
+      "purpose": "Records post-delivery change requests and their estimate and approval.",
+      "stage": "maintenance",
+      "fileName": "change-request.docx",
+      "status": "pending-template"
+    }
+  ],
+  "readiness": "ready-with-assumptions",
+  "blockingQuestions": []
+}

@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
-import { containsTerm, normalizeText } from "./features.js";
+import { containsTerm, languageClauses, normalizeText, siteLanguages } from "./features.js";
+import { COUNTRY_CODES, LANGUAGE_NAMES, languageCodes } from "./languages.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
 
@@ -81,32 +82,6 @@ export function detectPolish(brief: ProjectBrief): boolean {
   return hits >= POLISH_WORD_THRESHOLD;
 }
 
-/** Language names (EN + PL, normalized stems) mapped to their BCP 47 tag. */
-const LANGUAGE_NAMES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["en", ["english", "angielsk*"]],
-  ["pl", ["polish", "polsk*"]],
-  ["de", ["german", "niemieck*"]],
-  ["fr", ["french", "francusk*"]],
-  ["es", ["spanish", "hiszpansk*"]],
-  ["it", ["italian", "wlosk*"]],
-  ["uk", ["ukrainian", "ukrainsk*"]],
-  ["ru", ["russian", "rosyjsk*"]],
-  ["cs", ["czech", "czesk*"]],
-  ["sk", ["slovak", "slowack*"]],
-  ["lt", ["lithuanian", "litewsk*"]],
-  ["nl", ["dutch", "niderlandzk*", "holendersk*"]],
-  ["pt", ["portuguese", "portugalsk*"]],
-  ["sv", ["swedish", "szwedzk*"]],
-  ["no", ["norwegian", "norwesk*"]],
-  ["da", ["danish", "dunsk*"]],
-  ["fi", ["finnish", "finsk*"]],
-  ["hu", ["hungarian", "wegiersk*"]],
-  ["ro", ["romanian", "rumunsk*"]],
-  ["zh", ["chinese", "chinsk*"]],
-  ["ja", ["japanese", "japonsk*"]],
-  ["ar", ["arabic", "arabsk*"]],
-];
-
 /** Canonical BCP 47 form of a tag ("EN" -> "en", "en-gb" -> "en-GB"); lower case when invalid. */
 export function canonicalLocale(tag: string): string {
   try {
@@ -116,12 +91,15 @@ export function canonicalLocale(tag: string): string {
   }
 }
 
-/** Languages named in the multilingual features, in order of first mention. */
+/**
+ * Languages named in the multilingual features, in order of first mention; those of a list of codes first. Such a list
+ * is always a multilingual feature: languageCodes reads only a feature that is nothing else, so not "Blog in PL / EN".
+ */
 function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   const words = features
     .filter((feature) => feature.capabilities.includes("multilingual"))
-    .flatMap((feature) => normalizeText(feature.source).split(/[^a-z0-9]+/));
-  const tags: string[] = [];
+    .flatMap((feature) => languageClauses(feature.source).join(" ").split(/[^a-z0-9]+/));
+  const tags = features.flatMap((feature) => languageCodes(feature.source) ?? []);
   for (const word of words) {
     const tag = LANGUAGE_NAMES.find(([, names]) => containsTerm(word, names))?.[0];
     if (tag !== undefined && !tags.includes(tag)) tags.push(tag);
@@ -129,13 +107,86 @@ function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   return tags;
 }
 
+/** Tags that name a language of LANGUAGE_NAMES in another way: the two Norwegian ones, and country codes. */
+const SAME_LANGUAGE: Readonly<Record<string, string>> = { nb: "no", nn: "no", ...COUNTRY_CODES };
+
+const languageOf = (tag: string): string => {
+  const language = tag.split("-")[0] ?? tag;
+  return SAME_LANGUAGE[language] ?? language;
+};
+
+const LANGUAGE = `(?:${LANGUAGE_NAMES.flatMap(([, names]) => names).join("|").replaceAll("*", "[a-z]*")})(?![a-z0-9])`;
+const NEXT_LANGUAGE = `(?: (?:(?:and|i|oraz|&) )?(?:(?:also|in|po|w jezyku) )?${LANGUAGE})`;
+const LANGUAGES = `${LANGUAGE}${NEXT_LANGUAGE}*`;
+/**
+ * Where a clause names languages of the site: it is a list of them, two stand together, one stands with "version", or
+ * one ends it after "in" or "with". Any other name may say what the site is about ("Multilingual blog about Italian cuisine").
+ */
+const SITE_LANGUAGES = new RegExp(
+  `^(?:(?:and|also|plus|i|oraz|takze|rowniez) )*${LANGUAGES}(?: (?:too|as well|later|tez|takze|rowniez|pozniej))?$|(?<![a-z0-9])(?:${LANGUAGE}${NEXT_LANGUAGE}+|${LANGUAGES}(?: language)? versions?(?![a-z0-9])|` +
+    `wersj[a-z]*(?: (?:jezykow[a-z]*|strony|witryny|serwisu))* ${LANGUAGES}|${LANGUAGE} wersj[a-z]*|(?:in|into|with|incl|including|po|w jezyku) ${LANGUAGES}$)`,
+  "g",
+);
+/**
+ * A clause that refuses a language ("but not in German", "without German"). The refusal stands before the language:
+ * elsewhere it is about something else ("German version without Google Translate", "not only in English but also in German").
+ */
+const REFUSES_LANGUAGE = new RegExp(
+  `(?<![a-z0-9])(?:no|not|without|except|excluding|bez|brak|nie)(?: (?:need|for|in|into|an?|the|any|po|w|jezyku|wersj[a-z]*))* ${LANGUAGE}`,
+);
+
+/** The languages that others replace ("Ukrainian version instead of a Russian version"), as far as the clause names them there. */
+const BEFORE_REPLACED =
+  "(?:(?:an?|the|our|current|existing|old|previous|(?:version|one)(?= in )|(?:nasz|obecn|dotychczasow|istniejac|poprzedni|aktualn|star)ej|wersji(?! [a-z]+a(?![a-z0-9]))|w jezyku|po|in) )*";
+const REPLACED_LANGUAGES = new RegExp(
+  `(?:^| )(?:instead of|zamiast) ${BEFORE_REPLACED}${LANGUAGE}(?: (?:(?:or|lub) ${BEFORE_REPLACED}|(?:and|i|oraz|&) (?:(?:in|po|wersji) )?)${LANGUAGE})*(?: (?:versions?|one|wersji)(?![a-z0-9]))?`,
+  "g",
+);
+
+/** The languages that the multilingual features plainly name for the site, for a question: fewer than namedLanguages reads. */
+function plainlyNamedLanguages(features: readonly NormalizedFeature[]): string[] {
+  const texts = features
+    .filter((feature) => feature.capabilities.includes("multilingual"))
+    .flatMap((feature) => languageClauses(feature.source))
+    .map((clause) => clause.replace(REPLACED_LANGUAGES, " ").replace(/ {2,}/g, " ").trim())
+    .filter((clause) => !REFUSES_LANGUAGE.test(clause))
+    .flatMap((clause) => clause.match(SITE_LANGUAGES) ?? []);
+  const words = texts.flatMap((text) => text.split(" "));
+  return words.flatMap((word) => LANGUAGE_NAMES.find(([, names]) => containsTerm(word, names))?.[0] ?? []);
+}
+
+/** Languages that the features name for the site and that are not among its locales, as when the brief lists others. */
+export function unplannedLanguages(features: readonly NormalizedFeature[], locales: readonly string[]): string[] {
+  const planned = new Set(locales.map(languageOf));
+  const listed = features.flatMap((feature) => languageCodes(feature.source) ?? []);
+  const named = [...listed, ...plainlyNamedLanguages(features), ...siteLanguages(features).map(({ tag }) => tag)];
+  return [...new Set(named)].filter((tag) => !planned.has(tag));
+}
+
+/**
+ * The features that plainly state a further language of the site ("Website in English" in a Polish brief). Only
+ * the locales tell it from a statement of the site's own language, so the feature has no multilingual capability.
+ */
+export function furtherLanguageFeatures(
+  features: readonly NormalizedFeature[],
+  locales: readonly string[],
+): NormalizedFeature[] {
+  const further = locales.slice(1).map(languageOf);
+  return features.filter((feature) => siteLanguages([feature]).some(({ tag, only }) => !only && further.includes(tag)));
+}
+
 /**
  * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given
- * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale); otherwise
- * Polish is detected from the brief, falling back to English. A multilingual site with a single
+ * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale), and a single one is
+ * the primary to which the languages the features ask for are added, as described below; otherwise
+ * the one language the features state for the whole site ("English only") is taken, else the first of a
+ * list of language codes ("PL / EN / DE", whose others are added below), else Polish is detected from the
+ * brief, falling back to English. A Polish brief whose list leaves Polish out ("Wersje językowe: EN, DE")
+ * keeps it as the primary, as with a list of names. A multilingual site with a single
  * locale gets the languages its multilingual features name ("English, French and German" -> en,
  * fr, de); when none is named, a second locale is assumed: "en", or — when English is primary —
- * "pl" only for a Polish brief/audience. `assumed` is true whenever any locale was inferred.
+ * "pl" only for a Polish brief/audience. "Wersja polska" adds Polish only to a site whose primary
+ * locale is another one. `assumed` is true whenever any locale was inferred.
  * `features` are the normalized features of the brief.
  */
 export function resolveLocales(
@@ -147,18 +198,25 @@ export function resolveLocales(
   let assumed = false;
   let locales: string[];
   const polish = detectPolish(brief);
+  const stated = siteLanguages(features);
+  const own = stated.filter((language) => !language.only).map((language) => language.tag);
   if (given && given.length > 0) {
     locales = [...new Set(given.map(canonicalLocale))];
   } else {
-    locales = [polish ? "pl" : "en"];
+    // Two different statements ("English only", "Tylko po polsku") contradict each other: neither is taken.
+    const only = new Set(stated.filter((language) => language.only).map((language) => language.tag));
+    const listed = features.flatMap((feature) => languageCodes(feature.source) ?? []);
+    const detected = polish && !listed.includes("pl") ? "pl" : (listed[0] ?? "en");
+    locales = [(only.size === 1 ? [...only][0] : undefined) ?? detected];
     assumed = true;
   }
 
-  if (capabilities.includes("multilingual") && locales.length === 1) {
+  const multilingual = capabilities.includes("multilingual");
+  if ((multilingual || own.length > 0) && locales.length === 1) {
     const primary = locales[0] ?? "en";
-    const language = (tag: string): string => tag.split("-")[0] ?? tag;
-    const named = namedLanguages(features).filter((tag) => tag !== language(primary));
-    const added = named.length > 0 ? named : language(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
+    const named = [...new Set([...namedLanguages(features), ...own])].filter((tag) => tag !== languageOf(primary));
+    const guess = languageOf(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
+    const added = named.length > 0 ? named : multilingual ? guess : [];
     // English primary, no other language named and nothing Polish: nothing is added — the second
     // language stays an open question (locales gap) rather than a guess, so nothing is assumed here.
     if (added.length > 0) {

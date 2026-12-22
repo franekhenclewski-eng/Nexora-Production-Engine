@@ -15,9 +15,11 @@ const EXAMPLES_DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.ur
 const EXAMPLE_FILES = [
   "clinic-modernization.yaml",
   "en-blog-cms.json",
+  "en-outdoor-shop.yaml",
   "eshop-handmade.yaml",
   "eshop-missing-payment.yaml",
   "member-portal.yaml",
+  "pl-architecture-portfolio.yaml",
   "pl-bakery-website.yaml",
   "pl-foundation-donations.yaml",
   "pl-restaurant-booking.yaml",

@@ -116,7 +116,7 @@
       "field": "constraints.deadline",
       "severity": "optional",
       "question": "Is there a fixed launch date or deadline?",
-      "assumption": "No fixed deadline: a standard timeline is estimated per workflow phase in the plan."
+      "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
     },
     {
       "id": "kpis",
@@ -135,7 +135,7 @@
     "project-type: Project is planned as a landing-page (inferred: Purpose describes a single-page landing, campaign or launch.)",
     "locales: Website language(s): en (first is primary), inferred from the brief.",
     "budget: Medium budget tier: proven open-source tooling, free or freemium services where adequate.",
-    "deadline: No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
+    "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     "kpis: KPIs are derived from the primary outcome (\"Collect waitlist sign-ups before launch.\"): newsletter sign-ups, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {
@@ -516,6 +516,7 @@
         "Lighthouse: accessibility >= 95, SEO >= 95"
       ],
       "agents": [
+        "nexora-implementer",
         "nexora-qa-validator"
       ],
       "skills": [

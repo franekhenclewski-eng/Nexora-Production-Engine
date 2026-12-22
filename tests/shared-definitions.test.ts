@@ -4,6 +4,7 @@
  * and buildPlan normalizes the brief's features once and hands them to every step. The catalog and
  * registry schemas are exactly their types.
  */
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -56,10 +57,29 @@ describe("the catalog and registry schemas and their types", () => {
   });
 });
 
+describe("the pipeline diagram of OVERVIEW section 1", () => {
+  it("shows the steps after the profile in the order buildPlan calls them", () => {
+    const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
+    const diagram = /```text\n(brief file[\s\S]*?)```/.exec(read("docs/architecture/OVERVIEW.md"))?.[1] ?? "";
+    const body = /export function buildPlan\([\s\S]*?\n}\n/.exec(read("src/plan/build.ts"))?.[0] ?? "";
+    const steps = ["analyzeGaps", "selectStack", "planWorkflows", "detectDependencies", "mustUseGap", "documentsForWorkflows"];
+    // The first call in the code; in the diagram the step at the head of its line, not a mention in a remark.
+    const inOrder = (at: (step: string) => number): string[] => {
+      for (const step of steps) expect(at(step), step).toBeGreaterThanOrEqual(0);
+      return [...steps].sort((a, b) => at(a) - at(b));
+    };
+    expect(inOrder((step) => diagram.indexOf(`──► ${step}`))).toEqual(inOrder((step) => body.indexOf(`${step}(`)));
+  });
+});
+
 describe("buildPlan normalizes the features once", () => {
   beforeEach(() => {
     vi.mocked(normalizeFeatures).mockClear();
   });
+
+  /** Calls that read any of the brief's features; the purpose, the goal and the notes are read on their own (NX-AUD-082, 091). */
+  const callsReading = (features: string[]): string[][][] =>
+    vi.mocked(normalizeFeatures).mock.calls.filter(([texts]) => texts.some((text) => features.includes(text)));
 
   /** Reaches every step that reads the features: named languages, provider and custom-feature gaps, conflicts, dependencies. */
   const everyReader: ProjectBrief = {
@@ -77,13 +97,13 @@ describe("buildPlan normalizes the features once", () => {
     expect(plan.dependencies.map((dependency) => dependency.id)).toEqual(
       expect.arrayContaining(["booking-provider", "payment-provider-account"]),
     );
-    expect(vi.mocked(normalizeFeatures).mock.calls).toEqual([[everyReader.features]]);
+    expect(callsReading(everyReader.features)).toEqual([[everyReader.features]]);
   });
 
   it("for an example brief", () => {
     const loaded = loadBriefFile(fileURLToPath(new URL("../examples/briefs/pl-restaurant-booking.yaml", import.meta.url)));
     if (!loaded.ok) throw new Error(loaded.pretty);
     buildPlan(loaded.brief);
-    expect(vi.mocked(normalizeFeatures).mock.calls).toEqual([[loaded.brief.features]]);
+    expect(callsReading(loaded.brief.features)).toEqual([[loaded.brief.features]]);
   });
 });

@@ -36,6 +36,9 @@ function withSortedKeys(value: unknown): unknown {
   );
 }
 
+/** The value as JSON with sorted keys and no whitespace: equal content gives equal text. */
+export const canonicalJson = (value: unknown): string => JSON.stringify(withSortedKeys(value)) ?? "undefined";
+
 /**
  * Digest of a validated brief (as validateBrief returns it, or `plan.brief`): the SHA-256, in lower-case
  * hex, of its canonical JSON (object keys sorted, no whitespace, absent fields left out, UTF-8). Two
@@ -43,5 +46,5 @@ function withSortedKeys(value: unknown): unknown {
  * normalizes; an edited value gives another digest.
  */
 export function digestBrief(brief: ProjectBrief): string {
-  return createHash("sha256").update(JSON.stringify(withSortedKeys(brief)), "utf8").digest("hex");
+  return createHash("sha256").update(canonicalJson(brief), "utf8").digest("hex");
 }

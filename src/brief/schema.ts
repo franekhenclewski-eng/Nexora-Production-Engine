@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BUDGET_TIERS, CONTENT_READINESS, PROJECT_TYPES } from "../types.js";
 import { KEBAB_CASE_ID } from "../workflows/schema.js";
+import { credentialIssues, FIELD_NAME, findCredential } from "./credentials.js";
 
 /** Most items a brief list (features, KPIs, regions, competitors, mustUse, locales) may hold. */
 export const MAX_LIST_ITEMS = 200;
@@ -94,8 +95,7 @@ const SlugSchema = z
   .max(MAX_SLUG_LENGTH, `must be at most ${MAX_SLUG_LENGTH} characters`)
   .regex(KEBAB_CASE_ID, 'must be lower-case ASCII letters and digits joined by single hyphens, e.g. "piekarnia-zloty-klos"')
   .refine((slug) => !RESERVED_FOLDER_NAME.test(slug), {
-    error: (issue) =>
-      `must be another name: OneDrive and Windows reserve "${String(issue.input)}", so no folder can have it (e.g. "${String(issue.input)}-project")`,
+    error: 'must be another name: OneDrive and Windows reserve this one, so no folder can have it; add a word, e.g. "-project"',
   });
 
 /**
@@ -150,7 +150,7 @@ const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform(
   } catch {
     // reported below
   }
-  ctx.addIssue({ code: "custom", message: `"${value}" is not a domain name (e.g. "example.com")` });
+  ctx.addIssue({ code: "custom", message: 'must be a domain name (e.g. "example.com")' });
   return z.NEVER;
 });
 
@@ -170,7 +170,7 @@ const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).tra
   } catch {
     // reported below
   }
-  ctx.addIssue({ code: "custom", message: `"${tag}" is not a valid BCP 47 language tag (e.g. "pl", "en-GB")` });
+  ctx.addIssue({ code: "custom", message: 'must be a valid BCP 47 language tag (e.g. "pl", "en-GB")' });
   return z.NEVER;
 });
 
@@ -252,10 +252,19 @@ export const ProjectBriefSchema = z
       })
       .strict()
       .optional(),
-    /** Free-form; may be empty, but is capped at MAX_NOTES_LENGTH characters and has no forbidden characters. */
+    /**
+     * Free-form; may be empty, but is capped at MAX_NOTES_LENGTH characters and has no forbidden characters.
+     * Read only for a redesign or migration, the platform being left and the language the brief is written
+     * in; a sentence that names a capability or a language of the site the plan lacks, or refuses a capability it
+     * has (or a language, in the bare form "No German version"), gives a question (notes-requirements gap), never
+     * work. Requirements belong in features, constraints and project.locales.
+     */
     notes: safeString(z.string(), MAX_NOTES_LENGTH).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((brief, ctx) => {
+    for (const { path, message } of credentialIssues(brief)) ctx.addIssue({ code: "custom", path: [...path], message });
+  });
 
 export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
 
@@ -263,9 +272,21 @@ export type BriefValidationResult =
   | { ok: true; brief: ProjectBrief }
   | { ok: false; errors: string[]; pretty: string };
 
-/** Validate unknown input (parsed YAML/JSON) as a ProjectBrief. Never throws. */
+/** Names the unknown fields that look like field names. */
+function unknownFieldMessage(issue: z.core.$ZodRawIssue): string | undefined {
+  if (issue.code !== "unrecognized_keys") return undefined;
+  const named = (issue["keys"] as string[]).filter((key) => FIELD_NAME.test(key) && findCredential(key) === undefined);
+  return named.length > 0
+    ? `Unrecognized ${named.length > 1 ? "keys" : "key"}: ${named.map((key) => JSON.stringify(key)).join(", ")}`
+    : "Unrecognized key (its name is not repeated here)";
+}
+
+/**
+ * Validate unknown input (parsed YAML/JSON) as a ProjectBrief. Never throws. A brief that seems to hold a password or a
+ * key is refused (credentials.ts). No message repeats a value of the brief; an unknown field is named.
+ */
 export function validateBrief(input: unknown): BriefValidationResult {
-  const result = ProjectBriefSchema.safeParse(input);
+  const result = ProjectBriefSchema.safeParse(input, { error: unknownFieldMessage });
   if (result.success) return { ok: true, brief: result.data };
   const errors = result.error.issues.map((issue) => {
     const path = issue.path.map(String).join(".");

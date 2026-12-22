@@ -190,12 +190,13 @@ describe("finding 024: the embedded brief and its digest", () => {
     expect(digestBrief(edited)).not.toBe(buildPlan(fullBrief).briefDigest);
   });
 
-  it("the report shows no brief text it did not show before: the embedded brief is not rendered", () => {
+  it("of the embedded brief the report renders nothing, and says only that it has notes (NX-AUD-091, GF-0113)", () => {
     const md = renderPlanMarkdown(buildPlan({ ...minimal, notes: "UNRENDERED-NOTE", business: { competitors: ["UNRENDERED-RIVAL"] } }));
     expect(md).not.toContain("UNRENDERED");
-    // Whatever the embedded brief says, the report is the same.
+    expect(md).toContain("## Notes from the brief");
+    // Whatever else the embedded brief says, the report is the same.
     const plan = buildPlan(minimal);
-    expect(renderPlanMarkdown({ ...plan, brief: fullBrief })).toBe(renderPlanMarkdown(plan));
+    expect(renderPlanMarkdown({ ...plan, brief: { ...fullBrief, notes: undefined } })).toBe(renderPlanMarkdown(plan));
   });
 });
 
@@ -253,7 +254,7 @@ describe("finding 035: a slug can name a folder in OneDrive and Windows", () => 
   it.each(RESERVED)("refuses the explicit slug %j and never derives it", (reserved) => {
     const result = validateBrief(named("Test", reserved));
     expect(result.ok ? [] : result.errors).toEqual([
-      `project.slug: must be another name: OneDrive and Windows reserve "${reserved}", so no folder can have it (e.g. "${reserved}-project")`,
+      'project.slug: must be another name: OneDrive and Windows reserve this one, so no folder can have it; add a word, e.g. "-project"',
     ]);
     for (const name of [reserved, reserved.toUpperCase(), ` ${reserved}! `]) {
       const slug = projectSlug(named(name));

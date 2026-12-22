@@ -389,8 +389,10 @@
       "id": "core-development",
       "name": "Core component and page development",
       "phase": "development",
-      "mode": "reuse",
-      "notes": [],
+      "mode": "configure",
+      "notes": [
+        "Site search — build the search index, the search field and the results page, with an empty state, over the published content; a shop's product search is that of its commerce platform."
+      ],
       "steps": [
         "Implement layouts and shared page sections",
         "Build every page from the sitemap with real or placeholder content",
@@ -549,6 +551,7 @@
         "Lighthouse: accessibility >= 95, SEO >= 95"
       ],
       "agents": [
+        "nexora-implementer",
         "nexora-qa-validator"
       ],
       "skills": [

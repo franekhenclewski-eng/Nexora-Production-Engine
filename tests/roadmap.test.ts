@@ -751,3 +751,72 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expectLinksResolve(path);
   });
 });
+
+describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or handed to a named stage", () => {
+  const PART = read("docs/roadmap/stage-1/PART-II.md");
+  const section = (from: string, to: string): string => PART.slice(PART.indexOf(from), PART.indexOf(to));
+  const rows = section("\n## 2. ", "\n## 3. ")
+    .split("\n")
+    .filter((line) => /^\| \d{3} \|/.test(line))
+    .map((line) => line.split(" | ").map((cell) => cell.replace(/^\| | \|$/g, "")));
+
+  it("the register goes on from Part I, NX-AUD-081 to NX-AUD-115, each once", () => {
+    expect(rows.map(([id]) => id)).toEqual(Array.from({ length: 35 }, (_, k) => String(k + 81).padStart(3, "0")));
+  });
+
+  it("Stage II Part I is complete only when the isolation of projects is enforced (NX-AUD-112)", () => {
+    const first = roadmapParts("II").find(({ part }) => part === "I");
+    const condition = (first?.body.split("**Complete when:**")[1] ?? "").replace(/\s+/g, " ");
+    expect(condition).toContain("(../architecture/OVERVIEW.md#project-isolation) is enforced");
+  });
+
+  it("each finding has a severity, an answer on Stage II and a state; no blocking one is deferred", () => {
+    for (const [id, , , severity, blocks, state] of rows) {
+      expect(["critical", "high", "medium", "low"], id).toContain(severity);
+      expect(["yes", "no"], id).toContain(blocks);
+      expect(state, id).toMatch(blocks === "yes" ? /^Fixed\b/ : /^(?:Fixed\b|Deferred to Stage (?:II|III|IV|V)\b)/);
+    }
+  });
+
+  it("a fixed finding names a test that exists, or why there is none; a deferred one is a dependency of Stage II", () => {
+    const dependencies = PART.slice(PART.indexOf("\n### 5.2 "));
+    for (const [id = "", , , , , state = "", test = ""] of rows) {
+      if (state.startsWith("Deferred")) {
+        expect(dependencies, id).toContain(id);
+        continue;
+      }
+      const files = [...test.matchAll(/tests\/[\w-]+\.test\.ts/g)].map(([file]) => file);
+      expect(files.length > 0 || test.startsWith("None: "), id).toBe(true);
+      for (const file of files) expect(existsSync(join(ROOT, file)), `${id}: ${file}`).toBe(true);
+    }
+  });
+
+  it("the dependency register keeps the stage Part I gave to each item it deferred", () => {
+    const PART_I = read("docs/roadmap/stage-1/PART-I.md");
+    const from = PART_I.indexOf("**Deferred to later stages, with reasons:**");
+    const deferred = PART_I.slice(from, PART_I.indexOf("**Remainders without an NX-AUD ID**"))
+      .split("\n")
+      .map((line) => /^\| (.+?) \| Stage (II|III|IV|V) \|/.exec(line))
+      .filter((match) => match !== null)
+      .flatMap(([, items = "", stage = ""]) => [...items.matchAll(/\b\d{3}\b/g)].map(([id]) => [id, stage] as const));
+    expect(deferred.length).toBeGreaterThan(20);
+    const register = PART.slice(PART.indexOf("\n### 5.2 "))
+      .split("\n")
+      .filter((line) => line.startsWith("| "));
+    for (const [id, stage] of deferred) {
+      const rows = register.filter((line) => new RegExp(`\\b${id}\\b`).test(line));
+      expect(rows, `NX-AUD-${id} is missing from PART-II §5.2`).not.toHaveLength(0);
+      // A row without a stage in its last column belongs to Stage II, whose register this is.
+      const stages = rows.map((row) => / Stage (III|IV|V)\b[^|]*\|$/.exec(row)?.[1] ?? "II");
+      expect(stages, `NX-AUD-${id}`).toContain(stage);
+      expect(rows.some((row) => / — \|$/.test(row)), `NX-AUD-${id} has no stage`).toBe(false);
+    }
+  });
+
+  it("STATUS hands Stage II the reader of the plan and this register", () => {
+    const status = read("docs/STATUS.md");
+    const assessment = status.slice(status.indexOf("### Stage II assessment"), status.indexOf("**Dependencies between stages:**"));
+    expect(assessment).toContain("`readPlan`");
+    expect(assessment).toContain("PART-II.md#52-stage-ii-dependency-register");
+  });
+});

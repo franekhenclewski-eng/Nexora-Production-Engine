@@ -17,7 +17,10 @@ import {
   requiredPlatforms,
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
+import { SERVICES, SUITES } from "./known-services.js";
+import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
 import { isDynamicProfile } from "./profile.js";
+import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
  * Payment providers (merchant accounts) recognised in constraints.mustUse and in payment features
@@ -348,6 +351,14 @@ const EU_REGION_TERMS = [
   "szwajcaria",
 ] as const;
 
+/** "Integration with Booksy" or "Booksy" as a feature of its own: the provider, not a quiz or a page about it. */
+function connectsOnly(source: string, terms: readonly string[]): boolean {
+  const name = normalizeText(source)
+    .replace(/^(?:integrat(?:ion|ed)|integracja|connect(?:ion|ed)|polaczenie|synchroni[sz]a[a-z]*) (?:with|to|z|ze) /, "")
+    .replace(/ integration$/, "");
+  return name.split(" ").length <= 2 && containsTerm(name, terms);
+}
+
 /**
  * Entries of the brief that name a provider for a capability: constraints.mustUse entries that name
  * a known provider or describe the role ("Booking engine from Profitroom"), plus features that map
@@ -372,7 +383,11 @@ export function namedProviders(
         : containsTerm(withoutBookingChannels(entry), PROVIDER_ROLE_TERMS.booking)),
   );
   const fromFeatures = features
-    .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
+    .filter(
+      (feature) =>
+        containsTerm(feature.source, terms) &&
+        (feature.capabilities.includes(capability) || (capability === "booking" && feature.custom && connectsOnly(feature.source, terms))),
+    )
     .map((feature) => feature.source);
   return [...new Set([...fromMustUse, ...fromFeatures])];
 }
@@ -464,7 +479,7 @@ const NON_PROVIDER_TOOL_TERMS = [
  * known non-provider only when it hints at no payments, booking or shop: otherwise it stays a
  * provider candidate (see unrecognizedMustUse).
  */
-const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED = [
+const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED: readonly string[] = [
   // Workspace, collaboration and automation tools (Notion is also used as a headless CMS).
   "notion",
   "slack",
@@ -489,15 +504,17 @@ const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED = [
   "zoom",
   "microsoft teams",
   "discord",
-  // Analytics, consent, social and AI tools.
-  "hotjar",
+  // Mailing, chat, form and analytics services.
+  ...Object.values(SERVICES).flat(),
+  ...Object.values(SUITES).flat(),
+  // Consent, social and AI tools.
   "cookiebot",
   "instagram",
   "facebook",
   "pixel",
   "chatgpt",
   "openai",
-] as const;
+];
 
 /** Shop wording that, next to a social/workspace tool name, may name a commerce product ("Instagram Shopping", "Facebook Marketplace"). */
 const SHOP_HINT_TERMS = ["shop*", "store", "sklep*", "marketplace*", "commerce", "ecommerce", "e commerce"] as const;
@@ -667,7 +684,7 @@ function deadlineFeasibilityGap(deadline: string, today: string): RequirementGap
       field: "constraints.deadline",
       severity: "important",
       question: `The deadline ${deadline} is not after the planning date ${today}: what is the actual launch date?`,
-      assumption: `The deadline ${deadline} has already passed and is treated as outdated: a new launch date is agreed with the client at intake, and the plan follows a standard timeline until then.`,
+      assumption: `The deadline ${deadline} has already passed and is treated as outdated: a new launch date is agreed with the client at intake, and the work follows the workflow order of the plan until then.`,
     };
   }
   return {
@@ -947,8 +964,11 @@ function conflictGaps(
   const quote = (text: string): string => `"${text}"`;
 
   const required = mustUseCapabilities(brief);
+  const stating = furtherLanguageFeatures(features, profile.locales);
   const requiring = (capability: Capability): NormalizedFeature[] =>
-    features.filter((feature) => feature.capabilities.includes(capability));
+    features.filter(
+      (feature) => feature.capabilities.includes(capability) || (capability === "multilingual" && stating.includes(feature)),
+    );
   const excluded = new Map(features.map((feature) => [feature, excludedCapabilities([feature])]));
   const rulingOut = (capability: Capability): NormalizedFeature[] =>
     features.filter((feature) => excluded.get(feature)?.includes(capability));
@@ -1060,7 +1080,7 @@ function conflictGaps(
     });
   }
 
-  if (preferred?.asks === true || preferred?.refusesTool === true) {
+  if (preferred?.asks === true || preferred?.refusesTool === true || preferred?.leavesPlatform === true) {
     gaps.push({
       id: "preferred-stack-unclear",
       field: "constraints.preferredStack",
@@ -1222,6 +1242,9 @@ export function analyzeGaps(
     });
   }
 
+  const unlisted = unlistedCapabilitiesGap(brief, profile, features);
+  if (unlisted) gaps.push(unlisted.gap);
+
   const secondLanguageOpen = has("multilingual") && profile.locales.length === 1;
   if (secondLanguageOpen) {
     gaps.push({
@@ -1239,6 +1262,33 @@ export function analyzeGaps(
       question: "Which language versions should the website have?",
       assumption: `Website language(s): ${profile.locales.join(", ")} (first is primary), inferred from the brief.`,
     });
+  } else {
+    // One given locale is the primary, to which resolveLocales may add languages: never without saying so.
+    const given = new Set(brief.project.locales.map(canonicalLocale));
+    const added = profile.locales.filter((locale) => !given.has(locale));
+    const missing = unplannedLanguages(features, profile.locales);
+    const planned =
+      `Website language(s): ${profile.locales.join(", ")} (first is primary)` +
+      (added.length > 0
+        ? `. project.locales names only the first; ${added.join(", ")} was added because the features ask for further languages`
+        : ", as project.locales lists them");
+    if (missing.length > 0) {
+      gaps.push({
+        id: "locales",
+        field: "project.locales",
+        severity: "important",
+        question: `The features name a language that project.locales leaves out (${missing.join(", ")}). Should the website have it?`,
+        assumption: `${planned}; ${missing.join(", ")} is not planned until the client confirms it.`,
+      });
+    } else if (added.length > 0) {
+      gaps.push({
+        id: "locales",
+        field: "project.locales",
+        severity: "optional",
+        question: "Which language versions should the website have?",
+        assumption: `${planned}.`,
+      });
+    }
   }
 
   if (!brief.constraints?.budgetTier) {
@@ -1258,7 +1308,7 @@ export function analyzeGaps(
       field: "constraints.deadline",
       severity: "optional",
       question: "Is there a fixed launch date or deadline?",
-      assumption: "No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
+      assumption: "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     });
   } else if (options.today !== undefined) {
     const feasibility = deadlineFeasibilityGap(deadline, options.today);
@@ -1443,6 +1493,12 @@ export function analyzeGaps(
     });
   }
 
+  const featureParts = featurePartsGap(features);
+  if (featureParts) gaps.push(featureParts);
+
+  const notes = notesGap(brief, profile, unlisted?.capabilities ?? []);
+  if (notes) gaps.push(notes);
+
   if (!brief.goals.kpis || brief.goals.kpis.length === 0) {
     gaps.push({
       id: "kpis",
@@ -1474,7 +1530,7 @@ export function analyzeGaps(
       id: "domain",
       field: "business.domain",
       severity: "important",
-      question: `The current website (${existingWebsite}) may not be on a domain of its own: do you own a domain for the new website, or should one be registered?`,
+      question: `The current website (${existingWebsite.split(/[?#]/)[0]}) may not be on a domain of its own: do you own a domain for the new website, or should one be registered?`,
       assumption: "The client owns or will purchase the domain; any purchase remains the client's decision.",
     });
   } else if (!domainGiven) {
@@ -1504,6 +1560,10 @@ export function analyzeGaps(
     });
   }
 
-  // Array.prototype.sort is stable, so the insertion order above is kept within each severity.
-  return gaps.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+  return sortGaps(gaps);
+}
+
+/** Blocking, important, optional; Array.prototype.sort is stable, so the order is kept within each severity. */
+export function sortGaps(gaps: readonly RequirementGap[]): RequirementGap[] {
+  return [...gaps].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 }

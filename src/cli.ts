@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -7,6 +7,7 @@ import { loadBriefFile } from "./brief/load.js";
 import { loadDocumentsRegistry } from "./integrations/documents.js";
 import { buildPlan } from "./plan/build.js";
 import { projectSlug } from "./plan/identity.js";
+import { isPlanFile, writePlanFile } from "./plan/file.js";
 import { renderPlanMarkdown } from "./report/markdown.js";
 import type { WorkflowCondition } from "./types.js";
 import { loadCatalog } from "./workflows/catalog.js";
@@ -82,7 +83,7 @@ function samePath(a: string, b: string): boolean {
   if (resolve(a) === resolve(b)) return true;
   if (!existsSync(a) || !existsSync(b)) return false;
   try {
-    if (realpathSync(a) === realpathSync(b)) return true;
+    if (realpathSync.native(a) === realpathSync.native(b)) return true;
     const statA = statSync(a, { bigint: true });
     const statB = statSync(b, { bigint: true });
     // Inode 0 means the platform reports no file identity: fall back to the path comparison above.
@@ -114,13 +115,16 @@ function runPlan(args: string[], io: CliIo): number {
   const loaded = loadBriefFile(briefPath);
   if (!loaded.ok) {
     io.stderr(`${briefFailureHeading(loaded)}:\n${withNewline(loaded.pretty)}`);
+    if (values.out !== undefined && isPlanFile(values.out)) {
+      io.stderr(`${values.out} was not changed: it is still from an earlier brief${loaded.reason === "invalid" ? " and may hold what was refused now" : ""}.\n`);
+    }
     return EXIT_ERROR;
   }
   // The planning date makes the deadline check reproducible: buildPlan itself never reads the clock.
   const plan = buildPlan(loaded.brief, { today: values.today ?? new Date().toISOString().slice(0, 10) });
   const output = values.format === "json" ? `${JSON.stringify(plan, null, 2)}\n` : renderPlanMarkdown(plan);
   if (values.out !== undefined) {
-    writeFileSync(values.out, output, "utf8");
+    writePlanFile(values.out, output, plan);
     io.stdout(`Plan written to ${values.out} (readiness: ${plan.readiness})\n`);
   } else {
     io.stdout(output);
@@ -231,6 +235,13 @@ function isEntryModule(): boolean {
   }
 }
 
+/** A reader that closes the pipe early ("nexora workflows | head") is not an error: the command keeps its exit code. */
+function ignoreClosedPipe(error: NodeJS.ErrnoException): void {
+  if (error.code !== "EPIPE") throw error;
+}
+
 if (isEntryModule()) {
+  process.stdout.on("error", ignoreClosedPipe);
+  process.stderr.on("error", ignoreClosedPipe);
   process.exitCode = await main(process.argv.slice(2));
 }

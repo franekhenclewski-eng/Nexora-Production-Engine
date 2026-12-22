@@ -47,6 +47,14 @@ features:
   - mapa dojazdu
 ```
 
+Write every requirement in `features`, `constraints` or `project.locales`. The optional `notes` are read only for a
+redesign or migration, the platform being left and the language the brief is written in. A sentence there that names a
+capability or a language of the site the plan lacks, or refuses a capability it has (or a language, in the bare form "No
+German version"), gives a question that names the line. The report says that there are notes, but does not repeat them.
+Never write a password or a key anywhere in a brief, comments included: a brief in which one is recognized is refused
+before anything is written, but no pattern recognizes every one
+([credentials](docs/architecture/OVERVIEW.md#credentials-and-private-data)).
+
 Brief input rules (`src/brief/`): the file is `.yaml`, `.yml` or `.json`, UTF-8 (a UTF-8 BOM is allowed; UTF-16,
 UTF-32 and other encodings such as Latin-1 are rejected), a regular file (not a pipe or device) and at most
 `MAX_BRIEF_FILE_BYTES` (1 MiB). A list holds at most `MAX_LIST_ITEMS` (200) items, a string at most
