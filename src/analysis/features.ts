@@ -2163,6 +2163,33 @@ function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
   );
 }
 
+/**
+ * A refusal stated as a sentence in a normalized clause ("We don't want a", "The site will not have an",
+ * "Do not build a", "Nie chcemy mieć"): group 1 is the subject before it, group 2 the articles, group 3 the
+ * negator of a Polish one, group 4 what is refused. "We don't have" states what is, so it is no refusal.
+ */
+const REFUSAL =
+  /^(|.*? )(?:(?:we |i )?(?:(?:do|does|should)(?: not|n['’]?t) (?:want|need|build|add|include)|(?:will not|won['’]?t) (?:want|need|have|build|add|include))(?: to (?:have|build|add|include))?((?: (?:an?|any|the))*)|(nie) (?:chce|chcemy|bedzie|potrzebuje)(?: miec)?) (?!to )(.+)$/;
+
+/**
+ * Reduce a refusal (REFUSAL) to its bare negator ("we don't want an online shop" -> "not online shop",
+ * "nie chce bloga" -> "nie bloga"), so the scope rules read it like "No online shop". Only when the
+ * refused thing itself comes next, after generic words and, after an article, one adjective: "We do
+ * not want customers missing bookings" does not refuse the bookings.
+ */
+function reduceRefusal(clause: string): string {
+  const match = REFUSAL.exec(clause);
+  if (match === null) return clause;
+  const [, subject = "", article = "", polish, refused = ""] = match;
+  const words = refused.split(" ");
+  const wording = capabilityWords(refused);
+  if (wording.size > 0) {
+    const before = words.slice(0, Math.min(...wording)).filter((word) => !GENERIC_NEGATED_WORD.test(word));
+    if (before.length > (article === "" ? 0 : 1)) return clause;
+  }
+  return `${subject}${polish ?? "not"} ${reduceRefusal(refused)}`;
+}
+
 interface PreparedFeature {
   /** Normalized text without negated and on-site payment wording; clauses joined by " | ". */
   text: string;
@@ -2184,7 +2211,8 @@ interface PreparedFeature {
 
 /**
  * Prepare a feature for keyword matching, per clause (split at punctuation and dashes): normalize,
- * join "e book" into "ebook" (not the "book" of booking), drop payment-on-site wording and drop
+ * join "e book" into "ebook" (not the "book" of booking), drop payment-on-site wording, reduce a
+ * refusal ("We don't want a blog") to its negator (reduceRefusal) and drop
  * negated capability wording — the same idea as stripNegatedModernization in classify.ts, but
  * per keyword occurrence, so "Bez płatności online - płatność na miejscu" and "No user accounts"
  * take no capability while "No-show deposits" and "Rezerwacja online bez logowania" keep theirs.
@@ -2198,15 +2226,17 @@ function prepareFeature(feature: string): PreparedFeature {
   const spans: NegatedSpan[][] = [];
   for (const raw of feature.split(CLAUSE_BREAK)) {
     let compound = HYPHENATED_NEGATOR.test(raw);
-    let clause = normalizeText(raw)
-      .replace(/(?<![a-z0-9])e book/g, "ebook")
-      .replace(ON_SITE_PAYMENT, (span) => {
-        if (containsTerm(span, ONLINE_PAYMENT_TERMS)) return span;
-        onSitePayment = true;
-        return " ";
-      })
-      .replace(/\s+/g, " ")
-      .trim();
+    let clause = reduceRefusal(
+      normalizeText(raw)
+        .replace(/(?<![a-z0-9])e book/g, "ebook")
+        .replace(ON_SITE_PAYMENT, (span) => {
+          if (containsTerm(span, ONLINE_PAYMENT_TERMS)) return span;
+          onSitePayment = true;
+          return " ";
+        })
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
     // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
     // one (whose own negations are taken again with it).
     if (clauses.length > 0 && TRAILING_NEGATION.exec(clause)?.index === 0) {
@@ -3078,6 +3108,23 @@ const ONE_PLACE = /^(?:pages?|sections?|areas?|zones?)$/;
 const PROVIDER_WORD =
   /^(?:google|stripe|payu|przelewy24|blik|matomo|plausible|umami|shopify|woocommerce|prestashop|magento)$/;
 
+/** Indexes of the words of a normalized text that are capability wording (NEGATABLE_GROUPS). */
+function capabilityWords(text: string): Set<number> {
+  const covered = new Set<number>();
+  for (const [, terms] of NEGATABLE_GROUPS) {
+    for (const term of terms) {
+      for (const match of text.matchAll(
+        new RegExp(cachedTerm(term).source, "g"),
+      )) {
+        const first = text.slice(0, match.index).split(" ").length - 1;
+        const count = match[0].trim().split(" ").length;
+        for (let at = first; at < first + count; at++) covered.add(at);
+      }
+    }
+  }
+  return covered;
+}
+
 /**
  * True when every word of a negated span is capability wording (NEGATABLE_GROUPS), a list
  * connector, a need word or a generic word (GENERIC_NEGATED_WORD), and no complement after it
@@ -3087,19 +3134,7 @@ const PROVIDER_WORD =
  * narrowing.
  */
 function negatesWholeCapability(span: NegatedSpan): boolean {
-  const context = span.context.join(" ");
-  const covered = new Set<number>();
-  for (const [, terms] of NEGATABLE_GROUPS) {
-    for (const term of terms) {
-      for (const match of context.matchAll(
-        new RegExp(cachedTerm(term).source, "g"),
-      )) {
-        const first = context.slice(0, match.index).split(" ").length - 1;
-        const count = match[0].trim().split(" ").length;
-        for (let at = first; at < first + count; at++) covered.add(at);
-      }
-    }
-  }
+  const covered = capabilityWords(span.context.join(" "));
   let next = span.words.length;
   while (covered.has(next)) next++;
   const complement = span.context[next] ?? "";

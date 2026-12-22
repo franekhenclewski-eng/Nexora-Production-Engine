@@ -299,6 +299,24 @@ describe("capability-conflict", () => {
     ["a calculator that needs no login", ["Client login", "Price calculator, no login"], {}, "important"],
     ["a form that needs no login", ["Logowanie klientów", "Formularz kontaktowy, bez logowania"], {}, "important"],
     ["a login that is not required", ["Client login", "No login required"], {}, "important"],
+    // A refusal in a sentence: the verbs are no part of what is refused, and no certain wording either.
+    ["we don't want", ["Online shop", "We don't want an online shop"], {}, "important"],
+    ["we do not need", ["Online shop", "We do not need an online shop"], {}, "important"],
+    ["do not build", ["Online shop", "Do not build an online shop"], {}, "important"],
+    ["won't have", ["Blog", "The website won’t have a blog"], {}, "important"],
+    ["we do not want", ["Newsletter", "We do not want a newsletter"], {}, "important"],
+    ["accounts we do not want", ["User accounts", "We do not want user accounts"], {}, "important"],
+    ["a chat we don't want", ["Live chat", "We don't want live chat"], {}, "important"],
+    ["nie chcę", ["Sklep internetowy", "Nie chcę sklepu internetowego"], {}, "important"],
+    ["nie będzie", ["Sklep internetowy", "Nie będzie sklepu internetowego"], {}, "important"],
+    ["nie chcemy mieć", ["Sklep internetowy", "Nie chcemy mieć sklepu internetowego"], {}, "important"],
+    ["nie chcemy", ["Blog", "Nie chcemy bloga"], {}, "blocking"],
+    // A brand of card terminals may mean payment at the counter; an online provider does not.
+    ["a required SumUp", ["Kontakt", "No online payments"], { constraints: { mustUse: ["SumUp"] } }, "important"],
+    ["a required Zettle", ["Menu", "Bez płatności online"], { constraints: { mustUse: ["Zettle"] } }, "important"],
+    ["a required Square", ["Menu", "Bez płatności online"], { constraints: { mustUse: ["Square"] } }, "important"],
+    // A framework that is itself a CMS.
+    ["a preferred WordPress", ["Contact form", "No CMS"], { constraints: { preferredStack: "WordPress" } }, "important"],
   ])("is raised when %s requires what a feature rules out", (_, features, extra, tier) => {
     expectTier(buildPlan(brief(features, extra)), "capability-conflict", tier);
   });
@@ -321,6 +339,12 @@ describe("capability-conflict", () => {
     expect(conflicts(plan)).toEqual(["capability-conflict"]);
     expectTier(plan, "capability-conflict", "blocking");
     expect(gap(plan, "capability-conflict")?.question).toContain('ruled out by "No newsletter for now"');
+  });
+
+  it("does not quote a refusal as the requirement", () => {
+    const plan = buildPlan(brief(["We don't need an online shop", "No online shop", "Contact form"]));
+    expect(conflicts(plan)).toEqual([]);
+    expect(plan.profile.capabilities).toEqual(["contact-form"]);
   });
 
   it("names the source of the requirement", () => {
@@ -494,6 +518,11 @@ describe("preferred-stack-conflict", () => {
     ["Vue", ["Next.js"]],
     ["Next.js, Sanity or Strapi", ["Astro"]],
     ["Sanity and Tailwind CSS", ["Next.js", "WordPress"]],
+    // A hosted site builder replaces the framework.
+    ["Wix", ["Next.js"]],
+    ["Webflow", ["Next.js"]],
+    ["Squarespace", ["Astro"]],
+    ["Next.js", ["Remix"]],
   ])("is raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } }));
     expect(conflicts(plan)).toEqual(["preferred-stack-conflict"]);
@@ -516,6 +545,13 @@ describe("preferred-stack-conflict", () => {
     ["Tailwind CSS, no jQuery", ["Django"], "Django", "Python"],
     ["Our in-house framework", ["Next.js"], "Next.js", "TypeScript"],
     ["Tailwind CSS", ["Next.js", "Django"], "Next.js with Django", "TypeScript"],
+    ["TypeScript and Tailwind CSS", ["Remix"], "Remix", "TypeScript"],
+    ["React", ["Remix"], "Remix", "TypeScript"],
+    ["Tailwind CSS", ["Hugo"], "Hugo", "Go"],
+    ["TypeScript", ["Angular"], "Angular", "TypeScript"],
+    // The required site builder is no other framework.
+    ["Wix", ["Next.js", "Wix"], "Next.js", "TypeScript"],
+    ["Wix", ["Django"], "Django", "TypeScript"],
   ])("asks about preferredStack %s with mustUse %j and uses both", (preferredStack, mustUse, framework, language) => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } }));
     expect(conflicts(plan)).toEqual(["preferred-stack-conflict"]);
@@ -555,6 +591,9 @@ describe("preferred-stack-conflict", () => {
     ["WordPress or Astro", ["Astro"]],
     ["React with a FastAPI backend", ["Next.js"]],
     ["Next.js, Sanity or Strapi", ["Next.js", "Strapi"]],
+    ["Next.js + Webflow", ["Next.js"]],
+    ["WordPress or Webflow", ["Webflow"]],
+    ["PHP and MySQL", ["WordPress"]],
   ])("is not raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([]);
   });

@@ -10,7 +10,7 @@ import {
   missingFrameworks,
   mustUsePlatforms,
   platformsIn,
-  preferredCms,
+  prefersCms,
   preferredStack,
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
@@ -148,14 +148,17 @@ export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
   return capabilities;
 }
 
+/** Payment brands known for card terminals: alone in constraints.mustUse they may mean payment at the counter. */
+const POINT_OF_SALE_TERMS: readonly string[] = ["square", "sumup", "zettle"];
+
 /** Products an entry of constraints.mustUse may name alone ("Stripe"); a site builder is no plain CMS, so none is listed. */
 const REQUIRED_PRODUCT_TERMS = [
-  ...PAYMENT_PROVIDER_TERMS,
+  ...PAYMENT_PROVIDER_TERMS.filter((term) => !POINT_OF_SALE_TERMS.includes(term)),
   ...BOOKING_PROVIDER_TERMS,
   ...KNOWN_PLATFORMS.filter((platform) => platform.layer !== "builder").map((platform) => platform.term),
 ];
 
-/** mustUseCapabilities of the entries that name only products ("Stripe", not "Stripe Terminal in the shop"). */
+/** mustUseCapabilities of the entries that name only products ("Stripe", not "Stripe Terminal in the shop" or "SumUp"). */
 function plainMustUseCapabilities(brief: ProjectBrief): Capability[] {
   const mustUse = (brief.constraints?.mustUse ?? []).filter(
     (entry) => !/\p{L}/u.test(removeTerms(entry, REQUIRED_PRODUCT_TERMS)),
@@ -165,12 +168,12 @@ function plainMustUseCapabilities(brief: ProjectBrief): Capability[] {
 
 /**
  * Capabilities the constraints add to the profile: those of constraints.mustUse, and cms for a CMS or
- * site builder named in constraints.preferredStack ("Next.js + Sanity"), which the stack then sets up
- * (preferredCms), so its cms-integration workflow is planned as well.
+ * site builder named in constraints.preferredStack ("Next.js + Sanity", "WordPress"), which the stack then
+ * sets up (prefersCms), so its cms-integration workflow is planned as well.
  */
 export function constraintCapabilities(brief: ProjectBrief): Capability[] {
   const capabilities = mustUseCapabilities(brief);
-  if (preferredCms(brief) !== undefined && !capabilities.includes("cms")) capabilities.push("cms");
+  if (prefersCms(brief) && !capabilities.includes("cms")) capabilities.push("cms");
   return capabilities;
 }
 
@@ -917,7 +920,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     const details = conflicting.map((capability) => {
       const requiredBy = requiring(capability).map((feature) => quote(feature.source));
       if (required.includes(capability)) requiredBy.push("constraints.mustUse");
-      if (capability === "cms" && preferredCms(brief) !== undefined) requiredBy.push("constraints.preferredStack");
+      if (capability === "cms" && prefersCms(brief)) requiredBy.push("constraints.preferredStack");
       if (requiredBy.length === 0) requiredBy.push(`project.type "${profile.type}"`);
       const ruledOutBy = rulingOut(capability).map((feature) => quote(feature.source));
       return `${capability} (required by ${requiredBy.join(", ")}; ruled out by ${ruledOutBy.join(", ")})`;

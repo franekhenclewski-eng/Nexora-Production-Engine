@@ -93,7 +93,8 @@ AI, dashboard, ...) stay custom.
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
 - `mustUseCapabilities` (`src/analysis/gaps.ts`) — capabilities required by `constraints.mustUse` alone (a payment
   provider → payments, a booking engine → booking, a CMS or site builder → cms); `buildPlan` adds them to the profile,
-  with cms for a CMS or site builder named in `constraints.preferredStack` (`constraintCapabilities`), so a required
+  with cms for a CMS or site builder named in `constraints.preferredStack`, also one that is itself the framework
+  ("WordPress"; `prefersCms`, read by `constraintCapabilities`), so a required
   or preferred provider or platform is never dropped. `mustUsePlatforms` / `migrationSourcePlatforms`
   (`src/stack/select.ts`) — required platforms set the stack's CMS, commerce platform or framework, and the platform
   a migration leaves is not recommended again; both are recorded in `StackRecommendation.constraintNotes` and listed

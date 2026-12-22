@@ -2206,6 +2206,19 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["No configurator needed currently", "excluded"],
     ["No configurator needed please", "excluded"],
     ["No mobile app needed thanks", "excluded"],
+    // A refusal in a sentence negates like its bare negator, whatever stands between them.
+    ["We don't want an AI configurator", "excluded"],
+    ["We don't want an online shop", "excluded"],
+    ["We don’t want a blog", "excluded"],
+    ["We do not want an online shop", "excluded"],
+    ["We don't need a blog", "excluded"],
+    ["We don't want to have a company blog", "excluded"],
+    ["We don't want user accounts", "excluded"],
+    ["The website won't have a newsletter", "excluded"],
+    ["Don't add live chat", "excluded"],
+    ["We don't want a blog and we don't need an online shop", "excluded"],
+    ["Nie chcę bloga", "excluded"],
+    ["Nie chcemy mieć sklepu internetowego", "excluded"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });
@@ -2245,6 +2258,13 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     // "No-show" and "No-code" are compound nouns, not negations.
     ["No-show deposits", ["payments"]],
     ["No-code page builder", "custom"],
+    // Not a refusal of the capability: it is what the client wants to keep or make easier.
+    ["We don't want to lose bookings", ["booking"]],
+    ["Online booking so that patients don't miss an appointment", ["booking"]],
+    ["We do not want customers missing bookings", ["booking"]],
+    ["You don't need an account to book online", ["booking"]],
+    ["Nie chcemy już tracić rezerwacji", ["booking"]],
+    ["Rezerwacje online, nie potrzebujemy ich", "excluded"],
     ["No-code booking widget", ["booking"]],
     // A negated standard page stays a standard page (only custom features are affected).
     ["Without an FAQ page", "page"],

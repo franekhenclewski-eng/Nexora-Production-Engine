@@ -414,6 +414,37 @@ describe("001: a preferredStack without a framework is used with the required on
     expect(renderPlanMarkdown(built)).toContain("Next.js + TypeScript and Tailwind CSS (required by constraints.mustUse)");
   });
 
+  it("the rule-based framework is no alternative to itself", () => {
+    const alternatives = (preferredStack: string, mustUse: string[], type: ProjectType) =>
+      selectStack(brief({ preferredStack, mustUse }), profile(type)).alternatives.filter((line) => line.endsWith("(rule-based recommendation)"));
+    expect(alternatives("React and Tailwind CSS", ["Astro"], "marketing-site")).toEqual([]);
+    expect(alternatives("React", ["Next.js"], "web-application")).toEqual([]);
+    expect(alternatives("React", ["Next.js"], "marketing-site")).toEqual(["Astro (rule-based recommendation)"]);
+  });
+
+  it.each<[string, string[], string[], string, string]>([
+    ["Sanity or Strapi", ["Next.js", "Strapi"], ["Contact form"], "Next.js + Strapi", "Strapi"],
+    ["Strapi or Sanity", ["Next.js", "Strapi"], ["Contact form"], "Next.js + Strapi", "Strapi"],
+    ["WooCommerce or Shopify", ["Next.js", "Shopify"], ["Online shop"], "Next.js + Shopify", "Commerce platform: Shopify"],
+    ["Shopify or WooCommerce", ["Next.js", "WooCommerce"], ["Online shop"], "Next.js + WooCommerce", "Commerce platform: WooCommerce"],
+  ])("of %s the alternative %j requires is used", (preferredStack, mustUse, features, framework, platform) => {
+    const { stack } = buildPlan(brief({ preferredStack, mustUse }, features));
+    expect(stack.framework).toBe(framework);
+    expect([stack.cms, stack.data].some((layer) => layer?.startsWith(`${platform} (required by constraints.mustUse`))).toBe(true);
+  });
+
+  it("a required CMS built in the language it names is the framework", () => {
+    const built = buildPlan(brief({ preferredStack: "PHP and MySQL", mustUse: ["WordPress"] }));
+    expect(built.stack).toMatchObject({ framework: "WordPress + PHP and MySQL", language: "PHP", frameworkSource: "mustUse" });
+    expect(built.stack.cms).toMatch(/^WordPress \(required by constraints\.mustUse/);
+    expect(built.stack.hosting).toMatch(/^Application hosting for WordPress \(PHP\)/);
+    expect(built.validationPlan).toContain("PHPUnit");
+    expect(renderPlanMarkdown(built)).not.toMatch(/TypeScript/);
+    // Headless: the tools are not those of the CMS.
+    const headless = selectStack(brief({ preferredStack: "TypeScript and Tailwind CSS", mustUse: ["WordPress"] }), profile());
+    expect(headless).toMatchObject({ framework: "TypeScript and Tailwind CSS", language: "TypeScript" });
+  });
+
   it("a CMS named in it still fills the CMS layer", () => {
     const stack = selectStack(brief({ preferredStack: "Sanity and Tailwind CSS", mustUse: ["Next.js"] }), profile());
     expect(stack).toMatchObject({ framework: "Next.js + Sanity and Tailwind CSS", cms: "Sanity (constraints.preferredStack)" });
@@ -698,6 +729,16 @@ describe("001: only the chosen alternative of preferredStack is built", () => {
     expect(reasonOf(plan, "commerce-platform-account")).not.toMatch(/WooCommerce/);
   });
 
+  it.each<[Constraints, string]>([
+    [{ preferredStack: "WordPress or Webflow", mustUse: ["Webflow"] }, "Webflow (hosted site builder required by constraints.mustUse)"],
+    [{ preferredStack: "Webflow or WordPress" }, "Webflow (hosted site builder, constraints.preferredStack)"],
+    [{ preferredStack: "Sanity or Webflow" }, "Webflow (hosted site builder, constraints.preferredStack)"],
+  ])("%j is the site builder without PHP hosting", (constraints, cms) => {
+    const { stack } = planOf(constraints, ["Contact form"]);
+    expect(stack).toMatchObject({ language: "TypeScript", cms });
+    expect(stack.hosting).toMatch(/^Static hosting with free tier/);
+  });
+
   it('"Next.js + Shopify or Medusa" still takes the shop of the chosen one', () => {
     const stack = selectStack(brief({ preferredStack: "Next.js + Shopify or Medusa" }), profile("e-commerce", ["e-commerce"]));
     expect(stack.data).toBe("Commerce platform: Shopify (constraints.preferredStack)");
@@ -727,6 +768,17 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     expect(stack.cms).toBe("Sanity (constraints.preferredStack)");
     expect(stack.alternatives.join(" ")).not.toMatch(/null|CMS/);
   });
+
+  it.each(["WordPress", "Drupal", "Next.js with WordPress"])(
+    '"%s" without a blog plans the framework as the CMS, its access and its workflow',
+    (preferredStack) => {
+      const plan = planOf({ preferredStack }, ["Contact form"]);
+      expect(plan.profile.capabilities).toContain("cms");
+      expect(plan.stack.cms).toMatch(/^(?:WordPress|Drupal) \(the framework is the CMS\)$/);
+      expect(reasonOf(plan, "cms-access")).toBeDefined();
+      expect(plan.workflows.map((workflow) => workflow.id)).toContain("cms-integration");
+    },
+  );
 
   it('"Next.js + Payload" names Payload alone', () => {
     const plan = planOf({ preferredStack: "Next.js + Payload" }, ["User accounts", "Blog"]);
