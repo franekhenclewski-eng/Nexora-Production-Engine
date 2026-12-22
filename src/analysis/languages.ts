@@ -115,6 +115,39 @@ export const FURTHER_LANGUAGES = anyOf([
   `${PL_SUBJECT}w (?:${OTHER_POLISH_STEMS.join("|")})iej wersji`,
 ]);
 
+/**
+ * The heading of a list of language codes, over the text as written: normalizing drops the slashes and the capitals.
+ * "Languages", "Trzy wersje językowe", "Strona wielojęzyczna", "Strona w trzech językach".
+ */
+const CODES_HEADING = new RegExp(
+  `^(?:(?:(?:two|three|four|[2-5]) )?${EN_LANGUAGES}|multi-?lingual(?: (?:web ?)?site)?` +
+    "|(?:(?:dwa|dwie|trzy|cztery|[2-5]|dodatkow[ea]) )?(?:j[eę]zyki?|wersj[ea])(?: (?:j[eę]zykow[ea]|strony|witryny|serwisu))*" +
+    "|(?:strona )?wieloj[eę]zyczn(?:a(?: strona)?|o[sś][cć])|strona w (?:(?:dw[oó]ch|trzech|czterech|[2-5]) )?j[eę]zykach)" +
+    `\\s*(?:[:(–—-]\\s*)?(?=[a-z]{2}(?![\\p{L}\\p{N}]))`,
+  "iu",
+);
+/** Country codes that clients write for the language. */
+const COUNTRY_CODES: Readonly<Record<string, string>> = { ua: "uk", cz: "cs" };
+const CODE_SEPARATOR = /\s*[/,;|+&]\s*(?:(?:and|i|oraz)\s+)?|\s+(?:and|i|oraz)\s+/;
+
+/**
+ * The languages of a feature that is nothing but a list of at least two language codes ("PL / EN / DE", "Languages:
+ * EN, DE"), in its order; undefined for anything else. Without a heading the codes must be capitals, and "UK", "UA" or
+ * "CZ" next to no "EN" may be the country.
+ */
+export function languageCodes(source: string): string[] | undefined {
+  const text = source.trim().replace(/[.!]$/, "").replace(/^\((.*)\)$/, "$1");
+  const list = text.replace(CODES_HEADING, "");
+  const headed = list !== text;
+  const codes = (headed ? list.replace(/\)$/, "") : list).split(CODE_SEPARATOR);
+  const written = codes.map((code) => code.toLowerCase());
+  const tags = [...new Set(written.map((code) => COUNTRY_CODES[code] ?? code))];
+  if (tags.length < 2 || !tags.every((tag) => LANGUAGE_NAMES.some(([known]) => known === tag))) return undefined;
+  const maybeCountries = !tags.includes("en") && written.some((code) => code === "uk" || code in COUNTRY_CODES);
+  if (!headed && (maybeCountries || codes.some((code) => code !== code.toUpperCase()))) return undefined;
+  return tags;
+}
+
 /** A clause that says the site is in one language only ("Site in English only", "Strona tylko po angielsku"). */
 const ONLY_LANGUAGE = anyOf([
   `${EN_SUBJECT}${EN_ONLY} (?:available )?in (?:the )?${EN_LANGUAGE}`,

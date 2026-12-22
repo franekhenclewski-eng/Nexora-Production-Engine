@@ -150,7 +150,11 @@ const NAMED_SYSTEM = [
  * integration" or a calculator "integrated with the shop" names none.
  */
 export function usesExternalSystem(source: string): boolean {
-  if (wants(source, BUSINESS_SYSTEMS)) return true;
+  return wants(source, BUSINESS_SYSTEMS) || exchangesData(source);
+}
+
+/** The wording alone: a page that names InPost may only say how parcels are sent. */
+function exchangesData(source: string): boolean {
   if (wantedClauses(source).some((clause) => SYSTEM_PATTERNS.some((pattern) => pattern.test(clause)))) {
     return true;
   }
@@ -188,18 +192,31 @@ const PROVIDER_SERVICES: readonly string[] = [
 ];
 const COVERED_ALWAYS = [...KNOWN_PLATFORMS.map(({ term }) => term), "cms", "blog", "newsletter"];
 
+/** Pages about the client's products, rules or work: a system there is a subject, not a source of data. */
+const ABOUT_PAGES = ["about", "o nas", "o firmie", "case stud*", "faq*", "history", "historia*", "terms", "regulamin*", "documentation", "dokumentacj*"];
+/** Pages that list what the client does: "Usługi: integracja z ERP" is a service, "Oferta zsynchronizowana z ERP" exchanges data. */
+const OFFER_PAGES = ["services", "offer", "offering*", "uslug*", "ofert*", "projects", "portfolio*", "realizacj*", "specjali*", "eksper*"];
+const INTEGRATED = /(?<![a-z])(?:integrated|sync(?:ed|hroni[sz]ed)|zintegrowan[a-z]*|(?:z)?synchronizowan[a-z]*)(?![a-z])/;
+
+/** True for a standard page that shows data of a system outside the website ("Price list synced with our ERP"). */
+const pageExchangesData = (page: string, source: string): boolean =>
+  exchangesData(source) &&
+  !containsTerm(page, ABOUT_PAGES) &&
+  (!containsTerm(page, OFFER_PAGES) || INTEGRATED.test(normalizeText(page)));
+
 /**
- * True when a capability-backed feature also connects a business system ("Online shop integrated with our ERP"):
- * usesExternalSystem without the names of what the plan covers already ("integrated with Stripe"). `named` are the
+ * True when a capability-backed feature or a standard page also connects a business system ("Online shop integrated
+ * with our ERP", "Price list synced with our ERP"): usesExternalSystem without the names of what the plan covers already ("integrated with Stripe"). `named` are the
  * entries of the brief that the provider dependencies of the whole plan quote: a service one of them wants
  * ("Newsletter via Klaviyo") is covered for every feature. The names are cut from the text as written, whose
  * capitals usesExternalSystem reads, with a Polish ending ("Mailchimpem").
  */
-export function connectsBusinessSystem({ source, capabilities }: NormalizedFeature, named: readonly string[]): boolean {
+export function connectsBusinessSystem({ source, capabilities, standardPage }: NormalizedFeature, named: readonly string[]): boolean {
   const elsewhere = PROVIDER_SERVICES.filter((term) => named.some((entry) => wants(entry, [term])));
   const terms = [...capabilities.flatMap((capability) => COVERED[capability] ?? []), ...elsewhere, ...COVERED_ALWAYS]
     .map((term) => escapeRegExp(term).replaceAll("\\*", "\\p{L}*"))
     .join("|");
   const covered = new RegExp(`(?<![\\p{L}\\p{N}])(?:${terms})\\p{L}{0,3}(?![\\p{L}\\p{N}])(?:\\s+API)?(?:\\s+(?:and|i|oraz|&)(?=\\s))?\\s*`, "giu");
-  return capabilities.length > 0 && usesExternalSystem(source.replace(covered, ""));
+  const rest = source.replace(covered, "");
+  return capabilities.length > 0 ? usesExternalSystem(rest) : standardPage && pageExchangesData(source, rest);
 }

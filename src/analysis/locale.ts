@@ -1,7 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 import { containsTerm, normalizeText, siteLanguages } from "./features.js";
-import { LANGUAGE_NAMES } from "./languages.js";
+import { LANGUAGE_NAMES, languageCodes } from "./languages.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
 
@@ -91,12 +91,12 @@ export function canonicalLocale(tag: string): string {
   }
 }
 
-/** Languages named in the multilingual features, in order of first mention. */
+/** Languages named in the multilingual features, in order of first mention; those of a list of codes first. */
 function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   const words = features
     .filter((feature) => feature.capabilities.includes("multilingual"))
     .flatMap((feature) => normalizeText(feature.source).split(/[^a-z0-9]+/));
-  const tags: string[] = [];
+  const tags = features.flatMap((feature) => languageCodes(feature.source) ?? []);
   for (const word of words) {
     const tag = LANGUAGE_NAMES.find(([, names]) => containsTerm(word, names))?.[0];
     if (tag !== undefined && !tags.includes(tag)) tags.push(tag);
@@ -121,8 +121,10 @@ export function furtherLanguageFeatures(
 /**
  * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given
  * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale); otherwise
- * the one language the features state for the whole site ("English only") is taken, else Polish is
- * detected from the brief, falling back to English. A multilingual site with a single
+ * the one language the features state for the whole site ("English only") is taken, else the first of a
+ * list of language codes ("PL / EN / DE", whose others are added below), else Polish is detected from the
+ * brief, falling back to English. A Polish brief whose list leaves Polish out ("Wersje językowe: EN, DE")
+ * keeps it as the primary, as with a list of names. A multilingual site with a single
  * locale gets the languages its multilingual features name ("English, French and German" -> en,
  * fr, de); when none is named, a second locale is assumed: "en", or — when English is primary —
  * "pl" only for a Polish brief/audience. "Wersja polska" adds Polish only to a site whose primary
@@ -145,7 +147,9 @@ export function resolveLocales(
   } else {
     // Two different statements ("English only", "Tylko po polsku") contradict each other: neither is taken.
     const only = new Set(stated.filter((language) => language.only).map((language) => language.tag));
-    locales = [(only.size === 1 ? [...only][0] : undefined) ?? (polish ? "pl" : "en")];
+    const listed = features.flatMap((feature) => languageCodes(feature.source) ?? []);
+    const detected = polish && !listed.includes("pl") ? "pl" : (listed[0] ?? "en");
+    locales = [(only.size === 1 ? [...only][0] : undefined) ?? detected];
     assumed = true;
   }
 

@@ -18,7 +18,7 @@ const MODERNIZATION_TERMS = [
   "nowej wersji",
 ] as const;
 
-const MODERNIZATION_STEMS = "(?:redesign|moderni|refresh|migrat|migrac|rebuild|revamp|przebudow|odswiez)";
+const MODERNIZATION_STEMS = "(?:redesign|moderni|refresh|migrat|migrac|rebuild|revamp|przebudow|odswiez|przeprojektow|unowoczes)";
 
 /**
  * Sentences of `text`, normalized (lowercase, no diacritics). A line break and a "." / "!" / "?" / ";"
@@ -44,8 +44,10 @@ const CLAUSE_SEPARATOR = /([,:])/;
  * "bez przebudowy", "migracja nie jest potrzebna") so they do not count as modernization intent.
  * A negation applies within its own sentence only ("No budget. We want redesign" keeps the
  * redesign); a negation before the stem also stops at a ",", ":" or spaced dash ("No budget,
- * redesign of the website" keeps the redesign). The after-pattern ("Migration: not needed") may
- * still cross them. Returns normalized text (lowercase, no diacritics), sentences joined by " . ".
+ * redesign of the website" keeps the redesign). The after-pattern ("Migration: not needed", "Migracja
+ * strony - nie dotyczy") may follow them, but another subject after a comma keeps the work ("Przebudowa strony,
+ * zdjęcia nie są potrzebne"). Returns normalized text (lowercase, no diacritics),
+ * sentences joined by " . ".
  */
 export function stripNegatedModernization(text: string): string {
   const before = new RegExp(
@@ -53,7 +55,8 @@ export function stripNegatedModernization(text: string): string {
     "g",
   );
   const after = new RegExp(
-    `\\b${MODERNIZATION_STEMS}\\S*(?:\\s+\\S+){0,2}?\\s+(?:is\\s+|are\\s+)?(?:not\\s+(?:needed|planned|required|necessary)|unnecessary|niepotrzebn\\S*|nie\\s+(?:jest|sa)\\s+potrzebn\\S*|nie\\s+planujemy)`,
+    `\\b${MODERNIZATION_STEMS}[^\\s,]*(?:\\s+[^\\s,]+){0,3}?(?:\\s*,)?\\s+(?:is\\s+|are\\s+)?` +
+      "(?:not\\s+(?:needed|planned|required|necessary)|unnecessary|niepotrzebn\\S*|nie\\s+(?:jest|sa)\\s+(?:potrzebn|konieczn|wymagan|planowan)\\S*|nie\\s+planujemy|nie\\s+dotyczy|(?:nie|brak)$)",
     "g",
   );
   return normalizedSentences(text.replace(SPACED_DASH, " , "))
@@ -121,6 +124,34 @@ export function stripNegatedExistingSite(text: string): string {
     .join(" . ");
 }
 
+/** "Kompleksowa przebudowa", "Planujemy przebudowę", "Chcemy odświeżyć": what may stand before the work on the site. */
+const REBUILD_LEAD =
+  "(?:(?:kompleksow|calkowit|gruntown|peln|planowan|potrzebn|konieczn)[a-z]*(?: jest)?|projekt|celem jest|cel|chcemy|chce|chcielibysmy|planujemy|potrzebujemy|zlecamy|stworzenie|przygotowanie|wykonanie) ";
+const REBUILD =
+  "(?:przebudow(?:a|e|y|ac)|odswiez(?:enie|enia|yc)|z?moderniz(?:acja|acje|acji|owac)|migracj[aei]|przeprojektowani[ea]|unowoczesnieni[ea]|redesign|now(?:a wersja|a wersje|ej wersji))";
+/** One site: "przebudowa stron internetowych" is what an agency sells, "serwis samochodowy" and "witryna sklepowa" are places. */
+const ONE_SITE =
+  "(?:(?:naszej|naszego|calej|calego|firmowej|firmowego|nasza|cala|firmowa|nasz|caly|firmowy) )?" +
+  "(?:stron[ye]|witryn[ye](?! (?:sklepow|wystawow|chlodnicz))|portalu?|(?:sklepu?|serwisu?) (?:internetow|online|www)[a-z]*|" +
+  "serwisu?(?! (?:samochod|motoryz|motocykl|rower|komputer|narciar|opon|agd|rtv|gsm|telefon|sprzet|aut |napraw|techniczn|pogwarancyjn|klimatyz|grzewcz|maszyn|urzadzen)))(?![a-z])";
+/**
+ * The work on the client's one site as what the text is about ("Przebudowa strony hotelu"): Polish needs no word for
+ * "existing" there. Only at the start of a sentence, or after a spaced dash (" , ", see stripNegatedModernization):
+ * further on it may be a service of the client.
+ */
+const SITE_REBUILD = new RegExp(`(?:^| [.,] )(?:${REBUILD_LEAD})*${REBUILD} (?:i (?:${REBUILD}|rozbudow[aey]) )?${ONE_SITE}`);
+
+const SITE_WORK = "(?:redesign|rebuild|refresh|revamp|moderni[sz]ation|migration)";
+/**
+ * The same in English ("Redesign of the hotel website", "Hotel website redesign"). "Website redesign services" and
+ * "Website redesign for small businesses" are what an agency sells.
+ */
+const SITE_REBUILD_ENGLISH = new RegExp(
+  "(?:^| [.,] )(?:(?:a|an|the|our|full|complete|total|planned) )*(?:" +
+    `${SITE_WORK} of (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}(?:website|site|online (?:shop|store))(?= (?:for|of|with|and|to|in|[.,]) |$)|` +
+    `(?:(?!(?:and|for|of|in|on|we|you|that|which|who|does|do|not|no|without|offer(?:s|ing)?|provid(?:es?|ing)|sell(?:s|ing)?|deliver(?:s|ing)?|speciali[sz](?:es|ing)|doing) )[a-z0-9]+ ){0,4}?(?:website|online (?:shop|store)) ${SITE_WORK}(?= (?:(?:for|of) (?:an?|the|our|my) |(?:with|and) |[.,] )|$))`,
+);
+
 const BLOG_TERMS = [
   "blog*",
   "magazine*",
@@ -170,12 +201,15 @@ function result(
 export function classifyProject(brief: ProjectBrief, capabilities: Capability[]): Classification {
   const purpose = brief.project.purpose;
   const purposeAndNotes = `${purpose}\n${brief.notes ?? ""}`;
-  const modernizationIntent = containsTerm(stripNegatedModernization(purposeAndNotes), MODERNIZATION_TERMS);
+  const wanted = stripNegatedModernization(purposeAndNotes);
+  const siteRebuild = SITE_REBUILD.test(wanted) || SITE_REBUILD_ENGLISH.test(wanted);
+  const modernizationIntent = siteRebuild || containsTerm(wanted, MODERNIZATION_TERMS);
   const hasUrl = Boolean(brief.business?.existingWebsite);
-  // Without a URL, an existing site is still evident from "rebuild/migrate" + "current/old site".
+  // Without a URL, an existing site is still evident from "rebuild/migrate" + "current/old site" or "przebudowa strony".
   // Negated site wording ("we have no existing website") is not a reference to a current site.
   const describedSite =
-    !hasUrl && modernizationIntent && containsTerm(stripNegatedExistingSite(purposeAndNotes), EXISTING_SITE_TERMS);
+    !hasUrl &&
+    (siteRebuild || (modernizationIntent && containsTerm(stripNegatedExistingSite(purposeAndNotes), EXISTING_SITE_TERMS)));
   const hasExistingSite = hasUrl || describedSite;
   const reasons: string[] = [];
 

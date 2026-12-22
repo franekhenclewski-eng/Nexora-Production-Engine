@@ -418,6 +418,45 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     expect(ask(notes, ...features)).toBeUndefined();
   });
 
+  it.each([
+    "We also need a Google account",
+    "We need to set up a Google account for the company.",
+    "A Google Business account is needed.",
+    "We need Google accounts for the staff.",
+    "We also need a Mailchimp account.",
+    "We also need an Apple Developer account.",
+    "Potrzebne będzie konto Google",
+    "Klient musi mieć konto Google.",
+    "Potrzebne będą konta w Google i Mailchimp.",
+    "Trzeba też założyć konto na Allegro.",
+  ])("%s is about an account of the client", (notes) => {
+    expect(ask(notes)).toBeUndefined();
+  });
+
+  it.each([
+    "Clients must log in with Google",
+    "Clients should log in with their Google account.",
+    "Users need a Google account to sign in.",
+    "Customers need a Google account.",
+    "We need registration with a Google account.",
+    "We need customer accounts and a Google account.",
+    "Klienci muszą logować się kontem Google.",
+    "Potrzebne logowanie przez konto Google.",
+    "Rejestracja przez konto Google jest potrzebna.",
+    "Klienci powinni móc połączyć konto Google.",
+    "Potrzebne konto klienta i konto Google",
+    "Parents need a Google account to see the photos.",
+    "Students must have a Microsoft account.",
+    "Rodzice muszą mieć konto Google, żeby zobaczyć zdjęcia.",
+    "Uczniowie potrzebują konta Microsoft.",
+  ])("%s is a wish for user accounts", (notes) => {
+    expect(ask(notes)?.question).toContain(`"${notes}" (user-accounts)`);
+  });
+
+  it("an account with a payment provider still asks about the payments, not about user accounts", () => {
+    expect(ask("We need a Stripe account.")?.question).toContain('"We need a Stripe account." (payments)');
+  });
+
   // The third entry is null where the sentence may say how the planned thing works, not whether it is wanted.
   it.each<[string, string, string | null]>([
     ["We don't want to sell anything online, only take orders by e-mail.", "Online shop", "e-commerce"],

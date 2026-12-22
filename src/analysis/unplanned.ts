@@ -428,6 +428,23 @@ const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
 };
 const FORM_TERMS = ["form", "formularz*"] as const;
 
+const SERVICE =
+  "(?:google|microsoft|apple|meta|facebook|stripe|paypal|payu|przelewy24|tpay|mailchimp|mailerlite|hubspot|github|cloudflare|openai|canva|allegro|amazon|inpost|booksy|calendly)";
+/** An account with a service ("a Google account", "konto w Google"), which the client has or opens. */
+const SERVICE_ACCOUNT = new RegExp(
+  `(?<!\\p{L})(?:${SERVICE}(?: (?:business|developer|workspace|cloud|merchant|analytics|maps)){0,2} accounts?|` +
+    `kont(?:o|a|em) (?:(?:w|na|u) )?${SERVICE}(?: (?:i|oraz) ${SERVICE})?)(?!\\p{L})`,
+  "giu",
+);
+/** The visitors of the site: an account they need is about signing in. "Klient" and "the client" are the client. */
+const VISITORS = ["users", "customer*", "clients", "members", "visitors", "patients", "parents", "students", "klienci", "klientom", "klientow", "uzytkowni*", "pacjenci", "rodzice", "uczniowie", "studenci"] as const;
+
+/** True when the only accounts a sentence names are the client's own with a service. */
+function namesOwnAccountOnly(sentence: string): boolean {
+  const rest = sentence.replace(SERVICE_ACCOUNT, " ");
+  return rest !== sentence && !containsTerm(sentence, VISITORS) && !capabilitiesIn(rest).includes("user-accounts");
+}
+
 /** The capabilities a sentence of the notes asks for. */
 function wishedCapabilities(sentence: string): Capability[] {
   if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS) || isAboutElsewhere(sentence)) return [];
@@ -438,6 +455,7 @@ function wishedCapabilities(sentence: string): Capability[] {
         requiresPlainly(sentence, capability) ||
         (DECISIVE.includes(capability) && containsTerm(sentence, ["online", "internetow*"]))) &&
       !containsTerm(sentence, COLLABORATION_TERMS[capability] ?? []) &&
+      (capability !== "user-accounts" || !namesOwnAccountOnly(sentence)) &&
       (capability !== "contact-form" || containsTerm(sentence, FORM_TERMS)),
   );
 }
