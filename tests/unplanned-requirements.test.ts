@@ -252,6 +252,15 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Google Calendar"], ["Contact form"]],
     [["WordPress with Elementor"], ["Contact form"]],
     [["React"], ["Contact form"]],
+    // The plan only offers these, as one of several.
+    [["Netlify", "Resend"], ["Contact form"]],
+    [["Vercel"], ["Contact form"]],
+    [["Cloudflare Pages"], ["Contact form"]],
+    [["Supabase", "Auth.js", "Netlify"], ["Member login area"]],
+    [["Decap CMS"], ["Blog"]],
+    [["Sanity"], ["Online shop", "Blog"]],
+    [["Payload"], ["Online shop", "Blog"]],
+    [["Mapbox"], ["Location map"]],
     [["No cookies", "Storybook", "Material Design", "SOC 2 compliance"], ["Contact form", "Newsletter"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
@@ -262,7 +271,7 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     const { brief: _brief, ...rest } = result;
     for (const entry of mustUse) expect(JSON.stringify(rest)).toContain(entry);
     expect(renderPlanMarkdown(result)).toContain(mustUse[0]);
-    expect(result.stack.constraintNotes.join()).not.toContain("no part of the plan");
+    expect(result.stack.constraintNotes.join()).not.toContain("does not settle on it");
     const rank = { blocking: 0, important: 1, optional: 2 };
     const ranks = result.gaps.map((entry) => rank[entry.severity]);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
@@ -300,8 +309,18 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     ["GDPR compliance", ["Contact form", "Newsletter"]],
     ["Zgodność z RODO", ["Contact form", "Newsletter"]],
     ["Cookie banner", ["Contact form", "Newsletter"]],
+    ["PostgreSQL", ["Member login area"]],
+    ["Drizzle ORM", ["Member login area"]],
+    ["Stripe / PayU", ["Online shop"]],
+    ["Sitemap", ["Contact form"]],
+    ["HubSpot", ["Integration with HubSpot / Salesforce"]],
   ])("%s is planned and gives none", (entry, features) => {
     expect(gap(plan([entry], features), "must-use-unplanned")).toBeUndefined();
+  });
+
+  it.each(["Netlify", "Netlify / Vercel"])("a host that constraints.hosting sets (%s) gives none", (hosting) => {
+    const result = buildPlan(brief({ constraints: { mustUse: ["Netlify"], hosting } }));
+    expect(gap(result, "must-use-unplanned")).toBeUndefined();
   });
 });
 

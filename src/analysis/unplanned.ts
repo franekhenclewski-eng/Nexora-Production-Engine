@@ -493,10 +493,26 @@ const SAME_AS: readonly (readonly [RegExp, string])[] = [
   [/^rwd$|^responsive (?:web ?)?design$|^responsywn[a-z]*(?: strona)?$|^mobile first$/, "responsive"],
 ];
 
+/** What a text only offers: "e.g." lists, "A / B" and the two ways to sign in. */
+const OFFERED = [
+  /(?<![a-z])e\.g\.(?:(?![.?!](?:\s|$))[^);:])*/gi,
+  /\([^()]* \/ [^()]*\)/g,
+  /(?<![\p{L}\p{N}.])[\p{L}\p{N}.]+(?: \p{Lu}[\p{L}\p{N}.]*)*(?: \/ [\p{L}\p{N}.]+(?: \p{Lu}[\p{L}\p{N}.]*)*)+/gu,
+  /Auth\.js(?= with OAuth apps, or )|, or Supabase Auth/g,
+] as const;
+
+/** A text of the plan without what it only offers; what it quotes is the client's and stays. */
+const withoutOffers = (text: string): string =>
+  text
+    .split(/("[^"]*")/)
+    .map((part) => (part.startsWith('"') ? part : OFFERED.reduce((left, pattern) => left.replace(pattern, " "), part)))
+    .join("");
+
 /**
- * Gap for the constraints.mustUse entries reflected nowhere in the plan (NX-AUD-090): no gap, stack choice,
- * dependency or workflow names them. A known platform counts by its name ("Next.js 15"), unless the entry
- * names another product with it ("WordPress with Elementor").
+ * Gap for the constraints.mustUse entries the plan does not settle on (NX-AUD-090): no gap, stack choice,
+ * dependency or workflow names them, or only as one of several options ("e.g. Resend / Formspree"). A known
+ * platform counts by its name ("Next.js 15"), unless the entry names another product with it ("WordPress with
+ * Elementor").
  */
 export function mustUseGap(
   brief: ProjectBrief,
@@ -511,17 +527,26 @@ export function mustUseGap(
   if (entries.length === 0) return undefined;
   const { gaps, stack, dependencies, workflows } = plan;
   const base = `${stack.framework} ${stack.cms ?? ""}`;
-  const planned = ` ${wordsOf(
-    [
-      ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
-      ...Object.values(stack).flat().map(String),
-      ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
-      ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
-    ].join("\n"),
-  ).join(" ")} `;
+  const { alternatives: _alternatives, rationale: _rationale, hosting, ...chosen } = stack;
+  const asText = (texts: readonly string[]): string => ` ${wordsOf(texts.join("\n")).join(" ")} `;
+  const hostedByClient = brief.constraints?.hosting !== undefined;
+  const settled = [
+    ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
+    ...(hostedByClient ? [hosting] : []),
+  ];
+  const mayOffer = [
+    ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
+    ...Object.values(chosen).flat().map(String),
+    ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
+    ...(hostedByClient ? [] : [hosting]),
+  ];
+  const planned = asText([...settled, ...mayOffer.map(withoutOffers)]);
+  const withOffers = asText([...settled, ...mayOffer]);
   const names = (words: readonly string[]): boolean => planned.includes(` ${words.join(" ")} `);
   const missing = entries.filter((entry) => {
     const words = wordsOf(entry);
+    // An entry that offers a choice itself ("Stripe / PayU") is met by the same choice in the plan.
+    if (entry.includes("/") && withOffers.includes(` ${words.join(" ")} `)) return false;
     if (names(words) || BUILT_ON.some(([entry, on]) => entry.test(words.join(" ")) && on.test(base))) return false;
     const core = words.filter((word) => !MUST_USE_FILLER.test(word));
     if (SAME_AS.some(([name, planned]) => name.test(core.join(" ")) && names([planned]))) return false;
@@ -540,8 +565,8 @@ export function mustUseGap(
     id: "must-use-unplanned",
     field: "constraints.mustUse",
     severity: "important",
-    question: `${quoted}: required by constraints.mustUse, but no part of the plan mentions it. How should the website use or meet it?`,
-    assumption: `Required by the client and not planned yet: ${quoted}. The role of each is confirmed with the client in the architecture workflow.`,
+    question: `${quoted}: required by constraints.mustUse, but the plan does not settle on it. How should the website use or meet it?`,
+    assumption: `Required by the client and not settled in the plan yet: ${quoted}. The role of each is confirmed with the client in the architecture workflow.`,
   };
 }
 
