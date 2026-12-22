@@ -17,6 +17,11 @@ updates:
       # latest release: newer types would let code that needs a newer Node pass the typecheck.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # TypeScript stays on 6.0.x: typescript-eslint's peer range is ">=4.8.4 <6.1.0", which excludes every newer
+      # minor and major (Part I finding 080, ADR-0004). tests/dependabot.test.ts compares this entry with the peer
+      # range in package-lock.json and fails when typescript-eslint supports a newer TypeScript: remove it then.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
