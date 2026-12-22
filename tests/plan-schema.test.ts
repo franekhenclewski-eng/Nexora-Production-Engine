@@ -53,10 +53,11 @@ describe("ProjectPlanSchema accepts the engine's plans unchanged", () => {
     expectOnContract(asJson(buildPlan(loaded.brief, options)), file);
   });
 
-  it("the plans of 200 generated briefs", () => {
+  // 200 briefs in parts, so that none comes near the time limit of a test on a busy machine.
+  it.each([1, 51, 101, 151])("the plans of the 50 generated briefs from seed %i", (first) => {
     const seen = { readiness: new Set<string>(), modes: new Set<string>(), sources: new Set<string | undefined>() };
     let excluded = 0;
-    for (let seed = 1; seed <= 200; seed += 1) {
+    for (let seed = first; seed < first + 50; seed += 1) {
       const brief = randomBrief(seed);
       const plan = buildPlan(brief, options);
       expectOnContract(asJson(plan), `seed ${seed}: ${JSON.stringify(brief)}`);
@@ -65,7 +66,7 @@ describe("ProjectPlanSchema accepts the engine's plans unchanged", () => {
       for (const workflow of plan.workflows) seen.modes.add(workflow.mode);
       excluded += plan.features.filter((feature) => feature.excluded).length;
     }
-    // The generated briefs reach the optional and union parts of the contract.
+    // Each part reaches the optional and union parts of the contract.
     expect([...seen.readiness].sort()).toEqual(expect.arrayContaining(["blocked", "ready-with-assumptions"]));
     expect([...seen.modes].sort()).toEqual(["configure", "custom", "reuse"]);
     expect(seen.sources).toEqual(new Set([undefined, "preferredStack", "mustUse"]));
