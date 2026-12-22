@@ -84,7 +84,7 @@ and whitespace included, is collapsed: "Online shop", "Online shop." and "online
 | Class | Fields | Delivered by |
 | --- | --- | --- |
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities; `core-development` builds user accounts, search, galleries and file downloads (each a configure note), `deployment-preparation` sets up analytics, and several languages configure the workflows they concern |
-| Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
+| Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note). A page that shows data of an outside system ("Price list synced with our ERP") also gets an access dependency |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
 | Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of a function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A refusal that says more or names no function ("We don't want the shop to be slow", "We don't want accounts, not counting staff", "No downtime", "Nie zmieniać adresów URL"), or a refusal in a sentence next to something wanted ("Loyalty cards, we don't want an app"), excludes nothing; the report lists it as "excluded (negated in the brief)" |
 
@@ -94,7 +94,8 @@ with a page or a plainly named bespoke function ("Booking with a 3D room configu
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
 `feature-parts-unplanned` gap quotes it. Other bespoke wording next to a capability (AI, a dashboard, a loyalty
 programme, a job board) gives no gap: list it as a feature of its own. A system the feature connects ("integrated with
-our ERP") is an access dependency.
+our ERP") is an access dependency. A loyalty programme as the feature itself is custom; its rules or a page about it are
+a standard page.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),

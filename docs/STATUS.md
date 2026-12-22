@@ -185,8 +185,14 @@ the assessment is done.
   nothing but the language of the site or shop sets the locales ("English only", "Wersja ukraińska", "Strona także po
   angielsku", "Język strony: polski", "Languages: Polish and English", "Online shop, English only"). The same words
   beside another feature ("Contact form, English only") or in the purpose do not, and in the notes they give a
-  question. A list of language names without a heading ("Norwegian and English") stays a custom feature, and
-  "Przepisy w wersji włoskiej" is read as an Italian version of the site (NX-AUD-089).
+  question. A list of language codes sets them too ("PL / EN / DE", "Wersje językowe: PL, EN, UA"); a Polish brief
+  whose list leaves Polish out keeps Polish first. A list of language names without a heading ("Norwegian and
+  English") stays a custom feature, codes written as "PL-EN" are not read, and "Przepisy w wersji włoskiej" is read as
+  an Italian version of the site (NX-AUD-089).
+- A rebuild of an existing site is recognized from the purpose or the notes when they name the work and the one site
+  ("Przebudowa strony hotelu", "Hotel website redesign"); other wording ("Zmiana wyglądu strony", "Nowa odsłona strony")
+  needs `business.existingWebsite` or the type. A rebuild that the notes postpone ("w przyszłości") counts as wanted now
+  (NX-AUD-088).
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
 - Microsoft 365 connector scopes (`Files.Read.All`, `Files.ReadWrite.All`) are account-wide; keeping the work inside
   "Nexora documents" is procedural, not technical. Client data lives in its `Clients/<project>/` subfolders, with
