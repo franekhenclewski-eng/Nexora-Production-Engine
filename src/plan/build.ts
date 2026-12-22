@@ -142,7 +142,7 @@ function adaptWorkflowsToStack(workflows: PlannedWorkflow[], stack: StackRecomme
     entry === TYPESCRIPT_TOOLCHAIN.lint ? toolchain.lint : entry === TYPESCRIPT_TOOLCHAIN.unit ? toolchain.unit : [entry];
   return workflows.map((workflow) => ({
     ...workflow,
-    steps: workflow.steps.map((step) => step.replace(TYPESCRIPT_SCAFFOLD, toolchain.scaffold)),
+    steps: workflow.steps.map((step) => step.replaceAll(TYPESCRIPT_SCAFFOLD, () => toolchain.scaffold)),
     validation: [...new Set(workflow.validation.flatMap(replace))],
   }));
 }
