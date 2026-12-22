@@ -850,12 +850,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   suffix, such as `SMTP_PASSWORD` or `STRIPE_SECRET_KEY`). To keep code and templates out, a prefixed name counts
   only with a value that holds a digit and is not a placeholder (`your-…`, `change…`, `twoj…`), a call or a member
   (`config.mail.password`); a URL password only with 8 or more characters and a digit, and not for `localhost` or an
-  `example` host. Under a name without a prefix or suffix (`password`, `apiKey`), a value that is only an
-  environment reference (`process.env.X` or `import.meta.env.X`, also with `!` or an empty-string fallback) is not
-  reported; one that goes on in any other way (a literal fallback, a second reference, a condition, a cast, a
-  comment) is. After a closing bracket or quote, or on the next line, only one that goes on with `|`, `?`, `&`, `+`,
-  `.`, `/` or `as` is: a comparison there, or a fallback after two brackets (`((password = process.env.X)) || "…"`),
-  is missed. Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list
+  `example` host. Under a name without a prefix or suffix (`password`, `apiKey`), any value of 16 or more characters
+  is reported, an environment reference (`password: process.env.X`) included, so such code needs another name or
+  spelling. Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list
   (`SMTP_PASSWORD_PL`, `API_KEY_PAYU`), or under a prefixed token name without `_token` (`githubAuthToken`); one
   after a type annotation (`password: string = "…"`) or passed to a call (`define('DB_PASSWORD', …)`); a fallback
   under a prefixed name, unless it directly follows a reference whose own name looks secret; and a

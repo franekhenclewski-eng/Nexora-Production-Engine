@@ -444,7 +444,7 @@ describe("policy check regressions", () => {
   // Values are built at runtime, as above: no literal here has the shape of a secret.
   const RANDOM = "x9Y8z7W6v5U4t3S2r1Q0";
   const LIVE = "live";
-  // An environment reference with a fallback is a finding in this file too, so it is built the same way.
+  // An environment reference under an unprefixed name is a finding in this file too, so it is built the same way.
   const ENV = "process.env";
   const leakFiles = (lines: string[]): string[] => {
     const root = tempDir();
@@ -485,8 +485,12 @@ describe("policy check regressions", () => {
     expect(leakFiles(leaks)).toEqual(leaks);
   });
 
-  it("NX-AUD-099: finds an environment reference that is not the whole value of an unprefixed name", () => {
+  it("NX-AUD-099: still finds every environment reference under an unprefixed name, whatever follows it", () => {
     const leaks = [
+      `secret: ${ENV}.STRIPE_SECRET_KEY,`,
+      `const mail = {\n  password: ${ENV}.SMTP_PASSWORD\n};`,
+      `connect({ host, password: ${ENV}.SMTP_PASSWORD });`,
+      `apiKey: ${"import.meta"}.env.VITE_MAPS_API_KEY_2, // "${RANDOM}"`,
       `password: ${ENV}.SMTP_PASSWORD! || "${RANDOM}",`,
       `password: ${ENV}.SMTP_PASSWORD ?? ${ENV}.MAIL_PASSWORD ?? "${RANDOM}",`,
       `password: ${ENV}.SMTP_PASSWORD || "Zima2026haslo",`,
@@ -507,7 +511,7 @@ describe("policy check regressions", () => {
     expect(leakFiles(leaks)).toEqual(leaks);
   });
 
-  it("NX-AUD-099: passes placeholders, empty entries, environment references and ordinary text", () => {
+  it("NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text", () => {
     expect(
       leakFiles([
         "STRIPE_SECRET_KEY=your-key-here",
@@ -515,14 +519,6 @@ describe("policy check regressions", () => {
         "SMTP_PASSWORD=\nNEXT_PUBLIC_SITE_URL2=https://example.com/pl/2026",
         "STRIPE_SECRET_KEY=process.env.STRIPE_SECRET_KEY",
         "const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);",
-        "secret: process.env.STRIPE_SECRET_KEY,",
-        'password: process.env.SMTP_PASSWORD_V2 ?? "",',
-        "password: process.env.SMTP_PASSWORD!,",
-        "apiKey: process.env.RESEND_API_KEY",
-        `const mail = {\n  password: ${ENV}.SMTP_PASSWORD\n};`,
-        "const secret = process.env.AUTH_SECRET;\r",
-        "connect({ host, password: process.env.SMTP_PASSWORD });",
-        "apiKey: import.meta.env.VITE_MAPS_API_KEY_2,",
         "SMTP_PASSWORD=your-smtp-password-from-2026",
         "NEXTAUTH_SECRET=change-me-in-production-1",
         "NEXTAUTH_SECRET=${NEXTAUTH_SECRET_2026_PRODUCTION}",
@@ -554,7 +550,6 @@ describe("policy check regressions", () => {
         "NEXTAUTH_SECRET=zmien-mnie-przed-wdrozeniem-1",
         "DATABASE_URL=postgres://uzytkownik:haslo1234@db.klient.pl:5432/app",
         "DATABASE_URL=postgres://user:twoje-haslo-1@db.klient.pl:5432/app",
-        'secret: process.env.AUTH_SECRET ?? "",',
         "if (hasPassword || isValidPasswordResetV2) return;",
       ]),
     ).toEqual([]);
