@@ -85,7 +85,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P24 | ledger: schema Phase A | Merged on 2026-12-22 as PR #8 (1a0fc71) |
 | P25 | ledger: registry tooling | Merged on 2026-12-22 as PR #9 (ce11366) |
 | P26 | ledger: back-fill | Merged on 2026-12-22 as PR #12 (12c5473) |
-| P27 | gate: posted commits in heads | In progress |
+| P27 | gate: posted commits in heads | Merged on 2026-12-22 as PR #13 (7bf51cb) |
 | P14, P16–P18 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
