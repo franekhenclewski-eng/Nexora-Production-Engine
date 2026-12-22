@@ -239,9 +239,9 @@ function renderNotes(notes: string | undefined): string[] {
   const paragraphs = (notes ?? "").split(LINE_BREAKS).map(inline).filter((line) => line !== "");
   if (paragraphs.length === 0) return [];
   return [
-    "## Notes from the brief (not interpreted)",
+    "## Notes from the brief",
     "",
-    "Quoted as written: the plan is built from the features and constraints, and nothing here is planned unless it is listed there.",
+    "Quoted as written. The notes are read only for a redesign or migration, the platform being left and the language of the brief; any other requirement here gives at most a question and is planned only when the features or constraints list it.",
     "",
     ...paragraphs.flatMap((line, index) => (index === 0 ? [`> ${line}`] : [">", `> ${line}`])),
     "",
