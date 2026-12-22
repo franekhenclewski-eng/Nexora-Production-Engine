@@ -11,6 +11,7 @@ import type {
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
 import { containsTerm, excludedCapabilities, NEGATORS, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+import { LANGUAGE_NAMES } from "./languages.js";
 
 /**
  * Gaps for what the brief says and the plan leaves out: wording in the purpose, the goal, the notes, a part
@@ -429,6 +430,28 @@ function wishedCapabilities(sentence: string): Capability[] {
   );
 }
 
+const LANGUAGE = `(?:${LANGUAGE_NAMES.flatMap(([, names]) => names).join("|").replaceAll("*", "[a-z]*")})`;
+const NEXT_LANGUAGE = `(?:, |,? (?:and|or|i|oraz) )(?:(?:in|po|w jezyku) )?${LANGUAGE}`;
+/** The site and then its language, with nothing but the wish between them ("The site should also be available in German"). */
+const SITE_LANGUAGE = new RegExp(
+  // "The brief for the site in German", "Teksty na stronę po niemiecku": something else is in that language.
+  "(?<![a-z]|(?<![a-z])(?:about|for|of|on|na|o|dla|do) (?:(?:the|our|this|your|new|nasz[a-z]*|nowa|te) )*)" +
+    "(?:(?:web ?)?site(?: (?:is|be|will|should|must|needs?|has|have|to|also|available|published|written))* in(?: both)?|" +
+    "(?:strona|strone|witryna|witryne|serwis)(?: (?:internetow[ae]|www|ma|musi|powinna|powinien|bedzie|jest|byc|takze|rowniez|tez|dostepn[aey]))* (?:po|w jezyku)) " +
+    `(${LANGUAGE}(?:${NEXT_LANGUAGE})*)(?!${NEXT_LANGUAGE})` +
+    "(?= ?(?:$|[^a-z ]|(?:language|too|also|as|and|but|for|because|by|tez|takze|rowniez|i|a|ale|oraz|dla|bo)(?![a-z])))",
+);
+
+/** The languages a sentence of the notes asks the site for and the plan does not have, as tags. */
+function wishedLanguages(sentence: string, locales: readonly string[]): string[] {
+  if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS) || isNegated(sentence)) return [];
+  const named = SITE_LANGUAGE.exec(normalizeText(sentence))?.[1];
+  if (named === undefined) return [];
+  return LANGUAGE_NAMES.filter(([, names]) => containsTerm(named, names))
+    .map(([tag]) => tag)
+    .filter((tag) => !locales.some((locale) => locale.split("-")[0] === tag));
+}
+
 /** "We do not want ..." as the negation the feature rules read, without the site it is about, a courtesy or "at this stage". */
 function asRefusal(sentence: string): string {
   return sentence
@@ -443,7 +466,8 @@ function asRefusal(sentence: string): string {
 }
 
 /**
- * Gap for sentences of the notes that name a capability the plan lacks, or refuse one it has (NX-AUD-091).
+ * Gap for sentences of the notes that name a capability or a language of the site the plan lacks, or refuse a
+ * capability it has (NX-AUD-091).
  * No other rule reads requirements there. `asked`: capabilities another gap already asks about.
  */
 export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: readonly Capability[]): RequirementGap | undefined {
@@ -457,7 +481,12 @@ export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: re
     const wished = wishedCapabilities(sentence).filter(
       (capability) => !profile.capabilities.includes(capability) && !asked.includes(capability),
     );
-    if (wished.length > 0) missing.push(`${quote(sentence)} (${wished.join(", ")})`);
+    const languages = wishedLanguages(sentence, profile.locales);
+    const named = [
+      ...wished.filter((capability) => capability !== "multilingual" || languages.length === 0),
+      ...(languages.length > 0 ? [`language: ${languages.join(", ")}`] : []),
+    ];
+    if (named.length > 0) missing.push(`${quote(sentence)} (${named.join(", ")})`);
   }
   if (missing.length + contradicted.length === 0) return undefined;
   const readings = [

@@ -466,6 +466,46 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     expect(ask(notes, "Online shop", "Online booking", "Online payments")).toBeUndefined();
   });
 
+  it.each<[string, string]>([
+    ["Strona ma być także po niemiecku.", "de"],
+    ["The site should also be available in German.", "de"],
+    ["We want the website in English and in German.", "de"],
+    ["The site must be in English, French and German.", "de, fr"],
+    ["Strona powinna być dostępna w języku ukraińskim.", "uk"],
+    ["Chcemy stronę po polsku i niemiecku.", "de"],
+  ])("%s asks for a language the plan does not have", (notes, languages) => {
+    const polish = /strona|stronę/i.test(notes);
+    const found = gap(buildPlan(brief({ notes, ...(polish ? { purpose: "Zaprezentować pracownię" } : {}) })), "notes-requirements");
+    expect(found?.question).toContain(`"${notes}" (language: ${languages})`);
+  });
+
+  it.each([
+    "Our German clients like the site.",
+    "The site should be in English.",
+    "The site should not be in German.",
+    "The site does not have to be available in German.",
+    "The site could be in German later.",
+    "Our current site is in German.",
+    "The competitor has a site in German.",
+    "Please write to us about the site in German.",
+    "The brief for the site is in German.",
+    "We will send the texts for the site in German.",
+    "The photos on the site have captions in German.",
+    "We speak German on the phone.",
+    "The site should be in the style of our German office.",
+    "The site should be in German colours.",
+    "Strona ma być po niemiecku później.",
+    "Teksty na stronę wyślemy po angielsku.",
+    "Teksty na stronę po angielsku wyślemy w maju.",
+  ])("%s asks for no language", (notes) => {
+    expect(ask(notes)).toBeUndefined();
+  });
+
+  it("a language the site already has is not asked about", () => {
+    expect(gap(buildPlan(brief({ purpose: "Zaprezentować pracownię", notes: "Strona ma być po polsku." })), "notes-requirements")).toBeUndefined();
+    expect(ask("The site should also be available in German.", "Contact form", "German version")).toBeUndefined();
+  });
+
   it("without notes the plan and the report have nothing about them", () => {
     const plan = buildPlan(brief());
     expect(gap(plan, "notes-requirements")).toBeUndefined();
