@@ -86,8 +86,17 @@ and whitespace included, is collapsed: "Online shop", "Online shop." and "online
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
 | Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of a function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A refusal that says more or names no function ("We don't want the shop to be slow", "We don't want accounts, not counting staff", "No downtime", "Nie zmieniać adresów URL"), or a refusal in a sentence next to something wanted ("Loyalty cards, we don't want an app"), excludes nothing; the report lists it as "excluded (negated in the brief)" |
 
-Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
-AI, dashboard, ...) stay custom.
+Capabilities take precedence over standard pages and over bespoke functionality: a feature that names a calculator, a
+configurator, AI or a dashboard is custom only when it names no capability. A feature that names a capability together
+with a page or a plainly named bespoke function ("Booking with a 3D room configurator", "Contact form, about us and
+pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
+`feature-parts-unplanned` gap quotes it. Other bespoke wording next to a capability (AI, a dashboard, an integration)
+gives no gap: list it as a feature of its own.
+
+The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
+to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
+`notes-requirements` (notes that name a capability the plan lacks or refuse one it has) and `must-use-unplanned`
+(`constraints.mustUse` entries reflected nowhere in the plan).
 
 ### Plan contract (`ProjectPlan`)
 
@@ -113,7 +122,8 @@ The plan records what it was made from and which project it belongs to:
 | `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know |
 
-The Markdown report shows the slug, the planning date and the engine version, but not the embedded brief. As the JSON
+The Markdown report shows the slug, the planning date and the engine version, but of the embedded brief only the notes, as an
+escaped quotation marked as not interpreted. As the JSON
 plan contains the whole brief and the report quotes parts of it, the plan of a real client is client data in either
 format and is never committed ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)); the only
 plans in the repository are the golden plans of `examples/briefs/`, which is for briefs written as examples only.

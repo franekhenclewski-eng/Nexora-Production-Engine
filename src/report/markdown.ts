@@ -231,10 +231,24 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
   return lines;
 }
 
+/** The brief's notes as an escaped quotation, each line a paragraph of its own; nothing without notes. */
+function renderNotes(notes: string | undefined): string[] {
+  const paragraphs = (notes ?? "").split(LINE_BREAKS).map(inline).filter((line) => line !== "");
+  if (paragraphs.length === 0) return [];
+  return [
+    "## Notes from the brief (not interpreted)",
+    "",
+    "Quoted as written: the plan is built from the features and constraints, and nothing here is planned unless it is listed there.",
+    "",
+    ...paragraphs.flatMap((line, index) => (index === 0 ? [`> ${line}`] : [">", `> ${line}`])),
+    "",
+  ];
+}
+
 /**
  * Render a project plan as a Markdown document for the user and the delivery team.
  * Output is a pure function of the plan (it never reads the clock: every date in it comes from the plan),
- * so it can be compared between runs. The embedded brief is not rendered.
+ * so it can be compared between runs. Of the embedded brief only the notes are rendered.
  */
 export function renderPlanMarkdown(plan: ProjectPlan): string {
   const { classification, profile, stack } = plan;
@@ -277,6 +291,8 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
     ),
     "",
   );
+
+  lines.push(...renderNotes(plan.brief.notes));
 
   lines.push("## Blocking questions", "");
   lines.push(...bullets(plan.blockingQuestions, "None — nothing blocks the start of work."), "");

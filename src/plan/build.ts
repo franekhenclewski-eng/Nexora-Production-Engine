@@ -1,8 +1,9 @@
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES, sortGaps } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
+import { mustUseGap } from "../analysis/unplanned.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
@@ -66,13 +67,16 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities, features);
   const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
-  const gaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
+  const requirementGaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
   const stack = selectStack(brief, profile);
   const workflows = adaptWorkflowsToStack(
     filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
     stack,
   );
   const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features), workflows);
+  // Only now is it known which constraints.mustUse entries the plan took up.
+  const unplanned = mustUseGap(brief, { gaps: requirementGaps, stack, dependencies, workflows });
+  const gaps = unplanned ? sortGaps([...requirementGaps, unplanned]) : requirementGaps;
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,

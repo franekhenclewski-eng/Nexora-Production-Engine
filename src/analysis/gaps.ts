@@ -18,6 +18,7 @@ import {
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
 import { isDynamicProfile } from "./profile.js";
+import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
  * Payment providers (merchant accounts) recognised in constraints.mustUse and in payment features
@@ -667,7 +668,7 @@ function deadlineFeasibilityGap(deadline: string, today: string): RequirementGap
       field: "constraints.deadline",
       severity: "important",
       question: `The deadline ${deadline} is not after the planning date ${today}: what is the actual launch date?`,
-      assumption: `The deadline ${deadline} has already passed and is treated as outdated: a new launch date is agreed with the client at intake, and the plan follows a standard timeline until then.`,
+      assumption: `The deadline ${deadline} has already passed and is treated as outdated: a new launch date is agreed with the client at intake, and the work follows the workflow order of the plan until then.`,
     };
   }
   return {
@@ -1222,6 +1223,9 @@ export function analyzeGaps(
     });
   }
 
+  const unlisted = unlistedCapabilitiesGap(brief, profile, features);
+  if (unlisted) gaps.push(unlisted.gap);
+
   const secondLanguageOpen = has("multilingual") && profile.locales.length === 1;
   if (secondLanguageOpen) {
     gaps.push({
@@ -1258,7 +1262,7 @@ export function analyzeGaps(
       field: "constraints.deadline",
       severity: "optional",
       question: "Is there a fixed launch date or deadline?",
-      assumption: "No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
+      assumption: "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     });
   } else if (options.today !== undefined) {
     const feasibility = deadlineFeasibilityGap(deadline, options.today);
@@ -1443,6 +1447,12 @@ export function analyzeGaps(
     });
   }
 
+  const featureParts = featurePartsGap(features);
+  if (featureParts) gaps.push(featureParts);
+
+  const notes = notesGap(brief, profile, unlisted?.capabilities ?? []);
+  if (notes) gaps.push(notes);
+
   if (!brief.goals.kpis || brief.goals.kpis.length === 0) {
     gaps.push({
       id: "kpis",
@@ -1504,6 +1514,10 @@ export function analyzeGaps(
     });
   }
 
-  // Array.prototype.sort is stable, so the insertion order above is kept within each severity.
-  return gaps.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+  return sortGaps(gaps);
+}
+
+/** Blocking, important, optional; Array.prototype.sort is stable, so the order is kept within each severity. */
+export function sortGaps(gaps: readonly RequirementGap[]): RequirementGap[] {
+  return [...gaps].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 }
