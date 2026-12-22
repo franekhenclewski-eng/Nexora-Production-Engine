@@ -396,6 +396,10 @@ describe("001: a preferredStack without a framework is used with the required on
     ["TypeScript and Tailwind CSS", ["Next.js"], "Next.js + TypeScript and Tailwind CSS", "TypeScript", /next-intl/],
     ["React", ["Next.js"], "Next.js + React", "TypeScript", /next-intl/],
     ["TypeScript i Tailwind CSS", ["Nuxt"], "Nuxt + TypeScript i Tailwind CSS", "TypeScript", /Nuxt i18n/],
+    // Words the reader does not know next to a required framework do not change its i18n routing.
+    ["TypeScript, NextAuth", ["SvelteKit"], "SvelteKit + TypeScript, NextAuth", "TypeScript", /SvelteKit's i18n/],
+    ["TypeScript, decide on the rest next month", ["Nuxt"], "Nuxt + TypeScript, decide on the rest next month", "TypeScript", /Nuxt i18n/],
+    ["Material UI, Gastrofy", ["Nuxt"], "Nuxt + Material UI, Gastrofy", "TypeScript", /Nuxt i18n/],
     ["Tailwind CSS, no jQuery", ["Django"], "Django + Tailwind CSS", "Python", /Django's i18n/],
     ["React with a FastAPI backend", ["Next.js"], "Next.js with React with a FastAPI backend", "TypeScript", /next-intl/],
   ])("preferredStack %s with mustUse %j gives %s", (preferredStack, mustUse, framework, language, i18n) => {

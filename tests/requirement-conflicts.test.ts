@@ -917,6 +917,14 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["WordPress/Vue/Nuxt", [], SITE, { cms: GIT_CMS, data: null }],
     ["WordPress/WooCommerce/Next.js", [], SHOP, { cms: null, data: COMMERCE }],
     ["WordPress/PHP/Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js (React) / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress (PHP) / Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js / (WordPress)", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress and/or Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress i/lub Astro", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js + Tailwind / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js, Tailwind CSS / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js and TypeScript / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
     ["Next.js, no WordPress/Wix", [], SITE, { cms: GIT_CMS, data: null }],
     ["Shopify/Wix", [], SHOP, { cms: null, data: COMMERCE }],
     ["Next.js with Sanity/Strapi", [], SITE, { cms: GIT_CMS, data: null }],
@@ -956,8 +964,11 @@ describe("a text that stays plain next to those", () => {
     ["React/Next.js, Sanity", "Sanity"],
     ["Vue/Nuxt with Storyblok", "Storyblok"],
     ["Vue / Nuxt + Strapi", "Strapi"],
+    ["Next.js/TypeScript + Sanity", "Sanity"],
+    ["Next.js with Sanity/Vercel", "Sanity"],
+    ["Next.js (TypeScript/React) with Sanity", "Sanity"],
     ["React/Next.js + Shopify", "Commerce platform: Shopify"],
-  ])("%s: the slash joins a UI library and its framework", (preferredStack, chosen) => {
+  ])("%s: the slash separates no two platforms to choose from", (preferredStack, chosen) => {
     const plan = buildPlan(brief([chosen.includes("Shopify") ? "Online shop" : "Blog"], { constraints: { preferredStack } }));
     expect(gap(plan, "preferred-stack-unclear")).toBeUndefined();
     expect(plan.stack.framework).toBe(preferredStack);

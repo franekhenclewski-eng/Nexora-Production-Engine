@@ -871,10 +871,11 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
   }
   if (namesPartOnly(kinds)) return undefined;
   // A slash may mean "or" ("WordPress/Astro", "WordPress/React/Next.js"), unless it joins a framework and its UI library
-  // ("React/Next.js") or WordPress and its plugin ("WordPress / WooCommerce").
+  // ("React/Next.js") or WordPress and its plugin ("WordPress / WooCommerce"). It compares the names nearest to it, also
+  // past tools and brackets ("Next.js (React) / WordPress") and in "and/or".
   const parts = (name: string): readonly string[] =>
     name === "WordPress" ? ["WooCommerce"] : (FRAMEWORK_PROFILES.find((profile) => profile.name === name)?.libraries ?? []);
-  for (const { 0: run, index } of kinds.matchAll(/[Pp](?:[nHTXYGW]*\/[nHTXY/]*[Pp])+/g)) {
+  for (const { 0: run, index } of kinds.matchAll(/[Pp](?:[^/Pp]*\/(?:[nO;]*|[nHTXY/]*)[Pp])+/g)) {
     const names = platforms(index, index + run.length).map(({ name }) => name);
     if (names.some((a) => names.some((b) => a !== b && !parts(a).includes(b) && !parts(b).includes(a)))) return undefined;
   }
@@ -1063,12 +1064,13 @@ export function nonJavaScriptOwner(
 
 /**
  * i18n routing solution for a stack's framework (rule-based or client-preferred): that of the site
- * framework, the first one named. The framework is matched by whole term: "WordPress next to our
- * CRM" is not Next.js.
+ * framework, the first one named. The framework is matched by whole term ("WordPress next to our CRM" is
+ * not Next.js), except in a preferred stack that is not plain.
  */
 function i18nLibrary(stack: StackFramework): string {
   // A text that is not plain chooses nothing, so its words are matched as loosely as before (rule-based plan).
-  const loose = readStack(stack.framework).plain ? null : (/astro/i.exec(stack.framework) ?? /next/i.exec(stack.framework));
+  // A required framework is a choice, whatever the text after it says.
+  const loose = stack.frameworkSource === "mustUse" || readStack(stack.framework).plain ? null : (/astro/i.exec(stack.framework) ?? /next/i.exec(stack.framework));
   if (loose !== null) return /astro/i.test(loose[0]) ? "Astro i18n" : "next-intl";
   const site = frameworkProfiles(stack)[0];
   return site?.i18n ?? `${site?.name ?? stack.framework}'s i18n routing (confirmed in the architecture workflow)`;
