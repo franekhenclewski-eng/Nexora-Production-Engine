@@ -1,3 +1,4 @@
+import { siteLanguages } from "../analysis/features.js";
 import { MAX_SLUG_LENGTH } from "../brief/schema.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../types.js";
@@ -222,9 +223,11 @@ function addStandardPages(core: PlannedWorkflow, features: NormalizedFeature[]):
   if (core.mode === "reuse") core.mode = "configure";
 }
 
-/** The brief's standard pages, quoted, in brief order. */
+/** The brief's standard pages, quoted, in brief order; a statement of the site's language ("English only") is no page. */
 function standardPages(features: NormalizedFeature[]): string[] {
-  return features.filter((feature) => feature.standardPage).map((feature) => `"${feature.source}"`);
+  return features
+    .filter((feature) => feature.standardPage && siteLanguages([feature]).length === 0)
+    .map((feature) => `"${feature.source}"`);
 }
 
 /**

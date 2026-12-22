@@ -178,7 +178,10 @@ the assessment is done.
   in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example
   "Wizytowka lokalnej piekarni", "Wiecej zamowien tortow", "galeria wypiekow") is planned as English (`en`). The
   inferred language is shown as a `locales` assumption in the plan, and `project.locales` sets it explicitly;
-  better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045).
+  better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045). A feature that says
+  nothing but the site's language sets the locales ("English only", "Wersja ukraińska", "Strona po polsku i
+  angielsku"); the same words in the purpose, the notes or beside another feature ("Online shop, English only") do
+  not, and "Przepisy w wersji włoskiej" is read as an Italian version of the site (NX-AUD-089).
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
 - Microsoft 365 connector scopes (`Files.Read.All`, `Files.ReadWrite.All`) are account-wide; keeping the work inside
   "Nexora documents" is procedural, not technical. Client data lives in its `Clients/<project>/` subfolders, with

@@ -2654,4 +2654,63 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     expect(kindOf(classify("English only, no translations"))).toBe("excluded");
     expect(planOf(["English only, no translations"]).profile.locales).toEqual(["en"]);
   });
+
+  it.each<[string, string]>([
+    ["Strona tylko po angielsku, bez wersji polskiej", "en"],
+    ["Tylko po angielsku (bez polskiej wersji)", "en"],
+    ["Na razie tylko po ukraińsku", "uk"],
+    ["Na start tylko w języku polskim", "pl"],
+    ["English only for now", "en"],
+    ["Site in English only at launch", "en"],
+  ])("review: %s has the only locale %s", (feature, locale) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual([locale]);
+    expect(plan.profile.capabilities).not.toContain("multilingual");
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each<[string, string[]]>([
+    ["Ukraińska wersja strony", ["pl", "uk"]],
+    ["Ukraińska wersja", ["pl", "uk"]],
+    ["Angielska wersja strony", ["pl", "en"]],
+    ["Strona w niemieckiej wersji", ["pl", "de"]],
+    ["Polska i angielska wersja strony", ["pl", "en"]],
+    ["Strona po polsku i angielsku", ["pl", "en"]],
+    ["Strona internetowa po polsku, angielsku i niemiecku", ["pl", "en", "de"]],
+    ["Po polsku i po ukraińsku", ["pl", "uk"]],
+    ["Website in English and Polish", ["pl", "en"]],
+    ["The site is available in English, German and Polish", ["pl", "en", "de"]],
+  ])("review: %s has the locales %j", (feature, locales) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual(locales);
+    expect(plan.profile.capabilities).toContain("multilingual");
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each<[string, Kind | Capability[]]>([
+    ["Obsługa klienta po polsku i angielsku", "custom"],
+    ["Zwiedzanie po polsku i po angielsku", "custom"],
+    ["Guided tours in English and German", "custom"],
+    ["Support in English and Polish", "custom"],
+    ["Rozmowy po angielsku i niemiecku", "custom"],
+    ["Nowa wersja kalkulatora na start", "custom"],
+    ["Instrukcje montażu do pobrania w wersji polskiej i niemieckiej", ["file-downloads"]],
+    ["Bez wersji polskiej", "excluded"],
+    ["Bez angielskiej wersji strony", "excluded"],
+    ["Bez angielskiej wersji", "excluded"],
+    ["Szwedzka wersja domku letniskowego", "custom"],
+    ["Klasyczna i włoska wersja menu", "page"],
+  ])("review: %s adds no language to the site", (feature, kind) => {
+    expect(kindOf(classify(feature))).toEqual(kind);
+    expect(planOf([feature]).profile.locales).toEqual(["pl"]);
+  });
+
+  it("review: the plan does not list a language statement among the pages to build", () => {
+    const plan = planOf(["Strona tylko w języku angielskim", "Cennik"]);
+    const notes = plan.workflows.flatMap((workflow) => workflow.notes).join("\n");
+    expect(notes).toContain('Standard pages: "Cennik" —');
+    expect(notes).not.toContain("angielskim");
+    expect(renderPlanMarkdown(plan)).toContain("| Strona tylko w języku angielskim | — | site language (see Locales) |");
+    expect(planOf(["English only"]).workflows.find((workflow) => workflow.id === "core-development")?.mode).toBe("reuse");
+  });
 });

@@ -7,6 +7,7 @@ import type {
   Readiness,
   StackRecommendation,
 } from "../types.js";
+import { siteLanguages } from "../analysis/features.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
 const AUTHORIZATION_POLICY = "NEXORA-OP-1 §4.1";
@@ -119,11 +120,13 @@ function frameworkLabel(stack: StackRecommendation): Cell {
     : markdown(`${text(stack.framework)} (client preference)`);
 }
 
-/** How a feature is delivered: catalog workflows (capabilities), a standard page, custom, or not at all. */
+/** How a feature is delivered: catalog workflows (capabilities), a standard page, the site's language, custom, or not at all. */
 function featureHandling(feature: NormalizedFeature): string {
   if (feature.excluded) return "excluded (negated in the brief)";
   if (feature.custom) return "**custom** (bespoke workflow)";
-  if (feature.standardPage) return "standard page (core-development)";
+  if (feature.standardPage) {
+    return siteLanguages([feature]).length > 0 ? "site language (see Locales)" : "standard page (core-development)";
+  }
   return "catalog workflows";
 }
 

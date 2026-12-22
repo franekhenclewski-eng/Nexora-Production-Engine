@@ -36,12 +36,16 @@ const POLISH_STEMS = NAMES.filter((name) => name.endsWith("*")).map((name) => na
 const OTHER_POLISH_STEMS = POLISH_STEMS.filter((stem) => stem !== "polsk");
 
 /**
- * Keywords for one language version of the site ("Ukrainian version", "Wersja ukraińska"). "Wersja polska" is
- * left out: a Polish text says it of the site's own language (see siteLanguage), not of a second one.
+ * Keywords for one language version of the site ("Ukrainian version", "Wersja ukraińska", "Ukraińska wersja
+ * strony"; the adjective first says less on its own: "Szwedzka wersja domku").
+ * "Wersja polska" is left out: a Polish text says it of the site's own language (see siteLanguage), not of a second one.
  */
 export const LANGUAGE_VERSION_TERMS: readonly string[] = [
   ...ENGLISH_NAMES.map((name) => `${name} version*`),
   ...["wersja", "wersji", "wersje"].flatMap((noun) => OTHER_POLISH_STEMS.map((stem) => `${noun} ${stem}*`)),
+  ...["strony", "witryny", "serwisu", "jezykow*"].flatMap((what) =>
+    OTHER_POLISH_STEMS.flatMap((stem) => [`${stem}a wersja ${what}`, `${stem}iej wersji ${what}`]),
+  ),
 ];
 
 /** Wording that names one language, by its name or as "w języku ...". */
@@ -79,6 +83,16 @@ const plIn = (language: string): string[] => [
 
 const anyOf = (patterns: readonly string[]): RegExp => new RegExp(`^(?:${patterns.join("|")})$`);
 
+const EN_NEXT = `(?: and | \\| (?:and )?)${EN_LANGUAGE}`;
+const PL_NEXT = `(?: i | oraz | \\| )(?:po )?${PL_LANGUAGE}u`;
+/** A whole feature that names further languages of the site ("Strona po polsku i angielsku", "Ukraińska wersja"). */
+export const FURTHER_LANGUAGES = anyOf([
+  `${EN_SUBJECT}(?:available )?in ${EN_LANGUAGE}(?:${EN_NEXT})+`,
+  `${PL_SUBJECT}po ${PL_LANGUAGE}u(?:${PL_NEXT})+`,
+  `(?:${OTHER_POLISH_STEMS.join("|")})a wersja`,
+  `${PL_SUBJECT}w (?:${OTHER_POLISH_STEMS.join("|")})iej wersji`,
+]);
+
 /** A clause that says the site is in one language only ("Site in English only", "Strona tylko po angielsku"). */
 const ONLY_LANGUAGE = anyOf([
   `${EN_SUBJECT}${EN_ONLY} (?:available )?in (?:the )?${EN_LANGUAGE}`,
@@ -97,8 +111,13 @@ const OWN_LANGUAGE = anyOf([
   ...plIn("polsk").map((where) => `${PL_SUBJECT}${where}`),
   `(?:wersja polska|polska wersja|wersja w jezyku polskim)${PL_VERSION_OF}`,
 ]);
+/** A refused version that the keywords do not take away ("Bez wersji polskiej", "Bez angielskiej wersji"). */
+const NO_VERSION = `(?:bez|brak) (?:wersji polskiej|(?:${POLISH_STEMS.join("|")})iej wersji)${PL_VERSION_OF}`;
+export const REFUSED_VERSION = anyOf([NO_VERSION]);
 /** What may stand beside the statement: the site, or a refusal of translations the keywords do not take away. */
-const BESIDE_LANGUAGE = anyOf([EN_SITE, PL_SITE, "bez tlumaczen"]);
+const BESIDE_LANGUAGE = anyOf([EN_SITE, PL_SITE, "bez tlumaczen", NO_VERSION]);
+/** "For now" beside the statement: the site starts in that one language ("Na razie tylko po polsku"). */
+const FOR_NOW = /^(?:na razie|na poczatek|na start) | (?:for now|at first|at launch|initially|na razie|na poczatek|na start)$/;
 
 export interface SiteLanguage {
   tag: string;
@@ -113,7 +132,7 @@ export interface SiteLanguage {
 export function siteLanguage(clauses: readonly string[]): SiteLanguage | undefined {
   const [statement, ...others] = clauses.filter((clause) => !BESIDE_LANGUAGE.test(clause));
   if (statement === undefined || others.length > 0) return undefined;
-  const name = ONLY_LANGUAGE.exec(statement)?.slice(1).find((group) => group !== undefined);
+  const name = ONLY_LANGUAGE.exec(statement.replace(FOR_NOW, ""))?.slice(1).find((group) => group !== undefined);
   if (name !== undefined) {
     const tag = LANGUAGE_NAMES.find(([, names]) => names.includes(name) || names.includes(`${name}*`))?.[0];
     return tag === undefined ? undefined : { tag, only: true };

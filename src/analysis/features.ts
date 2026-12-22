@@ -1,6 +1,13 @@
 import { CAPABILITIES } from "../types.js";
 import type { Capability, NormalizedFeature } from "../types.js";
-import { LANGUAGE_VERSION_TERMS, ONE_LANGUAGE, POLISH_AND_OTHER_VERSION, siteLanguage } from "./languages.js";
+import {
+  FURTHER_LANGUAGES,
+  LANGUAGE_VERSION_TERMS,
+  ONE_LANGUAGE,
+  POLISH_AND_OTHER_VERSION,
+  REFUSED_VERSION,
+  siteLanguage,
+} from "./languages.js";
 import type { SiteLanguage } from "./languages.js";
 
 /**
@@ -2867,7 +2874,13 @@ function matchCapabilities(feature: string): Capability[] {
     ),
   );
 
-  if (POLISH_AND_OTHER_VERSION.test(feature)) matched.add("multilingual");
+  // A file in two languages ("Instrukcje do pobrania w wersji polskiej i niemieckiej") is no bilingual site.
+  if (
+    FURTHER_LANGUAGES.test(feature) ||
+    (POLISH_AND_OTHER_VERSION.test(feature) && !matched.has("file-downloads"))
+  ) {
+    matched.add("multilingual");
+  }
 
   // Keyword hits that the context shows to be something else.
   if (
@@ -3128,7 +3141,7 @@ const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
   siteLanguage(prepared.text.split(" | "));
 
 /** The languages the features plainly state for the whole site ("English only", "Wersja polska"), in brief order. */
-export function siteLanguages(features: readonly NormalizedFeature[]): SiteLanguage[] {
+export function siteLanguages(features: readonly Pick<NormalizedFeature, "source">[]): SiteLanguage[] {
   return features.flatMap((feature) => statedLanguage(prepareFeature(feature.source)) ?? []);
 }
 
@@ -3151,7 +3164,8 @@ function dedupeKey(feature: string): string {
  * without capabilities is either a standard content page (`standardPage: true`, built by
  * core-development) or kept with `custom: true` so a bespoke workflow can be generated for it.
  * A plain statement of the site's one language ("English only", "Wersja polska") builds nothing of its own:
- * it counts as a standard page, and resolveLocales reads the language (see siteLanguages).
+ * it is marked as a standard page, so nothing bespoke is planned, but the plan does not list it among the pages
+ * to build; resolveLocales reads the language (see siteLanguages).
  * A feature whose capability wording is all negated ("No user accounts", "Bez newslettera") is
  * marked `excluded: true`: no capabilities and neither a standard page nor custom (unless what
  * remains is one). So is a feature without capabilities or a standard page whose every clause is
@@ -3180,6 +3194,7 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
       capabilities.length === 0 &&
       !standardPage &&
       !prepared.negatedOnly &&
+      !REFUSED_VERSION.test(prepared.text) &&
       (!prepared.negated ||
         containsTerm(prepared.text, CUSTOM_FUNCTIONALITY_TERMS));
     const excluded = capabilities.length === 0 && !standardPage && !custom;
