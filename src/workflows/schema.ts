@@ -54,7 +54,11 @@ export const WorkflowDefinitionSchema = z.strictObject({
 /** Compile-time check that Actual is assignable to Expected; used in both directions, it ties a schema to its type. */
 export type AssertAssignable<Actual extends Expected, Expected> = Actual;
 
-/** Compile-time guarantee, in both directions, that the schemas and the shared contract describe the same data. */
+/**
+ * Compile-time guarantee, in both directions, that the schemas and the shared contract describe the same
+ * data. Assignability does not see an optional field that only one side has; the exact type equality check
+ * in tests/shared-definitions.test.ts does.
+ */
 export type _WorkflowDefinitionContractCheck = AssertAssignable<
   z.output<typeof WorkflowDefinitionSchema>,
   WorkflowDefinition

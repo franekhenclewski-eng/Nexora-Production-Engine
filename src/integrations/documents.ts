@@ -67,7 +67,11 @@ export const DocumentsRegistrySchema = z
   })
   .transform(({ $comment: _comment, ...registry }) => registry);
 
-/** Compile-time guarantee, in both directions, that the schema and the shared contract describe the same registry. */
+/**
+ * Compile-time guarantee, in both directions, that the schema and the shared contract describe the same
+ * registry. Assignability does not see an optional field that only one side has; the exact type equality
+ * check in tests/shared-definitions.test.ts does.
+ */
 export type _DocumentsRegistryContractCheck = AssertAssignable<
   z.output<typeof DocumentsRegistrySchema>,
   DocumentsRegistry

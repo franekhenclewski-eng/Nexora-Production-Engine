@@ -1,19 +1,25 @@
 /**
  * One definition of the shared value lists and one normalization pass (Stage I Part I, NX-AUD-027):
  * the brief, the plan and the workflow conditions take the same budget tiers and content readiness,
- * and buildPlan normalizes the brief's features once and hands them to every step.
+ * and buildPlan normalizes the brief's features once and hands them to every step. The catalog and
+ * registry schemas are exactly their types.
  */
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { z } from "zod";
 import type * as Features from "../src/analysis/features.js";
 import { normalizeFeatures } from "../src/analysis/features.js";
 import { loadBriefFile } from "../src/brief/load.js";
 import { ProjectBriefSchema } from "../src/brief/schema.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
+import type { DocumentsRegistrySchema } from "../src/integrations/documents.js";
 import { buildPlan } from "../src/plan/build.js";
 import { ProjectPlanSchema } from "../src/plan/schema.js";
 import { BUDGET_TIERS, CONTENT_READINESS } from "../src/types.js";
+import type { DocumentsRegistry, WorkflowCondition, WorkflowDefinition } from "../src/types.js";
 import { WorkflowConditionSchema } from "../src/workflows/schema.js";
+import type { WorkflowDefinitionSchema } from "../src/workflows/schema.js";
+import type { Equal, Flat } from "./plan-schema.test.js";
 
 vi.mock("../src/analysis/features.js", async (importOriginal) => {
   const original = await importOriginal<typeof Features>();
@@ -38,6 +44,15 @@ describe("shared value lists", () => {
     expect(assets.images.unwrap().options).toEqual(CONTENT_READINESS);
     expect(profile.contentReadiness.options).toEqual(CONTENT_READINESS);
     expect(condition.contentReadiness.unwrap().element.options).toEqual(CONTENT_READINESS);
+  });
+});
+
+describe("the catalog and registry schemas and their types", () => {
+  it("are equal, optional fields included (checked by npm run typecheck)", () => {
+    const conditions: Equal<Flat<z.output<typeof WorkflowConditionSchema>>, Flat<WorkflowCondition>> = true;
+    const definitions: Equal<Flat<z.output<typeof WorkflowDefinitionSchema>>, Flat<WorkflowDefinition>> = true;
+    const registry: Equal<Flat<z.output<typeof DocumentsRegistrySchema>>, Flat<DocumentsRegistry>> = true;
+    expect([conditions, definitions, registry]).toEqual([true, true, true]);
   });
 });
 

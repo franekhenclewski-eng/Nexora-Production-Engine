@@ -35,7 +35,7 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
 ```
 
 `buildPlan` normalizes the brief's features once and hands the result to every step that reads them
-(`resolveLocales`, `buildProfile`, `analyzeGaps`, `detectDependencies`, `planWorkflows`).
+(`collectCapabilities`, `resolveLocales`, `buildProfile`, `analyzeGaps`, `detectDependencies`, `planWorkflows`).
 
 The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
 `mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
