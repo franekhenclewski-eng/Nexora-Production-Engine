@@ -12,11 +12,12 @@
  * nothing about the current code (report Graphify as pending). --update records every review in the
  * input, oldest first, in the ledger. The tool changes one status only: an entry closed as false-positive
  * without user-decision: evidence is reopened (open, blocking, reason appended to its notes) when a review
- * gates it as blocking (GF-0045), and the report lists it under "Reopened by this update" (without --update
- * the report already shows it as known-open, to be reopened by --update, not as a resolved recurrence). Resolving a
- * finding is done by hand, with evidence. Each review is dated by its
- * own date (the comments' or review_status's); --date (a real calendar date, YYYY-MM-DD) is only the
- * fallback for a review that carries none, and today's date is the last resort.
+ * gates it as blocking (GF-0045), and its duplicates are reopened with it, also one the user dismissed. The
+ * report lists them under "Reopened by this update" and "Duplicates reopened with their canonical entry"
+ * (without --update the report already shows such an entry as known-open, to be reopened by --update, not as a
+ * resolved recurrence, and names its duplicates). Resolving a finding is done by hand, with evidence. Each
+ * review is dated by its own date (the comments' or review_status's); --date (a real calendar date, YYYY-MM-DD) is
+ * only the fallback for a review that carries none, and today's date is the last resort.
  *
  * --check-evidence runs the tests cited as evidence and fails unless every test:, doc: and commit:
  * evidence holds.

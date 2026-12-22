@@ -29,11 +29,12 @@ a new investigation — while every genuinely new finding is still surfaced.
 | `heads` | Every head SHA whose review reported the finding (its length is the number of recurrences) |
 | `firstSeenAt`, `lastSeenAt` | Real calendar dates `YYYY-MM-DD` (from the review or its comments) |
 | `resolution` | Required unless `open`: what was done, or why the finding is wrong |
-| `evidence` | Required unless `open` — see below |
+| `evidence` | Required unless `open` or a [duplicate](#optional-fields) — see below |
 | `notes` | Optional, e.g. "Possible duplicate of GF-nnnn" |
 
 Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` · `commit:<sha>` ·
-`pr-comment:https://github.com/…` · `ci-run:<id>` · `user-decision:<where/when>`.
+`pr-comment:https://github.com/…` · `ci-run:<id>` · `user-decision:<where/when>`. The first two rules in this
+list do not hold for a [duplicate](#optional-fields):
 
 - `fixed` needs at least one `test:` — a regression test. `<test name>` is a part of the test's **expanded** full
   name (for `it.each`, the name with the row filled in, e.g. `"App store links" is not misread` — never the
@@ -47,6 +48,66 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
   **passed** (an ambiguous name that also matches a skipped, todo or failing test fails, and the problem lists
   every match with its status), each `doc:` file contains its text, and each `commit:` exists (CI fetches full
   history; a shallow clone skips the commit check with a note). A `<test name>` must be at least 12 characters.
+
+### Optional fields
+
+Added in Stage I Part I (P24; design: [PART-I.md §4](../roadmap/stage-1/PART-I.md#4-error-intelligence-design-summary)).
+An entry may leave out any of them, and nothing fills in a default. `status` stays authoritative: apart from the
+schema check, the reopen [below](#reopening-and-the-optional-fields) and the report's naming of a duplicate's canonical
+entry, triage and the merge gate read none of these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `origin` | What detected the finding: `graphify` (also when absent) · `agent-review` · `pr-review` · `ci` (CI or a local check) · `codeql` · `dependabot` · `npm-audit` · `runtime` · `user-report` |
+| `externalIds` | Identities from other sources, e.g. an independent review's label; each is recorded once in the whole ledger |
+| `state` | Refines `status`. `open`: `new` (also when absent; until P25, `--update` also leaves a reopened entry without a state), `investigating`, `confirmed`, `known-open`, `reopened`; `fixed`: `stale`; `false-positive`: `not-actionable`; any status: `duplicate` |
+| `duplicateOf` | The canonical entry of a duplicate; present exactly when `state` is `duplicate`. It names an existing other entry that is not a duplicate itself, with the same `status` |
+| `relatedTo` | Ids of other existing entries |
+| `rootCauseGroup` | A name shared by the entries with one root cause |
+| `rootCauseCategory` | `functional` · `architectural` · `integration` · `data-contract` · `type-or-schema` · `dependency` · `security` · `performance` · `reliability` · `configuration` · `documentation` · `test-infrastructure` · `tooling-or-ci` · `policy-violation` · `permission-guard-bypass` |
+| `severityLevel` | `critical` · `high` · `medium` · `low` · `info` (`severity` keeps Graphify's wording) |
+| `recurrences` | Append-only re-posts of a resolved finding: `key`, `commit`, `date`, `outcome` and `note`. Outcomes: `pending` (not classified yet), `regression` (the defect is back), `stale` (false alarm: the fix still holds on that commit), `not-actionable` (false alarm: the dismissal, or the risk the user accepted, still stands). Every outcome except `pending` needs a `note` with its evidence |
+| `history` | Append-only changes: `date`, `from` and `to` (a status or a state), `reason` |
+| `resolvedAt` | Date of the resolution |
+| `verification` | `failsBefore` (a commit on which the regression test fails) and `fixedIn` (the commit with the fix); both optional |
+
+A duplicate may leave out `evidence`, and evidence it does give may be of any kind (a `fixed` one needs no `test:`): its
+canonical entry has the same status and must meet the rules above itself. Its `resolution` is still required unless
+`open`, and says why it is the same defect as its canonical entry; it has no minimum length. The user's
+decision is the exception for the evidence: a duplicate that is `user-accepted`, or `false-positive` with `blocking`
+`true` or `unknown`, needs `user-decision:` evidence of its own, because a decision on the canonical entry does not name
+the duplicate. When a review re-posts a resolved duplicate, the triage report names the canonical entry whose evidence
+to re-verify.
+
+The schema checks one version of the ledger. Which change of state is allowed, and that the append-only lists only
+grow, compares two versions; P25 adds that check.
+
+### Extending the schema
+
+The merge gate runs from `main`, and `main`'s schema is strict: it refuses a PR whose ledger holds a field it does not
+know. So a new field takes two PRs:
+
+1. **Phase A, schema only.** Add the field to `src/quality/graphify-ledger.ts` as `.optional()`, never `.default()`
+   (a default would add the key to every entry on the next `--update`, which `main`'s schema then refuses). `version`
+   stays 1. No ledger entry uses the field in this PR.
+2. **Phase B, data.** Only after Phase A is merged may a PR write the field into `graphify-ledger.json`.
+
+### Reopening and the optional fields
+
+When `--update` reopens a dismissed entry (GF-0045, step 3 below), it removes the entry's `resolvedAt` and keeps `state` and
+`duplicateOf` valid:
+
+- an entry that has a `state` gets `state: reopened`; an entry without one gets none;
+- a duplicate whose canonical entry is not reopened by the same review is detached from it: `duplicateOf` is removed, its
+  `state` becomes `reopened`, and its `notes` name the former canonical entry. Only `user-decision:` evidence cited on
+  the duplicate itself keeps it dismissed: the canonical entry's does not prevent this reopen;
+- the duplicates of a reopened entry follow it to `open` and stay its duplicates, even one the user dismissed. One that
+  the review gates as blocking too becomes `blocking`. The report lists them, with that status, under "Duplicates
+  reopened with their canonical entry"; without `--update` it names each one that recording the triaged review would
+  reopen. They lose their `resolvedAt` too.
+
+`--update` writes no `history` item for these changes yet; P25 adds that, and `state: reopened` for an entry that had
+no `state`.
 
 ## Procedure after every push
 
@@ -72,13 +133,15 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
      Graphify comment with the entry and evidence. If it fails, set the entry back to `open` and fix it.
      An entry closed as `false-positive` without `user-decision:` evidence that a review Graphify gates as
      blocking reports is not left alone: step 3 reopens it, and this report already shows it as
-     *known-open (to be reopened by --update)* — fix it, or get the user's decision (NEXORA-OP-1 §11).
+     *known-open (to be reopened by --update)* and names its duplicates — fix it, or get the user's
+     decision (NEXORA-OP-1 §11).
 3. Record the review: `npm run graphify:triage -- /tmp/review.json --update` (a comment list records every
    reviewed commit, oldest first). Unmatched findings become `open` entries; known ones get the head SHA, the date,
    any new key and source. The tool changes one status only: an entry closed as `false-positive` without
    `user-decision:` evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
    appended to its `notes`, and the report lists it under "Reopened by this update" (fix it, or get the user's
-   decision). Every other status change is made by hand.
+   decision). Its duplicates are reopened with it ([above](#reopening-and-the-optional-fields)). Every other status
+   change is made by hand.
 4. When a finding is fixed or refuted, edit its entry: `status`, `resolution`, `evidence`. Commit the ledger with
    the fix; `commit:` evidence can only name an earlier commit, so rely on `test:` evidence for the fix itself.
 5. Report in the PR (NEXORA-OP-1 §8): new / fixed / known recurring, each with its `GF-` id.
