@@ -2219,6 +2219,14 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["We don't want a blog and we don't need an online shop", "excluded"],
     ["Nie chcę bloga", "excluded"],
     ["Nie chcemy mieć sklepu internetowego", "excluded"],
+    ["Nie chcemy mieć bloga firmowego", "excluded"],
+    // A time, a filler or a polite word leaves the refusal whole.
+    ["We don't want a blog for now", "excluded"],
+    ["We don't want a blog at this stage", "excluded"],
+    ["At this stage we don't want a newsletter", "excluded"],
+    ["We really don't want a newsletter", "excluded"],
+    ["Please don't add live chat", "excluded"],
+    ["No claims form", "excluded"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });
@@ -2266,6 +2274,28 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["Nie chcemy już tracić rezerwacji", ["booking"]],
     ["Rezerwacje online, nie potrzebujemy ich", "excluded"],
     ["No-code booking widget", ["booking"]],
+    // A refusal of one kind of a capability: the adjective before it is what is refused.
+    ["We don't need a big shop, about 20 products", ["e-commerce", "payments"]],
+    ["We don't need a custom booking system, Calendly is fine", ["booking"]],
+    ["We don't want a separate booking system but one integrated with our site", ["booking"]],
+    ["We do not want a complicated CMS, our staff must be able to edit pages themselves", ["cms"]],
+    ["We don't need a fancy booking tool, just a calendar", ["booking"]],
+    ["We don't want a generic blog but a knowledge base", ["blog"]],
+    // The same with the limit after it.
+    ["We don't need a payment gateway other than Stripe", ["payments"]],
+    ["We don't need a live chat 24/7, only in office hours", ["live-chat"]],
+    ["We don't want a contact form with ten fields", ["contact-form"]],
+    ["We don't want a gallery that loads slowly on phones", ["gallery"]],
+    // One audience does not need it, another one does.
+    ["Tenants don't need an account, landlords do", ["user-accounts"]],
+    // "No claims" and "no fault" are terms, not negations.
+    ["No claims bonus calculator", "custom"],
+    ["No fault accident claim checker", "custom"],
+    // Manual work the client does not want asks for its automation.
+    ["Nie chcemy ręcznie aktualizować stanów magazynowych", "custom"],
+    ["Nie chcemy ręcznie wystawiać faktur", "custom"],
+    ["Nie chcemy mieć ręcznego wystawiania faktur", "custom"],
+    ["We don't want manual invoicing", "custom"],
     // A negated standard page stays a standard page (only custom features are affected).
     ["Without an FAQ page", "page"],
   ])("%s keeps %j", (source, expected) => {
@@ -2287,6 +2317,16 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
         new RegExp(`\\| ${source} \\|[^\\n]*excluded \\(negated in the brief\\)`),
       );
     }
+  });
+
+  it("a refusal of one kind of a capability keeps its plan", () => {
+    const shop = buildPlan(brief(["We don't need a big shop, about 20 products", "About us", "Contact form"]));
+    expect(shop.profile.type).toBe("e-commerce");
+    expect(workflowIds(shop)).toContain("commerce-integration");
+    // Stripe is named, so the payment provider is not asked for.
+    const donations = buildPlan(brief(["We don't need a payment gateway other than Stripe", "Donations"]));
+    expect(gapIds(donations)).not.toContain("payment-provider");
+    expect(donations.readiness).toBe("ready-with-assumptions");
   });
 
   it("a bespoke feature next to the negation still gets its custom gap and workflow", () => {
@@ -2314,6 +2354,11 @@ describe("Part I 044 (P10) feature deduplication ignores punctuation", () => {
     expect(sources(["Blog", "Blog 2"])).toEqual(["Blog", "Blog 2"]);
     expect(sources(["Galeria 3D", "Galeria 3"])).toEqual(["Galeria 3D", "Galeria 3"]);
     expect(sources(["Каталог", "Каталог товаров"])).toEqual(["Каталог", "Каталог товаров"]);
+  });
+
+  it("a '+' or '#' that ends a word is part of the name", () => {
+    expect(sources(["Course: C++", "Course: C#", "Course: C", "Course - C."])).toEqual(["Course: C++", "Course: C#", "Course: C"]);
+    expect(sources(["Sala A", "Sala A+", "+ Sala A", "# Sala A"])).toEqual(["Sala A", "Sala A+"]);
   });
 
   it("duplicates differing only in punctuation give one custom workflow", () => {

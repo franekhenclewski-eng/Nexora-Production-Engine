@@ -2097,11 +2097,18 @@ const HYPHENATED_NEGATOR = /(?<![\p{L}\p{N}])no-\p{L}/iu;
 /**
  * Marketing qualifiers a leading negator forms a set phrase with ("No fuss quote calculator", "No
  * commitment price calculator", "Bez ryzyka kalkulator zwrotów"): the phrase qualifies the wanted
- * feature after it, it does not negate it. An open-ended list; a phrase that is not on it is read
- * as a negation.
+ * feature after it, it does not negate it. So do two fixed insurance and legal terms ("No claims
+ * bonus calculator", "No fault accident claim checker"). An open-ended list; a phrase that is not on
+ * it is read as a negation.
  */
 const NEGATED_QUALIFIER =
-  /^(?:fuss|frills|nonsense|hassle|obligations?|strings|commitments?|stress|risk|worry|worries|zobowiaz[a-z]*|ryzyka|stresu)$/;
+  /^(?:fuss|frills|nonsense|hassle|obligations?|strings|commitments?|stress|risk|worry|worries|claims|fault|zobowiaz[a-z]*|ryzyka|stresu)$/;
+/**
+ * A Polish refusal of manual work or before another verb ("Nie chcemy ręcznie wystawiać faktur", "Nie
+ * chcemy aktualizować stanów"): it asks for that work to be automated or avoided, so it excludes nothing.
+ */
+const REFUSED_WORK =
+  /^nie (?:chce|chcemy|bedzie|potrzebuje|potrzebujemy) (?:juz )?(?:miec )?(?!miec )(?:reczn[a-z]*|[a-z]+[aeiyusz]c)(?: |$)/;
 /** Ends a negated noun phrase ("No tools required kitchen configurator": what follows is wanted). */
 const NEEDED_WORD = /^(?:needed|required|necessary)$/;
 /** Time, place and courtesy words after NEEDED_WORD ("No calculator needed yet") that name nothing wanted. */
@@ -2120,7 +2127,8 @@ const NEEDED_WHEN =
  * verb after the first negated word ("Bez kolejki kupisz bilet") that would end it; a complement
  * right after a need word ("No need for a configurator") does not end it. A negated fee followed by
  * more wording ("No hidden fees price calculator") negates the fee, not that wording (as negatesFee
- * does for capabilities), and "No tools required kitchen configurator" negates only the tools.
+ * does for capabilities), and "No tools required kitchen configurator" negates only the tools. A
+ * refusal of work (REFUSED_WORK) negates no feature.
  */
 function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
   const words = clause.split(" ").filter(Boolean);
@@ -2129,7 +2137,8 @@ function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
     !NEGATORS.has(negator) ||
     hyphenated ||
     isFalseNegation(negator, next) ||
-    NEGATED_QUALIFIER.test(next)
+    NEGATED_QUALIFIER.test(next) ||
+    REFUSED_WORK.test(clause)
   ) {
     return false;
   }
@@ -2165,27 +2174,61 @@ function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
 
 /**
  * A refusal stated as a sentence in a normalized clause ("We don't want a", "The site will not have an",
- * "Do not build a", "Nie chcemy mieć"): group 1 is the subject before it, group 2 the articles, group 3 the
- * negator of a Polish one, group 4 what is refused. "We don't have" states what is, so it is no refusal.
+ * "Do not build a", "Nie chcemy mieć"): group 1 is what stands before it, group 2 the client as its subject,
+ * group 3 the negator of a Polish one, group 4 what is refused. "We don't have" states what is, so it is no
+ * refusal.
  */
 const REFUSAL =
-  /^(|.*? )(?:(?:we |i )?(?:(?:do|does|should)(?: not|n['’]?t) (?:want|need|build|add|include)|(?:will not|won['’]?t) (?:want|need|have|build|add|include))(?: to (?:have|build|add|include))?((?: (?:an?|any|the))*)|(nie) (?:chce|chcemy|bedzie|potrzebuje)(?: miec)?) (?!to )(.+)$/;
+  /^(|.*? )(?:(we |i )?(?:(?:do|does|should)(?: not|n['’]?t) (?:want|need|build|add|include)|(?:will not|won['’]?t) (?:want|need|have|build|add|include))(?: to (?:have|build|add|include))?(?: (?:an?|any|the))*|(nie) (?:chce|chcemy|bedzie|potrzebuje)(?: miec)?) (?!to )(.+)$/;
+
+/**
+ * Last word before an English refusal without "we" that still speaks for the whole site: a connector, the
+ * site or everyone who visits it. "Tenants don't need an account" says nothing about the landlords.
+ */
+const REFUSING_SUBJECT =
+  /^(?:and|but|or|please|site|website|project|you|customers?|clients?|users?|visitors?|guests?)$/;
+/** English manual work, which the client wants automated ("We don't want manual invoicing"); REFUSED_WORK in Polish. */
+const UNWANTED_WORK = /^(?:manual|manually) /;
+/** Adjectives that say only whose the refused thing is ("a company blog"): any other one may be all that is refused. */
+const OWN_WORD = /^(?:company|corporate|business|own|firmow[a-z]*|wlasn[a-z]*)$/;
 
 /**
  * Reduce a refusal (REFUSAL) to its bare negator ("we don't want an online shop" -> "not online shop",
  * "nie chce bloga" -> "nie bloga"), so the scope rules read it like "No online shop". Only when the
- * refused thing itself comes next, after generic words and, after an article, one adjective: "We do
- * not want customers missing bookings" does not refuse the bookings.
+ * refused capability stands there without anything that may narrow it: before it generic words and
+ * OWN_WORD, after it (up to a connector, break word or purpose) those, a time or its audience. "We don't
+ * need a big shop", "a payment gateway other than Stripe" and "a contact form with ten fields" refuse
+ * only that kind, and "We do not want customers missing bookings" does not refuse the bookings.
  */
 function reduceRefusal(clause: string): string {
   const match = REFUSAL.exec(clause);
-  if (match === null) return clause;
-  const [, subject = "", article = "", polish, refused = ""] = match;
+  if (match === null || REFUSED_WORK.test(clause)) return clause;
+  const [, subject = "", client, polish, refused = ""] = match;
+  const before = subject.split(" ").filter(Boolean);
+  const everyone =
+    client !== undefined ||
+    polish !== undefined ||
+    before.length === 0 ||
+    before.includes("we") ||
+    REFUSING_SUBJECT.test(before.at(-1) ?? "");
+  if (!everyone || UNWANTED_WORK.test(refused)) return clause;
   const words = refused.split(" ");
   const wording = capabilityWords(refused);
   if (wording.size > 0) {
-    const before = words.slice(0, Math.min(...wording)).filter((word) => !GENERIC_NEGATED_WORD.test(word));
-    if (before.length > (article === "" ? 0 : 1)) return clause;
+    const first = Math.min(...wording);
+    let next = first;
+    while (wording.has(next)) next++;
+    const rest = words.slice(next);
+    const end = rest.findIndex(
+      (word) => LIST_CONNECTORS.has(word) || NEGATION_BREAKS.has(word) || PURPOSE_MARKERS.has(word),
+    );
+    const neutral = (word: string): boolean => GENERIC_NEGATED_WORD.test(word) || OWN_WORD.test(word);
+    const whole =
+      words.slice(0, first).every(neutral) &&
+      (end < 0 ? rest : rest.slice(0, end)).every(
+        (word) => neutral(word) || NON_NARROWING_WORD.test(word) || COMPLEMENT_PREPOSITIONS.has(word),
+      );
+    if (!whole) return clause;
   }
   return `${subject}${polish ?? "not"} ${reduceRefusal(refused)}`;
 }
@@ -3026,11 +3069,13 @@ function isStandardPage(feature: string): boolean {
 /**
  * Deduplication key of a feature: its normalized text with every run of characters other than
  * Unicode letters and digits collapsed to one space, so "Online shop", "Online shop." and
- * "online-shop!" are one feature while "Blog" and "Blog 2" stay two.
+ * "online-shop!" are one feature while "Blog" and "Blog 2" stay two. A "+" or "#" that ends a word is
+ * part of its name ("C++", "C#", "Hall A+").
  */
 function dedupeKey(feature: string): string {
   return normalizeText(feature)
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}+#]+|(?<![\p{L}\p{N}+#])[+#]+/gu, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 

@@ -432,6 +432,10 @@ describe("project-type-conflict", () => {
     ["portfolio", "Client login", "blocking"],
     ["blog-content", "Member accounts", "blocking"],
     ["landing-page", "Magic link login", "important"],
+    // A bare login may be the header link to a product that runs elsewhere.
+    ["marketing-site", "Login", "important"],
+    ["landing-page", "Log in", "important"],
+    ["marketing-site", "Logowanie", "important"],
     // A link that belongs to accounts built here.
     ["landing-page", "Customer login with password reset link", "important"],
     ["marketing-site", "Member registration with e-mail confirmation link", "important"],
@@ -446,6 +450,11 @@ describe("project-type-conflict", () => {
     const plan = buildPlan(brief([feature], { type }));
     expect(conflicts(plan)).toEqual(["project-type-conflict"]);
     expectTier(plan, "project-type-conflict", tier);
+  });
+
+  it("blocks when other accounts stand next to a bare login", () => {
+    const plan = buildPlan(brief(["Login", "Customer accounts"], { type: "landing-page" }));
+    expectTier(plan, "project-type-conflict", "blocking");
   });
 
   it("says in the assumption that the type stays and the feature is built", () => {
@@ -481,10 +490,35 @@ describe("must-use-conflict", () => {
     [["Next.js", "Astro"], "site framework: Next.js, Astro"],
     [["Django", "Laravel"], "server framework: Laravel, Django"],
     [["Next.js", "Astro", "Django"], "site framework: Next.js, Astro)"],
-  ])("is raised for %j", (mustUse, layer) => {
+    [["WordPress CMS", "Drupal 10"], "CMS or site builder: WordPress, Drupal"],
+    [["Astro front end", "Nuxt 3 with Django"], "site framework: Nuxt, Astro"],
+    // One plain pair is enough, whatever the other entries say.
+    [["WordPress", "Drupal", "Import from Joomla"], "CMS or site builder: WordPress, Drupal, Joomla"],
+  ])("blocks for %j", (mustUse, layer) => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { mustUse } }));
     expect(conflicts(plan)).toEqual(["must-use-conflict"]);
+    expectTier(plan, "must-use-conflict", "blocking");
     expect(gap(plan, "must-use-conflict")?.question).toContain(layer);
+  });
+
+  // An entry that says more than a platform name may not require that platform.
+  it.each<[string[]]>([
+    [["Shopify", "Product import from WooCommerce"]],
+    [["WordPress", "Import of content from the current Wix site"]],
+    [["Webflow", "Link to our existing WordPress blog"]],
+    [["Shopify", "Import produktów z PrestaShop", "PayU"]],
+    [["Migration from WordPress to Sanity"]],
+    [["Migracja z WordPress na Webflow"]],
+    [["Shopify", "Integration with Allegro and Shoper stock"]],
+    [["Next.js or Astro"]],
+    [["Shopify or WooCommerce"]],
+    [["WordPress or Webflow"]],
+    [["WordPress, not Wix"]],
+  ])("asks without blocking for %j", (mustUse) => {
+    const plan = buildPlan(brief(["Contact form"], { constraints: { mustUse } }));
+    expect(conflicts(plan)).toEqual(["must-use-conflict"]);
+    expectTier(plan, "must-use-conflict", "important");
+    expect(plan.readiness).toBe("ready-with-assumptions");
   });
 
   it.each<[string[]]>([
@@ -527,6 +561,19 @@ describe("preferred-stack-conflict", () => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } }));
     expect(conflicts(plan)).toEqual(["preferred-stack-conflict"]);
     expectTier(plan, "preferred-stack-conflict", "blocking");
+  });
+
+  it.each<[string, string[], string]>([
+    ["Shopify", ["Import products from WooCommerce", "Stripe"], "WooCommerce"],
+    ["Webflow", ["Import of the blog posts from WordPress"], "WordPress"],
+    ["WordPress", ["Integration with our existing Laravel CRM"], "Laravel"],
+    ["Astro", ["Link to our Next.js customer app"], "Next.js"],
+  ])("asks without blocking about preferredStack %s with mustUse %j", (preferredStack, mustUse, platform) => {
+    const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } }));
+    expect(conflicts(plan)).toEqual(["preferred-stack-conflict"]);
+    expectTier(plan, "preferred-stack-conflict", "important");
+    expect(gap(plan, "preferred-stack-conflict")?.assumption).toContain(`constraints.mustUse may name ${platform} for something else`);
+    expect(plan.readiness).toBe("ready-with-assumptions");
   });
 
   it("does not call a framework left out when only the CMS is", () => {
@@ -894,8 +941,8 @@ const LIMITS: Readonly<Record<"en" | "pl", ReadonlyArray<(text: string) => strin
 
 /**
  * A consistent draft with limiting wording: exclusions of planned capabilities limited to a part of
- * the site, limited requirements next to a plain exclusion, a staff login on a content site and a
- * preferred stack that names only tools. It may raise a question, never a blocking one.
+ * the site, limited requirements next to a plain exclusion, a staff login on a content site, an import
+ * from another platform than the required one and a preferred stack that names only tools. It may raise a question, never a blocking one.
  */
 function limitedBrief(random: () => number): ProjectBrief {
   const draft = consistentDraft(random);
@@ -915,7 +962,14 @@ function limitedBrief(random: () => number): ProjectBrief {
   }
   if (draft.type !== undefined && CONTENT_TYPES.includes(draft.type)) extra.push("Staff login to the admin panel");
   const planBrief = toBrief(draft);
-  return { ...planBrief, features: [...planBrief.features, ...extra] };
+  const source = PLATFORMS.commerce.find((name) => name !== draft.platforms.commerce);
+  const imports = random() < 0.3 ? [`Product import from ${source ?? ""}`] : [];
+  const mustUse = [...(planBrief.constraints?.mustUse ?? []), ...imports];
+  return {
+    ...planBrief,
+    features: [...planBrief.features, ...extra],
+    constraints: { ...planBrief.constraints, ...(mustUse.length > 0 ? { mustUse } : {}) },
+  };
 }
 
 /** Inject one contradiction into a consistent draft; returns the conflict gap it must give. */
@@ -995,8 +1049,8 @@ describe("conflict gap conditions (seeded property test)", () => {
         asked.add(found.id);
       }
     }
-    // The generator does reach the uncertain tier of every kind that has one.
-    expect([...asked].sort()).toEqual(["capability-conflict", "preferred-stack-conflict", "project-type-conflict"]);
+    // The generator does reach the uncertain tier of every kind.
+    expect([...asked].sort()).toEqual([...CONFLICT_IDS].sort());
   });
 
   it("gives exactly the conflict gap of one injected contradiction", { timeout: 120_000 }, () => {

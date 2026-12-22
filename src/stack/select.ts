@@ -136,19 +136,44 @@ export function mustUsePlatforms(brief: ProjectBrief): KnownPlatform[] {
   return platformsIn(brief.constraints?.mustUse ?? []);
 }
 
+/** Words of a constraints.mustUse entry that say nothing beyond the platforms it names. */
+const PLAIN_MUST_USE =
+  /(?<![\p{L}\p{N}])(?:v?\d+(?:\.\d+)*|cms|headless|front[ -]?end|back[ -]?end|and|with|i|z)(?![\p{L}\p{N}])|[+,()]/giu;
+
+/**
+ * Names of the platforms constraints.mustUse requires plainly: in an entry of platform names and
+ * neutral words only. "Product import from WooCommerce", "Next.js or Astro" and "WordPress, not Wix"
+ * may not require a platform they name, so a conflict on it is asked about and does not block.
+ */
+export function plainMustUsePlatforms(brief: ProjectBrief): ReadonlySet<string> {
+  const plain = (brief.constraints?.mustUse ?? []).filter(
+    (entry) => entry.replace(PLATFORM_NAME, " ").replace(PLAIN_MUST_USE, " ").trim() === "",
+  );
+  return new Set(platformsIn(plain).map((platform) => platform.name));
+}
+
 /**
  * What constraints.preferredStack rules out ("Next.js, not WordPress", "Astro instead of WordPress",
  * "Next.js, don't use WordPress"): the negating words with the verbs after them and what follows, up
  * to punctuation, a "+", a joining word or a word that introduces the wanted stack ("Instead of
  * WordPress use Next.js", "Nie WordPress tylko Next.js"). WooCommerce is a WordPress plugin, so
- * "not WordPress with WooCommerce" rules out both.
+ * "not WordPress with WooCommerce" rules out both. "No code" is a kind of tool, not a negation.
  */
 const RULED_OUT =
-  /(?<![\p{L}\p{N}])(?:(?:we|please|proszę)\s+)*(?:not(?!\s+only)|do\s+not|don['’]?t|never|avoid|anything\s+but|no|without|instead\s+of|rather\s+than|nie(?!\s+tylko)|nigdy(?:\s+nie)?|bez|zamiast)(?![\p{L}\p{N}-])(?:\s+(?:want|need|to|use|using|chcemy|używa\p{L}*|uzywa\p{L}*)(?![\p{L}\p{N}-]))*[^,;()+]*?(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|with|ale|lecz|z|use|tylko|użyj|uzyj)\s|$)(?:(?<=wordpress\p{L}*\s*)\s*(?:with|z|\+)\s*woocommerce(?![\p{L}\p{N}]))?/giu;
+  /(?<![\p{L}\p{N}])(?:(?:we|please|proszę)\s+)*(?:not(?!\s+only)|do\s+not|don['’]?t|never|avoid|anything\s+but|no(?!\s+code(?![\p{L}\p{N}]))|without|instead\s+of|rather\s+than|nie(?!\s+tylko)|nigdy(?:\s+nie)?|bez|zamiast)(?![\p{L}\p{N}-])(?:\s+(?:want|need|to|use|using|chcemy|używa\p{L}*|uzywa\p{L}*)(?![\p{L}\p{N}-]))*[^,;()+]*?(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|with|ale|lecz|z|use|tylko|użyj|uzyj)\s|$)(?:(?<=wordpress\p{L}*\s*)\s*(?:with|z|\+)\s*woocommerce(?![\p{L}\p{N}]))?/giu;
 /** Openers of RULED_OUT that name a replaced platform, which the wanted one may follow directly. */
 const REPLACED = /^(?:(?:we|please|proszę)\s+)*(?:instead|rather|zamiast)/iu;
 /** A negated decision, which rules out none of the platforms after it ("No preference between Shopify and Medusa"). */
 const UNDECIDED = /(?:preferen|sure|know|decided|opinion|necessarily|wiem|pewn|koniecznie)/i;
+/**
+ * A refusal to leave or replace a platform ("We don't want to leave Shopify", "Nie chcemy zmieniać
+ * Shopify", "Don't replace WordPress with Wix") or an answer that accepts it ("We don't mind WordPress"),
+ * which keeps the platform named after the verb: group 1 is what follows the verb.
+ */
+const KEPT =
+  /(?<![\p{L}\p{N}])(?:not|don['’]?t|never|without|nie|bez)\s(?:[^,;()+]*?\s)?(?:leav|chang|replac|abandon|drop|mov|migrat|switch|(?<!never\s)mind|odchodz|odejś|przechodz|zmie[nń]|zmian|rezygn|porzuc|zastęp|przeciwko)\p{L}*(\s[^,;()+]*?)(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|ale|lecz|use|tylko|użyj|uzyj)\s|$)/giu;
+/** Introduces what a kept platform would be replaced with ("... to Wix", "... na Wix"). */
+const REPLACEMENT = /\s(?:to|for|by|na|do|przez|with(?!\s+woocommerce(?![\p{L}\p{N}])))\s/iu;
 /** Joins several replaced platforms ("Instead of WordPress and Joomla ..."). */
 const REPLACED_LIST = /(?:^|\s)(?:and|or|nor|i|oraz|lub|albo|ani)\s|[/&]/i;
 /** Separates alternatives ("WordPress or Astro"): one of them is built, not both. */
@@ -175,13 +200,49 @@ function ruledOutEnd(match: string, before: string): number {
   return match.length;
 }
 
+/** Platform names in their base form: that of a declined name ("WordPressa") is the one KNOWN_PLATFORMS lists. */
+function baseNames(text: string): string {
+  return text.replace(PLATFORM_NAME, "$1");
+}
+
+/** A stack text whose refusals to leave a platform (KEPT) name only that platform; its rejected replacement joins `ruledOut`. */
+function withKept(text: string, ruledOut: string[]): string {
+  return text.replace(KEPT, (match: string, rest: string) => {
+    const at = rest.search(REPLACEMENT);
+    const kept = at < 0 ? rest : rest.slice(0, at);
+    // "Don't switch to Wix" keeps nothing by name: RULED_OUT reads it.
+    if (kept.search(PLATFORM_NAME) < 0) return match;
+    if (at >= 0) ruledOut.push(baseNames(rest.slice(at)));
+    return kept;
+  });
+}
+
+/**
+ * A stack text without the platform it moves away from (LEFT_PLATFORM), which joins `ruledOut`; unchanged
+ * when it names no other platform. After "z" or "currently" a commerce platform or CMS next to a
+ * framework stays: "Sklep z WooCommerce na WordPressie" and "Next.js (currently Shopify)" use both.
+ */
+function withoutLeft(text: string, ruledOut: string[]): string {
+  const left = [...text.matchAll(LEFT_PLATFORM)]
+    .map(([match]) => match)
+    .filter((match) => {
+      if (/^(?:from|replac|zast|zami)/i.test(match) || knownFrameworks(baseNames(match)).length > 0) return true;
+      const layers = platformsIn([baseNames(match)]).map((platform) => platform.layer);
+      return platformsIn([baseNames(text.replace(match, " "))]).some((platform) => layers.includes(platform.layer));
+    });
+  const rest = left.reduce((kept, match) => kept.replace(match, " "), text);
+  if (left.length === 0 || rest.search(PLATFORM_NAME) < 0) return text;
+  ruledOut.push(...left.map(baseNames));
+  return rest;
+}
+
 /** A stack text without what it rules out, and the ruled-out parts. */
 function splitRuledOut(text: string): { affirmed: string; ruledOut: string[] } {
   const ruledOut: string[] = [];
-  const affirmed = text.replace(RULED_OUT, (match: string, offset: number) => {
-    const end = ruledOutEnd(match, text.slice(0, offset));
-    // The base form of a declined name ("WordPressa") is the one KNOWN_PLATFORMS lists.
-    ruledOut.push(UNDECIDED.test(match) ? "" : match.slice(0, end).replace(PLATFORM_NAME, "$1"));
+  const wanted = withoutLeft(withKept(text, ruledOut), ruledOut);
+  const affirmed = wanted.replace(RULED_OUT, (match: string, offset: number) => {
+    const end = ruledOutEnd(match, wanted.slice(0, offset));
+    ruledOut.push(UNDECIDED.test(match) ? "" : baseNames(match.slice(0, end)));
     return ` ${match.slice(end)}`;
   });
   return { affirmed, ruledOut };
@@ -690,6 +751,28 @@ const PLATFORM_NAME = new RegExp(
   "giu",
 );
 
+/** One or more platforms ("WordPress + WooCommerce"), also said to be the client's ("our WordPress site", "Drupal 7"). */
+const CLIENT_PLATFORMS = [
+  "(?:(?:our|the|current|existing|old|naszego|obecnego|starego|sklepu|strony)\\s+)*",
+  `${PLATFORM_NAME.source}(?:\\s*(?:[+/&]|(?<=\\s)(?:and|with|i|z)(?=\\s))\\s*${PLATFORM_NAME.source})*`,
+  "(?:\\s+(?:v?\\d[\\d.]*|site|shop|store|website|blog)(?![\\p{L}\\p{N}]))*",
+].join("");
+/**
+ * The platform a stack text moves away from, with the words that say so: "from WooCommerce to Shopify"
+ * (also "z ... na ..."), "Replace WordPress with Astro", "Next.js (currently WordPress)", "the current
+ * site is on WordPress". See withoutLeft.
+ */
+const LEFT_PLATFORM = new RegExp(
+  [
+    `(?:from|z|ze)\\s+${CLIENT_PLATFORMS}(?=\\s+(?:to|na|do)\\s(?:[^,;.()]|\\.(?!\\s))*?${PLATFORM_NAME.source})`,
+    `(?:replac(?:e|ing)|zastąpi\\p{L}*|zamian[aęy]|zamieni\\p{L}*)\\s+${CLIENT_PLATFORMS}(?=\\s+(?:with|by|na|przez)\\s)`,
+    `(?:currently|obecnie|aktualnie|(?:current|existing|old|obecn[ay]|star[ay])\\s+(?:site|website|shop|store|strona|sklep)\\s+(?:is|runs|jest))(?:\\s+(?:using|running|mamy|jest))?(?:\\s+(?:on|in|na|w))?\\s+${CLIENT_PLATFORMS}`,
+  ]
+    .map((form) => `(?<![\\p{L}\\p{N}])${form}`)
+    .join("|"),
+  "giu",
+);
+
 /**
  * A value that is only "Next", optionally with a version or "App Router" ("Next", "next 14",
  * "Next 14 App Router"): shorthand for Next.js. A bare "next" inside free text ("WordPress next to
@@ -960,7 +1043,7 @@ function listJoin(items: readonly string[]): string {
  * the order they were applied (KNOWN_PLATFORMS order), with the note naming each of them
  * ("replacing Astro, the required Decap CMS, the required Keystatic and the hosting"). Every
  * replaced CMS is kept once. A required framework replaced by another of its kind is labelled the
- * same way (such a brief is blocked by must-use-conflict).
+ * same way (such a brief gets the must-use-conflict gap).
  */
 function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
   // What the CMS layer currently holds: the rules' choice (until a requirement replaces it or names

@@ -687,6 +687,94 @@ describe("001: where a negation in preferredStack ends", () => {
   });
 });
 
+describe("001: the platform preferredStack moves away from is not built", () => {
+  const blogStack = (preferredStack: string) => selectStack(brief({ preferredStack }), profile("blog-content", ["blog"]));
+
+  it.each([
+    "Move from WordPress to Next.js",
+    "Next.js (currently WordPress)",
+    "Next.js; the current site is on WordPress",
+    "Replace WordPress with Astro",
+    "Przejście z WordPress na Next.js",
+    "Migrate from our old WordPress site to Next.js",
+    "Migracja z Drupal 7 na Astro",
+  ])('"%s" builds the new framework without the old CMS', (preferredStack) => {
+    const stack = blogStack(preferredStack);
+    expect(stack).toMatchObject({ framework: preferredStack, language: "TypeScript", cms: GIT_CMS });
+    expect(stack.hosting).not.toMatch(/PHP/);
+  });
+
+  it.each([
+    "Migrate from WooCommerce to Shopify",
+    "Migracja z WooCommerce na Shopify",
+    "Migrate from our WordPress + WooCommerce shop to Shopify",
+    "Migracja z WordPress na Shopify",
+  ])('"%s" sells with Shopify', (preferredStack) => {
+    const plan = planOf({ preferredStack }, ["Online shop"]);
+    expect(plan.stack.data).toBe("Commerce platform: Shopify (constraints.preferredStack)");
+    expect(plan.stack.hosting).not.toMatch(/PHP/);
+    expect(reasonOf(plan, "commerce-platform-account")).toMatch(/^Shopify account/);
+  });
+
+  it("a move between site builders and CMSs builds the target", () => {
+    expect(blogStack("Move from Wix to Webflow").cms).toBe("Webflow (hosted site builder, constraints.preferredStack)");
+    expect(blogStack("Move from Wix to WordPress").cms).toBe("WordPress (the framework is the CMS)");
+    expect(blogStack("Move from Wix to WordPress").hosting).not.toMatch(/Wix/);
+  });
+
+  it("must not regress: a platform used together with the wanted one stays", () => {
+    expect(blogStack("Next.js z WordPress na VPS").cms).toBe("WordPress (the framework is the CMS)");
+    expect(blogStack("Currently WordPress, keep it").cms).toBe("WordPress (the framework is the CMS)");
+    expect(blogStack("Blog z Sanity na Next.js").cms).toBe("Sanity (constraints.preferredStack)");
+    const shop = (preferredStack: string) => planOf({ preferredStack }, ["Online shop"]).stack.data;
+    expect(shop("Sklep z WooCommerce na WordPressie")).toBe("Commerce platform: WooCommerce (constraints.preferredStack)");
+    expect(shop("Next.js (currently Shopify)")).toBe("Commerce platform: Shopify (constraints.preferredStack)");
+  });
+});
+
+describe("001: a refusal to leave a platform keeps it", () => {
+  it.each(["We don't want to leave Shopify", "Nie chcemy zmieniać Shopify", "Next.js without replacing Shopify"])(
+    '"%s" keeps Shopify',
+    (preferredStack) => {
+      const plan = planOf({ preferredStack, mustUse: ["Stripe"] }, ["Online shop"]);
+      expect(plan.stack).toMatchObject({ framework: preferredStack, data: "Commerce platform: Shopify (constraints.preferredStack)" });
+      expect(reasonOf(plan, "commerce-platform-account")).toMatch(/^Shopify account/);
+    },
+  );
+
+  it.each([
+    "We don't want to leave WordPress",
+    "Do not change WordPress",
+    "Don't replace WordPress",
+    "Don't replace WordPress with Wix",
+    "We don't want to move from WordPress to Wix",
+    "Nie chcemy przechodzić z WordPress na Wix",
+    "We don't mind WordPress",
+  ])('"%s" builds WordPress', (preferredStack) => {
+    const stack = selectStack(brief({ preferredStack }), profile("blog-content", ["blog"]));
+    expect(stack).toMatchObject({ framework: preferredStack, language: "PHP", cms: "WordPress (the framework is the CMS)" });
+    expect(stack.hosting).not.toMatch(/Wix/);
+  });
+
+  it.each(["Nie chcemy odchodzić od WordPressa", "Nie zmieniamy WordPressa", "Nie mamy nic przeciwko WordPressowi"])(
+    '"%s" is not read as ruling WordPress out',
+    (preferredStack) => {
+      const stack = selectStack(brief({ preferredStack }), profile("blog-content", ["blog"]));
+      expect(stack).toMatchObject({ framework: preferredStack, overridden: true });
+    },
+  );
+
+  it.each(["Don't switch to Wix", "nie chcemy zmieniać na Wix", "Never mind WordPress"])('must not regress: "%s" names nothing wanted', (preferredStack) => {
+    const stack = selectStack(brief({ preferredStack }), profile("blog-content", ["blog"]));
+    expect(stack).toMatchObject({ framework: "Astro", cms: GIT_CMS, overridden: false });
+  });
+
+  it.each(["No code tool like Webflow", "No code: Webflow", "No-code tool like Webflow"])('"%s" is Webflow', (preferredStack) => {
+    const stack = selectStack(brief({ preferredStack }), profile("blog-content", ["blog"]));
+    expect(stack.cms).toBe("Webflow (hosted site builder, constraints.preferredStack)");
+  });
+});
+
 describe("001: only the chosen alternative of preferredStack is built", () => {
   it('"WordPress, Astro or Next.js" is WordPress alone', () => {
     const stack = selectStack(brief({ preferredStack: "WordPress, Astro or Next.js" }), profile("blog-content", ["blog"]));

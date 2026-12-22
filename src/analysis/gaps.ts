@@ -9,6 +9,7 @@ import {
   migrationSourcePlatforms,
   missingFrameworks,
   mustUsePlatforms,
+  plainMustUsePlatforms,
   platformsIn,
   prefersCms,
   preferredStack,
@@ -843,6 +844,11 @@ const VISITOR_ACCOUNTS = [
 
 /** A link to a login in another system ("Login link to the app", "Link do logowania"), not any link. */
 const LOGIN_LINK_TERMS = ["login link", "link to", "link do", "linki do", "odnosnik* do"] as const;
+/**
+ * A feature that is only "Login": on a content site often the header link to a product that runs
+ * elsewhere, so it does not make the project type certain to be wrong. "Client login" does.
+ */
+const BARE_LOGIN = /^(?:log ?in|logowanie)[.!]?$/;
 /** Links that belong to accounts built here: a magic link, a password reset or a confirmation. */
 const ACCOUNT_LINK_TERMS = [
   "magic",
@@ -877,15 +883,16 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  * Gaps for requirements that contradict each other (NX-AUD-003). A certain contradiction is never
  * resolved by an assumption: only the client knows which requirement applies, so the plan is blocked
  * on the question. The first two kinds read free text, so they block only when both sides are plain
- * statements (certainty.ts); any other wording that may contradict is an "important" gap with the same
- * question, whose assumption says what the plan builds. One gap per kind, blocking when any
+ * statements (certainty.ts), and the last two only when the required platforms are named plainly
+ * (plainMustUsePlatforms in stack/select.ts: not "Product import from WooCommerce" or "Next.js or
+ * Astro"); any other wording that may contradict is an "important" gap with the same question, whose assumption says what the plan builds. One gap per kind, blocking when any
  * contradiction in it is certain. Detected deterministically:
  * - capability-conflict: a capability the plan builds (from a feature, constraints.mustUse or
  *   project.type) that a feature explicitly rules out ("No online shop", see excludedCapabilities),
  *   except staff accounts next to ruled-out visitor accounts (accountsOfDifferentPeople);
  * - project-type-conflict: an explicit content type (marketing site, landing page, portfolio, blog)
  *   next to a shop or user accounts, which make it an e-commerce or web-application project (a link
- *   to a login elsewhere, "Login link to the app", does not);
+ *   to a login elsewhere, "Login link to the app", does not, and a bare "Login" is only asked about);
  * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
  *   two commerce platforms, two site or two server frameworks; a site framework with a server
  *   framework as its back end is no conflict);
@@ -974,7 +981,9 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
         question: `The project type is given as "${type}", but the brief requires ${signalled}, which point to the "${first[1]}" type: which type applies?`,
       };
       const certain = signals.some(([capability]) =>
-        requiring(capability).some((feature) => requiresPlainly(feature.source, capability)),
+        requiring(capability).some(
+          (feature) => requiresPlainly(feature.source, capability) && !BARE_LOGIN.test(normalizeText(feature.source)),
+        ),
       );
       gaps.push(
         certain
@@ -989,14 +998,22 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
   }
 
   const mustUse = mustUsePlatforms(brief);
+  const plainlyRequired = plainMustUsePlatforms(brief);
   const crowded = CONFLICT_LAYERS.map((layer) => [layer, namesInLayer(mustUse, layer)] as const).filter(
     ([, names]) => names.length > 1,
   );
   if (crowded.length > 0) {
+    const certain = crowded.some(([, names]) => names.filter((name) => plainlyRequired.has(name)).length > 1);
     gaps.push({
       id: "must-use-conflict",
       field: "constraints.mustUse",
-      severity: "blocking",
+      ...(certain
+        ? { severity: "blocking" }
+        : {
+            severity: "important",
+            assumption:
+              "The plan uses the platforms its stack names: another one named in constraints.mustUse may only be an alternative or be imported from, linked to or replaced. The client can correct this.",
+          }),
       question: `constraints.mustUse requires several platforms for one stack layer (${crowded
         .map(([layer, names]) => `${CONFLICT_LAYER_LABELS[layer]}: ${names.join(", ")}`)
         .join("; ")}): which one is used${crowded.length > 1 ? " in each layer" : ""}?`,
@@ -1027,7 +1044,12 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
       gaps.push({
         id: "preferred-stack-conflict",
         field: "constraints.preferredStack",
-        severity: "blocking",
+        ...(overridden.some((name) => plainlyRequired.has(name))
+          ? { severity: "blocking" }
+          : {
+              severity: "important",
+              assumption: `The plan is built as the recommended stack says: constraints.mustUse may name ${overridden.join(", ")} for something else, such as an import or an integration. The client can correct this.`,
+            }),
         question: `The preferred stack ("${preferred.text}") leaves out ${overridden.join(", ")}, required by constraints.mustUse: which applies?`,
       });
     } else if (together.length > 0) {
