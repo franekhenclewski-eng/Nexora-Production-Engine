@@ -3076,6 +3076,7 @@ describe("sweep: a refused list refuses each of its things", () => {
     "Bez bloga, aktualności i newslettera",
     "Bez aktualności, bloga i newslettera",
     "Nie chcemy bloga, aktualności i newslettera",
+    "Bez sklepu, bloga firmowego i panelu klienta",
   ])("%s is excluded", (source) => {
     expect(kindOf(classify(source))).toBe("excluded");
   });
@@ -3095,6 +3096,10 @@ describe("sweep: a refused list refuses each of its things", () => {
     ["Galeria, bez cennika, bloga i czatu", ["gallery"]],
     ["Bez bloga, opinii klientów i newslettera", []],
     ["Bez kolejek, płatności i mapy", ["payments", "maps"]],
+    // A genitive inside a name says nothing about the list.
+    ["Bez reklam, formularz i zapis do newslettera", ["newsletter"]],
+    ["Bez logowania, galeria i formularz rezerwacji", ["gallery", "booking"]],
+    ["Bez bloga, formularz rezerwacji i płatności", ["booking", "payments"]],
     ["Bez logowania, czat i płatności", ["live-chat", "payments"]],
     ["Bez sklepu, strona z galerią i newsletterem", ["newsletter", "gallery"]],
     ["Newsletter, blog or live chat", ["blog", "newsletter", "live-chat"]],

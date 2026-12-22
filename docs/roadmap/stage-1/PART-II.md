@@ -50,6 +50,8 @@ fixed, each with a regression test.
 
 | PR | Topic | State |
 | --- | --- | --- |
+| #21 | Controls: the auto-merge route, CI events and permissions, a wider secret search (087, 098, 099) | Merged on 2026-12-22 (f134453) |
+| #22 | Findings of the audit in the engine, the plan contract and the documents (the other 18 fixed findings) | In progress |
 
 ## Completion criteria
 
@@ -115,7 +117,7 @@ tests/stack-dependencies.test.ts and tests/stack-overrides.test.ts.
 | 084 | Gap analysis | The deadline assumption promised a timeline per phase that no plan contains | medium | no | Fixed: the text says what the plan does | tests/unplanned-requirements.test.ts, golden plans |
 | 085 | Plan contract | The plan has no list of pages (`features[].standardPage` in `src/types.ts` is all it says), while exit criterion 2 of Stage II measures "every page its plan lists" | medium | no | Deferred to Stage II, before its page generation: the sitemap is made by the architecture workflow, whose output needs a checked form (§5.2) | With that change |
 | 086 | Intake procedure | The Skill, the agent and two documents handed over only `PLAN.md`, not the JSON plan that is the documented interface | medium | no | Fixed: `plan.json` is written and handed over beside it | tests/agent-instructions.test.ts |
-| 087 | Guard hook, deny rules | Neither covered the REST route for auto-merge that the session's proxy names. Auto-merge set through it would merge without the gate (inferred from the proxy's message and the repository's settings; the route was not called) | medium | no | Fixed in its own PR (permission core); the hook now also applies every REST rule to the repository's numeric form, and denies writes whose variable can hold the merge route (GF-0104) | tests/guard-rails.test.ts |
+| 087 | Guard hook, deny rules | Neither covered the REST route for auto-merge that the session's proxy names. Auto-merge set through it would merge without the gate (inferred from the proxy's message and the repository's settings; the route was not called) | medium | no | Fixed in #21 (permission core); the hook now also applies every REST rule to the repository's numeric form, and denies writes whose variable can hold the merge route (GF-0104) | tests/guard-rails.test.ts |
 | 088 | Classification | An explicit type "modernization" without a URL promised an audit and planned none | medium | no | Fixed: it counts as an existing site, so the audit, its dependencies and the question for the address follow. A purpose that names the work and the site ("Przebudowa strony hotelu", "Hotel website redesign") counts too | tests/regressions-plans.test.ts |
 | 089 | Locale | Plain statements of the site language ("Strona tylko w języku angielskim", "Wersja ukraińska") became custom features and the language stayed wrong | medium | no | Fixed | tests/regressions-classification.test.ts |
 | 090 | Constraints | A `constraints.mustUse` entry the engine has no rule for disappeared from the plan | medium | no | Fixed: a gap lists each entry the plan does not settle on, also one it only offers among several options (Netlify, Resend) | tests/unplanned-requirements.test.ts |
@@ -126,8 +128,8 @@ tests/stack-dependencies.test.ts and tests/stack-overrides.test.ts.
 | 095 | Workflow catalog | `seo-accessibility` changes code but named only an agent that cannot write files | low | no | Fixed: it names the implementer first | tests/workflows.test.ts |
 | 096 | Plan contract | The provider of an integration and the commerce platform are only in prose, which 030 did not mention (Przelewy24 only in the reason of `payment-provider-account` in the plan of `eshop-handmade`) | low | no | Deferred to Stage II as part of 030 (§5.2) | With 030 |
 | 097 | STATUS, Part I | Dependabot alerts were recorded as unreadable; the API now answers (read on 2026-12-22, no alert) | low | no | Fixed in STATUS; Part I stays as the dated record | None: external state |
-| 098 | `check:policy` | It accepted a `ci.yml` without its permissions block or its `pull_request` trigger | low | no | Fixed in the PR of 087 | tests/merge-pr-wrapper.test.ts |
-| 099 | `check:policy` | The secret search missed the usual variable names, service keys and credentials in URLs | low | no | Fixed in the PR of 087 | tests/regressions.test.ts |
+| 098 | `check:policy` | It accepted a `ci.yml` without its permissions block or its `pull_request` trigger | low | no | Fixed in #21 | tests/merge-pr-wrapper.test.ts |
+| 099 | `check:policy` | The secret search missed the usual variable names, service keys and credentials in URLs | low | no | Fixed in #21 | tests/regressions.test.ts |
 | 100 | Feature analysis | "Home" and "Start page" became custom features with a workflow of their own | low | no | Fixed | tests/regressions-classification.test.ts |
 | 101 | Plan contract | A plan whose parts contradict each other passes the schema, and no requirement of Stage II covered that | low | no | Fixed: `readPlan` is the documented way to read a plan; it checks the brief's digest and the agreement listed in [OVERVIEW](../../architecture/OVERVIEW.md) §2, "Plan contract". What it does not notice is in §5.2 | tests/plan-schema.test.ts |
 | 102 | Golden plans | They did not notice changes of several rules: no portfolio, no chosen framework, no refused feature, no inferred shop | low | no | Fixed: two more examples, and table tests of the confidence and language tables | tests/golden-plans.test.ts, tests/analysis.test.ts |

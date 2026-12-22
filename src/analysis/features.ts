@@ -2292,12 +2292,15 @@ function plainRefusal(clause: string): PlainRefusal | undefined {
 const REFUSED_LAST = /^(?:.* )?((?:no|without|bez|brak) )(\S.*)$/;
 /** Starts the last thing of a list, or joins it to the one before. */
 const LAST_JOINER = /(?:^| )(or|nor|and|lub|ani|i|oraz)(?= )/;
-/** Genitives a Polish refusal takes: "Bez bloga, galerii i czatu" refuses all three, "Bez bloga, galeria i czat" one. */
+/**
+ * Genitives a Polish refusal takes: "Bez bloga, galerii i czatu" refuses all three, "Bez bloga, galeria i czat" one. The
+ * name begins with it, after an adjective at most: "formularz rezerwacji" and "zapis do newslettera" are wanted.
+ */
 const REFUSED_GENITIVE =
-  /(?:^| )(?:bloga|newslettera|cz?h?atu|sklepu|galerii|mapy|formularza|koszyka|kalkulatora|konfiguratora|panelu|forum|kont|aplikacji|rejestracji|rezerwacji|wyszukiwarki|platnosci|logowania)(?= |$)/;
+  /^(?:[a-z]+(?:ego|ej|ych|ich) )?(?:bloga|newslettera|cz?h?atu|sklepu|galerii|mapy|formularza|koszyka|kalkulatora|konfiguratora|panelu|forum|kont|aplikacji|rejestracji|rezerwacji|wyszukiwarki|platnosci|logowania)(?= |$)/;
 
 /** The genitives above that are nominatives too: "Bez kolejek, płatności i mapy" may want the last two. */
-const EITHER_CASE = /(?:^| )(?:mapy|platnosci|forum)(?= |$)/;
+const EITHER_CASE = /^(?:mapy|platnosci|forum)(?= |$)/;
 /** The things of a list that are not read as functions are at most this long ("czatu na żywo", "opinii klientów"). */
 const MAX_NAME_WORDS = 4;
 
