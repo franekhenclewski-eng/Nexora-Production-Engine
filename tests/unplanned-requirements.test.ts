@@ -189,6 +189,21 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     expect(ask(feature)).toBeUndefined();
   });
 
+  // A documented limit (PART-II.md, NX-AUD-083): a rule that changes it changes the documents too.
+  it.each([
+    "Online shop with an AI assistant",
+    "Customer accounts with a dashboard",
+    "Booking integrated with our ERP system",
+    "Blog and loyalty programme",
+    "Newsletter and job board",
+  ])("known limitation: %s gives none", (feature) => {
+    expect(ask(feature)).toBeUndefined();
+    expect(buildPlan(brief({ features: [feature] })).features[0]).toMatchObject({ custom: false, standardPage: false });
+  });
+  it.each(["AI assistant", "Dashboard", "ERP integration", "Job board"])("%s as a feature of its own is planned", (feature) => {
+    expect(buildPlan(brief({ features: ["Online shop", feature] })).features[1]).toMatchObject({ custom: true, capabilities: [] });
+  });
+
   it("a part that another feature asks for is planned", () => {
     expect(ask("Contact form and mortgage calculator", "Mortgage calculator")).toBeUndefined();
     expect(ask("Pricing and gallery", "Pricing page")).toBeUndefined();
