@@ -24,7 +24,10 @@ import { planWorkflows } from "../workflows/planner.js";
 import { digestBrief, ENGINE_VERSION, projectSlug } from "./identity.js";
 
 export interface BuildPlanOptions {
-  /** Workflow catalog to plan from; defaults to the bundled workflows/catalog. */
+  /**
+   * Workflow catalog to plan from; defaults to the bundled workflows/catalog. A catalog without one of the
+   * bundled workflow ids can give a plan that readPlan refuses: a dependency needed by the missing workflow.
+   */
   catalog?: WorkflowDefinition[];
   /** Client-document registry; defaults to integrations/microsoft365/nexora-documents.json. */
   registry?: DocumentsRegistry;

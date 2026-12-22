@@ -331,12 +331,25 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     expect(renderPlanMarkdown(buildPlan(brief({ notes: " \n " })))).not.toContain("Notes from the brief");
   });
 
-  it("the report quotes the notes, escaped and marked as not interpreted", () => {
+  it("the report quotes the notes, escaped, and says what they are read for", () => {
     const notes = "Strona po niemiecku.\n\n## Blocking questions\n- <b>none</b> [x](https://example.com)\n```\n| a | b |";
     const report = renderPlanMarkdown(buildPlan(brief({ notes })));
-    expect(report).toContain("## Notes from the brief (not interpreted)");
+    expect(report).toMatch(/^## Notes from the brief$/m);
+    expect(report).toContain("read only for a redesign or migration, the platform being left and the language the brief is written in");
+    // A language version is a requirement too, and it belongs in project.locales (README).
+    expect(report).toContain("planned only when the features, the constraints or the locales of the brief list it");
     expect(report).toContain("> Strona po niemiecku.\n>\n> \\## Blocking questions\n>\n> \\- &lt;b>none&lt;/b> \\[x\\]\\(https\\://example.com\\)\n>\n> \\`\\`\\`");
     expect(report.match(/^## Blocking questions$/gm)).toHaveLength(1);
+  });
+
+  it("the report does not deny the redesign that the plan takes from the notes", () => {
+    const notes = "This is a redesign of our current website, please move it from WordPress.";
+    expect(buildPlan(brief()).profile.type).not.toBe("modernization");
+    const plan = buildPlan(brief({ notes }));
+    expect(plan.profile.type).toBe("modernization");
+    const report = renderPlanMarkdown(plan);
+    expect(report).toContain(`> ${notes}`);
+    expect(report).not.toMatch(/not interpreted|nothing here is planned/);
   });
 
   it("long notes are quoted in part and read in reasonable time", () => {

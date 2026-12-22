@@ -25,11 +25,13 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
                                                                                                       │
      buildProfile (classification, features, locales, constraintCapabilities) ◄───────────────────────┘
           │
-          ├──► analyzeGaps ───────────────────────────────────────────────────────────┐
-          ├──► selectStack ──► detectDependencies (reads the profile and the stack) ──┤
-          └──► planWorkflows (catalog YAML, adaptation modes)                         │
-                   └──► documentsForWorkflows (Microsoft 365 registry) ───────────────┤
-                                                                                      ▼
+          ├──► analyzeGaps ─────────────────────────────────────────────────────────────────────────────────┐
+          ├──► selectStack ─────────────────────────────────────────────────────────────────────────────────┤
+          ├──► planWorkflows (catalog YAML, adaptation modes) ──────────────────────────────────────────────┤
+          ├──► detectDependencies (reads the profile, the stack, the features and the planned workflows) ───┤
+          ├──► mustUseGap (constraints.mustUse entries that no part of the plan names, added to the gaps) ──┤
+          └──► documentsForWorkflows (Microsoft 365 registry) ──────────────────────────────────────────────┤
+                                                                                                            ▼
      ProjectPlan (assumptions from the gaps and the stack, readiness from the gaps)
           └──► renderPlanMarkdown / JSON (CLI) ──► execution layer (agents & Skills, run manually today)
 ```
@@ -103,11 +105,22 @@ to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking
 The plan, as `buildPlan` returns it and `nexora plan --format json` writes it, is the interface to whatever executes it.
 Its type is `ProjectPlan` (`src/types.ts`) and its runtime schema is `ProjectPlanSchema` (`src/plan/schema.ts`, exported
 from `src/index.ts`); the typecheck fails when the two differ. CI's smoke step parses every example plan of the built CLI
-with it. The schema checks the structure of the plan, not the agreement between its parts, which `buildPlan` guarantees.
-A program that acts on a plan therefore reads it with `readPlan` (`src/plan/read.ts`, exported from `src/index.ts`): it
-checks the schema, the agreement (readiness against the gaps, unique ids, every reference to a planned workflow, the
-workflow order) and `briefDigest` against the embedded brief, and lists what is wrong. A refused plan is not repaired;
-plan the brief again. Such a program also builds nothing from a plan whose `readiness` is `blocked`.
+with it. The schema checks the structure of the plan, not the agreement between its parts, which `buildPlan` guarantees
+with the bundled catalog (with an injected one that lacks a bundled workflow, a dependency can be needed by a workflow
+that is not planned; `readPlan` refuses that plan). A program that acts on a plan therefore reads it with `readPlan`
+(`src/plan/read.ts`, exported from `src/index.ts`): it checks the schema, `briefDigest` against the embedded brief and
+the agreement below, and lists what is wrong:
+
+- readiness and the blocking questions against the gaps;
+- the project (name, purpose, slug) against the brief;
+- unique ids, every reference to a planned workflow or a listed client document, and the workflow order;
+- each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
+- the project type and the existing site, which the classification and the profile both give.
+
+It compares nothing else. For example, it does not notice an assumption or validation entry removed or edited; a
+dependency, a feature with a capability or one of several non-blocking gaps removed; another stack; or a catalog
+workflow removed together with every reference to it. A refused plan is not repaired; plan the brief again. Such a
+program also builds nothing from a plan whose `readiness` is `blocked`.
 
 Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
@@ -125,7 +138,7 @@ The plan records what it was made from and which project it belongs to:
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
 
 The Markdown report shows the slug, the planning date and the engine version, but of the embedded brief only the notes, as an
-escaped quotation marked as not interpreted. As the JSON
+escaped quotation that says what the notes are read for. As the JSON
 plan contains the whole brief and the report quotes parts of it, the plan of a real client is client data in either
 format and is never committed ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)); the only
 plans in the repository are the golden plans of `examples/briefs/`, which is for briefs written as examples only.

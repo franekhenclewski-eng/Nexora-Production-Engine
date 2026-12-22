@@ -84,9 +84,9 @@ describe("planning scenarios", () => {
         "modernization",
       ]),
     );
-    for (const language of ["-en-", "-pl-"]) {
-      expect(SCENARIOS.filter((scenario) => scenario.id.includes(language)).length).toBeGreaterThanOrEqual(10);
-    }
+    // The split that docs/roadmap/stage-1/PART-II.md §4 states: 16 in English, 14 in Polish.
+    const inLanguage = (tag: string): number => SCENARIOS.filter((scenario) => scenario.id.includes(tag)).length;
+    expect([inLanguage("-en-"), inLanguage("-pl-")]).toEqual([16, 14]);
   });
 
   it.each(SCENARIOS)("$id ($kind)", async (scenario) => {

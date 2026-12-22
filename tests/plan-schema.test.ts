@@ -117,6 +117,13 @@ describe("ProjectPlanSchema refuses a plan that breaks the contract", () => {
 });
 
 describe("readPlan refuses a plan whose parts disagree (NX-AUD-101)", () => {
+  /** Removes the plan's custom-feature workflows together with every reference to them. */
+  const withoutCustomWorkflows = (plan: ProjectPlan): void => {
+    const custom = (id: string): boolean => id.startsWith("custom-feature-");
+    plan.workflows = plan.workflows.filter((workflow) => !custom(workflow.id));
+    for (const workflow of plan.workflows) workflow.dependsOn = workflow.dependsOn.filter((id) => !custom(id));
+    plan.dependencies = plan.dependencies.filter((dependency) => !custom(dependency.neededBy));
+  };
   /** An edit of a golden plan that keeps its structure, and the start of the problem it gives. */
   const edited: [string, string, (plan: ProjectPlan) => void, string][] = [
     ["a blocked plan declared ready", "eshop-missing-payment", (p) => (p.readiness = "ready-to-start"), 'readiness is "ready-to-start"'],
@@ -133,6 +140,17 @@ describe("readPlan refuses a plan whose parts disagree (NX-AUD-101)", () => {
     ["a capability only a feature has", "member-portal", (p) => (p.profile.capabilities = []), "a feature has the capability"],
     ["a custom feature the profile denies", "member-portal", (p) => (p.profile.hasCustomFeatures = false), "profile.hasCustomFeatures"],
     ["two project types", "member-portal", (p) => (p.profile.type = "portfolio"), "the classification says"],
+    ["assumptions without a gap", "pl-bakery-website", (p) => (p.gaps = []), 'readiness is "ready-with-assumptions"'],
+    ["a repeated dependency", "member-portal", (p) => p.dependencies.push(...p.dependencies.slice(0, 1)), 'dependency "repository-access" occurs more than once'],
+    ["a repeated client document", "member-portal", (p) => p.clientDocuments.push(...p.clientDocuments.slice(0, 1)), 'client document "client-brief-questionnaire" occurs more than once'],
+    ["a repeated capability", "member-portal", (p) => p.profile.capabilities.push(...p.profile.capabilities.slice(0, 1)), 'capability "user-accounts" occurs more than once'],
+    ["another project's slug", "member-portal", (p) => (p.project.slug = "other-client"), 'project.slug is "other-client"'],
+    ["another project's name", "member-portal", (p) => (p.project.name = "Other"), "project.name is not"],
+    ["another project's purpose", "member-portal", (p) => (p.project.purpose = "Other"), "project.purpose is not"],
+    ["a feature in two classes", "member-portal", (p) => Object.assign(p.features[0] ?? {}, { excluded: true }), 'feature "Member login and user accounts" is in 2 classes'],
+    ["a feature in no class", "member-portal", (p) => Object.assign(p.features[1] ?? {}, { custom: false }), 'feature "AI-generated training plans" is in 0 classes'],
+    ["a custom feature without its workflow", "member-portal", withoutCustomWorkflows, "the plan has 1 custom feature(s), but 0"],
+    ["an existing site only the profile has", "member-portal", (p) => (p.profile.hasExistingSite = !p.profile.hasExistingSite), "classification.hasExistingSite"],
     ["an edited brief", "member-portal", (p) => (p.brief.project.purpose = "Something else"), "briefDigest is not"],
   ];
   it.each(edited)("%s", (_, file, edit, problem) => {
@@ -142,6 +160,17 @@ describe("readPlan refuses a plan whose parts disagree (NX-AUD-101)", () => {
     expect(ProjectPlanSchema.safeParse(plan).success).toBe(true);
     const result = readPlan(plan);
     expect(result.ok ? [] : result.problems.filter((text) => text.startsWith(problem))).not.toEqual([]);
+  });
+
+  it.each([
+    ["a slug set by the brief", { name: "Fictional Studio", slug: "other-folder" }, "other-folder"],
+    ["a name no folder can have", { name: "Con" }, "con-project"],
+    ["a name without a Latin letter", { name: "Студия" }, "project"],
+  ])("but accepts the slug the engine gives for %s", (_, project, slug) => {
+    const brief = randomBrief(1);
+    const plan = buildPlan({ ...brief, project: { ...project, purpose: brief.project.purpose } }, options);
+    expect(plan.project.slug).toBe(slug);
+    expectOnContract(asJson(plan), slug);
   });
 
   it("names the field of a structural problem, and accepts fields of a newer engine", () => {

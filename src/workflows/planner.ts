@@ -8,7 +8,8 @@ import { lifecycleOrder } from "./lifecycle.js";
 /** Catalog workflow that generated custom-feature workflows attach to. */
 export const CORE_DEVELOPMENT_ID = "core-development";
 
-const CUSTOM_FEATURE_PREFIX = "custom-feature-";
+/** Start of the id of every generated custom-feature workflow. */
+export const CUSTOM_FEATURE_PREFIX = "custom-feature-";
 
 /** Name of the workflow generated for a custom feature; unique, as normalizeFeatures drops duplicates. */
 export const customFeatureName = (source: string): string => `Custom feature: ${source}`;

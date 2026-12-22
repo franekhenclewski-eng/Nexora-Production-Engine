@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { ProjectBrief } from "../brief/schema.js";
 import type { ProjectPlan } from "../types.js";
-import { digestBrief } from "./identity.js";
+import { CUSTOM_FEATURE_PREFIX } from "../workflows/planner.js";
+import { digestBrief, projectSlug } from "./identity.js";
 import { ProjectPlanSchema } from "./schema.js";
 
 export type PlanReadResult =
@@ -14,7 +15,13 @@ function repeated(what: string, values: readonly string[]): string[] {
   return [...new Set(twice)].map((value) => `${what} "${value}" occurs more than once`);
 }
 
-/** Where the parts of a plan contradict each other. buildPlan never writes such a plan; an edited one can be. */
+/**
+ * Where the parts of a plan contradict each other. With the bundled catalog buildPlan never writes such a
+ * plan; an edited one can be. With an injected catalog that lacks a bundled workflow it can write one: a
+ * dependency then names a workflow that is not planned, and refusing it is right. Only what is listed here is
+ * checked. Not noticed are, for example, an assumption or validation entry removed or edited, one of several
+ * non-blocking gaps removed, and a catalog workflow removed together with every reference to it.
+ */
 function disagreements(plan: ProjectPlan): string[] {
   const problems: string[] = [];
   const order = plan.workflows.map((workflow) => workflow.id);
@@ -27,9 +34,18 @@ function disagreements(plan: ProjectPlan): string[] {
   if (plan.readiness === "ready-to-start" && plan.gaps.length > blocking.length) {
     problems.push('readiness is "ready-to-start", but the plan has gaps with assumptions');
   }
+  if (plan.readiness === "ready-with-assumptions" && plan.gaps.length === 0) {
+    problems.push('readiness is "ready-with-assumptions", but the plan has no gap');
+  }
   if (JSON.stringify(plan.blockingQuestions) !== JSON.stringify(blocking.map((gap) => gap.question))) {
     problems.push("blockingQuestions are not the questions of the blocking gaps");
   }
+
+  const { name, purpose } = plan.brief.project;
+  const slug = projectSlug(plan.brief);
+  if (plan.project.name !== name) problems.push("project.name is not the name in the brief");
+  if (plan.project.purpose !== purpose) problems.push("project.purpose is not the purpose in the brief");
+  if (plan.project.slug !== slug) problems.push(`project.slug is "${plan.project.slug}", but the brief gives "${slug}"`);
 
   problems.push(
     ...repeated("workflow", order),
@@ -55,6 +71,17 @@ function disagreements(plan: ProjectPlan): string[] {
     }
   }
 
+  for (const feature of plan.features) {
+    const classes = [feature.capabilities.length > 0, feature.standardPage, feature.custom, feature.excluded === true];
+    const count = classes.filter(Boolean).length;
+    if (count !== 1) problems.push(`feature "${feature.source}" is in ${count} classes (capabilities, standardPage, custom, excluded), not in one`);
+  }
+  const custom = plan.features.filter((feature) => feature.custom).length;
+  const bespoke = plan.workflows.filter((workflow) => workflow.generated && workflow.id.startsWith(CUSTOM_FEATURE_PREFIX)).length;
+  if (custom !== bespoke) {
+    problems.push(`the plan has ${custom} custom feature(s), but ${bespoke} generated ${CUSTOM_FEATURE_PREFIX}* workflow(s)`);
+  }
+
   for (const capability of new Set(plan.features.flatMap((feature) => feature.capabilities))) {
     if (!plan.profile.capabilities.includes(capability)) {
       problems.push(`a feature has the capability "${capability}", which the profile does not`);
@@ -65,6 +92,9 @@ function disagreements(plan: ProjectPlan): string[] {
   }
   if (plan.classification.type !== plan.profile.type) {
     problems.push(`the classification says "${plan.classification.type}", the profile "${plan.profile.type}"`);
+  }
+  if (plan.classification.hasExistingSite !== plan.profile.hasExistingSite) {
+    problems.push("classification.hasExistingSite does not agree with profile.hasExistingSite");
   }
   return problems;
 }

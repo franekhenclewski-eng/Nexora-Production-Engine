@@ -139,7 +139,7 @@ const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, 
  * Runtime schema of the project plan, i.e. of the JSON that `nexora plan --format json` writes: a
  * program that reads a plan does so with readPlan (./read.ts), which applies this schema. The schema
  * checks the structure of the plan; readPlan also checks the agreement between its parts (e.g. readiness
- * against the gaps, or the digest against the brief), which buildPlan guarantees.
+ * against the gaps, or the digest against the brief), which buildPlan guarantees with the bundled catalog.
  *
  * Unknown fields are dropped, not refused, so a reader accepts a plan from a newer engine that only
  * added fields: the schemaVersion policy keeps version 1 for such changes (docs/architecture/OVERVIEW.md,
