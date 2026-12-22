@@ -3128,9 +3128,21 @@ const HOME_PAGE_NAMES: ReadonlySet<string> = new Set([
   "strona startowa",
 ]);
 
+/**
+ * A loyalty programme as the feature itself ("Loyalty programme for regular customers", "Program lojalnościowy z
+ * nagrodami"): "programme" and "nagrody" are otherwise names of pages. Its rules or a page about it stay a page.
+ */
+const LOYALTY_PROGRAMME = new RegExp(
+  "^(?:(?:(?:our|the|an?|new|simple|online|digital|customer) )*(?:loyalty(?: (?:and|&) rewards?)?|rewards?) program(?:me)?s?" +
+    "|(?:(?:nasz|nowy|prosty) )?program lojalnosciowy)" +
+    "(?=$| (?:\\||for|with|and|where|that|in|via|dla|z|ze|i|oraz|w|na|przez|gdzie) )" +
+    "(?! (?:\\||and|with|i|oraz|z|ze) (?:(?:its|the|our|jego) )?(?:rules|terms|regulations|conditions|information|info|details|faq|(?:not|nie)(?![a-z])|zasad|regulamin|informacj|opis|warunk))",
+);
+
 /** True when a feature without capabilities is an ordinary content page (see STANDARD_PAGE_TERMS). */
 function isStandardPage(feature: string): boolean {
   return (
+    !LOYALTY_PROGRAMME.test(feature) &&
     containsTerm(feature, STANDARD_PAGE_TERMS) &&
     !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS)
   );
@@ -3197,6 +3209,7 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
       !prepared.negatedOnly &&
       !REFUSED_VERSION.test(prepared.text) &&
       (!prepared.negated ||
+        LOYALTY_PROGRAMME.test(prepared.text) ||
         containsTerm(prepared.text, CUSTOM_FUNCTIONALITY_TERMS));
     const excluded = capabilities.length === 0 && !standardPage && !custom;
     result.push(

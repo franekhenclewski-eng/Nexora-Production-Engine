@@ -2893,3 +2893,56 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     expect(planOf(["English only"]).workflows.find((workflow) => workflow.id === "core-development")?.mode).toBe("reuse");
   });
 });
+
+describe("a loyalty programme is bespoke work, a page about it is not", () => {
+  it.each([
+    "Loyalty programme",
+    "Loyalty program",
+    "Program lojalnościowy",
+    "Our loyalty programme",
+    "Customer loyalty programme",
+    "Loyalty programme for regular customers",
+    "Loyalty programme for our clients",
+    "Loyalty programme with points and rewards",
+    "Loyalty programme with notifications about new products",
+    "Loyalty programme without registration",
+    "Loyalty programme: collect points for reviews",
+    "Loyalty and rewards programme",
+    "Rewards programme",
+    "Program lojalnościowy z nagrodami",
+    "Program lojalnościowy - punkty i nagrody",
+    "Program lojalnościowy z niespodziankami i nagrodami",
+    "Nasz program lojalnościowy dla klientów z cennikiem nagród",
+  ])("%s is custom", (source) => {
+    expect(kindOf(classify(source))).toBe("custom");
+    const plan = buildPlan(brief(["About us", source]));
+    expect(workflowIds(plan).filter((id) => id.startsWith("custom-feature-"))).toHaveLength(1);
+  });
+
+  it.each<[string, Kind | Capability[]]>([
+    ["About our loyalty programme", "page"],
+    ["Loyalty programme rules", "page"],
+    ["Loyalty programme: rules", "page"],
+    ["Loyalty programme - terms and conditions", "page"],
+    ["Loyalty programme and its rules", "page"],
+    ["Loyalty programme page", "page"],
+    ["Loyalty programme FAQ", "page"],
+    ["Loyalty programme information", "page"],
+    ["Benefits of our loyalty programme", "page"],
+    ["How our loyalty programme works", "page"],
+    ["Regulamin programu lojalnościowego", "page"],
+    ["Program lojalnościowy - regulamin", "page"],
+    ["Program lojalnościowy: zasady i nagrody", "page"],
+    ["Conference programme", "page"],
+    ["Programme", "page"],
+    ["Program konferencji", "page"],
+    ["Loyalty programme sign-up form", ["contact-form"]],
+    ["Loyalty programme with customer accounts", ["user-accounts"]],
+  ])("%s stays as it is", (source, kind) => {
+    expect(kindOf(classify(source))).toEqual(kind);
+  });
+
+  it.each(["No loyalty programme", "Loyalty programme - not needed", "Loyalty programme not needed"])("%s is not planned", (source) => {
+    expect(kindOf(classify(source))).not.toBe("custom");
+  });
+});
