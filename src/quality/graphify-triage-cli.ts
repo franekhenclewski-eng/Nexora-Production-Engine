@@ -4,22 +4,35 @@
  *
  *   npm run graphify:triage -- <review.json> [--head <sha>] [--update] [--date YYYY-MM-DD] [--ledger <path>]
  *   npm run check:ledger                       (= --check-evidence)
+ *   npm run check:ledger -- --since <commit>   (= --check-evidence --since <commit>)
  *
- * <review.json> holds the PR's review comments (`gh api "repos/{o}/{r}/pulls/{n}/comments?per_page=100"`,
+ * <review.json> holds the PR's review comments
+ * (`gh api --paginate "repos/{o}/{r}/pulls/{n}/comments?per_page=100"`: every page is needed;
  * preferred: complete and keyed), the Graphify `review_status({ repository, pr_number })` output, or
  * `{ head_sha, findings }`. The triage is for the review of the CURRENT head (`git rev-parse HEAD`) unless
  * --head names another commit; without a review of that head it fails, because an older review proves
  * nothing about the current code (report Graphify as pending). --update records every review in the
  * input, oldest first, in the ledger. The tool changes one status only: an entry closed as false-positive
  * without user-decision: evidence is reopened (open, blocking, reason appended to its notes) when a review
- * gates it as blocking (GF-0045), and the report lists it under "Reopened by this update" (without --update
- * the report already shows it as known-open, to be reopened by --update, not as a resolved recurrence). Resolving a
- * finding is done by hand, with evidence. Each review is dated by its
- * own date (the comments' or review_status's); --date (a real calendar date, YYYY-MM-DD) is only the
- * fallback for a review that carries none, and today's date is the last resort.
+ * gates it as blocking (GF-0045), and its duplicates are reopened with it, also one the user dismissed. The
+ * report lists them under "Reopened by this update" and "Duplicates reopened with their canonical entry"
+ * (without --update the report already shows such an entry as known-open, to be reopened by --update, not as a
+ * resolved recurrence, and names its duplicates). Resolving a finding is done by hand, with evidence. Each
+ * review is dated by its own date (the comments' or review_status's); --date (a real calendar date, YYYY-MM-DD) is
+ * only the fallback for a review that carries none, and today's date is the last resort.
  *
  * --check-evidence runs the tests cited as evidence and fails unless every test:, doc: and commit:
  * evidence holds.
+ *
+ * With --since <commit> it checks something else instead, and runs no test: the changes between the ledger at the
+ * merge base of <commit> and HEAD and the ledger in the working tree (checkTransitions in ledger-registry.ts): no
+ * entry, head, key or history item removed, a resolved entry's status or state changed only with a history item (a
+ * reopen, a duplicate link, stale or not-actionable set or removed), and no recurrence of a resolved entry left
+ * unclassified.
+ *
+ * --update also records, after each review, what ledger-registry.ts adds (recordRegistry): a pending recurrence
+ * for a keyed re-post of a resolved finding on a new commit, and state reopened with a history item for a
+ * reopened entry. The report ends with the recurrences still to classify.
  *
  * --update never loses a concurrent update: it holds an exclusive lock file (`<ledger>.lock`) while it
  * reads, updates and writes the ledger, and before writing it checks that the ledger bytes are still
@@ -34,16 +47,17 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, linkSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { checkEvidence, citedTestFiles, gitCommitLookup, runCitedTests } from "./graphify-evidence.js";
-import { isIsoDate, parseLedger, parseReviews, recordReview, renderTriage, reopenedEntries, triage } from "./graphify-ledger.js";
+import { type Ledger, isIsoDate, parseLedger, parseReviews, recordReview, renderTriage, reopenedEntries, triage } from "./graphify-ledger.js";
+import { checkTransitions, recordRegistry, renderPendingRecurrences } from "./ledger-registry.js";
 
 export const DEFAULT_LEDGER = "docs/quality/graphify-ledger.json";
 
 const USAGE =
-  "usage: graphify-triage <review.json> [--head <sha>] [--update] [--date YYYY-MM-DD] [--ledger <path>] | graphify-triage --check-evidence";
+  "usage: graphify-triage <review.json> [--head <sha>] [--update] [--date YYYY-MM-DD] [--ledger <path>] | graphify-triage --check-evidence [--since <commit>] [--ledger <path>]";
 
 export interface RunResult {
   output: string;
@@ -220,6 +234,8 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
  */
 export function parseJsonBytes(bytes: Buffer, path: string, what: string): unknown {
   const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  const utf32le = utf16 && bytes[0] === 0xff && bytes[2] === 0 && bytes[3] === 0;
+  if (utf32le) throw new Error(`the ${what} ${path} is encoded as UTF-32: save it as UTF-8`);
   if (utf16) throw new Error(`the ${what} ${path} is encoded as UTF-16: save it as UTF-8`);
   let text: string;
   try {
@@ -257,9 +273,53 @@ function validated<T>(path: string, what: string, value: unknown, parse: (value:
   }
 }
 
+/** Read and validate a ledger file; errors name the file. */
+export function readLedger(path: string): Ledger {
+  return validated(path, "ledger", readJson(path, "ledger"), parseLedger);
+}
+
+/** The ledger at the merge base of `since` and HEAD, with that commit; every failure throws (fail closed). */
+function ledgerAtMergeBase(cwd: string, since: string, ledgerPath: string): { commit: string; ledger: Ledger } {
+  const git = (what: string, ...args: string[]): Buffer => {
+    const r = spawnSync("git", args, { cwd, maxBuffer: 256 * 1024 * 1024 });
+    if (r.error || r.status !== 0) {
+      const detail = r.error?.message ?? r.stderr.toString("utf8").trim();
+      throw new Error(`--since ${since}: ${what}${detail ? `: ${detail}` : ""}`, { cause: r.error });
+    }
+    return r.stdout;
+  };
+  const line = (bytes: Buffer) => bytes.toString("utf8").trim();
+  const commit = line(git("not a commit of this repository", "rev-parse", "--verify", "--end-of-options", `${since}^{commit}`));
+  const base = line(git("no common commit with HEAD (a shallow clone has too little history)", "merge-base", commit, "HEAD"));
+  // `<commit>:./<path>` is read relative to the working directory of git.
+  const spec = `${base}:./${relative(cwd, ledgerPath).split(sep).join("/")}`;
+  const bytes = git("cannot read the ledger there", "show", spec);
+  return { commit: base, ledger: validated(spec, "ledger", parseJsonBytes(bytes, spec, "ledger"), parseLedger) };
+}
+
+/** `--check-evidence --since <commit>`: the changes of the ledger since the merge base, without re-running evidence. */
+function runTransitionCheck(cwd: string, since: string, ledgerPath: string): RunResult {
+  const ledger = readLedger(ledgerPath);
+  const base = ledgerAtMergeBase(cwd, since, ledgerPath);
+  const problems = checkTransitions(base.ledger, ledger);
+  const lines = problems.map((p) => `✗ ${p.id}: ${p.problem}`);
+  const compared = `since ${base.commit.slice(0, 7)} (${base.ledger.entries.length} → ${ledger.entries.length} entries)`;
+  lines.push(
+    problems.length === 0
+      ? `Graphify ledger changes ${compared} are allowed. The evidence was not re-run: npm run check:ledger does that.`
+      : `Graphify ledger transition check failed ${compared}: ${problems.length} problem(s) (docs/quality/GRAPHIFY-LEDGER.md "Transitions").`,
+  );
+  return { output: `${lines.join("\n")}\n`, updated: false, ok: problems.length === 0 };
+}
+
 function currentHead(cwd: string): string | undefined {
   const r = spawnSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : undefined;
+}
+
+function withPendingRecurrences(report: string, ledger: Ledger): string {
+  const pending = renderPendingRecurrences(ledger);
+  return pending ? `${report}\n${pending}` : report;
 }
 
 export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {}): RunResult {
@@ -272,6 +332,7 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
       head: { type: "string" },
       date: { type: "string" },
       "check-evidence": { type: "boolean", default: false },
+      since: { type: "string" },
     },
   });
   const ledgerPath = resolve(cwd, values.ledger);
@@ -279,9 +340,11 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     throw new Error(`--date must be a real calendar date YYYY-MM-DD, got ${JSON.stringify(values.date)}\n${USAGE}`);
   }
 
+  if (values.since !== undefined && !(values["check-evidence"] && values.since.trim())) throw new Error(USAGE);
   if (values["check-evidence"]) {
     if (positionals.length > 0) throw new Error(USAGE);
-    const ledger = validated(ledgerPath, "ledger", readJson(ledgerPath, "ledger"), parseLedger);
+    if (values.since !== undefined) return runTransitionCheck(cwd, values.since, ledgerPath);
+    const ledger = readLedger(ledgerPath);
     const lookup = gitCommitLookup(cwd);
     let commitsUnchecked = 0;
     const problems = checkEvidence(ledger, {
@@ -319,8 +382,8 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     );
   }
   if (!values.update) {
-    const ledger = validated(ledgerPath, "ledger", readJson(ledgerPath, "ledger"), parseLedger);
-    return { output: renderTriage(triage(ledger, review)), updated: false, ok: true };
+    const ledger = readLedger(ledgerPath);
+    return { output: withPendingRecurrences(renderTriage(triage(ledger, review)), ledger), updated: false, ok: true };
   }
   // A missing ledger is reported as such, not as a lock file that cannot be created; the read that
   // counts is the one under the lock.
@@ -331,10 +394,13 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     const ledger = validated(ledgerPath, "ledger", parseJsonBytes(original, ledgerPath, "ledger"), parseLedger);
     const today = new Date().toISOString().slice(0, 10);
     // A review's own date wins: --date must not re-date every review in the input to one day.
-    const next = reviews.reduce((acc, r) => recordReview(acc, r, r.seenAt ?? values.date ?? today), ledger);
+    const next = reviews.reduce((acc, r) => {
+      const seenAt = r.seenAt ?? values.date ?? today;
+      return recordRegistry(acc, recordReview(acc, r, seenAt), r, seenAt);
+    }, ledger);
     // Rendered from the ledger before the update (a finding recorded now still reads as new), with the
     // entries the update reopened (GF-0045) shown as they are now: open, blocking, and why.
-    const output = renderTriage(triage(ledger, review), { reopened: reopenedEntries(ledger, next) });
+    const output = withPendingRecurrences(renderTriage(triage(ledger, review), { reopened: reopenedEntries(ledger, next) }), next);
     options.beforeWrite?.();
     writeIfUnchanged(ledgerPath, sha256(original), `${JSON.stringify(next, null, 2)}\n`, values.ledger);
     return { output: `${output}\nLedger updated: ${values.ledger}\n`, updated: true, ok: true };

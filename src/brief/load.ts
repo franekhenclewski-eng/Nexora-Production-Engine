@@ -31,9 +31,9 @@ export function stripBom(text: string): string {
   return text.startsWith("\uFEFF") ? text.slice(1) : text;
 }
 
-/** True when YAML text holds nothing but blank lines, comments and document markers. */
+/** True when YAML text holds nothing but blank lines, comments and document markers ("---#x" is text, not a marker). */
 function yamlHasNoContent(text: string): boolean {
-  return text.split(/\r\n|\r|\n/).every((line) => /^\s*(?:#.*)?$/.test(line) || /^(?:---|\.\.\.)\s*(?:#.*)?$/.test(line));
+  return text.split(/\r\n|\r|\n/).every((line) => /^\s*(?:#.*)?$/.test(line) || /^(?:---|\.\.\.)(?:\s+#.*|\s*)$/.test(line));
 }
 
 /** Parse brief text in the given format and validate it. Never throws. */

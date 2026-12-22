@@ -25,7 +25,10 @@ Repository tooling (not part of the planning engine):
 | `npm run verify` | Lint, typecheck, tests, `check:policy`, `check:ledger` and build: the gate before every push |
 | `npm run check:policy` | Policy integrity: required references, guard-rail deny rules and hook, gated-merge wiring, CI shape, links, secrets |
 | `npm run check:ledger` | Re-runs only the tests the Graphify ledger cites as evidence and checks its cited documents and commits |
+| `npm run check:ledger -- --since <commit>` | Checks instead that the ledger's changes since the merge base with `<commit>` are allowed (CI runs it with `origin/main`) |
 | `npm run graphify:triage -- <review.json> [--update]` | Triages a Graphify review against the findings ledger (`NEXORA-OP-1` §11) |
+| `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>]` | Finds earlier findings like a defect, in any file or wording, before you investigate it |
+| `npm run ledger:metrics` | Counts the ledger's findings by status, severity, root cause, recurrence and time to resolution |
 | `npm run merge-pr -- <n> [--head <sha>] [--dry-run]` | Gated merge of PR `<n>` into `main` (`NEXORA-OP-1` §2.5) |
 
 Minimal brief (five required fields):
@@ -49,11 +52,12 @@ UTF-32 and other encodings such as Latin-1 are rejected), a regular file (not a 
 `MAX_BRIEF_FILE_BYTES` (1 MiB). A list holds at most `MAX_LIST_ITEMS` (200) items, a string at most
 `MAX_STRING_LENGTH` (2000) characters after trimming, and `notes` at most `MAX_NOTES_LENGTH` (20000) characters;
 characters are Unicode code points, so an emoji counts as one. No string may contain control characters other than tab
-and newline, zero-width characters (U+200B, U+200C, U+2060, U+FEFF; the joiner U+200D only inside an emoji sequence;
-only a leading or trailing U+FEFF is trimmed, the others are rejected at the ends too) or bidirectional formatting
-characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `notes` needs at least
-one letter or digit. Each error names its field path; `nexora` heads errors about reading the file "Cannot load brief"
-and errors about its content "Invalid brief".
+and newline (a Windows line end, CRLF, is read as a newline), zero-width characters (U+200B, U+200C, U+2060, U+FEFF;
+the joiner U+200D only inside an emoji sequence; a leading or trailing U+FEFF is trimmed, except in `notes` and in the
+fields with fixed values or a date, which are not trimmed; the others are rejected at the ends too) or bidirectional
+formatting characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `notes`
+needs at least one letter or digit. An error about a field names its path; `nexora` heads errors about reading the
+file "Cannot load brief" and errors about its content "Invalid brief".
 
 ## Documentation
 

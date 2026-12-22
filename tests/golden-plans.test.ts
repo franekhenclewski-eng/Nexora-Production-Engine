@@ -73,12 +73,12 @@ describe("golden example plans", () => {
     if (!existsSync(path)) {
       throw new Error(`Missing golden plan ${path}: run UPDATE_GOLDEN=1 npx vitest run tests/golden-plans.test.ts`);
     }
-    const expected = readFileSync(path, "utf8");
+    const expected = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
     // Structural comparison first: vitest prints a field-by-field diff of the plan objects.
     expect(JSON.parse(result.stdout) as ProjectPlan, `golden plan ${stem(file)}.plan.json`).toEqual(
       JSON.parse(expected) as ProjectPlan,
     );
-    // Then the exact bytes (key order, formatting, trailing newline) the CLI writes.
+    // Then the exact text (key order, formatting, trailing newline) the CLI writes; only a CRLF checkout is forgiven.
     expect(result.stdout).toBe(expected);
   });
 });

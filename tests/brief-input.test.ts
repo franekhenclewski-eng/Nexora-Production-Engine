@@ -137,6 +137,35 @@ describe("brief text content (finding 017)", () => {
     },
   );
 
+  it("refuses a website address the URL parser would repair, and adds the scheme to one that starts with //", () => {
+    for (const address of ["\\\\example.com", "https:\\\\example.com", "https:////example.com", "///example.com"])
+      expect(errorsOf(withValue("business.existingWebsite", address)), address).toEqual([
+        "business.existingWebsite: must be a website address (http or https), e.g. https://example.com or www.example.com",
+      ]);
+    const relative = validateBrief(withValue("business.existingWebsite", "//example.com/a"));
+    expect(relative.ok && relative.brief.business?.existingWebsite).toBe("https://example.com/a");
+    expect(errorsOf(withValue("business.existingWebsite", "https://example.com/a///b"))).toEqual([]);
+  });
+
+  it("reads a Windows line end as a newline in every text, and refuses a carriage return alone (GF-0075)", () => {
+    const crlf = JSON.stringify({ ...minimal, notes: "Pierwsza\r\nDruga\r\n", business: { brandContext: "Ciepły ton\r\nbez żargonu" } });
+    const result = parseBrief(crlf, "json");
+    if (!result.ok) throw new Error(result.pretty);
+    expect(result.brief.notes).toBe("Pierwsza\nDruga\n");
+    expect(result.brief.business?.brandContext).toBe("Ciepły ton\nbez żargonu");
+    expect(errorsOf(withValue("notes", "a\rb"))).toEqual([
+      "notes: must not contain control, zero-width or bidirectional formatting characters (found U+000D)",
+    ]);
+    // A CRLF counts as one character of the length limit.
+    expect(errorsOf(withValue("notes", "\r\n".repeat(MAX_NOTES_LENGTH)))).toEqual([]);
+  });
+
+  it("trims free text but not notes, with the forbidden characters that count as whitespace", () => {
+    const trimmed = validateBrief(withValue("project.name", "\u000B\uFEFFNazwa\u000C\r"));
+    expect(trimmed.ok && trimmed.brief.project.name).toBe("Nazwa");
+    expect(errorsOf(withValue("notes", "tekst\uFEFF"))[0]).toMatch(/^notes: must not contain .*U\+FEFF/);
+  });
+
   it("rejects forbidden characters in the website address and the locales", () => {
     expect(errorsOf(withValue("business.existingWebsite", "https://exa\u200Bmple.com"))).toEqual([
       "business.existingWebsite: must not contain control, zero-width or bidirectional formatting characters (found U+200B)",
@@ -329,7 +358,7 @@ describe("brief file encoding (finding 041)", () => {
   });
 
   it("rejects Latin-1 bytes instead of turning them into U+FFFD", () => {
-    const path = tempFile("latin1.yaml", Buffer.from(yaml.replaceAll("ł", "l").replaceAll("ó", "\u00F3"), "latin1"));
+    const path = tempFile("latin1.yaml", Buffer.from(yaml.replaceAll("ł", "l"), "latin1"));
     const failure = loadFailure(path);
     expect(failure.reason).toBe("load");
     expect(failure.errors).toEqual([`Brief file ${path} is not valid UTF-8 (Latin-1 or Windows-1250?): save it as UTF-8`]);
@@ -365,6 +394,14 @@ describe("brief file encoding (finding 041)", () => {
     const failure = loadFailure(path);
     expect(failure.reason).toBe("invalid");
     expect(failure.errors).toEqual([`${path}: The brief is empty: it has no content besides ${what}`]);
+  });
+
+  it.each(["---#x\n", "...#x\n"])("does not call text that only looks like a document marker empty (%j)", (text) => {
+    const result = parseBrief(text, "yaml");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors[0]).not.toMatch(/The brief is empty/);
+    const marker = parseBrief(text.replace("#", " #"), "yaml");
+    expect(!marker.ok && marker.errors[0]).toMatch(/^The brief is empty/);
   });
 
   it("parseBrief reports empty text too, and a YAML document that is only null is not 'empty'", () => {

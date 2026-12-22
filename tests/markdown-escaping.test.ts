@@ -119,6 +119,18 @@ describe("inline Markdown escaping of brief text (finding 016)", () => {
     expect(md).toContain(`| ${escaped} |`);
   });
 
+  it.each([
+    ["a|b", "a\\|b"],
+    ["a\\|b", "a\\\\\\|b"],
+    ["a\\\\|b", "a\\\\\\\\\\|b"],
+    ["ends with \\", "ends with \\\\"],
+  ])("keeps a pipe in its table cell, however many backslashes stand before it (%j)", (feature, shown) => {
+    const row = renderPlanMarkdown(buildPlan(brief([feature]))).split("\n").find((line) => line.startsWith(`| ${shown} |`));
+    expect(row).toBeDefined();
+    // 3 columns -> 4 live pipes -> 5 parts.
+    expect(unescaped(row ?? "").split("|")).toHaveLength(5);
+  });
+
   it("escapes brief text inside composed table cells while keeping the engine's markup live", () => {
     const plan = buildPlan(brief([INJECTION]));
     const md = renderPlanMarkdown(plan);

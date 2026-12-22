@@ -16,10 +16,60 @@ import { z } from "zod";
 export const LEDGER_STATUSES = ["open", "fixed", "false-positive", "user-accepted"] as const;
 export type LedgerStatus = (typeof LEDGER_STATUSES)[number];
 
+// Optional fields of Stage I Part I, schema Phase A (docs/roadmap/stage-1/PART-I.md §4; meaning and rollout:
+// docs/quality/GRAPHIFY-LEDGER.md "Optional fields" and "Extending the schema"). All `.optional()`, never
+// `.default()`: main's strict schema judges a PR's ledger, so parsing must add no key.
+
+/**
+ * Refines `status`, which stays authoritative. An open entry without a state is new, or one that recordReview
+ * reopened: reopen() gives no state to an entry that had none (P25 adds `reopened` after it).
+ */
+export const LEDGER_STATES = ["new", "investigating", "confirmed", "known-open", "reopened", "duplicate", "not-actionable", "stale"] as const;
+export type LedgerState = (typeof LEDGER_STATES)[number];
+
+/** The states each status may carry (PART-I.md §4 "State mapping"). A duplicate has its canonical entry's status. */
+export const STATES_BY_STATUS: Record<LedgerStatus, readonly LedgerState[]> = {
+  open: ["new", "investigating", "confirmed", "known-open", "reopened", "duplicate"],
+  fixed: ["stale", "duplicate"],
+  "false-positive": ["not-actionable", "duplicate"],
+  "user-accepted": ["duplicate"],
+};
+
+/** What detected the finding (absent: Graphify). `ci`: CI or a local check (tests, lint, types, policy). */
+export const LEDGER_ORIGINS = ["graphify", "agent-review", "pr-review", "ci", "codeql", "dependabot", "npm-audit", "runtime", "user-report"] as const;
+
+export const SEVERITY_LEVELS = ["critical", "high", "medium", "low", "info"] as const;
+
+export const ROOT_CAUSE_CATEGORIES = [
+  "functional",
+  "architectural",
+  "integration",
+  "data-contract",
+  "type-or-schema",
+  "dependency",
+  "security",
+  "performance",
+  "reliability",
+  "configuration",
+  "documentation",
+  "test-infrastructure",
+  "tooling-or-ci",
+  "policy-violation",
+  "permission-guard-bypass",
+] as const;
+
+/**
+ * Outcome of a re-post of a resolved finding: `pending` until it is classified; `regression`: the defect is
+ * back; otherwise a false alarm: `stale` (the fix still holds on that commit) or `not-actionable` (the
+ * dismissal, or the risk the user accepted, still stands).
+ */
+export const RECURRENCE_OUTCOMES = ["pending", "regression", "stale", "not-actionable"] as const;
+
 /**
  * Evidence kinds:
- *  - `test:<path under tests/> › <text>` — <text> must be part of the full name of a PASSING test in
- *    that file (checked by `npm run check:ledger`, which runs those tests);
+ *  - `test:<path under tests/> › <text>` — <text> (at least 12 characters) must be part of the full name of
+ *    a test in that file, and EVERY test whose full name contains it must pass (checked by
+ *    `npm run check:ledger`, which runs those tests; graphify-evidence.ts);
  *  - `doc:<path> › <text>` — the file must contain <text>;
  *  - `commit:<sha>` — must be a commit of this repository (checked when history is available);
  *  - `pr-comment:<https://github.com/...>`, `ci-run:<id>`, `user-decision:<where/when>`.
@@ -29,6 +79,8 @@ export const EVIDENCE_PATTERN =
 
 const text = z.string().trim().min(1);
 const headSha = z.string().regex(/^[0-9a-f]{7,64}$/, "head SHA must be 7-64 lowercase hex characters");
+const commitSha = z.string().regex(/^[0-9a-f]{7,64}$/, "commit SHA must be 7-64 lowercase hex characters");
+const entryId = z.string().regex(/^GF-\d{4,}$/, "id must look like GF-0001");
 /** A real calendar date, YYYY-MM-DD. */
 const isoDate = z
   .string()
@@ -46,9 +98,29 @@ export const GRAPHIFY_BOT = "graphify-labs[bot]";
 /** Minimum length of the technical justification of a false positive. */
 export const MIN_FALSE_POSITIVE_JUSTIFICATION = 40;
 
+const RecurrenceSchema = z
+  .strictObject({
+    /** The Graphify key of the re-posted finding, and the commit it was posted on. */
+    key: graphifyKey,
+    commit: commitSha,
+    date: isoDate,
+    outcome: z.enum(RECURRENCE_OUTCOMES),
+    /** Why the outcome was given, with its evidence; required once the recurrence is classified. */
+    note: text.optional(),
+  })
+  .superRefine((recurrence, ctx) => {
+    if (recurrence.outcome !== "pending" && recurrence.note === undefined) {
+      ctx.addIssue({ code: "custom", message: `recurrence outcome ${recurrence.outcome} needs a note` });
+    }
+  });
+
+/** Statuses and states share no value, so one value says which of the two changed. */
+const statusOrState = z.enum([...LEDGER_STATUSES, ...LEDGER_STATES]);
+const HistoryItemSchema = z.strictObject({ date: isoDate, from: statusOrState, to: statusOrState, reason: text });
+
 export const LedgerEntrySchema = z
   .strictObject({
-    id: z.string().regex(/^GF-\d{4,}$/, "id must look like GF-0001"),
+    id: entryId,
     title: text,
     aliases: z.array(text).default([]),
     /** Graphify's stable keys for this finding (one finding may be re-keyed by Graphify over time). */
@@ -74,14 +146,52 @@ export const LedgerEntrySchema = z
     resolution: text.optional(),
     evidence: z.array(z.string().regex(EVIDENCE_PATTERN, "unknown or malformed evidence")).default([]),
     notes: text.optional(),
+    origin: z.enum(LEDGER_ORIGINS).optional(),
+    /** Identities given by other sources (e.g. an independent review's label); each belongs to one entry. */
+    externalIds: z.array(text).optional(),
+    state: z.enum(LEDGER_STATES).optional(),
+    /** The canonical entry of a duplicate (state `duplicate`). */
+    duplicateOf: entryId.optional(),
+    relatedTo: z.array(entryId).optional(),
+    rootCauseGroup: text.optional(),
+    rootCauseCategory: z.enum(ROOT_CAUSE_CATEGORIES).optional(),
+    severityLevel: z.enum(SEVERITY_LEVELS).optional(),
+    /** Re-posts of the finding after it was resolved; append-only. */
+    recurrences: z.array(RecurrenceSchema).optional(),
+    /** Changes of status or state; append-only. */
+    history: z.array(HistoryItemSchema).optional(),
+    resolvedAt: isoDate.optional(),
+    /** `failsBefore`: a commit on which the regression test fails; `fixedIn`: the commit with the fix. */
+    verification: z.strictObject({ failsBefore: commitSha.optional(), fixedIn: commitSha.optional() }).optional(),
   })
   .superRefine((entry, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message: `${entry.id}: ${message}` });
     const has = (prefix: string) => entry.evidence.some((e) => e.startsWith(prefix));
-    if (entry.status !== "open") {
-      if (!entry.resolution) issue(`status ${entry.status} needs a resolution`);
-      if (entry.evidence.length === 0) issue(`status ${entry.status} needs evidence`);
+    if (new Set(entry.heads).size !== entry.heads.length) issue("duplicate head SHA");
+    if (entry.lastSeenAt < entry.firstSeenAt) issue("lastSeenAt is before firstSeenAt");
+    if (entry.state !== undefined && !STATES_BY_STATUS[entry.status].includes(entry.state)) {
+      issue(`state ${entry.state} does not belong to status ${entry.status} (allowed: ${STATES_BY_STATUS[entry.status].join(", ")})`);
     }
+    if (entry.state === "duplicate" && entry.duplicateOf === undefined) issue("state duplicate needs duplicateOf");
+    if (entry.duplicateOf !== undefined && entry.state !== "duplicate") issue("duplicateOf needs state duplicate");
+    if (entry.relatedTo?.includes(entry.id)) issue("relatedTo names the entry itself");
+    // Also for a duplicate: the user's decision on its canonical entry does not name this finding.
+    if ((entry.status === "user-accepted" || (entry.blocking !== false && entry.status === "false-positive")) && !has("user-decision:")) {
+      const what =
+        entry.status === "user-accepted"
+          ? "user-accepted"
+          : entry.blocking === "unknown"
+            ? "a finding whose blocking state is unknown (read from input that carries no Graphify gate, e.g. PR comments)"
+            : "a blocking finding";
+      issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
+    }
+    // Also for a duplicate: its resolution says why it is the same defect as its canonical entry.
+    if (entry.status !== "open" && !entry.resolution) issue(`status ${entry.status} needs a resolution`);
+    // None of the rules below holds for a duplicate: it may have no evidence, evidence it does give may be of any kind,
+    // and its resolution has no minimum length. Its canonical entry has the same status and meets these rules itself;
+    // LedgerSchema checks that link.
+    if (entry.state === "duplicate") return;
+    if (entry.status !== "open" && entry.evidence.length === 0) issue(`status ${entry.status} needs evidence`);
     if (entry.status === "fixed" && entry.evidence.length > 0 && !has("test:")) {
       issue("status fixed needs a regression test as evidence (test:tests/… › name)");
     }
@@ -93,17 +203,6 @@ export const LedgerEntrySchema = z
         issue("false-positive needs test:, doc:, pr-comment: or user-decision: evidence");
       }
     }
-    if ((entry.status === "user-accepted" || (entry.blocking !== false && entry.status === "false-positive")) && !has("user-decision:")) {
-      const what =
-        entry.status === "user-accepted"
-          ? "user-accepted"
-          : entry.blocking === "unknown"
-            ? "a finding whose blocking state is unknown (read from input that carries no Graphify gate, e.g. PR comments)"
-            : "a blocking finding";
-      issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
-    }
-    if (new Set(entry.heads).size !== entry.heads.length) issue("duplicate head SHA");
-    if (entry.lastSeenAt < entry.firstSeenAt) issue("lastSeenAt is before firstSeenAt");
   });
 
 export const LedgerSchema = z
@@ -124,6 +223,29 @@ export const LedgerSchema = z
         const other = owner.get(key);
         if (other && other !== entry.id) ctx.addIssue({ code: "custom", message: `Graphify key ${key.slice(0, 12)}… is recorded in ${other} and ${entry.id}` });
         owner.set(key, entry.id);
+      }
+    }
+    const byId = new Map(ledger.entries.map((e) => [e.id, e]));
+    const externalOwner = new Map<string, string>();
+    for (const entry of ledger.entries) {
+      const issue = (message: string) => ctx.addIssue({ code: "custom", message: `${entry.id}: ${message}` });
+      for (const externalId of entry.externalIds ?? []) {
+        const other = externalOwner.get(externalId);
+        if (other) issue(`external id ${externalId} is already recorded in ${other}`);
+        externalOwner.set(externalId, entry.id);
+      }
+      for (const id of entry.relatedTo ?? []) if (!byId.has(id)) issue(`relatedTo names ${id}, which does not exist`);
+      if (entry.duplicateOf === undefined) continue;
+      const canonical = byId.get(entry.duplicateOf);
+      if (entry.duplicateOf === entry.id) {
+        issue("duplicateOf names the entry itself");
+      } else if (!canonical) {
+        issue(`duplicateOf names ${entry.duplicateOf}, which does not exist`);
+      } else if (canonical.state === "duplicate" || canonical.duplicateOf !== undefined) {
+        // The canonical entry is never a duplicate itself, which rules out chains and cycles.
+        issue(`duplicateOf names ${canonical.id}, itself a duplicate: name its canonical entry (no chains or cycles)`);
+      } else if (entry.status !== canonical.status) {
+        issue(`a duplicate has its canonical entry's status: ${entry.status}, but ${canonical.id} is ${canonical.status}`);
       }
     }
   });
@@ -244,7 +366,7 @@ export function parseReview(input: unknown): Review {
   throw new Error(`unrecognised Graphify review input: ${plain.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
 }
 
-/** One GitHub pull-request review comment (`gh api repos/{o}/{r}/pulls/{n}/comments`); extra keys ignored. */
+/** One GitHub pull-request review comment (`gh api --paginate repos/{o}/{r}/pulls/{n}/comments`); extra keys ignored. */
 const PrCommentInput = z.object({
   user: z.object({ login: z.string() }).nullable(),
   body: z.string(),
@@ -256,22 +378,34 @@ const PrCommentInput = z.object({
   created_at: z.string(),
 });
 
-const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/;
+const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
+/** The start of a finding marker, whether or not its key can be read. */
+const MARKER_START = /<!--\s*graphify-finding:v1/g;
 
 function stripMarkdown(line: string): string {
   return line.replace(/<[^>]+>/g, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** Findings Graphify posted as inline PR comments, one review per reviewed commit, oldest first. */
+/**
+ * Findings Graphify posted as inline PR comments, one review per reviewed commit, oldest first. Graphify posts one
+ * finding per comment. If a comment ever carries more markers, nothing says which text describes which finding: the
+ * first is read as always, and each further key is listed as unparsed, because the merge gate needs every key. So is
+ * each marker whose key cannot be read, which the gate refuses.
+ */
 function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Review[] {
   const byHead = new Map<string, { first: string; findings: ReviewFinding[]; keys: Set<string>; unparsed: string[] }>();
   for (const c of comments) {
     if (c.user?.login !== GRAPHIFY_BOT) continue;
-    const rawKey = FINDING_MARKER.exec(c.body)?.[1];
-    if (!rawKey) continue;
+    const markers = c.body.match(MARKER_START)?.length ?? 0;
+    if (markers === 0) continue;
+    const readable = [...c.body.matchAll(FINDING_MARKER)].map((m) => m[1] ?? "");
+    const [rawKey, ...furtherKeys] = new Set(readable);
     const group = byHead.get(c.original_commit_id) ?? { first: c.created_at, findings: [], keys: new Set<string>(), unparsed: [] };
     if (c.created_at < group.first) group.first = c.created_at;
     byHead.set(c.original_commit_id, group);
+    group.unparsed.push(...furtherKeys.map((k) => `${k} (a further finding in one comment) ${c.html_url ?? c.path}`));
+    for (let k = readable.length; k < markers; k++) group.unparsed.push(`a marker without a readable key ${c.html_url ?? c.path}`);
+    if (!rawKey) continue;
     const key = graphifyKey.safeParse(rawKey);
     const header = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/m.exec(c.body);
     const firstLine = c.body.split("\n").map(stripMarkdown).find((l) => l.length > 0);
@@ -425,6 +559,8 @@ export interface Triage {
   findings: TriagedFinding[];
   /** Open ledger entries not among the visible findings of this review (candidates to re-check). */
   openNotSeen: LedgerEntry[];
+  /** Duplicates of the matched entries, whether or not this review reports them: a reopen takes them along. */
+  duplicatesOfMatched: LedgerEntry[];
   /** True when Graphify reported more findings than were exposed or parsed, so absence proves nothing. */
   partialCoverage: boolean;
 }
@@ -452,6 +588,7 @@ export function triage(ledger: Ledger, review: Review): Triage {
     review,
     findings,
     openNotSeen: ledger.entries.filter((e) => e.status === "open" && !seen.has(e.id)),
+    duplicatesOfMatched: ledger.entries.filter((e) => e.duplicateOf !== undefined && seen.has(e.duplicateOf)),
     partialCoverage: review.findingsTotal > review.findings.length,
   };
 }
@@ -466,8 +603,8 @@ export const REOPEN_REASON =
 
 /**
  * Entries of `before` that were not open and are open in `after` (the ledger recordReview returned): the
- * reopens of GF-0045, in ledger order. The triage report names them, because a report rendered from
- * `before` still shows them as dismissed.
+ * reopens of GF-0045 and the duplicates that followed one (still `duplicateOf` it), in ledger order. The triage
+ * report names them, because a report rendered from `before` still shows them as dismissed.
  */
 export function reopenedEntries(before: Ledger, after: Ledger): LedgerEntry[] {
   const was = new Map(before.entries.map((e) => [e.id, e.status]));
@@ -481,21 +618,18 @@ export function reopenedEntries(before: Ledger, after: Ledger): LedgerEntry[] {
  * same review with the same date is idempotent. Resolving a finding needs evidence and is done by hand.
  * The one status change made here is a reopen (GF-0045): an entry closed as false-positive without
  * user-decision: evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
- * appended to its notes; reopenedEntries() lists such entries so the report names them.
+ * appended to its notes, and its duplicates go back to `open` with it, also one the user dismissed (blocking
+ * only if it was, or if the review gates it too); reopenedEntries() lists them all so the report names them.
+ * reopen() keeps the optional `state` and `duplicateOf` valid. The input ledger is never changed.
  */
 export function recordReview(ledger: Ledger, review: Review, seenAt: string): Ledger {
   isoDate.parse(seenAt);
-  const entries: LedgerEntry[] = ledger.entries.map((e) => ({
-    ...e,
-    aliases: [...e.aliases],
-    graphifyKeys: [...e.graphifyKeys],
-    sources: [...e.sources],
-    heads: [...e.heads],
-    evidence: [...e.evidence],
-  }));
+  // A deep copy, so no list of the input (the optional ones included) is shared with the result.
+  const entries: LedgerEntry[] = ledger.entries.map((e) => structuredClone(e));
   const working: Ledger = { ...ledger, entries };
   const blocking: LedgerEntry["blocking"] = review.blockingCount === null ? "unknown" : review.blockingCount > 0;
   const claimed = new Set<string>();
+  const toReopen = new Set<LedgerEntry>();
   for (const finding of review.findings) {
     const match = matchFinding(working, finding, claimed);
     if (!match) {
@@ -528,14 +662,9 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     // Also for a head already listed: a re-review of it, or a record that now carries the review's real date.
     if (seenAt > entry.lastSeenAt) entry.lastSeenAt = seenAt;
     if (seenAt < entry.firstSeenAt) entry.firstSeenAt = seenAt;
-    if (blocking === true && dismissedWithoutUser(entry)) {
-      // GF-0045: Graphify now gates it as blocking, and only the user dismisses a blocking finding. Reopen it
-      // (the gate refuses a merge while it is open) instead of throwing, which would record nothing at all.
-      // The reason is appended: an earlier note (e.g. "Possible duplicate of GF-nnnn") is kept.
-      entry.status = "open";
-      const note = `Reopened ${seenAt}: ${REOPEN_REASON} (${entry.resolution ?? "no resolution"}).`;
-      entry.notes = entry.notes ? `${entry.notes} ${note}` : note;
-    }
+    // GF-0045: Graphify now gates it as blocking, and only the user dismisses a blocking finding. Reopen it
+    // (the gate refuses a merge while it is open) instead of throwing, which would record nothing at all.
+    if (blocking === true && dismissedWithoutUser(entry)) toReopen.add(entry);
     // An unknown gate is no evidence that the finding blocks: it does not overturn an earlier dismissal
     // (which would abort recording every other finding of the review); the report flags it instead.
     if (blocking === true || (blocking === "unknown" && entry.blocking === false && !dismissedWithoutUser(entry))) entry.blocking = blocking;
@@ -546,7 +675,41 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
     const wording = finding.title.trim();
     if (match.basis === "key" && ![entry.title, ...entry.aliases].includes(wording)) entry.aliases.push(wording);
   }
+  reopen(entries, toReopen, seenAt);
   return LedgerSchema.parse(working);
+}
+
+/**
+ * Reopens the dismissed entries of `toReopen` in place (GF-0045), with the transitions of PART-I.md §4:
+ *  - a `state` becomes `reopened`; an entry without one gets none;
+ *  - a duplicate whose canonical entry stays dismissed is detached from it, since the two now differ in status;
+ *  - the duplicates of a reopened entry follow its status and stay its duplicates, whether or not the review
+ *    reported them too. That is why this runs after every finding is recorded: their order must not matter;
+ *  - every entry it opens loses its `resolvedAt`.
+ * The history items of these changes are not written here.
+ */
+function reopen(entries: readonly LedgerEntry[], toReopen: ReadonlySet<LedgerEntry>, seenAt: string): void {
+  // An earlier note (e.g. "Possible duplicate of GF-nnnn") is kept.
+  const addNote = (entry: LedgerEntry, note: string) => {
+    entry.notes = entry.notes ? `${entry.notes} ${note}` : note;
+  };
+  const reopenedIds = new Set([...toReopen].map((e) => e.id));
+  for (const entry of entries) {
+    if (entry.duplicateOf !== undefined && reopenedIds.has(entry.duplicateOf)) {
+      entry.status = "open";
+      delete entry.resolvedAt;
+      addNote(entry, `Reopened ${seenAt} with ${entry.duplicateOf}, its canonical entry.`);
+    } else if (toReopen.has(entry)) {
+      entry.status = "open";
+      delete entry.resolvedAt;
+      addNote(entry, `Reopened ${seenAt}: ${REOPEN_REASON} (${entry.resolution ?? "no resolution"}).`);
+      if (entry.duplicateOf !== undefined) {
+        addNote(entry, `No longer recorded as a duplicate of ${entry.duplicateOf}.`);
+        delete entry.duplicateOf;
+      }
+      if (entry.state !== undefined) entry.state = "reopened";
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -564,11 +727,15 @@ const ACTION: Record<TriageKind, string> = {
 const REOPENED_ACTION =
   "reopened as blocking (dismissed as false-positive without user-decision: evidence): fix it with a regression test, or get the user's decision (NEXORA-OP-1 §11)";
 
+const DUPLICATE_DISMISSAL = "dismissing a duplicate that is or may be blocking needs user-decision: evidence on the duplicate itself";
+
+const REOPENED_DUPLICATE_ACTION = `reopened with its canonical entry: resolve the two together; ${DUPLICATE_DISMISSAL}`;
+
 export interface RenderOptions {
   /**
    * Entries the recording of this input reopened (reopenedEntries of the ledger before and after --update).
    * The report is rendered from the ledger as it was before, so these are shown as they are now: open and
-   * blocking, with the reason.
+   * blocking, with the reason, or open (blocking if the entry is) with the canonical entry they follow.
    */
   reopened?: readonly LedgerEntry[];
 }
@@ -592,9 +759,16 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
   // An entry dismissed without user-decision: evidence that a review Graphify gates as blocking reports is one
   // that recording this review reopens (recordReview, GF-0045). Without --update it has not been reopened yet;
   // the report still shows it as it will be (open, blocking), not as a settled recurrence (NEXORA-OP-1 §11).
+  // So it does for a duplicate of such an entry, which follows it: in its row when the review reports it (then it
+  // is blocking too), and in the list at the end of the report also when the review does not.
   const gatedBlocking = review.blockingCount !== null && review.blockingCount > 0;
-  const willReopen = (t: TriagedFinding) =>
-    gatedBlocking && t.match !== undefined && !reopened.has(t.match.entry.id) && dismissedWithoutUser(t.match.entry);
+  const toReopen = result.findings.flatMap((t) =>
+    gatedBlocking && t.match && dismissedWithoutUser(t.match.entry) && !reopened.has(t.match.entry.id) ? [t.match.entry] : [],
+  );
+  const toReopenIds = new Set(toReopen.map((e) => e.id));
+  const willFollow = (e: LedgerEntry) => e.duplicateOf !== undefined && toReopenIds.has(e.duplicateOf);
+  const willReopen = (t: TriagedFinding) => t.match !== undefined && (toReopenIds.has(t.match.entry.id) || willFollow(t.match.entry));
+  const openStatus = (blocking: boolean) => (blocking ? "open, blocking" : "open");
   const kindOf = (t: TriagedFinding): TriageKind => (isReopened(t) || willReopen(t) ? "known-open" : t.kind);
   const counts: Record<TriageKind, number> = { new: 0, "possible-match": 0, "known-open": 0, "recurring-resolved": 0 };
   for (const t of result.findings) counts[kindOf(t)]++;
@@ -618,27 +792,42 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
           : "—";
       const now = e && reopened.get(e.id);
       const pending = e !== undefined && willReopen(t);
+      // The canonical entry this one is reopened with, if it is a duplicate that follows it.
+      const canonical = now ? now.duplicateOf : pending && willFollow(e) ? e.duplicateOf : undefined;
       const status = now
-        ? `open (reopened from ${e.status}, blocking)`
+        ? `open (reopened from ${e.status}${canonical ? ` with ${canonical}` : ""}${now.blocking === true ? ", blocking" : ""})`
         : pending
-          ? `${e.status} (--update reopens it: open, blocking)`
+          ? `${e.status} (--update reopens it${canonical ? ` with ${canonical}` : ""}: open, blocking)`
           : (e?.status ?? "—");
+      const action = canonical ? REOPENED_DUPLICATE_ACTION : now || pending ? REOPENED_ACTION : ACTION[t.kind];
       const kind = now ? `${kindOf(t)} (reopened)` : pending ? `${kindOf(t)} (to be reopened by --update)` : t.kind;
-      lines.push(`| ${kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${now || pending ? REOPENED_ACTION : ACTION[t.kind]} |`);
+      lines.push(`| ${kind} | ${ledgerCell} | ${status} | ${cell(t.finding.file)} | ${cell(t.finding.title)} | ${action} |`);
     }
     lines.push("");
   }
   if (reopened.size > 0) {
     lines.push("Reopened by this update (status open, blocking — the merge gate refuses while they are open; fix each, or get the user's decision):");
-    for (const e of reopened.values()) lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Reason: ${REOPEN_REASON}.`);
+    const followers = [...reopened.values()].filter((e) => e.duplicateOf !== undefined);
+    for (const e of reopened.values()) {
+      if (e.duplicateOf === undefined) lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Reason: ${REOPEN_REASON}.`);
+    }
     lines.push("");
+    if (followers.length > 0) {
+      lines.push(`Duplicates reopened with their canonical entry (resolve each together with that entry; ${DUPLICATE_DISMISSAL}):`);
+      for (const e of followers) {
+        lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Status ${openStatus(e.blocking === true)}. Duplicate of ${e.duplicateOf}.`);
+      }
+      lines.push("");
+    }
   }
   const resolved = result.findings.filter((t) => t.match !== undefined && kindOf(t) === "recurring-resolved");
   if (resolved.length > 0) {
     lines.push("Evidence to re-verify:");
     for (const t of resolved) {
       const e = t.match!.entry;
-      lines.push(`- ${e.id} (${e.status}): ${e.resolution ?? ""} — ${e.evidence.join(", ")}`);
+      // Only a duplicate may lack evidence of its own (LedgerEntrySchema).
+      const link = e.duplicateOf ? `duplicate of ${e.duplicateOf}, re-verify the evidence of ${e.duplicateOf}` : "";
+      lines.push(`- ${e.id} (${e.status}): ${[e.resolution, e.evidence.join(", "), link].filter(Boolean).join(" — ")}`);
     }
     lines.push("");
   }
@@ -673,11 +862,14 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
       `Graphify gates this review as blocking (${review.blockingCount}). Its findings block until fixed or the user decides: none may be closed as false-positive without user-decision: evidence (NEXORA-OP-1 §11).`,
       "",
     );
-    const toReopen = result.findings.flatMap((t) =>
-      t.match && dismissedWithoutUser(t.match.entry) && !reopened.has(t.match.entry.id) ? [t.match.entry] : [],
-    );
     for (const e of toReopen) {
       lines.push(`- ${e.id} is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it (status open, blocking).`);
+    }
+    const reported = new Set(result.findings.map((t) => t.match?.entry.id));
+    for (const e of result.duplicatesOfMatched) {
+      if (!willFollow(e) || toReopenIds.has(e.id)) continue;
+      const status = openStatus(e.blocking === true || reported.has(e.id));
+      lines.push(`- ${e.id} (${e.status}) is a duplicate of ${e.duplicateOf}: --update reopens it too (status ${status}).`);
     }
     if (toReopen.length > 0) lines.push("");
   }

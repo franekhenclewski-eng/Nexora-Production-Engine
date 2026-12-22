@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { agentTools, toolsOf } from "./agent-tools.js";
+import { agentTools, frontMatterOf, toolsOf } from "./agent-tools.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -223,6 +223,13 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     expect(toolsOf(agent(`tools:\n  - Read\n  - ${upload}\n`), "x")).toEqual(["Read", upload]);
     for (const none of ["", "tools:\n", 'tools: ""\n', "tools: []\n"])
       expect(() => toolsOf(agent(none), "x"), none).toThrow(/inherit every tool/);
+    // An empty or non-text list item is an error, not a tool called "null"; CRLF files read like LF ones.
+    for (const item of ["", " 5", " { a: b }"])
+      expect(() => toolsOf(agent(`tools:\n  - Read\n  -${item}\n`), "x"), item).toThrow(/not a tool name/);
+    const crlf = agent("tools: Read, Grep\n").replaceAll("\n", "\r\n");
+    expect(toolsOf(crlf, "x")).toEqual(["Read", "Grep"]);
+    expect(frontMatterOf(crlf)?.["name"]).toBe("x");
+    expect(frontMatterOf("no front matter\n")).toBeUndefined();
   });
 
   it("names every Skill", () => {

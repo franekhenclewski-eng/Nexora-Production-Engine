@@ -73,6 +73,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Compares the ledger with the one at the merge base with main (on main itself: with itself, so it passes).
+      - name: Graphify ledger transitions (NEXORA-OP-1 §11)
+        run: npm run check:ledger -- --since origin/main
+
       - name: CLI smoke test (all example briefs)
         run: |
           set -euo pipefail

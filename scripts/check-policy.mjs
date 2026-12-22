@@ -31,10 +31,13 @@
  *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
  *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
  *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
- *    with lint, typecheck, test, check:ledger and build as one block right after the second policy check, in that
- *    order, no other step before or between them;
+ *    with lint, typecheck, test, check:ledger, build and `run: npm run check:ledger -- --since origin/main` as one
+ *    block right after the second policy check, in that order, no other step before or between them;
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
+ *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
+ *  - ci.yml has no job other than verify that audits the dev dependencies too, as its last step after only
+ *    checkout and setup-node (Part I finding 010);
  *  - the root holds a project .npmrc (its script-shell or node-options would change how npm runs every pinned
  *    script), the configuration those tools read (vitest.config.ts, eslint.config.js, tsconfig.json,
  *    tsconfig.build.json) is not its exact pinned text, or another config file they would read instead or as
@@ -369,7 +372,7 @@ try {
 // 004): an `echo` in place of a tool, `vitest run --passWithNoTests`, or a `verify` that drops `npm test` would keep
 // the check green with nothing checked. npm also runs a `pre<name>` and `post<name>` script around `npm run <name>`
 // (and `npm test`), which could remove what the step checks first, so none is allowed for these names. The steps
-// that run them in ci.yml are required by section 11 (ciWorkflowProblems, VERIFY_RUN_STEPS, VERIFY_BLOCK).
+// that run them in ci.yml are required by section 11 (ciWorkflowProblems, VERIFY_BLOCK).
 const PINNED_SCRIPTS = new Map([
   ["lint", "eslint ."],
   ["typecheck", "tsc -p tsconfig.json --noEmit"],
@@ -391,10 +394,10 @@ try {
   const scripts = pkg.scripts ?? {};
   for (const [name, body] of PINNED_SCRIPTS) {
     if (scripts[name] !== body) {
-      errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check runs it; NEXORA-OP-1 §2.5)`);
+      errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check or \`npm run verify\` runs it; NEXORA-OP-1 §2.5)`);
     }
     for (const hook of [`pre${name}`, `post${name}`]) {
-      if (Object.hasOwn(scripts, hook)) errors.push(`package.json: "${hook}" must not exist: npm runs it around "${name}", which the required Verify check runs (NEXORA-OP-1 §2.5)`);
+      if (Object.hasOwn(scripts, hook)) errors.push(`package.json: "${hook}" must not exist: npm runs it around "${name}", which the required Verify check or \`npm run verify\` runs (NEXORA-OP-1 §2.5)`);
     }
   }
 } catch (e) {
@@ -520,21 +523,17 @@ const CI_WORKFLOW = ".github/workflows/ci.yml";
 const VERIFY_JOB = "verify";
 const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
 /**
- * The steps, besides the policy checks and the install (whose order ciWorkflowProblems checks) and
- * `npm run check:ledger` (GF-0050), that the verify job must run, each as a step with only a name and this exact
- * run (no if, continue-on-error, env, shell or working-directory), so the required check fails when they fail
- * (Part I finding 004; the scripts they run are pinned in PINNED_SCRIPTS).
+ * The steps that must come right after the second policy check, in this order, with no other step before or between
+ * them, each with only a name and this exact run (no if, continue-on-error, env, shell or working-directory), so the
+ * required check fails when they fail (the scripts they run are pinned in PINNED_SCRIPTS). A step allowed anywhere
+ * before them could undo what they check once the policy check has passed (rewrite the pinned scripts with `npm pkg
+ * set`, delete tests/, or write npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits
+ * 0), and could itself carry an if or continue-on-error (Part I finding 004, review of P19). The last one compares
+ * the ledger with main's (Part I P25): without it here, a PR could drop the step together with the ledger entries it
+ * would refuse. Other steps (the CLI smoke test, the audit) may follow them: a later step cannot turn a failed step
+ * green.
  */
-const VERIFY_RUN_STEPS = ["npm run lint", "npm run typecheck", "npm test", "npm run build"];
-/**
- * The steps that must come right after the second policy check, in this order, with no other step before or
- * between them, each with only a name and this exact run. A step allowed anywhere before them could undo what they
- * check once the policy check has passed (rewrite the pinned scripts with `npm pkg set`, delete tests/, or write
- * npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits 0), and could itself carry an
- * if or continue-on-error (Part I finding 004, review of P19). Other steps (the CLI smoke test, the audit) may
- * follow them: a later step cannot turn a failed step green.
- */
-const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build"];
+const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build", "npm run check:ledger -- --since origin/main"];
 /**
  * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
  * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,
@@ -549,11 +548,14 @@ const SETUP_ACTIONS = new Map([
 /**
  * The setup inputs allowed with one value only, as a test of the value each reading gives: `persist-credentials`
  * only false (Part I finding 009), so actions/checkout does not leave the job token in .git/config for the later
- * steps that run dependency code. The line reading sees the text `false`, the yaml package the boolean false; true,
- * an expression (`${{ … }}`) and any other value are refused. A quoted "false" parses as the string "false", but
- * the line reading sees its quotes and refuses it, so only a plain `false` passes both readings.
+ * steps that run dependency code. actions/checkout must set it (REQUIRED_SETUP_INPUTS): left out, it is true. The
+ * line reading sees the text `false`, the yaml package the boolean false; true, an expression (`${{ … }}`) and any
+ * other value are refused. A quoted "false" parses as the string "false", but the line reading sees its quotes and
+ * refuses it, so only a plain `false` passes both readings.
  */
 const SETUP_INPUT_VALUES = new Map([["persist-credentials", (value) => value === false || (typeof value === "string" && value.trim() === "false")]]);
+/** The inputs an action must set, because its default is refused. */
+const REQUIRED_SETUP_INPUTS = new Map([["actions/checkout", ["persist-credentials"]]]);
 const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
 const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
 /**
@@ -578,6 +580,8 @@ function setupStepProblem(keys, inputs, where) {
     const valid = SETUP_INPUT_VALUES.get(input);
     if (valid !== undefined && !valid(value)) return `${at} sets with: ${input} to ${JSON.stringify(value)}; only false is allowed, so actions/checkout does not keep the job token in .git/config`;
   }
+  const missing = (REQUIRED_SETUP_INPUTS.get(action) ?? []).find((input) => !inputs.has(input));
+  if (missing !== undefined) return `${at} does not set with: ${missing}, which defaults to true; it must be false, so ${action} does not keep the job token in .git/config`;
   return undefined;
 }
 
@@ -672,8 +676,6 @@ function parsedWorkflowProblems() {
       ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
       : problem.verifyBlock
       ? `${CI_WORKFLOW} must run ${VERIFY_BLOCK.map((run) => `"run: ${run}"`).join(", ")} in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them and each with only a name, so no step can rewrite the pinned scripts, delete the tests or change how npm runs them once the policy check has passed: as parsed by the yaml package, ${problem.text} (Part I finding 004, NEXORA-OP-1 §2.5)`
-      : problem.verifyStep
-      ? `${CI_WORKFLOW} must run ${problem.verifyStep} as its own step "run: ${problem.verifyStep}" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), with only a name (no if, continue-on-error, env, shell or working-directory), so that check fails when it fails: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`
       : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
   ), ...ciDevAuditProblems(parsed.workflow).map((text) => `${CI_WORKFLOW}: ${text}`)];
   // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
@@ -698,7 +700,7 @@ const DEV_AUDIT_RUN = "npm audit --include=dev --audit-level=high";
  * `continue-on-error`, `env` (a registry or other npm setting), `container`, `defaults` or anything else. Its
  * permissions, if set, are at most contents: read (permissionsProblems). Its steps are exactly actions/checkout and
  * actions/setup-node steps that setupStepProblem allows (at a version tag, only the inputs SETUP_ACTIONS allows, so
- * no other ref, repository or path, and persist-credentials only false), then the audit as the last step, with only
+ * no other ref, repository or path, and persist-credentials set to false), then the audit as the last step, with only
  * a name and a run. So no other step runs in the job: none can write npm_config_registry to $GITHUB_ENV, write an
  * .npmrc or replace package-lock.json before the audit. `--include=dev` wins over an `omit=dev` in the environment
  * or an .npmrc. [] when such a job exists.
@@ -718,7 +720,7 @@ function ciDevAuditProblems(workflow) {
     isAudit(job.steps[job.steps.length - 1]) &&
     job.steps.slice(0, -1).every((step, i) => parsedSetupStepProblem(step, `step ${i + 1}`) === undefined);
   if (jobs.some(runsAudit)) return [];
-  return [`as parsed by the yaml package, no job other than ${VERIFY_JOB} runs the dependency audit that includes devDependencies as a step "run: ${DEV_AUDIT_RUN}" with only a name, as its last step, after only actions/checkout and actions/setup-node steps (each at a version tag, with only the inputs SETUP_ACTIONS allows: no ref, repository or path, persist-credentials only false), in a job that sets only ${DEV_AUDIT_JOB_KEYS.join(", ")}, with permissions at most contents: read (no other step may write $GITHUB_ENV, an .npmrc or the lockfile before it; tsx, a devDependency, runs the merge gate; Part I finding 010)`];
+  return [`as parsed by the yaml package, no job other than ${VERIFY_JOB} runs the dependency audit that includes devDependencies as a step "run: ${DEV_AUDIT_RUN}" with only a name, as its last step, after only actions/checkout and actions/setup-node steps (each at a version tag, with only the inputs SETUP_ACTIONS allows: no ref, repository or path, and checkout's persist-credentials set to false), in a job that sets only ${DEV_AUDIT_JOB_KEYS.join(", ")}, with permissions at most contents: read (no other step may write $GITHUB_ENV, an .npmrc or the lockfile before it; tsx, a devDependency, runs the merge gate; Part I finding 010)`];
 }
 
 /**
@@ -818,10 +820,10 @@ function parseWorkflow(text) {
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
  * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
  * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. The job also runs
- * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count), and each of
- * VERIFY_RUN_STEPS (lint, typecheck, tests, build: Part I finding 004) as such a step, { text, verifyStep }; and,
- * right after the second policy check, the steps of VERIFY_BLOCK in that order with no other step before or
- * between them, { text, verifyBlock }.
+ * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count); and, right
+ * after the second policy check, the steps of VERIFY_BLOCK (lint, typecheck, tests, build among them: Part I
+ * finding 004) in that order with no other step before or between them, { text, verifyBlock }: the first one that
+ * is missing or changed is reported.
  */
 function ciWorkflowProblems(workflow) {
   const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -892,10 +894,8 @@ function ciWorkflowProblems(workflow) {
       k++;
     }
   }
+  // Its own rule and message (§11), said also when the block above stops at an earlier step.
   if (!steps.some((step) => isRun(step, (run) => run === "npm run check:ledger"))) say(`job ${VERIFY_JOB} has no step run: npm run check:ledger with only a name`, true);
-  for (const want of VERIFY_RUN_STEPS) {
-    if (!steps.some((step) => isRun(step, (run) => run === want))) problems.push({ text: `job ${VERIFY_JOB} has no step run: ${want} with only a name`, verifyStep: want });
-  }
   return problems;
 }
 

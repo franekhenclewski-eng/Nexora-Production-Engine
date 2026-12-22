@@ -1,0 +1,3 @@
+# Text files have LF line ends in every checkout, Windows with core.autocrlf included: tests and checks compare
+# file contents (golden plans, ci.yml steps, pinned configuration) byte for byte.
+* text=auto eol=lf

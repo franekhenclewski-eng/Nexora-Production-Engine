@@ -4234,15 +4234,21 @@ const PRINT_ONLY_RISK = {
 };
 const SHELL_OUT_CALL =
   /\b(?:execSync|execFileSync|execFile|spawnSync|spawn|exec|fork|execa|execaSync|execaCommand|execaCommandSync|system|popen|Popen|run|call|check_call|check_output|getoutput|getstatusoutput|execv|execvp|execvpe|execl|execlp|execle|execve|spawnv|spawnvp|spawnl|spawnlp|posix_spawn|posix_spawnp|qx|shell_exec|passthru|proc_open|Command|eval|Function|require|import|__import__|import_module|getattr|compile|capture2|capture2e|capture3|popen2|popen3|popen2e|pipeline|send|instance_eval|script)\b/g;
+/** Those that load code, compile a pattern or send a message: their first string is no shell command. */
+const NO_SHELL_CALL = /^(?:eval|Function|require|import|__import__|import_module|getattr|compile|send|instance_eval)$/;
 
 /**
  * Fail-closed check of interpreter code that can shell out: every shell-out (or dynamic code loading)
  * call must take only literal arguments, and each literal string is checked as a shell command. A
- * call whose arguments are built at run time (variables, concatenation, decoding) is denied.
+ * call whose arguments are built at run time (variables, concatenation, decoding) is denied. Only the first string
+ * of a call that runs a command, the string after a shell's `-c` and a backtick command surely are commands
+ * (`commands`: their places in `stripped`); the others (a file's text, a commit message) are guessed to be.
  */
 function checkShellOuts(lang, code, cc) {
   if (!code || !SHELL_OUT_HINT[lang]?.test(code)) return;
   const literals = [];
+  const commands = new Set();
+  let shellAt = Infinity; // where the last string that names a shell stands in `stripped`
   let stripped = "";
   for (let k = 0; k < code.length; ) {
     let prefix = "";
@@ -4270,7 +4276,17 @@ function checkShellOuts(lang, code, cc) {
       text.includes(UNK) ||
       (q !== "'" && !["js", "py", "awk"].includes(lang) && /[$@]|#\{/.test(text));
     if (q === "`" && lang !== "js" && dynamic) throw new Deny("a shell command in interpreter code that is computed at run time cannot be checked");
-    if (!dynamic) literals.push(text);
+    // Outside JavaScript, a backtick after a `/` or an `s{` in its statement is taken for a pattern's (s/`a`/`b`/).
+    // An s, m or qr right after `$ @ % | .`, or after a comma and at most one space, is a name and opens no pattern
+    // (`$s`, `|s|`, `|k, s|`); a name in another spelling (`|k, *s|`, `:s,`) is still taken for one.
+    const statement = q === "`" ? stripped.slice(Math.max(stripped.lastIndexOf(";"), stripped.lastIndexOf("\n")) + 1) : "";
+    const isCommand = lang === "js" ? code[k - 1] === "$" : !/\/|(?<![\w$@%|.]|, ?)(?:s|m|qr)[{|#!,(]/.test(statement);
+    // A `-c` is a shell's only after a shell's name in the same argument list: grep has one too.
+    const afterShellC = /^-[a-z]*c$/.test(literals.at(-1)?.text ?? "") && /^[^;=()\]]+$/.test(stripped.slice(shellAt));
+    if ((q === "`" && isCommand) || afterShellC) commands.add(stripped.length + 1);
+    const program = text.replace(/^.*\//, "");
+    if (SHELLS.has(program) || program === "su") shellAt = stripped.length;
+    if (!dynamic) literals.push({ text, at: stripped.length + 1 });
     stripped += dynamic ? " V " : " S ";
     k = Math.min(code.length, j + open.length);
   }
@@ -4288,6 +4304,11 @@ function checkShellOuts(lang, code, cc) {
       args = stripped.slice(j + 1, e);
     } else if (["perl", "ruby", "php", "osa"].includes(lang)) args = /^[^;\n}]*/.exec(stripped.slice(j))[0];
     else continue; // a reference such as `const { execSync } = …`, not a call
+    const first = /^[\s([]*(?:[a-z]+\s*=[\s([]*)?(?=S )/.exec(args);
+    // python's exec runs code; JavaScript's is a pattern's after /…/ or when the code names no module that has one.
+    const noShellExec =
+      m[0] === "exec" && (lang === "py" || (lang === "js" && (/\/[dgimsuvy]*\.$/.test(stripped.slice(Math.max(0, m.index - 10), m.index)) || !/child_process|shelljs/.test(code))));
+    if (first && !NO_SHELL_CALL.test(m[0]) && !noShellExec) commands.add(j + (stripped[j] === "(" ? 1 : 0) + first[0].length);
     const rest = args
       .replace(/\b[A-Za-z_]\w*\s*[:=](?![:=])/g, " ")
       .replace(/\b(?:S|true|false|null|undefined|None|True|False|nil)\b/g, " ")
@@ -4295,12 +4316,27 @@ function checkShellOuts(lang, code, cc) {
       .replace(/[\s,()[\]{}]/g, "");
     if (rest) throw new Deny("a shell-out or dynamic code call in interpreter code whose arguments are computed at run time cannot be checked");
   }
-  for (const text of literals) runScript(fieldOf(text), { ...cc, stdin: null, piped: null });
+  for (const { text, at } of literals) {
+    const run = () => runScript(fieldOf(text), { ...cc, stdin: null, piped: null });
+    if (commands.has(at)) run();
+    else guessing(cc.ctx, run);
+  }
 }
 
 // git subcommands and gh words that, in shell text the guard cannot parse, are denied outright.
 const RISKY_GIT = new Set(["push", "send-pack", "http-push", "reset", "clean", "branch", "update-ref", "filter-branch", "filter-repo", "config", "submodule", "rebase", "bisect", "difftool", "mergetool"]);
 const RISKY_GH = new Set(["merge", "delete", "api", "alias", "sync"]);
+
+/** Runs `fn` with `ctx` marked: the words it analyses are only guessed to be a command. */
+function guessing(ctx, fn) {
+  const before = ctx.guessed;
+  ctx.guessed = true;
+  try {
+    return fn();
+  } finally {
+    ctx.guessed = before;
+  }
+}
 
 /**
  * Fail-closed scan of text the guard cannot parse as shell (unbalanced quotes, `case` clauses,
@@ -4308,6 +4344,9 @@ const RISKY_GH = new Set(["merge", "delete", "api", "alias", "sync"]);
  * that does not parse (`strict`), a git command that can be prohibited (push, reset, branch …) or a
  * gh merge/delete/api/alias is denied whatever its visible arguments, because the quoting that
  * decides them is not understood.
+ *
+ * The words may belong to another string, call or sentence: the rules for destructive local operations
+ * (checkLocalDestruction) do not judge them (guessing()).
  */
 function crude(text, cc, { strict = false } = {}) {
   if (text.includes(NOT_FOUND_HOOK)) throw new Deny(`${NOT_FOUND_HOOK_REASON} (found in a construct the guard cannot parse reliably)`);
@@ -4327,7 +4366,7 @@ function crude(text, cc, { strict = false } = {}) {
         if (risky) throw new Deny(`a command that can be prohibited (${w.text.replace(/^.*\//, "")} … ${risky.text}) appears in shell text the guard cannot parse`);
       }
       try {
-        analyze(words.slice(k), { ...cc, op: null, stdin: null, piped: null });
+        guessing(cc.ctx, () => analyze(words.slice(k), { ...cc, op: null, stdin: null, piped: null }));
       } catch (e) {
         if (e instanceof Deny && !e.reason.includes("cannot parse")) throw new Deny(`${e.reason} (found in a construct the guard cannot parse reliably)`);
         throw e;
@@ -4442,6 +4481,9 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
   const longs = flags.filter((f) => f.startsWith("--"));
   const shorts = flags.filter((f) => !f.startsWith("--")).flatMap((f) => shortLetters(f));
   const hasLong = (...names) => longs.some((f) => longIs(f, ...names));
+  // Not for guessed words, nor for a run-time command name ("$X" restore .), which need not be git.
+  const parsed = !cc.ctx.guessed && !speculative;
+  if (parsed) checkLocalDestruction(name, args, entries);
 
   switch (name) {
     case "push":
@@ -4498,7 +4540,7 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
       if (shorts.includes("d") || hasLong("--stdin") || known.some((a) => /^(refs\/heads\/)?main$/.test(a))) throw new Deny("changing refs directly needs explicit authorization");
       return;
     case "config":
-      return checkConfigWrite(args, fields.slice(0, i), cc);
+      return checkConfigWrite(args, fields.slice(0, i), cc, parsed);
     case "submodule":
       return checkSubmodule(args, cc);
     case "rebase": {
@@ -4521,6 +4563,85 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
       return;
     default:
       return;
+  }
+}
+
+/**
+ * True for a path that names the whole current directory, a parent of it or the whole work tree: `.` and `..` (also
+ * `./*` and `../*`, not `.*`), `:`, `:/` and `:(top)` (also followed by `*`), and `*` alone, quoted or not (`starOnly`:
+ * the shell expands it to every file).
+ */
+const wholeTree = (a) => /^(?:\.\.?(?:\/+\.\.?)*(?:\/+\**)?|\*+|:(?:\/+|\(top\))?\**)$/.test(a.starOnly ? a.globText.replaceAll(UNK, "*") : a.text);
+
+/** A `git gc` prune date that is now: `now`, `all` or a zero age (`0`, `0.seconds.ago`), not `0.5.weeks.ago` or `01/01/2020`. */
+const PRUNE_NOW = /^(?:now|all|0+(?:[. ]?[a-z].*)?)$/i;
+const mayBeNow = (value) => value.unknown || PRUNE_NOW.test(value.text);
+/** `gc.reflogExpire` and `gc.reflogExpireUnreachable`, also for one ref pattern (`gc.<pattern>.reflogExpire`). */
+const REFLOG_EXPIRE_KEY = /^gc\.(?:.*\.)?reflogexpire(?:unreachable)?$/i;
+
+/** The long options of these commands that take the next word as their value (also those newer than git 2.43). */
+const LOCAL_VALUE_OPTIONS = {
+  branch: ["--format", "--sort", "--contains", "--no-contains", "--with", "--without", "--merged", "--no-merged", "--points-at", "--set-upstream-to"],
+  checkout: ["--conflict", "--orphan", "--pathspec-from-file", "--unified", "--inter-hunk-context"],
+  switch: ["--create", "--force-create", "--conflict", "--orphan"],
+  restore: ["--source", "--conflict", "--pathspec-from-file", "--unified", "--inter-hunk-context"],
+  reflog: ["--expire", "--expire-unreachable"],
+  gc: ["--max-cruft-size", "--expire-to"],
+};
+
+/**
+ * Denies the local operations that, like `git reset --hard`, discard uncommitted changes, stashes, a branch or the
+ * recovery history. Called only for a git command the guard parsed, never for guessed words (guessing()).
+ */
+function checkLocalDestruction(name, args, entries) {
+  const options = dashArgs(args);
+  // `--help` (or -h) makes git print help only, unless it is the value of the long option before it (--format --help).
+  // `--force` is an option itself, no abbreviation of --force-create.
+  const takesValue = (a) => !!a && a.text !== "--force" && !a.text.includes("=") && longIs(a.text, ...(LOCAL_VALUE_OPTIONS[name] ?? []));
+  if (options.some((a, k) => /^(?:--help|-h)$/.test(a.text) && !takesValue(options[k - 1]))) return;
+  // `git branch --sort -refname`: a key (a word, not a cluster such as -f) after a separate --sort is its value.
+  const isSortKey = (a, before) =>
+    name === "branch" && /^-[a-z:*]{4,}(?:=\S*)?$/i.test(a.text) && !!before && !before.unknown && !before.text.includes("=") && longIs(before.text, "--sort");
+  // One of the short `letters` or long `names`; `valued` letters take the rest of a cluster as their value.
+  const has = (letters, valued, ...names) =>
+    options.some(
+      (a, k) => !a.unknown && !isSortKey(a, options[k - 1]) && (longIs(a.text, ...names) || shortLetters(a.text, valued).some((ch) => letters.includes(ch))),
+    );
+
+  switch (name) {
+    case "branch":
+      // With -d the older rule (force-deleting a branch) decides.
+      if (has("fMC", "u", "--force") && !has("dD", "u", "--delete")) throw new Deny("git branch -f / -M / -C (--force) overwrites a branch and needs explicit authorization");
+      return;
+    case "checkout":
+      if (has("f", "bB", "--force")) throw new Deny("git checkout --force discards uncommitted changes and needs explicit authorization");
+      if (args.some(wholeTree) && !has("p", "bB", "--patch"))
+        throw new Deny("git checkout of the whole directory (.) discards uncommitted changes and needs explicit authorization");
+      return;
+    case "switch":
+      if (has("f", "cC", "--force", "--discard-changes")) throw new Deny("git switch --force discards uncommitted changes and needs explicit authorization");
+      return;
+    case "restore":
+      // --staged alone only unstages: the files keep their changes.
+      if (args.some(wholeTree) && !has("p", "sU", "--patch") && (!has("S", "sU", "--staged") || has("W", "sU", "--worktree")))
+        throw new Deny("git restore of the whole directory (.) discards uncommitted changes and needs explicit authorization");
+      return;
+    case "stash":
+      if (["drop", "clear"].includes(args[0]?.text)) throw new Deny(`git stash ${args[0].text} deletes stashed changes and needs explicit authorization`);
+      return;
+    case "reflog":
+      if (args[0]?.text === "expire" && !has("n", "", "--dry-run")) throw new Deny("git reflog expire deletes recovery history and needs explicit authorization");
+      return;
+    case "gc": {
+      // gc expires the reflogs too, whatever --prune says.
+      if (entries.some((e) => e.key !== UNKNOWN && REFLOG_EXPIRE_KEY.test(e.key) && mayBeNow(e.value)))
+        throw new Deny("git gc with gc.reflogExpire=now deletes recovery history and needs explicit authorization");
+      // gc.pruneExpire (on the command line or in its environment) gives the date unless --prune=<date> or --no-prune does.
+      const dates = options.filter((a) => !a.unknown && longIs(a.text, "--prune") && a.text.includes("=")).map((a) => a.text.slice(a.text.indexOf("=") + 1));
+      const configured = dates.length > 0 || has("", "", "--no-prune") ? [] : entries.filter((e) => e.key === "gc.pruneexpire");
+      if (dates.some((d) => PRUNE_NOW.test(d)) || configured.some((e) => mayBeNow(e.value)))
+        throw new Deny("git gc --prune=now (or gc.pruneExpire=now) deletes unreachable objects at once and needs explicit authorization");
+    }
   }
 }
 
@@ -4881,12 +5002,15 @@ function checkAlias(value, gitPrefix, cc, aliases = [], args = []) {
   return analyzeGit([...gitPrefix, ...splitWords(value.text, cc), ...args], cc, { aliases });
 }
 
-function checkConfigWrite(args, gitPrefix, cc) {
+/** `git config` writing a key (`parsed`: a git command the guard parsed, see checkLocalDestruction). */
+function checkConfigWrite(args, gitPrefix, cc, parsed) {
   const positional = [];
+  let reads = false; // or removes the key, or prints help; git reads no option after the key
   for (let k = 0; k < args.length; k++) {
     const t = args[k].text;
     if (["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"].includes(t)) k++;
     else if (!t.startsWith("-")) positional.push(args[k]);
+    else if (positional.length === 0) reads ||= /^(?:--(?:get|get-all|get-regexp|get-urlmatch|list|unset|unset-all|help)|-[lh])$/.test(t);
   }
   if (positional[0]?.text === "set") positional.shift();
   const [key, value] = positional;
@@ -4898,6 +5022,10 @@ function checkConfigWrite(args, gitPrefix, cc) {
     throw new Deny("configuring pushes that can reach main needs explicit authorization");
   if (/^clean\.requireforce$/i.test(key.text) && (value.unknown || !/^(true|yes|on|1)$/i.test(value.text)))
     throw new Deny("disabling clean.requireForce lets git clean delete untracked files without -f and needs explicit authorization");
+  if (parsed && !reads && mayBeNow(value)) {
+    if (/^gc\.pruneexpire$/i.test(key.text)) throw new Deny("setting gc.pruneExpire to now (or a value known only at run time) lets git gc delete unreachable objects at once and needs explicit authorization");
+    if (REFLOG_EXPIRE_KEY.test(key.text)) throw new Deny("setting gc.reflogExpire to now (or a value known only at run time) lets git gc delete recovery history and needs explicit authorization");
+  }
   // push.default=upstream/tracking/simple sends a bare push to the upstream branch; an upstream set to main
   // (branch.<b>.merge) makes it a push to main. A bare push later in the line is then denied.
   if (/^push\.default$/i.test(key.text) && (value.unknown || /^(upstream|tracking|simple)$/i.test(value.text))) cc.ctx.heads.pushDefault = true;
@@ -5451,6 +5579,8 @@ function newCtx(cwd, resolver, pushDest = gitPushDestination, budgetMs = BUDGET_
     traps: new Map(),
     inTrap: false,
     trapChecked: null,
+    // Whether the words analysed are only guessed to be a command (guessing()); inherited by the contexts inside.
+    guessed: false,
     // Whether this context may still run when the commands after it in its parent run (a background
     // subshell or shell, a coprocess, a process substitution); inherited by the contexts inside it.
     async: false,
