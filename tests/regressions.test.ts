@@ -455,6 +455,45 @@ describe("policy check regressions", () => {
     expect(stderr).toContain("projects/: client briefs and plans must not be stored in the repository");
   });
 
+  it("rejects a generated plan in the repository, under any file name; golden plans, out/ and texts about plans pass", () => {
+    const root = tempDir();
+    const loaded = validateBrief(brief(["Contact form"]));
+    if (!loaded.ok) throw new Error(loaded.pretty);
+    const plan = buildPlan(loaded.brief);
+    const json = JSON.stringify(plan, null, 2);
+    const markdown = renderPlanMarkdown(plan);
+    // What `npm run nexora -- plan ... > file 2>&1` puts around the plan.
+    const banner = "\n> nexora-production-engine@0.1.0 nexora\n> tsx src/cli.ts plan acme.yaml\n\n";
+    const rejected = [
+      "PLAN.md",
+      "docs/acme.txt",
+      "acme/plan.json",
+      "examples/briefs/acme.plan",
+      "docs/npm.md",
+      "docs/npm.json",
+      "docs/utf16.md",
+      "tests/golden/PLAN.md",
+    ];
+    put(root, "docs/npm.md", `${banner}${markdown}`);
+    put(root, "docs/npm.json", `${banner}${json}\nPlan is blocked — answer the blocking questions:\n`);
+    writeFileSync(join(root, "docs/utf16.md"), Buffer.from(`\uFEFF${markdown}`, "utf16le"));
+    put(root, "tests/golden/PLAN.md", markdown);
+    put(root, "PLAN.md", markdown);
+    put(root, "docs/acme.txt", `\uFEFF${markdown}`);
+    put(root, "acme/plan.json", json);
+    put(root, "examples/briefs/acme.plan", JSON.stringify(plan));
+    const accepted = ["tests/golden/acme.plan.json", "out/projects/acme/PLAN.md", "docs/about.md", "docs/shape.json", "docs/image.bin"];
+    put(root, "tests/golden/acme.plan.json", json);
+    put(root, "out/projects/acme/PLAN.md", markdown);
+    put(root, "docs/about.md", "# Plans\n\nA plan starts with `# NEXORA project plan: ` and has a `briefDigest`.\n");
+    put(root, "docs/shape.json", '{ "briefDigest": { "type": "string" } }\n');
+    put(root, "docs/image.bin", `\0${markdown}`);
+    const { status, stderr } = runPolicy(root);
+    expect(status).toBe(1);
+    for (const file of rejected) expect(stderr, file).toContain(`${file}: a generated project plan holds the client's brief`);
+    for (const file of accepted) expect(stderr, file).not.toContain(`${file}: a generated project plan`);
+  });
+
   it("passes on the repository itself", () => {
     expect(runPolicy(fileURLToPath(new URL("..", import.meta.url))).status).toBe(0);
   });
