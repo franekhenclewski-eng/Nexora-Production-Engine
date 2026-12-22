@@ -112,9 +112,10 @@ None of them blocks Part II. Only the user can do them (`NEXORA-OP-1` §4); the 
 ### Stage II assessment — after Stage I
 
 The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the plan schema (`ProjectPlan` in
-`src/types.ts`, runtime schema `ProjectPlanSchema`, produced by `buildPlan`; version policy in
+`src/types.ts`, runtime schema `ProjectPlanSchema`, produced by `buildPlan` and read with `readPlan`; version policy in
 [OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract"), the minimum requirements in
-[`PART-I.md` §6.7](roadmap/stage-1/PART-I.md#67-inputs-and-minimum-requirements-for-stage-ii), the workflow catalog (`workflows/catalog/`, 16
+[`PART-I.md` §6.7](roadmap/stage-1/PART-I.md#67-inputs-and-minimum-requirements-for-stage-ii), the dependency register in
+[`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register), the workflow catalog (`workflows/catalog/`, 16
 workflows) and the agents and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once
 the assessment is done.
 

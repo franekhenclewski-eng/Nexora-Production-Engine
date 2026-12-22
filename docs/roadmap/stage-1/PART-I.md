@@ -687,7 +687,7 @@ as fixtures, and the findings registry.
 
 | Requirement | Items | When |
 |---|---|---|
-| A generator reads a plan only through `ProjectPlanSchema`, and builds nothing from a `blocked` plan or another `schemaVersion` | plan contract | Required, first |
+| A generator reads a plan only through `ProjectPlanSchema` (since [Part II](PART-II.md): `readPlan`, which also checks the agreement of the parts, NX-AUD-101), and builds nothing from a `blocked` plan or another `schemaVersion` | plan contract | Required, first |
 | Machine-readable ids for framework, CMS and hosting, added without raising `schemaVersion`, and a gap when the hosting cannot run the framework | 030, hosting compatibility | Required before scaffolding |
 | Each project has its own repository with its own guard rails, and its client data cannot reach this one | 008, 039, client-brief check | Required before the first real project |
 | The generated project has the minimal quality harness and development secret handling | Stage II exit criterion 3 | Required for every generated project |

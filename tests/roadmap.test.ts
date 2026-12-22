@@ -784,4 +784,33 @@ describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or ha
       for (const file of files) expect(existsSync(join(ROOT, file)), `${id}: ${file}`).toBe(true);
     }
   });
+
+  it("the dependency register keeps the stage Part I gave to each item it deferred", () => {
+    const PART_I = read("docs/roadmap/stage-1/PART-I.md");
+    const from = PART_I.indexOf("**Deferred to later stages, with reasons:**");
+    const deferred = PART_I.slice(from, PART_I.indexOf("**Remainders without an NX-AUD ID**"))
+      .split("\n")
+      .map((line) => /^\| (.+?) \| Stage (II|III|IV|V) \|/.exec(line))
+      .filter((match) => match !== null)
+      .flatMap(([, items = "", stage = ""]) => [...items.matchAll(/\b\d{3}\b/g)].map(([id]) => [id, stage] as const));
+    expect(deferred.length).toBeGreaterThan(20);
+    const register = PART.slice(PART.indexOf("\n### 5.2 "))
+      .split("\n")
+      .filter((line) => line.startsWith("| "));
+    for (const [id, stage] of deferred) {
+      const rows = register.filter((line) => new RegExp(`\\b${id}\\b`).test(line));
+      expect(rows, `NX-AUD-${id} is missing from PART-II §5.2`).not.toHaveLength(0);
+      // A row without a stage in its last column belongs to Stage II, whose register this is.
+      const stages = rows.map((row) => / Stage (III|IV|V)\b[^|]*\|$/.exec(row)?.[1] ?? "II");
+      expect(stages, `NX-AUD-${id}`).toContain(stage);
+      expect(rows.some((row) => / — \|$/.test(row)), `NX-AUD-${id} has no stage`).toBe(false);
+    }
+  });
+
+  it("STATUS hands Stage II the reader of the plan and this register", () => {
+    const status = read("docs/STATUS.md");
+    const assessment = status.slice(status.indexOf("### Stage II assessment"), status.indexOf("**Dependencies between stages:**"));
+    expect(assessment).toContain("`readPlan`");
+    expect(assessment).toContain("PART-II.md#52-stage-ii-dependency-register");
+  });
 });

@@ -82,22 +82,27 @@ a second reviewer tried to refute every gap they reported.
 | 7 | The readiness matrix exists and reflects the repository | Met; one rating was too good: the CLI failed on a closed pipe, which this Part fixes |
 | 8 | The verification commands and CI pass | Met: every check on c2ac0c7 succeeded |
 
+**Graphify at the gate:** its review of PR #19 is of the head 0500a2a, whose files are those of c2ac0c7. It passed without
+a finding, but is marked as incomplete coverage: it read the one changed file it could review. Its index was at b886b66,
+the head of `main` after PR #20, when checked on 2026-12-22. No conclusion of this Part rests on the index.
+
 ## 2. Findings register
 
-Five audits (pipeline, surroundings, planning, contract, controls) reported 30 findings on c2ac0c7. Five other reviewers
-tried to refute each one: 27 were confirmed and 3 refuted or already recorded. Merged where two audits found the same
-defect, that is 22 findings; the start gate added 103. None is critical. "Blocks" says whether the finding, left as it
-was, would have blocked Stage II.
+Five audits (pipeline, surroundings, planning, contract, controls) reported 30 findings on c2ac0c7. Four other reviewers
+tried to refute them, one reviewer per finding: 27 were confirmed and 3 refuted or already recorded. Merged where two
+audits found the same defect, that is 22 findings; the start gate added 103. None is critical. "Blocks" says whether the
+finding, left as it was, would have blocked Stage II. The evidence of a fixed finding is the test named in its row, which
+holds the inputs that showed the problem.
 
 | ID | Component | Problem | Severity | Blocks | State and resolution | Test |
 | --- | --- | --- | --- | --- | --- | --- |
 | 081 | Workflow catalog | User accounts, search, galleries and file downloads were reported as built by catalog workflows, but no step or note of any workflow mentioned them | high | yes | Fixed: configure rules in `core-development.yaml`; analytics stays with `deployment-preparation` | tests/workflows.test.ts: every capability is named by a workflow |
 | 082 | Gap analysis | A shop, payments, login or booking named only in the purpose or goal was lost without a question | high | yes | Fixed: a gap quotes the text and asks; nothing is added on a guess | tests/unplanned-requirements.test.ts |
-| 083 | Feature analysis | A feature that names a capability and also a page or bespoke work ("Booking with a 3D room configurator") lost the second part | high | yes | Fixed: a gap names the part that is not planned | tests/unplanned-requirements.test.ts |
+| 083 | Feature analysis | A feature that names a capability and also a page or bespoke work ("Booking with a 3D room configurator") lost the second part | high | yes | Fixed for pages and plainly named functions (calculator, configurator, quiz, 3D view and the like): a gap names the part that is not planned. Other bespoke wording next to a capability gives no gap (§5.2) | tests/unplanned-requirements.test.ts |
 | 084 | Gap analysis | The deadline assumption promised a timeline per phase that no plan contains | medium | no | Fixed: the text says what the plan does | tests/unplanned-requirements.test.ts, golden plans |
-| 085 | Plan contract | The plan has no list of pages, while exit criterion 2 of Stage II measures "every page its plan lists" | medium | no | Deferred to Stage II, before its page generation: the sitemap is made by the architecture workflow, whose output needs a checked form (§5.2) | With that change |
+| 085 | Plan contract | The plan has no list of pages (`features[].standardPage` in `src/types.ts` is all it says), while exit criterion 2 of Stage II measures "every page its plan lists" | medium | no | Deferred to Stage II, before its page generation: the sitemap is made by the architecture workflow, whose output needs a checked form (§5.2) | With that change |
 | 086 | Intake procedure | The Skill, the agent and two documents handed over only `PLAN.md`, not the JSON plan that is the documented interface | medium | no | Fixed: `plan.json` is written and handed over beside it | tests/agent-instructions.test.ts |
-| 087 | Guard hook, deny rules | Auto-merge could be requested through a REST route that neither covered, which would merge without the gate | medium | no | Fixed in its own PR (permission core) | tests/guard-rails.test.ts |
+| 087 | Guard hook, deny rules | Neither covered the REST route for auto-merge that the session's proxy names. Auto-merge set through it would merge without the gate (inferred from the proxy's message and the repository's settings; the route was not called) | medium | no | Fixed in its own PR (permission core) | tests/guard-rails.test.ts |
 | 088 | Classification | An explicit type "modernization" without a URL promised an audit and planned none | medium | no | Fixed: it counts as an existing site, so the audit, its dependencies and the question for the address follow | tests/regressions-plans.test.ts |
 | 089 | Locale | Plain statements of the site language ("Strona tylko w języku angielskim", "Wersja ukraińska") became custom features and the language stayed wrong | medium | no | Fixed | tests/regressions-classification.test.ts |
 | 090 | Constraints | A `constraints.mustUse` entry the engine has no rule for disappeared from the plan | medium | no | Fixed: a gap lists each such entry | tests/unplanned-requirements.test.ts |
@@ -106,8 +111,8 @@ was, would have blocked Stage II.
 | 093 | Stack selection | "Next.js or Astro" was planned as one framework of that name, against row 001 of Part I | medium | no | Fixed: one is planned and the choice is stated | tests/stack-overrides.test.ts |
 | 094 | Planner | Custom features that need the shop or the payments were planned before them, without a dependency | medium | no | Fixed: they depend on the planned shop and payment workflows (ADR-0002) | tests/workflows.test.ts |
 | 095 | Workflow catalog | `seo-accessibility` changes code but named only an agent that cannot write files | low | no | Fixed: it names the implementer first | tests/workflows.test.ts |
-| 096 | Plan contract | The provider of an integration and the commerce platform are only in prose, which 030 did not mention | low | no | Deferred to Stage II as part of 030 (§5.2) | With 030 |
-| 097 | STATUS, Part I | Dependabot alerts were recorded as unreadable; the API now answers | low | no | Fixed in STATUS; Part I stays as the dated record | None: external state |
+| 096 | Plan contract | The provider of an integration and the commerce platform are only in prose, which 030 did not mention (Przelewy24 only in the reason of `payment-provider-account` in the plan of `eshop-handmade`) | low | no | Deferred to Stage II as part of 030 (§5.2) | With 030 |
+| 097 | STATUS, Part I | Dependabot alerts were recorded as unreadable; the API now answers (read on 2026-12-22, no alert) | low | no | Fixed in STATUS; Part I stays as the dated record | None: external state |
 | 098 | `check:policy` | It accepted a `ci.yml` without its permissions block or its `pull_request` trigger | low | no | Fixed in the PR of 087 | tests/merge-pr-wrapper.test.ts |
 | 099 | `check:policy` | The secret search missed the usual variable names, service keys and credentials in URLs | low | no | Fixed in the PR of 087 | tests/regressions.test.ts |
 | 100 | Feature analysis | "Home" and "Start page" became custom features with a workflow of their own | low | no | Fixed | tests/regressions-classification.test.ts |
@@ -165,8 +170,8 @@ possible. "Limited" means it works with a limitation that §5.2 or Part I record
 | Findings ledger | Evidence and transitions hold | — |
 | Not readable by the agent | CodeQL alerts, Actions settings, Actions secrets | User action |
 
-No control is documented as active that is off. Two did less than their documents say: the gate was not the only way to
-merge (087), and the secret search was narrower than Part I §6.5 implies (099).
+No control is documented as active that is off. Two did less than their documents say: the guard rails did not cover one
+possible way to merge without the gate (087), and the secret search was narrower than Part I §6.5 implies (099).
 
 ### 3.3 Architecture (objective D)
 
@@ -178,7 +183,7 @@ changes slow, not wrong; both stay in Stage II.
 
 ## 4. End-to-end planning validation
 
-Thirty fictional briefs, 15 in Polish and 15 in English, were planned through the CLI; what each should give was written
+Thirty fictional briefs, 14 in Polish and 16 in English, were planned through the CLI; what each should give was written
 down before the first run. Then 15 passed, 6 passed with a recorded limitation and 9 failed. All thirty are now a
 regression test ([planning-scenarios.yaml](../../../tests/fixtures/planning-scenarios.yaml), run by
 `tests/planning-scenarios.test.ts`), which also reads each plan with `readPlan` and plans each brief twice.
@@ -195,12 +200,18 @@ regression test ([planning-scenarios.yaml](../../../tests/fixtures/planning-scen
 | Conflicting technology | 15 | Blocked on the two shop platforms | Passed | Passed; hosting against framework is Stage II | — |
 | Unusual constraints | 16, 17 | Every constraint is planned or asked about | 17 failed ("No cookies" lost) | Passed | 090 |
 | External integrations | 18, 19 | Each named service is a dependency; systems of the shop come after it | Both failed | Passed | 092, 094 |
-| Dependent capabilities | 20, 21 | Accounts and payments follow from the wording and come first | 21 failed (order) | Passed | 094 |
-| Modernization | 22, 23 | Audit, access and export of the old site | Passed | Passed | 094 |
+| Dependent capabilities | 20, 21 | Accounts and payments follow from the wording, and custom features come after the payments | 21 failed (order) | Passed; in 20 the order of booking and payments is not derived (§5.2) | 094 |
+| Modernization | 22, 23 | Audit, access and export of the old site | Passed; 23 with a limitation (order) | Passed | 094 |
 | Several languages, past deadline | 24 | Four locales in order, the deadline reported | Passed | Passed | — |
 | Requirement outside the features | 25, 26 | A shop in the goal, a refusal in the notes: asked | Both failed | Passed | 082, 091 |
 | Language of the site | 27 | An English site from a Polish brief | Failed | Passed | 089 |
 | Refused features | 29 | Three refusals excluded | Passed | Passed | — |
+
+The six with a limitation in the first run were 10 (a shop wished for later becomes a custom feature), 15 (hosting is not
+checked against the framework), 16 (the framework is the client's text, 030), 20 (the order of booking and payments), 23
+(the order of the migration, fixed with 094) and 28 ("Editors publish content themselves" becomes a custom workflow
+although the CMS covers it). All but 23 still apply. The regression test also holds the expectations added with the
+fixes, such as the order in 23.
 
 **Repeatability.** The same brief gives the same bytes, in JSON and in Markdown. Besides the brief, only the planning
 date, the engine version, the catalog and the document registry change a plan; the file name, the working directory, the
@@ -233,7 +244,7 @@ What a website production engine needs, and where it is:
 | Create the project structure | `project.slug`, `stack.framework` | Yes, with the framework id of 030 |
 | Select the stack | `stack` | Yes, with the ids of 030; versions are the architect's (OVERVIEW §7) |
 | Know the pages | Features marked `standardPage` | Not yet: 085, before page generation |
-| Know components and capabilities | `profile.capabilities`, `features`, workflow notes | Yes, since 081 and 083 |
+| Know components and capabilities | `profile.capabilities`, `features`, workflow notes | Yes, since 081 and 083, with the limit on mixed features in §5.2 |
 | Order the work | `workflows[].dependsOn`, `dependencies[].neededBy` | Yes |
 | Know the integrations | `dependencies` | Yes, with the provider id of 096 |
 | Know the constraints | `brief.constraints`, `gaps`, `stack.constraintNotes` | Yes, since 090; hosting against framework is with 030 |
@@ -245,6 +256,8 @@ and each has its place before the work that needs it.
 
 ### 5.2 Stage II dependency register
 
+The reasons for the items of Part I, and its remaining known limitations, are in [PART-I](PART-I.md) §3.
+
 | Kind | Dependency | Needed before |
 | --- | --- | --- |
 | Technical blocker | None is open | — |
@@ -254,12 +267,19 @@ and each has its place before the work that needs it.
 | Architectural constraint | Each project has its own repository with its own guard rails, and client data cannot reach this one, a saved brief file included (008, 039) | The first real project |
 | Architectural constraint | Shared constants in a leaf module and the feature rules split (031, 078) | New planning rules |
 | Architectural constraint | A supported Node version, tested in CI (007) | The start; at the latest 2027-04-30 |
-| Known limitation | The rules match keywords; time and tentative wording ("later", "maybe") are not read | — |
-| Known limitation | Language detection of Polish without diacritics (045) | — |
-| Known limitation | Recurrences, reopened findings and duplicates have met test data only | — |
+| Known limitation | The rules match keywords. Time wording ("Online shop later" plans the shop now) belongs to the split of 078 | New planning rules, Stage II |
+| Known limitation | Tentative wording ("maybe") is not read | — |
+| Known limitation | An AI assistant, a dashboard, an integration, a loyalty programme or a job board named in the same feature as a capability is neither planned nor asked about; as a feature of its own it is (rest of 083) | New planning rules, Stage II |
+| Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | — |
+| Known limitation | Language detection of Polish without diacritics (045) | Content production, Stage II |
+| Known limitation | `readPlan` does not notice a catalog workflow, a gap, an assumption, a feature or a validation entry removed by hand with everything that names it; planning the embedded brief again and comparing does (rest of 101) | — |
+| Known limitation | Recurrences, reopened findings and duplicates have met test data only; their metrics have no data | Stage III |
+| Known limitation | TypeScript 7 waits for typescript-eslint (080) | — |
 | Deferred improvement | CLI configuration, another catalog, package exports (033, 040); the gate split (079) | When needed in Stage II |
-| Deferred improvement | Authorization markers, typed validation, agent tool fit (028, 029, 032, 038, 013) | Stage III |
-| User action | Secret scanning and push protection (005); the ten Word templates (037) | Stage IV |
+| Deferred improvement | Authorization markers, typed validation, the order of QA and performance, agent tools (028, 029, 032, 038, 013); proof that a test fails before the fix, replies to Graphify, importers for CodeQL, Dependabot and npm audit, a required `rootCauseCategory` (054, 055); coverage and type-checked scripts (057, 058); the first run of the agents on a client project | Stage III |
+| Deferred improvement | Actions pinned by commit (012) | Stage V |
+| User action | The ten Word templates (037), and with them the template locator (036) | Stage IV |
+| User action | Secret scanning and push protection (005) | None blocks Stage II |
 | User action | The CodeQL alerts and the Actions settings, which the agent cannot read; the destructive local git forms left allowed (006) | None blocks Stage II |
-| Optional optimization | Coverage measurement and type-checked scripts (057, 058), actions pinned by commit (012), e-mail privacy settings (020) | — |
+| Optional optimization | GitHub's e-mail privacy settings (020) | — |
 
