@@ -437,3 +437,27 @@ describe("review round 2 (r2#7): a hospitality industry does not turn restaurant
     expect(gap(plan, "booking-provider")?.question).toMatch(/Profitroom/);
   });
 });
+
+describe("NX-AUD-088: an explicit modernization without a URL plans the audit it promises", () => {
+  const planOf = (type: "modernization" | "marketing-site") =>
+    buildPlan(brief(["Contact form"], { project: { name: "Test", purpose: "Present the company and win customers", type } }));
+
+  it("the audit, the dependencies and the question for the address are in the plan", () => {
+    const plan = planOf("modernization");
+    const ids = workflowIds(plan);
+    expect(plan.classification).toMatchObject({ type: "modernization", confidence: 1, hasExistingSite: true });
+    expect(ids).toContain("site-audit");
+    expect(ids.indexOf("site-audit")).toBeLessThan(ids.indexOf("architecture-and-stack"));
+    expect(gapIds(plan)).toEqual(expect.arrayContaining(["existing-site-url", "existing-site-access"]));
+    expect(plan.dependencies.map((entry) => entry.id)).toEqual(
+      expect.arrayContaining(["existing-site-access", "existing-content-export"]),
+    );
+  });
+
+  it("another explicit type without a URL has no audit", () => {
+    const plan = planOf("marketing-site");
+    expect(plan.classification.hasExistingSite).toBe(false);
+    expect(workflowIds(plan)).not.toContain("site-audit");
+    expect(gapIds(plan)).not.toContain("existing-site-url");
+  });
+});

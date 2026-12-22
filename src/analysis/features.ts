@@ -1,5 +1,7 @@
 import { CAPABILITIES } from "../types.js";
 import type { Capability, NormalizedFeature } from "../types.js";
+import { LANGUAGE_VERSION_TERMS, ONE_LANGUAGE, POLISH_AND_OTHER_VERSION, siteLanguage } from "./languages.js";
+import type { SiteLanguage } from "./languages.js";
 
 /**
  * Normalize free text for keyword matching: lower case, diacritics removed (NFD + strip combining
@@ -573,19 +575,9 @@ export const CAPABILITY_KEYWORDS: Readonly<
     "multiple languages",
     "two languages",
     "three languages",
-    "english version*",
-    "german version*",
-    "french version*",
-    "polish version*",
-    "ukrainian version*",
-    "spanish version*",
+    ...LANGUAGE_VERSION_TERMS,
     "wieloj*",
     "dwujezyczn*",
-    "wersja angielsk*",
-    "wersji angielsk*",
-    "wersje angielsk*",
-    "wersja niemieck*",
-    "wersji niemieck*",
     "wersja jezykow*",
     "wersje jezykow*",
     "wersji jezykow*",
@@ -2875,6 +2867,8 @@ function matchCapabilities(feature: string): Capability[] {
     ),
   );
 
+  if (POLISH_AND_OTHER_VERSION.test(feature)) matched.add("multilingual");
+
   // Keyword hits that the context shows to be something else.
   if (
     matched.has("maps") &&
@@ -3109,12 +3103,33 @@ function matchCapabilities(feature: string): Capability[] {
   return canonicalOrder(matched);
 }
 
+/**
+ * Names of the home page that count only as the whole feature: "Home delivery calculator" and "Landing page
+ * builder" are something else, and "Landing page without registration" describes the whole site.
+ */
+const HOME_PAGE_NAMES: ReadonlySet<string> = new Set([
+  "home",
+  "start page",
+  "main page",
+  "landing page",
+  "strona startowa",
+]);
+
 /** True when a feature without capabilities is an ordinary content page (see STANDARD_PAGE_TERMS). */
 function isStandardPage(feature: string): boolean {
   return (
     containsTerm(feature, STANDARD_PAGE_TERMS) &&
     !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS)
   );
+}
+
+/** The language a prepared feature text plainly states for the whole site (see siteLanguage in languages.ts). */
+const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
+  siteLanguage(prepared.text.split(" | "));
+
+/** The languages the features plainly state for the whole site ("English only", "Wersja polska"), in brief order. */
+export function siteLanguages(features: readonly NormalizedFeature[]): SiteLanguage[] {
+  return features.flatMap((feature) => statedLanguage(prepareFeature(feature.source)) ?? []);
 }
 
 /**
@@ -3135,6 +3150,8 @@ function dedupeKey(feature: string): string {
  * Normalize the brief's free-text features. A feature may map to several capabilities; a feature
  * without capabilities is either a standard content page (`standardPage: true`, built by
  * core-development) or kept with `custom: true` so a bespoke workflow can be generated for it.
+ * A plain statement of the site's one language ("English only", "Wersja polska") builds nothing of its own:
+ * it counts as a standard page, and resolveLocales reads the language (see siteLanguages).
  * A feature whose capability wording is all negated ("No user accounts", "Bez newslettera") is
  * marked `excluded: true`: no capabilities and neither a standard page nor custom (unless what
  * remains is one). So is a feature without capabilities or a standard page whose every clause is
@@ -3151,10 +3168,14 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     if (seen.has(key)) continue;
     seen.add(key);
     const prepared = prepareFeature(source);
-    const capabilities = matchCapabilities(prepared.text);
+    const language = statedLanguage(prepared);
+    const capabilities = language ? [] : matchCapabilities(prepared.text);
     const standardPage =
       capabilities.length === 0 &&
-      (prepared.onSitePayment || isStandardPage(prepared.text));
+      (prepared.onSitePayment ||
+        isStandardPage(prepared.text) ||
+        (!prepared.negated &&
+          (language !== undefined || HOME_PAGE_NAMES.has(prepared.text))));
     const custom =
       capabilities.length === 0 &&
       !standardPage &&
@@ -3273,8 +3294,6 @@ function spanCapabilities(span: string): Set<Capability> {
 }
 
 /** Multilingual wording that names more than one language ("No translations"),not one version ("No English version"). */
-const ONE_LANGUAGE =
-  /english|german|french|polish|ukrainian|spanish|angielsk|niemieck|w jezyku/;
 const WHOLE_MULTILINGUAL_TERMS = [
   ...CAPABILITY_KEYWORDS.multilingual.filter((term) => !ONE_LANGUAGE.test(term)),
   ...GENITIVE_TRANSLATION_TERMS,

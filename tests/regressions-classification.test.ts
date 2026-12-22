@@ -2510,3 +2510,148 @@ describe("Part I 044 (P10) feature deduplication ignores punctuation", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("NX-AUD-100: the names of the home page are standard pages", () => {
+  it.each([
+    "Home",
+    "HOME.",
+    "Start page",
+    "Main page",
+    "Landing page",
+    "Strona startowa",
+    "Home page",
+    "Homepage",
+    "Strona główna",
+  ])("%s is a standard page", (source) => {
+    expect(kindOf(classify(source))).toBe("page");
+  });
+
+  it.each([
+    "Home delivery calculator",
+    "Smart home configurator",
+    "Landing page builder",
+    "Home visits planner",
+    "Home energy audit",
+    "Find your new home",
+    "Main page animation in WebGL",
+    "Landing page A/B tests",
+    "Kreator strony startowej",
+    "Strona startowa z animacją 3D",
+  ])("%s stays custom", (source) => {
+    expect(kindOf(classify(source))).toBe("custom");
+  });
+
+  it("'Landing page without registration' still describes the whole site", () => {
+    expect(kindOf(classify("Landing page without registration"))).toBe("excluded");
+  });
+
+  it("no bespoke workflow and no question about them", () => {
+    const plan = buildPlan(brief(["Home", "Start page", "Landing page"]));
+    expect(workflowIds(plan).filter((id) => id.startsWith("custom-feature-"))).toEqual([]);
+    expect(gapIds(plan)).not.toContain("custom-features");
+  });
+});
+
+describe("NX-AUD-089: plain statements of the site language", () => {
+  const POLISH: Partial<ProjectBrief> = { project: { name: "Test", purpose: "Strona dla firmy budowlanej" } };
+  const planOf = (features: string[], overrides: Partial<ProjectBrief> = POLISH): ProjectPlan =>
+    buildPlan(brief(features, overrides));
+  const customIds = (plan: ProjectPlan): string[] =>
+    workflowIds(plan).filter((id) => id.startsWith("custom-feature-"));
+
+  it.each<[string, string]>([
+    ["Strona tylko w języku angielskim", "en"],
+    ["Strona internetowa wyłącznie po angielsku", "en"],
+    ["Strona ma być tylko w języku niemieckim", "de"],
+    ["Tylko wersja angielska", "en"],
+    ["Treści wyłącznie w wersji angielskiej", "en"],
+    ["Tylko po ukraińsku", "uk"],
+    ["Strona tylko w wersji czeskiej", "cs"],
+    ["Prosta strona, tylko język angielski", "en"],
+    ["Tylko w języku polskim", "pl"],
+    ["English only", "en"],
+    ["Site in English only", "en"],
+    ["English-only website", "en"],
+    ["Only in German", "de"],
+    ["The website will be available only in French", "fr"],
+    ["Simple website, English only", "en"],
+    ["English version only", "en"],
+  ])("%s: the only locale is %s", (feature, locale) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual([locale]);
+    expect(plan.profile.capabilities).not.toContain("multilingual");
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each<[string, string[]]>([
+    ["Wersja ukraińska", ["pl", "uk"]],
+    ["Wersja francuska", ["pl", "fr"]],
+    ["Wersja hiszpańska strony", ["pl", "es"]],
+    ["Strona w wersji włoskiej", ["pl", "it"]],
+    ["Italian version", ["pl", "it"]],
+    ["Wersja angielska", ["pl", "en"]],
+    ["Wersja niemiecka strony", ["pl", "de"]],
+    ["Ukrainian version", ["pl", "uk"]],
+    ["Wersja polska i angielska", ["pl", "en"]],
+    ["Wersja polska, ukraińska i angielska", ["pl", "uk", "en"]],
+    ["Wersja polsko-niemiecka", ["pl", "de"]],
+    ["Strona w języku angielskim", ["pl", "en"]],
+  ])("%s: the locales are %j", (feature, locales) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual(locales);
+    expect(plan.profile.capabilities).toContain("multilingual");
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each(["Wersja polska", "Polska wersja strony", "Strona w języku polskim", "Strona po polsku"])(
+    "%s names a Polish brief's own language, not a second one",
+    (feature) => {
+      const plan = planOf([feature]);
+      expect(plan.profile.locales).toEqual(["pl"]);
+      expect(plan.profile.capabilities).not.toContain("multilingual");
+      expect(customIds(plan)).toEqual([]);
+      expect(planOf([feature, "Wersja angielska"]).profile.locales).toEqual(["pl", "en"]);
+      expect(planOf([feature], { project: { name: "Test", purpose: "Company website", locales: ["en"] } }).profile.locales).toEqual([
+        "en",
+        "pl",
+      ]);
+    },
+  );
+
+  it.each<[string, Kind | Capability[]]>([
+    ["Kursy języka angielskiego", "custom"],
+    ["Kursy tylko w języku angielskim", "custom"],
+    ["Konsultacje tylko po angielsku", "custom"],
+    ["Zwiedzanie z przewodnikiem tylko po angielsku", "custom"],
+    ["Nie tylko po angielsku", "custom"],
+    ["Tylko Polska", "custom"],
+    ["Wysyłka tylko Polska", "custom"],
+    ["Nowa wersja kalkulatora", "custom"],
+    ["Workshops in English only", "custom"],
+    ["Guided tours only in German", "custom"],
+    ["Not only in English", "custom"],
+    ["English courses", "custom"],
+    ["English breakfast only on Sundays", "custom"],
+    ["Cennik w wersji polskiej", "page"],
+    ["Blog only in English", ["blog"]],
+    ["Contact form in English only", ["contact-form"]],
+  ])("%s says nothing about the site's language", (feature, kind) => {
+    expect(kindOf(classify(feature))).toEqual(kind);
+    expect(planOf([feature]).profile.locales).toEqual(["pl"]);
+  });
+
+  it("explicit locales win, and two different statements decide nothing", () => {
+    expect(planOf(["English only"], { project: { name: "Test", purpose: "Strona", locales: ["de"] } }).profile.locales).toEqual(["de"]);
+    expect(planOf(["English only", "Tylko po polsku"]).profile.locales).toEqual(["pl"]);
+  });
+
+  it("a refused version rules out that version only; a refusal of translations stands", () => {
+    expect(kindOf(classify("Bez wersji ukraińskiej"))).toBe("excluded");
+    expect(planOf(["Bez wersji ukraińskiej", "Wersja angielska"]).profile.locales).toEqual(["pl", "en"]);
+    expect(gapIds(planOf(["Bez wersji ukraińskiej", "Wersja angielska"]))).toEqual(gapIds(planOf(["Bez wersji niemieckiej", "Wersja angielska"])));
+    expect(caps("Bez wersji polskiej i ukraińskiej")).toEqual([]);
+    expect(kindOf(classify("Tylko po polsku, bez tłumaczeń"))).toBe("page");
+    expect(kindOf(classify("English only, no translations"))).toBe("excluded");
+    expect(planOf(["English only, no translations"]).profile.locales).toEqual(["en"]);
+  });
+});

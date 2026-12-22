@@ -180,7 +180,13 @@ export function classifyProject(brief: ProjectBrief, capabilities: Capability[])
   const reasons: string[] = [];
 
   if (brief.project.type) {
-    return result(brief.project.type, 1, [`Project type given explicitly in the brief: ${brief.project.type}.`], hasExistingSite);
+    // A modernization has a site to modernize, also when the brief gives neither its URL nor a description.
+    return result(
+      brief.project.type,
+      1,
+      [`Project type given explicitly in the brief: ${brief.project.type}.`],
+      hasExistingSite || brief.project.type === "modernization",
+    );
   }
 
   const has = (capability: Capability): boolean => capabilities.includes(capability);
