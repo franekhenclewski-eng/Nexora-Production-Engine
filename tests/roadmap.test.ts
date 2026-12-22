@@ -180,11 +180,22 @@ function partClaims(text: string): { part: string; negated: boolean; word: strin
   const verb = new RegExp(
     `\\b(?:is|was|has|has been|remains)(?: still)?(n't| not| never| almost| nearly)?(?: now| already| yet| fully)? ${word}`,
   );
-  return [...plain.matchAll(/\bPart ([IVX]+)\b((?:(?!\b(?:Part|Stage) [0IVX]+\b|[.;:] ).)*)/g)].flatMap((m) => {
+  const condition = "(?<!\\b(?:[Uu]ntil|[Oo]nce|[Ww]hen|[Aa]fter|[Bb]efore|[Ii]f|[Uu]nless|[Ww]hether) (?:its |the )?)";
+  const statement = new RegExp(`${condition}\\bPart ([IVX]+)\\b((?:(?!\\b(?:Part|Stage) [0IVX]+\\b|[.;:] ).)*)`, "g");
+  return [...plain.matchAll(statement)].flatMap((m) => {
     const clause = m[2] ?? "";
     const state = bare.exec(clause) ?? verb.exec(clause);
     return state ? [{ part: m[1] ?? "", negated: state[1] !== undefined, word: state[2] ?? "", said: `Part ${m[1]}${clause}` }] : [];
   });
+}
+
+/** STATUS without the sections of the other stages, whose Parts have the same numerals as the given stage's. */
+function ownSections(status: string, numeral: string): string {
+  const stageOf = (section: string): string | undefined => /^### Stage (0|[IVX]+)\b/.exec(section)?.[1];
+  return status
+    .split(/\n(?=#{2,3} )/)
+    .filter((section) => [undefined, numeral].includes(stageOf(section)))
+    .join("\n");
 }
 
 /** Whether such a statement fits the state of the Part's document; a Part without a document has not started. */
@@ -475,8 +486,9 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
 
   it("STATUS's plain statements about a Part of the current stage agree with that Part's document; a Part without one has not started", () => {
     const states = new Map(partsOf(position?.[1] ?? "").map((p) => [p.part, partState(read(p.path))]));
-    const claims = partClaims(STATUS);
-    expect(claims.length).toBeGreaterThan(1);
+    const claims = partClaims(ownSections(STATUS, position?.[1] ?? ""));
+    // The position heading states the latest Part's state, so a stage with Part documents has at least one statement.
+    if (states.size > 0) expect(claims.length).toBeGreaterThan(0);
     expect(claims.filter((claim) => !claimHolds(claim, states.get(claim.part))).map((claim) => claim.said)).toEqual([]);
   });
 
@@ -485,6 +497,11 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
       partClaims(text).filter((claim) => !claimHolds(claim, claim.part === "I" ? "complete" : undefined)).length;
     expect(wrong("Its Part I ([`PART-I.md`](x/PART-I.md)) is complete, and its Part II, which the user\nhas defined, is next and has not started.")).toBe(0);
     expect(wrong("### Stage I: in progress (Part I complete, Part II next)")).toBe(0);
+    expect(wrong("Stage I stays open until Part II is complete. Once Part II is complete, it closes.")).toBe(0);
+    const later = "Opening text.\n\n### Stage I: complete (Part I complete, Part II complete)\n\n### Stage II: in progress (Part II has started)";
+    expect(wrong(later)).toBe(2);
+    expect(ownSections(later, "II")).not.toContain("Stage I:");
+    expect(wrong(ownSections(later, "I"))).toBe(1);
     for (const text of [
       "Part I is not complete.",
       "**Part I** (audit) is in progress",
