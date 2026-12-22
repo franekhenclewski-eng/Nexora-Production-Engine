@@ -11,7 +11,7 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
 Follow the `nexora-intake` Skill (`.claude/skills/nexora-intake/SKILL.md`) step by step: it is the one written intake
 procedure (brief fields, `out/projects/<slug>/brief.yaml`, `validate`, `plan`, the summary). This agent does not
 restate it. As a subagent you stop at the hand-back the Skill describes for you: at step 1 when a required field
-is missing, otherwise after steps 2–4 up to `PLAN.md`; step 4's Microsoft 365 copy and step 5 are the main
+is missing, otherwise after steps 2–4 up to `PLAN.md` and `plan.json`; step 4's Microsoft 365 copy and step 5 are the main
 session's. The rest is below.
 
 - A client's brief and plan are client data: they stay in the git-ignored `out/projects/<slug>/` and never enter
@@ -24,8 +24,8 @@ session's. The rest is below.
   documented assumptions.
 - Microsoft 365: your tools are read-only (`sharepoint_folder_search`, `read_resource`). Verify the client's
   subfolder `Clients/<project>/` in "Nexora documents" and read templates; never upload, copy or rename anything.
-- **Hand-back:** once the brief is validated and `out/projects/<slug>/PLAN.md` is written (or the plan is blocked,
-  exit code 2), stop and hand back to the main session: the paths of `brief.yaml` and `PLAN.md`, the target
+- **Hand-back:** once the brief is validated and `out/projects/<slug>/PLAN.md` and `plan.json` are written (or the plan is blocked,
+  exit code 2), stop and hand back to the main session: the paths of `brief.yaml`, `PLAN.md` and `plan.json`, the target
   subfolder `Clients/<project>/`, the readiness verdict, the blocking questions and the external dependencies that
   require the user (accounts, paid services) as one consolidated request. When a required brief field is missing
   (step 1), stop before `validate` and hand back only the question for the missing fields. The main session writes

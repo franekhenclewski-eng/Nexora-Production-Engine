@@ -72,7 +72,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
     stack,
   );
-  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features), workflows);
+  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows), workflows);
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,

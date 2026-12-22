@@ -32,3 +32,24 @@ adaptation:
       note: >-
         The project has custom features — reserve integration points and extend the development
         plan with the generated custom-feature workflows.
+    - when:
+        anyCapability: [user-accounts]
+      note: >-
+        User accounts — build registration or invitation, sign-in and sign-out, password reset (or
+        provider login) and the protected pages on the chosen auth provider and database; a shop's
+        customer accounts are those of its commerce platform.
+    - when:
+        anyCapability: [search]
+      note: >-
+        Site search — build the search index, the search field and the results page, with an empty
+        state, over the published content.
+    - when:
+        anyCapability: [gallery]
+      note: >-
+        Gallery — build the gallery with optimized responsive images, alternative texts and
+        keyboard-accessible enlarging.
+    - when:
+        anyCapability: [file-downloads]
+      note: >-
+        File downloads — build the download list with file type and size, and keep the files
+        replaceable without a code change.

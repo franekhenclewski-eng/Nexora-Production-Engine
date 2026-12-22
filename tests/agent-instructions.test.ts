@@ -105,8 +105,8 @@ describe("NX-AUD-066: the intake analyst follows the nexora-intake Skill and han
   });
 
   it("has a hand-back line: what it hands back to the main session, and that it stops", () => {
-    expect(text).toMatch(/\*\*Hand-back:\*\* once the brief is validated and `out\/projects\/<slug>\/PLAN\.md` is written \(or the plan is blocked, exit code 2\), stop and hand back to the main session/);
-    for (const item of ["the paths of `brief.yaml` and `PLAN.md`", "the target subfolder `Clients/<project>/`", "the readiness verdict", "the blocking questions", "one consolidated request"])
+    expect(text).toMatch(/\*\*Hand-back:\*\* once the brief is validated and `out\/projects\/<slug>\/PLAN\.md` and `plan\.json` are written \(or the plan is blocked, exit code 2\), stop and hand back to the main session/);
+    for (const item of ["the paths of `brief.yaml`, `PLAN.md` and `plan.json`", "the target subfolder `Clients/<project>/`", "the readiness verdict", "the blocking questions", "one consolidated request"])
       expect(text).toContain(item);
     expect(text).toMatch(/The main session writes the brief and the plan to Microsoft 365 \(`nexora-client-documents` Skill\)/);
     expect(text).toMatch(/You do nothing after the hand-back/);
@@ -121,12 +121,12 @@ describe("NX-AUD-066: the intake analyst follows the nexora-intake Skill and han
 
   it("the Skill says where a subagent run stops, and the agent points to that stop", () => {
     const skill = norm(read(".claude/skills/nexora-intake/SKILL.md"));
-    expect(skill).toMatch(/Run by the `nexora-intake-analyst` subagent, the Skill stops at the hand-back\. When step 1 has a question \(a required field is missing, so `validate` would fail with exit code 1\), the subagent stops at step 1 and hands the question back instead of asking it\. Otherwise it does steps 2–4 up to `PLAN\.md` and leaves step 4's Microsoft 365 copy and step 5 to the main session/);
+    expect(skill).toMatch(/Run by the `nexora-intake-analyst` subagent, the Skill stops at the hand-back\. When step 1 has a question \(a required field is missing, so `validate` would fail with exit code 1\), the subagent stops at step 1 and hands the question back instead of asking it\. Otherwise it does steps 2–4 up to `PLAN\.md` and `plan\.json` and leaves step 4's Microsoft 365 copy and step 5 to the main session/);
     // The steps the note names are still those steps of the Skill.
     expect(skill).toMatch(/1\. Extract the five required fields .* ask for it — once, together\./);
-    expect(skill).toMatch(/4\. `npm run nexora -- plan .* Keep the brief and the plan in the client's subfolder of the Microsoft 365 "Nexora documents" folder/);
+    expect(skill).toMatch(/4\. Write the plan twice.* `npm run nexora -- plan .* Keep the brief and the plan in the client's subfolder of the Microsoft 365 "Nexora documents" folder/);
     expect(skill).toMatch(/5\. Summarize for the user/);
-    expect(text).toMatch(/As a subagent you stop at the hand-back the Skill describes for you: at step 1 when a required field is missing, otherwise after steps 2–4 up to `PLAN\.md`; step 4's Microsoft 365 copy and step 5 are the main session's/);
+    expect(text).toMatch(/As a subagent you stop at the hand-back the Skill describes for you: at step 1 when a required field is missing, otherwise after steps 2–4 up to `PLAN\.md` and `plan\.json`; step 4's Microsoft 365 copy and step 5 are the main session's/);
     expect(text).toMatch(/When a required brief field is missing \(step 1\), stop before `validate` and hand back only the question for the missing fields/);
     expect(text).not.toMatch(/it adds only the following/);
   });
@@ -154,7 +154,7 @@ describe("NX-AUD-067: the architect confirms the plan's adaptation modes and cla
   });
 
   it("names what the planner itself does to modes and which workflows it generates", () => {
-    expect(text).toMatch(/the planner sets each mode from the catalog's adaptation rules \(`core-development` moves from `reuse` to `configure` when the brief's standard pages attach to it\) and generates only its own `standard-pages` and `custom-feature-\*` workflows/);
+    expect(text).toMatch(/the planner sets each mode from the catalog's adaptation rules \(`core-development` moves from `reuse` to `configure` when the brief's standard pages, custom features or a capability it builds, such as user accounts, attach to it\) and generates only its own `standard-pages` and `custom-feature-\*` workflows/);
   });
 
   it("the engine indeed assigns each mode itself (the premise of the wording)", () => {
@@ -257,5 +257,27 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     expect(agent, file).toMatch(/The main Claude Code session starts you and you hand back to it \(docs\/architecture\/OVERVIEW\.md §7, Execution layer\)/);
     // No agent hands over to another agent directly.
     expect(agent, file).not.toMatch(/Hand (?:over|the branch) to `nexora-/);
+  });
+});
+
+describe("NX-AUD-086: the intake writes the JSON plan, the documented interface, beside PLAN.md", () => {
+  const step4 = /^4\. [\s\S]*?(?=^5\. )/m.exec(read(".claude/skills/nexora-intake/SKILL.md"))?.[0] ?? "";
+  const commands = norm(step4).match(/npm run nexora -- plan [^`]*/g) ?? [];
+
+  it("step 4 of the Skill plans twice from the same brief with the same date", () => {
+    expect(commands).toHaveLength(2);
+    const [markdown = "", json = ""] = commands;
+    expect(markdown).toMatch(/--out out\/projects\/<slug>\/PLAN\.md$/);
+    expect(json).toMatch(/--format json --out out\/projects\/<slug>\/plan\.json$/);
+    for (const command of commands) expect(command).toMatch(/plan out\/projects\/<slug>\/brief\.yaml --today <YYYY-MM-DD> /);
+  });
+
+  it("the hand-back, the execution layer and the client-data rules name it", () => {
+    expect(norm(read(".claude/agents/nexora-intake-analyst.md"))).toMatch(/`out\/projects\/<slug>\/PLAN\.md` and `plan\.json` are written/);
+    const rows = read("docs/architecture/OVERVIEW.md").split("\n");
+    for (const agent of ["nexora-intake-analyst", "nexora-architect"])
+      expect(rows.find((line) => line.startsWith(`| \`${agent}\` |`)), agent).toContain("`plan.json`");
+    const contents = read("docs/integrations/MICROSOFT-365.md").split("\n").find((line) => line.startsWith("| Contents |"));
+    expect(contents).toContain("(`brief.yaml`, `PLAN.md`, `plan.json`)");
   });
 });
