@@ -43,7 +43,8 @@ Deviations are allowed when justified by the project and recorded in the project
 
 ## 3. Documentation
 
-- Significant architectural decisions → ADR in `docs/architecture/adr/NNNN-title.md` (context, decision, consequences).
+- Significant architectural decisions of the engine → ADR in `docs/architecture/adr/NNNN-title.md` (context, decision,
+  consequences). A client project's ADRs are kept with the project, never in this repository (OVERVIEW §7).
 - `docs/STATUS.md` reflects the current state after each meaningful increment.
 - Do not duplicate policy text; reference it by ID (`NEXORA-OP-1 §n`).
 

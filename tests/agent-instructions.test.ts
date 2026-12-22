@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { agentTools, toolsOf } from "./agent-tools.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -114,8 +115,7 @@ describe("NX-AUD-066: the intake analyst follows the nexora-intake Skill and han
   it("does no Microsoft 365 write itself, and its tools are read-only", () => {
     expect(text).toMatch(/your tools are read-only/);
     expect(text).toMatch(/never upload, copy or rename anything/);
-    const tools = /^tools:(.*)$/m.exec(read(AGENT))?.[1] ?? "";
-    for (const tool of tools.split(",").map((t) => t.trim()).filter((t) => t.startsWith("mcp__Microsoft_365__")))
+    for (const tool of agentTools("nexora-intake-analyst").filter((t) => t.startsWith("mcp__Microsoft_365")))
       expect(["mcp__Microsoft_365__sharepoint_folder_search", "mcp__Microsoft_365__read_resource"]).toContain(tool);
   });
 
@@ -193,7 +193,7 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
   });
 
   it("says which agents have Microsoft 365 tools, as their tool lists do", () => {
-    const withM365 = AGENTS.filter((agent) => /^tools:.*mcp__Microsoft_365__/m.test(read(`.claude/agents/${agent}.md`)));
+    const withM365 = AGENTS.filter((agent) => agentTools(agent).some((tool) => tool.startsWith("mcp__Microsoft_365")));
     expect(withM365).toEqual(["nexora-intake-analyst"]);
     expect(text).toMatch(/only `nexora-intake-analyst` has Microsoft 365 tools, the read-only `sharepoint_folder_search` and `read_resource`/);
     expect(text).not.toMatch(/subagents get read-only Microsoft 365 tools/);
@@ -206,9 +206,7 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     const status = norm(read("docs/STATUS.md"));
     expect(status).toMatch(/Graphify review tools \(`nexora-pr-steward`\), Context7 \(`nexora-architect`\) and the Microsoft 365 folder read \(`nexora-intake-analyst` only\)/);
     const mcp = (agent: string): string[] =>
-      (/^tools:(.*)$/m.exec(read(`.claude/agents/${agent}.md`))?.[1] ?? "")
-        .split(",")
-        .map((t) => t.trim())
+      agentTools(agent)
         .filter((t) => t.startsWith("mcp__"))
         .map((t) => t.split("__")[1] ?? "");
     expect(new Set(mcp("nexora-pr-steward"))).toEqual(new Set(["Graphify", "claude-code-remote"]));
@@ -216,6 +214,15 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     expect(new Set(mcp("nexora-intake-analyst"))).toEqual(new Set(["Microsoft_365"]));
     expect(mcp("nexora-implementer")).toEqual([]);
     expect(mcp("nexora-qa-validator")).toEqual([]);
+  });
+
+  it("the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\"", () => {
+    const agent = (tools: string): string => `---\nname: x\ndescription: y\n${tools}---\nbody\n`;
+    const upload = "mcp__Microsoft_365__sharepoint_upload_file";
+    expect(toolsOf(agent(`tools: Read, ${upload}\n`), "x")).toEqual(["Read", upload]);
+    expect(toolsOf(agent(`tools:\n  - Read\n  - ${upload}\n`), "x")).toEqual(["Read", upload]);
+    for (const none of ["", "tools:\n", 'tools: ""\n', "tools: []\n"])
+      expect(() => toolsOf(agent(none), "x"), none).toThrow(/inherit every tool/);
   });
 
   it("names every Skill", () => {

@@ -69,6 +69,10 @@ describe("example briefs", () => {
       expect(globs, ext).toContain(`examples/briefs/*${ext}`);
     }
     for (const ext of [".yaml", ".yml", ".json"]) expect(globs).toContain(`examples/briefs/*${ext}`);
+    // The loop's body plans each brief with the built CLI (a commented-out line does not count).
+    const body = (/^\s*for brief in .+; do$([\s\S]*?)^\s*done$/m.exec(ci)?.[1] ?? "").split("\n").map((line) => line.trim());
+    expect(body).toContain('node dist/cli.js validate "$brief"');
+    expect(body.filter((line) => line.startsWith('node dist/cli.js plan "$brief" --format json'))).toHaveLength(1);
   });
 
   it.each(EXAMPLE_FILES)("%s is a valid brief and produces a consistent plan", (file) => {

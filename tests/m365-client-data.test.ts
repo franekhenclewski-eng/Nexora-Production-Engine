@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { agentTools } from "./agent-tools.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -49,9 +50,8 @@ describe("NX-AUD-015: MICROSOFT-365.md §6 documents client data", () => {
     expect(table.get("Writes")).toMatch(/only `nexora-intake-analyst` has Microsoft 365 tools, and they are read-only/);
     // The premise: no other agent has a Microsoft 365 tool, and the intake analyst has only the two read tools.
     for (const agent of ["nexora-architect", "nexora-implementer", "nexora-qa-validator", "nexora-pr-steward"])
-      expect(read(`.claude/agents/${agent}.md`)).not.toMatch(/^tools:.*mcp__Microsoft_365__/m);
-    const tools = /^tools:(.*)$/m.exec(read(".claude/agents/nexora-intake-analyst.md"))?.[1] ?? "";
-    const m365 = tools.split(",").map((t) => t.trim()).filter((t) => t.startsWith("mcp__Microsoft_365__"));
+      expect(agentTools(agent).filter((t) => t.startsWith("mcp__Microsoft_365")), agent).toEqual([]);
+    const m365 = agentTools("nexora-intake-analyst").filter((t) => t.startsWith("mcp__Microsoft_365"));
     expect(m365.sort()).toEqual(["mcp__Microsoft_365__read_resource", "mcp__Microsoft_365__sharepoint_folder_search"]);
   });
 
@@ -112,7 +112,11 @@ describe("NX-AUD-020: public commit metadata is recorded without a history rewri
     expect(status).toMatch(/"Keep my email addresses private" and "Block command line pushes that expose my email"/);
   });
 
+  const ALLOWED_ADDRESS = /^noreply@|@users\.noreply\.github\.com$|@example\.(?:com|org)$/;
+
   it("no document names an e-mail address outside the no-reply and placeholder forms", () => {
+    expect("123+user@users.noreply.github.com").toMatch(ALLOWED_ADDRESS);
+    expect("user@users.noreply.github.com.example.net").not.toMatch(ALLOWED_ADDRESS);
     for (const file of [
       DOC,
       "docs/STATUS.md",
@@ -122,7 +126,7 @@ describe("NX-AUD-020: public commit metadata is recorded without a history rewri
       "integrations/microsoft365/nexora-documents.json",
     ]) {
       const addresses = read(file).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? [];
-      expect(addresses.filter((a) => !/^noreply@|@example\.(?:com|org)$/.test(a)), file).toEqual([]);
+      expect(addresses.filter((a) => !ALLOWED_ADDRESS.test(a)), file).toEqual([]);
     }
   });
 });

@@ -35,7 +35,8 @@ development lifecycle proceeds autonomously.
   `merge-pr` script would decide which gate runs (NEXORA-OP-1 §2.5).
 - **After every merge, clean up the unused branches:** check that GitHub deleted the PR's branch, and remove local
   branches and worktrees that are fully in `origin/main`, only with `git branch -d` and `git worktree remove` (no
-  `--force`); never `main`, an open PR's branch, unmerged work or someone else's branch (NEXORA-OP-1 §2.5).
+  `--force`), after checking the worktree for ignored files such as `out/projects/`, which git deletes without a
+  warning; never `main`, an open PR's branch, unmerged work or someone else's branch (NEXORA-OP-1 §2.5).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.

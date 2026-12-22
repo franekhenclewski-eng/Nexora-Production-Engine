@@ -232,10 +232,17 @@ the ledger changed), and the report names which (§11).
 commit, the agent removes what the merged PR no longer needs:
 - the PR's remote branch: GitHub deletes it on merge (the repository's "Automatically delete head branches"
   setting); the agent checks that it is gone;
-- local branches whose every commit is in `origin/main`, with their worktrees, using only the forms that refuse to
-  lose work: `git branch -d` and `git worktree remove` without `--force`. A worktree that another one links into
-  (a shared `node_modules`) stays until that link points elsewhere; `git fetch --prune` drops the stale
-  remote-tracking references.
+- local branches whose every commit is in `origin/main` (`git branch --merged origin/main` lists them), with their
+  worktrees, using only the forms that refuse to drop commits or uncommitted changes: `git branch -d` and
+  `git worktree remove` without `--force`, run from a checkout of `origin/main` after `git fetch --prune` (which
+  also drops the stale remote-tracking references).
+
+`git worktree remove` deletes git-ignored files without a warning. So before removing a worktree the agent reads
+`git -C <dir> status --porcelain --ignored`: a worktree that holds `out/` (client-project work), an `.env` file or any
+other ignored file that cannot be generated again (anything but `node_modules`, `dist/` and `coverage/`) stays until
+that content is moved to a checkout that is kept. The worktree's own `node_modules` link is untracked and would make
+git refuse, so the agent removes that link first, never what it points to. A worktree that another one links into (a
+shared `node_modules`) stays until that link points elsewhere.
 
 At the end of every stage or Part the agent lists the branches that remain. Never deleted: `main`; the head branch of
 an open PR; a branch with commits that are not in `main`; a branch that someone else created or that the agent

@@ -303,12 +303,18 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(claude).not.toMatch(/\*\*One concrete topic per PR\*\*/);
   });
 
-  it("branch cleanup (2026-12-22): every merge is followed by it, and it can lose no work", () => {
+  it("branch cleanup (2026-12-22): every merge is followed by it, and ignored files are checked before a worktree goes", () => {
     const rows = amendedRows(POLICY).filter((row) => /2026-12-22 — §2\.5\/§3: after every merge the agent cleans up/.test(row));
     expect(rows).toHaveLength(1);
     const policy = norm(POLICY);
     expect(policy).toContain("local branches whose every commit is in `origin/main`");
     expect(policy).toContain("`git branch -d` and `git worktree remove` without `--force`");
+    // Git refuses neither: ignored files (client work in out/) vanish with the worktree.
+    expect(policy).toContain("`git worktree remove` deletes git-ignored files without a warning");
+    expect(policy).toContain("a worktree that holds `out/` (client-project work), an `.env` file or any other ignored file that cannot be generated again");
+    expect(policy).not.toMatch(/forms that refuse to lose work/);
+    for (const file of ["CLAUDE.md", "docs/workflows/PR-LIFECYCLE.md"])
+      expect(norm(read(file)), file).toMatch(/after checking (?:the|each) worktree for ignored files such as `out\/projects\/`, which git deletes without a warning/);
     expect(policy).toContain(
       "Never deleted: `main`; the head branch of an open PR; a branch with commits that are not in `main`; a branch that someone else created or that the agent cannot identify as its own.",
     );
@@ -578,15 +584,24 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
   const LEDGER_ONLY = /ledger is the only path changed since|only path that differs between|only the ledger changed/;
   const EXACT_ONLY = /ledger is the only path changed since|only path that differs between/;
   /**
-   * "ancestor" governed by a negation in the same clause ("not when R is an ancestor of H", "without R being an
-   * ancestor") rejects the condition instead of stating it. A negation in another clause ("Graphify does not review a
-   * merged PR (§11): the reviewed commit is an ancestor …") does not count: the clause ends at , ; : ( ) or a full stop.
+   * The forms that state both conditions together, joined by "and" or "with". Any other sentence with the ledger-only
+   * condition is flagged, also one that names an ancestor only to reject or relax it ("not when R is an ancestor",
+   * "regardless of whether R is an ancestor", "an ancestor or ..."): listing the ways to say no never ends. A new
+   * correct wording is added here.
    */
-  const NEGATED_ANCESTOR = /\b(?:not|never|no|nor|without|rather than|instead of)\b[^.,;:()]{0,60}\bancestor\b/i;
+  const BOTH_CONDITIONS = new RegExp(
+    [
+      "(?<!\\b(?:not|never|without|being|longer) |n't )\\b(?:an|its) ancestor(?: of (?:the head|H))?" +
+        "(?: and (?:the|this) ledger is the only path| and the only path that differs| and only the ledger changed" +
+        "| with only the ledger changed|, after which only the ledger changed)",
+      "only the ledger changed since the last reviewed commit and that commit is an ancestor of the head",
+      "the ledger is the only path that differs between that commit's tree and the head's \\(that commit an ancestor of the head\\)",
+    ].join("|"),
+  );
   const withoutAncestor = (text: string, pattern: RegExp = LEDGER_ONLY): string[] =>
     norm(text)
       .split(/(?<=[.;])\s+(?=[A-Z(*[`|-])/)
-      .filter((sentence) => pattern.test(sentence) && (!/\bancestor\b/.test(sentence) || NEGATED_ANCESTOR.test(sentence)));
+      .filter((sentence) => pattern.test(sentence) && !BOTH_CONDITIONS.test(sentence));
   /** Whether a document states the condition at all, read across line breaks as the sentence check reads it. */
   const statesLedgerOnly = (text: string, pattern: RegExp = LEDGER_ONLY): boolean => pattern.test(norm(text));
 
@@ -620,6 +635,11 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
   it.each([
     "The head counts as reviewed only when the ledger is the only path changed since R, not when R is an ancestor of H.",
     "The head counts as reviewed when the ledger is the only path changed since R, without R being an ancestor of H.",
+    "The head counts as reviewed when the ledger is the only path changed since R, regardless of whether R is an ancestor of H.",
+    "The head counts as reviewed when the ledger is the only path changed since R, whether R is an ancestor of H or not.",
+    "The head counts as reviewed when R is an ancestor of H or the ledger is the only path changed since R.",
+    "The head counts as reviewed when R is not an ancestor of H and the ledger is the only path changed since R.",
+    "The head counts as reviewed when the ledger is the only path changed since R (R isn't required to be an ancestor of H).",
   ])("GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged: %s", (sentence) => {
     expect(withoutAncestor(sentence)).toHaveLength(1);
   });

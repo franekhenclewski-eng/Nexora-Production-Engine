@@ -1884,7 +1884,7 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "resolution": "withoutAncestor flags a ledger-only sentence whose only mention of \"ancestor\" is negated in the same clause (not/never/no/nor/without/rather than/instead of … ancestor, within one clause), so a sentence that rejects the ancestor condition is reported; a negation in another clause does not count.",
+      "resolution": "withoutAncestor accepts a ledger-only sentence only in the listed forms that state both conditions together (\"an ancestor of H and the ledger is the only path …\"), so a sentence that rejects or relaxes the ancestor condition in any wording is reported; a first version listed negations and missed \"regardless of whether\".",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged",
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a sentence that states the ancestor condition is not flagged"
