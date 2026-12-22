@@ -207,6 +207,9 @@ requires what `--update` records, and also two kinds of pair that it does not re
 
 When a pair is missing, the gate's detail names the entry, the key and the commit and gives the command:
 `npm run graphify:triage -- <review.json> --head <sha> --update`. Classify the recurrences it lists and commit the ledger.
+A key that no entry holds is refused too, whoever's comment it is in. When the triage does not record it (the two kinds
+above, or another account's comment), check the comment and record the key and the commit by hand: in the entry of the
+same defect, or in a new one.
 
 ## Recurrences
 

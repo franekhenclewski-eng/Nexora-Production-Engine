@@ -2668,6 +2668,25 @@ describe("merge readiness: every commit Graphify posted a finding on is in the f
     expect(triaged([posted(LATER, KEY_UNKNOWN, { user: { login: "someone" } })], l)).toContain("Graphify findings not in the ledger");
   });
 
+  it("says what to do about a key in no ledger entry that the named command does not record, and doing it satisfies the gate", () => {
+    const l = recordedOn(POSTED);
+    const further = posted(POSTED, KEY_FIXED, { body: `${marker(KEY_FIXED)}\n\n${marker(KEY_UNKNOWN)}` });
+    const unrecordable = [further, posted(POSTED, KEY_UNKNOWN, { user: null }), posted(POSTED, KEY_UNKNOWN, { user: { login: "someone" } })];
+    for (const comment of unrecordable) {
+      const problem = triaged([comment], l);
+      expect(problem).toContain(`Graphify findings not in the ledger: ${KEY_UNKNOWN} (on ${POSTED.slice(0, 7)})`);
+      // What the named command records leaves the refusal as it was.
+      let recorded = l;
+      for (const review of parseReviews([comment])) recorded = recordReview(recorded, review, "2026-12-20");
+      expect(triaged([comment], recorded)).toBe(problem);
+      expect(problem).toContain(
+        "if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand",
+      );
+      const added = l.entries.map((e) => ({ ...e, id: "GF-0002", title: "another finding", graphifyKeys: [KEY_UNKNOWN], heads: [POSTED] }));
+      expect(triaged([comment], parseLedger({ ...l, entries: [...l.entries, ...added] }))).toBe("ok");
+    }
+  });
+
   it("accepts a commit the entry holds in a shortened form, and names a pair posted twice once", () => {
     expect(triaged([posted(POSTED)], recordedOn(POSTED.slice(0, 7)))).toBe("ok");
     expect(triaged([posted(LATER), posted(LATER)], recordedOn(POSTED)).split("GF-0001 lacks")).toHaveLength(2);

@@ -1073,7 +1073,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   const triageProblems = [
     ...(unknownKeys.size
       ? [
-          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${triageCommands(unknownKeys.values())} and resolve them`,
+          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${triageCommands(unknownKeys.values())} and resolve them; if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand`,
         ]
       : []),
     ...(unrecorded.size
