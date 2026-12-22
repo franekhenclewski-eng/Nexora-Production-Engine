@@ -469,7 +469,7 @@ New findings of the update: 105, 106, 108 to 111, 114 and 115 in §2.
 | Check | Result |
 | --- | --- |
 | Lint, type check, `check:policy`, `check:ledger`, build | pass |
-| Tests at 0fbe13d | 8438 of 8438 in CI; 8437 where they run as root, which skips the test that a read-only plan is not replaced. The closing change adds one test to each number: tests/roadmap.test.ts now checks Stage I as a complete stage too |
+| Tests at 0fbe13d | 8438 of 8438 in CI; 8437 where they run as root, which skips the test that a read-only plan is not replaced. The closing change adds two tests to each number: Stage I is checked as a complete stage, and no later stage may have started unnoticed (tests/roadmap.test.ts) |
 | CI on `main` at 0fbe13d | 4 of 4 checks succeeded |
 | Not run | Other Node versions and a Turkish system locale; the agents on a client project |
 

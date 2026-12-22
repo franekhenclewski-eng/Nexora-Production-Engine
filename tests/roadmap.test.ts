@@ -248,7 +248,13 @@ function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean 
   return settledBy === undefined || !openParts.has(settledBy);
 }
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
-/** Between two stages: the last Part of the current stage is complete, and the next stage has not started. */
+/** The Part documents of the stages after the given one: a stage has started as soon as one of its Parts has a document. */
+const startedAfter = (stage: number, documents: readonly string[]): string[] =>
+  documents.filter((path) => Number(/stage-(\d)/.exec(path)?.[1]) > stage);
+/**
+ * Every Part of the current stage is complete, and so is the stage, whether or not the next one has started. Once it has,
+ * STATUS must name it as the current stage (`startedAfter`).
+ */
 const CURRENT_CLOSED = OPEN_STAGES.some((s) => ROMAN[s] === CURRENT) && openPartsOf(POSITION?.[1] ?? "").size === 0;
 /** The stages before the current one, which must be complete, and the current one once all its Parts are. */
 const DONE = STAGES.filter((s) => (ROMAN[s] ?? 0) < CURRENT || (CURRENT_CLOSED && ROMAN[s] === CURRENT));
@@ -540,8 +546,13 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(position).not.toBeNull();
     expect(OPEN_STAGES as readonly string[]).toContain(position?.[1]);
     expect(position?.[2]?.trim()).toBe(roadmapTitle(position?.[1] ?? ""));
-    // A later stage has started as soon as one of its Parts has a document; STATUS must then name that stage.
-    expect(PART_DOCS.filter((path) => Number(/stage-(\d)/.exec(path)?.[1]) > CURRENT)).toEqual([]);
+  });
+
+  it("no stage after the one the roadmap position names has started", () => {
+    expect(startedAfter(CURRENT, PART_DOCS)).toEqual([]);
+    const next = "docs/roadmap/stage-2/PART-I.md";
+    expect(startedAfter(1, ["docs/roadmap/stage-1/PART-II.md", next])).toEqual([next]);
+    expect(startedAfter(2, [next])).toEqual([]);
   });
 
   it("a stage with Part documents is reported with its latest Part, in the state that Part gives itself, and a link", () => {
