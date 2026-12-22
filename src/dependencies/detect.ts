@@ -17,8 +17,8 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
-import { customFeatureName } from "../workflows/planner.js";
-import { namedServices, usesExternalSystem } from "./services.js";
+import { customFeatureName, slugify, uniqueId } from "../workflows/planner.js";
+import { connectsBusinessSystem, namedServices, usesExternalSystem } from "./services.js";
 
 /**
  * External dependency detection.
@@ -424,7 +424,37 @@ export function detectDependencies(
     });
   }
 
-  return [...[...found.values()].sort(compareDependencies), ...externalSystemAccess(features, workflows)];
+  // --- Business systems connected to a capability ("Online shop integrated with our ERP") ----------
+  const custom = externalSystemAccess(features, workflows);
+  const usedIds = new Set(custom.map((dep) => dep.id));
+  for (const feature of features.filter(connectsBusinessSystem)) {
+    const id = uniqueId(`external-system-${slugify(feature.source)}`, usedIds);
+    usedIds.add(id);
+    add({ ...systemAccess(feature.source), id, neededBy: integratingWorkflow(feature.capabilities, commerce) });
+  }
+
+  return [...[...found.values()].sort(compareDependencies), ...custom];
+}
+
+/** The workflow that connects a system to a feature: that of the shop or the payments, else the forms, the CMS or the site. */
+function integratingWorkflow(capabilities: readonly Capability[], commerce: boolean): DependencyWorkflowId {
+  const any = (...wanted: Capability[]): boolean => wanted.some((capability) => capabilities.includes(capability));
+  if (any("e-commerce")) return "commerce-integration";
+  if (any("payments")) return commerce ? "commerce-integration" : "payments-integration";
+  if (any("contact-form", "newsletter", "booking", "maps", "live-chat")) return "forms-and-integrations";
+  return any("cms", "blog") ? "cms-integration" : "core-development";
+}
+
+/** What access to the external system of a feature asks of the client. */
+function systemAccess(source: string): Omit<ExternalDependency, "id" | "neededBy"> {
+  return {
+    kind: "access",
+    title: `Access to the external system: ${source}`,
+    reason: `"${source}" works with a system outside the website: the client provides access to it (account or API key, stored as a secret) and its documentation.`,
+    cost: "varies",
+    requiresUser: true,
+    policyRef: POLICY_SECRETS,
+  };
 }
 
 /** Access to the external system of each custom feature that works with one, needed by its generated workflow. */
@@ -439,14 +469,9 @@ function externalSystemAccess(
       if (workflow === undefined) return [];
       return [
         {
+          ...systemAccess(source),
           id: workflow.id.replace(/^custom-feature-/, "external-system-"),
-          kind: "access" as const,
-          title: `Access to the external system: ${source}`,
-          reason: `"${source}" works with a system outside the website: the client provides access to it (account or API key, stored as a secret) and its documentation.`,
-          cost: "varies" as const,
-          requiresUser: true,
           neededBy: workflow.id,
-          policyRef: POLICY_SECRETS,
         },
       ];
     });

@@ -338,7 +338,7 @@ export function slugify(text: string, fallback = "feature"): string {
 }
 
 /** Append -2, -3, ... until the id is not taken. */
-function uniqueId(base: string, used: Set<string>): string {
+export function uniqueId(base: string, used: Set<string>): string {
   if (!used.has(base)) return base;
   let n = 2;
   while (used.has(`${base}-${n}`)) n += 1;

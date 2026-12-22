@@ -548,6 +548,65 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     expect(access([feature])).toEqual([]);
   });
 
+  it.each([
+    ["Sklep internetowy zintegrowany z BaseLinkerem", "commerce-integration"],
+    ["Online shop integrated with our ERP", "commerce-integration"],
+    ["Online shop synced with SAP", "commerce-integration"],
+    ["Sklep internetowy, integracja z Subiektem", "commerce-integration"],
+    ["Online shop with customer accounts, integrated with our ERP", "commerce-integration"],
+    ["Online shop integrated with Stripe and BaseLinker", "commerce-integration"],
+    ["Online shop integrated with Stripe and SAP", "commerce-integration"],
+    ["Contact form integrated with our CRM", "forms-and-integrations"],
+    ["Rezerwacja online zintegrowana z naszym CRM", "forms-and-integrations"],
+    ["Online donations integrated with our accounting system", "payments-integration"],
+    ["Customer accounts synced with our CRM", "core-development"],
+  ])("the capability-backed %j needs access to the system, for %s", (feature, neededBy) => {
+    const plan = planned([feature]);
+    expect(plan.features[0]?.custom).toBe(false);
+    const [entry, ...others] = plan.dependencies.filter((dep) => dep.id.startsWith("external-system-"));
+    expect(others).toEqual([]);
+    expect(entry).toMatchObject({ kind: "access", requiresUser: true, policyRef: "NEXORA-OP-1 §6", neededBy });
+    expect(entry?.reason).toContain(feature);
+    expect(plan.workflows.map((wf) => wf.id)).toContain(neededBy);
+  });
+
+  it.each([
+    "Online shop",
+    "Online shop without ERP integration",
+    "Sklep internetowy, bez integracji z BaseLinkerem",
+    "Online shop with ERP books",
+    "Online shop integrated with our blog",
+    "Blog with CMS integration",
+    // Another dependency or the stack already covers the service.
+    "Contact form that sends leads to HubSpot",
+    "Newsletter integrated with Mailchimp",
+    "Newsletter zintegrowany z Mailchimpem",
+    "Live chat integrated with Intercom",
+    "Google Analytics integration",
+    "Online shop integrated with Stripe",
+    "Online payments integration with PayU",
+    "Stripe API integration for online payments",
+    "Płatności online zintegrowane z BLIK",
+    "Online booking integrated with Booksy",
+    "Online booking integrated with Google Calendar",
+    "Rezerwacja online zintegrowana z systemem rezerwacji",
+    "Google Maps API integration",
+    "Online shop integrated with Shopify",
+    "Blog integrated with WordPress",
+    "Login integrated with Google",
+  ])("the capability-backed %j needs no further access", (feature) => {
+    const plan = planned([feature]);
+    expect(plan.features[0]?.capabilities).not.toEqual([]);
+    expect(access([feature])).toEqual([]);
+  });
+
+  it("features that share the start of their name keep an entry each", () => {
+    const start = "Online shop with a large product catalogue";
+    const entries = access([`${start} integrated with our ERP`, `${start} integrated with our CRM`, `${start} planner integrated with SAP`]);
+    expect(entries).toHaveLength(3);
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(3);
+  });
+
   it("each feature has an entry of its own, and the dependencies follow the plan's workflow order", () => {
     const plan = planned(["Integracja z BaseLinker", "Paczkomaty InPost", "Contact form"]);
     expect(plan.dependencies.filter((dep) => dep.id.startsWith("external-system-")).map((dep) => dep.id)).toEqual([

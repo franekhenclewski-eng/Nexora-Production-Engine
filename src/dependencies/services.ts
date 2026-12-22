@@ -1,5 +1,7 @@
-import { containsTerm, normalizeText } from "../analysis/features.js";
+import { containsTerm, escapeRegExp, normalizeText } from "../analysis/features.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
+import { KNOWN_PLATFORMS } from "../stack/select.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 
 /**
@@ -200,4 +202,37 @@ export function usesExternalSystem(source: string): boolean {
     .split(CLAUSE_BREAK)
     .filter((clause) => !REFUSED_BEFORE.test(normalizeText(clause)) && normalizeText(clause).search(REFUSED_AFTER) === -1)
     .some((clause) => NAMED_SYSTEM.some((pattern) => pattern.test(clause)));
+}
+
+/** Services and parts of the site that another dependency, the stack or a planned workflow covers, by capability. */
+const COVERED: Readonly<Partial<Record<Capability, readonly string[]>>> = {
+  payments: [...PAYMENT_PROVIDER_TERMS, "blik", "apple pay", "google pay"],
+  booking: [
+    ...BOOKING_PROVIDER_TERMS,
+    "booking system",
+    "reservation system",
+    "system* rezerwac*",
+    "google calendar",
+    "kalendarz* google",
+    "outlook",
+  ],
+  maps: ["google maps", "mapbox", "openstreetmap"],
+  "user-accounts": ["google", "facebook", "apple", "microsoft", "linkedin"],
+  ...Object.fromEntries(
+    (Object.keys(SERVICES) as ServiceCapability[]).map((capability) => [capability, [...SERVICES[capability], ...SUITES[capability]]]),
+  ),
+};
+const COVERED_ALWAYS = [...KNOWN_PLATFORMS.map(({ term }) => term), "cms", "blog", "newsletter"];
+
+/**
+ * True when a capability-backed feature also connects a business system ("Online shop integrated with our ERP"):
+ * usesExternalSystem without the names of what the plan covers already ("integrated with Stripe"). The names are
+ * cut from the text as written, whose capitals usesExternalSystem reads, with a Polish ending ("Mailchimpem").
+ */
+export function connectsBusinessSystem({ source, capabilities }: NormalizedFeature): boolean {
+  const terms = [...capabilities.flatMap((capability) => COVERED[capability] ?? []), ...COVERED_ALWAYS]
+    .map((term) => escapeRegExp(term).replaceAll("\\*", "\\p{L}*"))
+    .join("|");
+  const covered = new RegExp(`(?<![\\p{L}\\p{N}])(?:${terms})\\p{L}{0,3}(?![\\p{L}\\p{N}])(?:\\s+API)?(?:\\s+(?:and|i|oraz|&)(?=\\s))?\\s*`, "giu");
+  return capabilities.length > 0 && usesExternalSystem(source.replace(covered, ""));
 }
