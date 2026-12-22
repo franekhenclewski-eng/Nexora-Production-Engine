@@ -2796,6 +2796,8 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     ["Języki strony: polski i niemiecki", ["pl", "de"]],
     ["Website also available in German", ["pl", "de"]],
     ["Languages: Polish and English", ["pl", "en"]],
+    ["Język strony: polski i angielski", ["pl", "en"]],
+    ["Strona musi być też po angielsku", ["pl", "en"]],
   ])("engine-2: %s adds the languages to a Polish brief: %j", (feature, locales) => {
     const plan = planOf([feature]);
     expect(plan.profile.locales).toEqual(locales);
@@ -2814,6 +2816,8 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     ["Website in English, also in German", ["en", "de"]],
     ["Website in English and in German", ["en", "de"]],
     ["Website in English as well as German", ["en", "de"]],
+    ["Website in both English and Spanish", ["en", "es"]],
+    ["The website should also be in German", ["en", "de"]],
     ["Languages: Polish and English", ["en", "pl"]],
     ["Languages: English, German and French", ["en", "de", "fr"]],
     ["Site languages: English, German", ["en", "de"]],
@@ -2851,6 +2855,34 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     expect(kindOf(classify(feature))).toBe("custom");
     expect(planOf([feature]).profile.locales).toEqual(["pl"]);
   });
+
+  it.each<[string, string]>([
+    ["Język strony: polski", "pl"],
+    ["Język: polski", "pl"],
+    ["Język strony: angielski", "en"],
+    ["Site language: English", "en"],
+    ["Website language: German", "de"],
+  ])("review: %s is the one language of the site", (feature, locale) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual([locale]);
+    expect(plan.profile.capabilities).toEqual([]);
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it("review: the site's language under a heading leaves room for a further version", () => {
+    expect(planOf(["Język strony: polski", "Wersja angielska"]).profile.locales).toEqual(["pl", "en"]);
+    const english = planOf(["Language: English"], { project: { name: "Test", purpose: "Company website" } });
+    expect(english.profile.locales).toEqual(["en"]);
+    expect(customIds(english)).toEqual([]);
+  });
+
+  it.each(["Język: angielski", "Language: German", "Język wykładowy: polski", "Course language: English", "Both English and German lessons"])(
+    "review: %s may name what the client offers and stays custom",
+    (feature) => {
+      expect(kindOf(classify(feature))).toBe("custom");
+      expect(planOf([feature]).profile.locales).toEqual(["pl"]);
+    },
+  );
 
   it("review: the plan does not list a language statement among the pages to build", () => {
     const plan = planOf(["Strona tylko w języku angielskim", "Cennik"]);

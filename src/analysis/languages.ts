@@ -70,8 +70,8 @@ const EN_SITE =
   `(?:(?:the|our|this|an?|new|simple|company|whole|entire|full) )*(?:web ?sites?|sites?|page|content|texts?|copy|${EN_SHOP})`;
 const PL_SITE =
   `(?:(?:cala|nasza|nowa|prosta|cale|wszystkie|caly|nasz|nowy|prosty) )*(?:(?:strona|witryna)(?: (?:internetowa|www|firmowa))?|serwis|tresci|tresc|teksty|${PL_SHOP})`;
-const EN_IS = "(?: (?:is|are|be|will be|should be|must be|to be|available|written|published|also))*";
-const PL_IS = "(?: (?:jest|sa|bedzie|beda|ma byc|maja byc|powinna byc|dostepn[aey]|takze|rowniez|tez))*";
+const EN_IS = "(?: (?:is|are|be|(?:will|should|must) (?:also )?be|to be|available|written|published|also))*";
+const PL_IS = "(?: (?:jest|sa|bedzie|beda|ma byc|maja byc|musi byc|powinna byc|powinien byc|dostepn[aey]|takze|rowniez|tez))*";
 const EN_ALSO = "(?:also )?";
 const PL_ALSO = "(?:(?:takze|rowniez|tez) )?";
 const EN_ONLY = "(?:only|just|exclusively|solely)";
@@ -96,7 +96,7 @@ const PL_NEXT = `${PL_AND}${PL_ALSO}(?:po )?${PL_LANGUAGE}u`;
 const EN_TOO = "(?: too| as well)?";
 /** The heading of a list of the site's languages; "Languages taught" and "Języki obce" name something else. */
 const EN_LANGUAGES = "(?:(?:web ?)?site )?languages?(?: versions?)?";
-const PL_LANGUAGES = "(?:jezyki|wersje)(?: (?:jezykowe|strony|witryny|serwisu))*";
+const PL_LANGUAGES = "(?:jezyki?|wersje)(?: (?:jezykowe|strony|witryny|serwisu))*";
 /**
  * A whole feature that names further languages of the site ("Strona po polsku i angielsku", "Strona po angielsku",
  * "Ukraińska wersja"). In English one language counts unless the brief may be written in it (see OWN_LANGUAGE).
@@ -106,7 +106,7 @@ const PL_LANGUAGES = "(?:jezyki|wersje)(?: (?:jezykowe|strony|witryny|serwisu))*
 export const FURTHER_LANGUAGES = anyOf([
   `${EN_SUBJECT}(?:available )?in (?:${ENGLISH_NAMES.filter((name) => !BRIEF_LANGUAGES.includes(name)).join("|")})(?: language)?${EN_TOO}`,
   `${PL_SUBJECT}(?:po (?:${OTHER_POLISH_STEMS.join("|")})u|w jezyku (?:${OTHER_POLISH_STEMS.join("|")})im)`,
-  `${EN_SUBJECT}(?:available )?in ${EN_LANGUAGE}(?:${EN_NEXT})+${EN_TOO}`,
+  `${EN_SUBJECT}(?:available )?in (?:both )?${EN_LANGUAGE}(?:${EN_NEXT})+${EN_TOO}`,
   `${PL_SUBJECT}po ${PL_LANGUAGE}u(?:${PL_NEXT})+`,
   `${PL_SUBJECT}w jezyku ${PL_LANGUAGE}im(?:${PL_AND}${PL_ALSO}(?:w jezyku )?${PL_LANGUAGE}im)+`,
   `${EN_LANGUAGES} \\| ${EN_LANGUAGE}(?:${EN_AND}${EN_LANGUAGE})+`,
@@ -127,6 +127,16 @@ const ONLY_LANGUAGE = anyOf([
   ]),
   `${PL_SUBJECT}${PL_ONLY} (?:jezyk )?${PL_LANGUAGE}i`,
   `${PL_ONLY} (?:wersja ${PL_LANGUAGE}a|${PL_LANGUAGE}a wersja)${PL_VERSION_OF}`,
+]);
+/**
+ * A whole feature that gives the site's language under its heading ("Język strony: polski"). A heading without the
+ * site counts for the languages of a brief only: "Język: angielski" may be what a tutor teaches.
+ */
+const HEADED_LANGUAGE = anyOf([
+  `(?:web ?)?site language \\| ${EN_LANGUAGE}`,
+  `language \\| (${BRIEF_LANGUAGES.join("|")})`,
+  `jezyk (?:strony|witryny|serwisu) \\| ${PL_LANGUAGE}i`,
+  "jezyk \\| (polsk)i",
 ]);
 /**
  * A clause that names what may be the site's own language: Polish in a Polish text ("Wersja polska", "Strona po
@@ -160,8 +170,10 @@ const tagOf = (name: string): string | undefined =>
  */
 export function siteLanguage(clauses: readonly string[]): SiteLanguage | undefined {
   const [statement, ...others] = clauses.filter((clause) => !BESIDE_LANGUAGE.test(clause));
-  if (statement === undefined || others.length > 0) return undefined;
-  const name = ONLY_LANGUAGE.exec(statement.replace(FOR_NOW, ""))?.slice(1).find((group) => group !== undefined);
+  if (statement === undefined) return undefined;
+  const headed = HEADED_LANGUAGE.exec(clauses.join(" | "));
+  if (headed === null && others.length > 0) return undefined;
+  const name = (headed ?? ONLY_LANGUAGE.exec(statement.replace(FOR_NOW, "")))?.slice(1).find((group) => group !== undefined);
   if (name !== undefined) {
     const tag = tagOf(name);
     return tag === undefined ? undefined : { tag, only: true };
