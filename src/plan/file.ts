@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { accessSync, closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stripBom } from "../brief/load.js";
 import { PLAN_HEADING, renderPlanMarkdown } from "../report/markdown.js";
@@ -57,13 +57,12 @@ function isPlanOf(plan: ProjectPlan, text: string): boolean {
   return project.heading === undefined ? project.name === plan.project.name : project.heading === renderPlanMarkdown(plan).split("\n", 1)[0];
 }
 
-/** Runs a step that makes a file only where none is; false when one is there. */
-function made(step: () => void): boolean {
+/** Runs a step that makes a file only where none is; undefined when one is there. */
+function unlessTaken<T>(step: () => T): T | undefined {
   try {
-    step();
-    return true;
+    return step();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return undefined;
     throw error;
   }
 }
@@ -71,13 +70,29 @@ function made(step: () => void): boolean {
 /** Gives a finished file its name when nothing has that name yet; false when something does. */
 function publish(temporary: string, target: string): boolean {
   try {
-    return made(() => linkSync(temporary, target));
+    return unlessTaken(() => {
+      linkSync(temporary, target);
+      return true;
+    }) ?? false;
   } catch {
-    // Not every file system has hard links. An empty file takes the name where nothing has it, and the plan replaces
-    // that file. A run that comes between the two takes the empty file for a free one. Whatever else is wrong, this
-    // meets it, too.
-    if (!made(() => writeFileSync(target, "", { flag: "wx", mode: 0o600 }))) return false;
-    renameSync(temporary, target);
+    // Not every file system has hard links, and renaming would replace what another run has written there meanwhile. So
+    // the text goes to a file that only this run can have made. Its first byte is written last: until then the file
+    // is no plan, so no other run replaces it, and what is removed after an error is this run's own. A network drive may
+    // name an error only when the text is really stored, so that comes before the first byte, too. Whatever else is
+    // wrong, this meets it as well.
+    const fd = unlessTaken(() => openSync(target, "wx", 0o600));
+    if (fd === undefined) return false;
+    try {
+      const text = readFileSync(temporary);
+      writeFileSync(fd, Buffer.concat([Buffer.alloc(1), text.subarray(1)]));
+      fsyncSync(fd);
+      writeSync(fd, text, 0, 1, 0);
+    } catch (error) {
+      rmSync(target, { force: true });
+      throw error;
+    } finally {
+      closeSync(fd);
+    }
     return true;
   }
 }
@@ -95,15 +110,16 @@ function textToReplace(path: string): string | undefined {
 
 /**
  * Write a rendered plan in one step, readable by its owner only (it embeds the client's brief): a write that fails
- * leaves the earlier plan whole. A file that is no plan of this project is not replaced, nor is one that was made
- * read-only; a link to a plan stays a link.
+ * leaves the earlier plan whole. A file that is no plan of this project is not replaced, an empty one included, as another
+ * run may be writing it; nor is one that was made read-only. A link to a plan stays a link. `attempts` is how often a
+ * name is tried that another run takes meanwhile.
  */
-export function writePlanFile(path: string, output: string, plan: ProjectPlan): void {
+export function writePlanFile(path: string, output: string, plan: ProjectPlan, attempts = 3): void {
   const current = textToReplace(path);
   if (current === undefined && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
     throw new Error(`Cannot write the plan to ${path}: it is a link to a file that does not exist`);
   }
-  if (current !== undefined && current !== "" && !isPlanOf(plan, current)) {
+  if (current !== undefined && !isPlanOf(plan, current)) {
     throw new Error(`Refusing to replace ${path}: it is not a plan of this project (${plan.project.slug}). Choose another path, or remove the file first`);
   }
   const target = current === undefined ? path : realpathSync(path);
@@ -126,6 +142,11 @@ export function writePlanFile(path: string, output: string, plan: ProjectPlan): 
     const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
     throw new Error(`Cannot write the plan to ${path} (${code}): the file and its folder must exist and be writable`, { cause: error });
   }
-  // Another run wrote there meanwhile: its file is looked at like any other.
-  if (taken) writePlanFile(path, output, plan);
+  if (!taken) return;
+  // Another run wrote there meanwhile: its file is looked at like any other, and when it is gone again, the name is free.
+  // Not without end: with a slash at its end, a link to nothing is always taken and never has a file to look at.
+  if (attempts <= 1) {
+    throw new Error(`Cannot write the plan to ${path}: the name is taken, but there is no file to read, so nothing was written`);
+  }
+  writePlanFile(path, output, plan, attempts - 1);
 }

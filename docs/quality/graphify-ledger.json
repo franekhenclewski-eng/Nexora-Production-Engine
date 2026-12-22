@@ -3756,9 +3756,9 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "publish renamed the finished file when a hard link failed for any reason but EEXIST, and renaming replaces what another run had written there meanwhile. The first fix (abe975a), an empty file that takes the name and a plan renamed over it, left a moment in which two runs could still replace each other (GF-0126). Now the plan is written straight to a file opened with the flag wx, which only one run can make; nothing is renamed to a new name. Graphify's suggestion, to throw the error, would refuse every new plan on a file system without hard links. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
       "rootCauseCategory": "reliability",
       "severityLevel": "low",
-      "resolution": "publish renamed the finished file when a hard link failed for any reason but EEXIST, and renaming replaces what another run had written there meanwhile. It now makes an empty file with the flag wx, which fails when something has that name, as the link does, and renames the plan over that empty file; the caller then looks at that file like at any other. Graphify's suggestion, to throw the error, would refuse every new plan on a file system without hard links. The price is written down in OVERVIEW, Files: there, a killed run can leave an empty file, and two runs that make the same new file at the same moment can still replace each other. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/plan-file-race.test.ts › the plan of another project that came first is not replaced",
         "test:tests/plan-file-race.test.ts › a plan is written whole and is readable by its owner only"
@@ -3785,11 +3785,42 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "An error met while the file at the path was opened or read went to the user as Node wrote it. writePlanFile now says that the plan cannot be written to that path, the code of the error, and that the path cannot be read, so nothing was written. No file was replaced or lost before either. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
       "rootCauseCategory": "functional",
       "severityLevel": "low",
-      "resolution": "An error met while the file at the path was opened or read went to the user as Node wrote it. writePlanFile now says that the plan cannot be written to that path, the code of the error, and that the path cannot be read, so nothing was written. No file was replaced or lost before either. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/plan-file-race.test.ts › nothing is written where the path cannot be read, and the message names the path and the reason"
+      ]
+    },
+    {
+      "id": "GF-0126",
+      "title": "A concurrent write can replace another project's plan",
+      "aliases": [],
+      "graphifyKeys": [
+        "2f461feca3b3ad409c5053bd1c9b24263aff0e55f33233dcf55cec5cf978d827"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5024765908"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "abe975a52775117077a899233084ebd0fae6e30352058aa0a1931a6bc036e2e7"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Reproduced on abe975a, where OVERVIEW named it as a limit. An empty file counted as free, so a second run could replace the file that held the name for the first, and the first then renamed its plan over that of the second. An empty file is no plan any more and is not replaced, and without hard links the plan is written straight to the file that only this run can have made, its first byte last, so that it is no plan in either format until it is whole. A second run that meets it before that is refused. A run that is killed there leaves a part of a plan, which OVERVIEW says. Graphify's gate for this review (review_status for PR #22 at abe975a): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › a run of another project that meets the file still empty is refused, and the plan is kept whole",
+        "test:tests/plan-file-race.test.ts › a run of the same project that meets the file whole but for its first byte is refused, and the plan is kept whole",
+        "test:tests/plan-file-race.test.ts › a write that fails when the text is stored removes only its own file, which no other run has replaced",
+        "test:tests/plan-file-race.test.ts › an empty file is not replaced, as another run may be writing it"
       ]
     }
   ]

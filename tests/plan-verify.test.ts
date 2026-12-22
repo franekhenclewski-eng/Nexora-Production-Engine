@@ -242,11 +242,14 @@ describe("plan --out", () => {
 
   it("a link to the plan stays a link, and its target is the new plan", async () => {
     const brief = save("a.json", "Studio Anna");
-    writeFileSync(join(folder, "target.md"), "", "utf8");
+    await plan(brief, join(folder, "target.md"));
+    const first = readFileSync(join(folder, "target.md"), "utf8");
     symlinkSync(join(folder, "target.md"), join(folder, "link.md"));
-    expect((await plan(brief, join(folder, "link.md"))).code).toBe(EXIT_OK);
+    expect((await plan(save("a.json", "Studio Anna", { features: ["Blog"] }), join(folder, "link.md"))).code).toBe(EXIT_OK);
     expect(lstatSync(join(folder, "link.md")).isSymbolicLink()).toBe(true);
-    expect(readFileSync(join(folder, "target.md"), "utf8")).toContain("Studio Anna");
+    const second = readFileSync(join(folder, "target.md"), "utf8");
+    expect(second).toContain("Studio Anna");
+    expect(second).not.toBe(first);
   });
 
   it("a folder is refused, and a refused brief says that the earlier plan is still there", async () => {
