@@ -4,7 +4,8 @@ Procedure for [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md) §11.4. The rules a
 describes the format and *how* to use the ledger.
 
 **Ledger:** [`graphify-ledger.json`](graphify-ledger.json) — the history of every Graphify review finding seen
-on this repository's pull requests. **Code:** `src/quality/graphify-ledger.ts` (schema, matching, triage),
+on this repository's pull requests, and of the defects another source found, as far as they are recorded
+([`origin`](#findings-from-another-source)). **Code:** `src/quality/graphify-ledger.ts` (schema, matching, triage),
 `src/quality/graphify-triage-cli.ts`, `src/quality/ledger-registry.ts` (recurrences, transitions, lookup, metrics)
 and `src/quality/ledger-registry-cli.ts`. **Tests:** `tests/graphify-ledger.test.ts`, which also validates the
 ledger itself on every `npm run verify` / CI run, `tests/ledger-registry.test.ts` and `tests/ledger-transitions.test.ts`.
@@ -21,7 +22,7 @@ a new investigation — while every genuinely new finding is still surfaced.
 | Field | Meaning |
 | --- | --- |
 | `id` | `GF-0001`, `GF-0002`, … — contiguous, never reused or deleted (an entry is resolved, not removed) |
-| `title`, `aliases` | Graphify's wording; rewordings of a key-matched finding are kept as aliases |
+| `title`, `aliases` | Graphify's wording (another source's entry: see [below](#findings-from-another-source)); rewordings of a key-matched finding are kept as aliases |
 | `graphifyKeys` | Graphify's own stable finding keys (`<!-- graphify-finding:v1 key=… -->` in its inline PR comments); a key belongs to one entry |
 | `sources` | URLs of the PR comments where Graphify reported it |
 | `file`, `symbol`, `category`, `severity` | As Graphify reported them (`unknown` when an inline comment does not say) |
@@ -67,7 +68,7 @@ merge gate read none of these fields.
 | `relatedTo` | Ids of other existing entries |
 | `rootCauseGroup` | A name shared by the entries with one root cause |
 | `rootCauseCategory` | `functional` · `architectural` · `integration` · `data-contract` · `type-or-schema` · `dependency` · `security` · `performance` · `reliability` · `configuration` · `documentation` · `test-infrastructure` · `tooling-or-ci` · `policy-violation` · `permission-guard-bypass` |
-| `severityLevel` | `critical` · `high` · `medium` · `low` · `info` (`severity` keeps Graphify's wording) |
+| `severityLevel` | `critical` · `high` · `medium` · `low` · `info` (`severity` keeps Graphify's wording); how to set it: [below](#classification) |
 | `recurrences` | Append-only re-posts of a resolved finding: `key`, `commit`, `date`, `outcome` and `note`. Outcomes: `pending` (not classified yet), `regression` (the defect is back), `stale` (false alarm: the fix still holds on that commit), `not-actionable` (false alarm: the dismissal, or the risk the user accepted, still stands). Every outcome except `pending` needs a `note` with its evidence |
 | `history` | Append-only changes: `date`, `from` and `to` (a status or a state), `reason` |
 | `resolvedAt` | Date of the resolution |
@@ -83,6 +84,33 @@ to re-verify.
 
 The schema checks one version of the ledger. Which change of state is allowed, and that the append-only lists only
 grow, compares two versions: [`npm run check:ledger -- --since <commit>`](#transitions) does that.
+
+### Classification
+
+P26 filled these fields for GF-0001–GF-0092, each only where the entry's own text supports it. Classify a new entry the
+same way when you resolve it.
+
+- `severityLevel` puts the reported `severity` on one scale, also for a finding that was refuted: `bug` → `high`,
+  `risk` → `medium`, `nit` → `low`; `medium` and `low` stay as they are. The order is Graphify's own: the P1, P2 and P3
+  counts in its summaries of PR #2 match the bug, risk and nit entries of those reviews. An `unknown` severity gets no
+  level.
+- `rootCauseCategory` names the cause, not the file: a wrong ledger count in a document is `documentation`, a test that
+  cannot fail is `test-infrastructure`. A `false-positive` gets none, because there is no defect.
+- `rootCauseGroup` is set only when the texts of at least two entries describe one cause.
+- `relatedTo` holds every entry that the entry's title, resolution, evidence or notes name, and one whose text describes
+  the same mechanism. One direction is enough: `ledger:lookup` follows it both ways.
+
+### Findings from another source
+
+A defect that an independent review, CI or a user found gets an ordinary entry: the next `GF-` id, its `origin`, and the
+source's own label in `externalIds` (`npm run ledger:lookup -- --id R-gate-0` finds it). `graphifyKeys` and `sources` stay
+empty, `heads` holds the reviewed commit, and what the source did not say, or the repository does not record, is
+`unknown`: also `blocking`, so such an entry cannot be dismissed without the user's decision. Such an entry follows every
+rule above, blocks a merge while it is open, and unlocks none.
+
+GF-0082–GF-0092 are the 11 defects of the review described [below](#a-head-graphify-has-not-reviewed): R-guard-0 to
+R-guard-4, R-gate-0, R-gate-1 and R-other-0 to R-other-3. The repository keeps no copy of that review, so P26 wrote them
+from the fix commits, the tests and this ledger, with titles of its own and no severity level.
 
 ### Extending the schema
 
@@ -239,7 +267,8 @@ run). Nothing recorded in this ledger stands in for that review.
 and head, could cover a head Graphify did not review. Nothing reads it since the go-ahead was removed, so the array,
 its schema and its procedure are gone. PR #1's last changes, `d06c5ce..6e147ee`, were merged (merge commit 89e2e3b)
 before Graphify reviewed them; an independent review workflow with adversarial verification reviewed them afterwards,
-in PR #2, and found 11 defects (5 in the guard, 2 in the gate, 4 elsewhere), all fixed in PR #2 (its round-2 lanes).
+in PR #2, and found 11 defects (5 in the guard, 2 in the gate, 4 elsewhere), all fixed in PR #2 (its round-2 lanes)
+and recorded as GF-0082–GF-0092 ([Findings from another source](#findings-from-another-source)).
 
 ## Matching
 
