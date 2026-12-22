@@ -1,5 +1,6 @@
 import { containsTerm, escapeRegExp, normalizeText } from "../analysis/features.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../analysis/gaps.js";
+import { SERVICES, SUITES, type ServiceCapability } from "../analysis/known-services.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { KNOWN_PLATFORMS } from "../stack/select.js";
 import type { Capability, NormalizedFeature } from "../types.js";
@@ -10,81 +11,23 @@ import type { Capability, NormalizedFeature } from "../types.js";
  * analysis/gaps).
  */
 
-type ServiceCapability = Extract<Capability, "contact-form" | "newsletter" | "live-chat" | "analytics">;
-
-/**
- * Services of each capability, as keywords over normalized text (see compileTerm in analysis/features).
- * Names that are also ordinary words ("Crisp", "Drift", "Kit") are left out or need their context.
- */
-const SERVICES: Readonly<Record<ServiceCapability, readonly string[]>> = {
-  "contact-form": ["formspree", "mailgun", "postmark", "sendgrid", "typeform", "jotform", "google forms", "netlify forms"],
-  newsletter: [
-    "mailchimp*",
-    "mailerlite*",
-    "brevo",
-    "sendinblue",
-    "buttondown",
-    "klaviyo",
-    "getresponse",
-    "freshmail*",
-    "activecampaign",
-    "convertkit",
-    "campaign monitor",
-    "constant contact",
-    "mailjet",
-    "beehiiv",
-    "substack",
-    "salesmanago",
-  ],
-  "live-chat": [
-    "intercom",
-    "tawk",
-    "tawk.to",
-    "crisp chat",
-    "crisp.chat",
-    "chat crisp",
-    "czat crisp",
-    "via crisp",
-    "przez crisp",
-    "tidio",
-    "smartsupp",
-    "olark",
-    "userlike",
-    "freshchat",
-  ],
-  analytics: [
-    "google analytics",
-    "ga4",
-    "google tag manager",
-    "matomo",
-    "piwik*",
-    "plausible",
-    "umami",
-    "fathom",
-    "adobe analytics",
-    "mixpanel",
-    "posthog",
-    "hotjar",
-    "microsoft clarity",
-  ],
-};
-
-/**
- * Suites and messengers that serve several purposes: a feature that names one says which, an entry of
- * constraints.mustUse ("HubSpot") does not. SendGrid there is read as the e-mail delivery of the forms.
- */
-const SUITES: Readonly<Record<ServiceCapability, readonly string[]>> = {
-  "contact-form": ["hubspot*", "salesforce", "pipedrive", "zoho", "livespace"],
-  newsletter: ["hubspot*", "salesforce", "sendgrid"],
-  "live-chat": ["hubspot*", "zendesk", "salesforce", "messenger*", "whatsapp*"],
-  analytics: ["hubspot*"],
-};
-
 /** Clause boundaries of a feature text; a hyphen inside a word and a dot inside a name are none. */
 const CLAUSE_BREAK = /[,;:()\n]|\s[-–—]\s|[.!?](?=\s|$)/;
-/** Words (normalized) that refuse or replace what follows them, up to the end of the clause or a contrast. */
+/** Words (normalized) that refuse what follows them, up to the end of the clause or a contrast. */
 const REFUSED_AFTER =
-  /(?<![a-z0-9])(?:no|not|never|without|don'?t|bez|brak|nie|zamiast|instead of|rather than|replac(?:e|es|ing)|leaving|away from|(?:migrat|switch|mov)(?:e|ing) from|rezygnujemy z|odchodzimy od)(?![a-z0-9]).*?(?=(?<![a-z0-9])(?:but|only|just|ale|lecz|tylko)(?![a-z0-9])|$)/g;
+  /(?<![a-z0-9])(?:no|not|never|without|don'?t|bez|brak|nie|zamiast|instead of|rather than)(?![a-z0-9]).*?(?=(?<![a-z0-9])(?:but|only|just|ale|lecz|tylko)(?![a-z0-9])|$)/g;
+/** The service a client leaves, up to the word that names the next one ("moving from Mailchimp to Brevo") or as above. */
+const LEFT_SERVICE = new RegExp(
+  [
+    ["(?:away|(?:migrat|switch|mov)(?:e|ing)) from", "to"],
+    ["replac(?:e|es|ing)", "with|by"],
+    ["leaving", "for"],
+    ["(?:odchodzimy od|rezygnujemy z)", "na|do"],
+  ]
+    .map(([left, next]) => `(?<![a-z0-9])${left}(?![a-z0-9]).*?(?=(?<![a-z0-9])(?:${next}|but|only|just|ale|lecz|tylko)(?![a-z0-9])|$)`)
+    .join("|"),
+  "g",
+);
 /** A refusal after the name ("Mailchimp is no longer used", "Mailchimp nie jest potrzebny"): the clause names nothing. */
 const REFUSED_BEFORE =
   /(?<![a-z0-9])(?:(?:is|are) (?:not|no longer)|not (?:needed|wanted|required|allowed)|nie (?:jest|sa|chcemy|uzywamy|potrzeb[a-z]*))(?![a-z0-9])/;
@@ -95,7 +38,8 @@ function wantedClauses(text: string): string[] {
     .split(CLAUSE_BREAK)
     .map(normalizeText)
     .filter((clause) => !REFUSED_BEFORE.test(clause))
-    .map((clause) => clause.replace(REFUSED_AFTER, " ").trim());
+    // "moved" keeps a move from reading as an exchange of data (see NO_MOVE).
+    .map((clause) => clause.replace(REFUSED_AFTER, " ").replace(LEFT_SERVICE, "moved ").trim());
 }
 
 const wants = (text: string, terms: readonly string[]): boolean =>
@@ -103,8 +47,9 @@ const wants = (text: string, terms: readonly string[]): boolean =>
 
 /**
  * The entries of the brief that name a service for a capability: constraints.mustUse entries, features
- * of that capability ("Newsletter via Mailchimp") and custom features that connect a service of it or are
- * its bare name ("Integracja z Mailchimp", "Mailchimp" next to "Newsletter"), quoted as written.
+ * of that capability ("Newsletter via Mailchimp"), other features that connect a service of it ("Integracja z
+ * Mailchimp", "Online shop integrated with Mailchimp") and custom ones that are its bare name ("Mailchimp"
+ * next to "Newsletter"), quoted as written.
  */
 export function namedServices(
   brief: ProjectBrief,
@@ -115,9 +60,9 @@ export function namedServices(
   const terms = [...SERVICES[capability], ...SUITES[capability]];
   const wanted = features
     .filter(({ source, custom, capabilities }) =>
-      custom
-        ? wants(source, SERVICES[capability]) && (usesExternalSystem(source) || isServiceName(source, capability))
-        : capabilities.includes(capability) && wants(source, terms),
+      capabilities.includes(capability)
+        ? wants(source, terms)
+        : wants(source, SERVICES[capability]) && (usesExternalSystem(source) || (custom && isServiceName(source, capability))),
     )
     .map((feature) => feature.source);
   return [...new Set([...required, ...wanted])];
@@ -176,13 +121,23 @@ const FROM_SYSTEM =
 const SYSTEM_PATTERNS = [INTEGRATED_WITH_KIND, KIND_INTEGRATION, KNOWN_INTEGRATION, FROM_SYSTEM, CRM_EXCHANGE, OWN_SYSTEM];
 
 const INTEGRATION_WORD = "(?:[Ii]ntegrat(?:ion|ed|e)|[Ii]ntegracj[aięeą]|[Zz]integrowan\\p{L}*|[Ss]ync(?:ed)?|(?:[Ss]|[Zz]s)ynchroni[sz]\\p{L}*)";
+/** Acronyms of a technique, a law or a place, not of a system. */
+const NO_SYSTEM =
+  "(?!(?:AI|AR|VR|EU|UE|UI|UX|PDF|SEO|QR|SaaS|PWA|CMS|IT|HR|RSS|FAQ|SMTP|CAPTCHA|SSL|VAT|GDPR|RODO|WCAG|UK|USA)(?![\\p{L}\\p{N}]))";
 /** A product name with a capital inside or an acronym ("BaseLinker", "SAP"); not a technique ("AI", "3D"). */
-const COINED_NAME = "(?!(?:AI|AR|VR|EU|UE|UI|UX|PDF|SEO|QR|SaaS|PWA|CMS|IT|HR)(?![\\p{L}\\p{N}]))\\p{L}*\\p{Lu}\\p{Ll}*\\p{Lu}[\\p{L}\\p{N}]*";
-/** Capitalised words after "with" that name people or places, not a product. */
-const NO_PRODUCT =
-  "(?!(?:Local|Nature|Community|Children|Parents|Seniors|Residents|Natur|Społeczn|Lokaln|Mieszka|Rodzic|Senior|Dzie|Ukrai|Pol(?:and|ish|sk|ak)|Europ)\\p{L}*)";
+const COINED_NAME = `${NO_SYSTEM}\\p{L}*\\p{Lu}\\p{Ll}*\\p{Lu}[\\p{L}\\p{N}]*`;
+/** Capitalised words after "with" that name people, places, times or a part of the site, not a product. */
+const NO_PRODUCT = [
+  "(?!(?:Local|Nature|Community|Children|Parents|Seniors|Residents|Natur|Społeczn|Lokaln|Mieszka|Rodzic|Senior|Dzie|Ukrai|Pol(?:and|ish|sk|ak)|Europ)\\p{L}*)",
+  // Countries and their languages, in both languages.
+  "(?!(?:German|Niem[ci]|Franc|French|Spain|Spanish|Hiszpan|Ital|Włoch|Włosk|Austri|Czech|Czesk|Slovak|Słowac|Lithuan|Litw|Norw|Sweden|Swedish|Szwe[cd]|Denmark|Danish|Netherland|Dutch|Holand|Belgi|Switzerland|Swiss|Szwajcar|Ireland|Irish|Irland|Brit|Brytyj|England|English|Angli|Angiel|Scot|Szkoc|Portug|Hungar|Węg|Romania|Rumu|America|Ameryk|United |Wielk))",
+  // Months, days and holidays; "Monday" alone is also a product.
+  "(?!(?:January|February|March|April|May|June|July|August|September|October|November|December|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Monday(?= (?:to|and|till|until|through|morning|evening)(?!\\p{L}))|Christmas|Easter|Black Friday|Boż\\p{L}+ Narodz\\p{L}+|Świ[ęą]t\\p{L}*|Wielkan\\p{L}+)(?![\\p{L}.]))",
+  // Parts of the site and of the business; "Customer.io" is a product.
+  "(?!(?:(?:About|Contact|Our|Online|Social|Customer|Client|User|Member|Shop|Store|Product|Service|Gallery|Calendar|News)s?|Sklep\\p{L}*|Kalendarz\\p{L}*|Galeri\\p{L}*|Kontakt\\p{L}*|Mediami)(?![\\p{L}.]))",
+].join("");
 const NAMED_SYSTEM = [
-  new RegExp(`(?<!\\p{L})${INTEGRATION_WORD}(?: (?!sensoryczn)\\p{Ll}+){0,3}? (?:with|to|z|ze) (?:(?:our|the|naszym) )?${NO_PRODUCT}\\p{Lu}\\p{L}{2}`, "u"),
+  new RegExp(`(?<!\\p{L})${INTEGRATION_WORD}(?: (?!sensoryczn)\\p{Ll}+){0,3}? (?:with|to|z|ze) (?:(?:our|the|naszym) )?${NO_SYSTEM}${NO_PRODUCT}\\p{Lu}\\p{L}{2}`, "u"),
   new RegExp(`(?<!\\p{L})${INTEGRATION_WORD} ${COINED_NAME}`, "u"),
   new RegExp(`(?<![\\p{L}\\p{N}])${COINED_NAME} [Ii]ntegration(?!\\p{L})`, "u"),
 ];
@@ -200,13 +155,13 @@ export function usesExternalSystem(source: string): boolean {
   // Names need the capitals that normalizing drops, so a clause with any refusal is left out as a whole.
   return source
     .split(CLAUSE_BREAK)
-    .filter((clause) => !REFUSED_BEFORE.test(normalizeText(clause)) && normalizeText(clause).search(REFUSED_AFTER) === -1)
+    .filter((clause) => [REFUSED_BEFORE, REFUSED_AFTER, LEFT_SERVICE].every((refusal) => normalizeText(clause).search(refusal) === -1))
     .some((clause) => NAMED_SYSTEM.some((pattern) => pattern.test(clause)));
 }
 
 /** Services and parts of the site that another dependency, the stack or a planned workflow covers, by capability. */
 const COVERED: Readonly<Partial<Record<Capability, readonly string[]>>> = {
-  payments: [...PAYMENT_PROVIDER_TERMS, "blik", "apple pay", "google pay"],
+  payments: [...PAYMENT_PROVIDER_TERMS, "blik", "apple pay", "google pay", "visa", "mastercard"],
   booking: [
     ...BOOKING_PROVIDER_TERMS,
     "booking system",
@@ -216,21 +171,31 @@ const COVERED: Readonly<Partial<Record<Capability, readonly string[]>>> = {
     "kalendarz* google",
     "outlook",
   ],
-  maps: ["google maps", "mapbox", "openstreetmap"],
+  maps: ["google maps", "google", "mapbox", "openstreetmap"],
   "user-accounts": ["google", "facebook", "apple", "microsoft", "linkedin"],
   ...Object.fromEntries(
     (Object.keys(SERVICES) as ServiceCapability[]).map((capability) => [capability, [...SERVICES[capability], ...SUITES[capability]]]),
   ),
 };
+/** Services a provider dependency quotes from the brief (see namedServices and namedProviders in analysis/gaps). */
+const PROVIDER_SERVICES: readonly string[] = [
+  ...PAYMENT_PROVIDER_TERMS,
+  ...BOOKING_PROVIDER_TERMS,
+  ...Object.values(SERVICES).flat(),
+  ...Object.values(SUITES).flat(),
+];
 const COVERED_ALWAYS = [...KNOWN_PLATFORMS.map(({ term }) => term), "cms", "blog", "newsletter"];
 
 /**
  * True when a capability-backed feature also connects a business system ("Online shop integrated with our ERP"):
- * usesExternalSystem without the names of what the plan covers already ("integrated with Stripe"). The names are
- * cut from the text as written, whose capitals usesExternalSystem reads, with a Polish ending ("Mailchimpem").
+ * usesExternalSystem without the names of what the plan covers already ("integrated with Stripe"). `named` are the
+ * entries of the brief that the provider dependencies of the whole plan quote: a service one of them wants
+ * ("Newsletter via Klaviyo") is covered for every feature. The names are cut from the text as written, whose
+ * capitals usesExternalSystem reads, with a Polish ending ("Mailchimpem").
  */
-export function connectsBusinessSystem({ source, capabilities }: NormalizedFeature): boolean {
-  const terms = [...capabilities.flatMap((capability) => COVERED[capability] ?? []), ...COVERED_ALWAYS]
+export function connectsBusinessSystem({ source, capabilities }: NormalizedFeature, named: readonly string[]): boolean {
+  const elsewhere = PROVIDER_SERVICES.filter((term) => named.some((entry) => wants(entry, [term])));
+  const terms = [...capabilities.flatMap((capability) => COVERED[capability] ?? []), ...elsewhere, ...COVERED_ALWAYS]
     .map((term) => escapeRegExp(term).replaceAll("\\*", "\\p{L}*"))
     .join("|");
   const covered = new RegExp(`(?<![\\p{L}\\p{N}])(?:${terms})\\p{L}{0,3}(?![\\p{L}\\p{N}])(?:\\s+API)?(?:\\s+(?:and|i|oraz|&)(?=\\s))?\\s*`, "giu");

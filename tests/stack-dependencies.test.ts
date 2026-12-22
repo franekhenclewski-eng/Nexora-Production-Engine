@@ -481,6 +481,52 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
   });
 
   it.each([
+    "Newsletter sign-up, moving from Mailchimp to MailerLite",
+    "Newsletter (switching from Mailchimp to Brevo)",
+    "Newsletter, moving away from Mailchimp to Brevo",
+    "Newsletter, replacing Mailchimp with Brevo",
+    "Newsletter, leaving Mailchimp for Brevo",
+    "Newsletter, odchodzimy od Mailchimp na rzecz Brevo",
+    "Newsletter, rezygnujemy z Mailchimp na rzecz Brevo",
+  ])("engine-6: %j names the provider the client moves to", (feature) => {
+    expect(reason("newsletter-provider", [feature])).toContain(`named in the brief (${feature})`);
+  });
+
+  it.each([
+    "Newsletter, moving away from Mailchimp",
+    "Newsletter, no need to use Mailchimp",
+    "Newsletter, not switching from Buttondown to Mailchimp",
+    "Newsletter, moving from Mailchimp to a cheaper tool",
+    "Newsletter, replaces Mailchimp",
+    "Newsletter, odchodzimy od Mailchimp do końca roku",
+  ])("engine-6: %j names no provider to use", (feature) => {
+    expect(reason("newsletter-provider", [feature])).toMatch(/Buttondown/);
+  });
+
+  it.each(["Klaviyo", "GetResponse", "FreshMail", "SendGrid", "Tidio", "Matomo", "Google Tag Manager", "WhatsApp"])(
+    "contract-2: %s in constraints.mustUse is a known service, not a payment or booking provider",
+    (name) => {
+      const shop = planned(["Online shop", "Newsletter"], { mustUse: [name] });
+      const payment = shop.gaps.find((gap) => gap.id === "payment-provider");
+      expect(payment?.severity).toBe("blocking");
+      expect(payment?.question).not.toContain(name);
+      expect(shop.readiness).toBe("blocked");
+      const booking = planned(["Online booking"], { mustUse: [name] }).gaps.find((gap) => gap.id === "booking-provider");
+      expect(booking?.question).toBeTruthy();
+      expect(booking?.question).not.toContain(name);
+    },
+  );
+
+  it.each(["Acme Pay", "WhatsApp Pay", "Klaviyo Checkout"])(
+    "contract-2: %s stays a candidate for the payment provider",
+    (name) => {
+      const plan = planned(["Online shop"], { mustUse: [name] });
+      expect(plan.gaps.find((gap) => gap.id === "payment-provider")).toMatchObject({ severity: "important" });
+      expect(plan.gaps.find((gap) => gap.id === "payment-provider")?.question).toContain(name);
+    },
+  );
+
+  it.each([
     "Integracja z BaseLinker",
     "Integracja BaseLinker",
     "BaseLinker integration",
@@ -598,6 +644,70 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     const plan = planned([feature]);
     expect(plan.features[0]?.capabilities).not.toEqual([]);
     expect(access([feature])).toEqual([]);
+  });
+
+  it.each([
+    "Online booking synced with January and February schedule",
+    "Online booking synchronised with our March calendar",
+    "Online booking synced with Monday to Friday opening hours",
+    "Online booking synced with Monday morning",
+    "Online shop synced with Christmas campaign",
+    "Online shop with integration to Black Friday campaign",
+    "Online shop integrated with Germany and Austria delivery",
+    "Sklep internetowy zintegrowany z Niemcami i Czechami",
+    "Contact form integrated with the Contact page",
+    "Newsletter integrated with our Shop",
+    "Newsletter zintegrowany ze Sklepem",
+    "Online shop integrated with Customer Accounts",
+    "Online shop integrated with Social Media",
+    "Online booking integrated with Calendar",
+    "Contact form with CAPTCHA integration",
+    "Newsletter integration with RODO consent",
+    "Contact form integrated with SMTP",
+    "Blog with RSS integration",
+    "Online shop with FAQ integration",
+    "Online payments integrated with Visa and Mastercard",
+    "Mapa dojazdu zintegrowana z Google",
+  ])("review: the ordinary words of %j are no system to give access to", (feature) => {
+    expect(planned([feature]).features[0]?.capabilities).not.toEqual([]);
+    expect(access([feature])).toEqual([]);
+  });
+
+  it.each([
+    "Contact form integrated with Customer.io",
+    "Contact form integrated with Monday.com",
+    "Contact form integrated with Monday",
+    "Online shop integrated with Ceneo",
+    "Online shop integrated with Allegro",
+    "Online shop integrated with Google Sheets",
+    "Gallery integrated with Instagram",
+    "Online shop synced with SAP to Germany",
+    "Online shop integrated with Media Expert",
+    "Online payments integrated with Swedbank",
+  ])("review: %j still needs access", (feature) => {
+    expect(access([feature])).toHaveLength(1);
+  });
+
+  it("review: a service that another dependency of the plan names gets no second entry", () => {
+    for (const [others, feature, id] of [
+      [["Newsletter"], "Online shop integrated with Mailchimp", "newsletter-provider"],
+      [["Newsletter via Klaviyo"], "Contact form integrated with Klaviyo", "newsletter-provider"],
+      [["Contact form that sends leads to HubSpot"], "Online shop integrated with HubSpot", "form-email-delivery"],
+      [["Online booking via Booksy"], "Contact form integrated with Booksy", "booking-provider"],
+    ] as const) {
+      expect(access([...others, feature]), feature).toEqual([]);
+      expect(reason(id, [...others, feature]), feature).toContain("named in the brief");
+    }
+    // Alone, or next to a dependency that names another service, the system needs its access.
+    expect(access(["Online shop integrated with Mailchimp"])).toHaveLength(1);
+    expect(access(["Contact form", "Online shop integrated with HubSpot"])).toHaveLength(1);
+    expect(access(["Google Analytics", "Online shop integrated with Google"])).toHaveLength(1);
+    expect(access(["Newsletter via Klaviyo", "Online shop integrated with Klaviyo and SAP"])).toHaveLength(1);
+  });
+
+  it("review: a move between systems is still no exchange of data", () => {
+    for (const feature of ["Guide to switching from Salesforce to HubSpot", "Kalkulator: odchodzimy od Salesforce do HubSpot"])
+      expect(access([feature]), feature).toEqual([]);
   });
 
   it("features that share the start of their name keep an entry each", () => {
