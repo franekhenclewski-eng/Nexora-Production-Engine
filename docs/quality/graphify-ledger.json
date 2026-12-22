@@ -3250,8 +3250,8 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "info",
       "resolution": "The finding reads String.raw`\\/\\/` as two backslashes; the file holds one, so the pattern asks for // and nothing else. Run at f8453e8, the search reports the finding's own examples; they are test rows now. The pattern is written as plain regular expression literals since, which leaves nothing to misread; the compiled patterns are equal before and after. Graphify's gate for this review (review_status for PR #21 at f8453e8): advisory, blocking_count 0.",
+      "severityLevel": "info",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
       ]
@@ -3277,10 +3277,66 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "info",
       "resolution": "The same misreading of String.raw as GF-0106: the exclusion of references does match. Run at f8453e8, const SMTP_PASSWORD = process.env.SMTP_PASSWORD1 is not reported; it is a test row now, with two more references. Graphify notes that it read the source and ran nothing. Graphify's gate for this review (review_status for PR #21 at f8453e8): advisory, blocking_count 0.",
+      "severityLevel": "info",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0108",
+      "title": "Quoted passwords with a symbol before their first digit, such as `P@ssw0rd`, are not flagged by the secret scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "10f8bd1e4baba5bbc756c6db414717fb338cf5a12b6ab33d884f31ff5fd819cc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020475808"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "49339e7340c3aebc1a89d43cf48e91955e7c802a0c61e32eac072a4a00772fbb"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "A value under a secret-looking name was read only while its characters were those of a key (A-Z a-z 0-9 _ - + / = . ~), a limit GUARD-RAILS.md listed. A quoted value, or one on a line of its own under an upper-case name, may hold any character now, and counts from 8 characters when it holds a letter and one of !@#$%^&*?. The two long patterns became patterns that find the place and named rules that judge the value; nothing that was found before is lost. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
+      ]
+    },
+    {
+      "id": "GF-0109",
+      "title": "Unquoted `SMTP_PASSWORD=Hunter2.Secret99`-style values containing dots are skipped as config references",
+      "aliases": [],
+      "graphifyKeys": [
+        "5796bd592156ca389d90c0c1f8fd1de394af7a06d4f3f22d4584fb3a7d750a75"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020475844"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "49339e7340c3aebc1a89d43cf48e91955e7c802a0c61e32eac072a4a00772fbb"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "An unquoted value of dotted words was always taken for a reference such as config.mail.password. On a line of its own under an upper-case name (.env, YAML) it is a literal and is reported now; only env references are skipped there. In code (smtpPassword: config.mail.password,) it stays a reference. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
       ]
     }
   ]
