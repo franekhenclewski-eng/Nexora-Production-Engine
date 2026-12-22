@@ -54,10 +54,10 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`, see Plan contract below) |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`, see Plan contract below); project slug, brief digest and engine version (`identity.ts`) |
 | `src/report/` | Markdown rendering |
 | `src/cli.ts` | `nexora plan | validate | workflows | documents` |
-| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `ProjectPlanSchema`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
+| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `ENGINE_VERSION`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`); registry tooling (`ledger-registry.ts`: recurrences, transition check `check:ledger -- --since`, `npm run ledger:lookup`, `npm run ledger:metrics`), which the merge gate does not import — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
@@ -96,6 +96,21 @@ Each planned workflow names what its execution needs: the `agents` and `skills` 
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
 one (`custom-feature-*`, `standard-pages`) has those of one constant, `GENERATED_WORKFLOW_DEFAULTS`
 (`src/workflows/planner.ts`). The Markdown report lists them under each workflow.
+
+The plan records what it was made from and which project it belongs to:
+
+| Field | Content |
+| --- | --- |
+| `engineVersion` | Version of the engine package (`ENGINE_VERSION`, equal to `package.json`). It is not raised for each rule change, so two commits with the same version can plan differently |
+| `planningDate` | The date the deadline was checked against (`today`, `--today`); `null` when the caller gave none |
+| `project.slug` | The project's stable id: the brief's optional `project.slug`, otherwise derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`; `project` when no letter or digit of the name can be kept). It names `out/projects/<slug>/` and `Clients/<project>/` in Microsoft 365. The engine does not check that it is unique: when two projects would share it, one brief sets `project.slug` |
+| `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
+| `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know |
+
+The Markdown report shows the slug, the planning date and the engine version, but not the embedded brief. As the JSON
+plan contains the whole brief and the report quotes parts of it, the plan of a real client is client data in either
+format and is never committed ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)); the only
+plans in the repository are the golden plans of `examples/briefs/`, which is for briefs written as examples only.
 
 `schemaVersion` is the version of this contract. It rises only when an existing reader would refuse the plan or
 misread it:
@@ -208,10 +223,11 @@ of the layer this is run manually today (§1); automated orchestration is Stage 
 [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
 
 Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
-`out/projects/<slug>/`; the brief and the plan are also kept in the client's subfolder of the Microsoft 365
-"Nexora documents" folder ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). Where project ADRs and code
-are kept beyond the working folder is not decided yet: a separate project repository is Stage II. This repository's
-ADRs (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
+`out/projects/<slug>/` (`<slug>` is the plan's `project.slug`, §2); the brief and the plan are also kept in the
+client's subfolder of the Microsoft 365 "Nexora documents" folder
+([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). Where project ADRs and code are kept beyond the working
+folder is not decided yet: a separate project repository is Stage II. This repository's ADRs
+(`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
 Some catalog workflows of a client project name `nexora-pr-steward` and the `nexora-pr-lifecycle` Skill. Until a
 client project has its own repository (Stage II) nothing of it is published as a pull request: the steward drives

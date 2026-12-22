@@ -10,6 +10,8 @@
  * docs/architecture/OVERVIEW.md accordingly.
  */
 
+import type { ProjectBrief } from "./brief/schema.js";
+
 /** Website archetypes NEXORA knows how to plan for. */
 export const PROJECT_TYPES = [
   "landing-page",
@@ -297,7 +299,29 @@ export interface ProjectPlan {
    * docs/architecture/OVERVIEW.md ("Plan contract").
    */
   schemaVersion: 1;
-  project: { name: string; purpose: string };
+  /** Version of the engine that made the plan (ENGINE_VERSION, src/plan/identity.ts). */
+  engineVersion: string;
+  /**
+   * Planning date (ISO YYYY-MM-DD) the deadline was checked against; null when the caller gave none, in
+   * which case the deadline was not checked.
+   */
+  planningDate: string | null;
+  project: {
+    name: string;
+    /**
+     * Stable kebab-case id: `project.slug` of the brief, or derived from the name. It names
+     * out/projects/<slug>/ and the Microsoft 365 subfolder Clients/<slug>/.
+     */
+    slug: string;
+    purpose: string;
+  };
+  /**
+   * The validated brief the plan was made from, whole. It makes the plan of a real client client data
+   * (ADR-0003): such a plan never enters the repository.
+   */
+  brief: ProjectBrief;
+  /** SHA-256 of the brief's canonical JSON (digestBrief, src/plan/identity.ts): tells whether a brief changed since. */
+  briefDigest: string;
   classification: Classification;
   features: NormalizedFeature[];
   profile: ProjectProfile;

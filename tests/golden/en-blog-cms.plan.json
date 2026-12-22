@@ -1,9 +1,57 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Northbound Notes",
+    "slug": "northbound-notes",
     "purpose": "Content site and blog about slow travel, edited by a small team without developer help."
   },
+  "brief": {
+    "project": {
+      "name": "Northbound Notes",
+      "purpose": "Content site and blog about slow travel, edited by a small team without developer help.",
+      "locales": [
+        "en"
+      ]
+    },
+    "business": {
+      "name": "Northbound Notes",
+      "industry": "travel publishing",
+      "brandContext": "Calm long-form writing, large photography, no pop-ups."
+    },
+    "goals": {
+      "primaryOutcome": "Grow a returning readership and newsletter list.",
+      "kpis": [
+        "Monthly returning readers",
+        "Newsletter subscribers"
+      ]
+    },
+    "audience": {
+      "primary": "Travellers who plan long, slow trips by train",
+      "regions": [
+        "United Kingdom",
+        "Ireland"
+      ]
+    },
+    "features": [
+      "Blog with categories and tags",
+      "Editable content (CMS) for non-technical editors",
+      "Newsletter sign-up",
+      "Site search"
+    ],
+    "constraints": {
+      "budgetTier": "medium",
+      "deadline": "2027-03-31"
+    },
+    "assets": {
+      "logo": true,
+      "brandGuidelines": true,
+      "content": "ready",
+      "images": "ready"
+    }
+  },
+  "briefDigest": "ea2f7b5bff3c80e3b0b380290ecad170523b39b7074e561b7e92e440297a1d90",
   "classification": {
     "type": "blog-content",
     "confidence": 0.8,

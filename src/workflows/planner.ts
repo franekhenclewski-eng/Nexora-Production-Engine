@@ -1,3 +1,4 @@
+import { MAX_SLUG_LENGTH } from "../brief/schema.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../types.js";
 import { matchesCondition } from "./conditions.js";
@@ -7,7 +8,6 @@ import { lifecycleOrder } from "./lifecycle.js";
 export const CORE_DEVELOPMENT_ID = "core-development";
 
 const CUSTOM_FEATURE_PREFIX = "custom-feature-";
-const SLUG_MAX_LENGTH = 40;
 
 const CUSTOM_FEATURE_STEPS = [
   "Clarify acceptance criteria and document assumptions",
@@ -297,24 +297,28 @@ const TRANSLITERATIONS: Record<string, string> = {
   œ: "oe",
   ß: "ss",
   þ: "th",
+  ð: "d",
+  ħ: "h",
+  ı: "i",
 };
 
 /**
- * ASCII kebab-case slug of at most 40 characters (e.g. "Konfigurator mebli 3D" ->
- * "konfigurator-mebli-3d"). Diacritics are stripped; falls back to "feature" when nothing remains.
+ * ASCII kebab-case slug of at most MAX_SLUG_LENGTH (40) characters (e.g. "Konfigurator mebli 3D" ->
+ * "konfigurator-mebli-3d"). Diacritics are stripped; `fallback` is returned when nothing remains.
+ * Lower-cased after NFKD, which can give capitals ("№" is "No").
  */
-export function slugify(text: string): string {
+export function slugify(text: string, fallback = "feature"): string {
   const ascii = text
-    .toLowerCase()
-    .replace(/[łđøæœßþ]/g, (ch) => TRANSLITERATIONS[ch] ?? ch)
     .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[łđøæœßþðħı]/g, (ch) => TRANSLITERATIONS[ch] ?? ch)
     .replace(/[\u0300-\u036f]/g, "");
   const slug = ascii
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, SLUG_MAX_LENGTH)
+    .slice(0, MAX_SLUG_LENGTH)
     .replace(/-+$/g, "");
-  return slug === "" ? "feature" : slug;
+  return slug === "" ? fallback : slug;
 }
 
 /** Append -2, -3, ... until the id is not taken. */

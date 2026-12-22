@@ -5,6 +5,7 @@ export * from "./types.js";
 export {
   MAX_LIST_ITEMS,
   MAX_NOTES_LENGTH,
+  MAX_SLUG_LENGTH,
   MAX_STRING_LENGTH,
   ProjectBriefSchema,
   validateBrief,
@@ -14,6 +15,7 @@ export { loadBriefFile, MAX_BRIEF_FILE_BYTES, parseBrief } from "./brief/load.js
 export type { BriefFormat, BriefLoadResult } from "./brief/load.js";
 export { buildPlan } from "./plan/build.js";
 export type { BuildPlanOptions } from "./plan/build.js";
+export { digestBrief, ENGINE_VERSION, projectSlug } from "./plan/identity.js";
 export { ProjectPlanSchema } from "./plan/schema.js";
 export { renderPlanMarkdown } from "./report/markdown.js";
 export { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "./workflows/catalog.js";

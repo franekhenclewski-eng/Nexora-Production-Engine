@@ -10,6 +10,52 @@ const id = z.string().regex(KEBAB_CASE_ID, "id must be kebab-case");
 const capabilities = z.array(z.enum(CAPABILITIES));
 const phase = z.enum(WORKFLOW_PHASES);
 
+/**
+ * The embedded brief. Like the rest of the plan its structure is checked and unknown fields are dropped,
+ * so a brief field added later does not make an older reader refuse the plan; ProjectBriefSchema, which is
+ * strict and normalizes text, would. A program that plans from it again gets the full checks from buildPlan.
+ */
+const PlanBriefSchema = z.object({
+  project: z.object({
+    name: text,
+    slug: id.optional(),
+    purpose: text,
+    type: z.enum(PROJECT_TYPES).optional(),
+    locales: z.array(text).optional(),
+  }),
+  business: z
+    .object({
+      name: text.optional(),
+      industry: text.optional(),
+      brandContext: text.optional(),
+      existingWebsite: text.optional(),
+      domain: text.optional(),
+      competitors: z.array(text).optional(),
+    })
+    .optional(),
+  goals: z.object({ primaryOutcome: text, kpis: z.array(text).optional() }),
+  audience: z.object({ primary: text, regions: z.array(text).optional() }),
+  features: z.array(text),
+  constraints: z
+    .object({
+      budgetTier: z.enum(BUDGET_TIERS).optional(),
+      deadline: z.iso.date().optional(),
+      preferredStack: text.optional(),
+      hosting: text.optional(),
+      mustUse: z.array(text).optional(),
+    })
+    .optional(),
+  assets: z
+    .object({
+      logo: z.boolean().optional(),
+      brandGuidelines: z.boolean().optional(),
+      content: z.enum(CONTENT_READINESS).optional(),
+      images: z.enum(CONTENT_READINESS).optional(),
+    })
+    .optional(),
+  notes: z.string().optional(),
+});
+
 const NormalizedFeatureSchema = z.object({
   source: text,
   capabilities,
@@ -92,8 +138,8 @@ const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, 
 /**
  * Runtime schema of the project plan, i.e. of the JSON that `nexora plan --format json` writes: a
  * program that reads a plan validates it with this schema before use. It checks the structure of the
- * plan, not the agreement between its parts (e.g. readiness against the gaps), which buildPlan
- * guarantees.
+ * plan, not the agreement between its parts (e.g. readiness against the gaps, or the digest against the
+ * brief), which buildPlan guarantees.
  *
  * Unknown fields are dropped, not refused, so a reader accepts a plan from a newer engine that only
  * added fields: the schemaVersion policy keeps version 1 for such changes (docs/architecture/OVERVIEW.md,
@@ -102,7 +148,11 @@ const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, 
  */
 export const ProjectPlanSchema = z.object({
   schemaVersion: z.literal(1),
-  project: z.object({ name: text, purpose: text }),
+  engineVersion: text,
+  planningDate: z.iso.date().nullable(),
+  project: z.object({ name: text, slug: id, purpose: text }),
+  brief: PlanBriefSchema,
+  briefDigest: z.string().regex(/^[0-9a-f]{64}$/, "must be a SHA-256 digest in lower-case hex"),
   classification: ClassificationSchema,
   features: z.array(NormalizedFeatureSchema),
   profile: ProjectProfileSchema,

@@ -105,6 +105,9 @@ describe("nexora validate", () => {
     const result = await run("validate", example("clinic-modernization.yaml"));
     expect(result.code).toBe(EXIT_OK);
     expect(result.stdout).toContain("Brief is valid");
+    expect((await run("validate", example("pl-bakery-website.yaml"))).stdout).toBe(
+      "Brief is valid: Piekarnia Pod Kłosem (project slug: piekarnia-pod-klosem)\n",
+    );
   });
 
   it("exits 1 with errors on stderr for an invalid brief", async () => {

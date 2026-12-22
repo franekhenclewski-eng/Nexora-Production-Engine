@@ -11,9 +11,11 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   CLI arguments are parsed with `node:util` `parseArgs` (unknown options are rejected) and checked by hand
   (`--format`, the `--out` path; `buildPlan` rejects an invalid `--today`), not with zod. Domain logic receives
   typed data only.
-- **Determinism:** planning is deterministic — the same brief, catalog, registry and planning date always produce
-  the same plan. No clock, randomness or I/O inside the rule modules; `buildPlan` reads the bundled catalog and
-  registry from disk only when the caller does not pass them.
+- **Determinism:** planning is deterministic — the same brief, catalog, registry and planning date always produce the
+  same plan with the same engine code. The plan names the package version (`ENGINE_VERSION` in `src/plan/identity.ts`,
+  kept equal to `package.json` by a test; a new version changes the golden plans), which is not raised for each rule
+  change: two commits with the same version can plan differently. No clock, randomness or I/O inside the rule modules;
+  `buildPlan` reads the bundled catalog and registry from disk only when the caller does not pass them.
 - **Contract:** the planning engine's shared domain types live in `src/types.ts`; the brief type is inferred from its
   zod schema in `src/brief/schema.ts`, and option and helper-result types are declared in the modules that own them
   (see the `src/types.ts` header); changing them requires updating `docs/architecture/OVERVIEW.md`.
@@ -56,5 +58,6 @@ Deviations are allowed when justified by the project and recorded in the project
   (see [MICROSOFT-365.md](../integrations/MICROSOFT-365.md)), **never** in this repository.
 - The repository stores only identifiers and template metadata.
 - A client's brief and generated plan are client data too: work on them in the git-ignored `out/projects/<slug>/`
-  and keep them in the client's subfolder of "Nexora documents". `npm run check:policy` fails when a `projects/`
-  folder exists in the repository.
+  (`project.slug` in the plan) and keep them in the client's subfolder of "Nexora documents". The JSON plan contains the
+  whole brief. `examples/briefs/` (and so `tests/golden/`) is for briefs written as examples, never a client's.
+  `npm run check:policy` fails when a `projects/` folder exists in the repository.

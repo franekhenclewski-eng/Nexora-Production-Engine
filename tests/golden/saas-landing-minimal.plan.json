@@ -1,9 +1,28 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Flowcast",
+    "slug": "flowcast",
     "purpose": "Landing page collecting a waitlist for a new SaaS forecasting tool."
   },
+  "brief": {
+    "project": {
+      "name": "Flowcast",
+      "purpose": "Landing page collecting a waitlist for a new SaaS forecasting tool."
+    },
+    "goals": {
+      "primaryOutcome": "Collect waitlist sign-ups before launch."
+    },
+    "audience": {
+      "primary": "Finance teams at small and medium software companies"
+    },
+    "features": [
+      "Waitlist sign-up form"
+    ]
+  },
+  "briefDigest": "fcc27c006b73a47bd59b4d7338f5e02f1c55b7d6b41ae40173d9312ddd81fe25",
   "classification": {
     "type": "landing-page",
     "confidence": 0.7,

@@ -20,6 +20,7 @@ import type {
 } from "../types.js";
 import { loadCatalog } from "../workflows/catalog.js";
 import { planWorkflows } from "../workflows/planner.js";
+import { digestBrief, ENGINE_VERSION, projectSlug } from "./identity.js";
 
 export interface BuildPlanOptions {
   /** Workflow catalog to plan from; defaults to the bundled workflows/catalog. */
@@ -29,7 +30,7 @@ export interface BuildPlanOptions {
   /**
    * Planning date (ISO YYYY-MM-DD) the deadline is checked against (deadline-feasibility gap). The
    * CLI passes today's date; without it the deadline is not checked, so the plan depends on its
-   * inputs alone. Throws when it is not a valid calendar date.
+   * inputs alone. The plan records it as `planningDate` (null without it). Throws when it is not a valid calendar date.
    */
   today?: string;
 }
@@ -79,7 +80,11 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
 
   return {
     schemaVersion: 1,
-    project: { name: brief.project.name, purpose: brief.project.purpose },
+    engineVersion: ENGINE_VERSION,
+    planningDate: options.today ?? null,
+    project: { name: brief.project.name, slug: projectSlug(brief), purpose: brief.project.purpose },
+    brief,
+    briefDigest: digestBrief(brief),
     classification,
     features,
     profile,

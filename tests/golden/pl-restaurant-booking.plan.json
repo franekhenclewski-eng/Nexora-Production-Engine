@@ -1,9 +1,51 @@
 {
   "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "planningDate": "2026-12-01",
   "project": {
     "name": "Restauracja Pod Lipami",
+    "slug": "restauracja-pod-lipami",
     "purpose": "Strona restauracji z kuchnią regionalną, która prezentuje menu i przyjmuje rezerwacje stolików online."
   },
+  "brief": {
+    "project": {
+      "name": "Restauracja Pod Lipami",
+      "purpose": "Strona restauracji z kuchnią regionalną, która prezentuje menu i przyjmuje rezerwacje stolików online."
+    },
+    "business": {
+      "name": "Restauracja Pod Lipami",
+      "industry": "restauracja",
+      "brandContext": "Kuchnia regionalna z sezonowych produktów, przytulne wnętrze, ogródek letni."
+    },
+    "goals": {
+      "primaryOutcome": "Więcej rezerwacji stolików przez stronę i mniej telefonów w godzinach szczytu.",
+      "kpis": [
+        "Liczba rezerwacji online miesięcznie"
+      ]
+    },
+    "audience": {
+      "primary": "Mieszkańcy miasta i turyści szukający kuchni regionalnej",
+      "regions": [
+        "Polska"
+      ]
+    },
+    "features": [
+      "Rezerwacja stolików online",
+      "Menu z cenami i daniami sezonowymi",
+      "Galeria zdjęć wnętrza i potraw",
+      "Mapa dojazdu z godzinami otwarcia"
+    ],
+    "constraints": {
+      "budgetTier": "low",
+      "deadline": "2027-04-30"
+    },
+    "assets": {
+      "logo": true,
+      "content": "partial",
+      "images": "ready"
+    }
+  },
+  "briefDigest": "aa7490a0d04dcc161543d91b23238d874d1a3fd658770564d6e4ed42ef9f4c2f",
   "classification": {
     "type": "marketing-site",
     "confidence": 0.5,

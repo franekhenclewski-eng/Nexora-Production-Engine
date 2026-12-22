@@ -298,11 +298,17 @@ describe("brief size limits (finding 018)", () => {
     expect(errorsOf(withValue("business.existingWebsite", url(MAX_STRING_LENGTH + 1)))).toEqual([
       `business.existingWebsite: must be at most ${MAX_STRING_LENGTH} characters`,
     ]);
-    // Without a scheme the limit applies to the address as written, before "https://" is added.
+    // Without a scheme the limit applies to the address with "https://" added, which is what the brief keeps.
     const bare = (length: number) => `${"a".repeat(length - ".example".length)}.example`;
-    const atLimit = validateBrief(withValue("business.existingWebsite", `  ${bare(MAX_STRING_LENGTH)}  `));
+    const longest = MAX_STRING_LENGTH - "https://".length;
+    const atLimit = validateBrief(withValue("business.existingWebsite", `  ${bare(longest)}  `));
     expect(atLimit.ok).toBe(true);
-    if (atLimit.ok) expect(atLimit.brief.business?.existingWebsite).toBe(`https://${bare(MAX_STRING_LENGTH)}`);
+    if (atLimit.ok) expect(atLimit.brief.business?.existingWebsite).toBe(`https://${bare(longest)}`);
+    for (const length of [longest + 1, MAX_STRING_LENGTH]) {
+      expect(errorsOf(withValue("business.existingWebsite", bare(length)))).toEqual([
+        `business.existingWebsite: must be at most ${MAX_STRING_LENGTH} characters, including https://`,
+      ]);
+    }
     expect(errorsOf(withValue("business.existingWebsite", bare(MAX_STRING_LENGTH + 1)))).toEqual([
       `business.existingWebsite: must be at most ${MAX_STRING_LENGTH} characters`,
     ]);

@@ -861,6 +861,7 @@ describe("slugify", () => {
     expect(long.length).toBeLessThanOrEqual(40);
     expect(long).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(slugify("  --  ")).toBe("feature");
+    expect(slugify("  --  ", "project")).toBe("project");
   });
 });
 
