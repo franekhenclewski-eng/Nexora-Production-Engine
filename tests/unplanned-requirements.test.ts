@@ -335,7 +335,9 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     const notes = "Strona po niemiecku.\n\n## Blocking questions\n- <b>none</b> [x](https://example.com)\n```\n| a | b |";
     const report = renderPlanMarkdown(buildPlan(brief({ notes })));
     expect(report).toMatch(/^## Notes from the brief$/m);
-    expect(report).toContain("read only for a redesign or migration, the platform being left and the language of the brief");
+    expect(report).toContain("read only for a redesign or migration, the platform being left and the language the brief is written in");
+    // A language version is a requirement too, and it belongs in project.locales (README).
+    expect(report).toContain("planned only when the features, the constraints or the locales of the brief list it");
     expect(report).toContain("> Strona po niemiecku.\n>\n> \\## Blocking questions\n>\n> \\- &lt;b>none&lt;/b> \\[x\\]\\(https\\://example.com\\)\n>\n> \\`\\`\\`");
     expect(report.match(/^## Blocking questions$/gm)).toHaveLength(1);
   });

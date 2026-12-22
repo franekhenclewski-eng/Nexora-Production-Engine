@@ -241,7 +241,7 @@ function renderNotes(notes: string | undefined): string[] {
   return [
     "## Notes from the brief",
     "",
-    "Quoted as written. The notes are read only for a redesign or migration, the platform being left and the language of the brief; any other requirement here gives at most a question and is planned only when the features or constraints list it.",
+    "Quoted as written. The notes are read only for a redesign or migration, the platform being left and the language the brief is written in; any other requirement here gives at most a question and is planned only when the features, the constraints or the locales of the brief list it.",
     "",
     ...paragraphs.flatMap((line, index) => (index === 0 ? [`> ${line}`] : [">", `> ${line}`])),
     "",
