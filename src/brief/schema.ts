@@ -185,8 +185,8 @@ export const ProjectBriefSchema = z
         /** Domain the new website uses, when already decided; settles the domain gap. */
         domain: DomainSchema.optional(),
         /**
-         * Informational only: validated and carried in the plan's `brief`, but no planning rule reads it,
-         * so it changes nothing else in the plan.
+         * Informational only: validated and carried in the plan's `brief` (so also covered by
+         * `briefDigest`), but no planning rule reads it, so it changes nothing else in the plan.
          */
         competitors: briefList(briefText()).optional(),
       })
@@ -222,8 +222,9 @@ export const ProjectBriefSchema = z
         brandGuidelines: z.boolean().optional(),
         content: z.enum(["ready", "partial", "none"]).optional(),
         /**
-         * Informational only: validated and carried in the plan's `brief`, but no planning rule reads it
-         * (content readiness comes from `content`), so it changes nothing else in the plan.
+         * Informational only: validated and carried in the plan's `brief` (so also covered by
+         * `briefDigest`), but no planning rule reads it (content readiness comes from `content`), so it
+         * changes nothing else in the plan.
          */
         images: z.enum(["ready", "partial", "none"]).optional(),
       })
