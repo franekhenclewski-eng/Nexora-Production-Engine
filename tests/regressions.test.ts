@@ -480,6 +480,14 @@ describe("policy check regressions", () => {
       `DATABASE_URL=postgres://app:${"SecretGarden77"}@db.klient.pl:5432/app`,
       `DATABASE_URL=postgres://app:${"haslo-Zimowe-2026"}@db.klient.pl:5432/app`,
       `DATABASE_URL=postgres://app:${"change-Zimowe-2026"}@db.klient.pl:5432/app`,
+      // Characters a password may hold, and hosts that only look like an example (GF-0105).
+      `DATABASE_URL=postgres://app:${"Abcd1234$xyz"}@db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"Abcd*1234*xyz"}@db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"$Abcd1234-xyz"}@db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"Abcd:1234:xyz"}@db.klient.pl/app`,
+      `REDIS_URL=redis://:${"Abcd1234xyz"}@cache.klient.pl:6379`,
+      `DATABASE_URL=postgres://app:${"Abcd1234xyz"}@example-firma.pl/app`,
+      `DATABASE_URL=postgres://app:${"Abcd1234xyz"}@localhost-db.klient.pl/app`,
       `DATABASE_URL=postgres://app:${"Yourkshire2026x"}@db.klient.pl:5432/app`,
       `DATABASE_URL=postgres://app:${"Example-prod-77Kq"}@db.klient.pl:5432/app`,
       `DATABASE_URL=postgres://app:${"Replaced-9xKq2w"}@db.klient.pl:5432/app`,
@@ -488,6 +496,25 @@ describe("policy check regressions", () => {
       `password: ${ENV}.SMTP_PASSWORD || "${RANDOM}"`,
       `secret: ${ENV}.AUTH_SALT ?? '${RANDOM}',`,
       `const smtpPassword = process.env.SMTP_PASSWORD ?? "${RANDOM}";`,
+      // The value on the next line, in backticks, or beside the name in a configuration file.
+      `const smtpPassword =\n  "${RANDOM}";`,
+      `const smtpPassword = \`${RANDOM}\`;`,
+      `const p = ${ENV}.SMTP_PASSWORD ||\n  "${RANDOM}";`,
+      `const p = ${ENV}.SMTP_PASSWORD\n  || "${RANDOM}";`,
+      `${ENV}["SMTP_PASSWORD"] = "${RANDOM}";`,
+      `const p = ${ENV}["SMTP_PASSWORD"] || "${RANDOM}";`,
+      `- name: SMTP_PASSWORD\n  value: "${RANDOM}"`,
+      `<add key="SmtpPassword" value="${RANDOM}" />`,
+      // A real password that only starts like a placeholder, or holds dots, under such a name.
+      `SMTP_PASSWORD=${"TwojDom77kqZima2026"}`,
+      `SMTP_PASSWORD="${"Change-Winter-2026-kq"}"`,
+      `SMTP_PASSWORD="${"Zima2026.Firma.Smtp"}"`,
+      // A password in a URL beside a variable, without a host, or with an @ in the password or the user.
+      `postgres://\${DB_USER}:${"Abcd1234xyz"}@db.klient.pl/app`,
+      `postgres://app:${"Abcd1234xyz"}@\${DB_HOST}:5432/app`,
+      `postgres://app:${"Abcd1234xyz"}@/app?host=/cloudsql/p:r:i`,
+      `postgres://app:${"P@ssw0rd2026x"}@db.klient.pl/app`,
+      `smtps://biuro@klient.pl:${"Abcd1234xyz"}@smtp.klient.pl:465`,
       // A value longer than the part of it the search reads.
       `SMTP_PASSWORD=${RANDOM.repeat(23)}`,
     ];
@@ -547,6 +574,24 @@ describe("policy check regressions", () => {
         "DATABASE_URL=postgres://user:password123@db.klient.pl:5432/app",
         "DATABASE_URL=postgres://user:secret2026@db.klient.pl:5432/app",
         "DATABASE_URL=postgres://user:password_2026@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://$DB_USER:$DB_PASSWORD_1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://${DB_USER}:${DB_PASSWORD_1}@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://app:ab12******@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@db.example.com:5432/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@localhost:5432/app",
+        "See http://klient.pl:8080/a, then write to 2026@klient.pl",
+        "DATABASE_URL=postgres://user:TwojeHaslo123@db.klient.pl/app",
+        "DATABASE_URL=postgres://user:YourPassword123@db.klient.pl/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@host.docker.internal/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@[::1]/app",
+        "https://klient.pl:8443,biuro@klient.pl",
+        "[www](https://klient.pl:8443),[mail](mailto:biuro@klient.pl)",
+        "JWT_SECRET=super-secret-jwt-token-with-at-least-32-characters-long",
+        "SMTP_PASSWORD=tutaj-wklej-haslo-z-panelu-1",
+        "SMTP_PASSWORD=enter-your-password-here-1",
+        "password: ${SMTP_PASSWORD:-change-me-2026-now}",
+        "p24ApiKey: env.PRZELEWY24_PRODUCTION_API_KEY,",
+        `MAPS=AIzaSy${"X".repeat(33)}`,
         "DATABASE_URL=postgres://user:your-password-1@db.klient.pl:5432/app",
         "DATABASE_URL=postgres://user:twoje_haslo_1@db.klient.pl:5432/app",
         "DATABASE_URL=postgres://user:changeme2026@db.klient.pl:5432/app",
@@ -574,13 +619,19 @@ describe("policy check regressions", () => {
   });
 
   // Each text is a file of its own: a match ends the search of a file early. The first took exponential time with
-  // \d+ inside the repeated suffix. The four long lines took quadratic time (12 s or more each) with unbounded parts.
+  // \d+ inside the repeated suffix. The next four long lines took quadratic time (12 s or more each) with unbounded parts.
   it.each([
     ["a secret-looking name with a long number", `password${"1".repeat(60)}\nx_token_${"20261222".repeat(8)}\n`, false],
     ["a long line of names", "1_token1".repeat(50_000), false],
     ["a long line of names and equals signs", "password=".repeat(44_444), true],
     ["a long line of assignments that ends as a call", `${"password=1".repeat(40_000)}(`, true],
     ["a long line of token assignments that ends as a call", `${"a_token=".repeat(50_000)}1(`, false],
+    ["a long line of addresses with a colon", "a://b:1$*:".repeat(40_000), false],
+    ["a long password without a host", `a://b:${"1:$**x".repeat(60_000)}`, false],
+    ["a long line of passwords", `a://b:${"12345678@".repeat(45_000)}`, false],
+    ["a long run of line breaks after a name", `x_password${"\n".repeat(400_000)}`, false],
+    ["a long line of names and values", "password value".repeat(28_000), false],
+    ["a long host name", `a://b:${"Abcd1234"}@${"a.".repeat(150_000)}/`, true],
   ])("NX-AUD-099: reads %s in linear time", (_label, text, found) => {
     const root = tempDir();
     put(root, "numer.txt", text);
