@@ -213,9 +213,10 @@ Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignor
 are kept beyond the working folder is not decided yet: a separate project repository is Stage II. This repository's
 ADRs (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
-Some catalog workflows of a client project name `nexora-pr-steward` and the `nexora-pr-lifecycle` Skill. Until a
-client project has its own repository (Stage II) nothing of it is published as a pull request: the steward drives
-only this engine repository's PRs, and for a client project the main session reports.
+Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and
+some catalog workflows name `nexora-pr-steward`. Until a client project has its own repository (Stage II) nothing of
+it is published as a pull request: the steward drives only this engine repository's PRs, and for a client project
+the main session reports.
 
 | Agent | Runs when | Input | Output, handed back to the main session | Next |
 | --- | --- | --- | --- | --- |
