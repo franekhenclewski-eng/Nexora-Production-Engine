@@ -538,10 +538,18 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
    */
   const LEDGER_ONLY = /ledger is the only path changed since|only path that differs between|only the ledger changed/;
   const EXACT_ONLY = /ledger is the only path changed since|only path that differs between/;
+  /**
+   * "ancestor" governed by a negation in the same clause ("not when R is an ancestor of H", "without R being an
+   * ancestor") rejects the condition instead of stating it. A negation in another clause ("Graphify does not review a
+   * merged PR (§11): the reviewed commit is an ancestor …") does not count: the clause ends at , ; : ( ) or a full stop.
+   */
+  const NEGATED_ANCESTOR = /\b(?:not|never|no|nor|without|rather than|instead of)\b[^.,;:()]{0,60}\bancestor\b/i;
   const withoutAncestor = (text: string, pattern: RegExp = LEDGER_ONLY): string[] =>
     norm(text)
       .split(/(?<=[.;])\s+(?=[A-Z(*[`|-])/)
-      .filter((sentence) => pattern.test(sentence) && !/\bancestor\b/.test(sentence));
+      .filter((sentence) => pattern.test(sentence) && (!/\bancestor\b/.test(sentence) || NEGATED_ANCESTOR.test(sentence)));
+  /** Whether a document states the condition at all, read across line breaks as the sentence check reads it. */
+  const statesLedgerOnly = (text: string, pattern: RegExp = LEDGER_ONLY): boolean => pattern.test(norm(text));
 
   it.each([
     "CLAUDE.md",
@@ -553,13 +561,35 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
     "docs/STATUS.md",
   ])("%s never states the ledger-only condition without the ancestor condition", (file) => {
     const text = read(file);
-    expect(text, file).toMatch(LEDGER_ONLY);
+    expect(statesLedgerOnly(text), file).toBe(true);
     expect(withoutAncestor(text), file).toEqual([]);
   });
 
   it("the policy never states the exact ledger-only condition without the ancestor condition", () => {
-    expect(POLICY).toMatch(EXACT_ONLY);
+    expect(statesLedgerOnly(POLICY, EXACT_ONLY)).toBe(true);
     expect(withoutAncestor(POLICY, EXACT_ONLY)).toEqual([]);
+  });
+
+  it("GF-0067 a document that wraps the ledger-only phrase across lines still states it", () => {
+    const wrapped =
+      "the head counts as reviewed only when that commit is its ancestor and the ledger is the only path\nchanged since (the gate compares the trees; GF-0047).";
+    expect(wrapped).not.toMatch(LEDGER_ONLY);
+    expect(statesLedgerOnly(wrapped)).toBe(true);
+    expect(withoutAncestor(wrapped)).toEqual([]);
+  });
+
+  it.each([
+    "The head counts as reviewed only when the ledger is the only path changed since R, not when R is an ancestor of H.",
+    "The head counts as reviewed when the ledger is the only path changed since R, without R being an ancestor of H.",
+  ])("GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged: %s", (sentence) => {
+    expect(withoutAncestor(sentence)).toHaveLength(1);
+  });
+
+  it.each([
+    "When the commit it last reviewed is not the head, the head counts as reviewed only when that commit is its ancestor and the ledger is the only path changed since (the gate compares the trees; GF-0047).",
+    "Graphify does not review a merged PR (§11): the reviewed commit is an ancestor of the head and the ledger is the only path that differs between the two commits' trees.",
+  ])("GF-0068 a sentence that states the ancestor condition is not flagged: %s", (sentence) => {
+    expect(withoutAncestor(sentence)).toEqual([]);
   });
 
   it("the sentence check catches the ledger procedure's old wording", () => {
