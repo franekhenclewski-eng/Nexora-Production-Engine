@@ -2885,10 +2885,10 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "By design, fail closed, and unchanged by this PR: a finding key that no ledger entry holds is refused whoever's comment it is in, because the gate cannot tell a quoted key from a finding nobody recorded. The ledger procedure (GRAPHIFY-LEDGER.md, Posted commits) and the refusal itself say so and give the way out. Graphify's suggestion would skip such a comment and so loosen the gate; the consequence it describes is a refused merge, never a wrong one. The code comment it quotes speaks of (finding key, commit) pairs; eeb31a8 adds there that the key itself must still be in the ledger. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/merge-readiness.test.ts › counts only Graphify's comments, whose commits the triage can record; a comment without an author counts too (fail closed)"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0094",
@@ -2912,11 +2912,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Fixed in eeb31a8: only the full commit id in the entry's heads counts, as the triage records it. Every commit in the ledger was already stored in full. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/merge-readiness.test.ts › does not take a shortened commit in the entry for the posted one: it could stand for two commits"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0095",
@@ -2940,11 +2940,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Fixed in eeb31a8: the refusal names every commit an unrecorded key was posted on, each with its triage command. The gate refused before as well; only the hint was incomplete. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/merge-readiness.test.ts › names every commit a key in no ledger entry was posted on, each with its triage command"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0096",
@@ -2968,11 +2968,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Fixed in eeb31a8: the check reads every tracked text file outside tests, workflow YAML and shell scripts included, and fails if the workflow file leaves its list. No such command was undetected. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
-      "rootCauseCategory": "test-infrastructure",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › every documented command that fetches the PR's review comments reads all pages, as the gate does"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0097",
@@ -2995,14 +2995,69 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "low",
-      "rootCauseCategory": "test-infrastructure",
-      "relatedTo": [
-        "GF-0096"
-      ],
       "resolution": "Fixed in f5ed9c7 at the cause: the check has no list of extensions any more and reads every tracked file outside tests. No such command was undetected. Graphify's gate for this review (review_status for PR #13 at 6a6cb60): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › every documented command that fetches the PR's review comments reads all pages, as the gate does"
+      ],
+      "relatedTo": [
+        "GF-0096"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0098",
+      "title": "Removed managedCommerceExample export may break callers that still import it",
+      "aliases": [],
+      "graphifyKeys": [
+        "4c14af43831400c368c7b546437a81f6e0066c9f94e90a62c69add1411cdeb55"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/14#discussion_r5017468778"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "254b259b2292165010b2ba46359a5a2d897f44fff95f35cde03397950978fd23"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "severityLevel": "medium",
+      "resolution": "No caller breaks. managedCommerceExample was exported from a module for one importer inside the repository, src/dependencies/detect.ts, which this PR changes to commerceExample in the same commit; typecheck covers every import. The package is private, has no entry point, and src/index.ts never re-exported the function, so there is no external caller to keep an alias for. The undefined result, when the client rules out every option, is handled at that one call. Graphify's gate for this review (review_status for PR #14 at 254b259): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-overrides.test.ts › with every managed option ruled out, none is named"
+      ]
+    },
+    {
+      "id": "GF-0099",
+      "title": "Framework name in the TypeScript scaffold phrase is replaced only at its first occurrence in each step",
+      "aliases": [],
+      "graphifyKeys": [
+        "95e400e93c327b30e44d2df354bf6f0e74fd76485354f8e74cae39600ff46d02"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/14#discussion_r5017468792"
+      ],
+      "file": "src/plan/build.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "254b259b2292165010b2ba46359a5a2d897f44fff95f35cde03397950978fd23"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "severityLevel": "low",
+      "rootCauseCategory": "functional",
+      "resolution": "Fixed in 402f662: every mention of the phrase in a step is replaced. The bundled catalog names it once, so no plan was wrong. Graphify's gate for this review (review_status for PR #14 at 254b259): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-overrides.test.ts › a catalog step that names TypeScript strict mode twice is reworded in both places"
       ]
     }
   ]
