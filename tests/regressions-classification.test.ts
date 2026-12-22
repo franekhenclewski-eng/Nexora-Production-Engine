@@ -2969,10 +2969,20 @@ describe("a feature that is a list of language codes sets the locales", () => {
     ["Languages: EN, DE", ["en", "de"]],
     ["Site languages: en/de.", ["en", "de"]],
     ["Language versions - EN / DE", ["en", "de"]],
+    ["PL/EN/UA", ["pl", "en", "uk"]],
+    ["Wersje językowe: PL, EN, CZ", ["pl", "en", "cs"]],
+    ["Języki: PL, UA", ["pl", "uk"]],
+    ["Trzy wersje językowe: PL, EN, DE", ["pl", "en", "de"]],
+    ["Strona wielojęzyczna (PL/EN/DE)", ["pl", "en", "de"]],
+    ["Strona w trzech językach: PL, EN, DE", ["pl", "en", "de"]],
+    ["Multilingual site: EN, DE, FR", ["en", "de", "fr"]],
+    ["Multilingual (EN/DE)", ["en", "de"]],
+    ["Three languages: PL, EN, DE", ["pl", "en", "de"]],
   ])("%s: %j", (feature, locales) => {
     for (const overrides of [{}, POLISH]) {
       const plan = planOf(["About us", feature], overrides);
-      expect(plan.profile.locales).toEqual(locales);
+      // A Polish brief keeps Polish first, as it does for a list of names ("Languages: English and German").
+      expect(plan.profile.locales).toEqual(overrides === POLISH && !locales.includes("pl") ? ["pl", ...locales] : locales);
       expect(plan.profile.capabilities).toEqual(["multilingual"]);
       expect(workflowIds(plan).filter((id) => id.startsWith("custom-feature-"))).toEqual([]);
     }
@@ -2988,6 +2998,8 @@ describe("a feature that is a list of language codes sets the locales", () => {
     "PL/EN/XX",
     "AR/VR",
     "PL/UK",
+    "PL/UA",
+    "PL, DE, CZ",
     "It, no",
     "Delivery: PL, DE",
     "Delivery to PL / DE",
@@ -2998,6 +3010,14 @@ describe("a feature that is a list of language codes sets the locales", () => {
     expect(planOf(["About us", feature]).profile.locales).toHaveLength(1);
     expect(caps(feature)).toEqual([]);
   });
+
+  it.each(["Wersje językowe: EN, DE", "Dodatkowe wersje językowe: EN, DE", "Dodatkowe języki: EN, DE", "Języki: EN, DE", "EN/DE"])(
+    "%s in a Polish brief adds to Polish",
+    (feature) => {
+      expect(planOf(["O nas", feature], POLISH).profile.locales).toEqual(["pl", "en", "de"]);
+      expect(planOf(["Tylko po angielsku", feature], POLISH).profile.locales).toEqual(["en", "de"]);
+    },
+  );
 
   it("explicit locales win, and further statements add to the list", () => {
     const given = { project: { name: "Test", purpose: "Strona", locales: ["de", "en"] } };
