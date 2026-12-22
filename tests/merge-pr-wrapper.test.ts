@@ -1442,6 +1442,8 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       (t) => t.replace(/^on:\n(?: {2}.*\n)+/m, "on: [push, pull_request, pull_request_target]\n"),
       `${AS_PARSED}the workflow runs on pull_request_target`,
     ],
+    ["on pull_request only when one is closed (NX-AUD-098)", (t) => t.replace("  pull_request:\n", "  pull_request:\n    types: [closed]\n"), `${AS_PARSED}the workflow filters pull_request`],
+    ["on pull_request except for some paths (NX-AUD-098)", (t) => t.replace("  pull_request:\n", "  pull_request:\n    paths-ignore: [\"scripts/**\"]\n"), `${AS_PARSED}the workflow filters pull_request`],
     ["on push alone (NX-AUD-098)", (t) => t.replace(/^on:\n(?: {2}.*\n)+/m, "on: push\n"), `${AS_PARSED}the workflow does not run on pull_request`],
   ])("refuses, as parsed, a ci.yml that runs the policy check %s", (_label, edit, problem) => {
     const result = editCi(edit);

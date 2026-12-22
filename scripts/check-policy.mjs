@@ -35,7 +35,8 @@
  *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
  *    with lint, typecheck, test, check:ledger, build and `run: npm run check:ledger -- --since origin/main` as one
  *    block right after the second policy check, in that order, no other step before or between them; that reading
- *    also requires the workflow's permissions block and the pull_request event, and refuses pull_request_target;
+ *    also requires the workflow's permissions block and the unfiltered pull_request event, and refuses
+ *    pull_request_target;
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
  *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
@@ -873,6 +874,9 @@ function ciWorkflowProblems(workflow) {
   // token; a pull_request_target run would have the base repository's token and secrets (NX-AUD-098).
   const events = isMap(workflow.on) ? Object.keys(workflow.on) : [workflow.on].flat();
   if (!events.includes("pull_request")) say("the workflow does not run on pull_request, so Verify does not check a pull request");
+  // A filter (types, branches, paths) leaves some pull requests without the required check.
+  const filters = isMap(workflow.on) && isMap(workflow.on.pull_request) ? Object.keys(workflow.on.pull_request) : [];
+  if (filters.length) say(`the workflow filters pull_request by ${filters.join(", ")}, so Verify does not check every pull request`);
   if (events.includes("pull_request_target")) say("the workflow runs on pull_request_target, which gives a pull request's run the base repository's token and secrets");
   keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
   if (!isMap(workflow.jobs)) return [...problems, { text: "the workflow has no jobs mapping" }];
@@ -1281,14 +1285,16 @@ const secretRes = [
   /\bAIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/,
   // A password in a URL (postgres://user:password@host): at least 8 characters with a digit, not a placeholder,
   // and not for a local or example host.
-  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/@?#"'`<>{}]*:(?!pass|your|change|replace|example|secret)(?=[^\s:/@]*\d)[^\s:/@?#"'`<>{}$*]{8,}@(?!localhost\b|127\.|(?:[\w-]+\.)*example\b)[\w[]/i,
+  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/@?#"'`<>{}]*:(?!pass|your|change|replace|example|secret|haslo|twoj)(?=[^\s:/@]*\d)[^\s:/@?#"'`<>{}$*]{8,}@(?!localhost\b|127\.|(?:[\w-]+\.)*example\b)[\w[]/i,
   // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A value that
-  // is only a reference to an environment variable (process.env.X) is no secret.
-  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))[A-Za-z0-9_\-+/=.~]{16,}/i,
+  // is only a reference to an environment variable (process.env.X) is no secret, unless a long literal is its
+  // fallback (process.env.X || "...").
+  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~])(?!\s*(?:\|\||\?\?)\s*["'`][A-Za-z0-9_\-+/=.~]{16}))[A-Za-z0-9_\-+/=.~]{16,}/i,
   // The same with a name around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN only after an
-  // underscore). Such names are common in code and templates, so the value must hold a digit and not be a
-  // placeholder, a call or a member of an object (config.mail.password).
-  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d+))*["']?[ \t]*[:=][ \t]*["']?(?!your|change|replace|example|placeholder|insert)(?![A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~]))(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))(?=[A-Za-z_\-+/=.~]*\d)[A-Za-z0-9_\-+/=.~]{16,}(?![A-Za-z0-9_\-+/=.~([])/i,
+  // underscore), or as the literal fallback of such a name (SMTP_PASSWORD || "..."). Such names are common in code
+  // and templates, so the value must hold a digit and not be a placeholder, a call or a member of an object
+  // (config.mail.password). The suffix takes one digit at a time: \d+ inside the repeated group is exponential.
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d))*["']?[ \t]*(?:[:=][ \t]*["']?|(?:\|\||\?\?)[ \t]*["'])(?!your|change|replace|example|placeholder|insert|generate|wygeneruj|twoj|wstaw|wpisz|zmien)(?![A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~]))(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))(?=[A-Za-z_\-+/=.~]*\d)[A-Za-z0-9_\-+/=.~]{16,}(?![A-Za-z0-9_\-+/=.~([])/i,
 ];
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
 for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {

@@ -473,6 +473,10 @@ describe("policy check regressions", () => {
       `SLACK_BOT_TOKEN=${RANDOM}`,
       `REDIS=rediss://:${RANDOM}@cache.klient.pl:6379`,
       `repo: https://deploy:${RANDOM}@git.klient.pl/strona.git`,
+      // A literal fallback after an environment reference.
+      `password: process.env.SMTP_PASSWORD || "${RANDOM}"`,
+      `secret: process.env.AUTH_SALT ?? '${RANDOM}',`,
+      `const smtpPassword = process.env.SMTP_PASSWORD ?? "${RANDOM}";`,
     ];
     expect(leakFiles(leaks)).toEqual(leaks);
   });
@@ -511,9 +515,27 @@ describe("policy check regressions", () => {
         "https://maps.google.com/maps?q=52.2297,21.0122&ll=@52.2297000,21.0122",
         "Zobacz https://klient.pl:8443/kontakt lub napisz na biuro2026@klient.pl",
         "re_index_pages_after_import_2026_01",
+        "NEXTAUTH_SECRET=generate-with-openssl-rand-base64-32",
+        "AUTH_SECRET=wygeneruj-openssl-rand-base64-32",
+        "SMTP_PASSWORD=twoje-haslo-smtp-2026",
+        "STRIPE_SECRET_KEY=wstaw-tutaj-klucz-1",
+        "SMTP_PASSWORD=wpisz-haslo-z-panelu-ovh-24",
+        "NEXTAUTH_SECRET=zmien-mnie-przed-wdrozeniem-1",
+        "DATABASE_URL=postgres://uzytkownik:haslo1234@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:twoje-haslo-1@db.klient.pl:5432/app",
+        'secret: process.env.AUTH_SECRET ?? "",',
+        "if (hasPassword || isValidPasswordResetV2) return;",
       ]),
     ).toEqual([]);
   });
+
+  it("NX-AUD-099: reads a secret-looking name with a long number in linear time", () => {
+    const root = tempDir();
+    put(root, "numer.txt", `password${"1".repeat(60)}\nx_token_${"20261222".repeat(8)}\n`);
+    const result = spawnSync(process.execPath, [POLICY_SCRIPT, root], { encoding: "utf8", timeout: 20_000 });
+    expect(result.signal).toBeNull();
+    expect(result.stderr).not.toContain("numer.txt: possible secret");
+  }, 30_000);
 
   it("accepts CRLF frontmatter and rejects a projects/ folder with client data", () => {
     const root = tempDir();

@@ -554,8 +554,9 @@ removed).
 Changed since, under the second exception: writes to a pull request's auto-merge route are denied (NX-AUD-087,
 2026-12-22; see "GitHub API writes" above). It is a raw merge the ruleset does not stop: the repository allows
 auto-merge, and the ruleset asks only for Verify and no approval. Layer 1 has a rule for it too
-(`Bash(gh api *pulls/*/auto_merge*)`), which `check:policy` requires. That the route works was not tried; it is
-known only from the proxy's own message.
+(`Bash(gh api *pulls/*/auto_merge*)`), which `check:policy` requires. Being a text pattern, that rule also denies a
+read of the route, and a pull-request comment whose inline text names it (pass such a text with `-F body=@file`). That
+the route works was not tried; it is known only from the proxy's own message.
 
 Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
 does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
@@ -725,8 +726,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   gate; it is kept out of the required check so an advisory published between two runs does not fail Verify, but
   the gated merge still refuses a head with a failed check). Both readings must pass.
   The parsed reading also requires the workflow's `permissions` block (at most `contents: read`; without it the jobs
-  get the repository's default token) and the `pull_request` event, and refuses `pull_request_target`, whose runs
-  get the base repository's token and secrets (NX-AUD-098).
+  get the repository's default token) and the `pull_request` event without a filter (`types`, `branches`, `paths`),
+  and refuses `pull_request_target`, whose runs get the base repository's token and secrets (NX-AUD-098).
   The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
   check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
   `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
@@ -843,7 +844,7 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   formats of GitHub, npm, AWS, Slack, Entra ID, `sk-…`, Stripe live keys, `whsec_…`, Resend and Google, a password
   in a URL, and a value of 16 or more characters assigned to a secret-looking name (NX-AUD-099: also with a prefix or
   suffix, such as `SMTP_PASSWORD` or `STRIPE_SECRET_KEY`). To keep code and templates out, a prefixed name counts
-  only with a value that holds a digit and is not a placeholder (`your-…`, `change…`), a call or a member
+  only with a value that holds a digit and is not a placeholder (`your-…`, `change…`, `twoj…`), a call or a member
   (`config.mail.password`); a URL password only with 8 or more characters and a digit, and not for `localhost` or an
   `example` host. A secret under another name (`DB_PASS`) or a short one is not found. In CI the search
   runs after the push, so it does not replace GitHub's push protection (NX-AUD-005).
