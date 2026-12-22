@@ -98,7 +98,7 @@ const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
  * A host name made of labels that start and end with a letter or digit, under an alphabetic (or
  * punycode) top-level domain: no IP address ("192.168.0.1", or "1.2", which URL reads as 1.0.0.2).
  */
-const DOMAIN_NAME =
+export const DOMAIN_NAME =
   /^(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/;
 
 /**

@@ -283,6 +283,8 @@ describe("capability-conflict", () => {
     ["a required booking engine", ["Kontakt", "Bez rezerwacji online"], { constraints: { mustUse: ["Calendly"] } }, "blocking"],
     // One side names something narrower, or something else.
     ["a wider requirement", ["Accounts", "No customer accounts"], {}, "important"],
+    ["an accountant's service", ["Accounts", "Payroll", "No user accounts"], {}, "important"],
+    ["a bank's accounts", ["Konta", "Kredyty", "Bez kont użytkowników"], {}, "important"],
     ["a requirement not said to be online", ["Shop", "No online shop"], {}, "important"],
     ["a newsletter without a sign-up", ["Newsletter", "No newsletter sign-up"], {}, "important"],
     ["a login next to accounts", ["Customer login", "No user accounts"], {}, "important"],
@@ -812,6 +814,7 @@ describe("a text that is not plain gives the rule-based plan and one question", 
   const NO_SHOPIFY = "Commerce platform: BigCommerce (managed, headless API) or Medusa (open-source, self-hosted)";
   const REQUIRED = (name: string): string =>
     `${name} (required by constraints.mustUse; headless or theme decided in the architecture workflow)`;
+  const REQUIRED_SHOP = "Commerce platform: Shopify (required by constraints.mustUse)";
   // CMS and commerce platform as the plan had them before preferredStack was read beyond its framework;
   // a platform refused by its bare name is not among the examples ("Not Shopify, it is too expensive").
   it.each<[string, string[], string[], { cms: string | null; data: string | null }]>([
@@ -848,10 +851,65 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["Nie Shoper, WooCommerce lub PrestaShop", [], SHOP, { cms: null, data: COMMERCE }],
     ["Shopify or Wix", [], SHOP, { cms: null, data: COMMERCE }],
     ["Shopify or WordPress with WooCommerce", [], SHOP, { cms: null, data: COMMERCE }],
+    // Only a part or a use of the platform is refused: a required one stays, the others may be recommended.
+    ["Next.js front end, no WordPress theme", ["WordPress as the CMS"], SITE, { cms: REQUIRED("WordPress"), data: null }],
+    ["Next.js, no WordPress for the main site", ["Our existing WordPress"], SITE, { cms: REQUIRED("WordPress"), data: null }],
+    ["Next.js, not WordPress because it is slow", ["WordPress as the CMS"], SITE, { cms: REQUIRED("WordPress"), data: null }],
+    ["Next.js storefront, no Shopify theme", ["Shopify checkout"], SHOP, { cms: null, data: REQUIRED_SHOP }],
+    ["Shopify with a Next.js front end, no Shopify theme", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify, no Shopify templates", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify, but not the Shopify blog", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js instead of a Shopify theme", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify, ale bez Shopify na blog", [], SHOP, { cms: null, data: COMMERCE }],
+    // "Any ... but" refuses what follows it.
+    ["Any CMS but WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Any CMS, but WordPress please", ["Sanity"], SITE, { cms: REQUIRED("Sanity"), data: null }],
+    ["Any framework but Angular", ["Next.js"], SITE, { cms: GIT_CMS, data: null }],
+    ["Any hosted shop but Shopify", [], SHOP, { cms: null, data: COMMERCE }],
+    // A move that does not say what is left.
+    ["WordPress site, moving to Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Strona na WordPressie, przejście na Next.js", ["Strapi"], SITE, { cms: REQUIRED("Strapi"), data: null }],
+    ["Moving to Next.js (WordPress site)", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress + WooCommerce, switch to Next.js", [], SHOP, { cms: null, data: COMMERCE }],
+    // A slash may mean "or".
+    ["WordPress/Astro", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress / Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Shopify/Wix", [], SHOP, { cms: null, data: COMMERCE }],
   ])('"%s" with mustUse %j chooses and refuses nothing', (text, mustUse, features, expected) => {
     const found = plan(text, mustUse, features);
     unclear(found, text);
     expect(found.stack).toMatchObject({ framework: text, language: "TypeScript", ...expected });
+  });
+});
+
+describe("a text that stays plain next to those", () => {
+  it.each<[string, string | null, string | null]>([
+    ["Vue/Nuxt", null, "Commerce platform: Shopify Storefront API (managed) or Medusa (open-source, self-hosted)"],
+    ["WordPress / WooCommerce", "WordPress (the framework is the CMS)", "Commerce platform: WooCommerce (constraints.preferredStack)"],
+    ["Move to Next.js with Shopify", null, "Commerce platform: Shopify (constraints.preferredStack)"],
+  ])("must not regress: %s", (preferredStack, cms, data) => {
+    const plan = buildPlan(brief(["Online shop"], { constraints: { preferredStack } }));
+    expect(gap(plan, "preferred-stack-unclear")).toBeUndefined();
+    expect(plan.stack).toMatchObject({ framework: preferredStack, cms, data });
+  });
+});
+
+describe("the time the conflict gaps take", () => {
+  it("does not grow with the number of conflicting capabilities", { timeout: 120_000 }, () => {
+    const refusals = Array.from(
+      { length: 40 },
+      (_, index) => `No online shop, no contact form, no blog, no booking, no newsletter, no search, no gallery, no map, no live chat ${index}`,
+    );
+    const required = ["Online shop", "Contact form", "Blog", "Online booking", "Newsletter", "Site search", "Photo gallery", "Map", "Live chat"];
+    const time = (features: string[]): number => {
+      const start = performance.now();
+      expect(conflictsOf(brief(features))).toEqual(features === refusals ? [] : ["capability-conflict"]);
+      return performance.now() - start;
+    };
+    time(refusals);
+    const alone = time(refusals);
+    // It was about eight times as long when every feature was read again for every conflicting capability.
+    expect(time([...required, ...refusals])).toBeLessThan(4 * alone + 200);
   });
 });
 
@@ -870,6 +928,10 @@ describe("domain and hosting gaps", () => {
     const plan = buildPlan(brief(["Contact form"], { business: { domain: "fabrikam.example" } }));
     expect(gap(plan, "domain")).toBeUndefined();
     expect(gap(plan, "hosting")?.assumption).toMatch(/static hosting/);
+  });
+
+  it.each(["fabrikam.wixsite.com", "facebook.com"])("still asks for the domain when it is given as the shared host %s", (domain) => {
+    expect(gap(buildPlan(brief(["Contact form"], { business: { domain } })), "domain")?.severity).toBe("important");
   });
 
   it("asks for neither when both are given", () => {
@@ -895,6 +957,8 @@ describe("domain and hosting gaps", () => {
     ["a site builder's free subdomain", "https://fabrikam.wixsite.com/clinic"],
     ["a builder subdomain at its root", "https://fabrikam.webflow.io"],
     ["a page below the root", "https://www.fabrikam.example/clinic"],
+    ["an IP address", "http://192.168.0.1"],
+    ["a local host", "http://localhost"],
   ])("asks for the domain when existingWebsite is %s", (_, existingWebsite) => {
     const plan = buildPlan(brief(["Contact form"], { business: { existingWebsite } }));
     const domain = gap(plan, "domain");

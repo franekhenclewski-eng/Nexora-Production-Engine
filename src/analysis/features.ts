@@ -2174,13 +2174,15 @@ function isPlainFunction(words: readonly string[]): boolean {
   return at >= 0 && own.every((word, index) => index === at || (index < at ? NAME_PREFIX : NAME_SUFFIX).test(word));
 }
 
-/** A plain refusal lists at most this many things, which also bounds the time a long text takes. */
+/** A plain refusal has at most this many clauses and things in each, which also bounds the time a long text takes. */
 const MAX_REFUSED_ITEMS = 10;
 
-/** What the words after a negator refuse when they are a short list of plain names, then nothing but TRAILING_WORDS. */
+/** What the words after a negator refuse: a short list of plain names, then nothing but TRAILING_WORDS. */
 function plainlyRefused(words: readonly string[]): string[][] | undefined {
   const items = refusedItems(withoutTrailing(words));
-  const plain = items.length <= MAX_REFUSED_ITEMS && items.every((item) => isPlainCapability(item) || isPlainFunction(item));
+  // A Polish refusal goes on with "ani"; "i" may join what is wanted ("Bez kont klientów i sklep internetowy").
+  if (words.includes("i") || words.includes("oraz") || items.length > MAX_REFUSED_ITEMS) return undefined;
+  const plain = items.every((item) => isPlainCapability(item) || isPlainFunction(item));
   return plain ? items : undefined;
 }
 
@@ -2220,9 +2222,9 @@ const REFUSING_VERB =
 /** What may stand before it: the client or the site as its subject, and a courtesy or a time. */
 const REFUSING_SUBJECT =
   "(?:(?:at this stage|for now|we|i|please|really|definitely|still|also|currently|the|our|this|new|website|site|project) )*";
-/** A refusal in a sentence: group 1 is what is refused. */
-const REFUSAL = new RegExp(`^${REFUSING_SUBJECT}(?:${REFUSING_VERB}) (.+)$`);
-/** Joins a refusal to what stands before it ("Blog but we don't want a newsletter"). */
+/** A refusal in a sentence: group 1 is what is refused, not translations, which the client may deliver. */
+const REFUSAL = new RegExp(`^${REFUSING_SUBJECT}(?:${REFUSING_VERB}) (?!(?:.* )?translations?(?: |$))(.+)$`);
+/** Joins two refusals ("We don't want a blog and we don't need an online shop"). */
 const JOINED_REFUSAL = new RegExp(` (?:and|but|or|i|oraz|ale) (?=${REFUSING_SUBJECT}(?:${REFUSING_VERB}) )`);
 /** "Bez" or "brak" before a genitive the keywords do not know, alone or said of the whole site ("Strona bez tłumaczeń"). */
 const GENITIVE_REFUSAL = new RegExp(
@@ -2250,8 +2252,8 @@ function waivedAccount(clause: string): PlainRefusal | undefined {
  * Read a clause that refuses something in a sentence ("We don't want an online shop", "Nie chcemy mieć
  * bloga firmowego") or with a genitive ("Bez kont klientów"): what is left of it and what it refuses.
  * Only a plain refusal counts: a list of plain names (isPlainCapability, isPlainFunction), then nothing but
- * TRAILING_WORDS. "We don't want the shop to be slow", "... accounts for patients", "... a big shop" and "...
- * a contact form with ten fields" say more, so the clause is left as it is: undefined.
+ * TRAILING_WORDS, and before it at most the whole site (SITE_WORD). "We don't want the shop to be slow", "... a
+ * big shop" and "Staff panel but we don't want accounts" say more, so the clause is left as it is: undefined.
  */
 function plainRefusal(clause: string): PlainRefusal | undefined {
   const kept: string[] = [];
@@ -2260,16 +2262,12 @@ function plainRefusal(clause: string): PlainRefusal | undefined {
     const genitive = GENITIVE_REFUSAL.exec(part);
     const before = (genitive?.[1] ?? "").split(" ").filter(Boolean);
     const refused = REFUSAL.exec(part)?.[1] ?? (before.every((word) => SITE_WORD.test(word)) ? genitive?.[2] : undefined);
-    if (refused === undefined) {
-      kept.push(part);
-      continue;
-    }
-    const items = plainlyRefused(refused.split(" "));
+    const items = refused === undefined ? undefined : plainlyRefused(refused.split(" "));
     if (items === undefined) return undefined;
     kept.push(...before);
     spans.push(...items.map((words) => ({ words, context: words, manner: false })));
   }
-  return spans.length === 0 ? undefined : { text: kept.join(" "), spans };
+  return { text: kept.join(" "), spans };
 }
 
 interface PreparedFeature {
@@ -2318,16 +2316,16 @@ function prepareFeature(feature: string): PreparedFeature {
       .replace(/\s+/g, " ")
       .trim(),
   );
-  // A refusal in a sentence is plain only when nothing but further refusals follows it: "..., only for
-  // doctors", "..., members do" and "..., not counting staff" may say what is wanted instead.
-  const refusals = normalized.map((clause) => waivedAccount(clause) ?? plainRefusal(clause));
-  const last = normalized.findLastIndex(
-    (clause, index) =>
-      clause !== "" && refusals[index] === undefined && !refusesFurther(clause) && !TRAILING_WORDS.test(clause),
+  // A refusal in a sentence is plain only when the feature does nothing but refuse: what stands beside it is
+  // wanted ("Loyalty cards, we don't want an app") or limits it ("..., only for doctors", "..., members do").
+  const refusals =
+    normalized.length > MAX_REFUSED_ITEMS ? [] : normalized.map((clause) => waivedAccount(clause) ?? plainRefusal(clause));
+  const plain = refusals.some(Boolean) && normalized.every(
+    (clause, index) => clause === "" || refusals[index] !== undefined || TRAILING_WORDS.test(clause) || refusesFurther(clause),
   );
   for (const [index, raw] of raws.entries()) {
     let compound = HYPHENATED_NEGATOR.test(raw);
-    const refused = index > last ? refusals[index] : undefined;
+    const refused = plain ? refusals[index] : undefined;
     let clause = refused?.text ?? normalized[index] ?? "";
     // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
     // one (whose own negations are taken again with it).

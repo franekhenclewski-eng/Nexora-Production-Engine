@@ -5,8 +5,8 @@
  * re-checks the rule-based hosting and CMS, and a mustUse framework sets `overridden` and
  * `frameworkSource`. Every framework named counts (site framework first, a server back end after
  * it), the rendered plan's scaffold step, validation and unit runner follow the stack's languages,
- * and a preferredStack of only "Next" is Next.js. Each case fails without the change; the
- * counter-cases must not regress.
+ * and a preferredStack of only "Next" is Next.js. The cases PART-I names for 001 fail without the
+ * change; many others guard a result the earlier rules already gave.
  */
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
@@ -971,7 +971,7 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     expect(stack.framework + stack.alternatives.join(" ")).not.toMatch(/React|Next\.js|Remix|Gatsby/);
   });
 
-  it.each(["No Supabase", "No Vercel", "Next.js, no Vercel", "Netlify, no Vercel", "Keep our WordPress, no Docker"])(
+  it.each(["No Supabase", "No Vercel", "Next.js, no Vercel", "Netlify, no Vercel", "Keep our WordPress, no Docker", "No Tailwind", "Next.js, no Tailwind CSS"])(
     '"%s" asks about the refused tool or host',
     (preferredStack) => {
       const plan = planOf({ preferredStack }, ["User accounts"]);
@@ -981,6 +981,12 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
       expect(plan.readiness).toBe("ready-with-assumptions");
     },
   );
+
+  it("asks about a refused language that a required framework brings", () => {
+    const plan = planOf({ preferredStack: "Bez PHP", mustUse: ["Laravel"] }, ["Contact form"]);
+    expect(plan.stack.language).toBe("PHP");
+    expect(plan.gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  });
 
   it('"Preferably not WordPress" names nothing wanted', () => {
     expect(planOf({ preferredStack: "Preferably not WordPress" }, ["Contact form"]).stack).toMatchObject({

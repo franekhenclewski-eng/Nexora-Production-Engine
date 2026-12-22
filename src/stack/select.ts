@@ -154,12 +154,12 @@ export function plainMustUsePlatforms(brief: ProjectBrief): ReadonlySet<string> 
 
 /**
  * The platforms constraints.mustUse makes the plan use: "No Nuxt" or "Integration with Nuxt" requires
- * nothing next to a preferred stack that refuses Nuxt.
+ * nothing next to a plain preferred stack that refuses Nuxt.
  */
 export function requiredPlatforms(brief: ProjectBrief): KnownPlatform[] {
   const plain = plainMustUsePlatforms(brief);
-  const refused = preferredStack(brief)?.ruledOut ?? [];
-  return mustUsePlatforms(brief).filter((platform) => plain.has(platform.name) || !refused.includes(platform.name));
+  const { plain: decides, ruledOut } = preferredStack(brief) ?? { plain: false, ruledOut: [] };
+  return mustUsePlatforms(brief).filter((platform) => plain.has(platform.name) || !decides || !ruledOut.includes(platform.name));
 }
 
 /** The platforms constraints.mustUse requires plainly: only these are combined with a preferred stack. */
@@ -701,9 +701,9 @@ const STACK_WORDS: readonly (readonly [kind: string, words: string])[] = [
   ["F", "(?:away\\s+)?from|od"],
   ["G", "to|na|do|by|przez|for|dla|on|in|w"],
   ["P", PLATFORM_NAME.source],
-  /** Languages, libraries and hosts, which fill no layer of the plan; the rules may recommend an "H" by name. */
-  ["H", "typescript|node(?:\\.js)?|postgres(?:ql)?|supabase|vercel|netlify|cloudflare|vps|docker|stripe"],
-  ["T", "javascript|php|python|ruby|html|css|tailwind(?:\\s*css)?|sass|scss|bootstrap|jquery|my\\s?sql|mongodb|firebase|aws|azure|templates?|szablon\\p{L}*"],
+  /** Languages, libraries and hosts, which fill no layer of the plan; the plan may still name an "H". */
+  ["H", "typescript|php|python|ruby|tailwind(?:\\s*css)?|node(?:\\.js)?|postgres(?:ql)?|supabase|vercel|netlify|cloudflare|vps|docker|stripe"],
+  ["T", "javascript|html|css|sass|scss|bootstrap|jquery|my\\s?sql|mongodb|firebase|aws|azure|templates?|szablon\\p{L}*"],
   ["K", "keep(?:\\s+it)?|stay|zosta\\p{L}*"],
   /** Ends a refusal ("not WordPress anymore"). */
   ["V", "any\\s?more|any\\s+longer|at\\s+all|już"],
@@ -719,7 +719,7 @@ const STACK_WORDS: readonly (readonly [kind: string, words: string])[] = [
   /** A part as well, but the whole of a commerce platform ("our WooCommerce shop"). */
   ["s", "shops?|stores?|sklep\\p{L}*"],
   /** Neutral words. */
-  ["n", "v?\\d+(?:\\.\\d+)*|an?|the|any|we|it|as|of|jako|new|now[aey]|modern|latest|newest|najnowsz\\p{L}*|versions?|wersj\\p{L}*|hosted|stack|frameworks?|cms|(?:web)?sites?|web|stron\\p{L}*|witryn\\p{L}*|apps?(?:\\s+router)?|applications?|aplikacj\\p{L}*|tools?|static|serverless|next\\s+to\\s+our\\s+(?:crm|erp)"],
+  ["n", "v?\\d+(?:\\.\\d+)*|an?|the|we|it|as|of|jako|new|now[aey]|modern|latest|newest|najnowsz\\p{L}*|versions?|wersj\\p{L}*|hosted|stack|frameworks?|cms|(?:web)?sites?|web|stron\\p{L}*|witryn\\p{L}*|apps?(?:\\s+router)?|applications?|aplikacj\\p{L}*|tools?|static|serverless|next\\s+to\\s+our\\s+(?:crm|erp)"],
 ];
 const STACK_TOKEN = new RegExp(
   `(?:${STACK_WORDS.map(([, words]) => `(${words})`).join("|")})(?![\\p{L}\\p{N}])|[,/+&;()–—-]|[.!:](?=\\s|$)|[\\p{L}\\p{N}]+|\\S`,
@@ -751,7 +751,7 @@ function stackWords(text: string): { words: StackWord[]; kinds: string } {
     return { start: match.index, text: word, name: known === "P" ? (term?.[1] ?? word) : "" };
   });
   kinds = kinds
-    .replace(/P(?:([W+]?)P)?/g, (found, _, at: number) =>
+    .replace(/P(?:([W+/]?)P)?/g, (found, _, at: number) =>
       words[at]?.name === "WordPress" && words[at + found.length - 1]?.name === "WooCommerce" ? `${found.slice(0, -1)}p` : found,
     )
     .replace(/([Pp][nG]*)?s/g, (found, before: string | undefined, at: number) => {
@@ -776,7 +776,7 @@ type StackReading = Pick<PreferredStack, "plain" | "ruledOut" | "asks"> & { alte
  * One platform, or WordPress with its plugin; one refused thing; a list of current or replaced platforms; and
  * what may not follow such a list, as it names a part of the last platform ("from Shopify templates").
  */
-const ONE = "P(?:[W+]?p)?";
+const ONE = "P(?:[W+/]?p)?";
 const ITEM = `(?:${ONE}|[TH])`;
 const LIST = `[nE]*${ONE}n*(?:[OA+/]${ONE}n*)*`;
 const NO_PART = `(?!n*(?:[THXY]|[OA+/]n*P))`;
@@ -826,10 +826,10 @@ function readStack(text: string): StackReading {
   const reading = kinds.includes("?") ? undefined : plainReading(text, words, kinds);
   // Without a known platform nothing can be misread: the text is a framework or tools of the client's own.
   if (reading !== undefined || !kinds.includes("P")) return reading ?? named;
-  // Names right after a negation may be refused, so none of them is recommended ("no Shopify apps" refuses the apps).
+  // Bare names after a negation may be refused, so none is recommended ("no Shopify apps", "... theme" refuse a part).
   const maybe = [...kinds.matchAll(/[NBR]P(?:Wp|[OA,/+]?[Pp])*/g)].flatMap((match) => {
     const end = match.index + match[0].length;
-    const refused = kinds[end] !== "?" || REASON.test(words[end]?.text ?? "");
+    const refused = !/^n*[?XTHYG]/.test(kinds.slice(end)) || REASON.test(words[end]?.text ?? "");
     return refused ? words.slice(match.index, end).flatMap(({ name }) => name || []) : [];
   });
   return { plain: false, alternatives: [], ruledOut: maybe, asks: true };
@@ -924,7 +924,12 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
     // ("We like WordPress, but prefer Next.js").
     if (/X(?!W)/.test(kinds) || words.some(({ text: word }) => /^(?:new|now[aey])$/i.test(word))) return undefined;
     const [first = 0, ...next] = others.map((word) => words.indexOf(word));
-    if (/[LQ](?!W)/.test(kinds.slice(first, next.at(-1)))) return undefined;
+    const between = kinds.slice(first, (next.at(-1) ?? first) + 1);
+    if (/[LQ](?!W)/.test(between)) return undefined;
+    // A move without its source ("WordPress site, moving to Next.js") may leave the other platform.
+    if (/[M;,]/.test(between) && words.some((word, at) => kinds[at] === "M" && !dropped.has(word))) return undefined;
+    // A slash may mean "or" ("WordPress/Astro"); a UI library, which has no layer, goes with its framework ("Vue/Nuxt").
+    if (/Pn*\/n*P/.test(between) && others.filter(({ name }) => layerOf(name) !== undefined).length > 1) return undefined;
   }
 
   // What is left needs a successor: "Replace Shopify with Next.js" may keep the shop behind a new front end.
@@ -1034,7 +1039,7 @@ export function nonJavaScriptOwner(
 ): { name: string; server: boolean } | undefined {
   const named = frameworkProfiles(stack);
   const owner = named.find((profile) => profile.server) ?? named[0];
-  return owner !== undefined && !JS_LANGUAGES.has(owner.language) ? owner : undefined;
+  return owner !== undefined && owner.language !== "TypeScript" ? owner : undefined;
 }
 
 /**
@@ -1047,9 +1052,6 @@ function i18nLibrary(stack: StackFramework): string {
   return site?.i18n ?? `${site?.name ?? stack.framework}'s i18n routing (confirmed in the architecture workflow)`;
 }
 
-/** Languages the rule-based TypeScript tooling (Drizzle ORM, Auth.js, ESLint, tsc, Vitest) fits. */
-const JS_LANGUAGES = new Set(["TypeScript", "JavaScript"]);
-
 /** Lint/type-check and unit-test tooling of a language, in the workflow validation notation. */
 interface LanguageToolchain {
   lint: string;
@@ -1057,9 +1059,9 @@ interface LanguageToolchain {
 }
 
 /** The catalog's TypeScript toolchain, as its validation entries name it. */
-const TYPESCRIPT_TOOLCHAIN: LanguageToolchain = { lint: "eslint + tsc", unit: "vitest" };
+export const TYPESCRIPT_TOOLCHAIN: LanguageToolchain = { lint: "eslint + tsc", unit: "vitest" };
 
-/** Toolchains of the languages FRAMEWORK_PROFILES names besides TypeScript. */
+/** Toolchains of the other languages FRAMEWORK_PROFILES names. */
 const LANGUAGE_TOOLCHAINS: Readonly<Record<string, LanguageToolchain>> = {
   Python: { lint: "ruff + mypy", unit: "pytest" },
   PHP: { lint: "PHP_CodeSniffer + PHPStan", unit: "PHPUnit" },
@@ -1071,7 +1073,7 @@ const LANGUAGE_TOOLCHAINS: Readonly<Record<string, LanguageToolchain>> = {
 };
 
 function toolchain(language: string): LanguageToolchain {
-  return JS_LANGUAGES.has(language) ? TYPESCRIPT_TOOLCHAIN : (LANGUAGE_TOOLCHAINS[language] ?? TYPESCRIPT_TOOLCHAIN);
+  return LANGUAGE_TOOLCHAINS[language] ?? TYPESCRIPT_TOOLCHAIN;
 }
 
 /**
@@ -1102,7 +1104,7 @@ export function stackToolchain(stack: StackFramework & Pick<StackRecommendation,
   return {
     scaffold: listJoin(
       languages.map((language) =>
-        JS_LANGUAGES.has(language) ? `${language} strict mode` : `${language} (strict type checking where available)`,
+        language === "TypeScript" ? `${language} strict mode` : `${language} (strict type checking where available)`,
       ),
     ),
     lint: languages.map((language) => toolchain(language).lint),
@@ -1161,7 +1163,7 @@ function reconcileFramework(
   if (site !== undefined) {
     draft.language = site.language;
     const units = stackLanguages(draft).map((language) =>
-      JS_LANGUAGES.has(language) ? VITEST : toolchain(language).unit,
+      language === "TypeScript" ? VITEST : toolchain(language).unit,
     );
     draft.testing = draft.testing.flatMap((tool) => (tool === VITEST ? units : [tool]));
     if (frontEnd !== undefined && server !== undefined) {
@@ -1171,7 +1173,7 @@ function reconcileFramework(
     }
   }
 
-  if (owner !== undefined && !JS_LANGUAGES.has(owner.language)) {
+  if (owner !== undefined && owner.language !== "TypeScript") {
     obsolete.push((line) => TYPESCRIPT_ONLY_TOOLS.some((tool) => line.includes(tool)));
     if (owner.server) {
       if (draft.data !== null && draft.data.includes(DRIZZLE)) {

@@ -2404,6 +2404,25 @@ describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
     ["Without JavaScript", "custom"],
     ["No cost mortgage calculator", "custom"],
     ["Bez kosztów kalkulator wyceny", "custom"],
+    // A wanted thing next to the refusal, also a staff login or a second language.
+    ["Loyalty cards, we don't want an app", "custom"],
+    ["Repair status check - we don't need a mobile app", "custom"],
+    ["Photo proofing for clients. We don't need an app", "custom"],
+    ["Panel dla pracowników, bez kont klientów", "custom"],
+    ["Status naprawy, nie chcemy kont klientów", "custom"],
+    ["Chcemy sklep i nie chcemy kont klientów", "custom"],
+    ["Potrzebujemy sklepu, bez kont klientów", "custom"],
+    ["Nie chcemy kont klientów i chcemy sklep", "custom"],
+    ["Bez kont klientów i sklep internetowy", ["e-commerce", "payments"]],
+    ["Panel for our team, we don't want customer accounts", ["user-accounts"]],
+    ["Staff area - we don't want accounts", ["user-accounts"]],
+    ["Blog, staff panel, we don't want customer accounts", ["blog", "user-accounts"]],
+    ["Website in English and German, we don't need translations", ["multilingual"]],
+    ["Strona po polsku i angielsku, bez tłumaczeń", "custom"],
+    // The client may deliver the translations.
+    ["We don't need translations", ["multilingual"]],
+    // More than ten clauses.
+    ["We don't want accounts. ".repeat(11), ["user-accounts"]],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });
@@ -2414,6 +2433,12 @@ describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
       expect(kindOf(classify(source))).toEqual(["booking"]);
     },
   );
+
+  it("keeps the workflow and the gap of a wanted feature next to a refusal", () => {
+    const plan = buildPlan(brief(["Menu", "Loyalty cards, we don't want an app", "Contact form"]));
+    expect(gapIds(plan)).toContain("custom-features");
+    expect(workflowIds(plan).some((id) => id.startsWith("custom-feature-loyalty-cards"))).toBe(true);
+  });
 
   it("reads 200 long refusals in about the time of 200 long features", { timeout: 120_000 }, () => {
     const time = (lead: string): number => {

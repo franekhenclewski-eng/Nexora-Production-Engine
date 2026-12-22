@@ -1,5 +1,6 @@
-import type { ProjectBrief } from "../brief/schema.js";
+import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
+import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
 import { containsTerm, excludedCapabilities, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
 import {
@@ -850,12 +851,6 @@ const VISITOR_ACCOUNTS = [
  */
 const LOGIN_LINK =
   /(?<![\p{L}\p{N}])(?:(?:login|log[\s-]in|sign[\s-]in)\s+links?(?:\s+to(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)?|(?:links?|linki|odno[sś]nik\p{L}*)(?:\s+logowania)?\s+(?:to|do)(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)(?![\p{L}\p{N}])/giu;
-/**
- * A feature that is only "Login" or "Accounts": on a content site often the header link to a product
- * that runs elsewhere, or a page about bank accounts or accounting, so it does not make the project type
- * certain to be wrong. "Client login" and "User accounts" do.
- */
-const BARE_LOGIN = /^(?:log ?in|logowanie|accounts?|kont[oa])[.!]?$/;
 /** Links that belong to accounts built here: a password reset, a confirmation or a magic link. */
 const ACCOUNT_LINK_TERMS = [
   "magic",
@@ -946,11 +941,13 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
   const required = mustUseCapabilities(brief);
   const requiring = (capability: Capability): NormalizedFeature[] =>
     features.filter((feature) => feature.capabilities.includes(capability));
+  const excluded = new Map(features.map((feature) => [feature, excludedCapabilities([feature])]));
   const rulingOut = (capability: Capability): NormalizedFeature[] =>
-    features.filter((feature) => excludedCapabilities([feature]).includes(capability));
+    features.filter((feature) => excluded.get(feature)?.includes(capability));
 
-  const conflicting = excludedCapabilities(features).filter(
+  const conflicting = CAPABILITIES.filter(
     (capability) =>
+      rulingOut(capability).length > 0 &&
       profile.capabilities.includes(capability) &&
       !(
         capability === "user-accounts" &&
@@ -1013,9 +1010,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
         question: `The project type is given as "${type}", but the brief requires ${signalled}, which point to the "${first[1]}" type: which type applies?`,
       };
       const certain = signals.some(([capability]) =>
-        requiring(capability).some(
-          (feature) => requiresPlainly(feature.source, capability) && !BARE_LOGIN.test(normalizeText(feature.source)),
-        ),
+        requiring(capability).some((feature) => requiresPlainly(feature.source, capability)),
       );
       gaps.push(
         certain
@@ -1172,8 +1167,9 @@ const START_PAGE_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?(?:\/|$))?(?:(?:index|defau
 
 /**
  * The client's own domain from a website address validated by the brief schema, or undefined
- * when the address is not plausibly one: a page below the start page ("https://www.facebook.com/fabrikam")
- * or a host under a shared platform (SHARED_HOSTS: "fabrikam.wixsite.com").
+ * when the address is not plausibly one: no domain name ("http://localhost", "http://192.168.0.1"), a page
+ * below the start page ("https://www.facebook.com/fabrikam") or a host under a shared platform (SHARED_HOSTS:
+ * "fabrikam.wixsite.com").
  */
 function ownDomain(url: string | undefined): string | undefined {
   if (url === undefined) return undefined;
@@ -1184,7 +1180,7 @@ function ownDomain(url: string | undefined): string | undefined {
     return undefined;
   }
   const host = parsed.hostname;
-  if (!START_PAGE_PATH.test(parsed.pathname)) return undefined;
+  if (!DOMAIN_NAME.test(host) || !START_PAGE_PATH.test(parsed.pathname)) return undefined;
   if (SHARED_HOSTS.some((shared) => host === shared || host.endsWith(`.${shared}`))) return undefined;
   return host;
 }
@@ -1448,13 +1444,14 @@ export function analyzeGaps(
   }
 
   // The domain and the hosting are separate decisions (NX-AUD-043): naming a hosting provider does
-  // not say which domain the site uses. A domain given in the brief (business.domain) settles it; a
-  // known current address on the client's own domain (business.existingWebsite) leaves only its
-  // reuse to confirm; one on a shared platform or below the start page (a social profile, a builder's
-  // free subdomain) tells nothing certain about the client's domain, so the question stays.
+  // not say which domain the site uses. A domain given in the brief (business.domain) settles it, unless
+  // it is under a shared platform; a known current address on the client's own domain
+  // (business.existingWebsite) leaves only its reuse to confirm; one on a shared platform or below the
+  // start page tells nothing certain about the client's domain, so the question stays.
+  const domainGiven = ownDomain(brief.business?.domain && `https://${brief.business.domain}`) !== undefined;
   const existingWebsite = brief.business?.existingWebsite;
   const currentDomain = ownDomain(existingWebsite);
-  if (brief.business?.domain === undefined && currentDomain !== undefined) {
+  if (!domainGiven && currentDomain !== undefined) {
     gaps.push({
       id: "domain",
       field: "business.domain",
@@ -1462,7 +1459,7 @@ export function analyzeGaps(
       question: `Is the current domain (${currentDomain}) kept for the new website?`,
       assumption: `The existing domain ${currentDomain} is reused.`,
     });
-  } else if (brief.business?.domain === undefined && existingWebsite !== undefined) {
+  } else if (!domainGiven && existingWebsite !== undefined) {
     gaps.push({
       id: "domain",
       field: "business.domain",
@@ -1470,7 +1467,7 @@ export function analyzeGaps(
       question: `The current website (${existingWebsite}) may not be on a domain of its own: do you own a domain for the new website, or should one be registered?`,
       assumption: "The client owns or will purchase the domain; any purchase remains the client's decision.",
     });
-  } else if (brief.business?.domain === undefined) {
+  } else if (!domainGiven) {
     gaps.push({
       id: "domain",
       field: "business.domain",

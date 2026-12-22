@@ -72,8 +72,12 @@ function plainStatement(clause: string): PlainStatement | undefined {
   return rest.trim() === "" ? { name, qualifiers, negated } : undefined;
 }
 
+/** Often a link to a product elsewhere, or a page about bank accounts or accounting: not certain, as "User accounts" is. */
+const BARE_LOGIN = /^(?:log ?in|logowanie|accounts?|kont[oa])[.!]?$/;
+
 /** The plain requirement a whole feature states ("Online shop with checkout", "Konta klientów"). */
 function plainRequirement(feature: string, capability: Capability): PlainStatement | undefined {
+  if (BARE_LOGIN.test(normalizeText(feature))) return undefined;
   const statement = plainStatement(feature.replace(/[.!]\s*$/, ""));
   return statement?.negated === false && statement.name[0] === capability ? statement : undefined;
 }

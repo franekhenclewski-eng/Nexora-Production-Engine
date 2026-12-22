@@ -6,7 +6,7 @@ import { buildProfile } from "../analysis/profile.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
-import { selectStack, stackToolchain } from "../stack/select.js";
+import { selectStack, stackToolchain, TYPESCRIPT_TOOLCHAIN } from "../stack/select.js";
 import type {
   ClientDocumentTemplate,
   DocumentsRegistry,
@@ -122,10 +122,8 @@ function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectP
   }));
 }
 
-/** The catalog's TypeScript toolchain: the scaffold phrase and the validation entries. */
+/** The catalog's scaffold phrase for TypeScript. */
 const TYPESCRIPT_SCAFFOLD = "TypeScript strict mode";
-const TYPESCRIPT_LINT = "eslint + tsc";
-const TYPESCRIPT_UNIT = "vitest";
 
 /**
  * Word the catalog's TypeScript toolchain for the stack's languages: a framework override in
@@ -136,7 +134,7 @@ const TYPESCRIPT_UNIT = "vitest";
 function adaptWorkflowsToStack(workflows: PlannedWorkflow[], stack: StackRecommendation): PlannedWorkflow[] {
   const toolchain = stackToolchain(stack);
   const replace = (entry: string): string[] =>
-    entry === TYPESCRIPT_LINT ? toolchain.lint : entry === TYPESCRIPT_UNIT ? toolchain.unit : [entry];
+    entry === TYPESCRIPT_TOOLCHAIN.lint ? toolchain.lint : entry === TYPESCRIPT_TOOLCHAIN.unit ? toolchain.unit : [entry];
   return workflows.map((workflow) => ({
     ...workflow,
     steps: workflow.steps.map((step) => step.replace(TYPESCRIPT_SCAFFOLD, toolchain.scaffold)),
