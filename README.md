@@ -25,7 +25,10 @@ Repository tooling (not part of the planning engine):
 | `npm run verify` | Lint, typecheck, tests, `check:policy`, `check:ledger` and build: the gate before every push |
 | `npm run check:policy` | Policy integrity: required references, guard-rail deny rules and hook, gated-merge wiring, CI shape, links, secrets |
 | `npm run check:ledger` | Re-runs only the tests the Graphify ledger cites as evidence and checks its cited documents and commits |
+| `npm run check:ledger -- --since <commit>` | Checks instead that the ledger's changes since the merge base with `<commit>` are allowed (CI runs it with `origin/main`) |
 | `npm run graphify:triage -- <review.json> [--update]` | Triages a Graphify review against the findings ledger (`NEXORA-OP-1` §11) |
+| `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>]` | Finds earlier findings like a defect, in any file or wording, before you investigate it |
+| `npm run ledger:metrics` | Counts the ledger's findings by status, severity, root cause, recurrence and time to resolution |
 | `npm run merge-pr -- <n> [--head <sha>] [--dry-run]` | Gated merge of PR `<n>` into `main` (`NEXORA-OP-1` §2.5) |
 
 Minimal brief (five required fields):
