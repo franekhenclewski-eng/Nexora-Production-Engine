@@ -427,7 +427,15 @@ export function detectDependencies(
   // --- Business systems connected to a capability ("Online shop integrated with our ERP") ----------
   const custom = externalSystemAccess(features, workflows);
   const usedIds = new Set(custom.map((dep) => dep.id));
-  for (const feature of features.filter(connectsBusinessSystem)) {
+  const named = [
+    ...(["contact-form", "newsletter", "live-chat", "analytics"] as const)
+      .filter((capability) => has(profile, capability))
+      .flatMap((capability) => namedServices(brief, features, capability)),
+    ...(["payments", "booking"] as const)
+      .filter((capability) => has(profile, capability))
+      .flatMap((capability) => namedProviders(brief, features, capability)),
+  ];
+  for (const feature of features.filter((candidate) => connectsBusinessSystem(candidate, named))) {
     const id = uniqueId(`external-system-${slugify(feature.source)}`, usedIds);
     usedIds.add(id);
     add({ ...systemAccess(feature.source), id, neededBy: integratingWorkflow(feature.capabilities, commerce) });

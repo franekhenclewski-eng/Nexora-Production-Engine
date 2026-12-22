@@ -17,6 +17,7 @@ import {
   requiredPlatforms,
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
+import { SERVICES, SUITES } from "./known-services.js";
 import { furtherLanguageFeatures } from "./locale.js";
 import { isDynamicProfile } from "./profile.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
@@ -466,7 +467,7 @@ const NON_PROVIDER_TOOL_TERMS = [
  * known non-provider only when it hints at no payments, booking or shop: otherwise it stays a
  * provider candidate (see unrecognizedMustUse).
  */
-const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED = [
+const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED: readonly string[] = [
   // Workspace, collaboration and automation tools (Notion is also used as a headless CMS).
   "notion",
   "slack",
@@ -491,15 +492,17 @@ const NON_PROVIDER_TOOL_TERMS_UNLESS_HINTED = [
   "zoom",
   "microsoft teams",
   "discord",
-  // Analytics, consent, social and AI tools.
-  "hotjar",
+  // Mailing, chat, form and analytics services.
+  ...Object.values(SERVICES).flat(),
+  ...Object.values(SUITES).flat(),
+  // Consent, social and AI tools.
   "cookiebot",
   "instagram",
   "facebook",
   "pixel",
   "chatgpt",
   "openai",
-] as const;
+];
 
 /** Shop wording that, next to a social/workspace tool name, may name a commerce product ("Instagram Shopping", "Facebook Marketplace"). */
 const SHOP_HINT_TERMS = ["shop*", "store", "sklep*", "marketplace*", "commerce", "ecommerce", "e commerce"] as const;
