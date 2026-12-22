@@ -77,7 +77,8 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P20 | ci: checkout persist-credentials false and dev-inclusive audit | In progress |
 | P21 | ci: dependabot configuration | In progress |
 | P23 | ledger: unambiguous test evidence | In progress |
-| P10–P14, P16–P18, P22, P24–P27 | As planned in §3 | Planned |
+| P24 | ledger: schema Phase A | In progress |
+| P10–P14, P16–P18, P22, P25–P27 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
 baseline snapshot; the final engineering report re-assesses every component against it.
@@ -252,8 +253,8 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 050 | Severity and category are free text (severity mixes risk, nit, bug and medium; 51 entries "unknown") | low | P | graphify-ledger.ts:60-61 | Optional `severityLevel` enum, `rootCauseCategory` (the assignment's 14 (functional, architectural, integration, data contract, type or schema, dependency, security, performance, reliability, configuration, documentation, test infrastructure, tooling or CI, policy violation) plus permission-guard-bypass), `rootCauseGroup`, `relatedTo`. | Unknown enum refused; self or missing relatedTo refused. |
 | 051 | The STATUS ledger test asserts only the total and the open count | low | P | tests/graphify-ledger.test.ts:1362-1371; STATUS:20,119 | Assert "<n> `<status>`" for every non-zero status. Applied in P7 (both STATUS ledger statements give every status's real count, the open count always and any other absent status as 0 or not at all, and name the entries that are neither fixed nor open; a self-check covers both phrasings, a stale count and an unnamed entry). | The extended test. |
 | 052 | No pre-investigation lookup, no correlation across files or wording, no metrics | info | P (feature) | graphify-ledger.ts:381-409; triage-cli.ts:218-293 | Read-only `ledger:lookup` and `ledger:metrics` in a new non-gate module. They never affect triage. | New tests/ledger-registry.test.ts: 7 cases. |
-| 053 | A schema extension must roll out in two phases, because main's strict schema judges the PR's ledger | low | D | graphify-ledger.ts:49-50,109-114; merge-pr-cli.ts:337-344; check-policy.mjs:341 | Document it in GRAPHIFY-LEDGER.md: Phase A adds `.optional()` fields only (no `.default()`, version stays 1); Phase B fills the data. | Repo ledger parses unchanged; parse/stringify adds no keys. |
-| 054 | No fails-before evidence that a test reproduced the defect | low | L (data field in P24) | graphify-ledger.ts:85-87; graphify-evidence.ts:48-69 | Optional `verification` data now; a `--fails-before` worktree run later. | Later: a test that passes at failsBefore is reported. |
+| 053 | A schema extension must roll out in two phases, because main's strict schema judges the PR's ledger | low | D | graphify-ledger.ts:49-50,109-114; merge-pr-cli.ts:337-344; check-policy.mjs:341 | Document it in GRAPHIFY-LEDGER.md: Phase A adds `.optional()` fields only (no `.default()`, version stays 1); Phase B fills the data. Applied in P24 (GRAPHIFY-LEDGER.md "Extending the schema" documents the rule and graphify-ledger.ts adds the optional fields of §4 with their cross-entry checks; tests in graphify-ledger.test.ts cover the byte-for-byte round trip of the repo ledger, each field accepted and refused, the state, duplicate, relation and external id rules, and `--update` keeping the fields). | Repo ledger parses unchanged; parse/stringify adds no keys. |
+| 054 | No fails-before evidence that a test reproduced the defect | low | L (data field in P24) | graphify-ledger.ts:85-87; graphify-evidence.ts:48-69 | Optional `verification` data now; a `--fails-before` worktree run later. Schema fields added in P24. | Later: a test that passes at failsBefore is reported. |
 | 055 | Reconciliation with Graphify is one-way (8 stale open findings in Graphify's summary) | info | L | STATUS:20; GRAPHIFY-LEDGER.md:67-69 | Later: `graphify:triage --reply`, posting only after approval. | Reply contains the GF id, status and evidence. |
 
 ### 2.7 Missing regression tests

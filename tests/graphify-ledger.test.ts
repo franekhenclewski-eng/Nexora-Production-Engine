@@ -6,7 +6,13 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { MIN_TEST_NEEDLE, checkEvidence, citedTestFiles, runCitedTests, splitEvidence } from "../src/quality/graphify-evidence.js";
 import {
+  LEDGER_ORIGINS,
+  LEDGER_STATES,
   LEDGER_STATUSES,
+  LedgerEntrySchema,
+  RECURRENCE_OUTCOMES,
+  ROOT_CAUSE_CATEGORIES,
+  SEVERITY_LEVELS,
   type Ledger,
   type ReviewFinding,
   matchFinding,
@@ -129,6 +135,160 @@ describe("ledger schema", () => {
     ).toThrow(/recorded in GF-0001 and GF-0002/);
     expect(() => parse({ ...base, status: "open", firstSeenAt: "2026-02-31", lastSeenAt: "2026-02-31" })).toThrow(/calendar date/);
     expect(() => parse({ ...base, status: "open", lastSeenAt: "2026-12-19" })).toThrow(/before firstSeenAt/);
+  });
+
+  describe("Part I P24 optional fields (schema Phase A)", () => {
+    const open = { ...base, status: "open" };
+    const fixed = { ...base, ...FIXED };
+    const dismissed = { ...base, status: "false-positive", resolution: WHY, evidence: ["test:tests/x.test.ts › y"] };
+    const accepted = { ...base, status: "user-accepted", resolution: "r", evidence: ["user-decision:chat 2026-12-20"] };
+    const byStatus: Record<string, object> = { open, fixed, "false-positive": dismissed, "user-accepted": accepted };
+    const second = { id: "GF-0002" };
+    const recurrence = { key: KEY1, commit: HEAD_B, date: "2026-12-21", outcome: "pending" };
+    const item = { date: "2026-12-21", from: "fixed", to: "reopened", reason: "the test fails again" };
+
+    it("the repository's ledger parses to the same data and round-trips byte for byte: parsing adds no key", () => {
+      const bytes = readFileSync(join(ROOT, DEFAULT_LEDGER), "utf8");
+      expect(`${JSON.stringify(parseLedger(JSON.parse(bytes)), null, 2)}\n`).toBe(bytes);
+    });
+
+    it.each<[string, unknown]>([
+      ...LEDGER_ORIGINS.map((v): [string, unknown] => ["origin", v]),
+      ...ROOT_CAUSE_CATEGORIES.map((v): [string, unknown] => ["rootCauseCategory", v]),
+      ...SEVERITY_LEVELS.map((v): [string, unknown] => ["severityLevel", v]),
+      ["externalIds", ["review-1", "review-2"]],
+      ["rootCauseGroup", "input parsing"],
+      ["recurrences", [recurrence]],
+      ...RECURRENCE_OUTCOMES.map((outcome): [string, unknown] => ["recurrences", [{ ...recurrence, outcome, note: "why" }]]),
+      ["history", [item, { ...item, from: "new", to: "confirmed" }]],
+      ["resolvedAt", "2026-12-21"],
+      ["verification", { failsBefore: "abcdef1", fixedIn: HEAD_B }],
+      ["verification", { fixedIn: "abcdef1" }],
+    ])("accepts %s %j and keeps it unchanged", (field, value) => {
+      const parsed = parse({ ...fixed, [field]: value }).entries[0]!;
+      expect(parsed[field as keyof typeof parsed]).toEqual(value);
+    });
+
+    it.each<[string, unknown]>([
+      ["origin", "rumour"],
+      ["origin", null],
+      ["externalIds", [""]],
+      ["externalIds", "review-1"],
+      ["state", "done"],
+      ["duplicateOf", "GF-1"],
+      ["relatedTo", ["0002"]],
+      ["rootCauseGroup", " "],
+      ["rootCauseCategory", "bug"],
+      ["severityLevel", "nit"],
+      ["recurrences", [{ ...recurrence, key: "xyz" }]],
+      ["recurrences", [{ ...recurrence, commit: "abc" }]],
+      ["recurrences", [{ ...recurrence, date: "2026-02-31" }]],
+      ["recurrences", [{ ...recurrence, outcome: "unsure", note: "why" }]],
+      ["recurrences", [{ ...recurrence, extra: 1 }]],
+      ["recurrences", [{ key: KEY1, commit: HEAD_B, date: "2026-12-21" }]],
+      ["history", [{ ...item, date: "21.12.2026" }]],
+      ["history", [{ ...item, from: "broken" }]],
+      ["history", [{ ...item, to: "broken" }]],
+      ["history", [{ ...item, reason: "" }]],
+      ["history", [{ date: "2026-12-21", from: "fixed", to: "open" }]],
+      ["history", [{ ...item, extra: 1 }]],
+      ["resolvedAt", "2026-02-31"],
+      ["verification", { failsBefore: "HEAD" }],
+      ["verification", { fixedIn: "main" }],
+      ["verification", { extra: "abcdef1" }],
+    ])("refuses %s %j", (field, value) => {
+      const result = LedgerEntrySchema.safeParse({ ...fixed, [field]: value });
+      expect(result.success).toBe(false);
+      // Refused for its value: an unknown key would be refused without a path.
+      expect(result.error!.issues.map((i) => i.path[0])).toContain(field);
+    });
+
+    it("a classified recurrence needs a note; a pending one does not", () => {
+      for (const outcome of RECURRENCE_OUTCOMES.filter((o) => o !== "pending")) {
+        expect(() => parse({ ...fixed, recurrences: [{ ...recurrence, outcome }] }), outcome).toThrow(/needs a note/);
+      }
+      expect(() => parse({ ...fixed, recurrences: [recurrence] })).not.toThrow();
+    });
+
+    it("allows exactly the states of PART-I.md §4 for each status, and no state at all", () => {
+      const allowed: Record<string, string[]> = {
+        open: ["new", "investigating", "confirmed", "known-open", "reopened"],
+        fixed: ["stale"],
+        "false-positive": ["not-actionable"],
+        "user-accepted": [],
+      };
+      for (const status of LEDGER_STATUSES) {
+        expect(() => parse(byStatus[status]!), status).not.toThrow();
+        for (const state of LEDGER_STATES.filter((s) => s !== "duplicate")) {
+          const attempt = () => parse({ ...byStatus[status], state });
+          if (allowed[status]!.includes(state)) expect(attempt, `${status}/${state}`).not.toThrow();
+          else expect(attempt, `${status}/${state}`).toThrow(new RegExp(`state ${state} does not belong to status ${status}`));
+        }
+        // A duplicate has its canonical entry's status, whichever it is.
+        expect(() => parse(byStatus[status]!, { ...byStatus[status], ...second, state: "duplicate", duplicateOf: "GF-0001" }), status).not.toThrow();
+      }
+    });
+
+    it("state duplicate and duplicateOf need each other", () => {
+      expect(() => parse(fixed, { ...fixed, ...second, state: "duplicate" })).toThrow(/state duplicate needs duplicateOf/);
+      expect(() => parse(fixed, { ...fixed, ...second, duplicateOf: "GF-0001" })).toThrow(/duplicateOf needs state duplicate/);
+      expect(() => parse(fixed, { ...fixed, ...second, state: "stale", duplicateOf: "GF-0001" })).toThrow(/duplicateOf needs state duplicate/);
+    });
+
+    it("duplicateOf names an existing, other entry that is no duplicate itself: no chains, no cycles", () => {
+      const duplicate = (id: string, duplicateOf: string) => ({ ...fixed, id, state: "duplicate", duplicateOf });
+      expect(() => parse(duplicate("GF-0001", "GF-0009"))).toThrow(/names GF-0009, which does not exist/);
+      expect(() => parse(duplicate("GF-0001", "GF-0001"))).toThrow(/duplicateOf names the entry itself/);
+      expect(() => parse(fixed, duplicate("GF-0002", "GF-0001"), duplicate("GF-0003", "GF-0002"))).toThrow(/GF-0003: duplicateOf names GF-0002, itself a duplicate/);
+      expect(() => parse(duplicate("GF-0001", "GF-0002"), duplicate("GF-0002", "GF-0001"))).toThrow(/no chains or cycles/);
+      // Two duplicates of one entry, one of them recorded before it.
+      expect(() => parse(duplicate("GF-0001", "GF-0002"), { ...fixed, ...second }, duplicate("GF-0003", "GF-0002"))).not.toThrow();
+    });
+
+    it("a duplicate has its canonical entry's status", () => {
+      const link = { ...second, state: "duplicate", duplicateOf: "GF-0001" };
+      expect(() => parse(open, { ...fixed, ...link })).toThrow(/GF-0002: a duplicate has its canonical entry's status: fixed, but GF-0001 is open/);
+      expect(() => parse(fixed, { ...open, ...link })).toThrow(/open, but GF-0001 is fixed/);
+    });
+
+    it("a duplicate may leave its resolution and evidence to its canonical entry, but only the user dismisses a blocking one", () => {
+      const link = { ...base, ...second, state: "duplicate", duplicateOf: "GF-0001" };
+      expect(() => parse(fixed, { ...link, status: "fixed" })).not.toThrow();
+      expect(() => parse(accepted, { ...link, status: "user-accepted", resolution: "See GF-0001." })).not.toThrow();
+      expect(() => parse(dismissed, { ...link, status: "false-positive" })).not.toThrow();
+      // The canonical entry still has to meet the rules.
+      expect(() => parse({ ...base, status: "fixed" }, { ...link, status: "fixed" })).toThrow(/GF-0001: status fixed needs a resolution/);
+      const decided = { evidence: ["user-decision:chat 2026-12-20"] };
+      for (const blocking of [true, "unknown"]) {
+        const duplicate = { ...link, status: "false-positive", blocking };
+        expect(() => parse(dismissed, duplicate)).toThrow(/GF-0002: a duplicate that is or may be blocking needs user-decision/);
+        expect(() => parse(dismissed, { ...duplicate, ...decided })).not.toThrow();
+        expect(() => parse({ ...dismissed, ...decided }, duplicate)).not.toThrow();
+      }
+    });
+
+    it("relatedTo names existing, other entries", () => {
+      expect(() => parse({ ...open, relatedTo: ["GF-0002"] }, { ...fixed, ...second, relatedTo: ["GF-0001"] })).not.toThrow();
+      expect(() => parse({ ...open, relatedTo: ["GF-0001"] })).toThrow(/relatedTo names the entry itself/);
+      expect(() => parse({ ...open, relatedTo: ["GF-0002"] })).toThrow(/relatedTo names GF-0002, which does not exist/);
+    });
+
+    it("an external id is recorded once in the whole ledger", () => {
+      expect(() => parse({ ...open, externalIds: ["review-1"] }, { ...open, ...second, externalIds: ["review-2"] })).not.toThrow();
+      expect(() => parse({ ...open, externalIds: ["review-1"] }, { ...open, ...second, externalIds: ["review-1"] })).toThrow(
+        /GF-0002: external id review-1 is already recorded in GF-0001/,
+      );
+      expect(() => parse({ ...open, externalIds: ["review-1", "review-1"] })).toThrow(/already recorded/);
+    });
+
+    it("known limitation: the GF-0045 reopen leaves the state alone, so an entry marked not-actionable fails the whole recording", () => {
+      const keyed = { ...dismissed, graphifyKeys: [KEY1] };
+      const blockingReview = review([finding({ key: KEY1 })], HEAD_B, { blocking_count: 1 });
+      expect(recordReview(parse(keyed), blockingReview, "2026-12-21").entries[0]).toMatchObject({ status: "open", blocking: true });
+      expect(() => recordReview(parse({ ...keyed, state: "not-actionable" }), blockingReview, "2026-12-21")).toThrow(
+        /state not-actionable does not belong to status open/,
+      );
+    });
   });
 });
 
@@ -659,6 +819,36 @@ describe("graphify-triage CLI", () => {
     const saved = parseLedger(JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8")));
     expect(saved.entries.map((e) => [e.id, e.firstSeenAt])).toEqual([["GF-0001", "2026-12-19"]]);
     expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd).output).toContain("known open: 1");
+  });
+
+  it("Part I P24 --update keeps every optional field of the entries it updates and of those it does not", () => {
+    const cwd = setup({ head_sha: HEAD_B, findings: [finding({ key: KEY1 })] });
+    const entry = { title: "t", aliases: [], sources: [], file: "f.ts", symbol: "s", category: "bug", severity: "nit", blocking: false, ...FIXED, heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-20" };
+    const optional = {
+      origin: "agent-review",
+      externalIds: ["review-1"],
+      state: "stale",
+      relatedTo: ["GF-0002"],
+      rootCauseGroup: "input parsing",
+      rootCauseCategory: "data-contract",
+      severityLevel: "low",
+      recurrences: [
+        { key: KEY1, commit: HEAD_A, date: "2026-12-20", outcome: "stale", note: "the test passes on that commit" },
+        { key: KEY1, commit: HEAD_B, date: "2026-12-20", outcome: "pending" },
+      ],
+      history: [{ date: "2026-12-20", from: "open", to: "fixed", reason: "fixed with a test" }],
+      resolvedAt: "2026-12-20",
+      verification: { failsBefore: "abcdef1", fixedIn: "abcdef2" },
+    };
+    const link = { state: "duplicate", duplicateOf: "GF-0001" };
+    const entries = [
+      { id: "GF-0001", graphifyKeys: [KEY1], ...entry, ...optional },
+      { id: "GF-0002", graphifyKeys: [KEY2], ...entry, ...link },
+    ];
+    writeFileSync(join(cwd, "ledger.json"), JSON.stringify({ version: 1, repository: "r", entries }));
+    expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_B, "--update", "--date", "2026-12-21"], cwd).updated).toBe(true);
+    const saved = JSON.parse(readFileSync(join(cwd, "ledger.json"), "utf8")).entries;
+    expect(saved).toEqual([{ ...entries[0], aliases: [finding().title], heads: [HEAD_A, HEAD_B], lastSeenAt: "2026-12-21", blocking: "unknown" }, entries[1]]);
   });
 
   it("R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note", () => {

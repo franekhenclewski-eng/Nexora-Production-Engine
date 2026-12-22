@@ -48,6 +48,49 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
   every match with its status), each `doc:` file contains its text, and each `commit:` exists (CI fetches full
   history; a shallow clone skips the commit check with a note). A `<test name>` must be at least 12 characters.
 
+### Optional fields
+
+Added in Stage I Part I (P24; design: [PART-I.md §4](../roadmap/stage-1/PART-I.md#4-error-intelligence-design-summary)).
+An entry may leave out any of them, and nothing fills in a default. `status` stays authoritative: apart from the
+schema check, triage and the merge gate read none of these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `origin` | What detected the finding: `graphify` (also when absent) · `agent-review` · `pr-review` · `ci` (CI or a local check) · `codeql` · `dependabot` · `npm-audit` · `runtime` · `user-report` |
+| `externalIds` | Identities from other sources, e.g. an independent review's label; each is recorded once in the whole ledger |
+| `state` | Refines `status`. `open`: `new` (also when absent), `investigating`, `confirmed`, `known-open`, `reopened`; `fixed`: `stale`; `false-positive`: `not-actionable`; any status: `duplicate` |
+| `duplicateOf` | The canonical entry of a duplicate; present exactly when `state` is `duplicate`. It names an existing other entry that is not a duplicate itself, with the same `status` |
+| `relatedTo` | Ids of other existing entries |
+| `rootCauseGroup` | A name shared by the entries with one root cause |
+| `rootCauseCategory` | `functional` · `architectural` · `integration` · `data-contract` · `type-or-schema` · `dependency` · `security` · `performance` · `reliability` · `configuration` · `documentation` · `test-infrastructure` · `tooling-or-ci` · `policy-violation` · `permission-guard-bypass` |
+| `severityLevel` | `critical` · `high` · `medium` · `low` · `info` (`severity` keeps Graphify's wording) |
+| `recurrences` | Append-only re-posts of a resolved finding: `key`, `commit`, `date`, `outcome` and `note`. Outcomes: `pending` (not classified yet), `regression` (the defect is back), `stale` (false alarm: the fix still holds on that commit), `not-actionable` (false alarm: the dismissal, or the risk the user accepted, still stands). Every outcome except `pending` needs a `note` with its evidence |
+| `history` | Append-only changes: `date`, `from` and `to` (a status or a state), `reason` |
+| `resolvedAt` | Date of the resolution |
+| `verification` | `failsBefore` (a commit on which the regression test fails) and `fixedIn` (the commit with the fix); both optional |
+
+A duplicate may leave out `resolution` and `evidence`, or only point to its canonical entry's: that entry has the same
+status and must meet the rules above itself. A duplicate dismissed as `false-positive` whose `blocking` is `true` or
+`unknown` still needs `user-decision:` evidence, its own or its canonical entry's.
+
+The schema checks one version of the ledger. Which change of state is allowed, and that the append-only lists only
+grow, compares two versions; P25 adds that check.
+
+### Extending the schema
+
+The merge gate runs from `main`, and `main`'s schema is strict: it refuses a PR whose ledger holds a field it does not
+know. So a new field takes two PRs:
+
+1. **Phase A, schema only.** Add the field to `src/quality/graphify-ledger.ts` as `.optional()`, never `.default()`
+   (a default would add the key to every entry on the next `--update`, which `main`'s schema then refuses). `version`
+   stays 1. No ledger entry uses the field in this PR.
+2. **Phase B, data.** Only after Phase A is merged may a PR write the field into `graphify-ledger.json`.
+
+Before Phase B writes `state` or `duplicateOf` (P25, P26): when `--update` reopens an entry (GF-0045, step 3 below), it
+changes `status` and leaves the other fields alone. An entry with `state: not-actionable`, or one that is linked to
+another by `duplicateOf`, then no longer meets the schema, and the whole `--update` fails without writing anything. P25
+has to handle this reopen before such data exists.
+
 ## Procedure after every push
 
 1. Wait for the Graphify review of the current head (a finished head review that reports findings is triaged before

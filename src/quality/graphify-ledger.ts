@@ -16,6 +16,52 @@ import { z } from "zod";
 export const LEDGER_STATUSES = ["open", "fixed", "false-positive", "user-accepted"] as const;
 export type LedgerStatus = (typeof LEDGER_STATUSES)[number];
 
+// Optional fields of Stage I Part I, schema Phase A (docs/roadmap/stage-1/PART-I.md §4; meaning and rollout:
+// docs/quality/GRAPHIFY-LEDGER.md "Optional fields" and "Extending the schema"). All `.optional()`, never
+// `.default()`: main's strict schema judges a PR's ledger, so parsing must add no key.
+
+/** Refines `status`, which stays authoritative. An open entry without a state is new. */
+export const LEDGER_STATES = ["new", "investigating", "confirmed", "known-open", "reopened", "duplicate", "not-actionable", "stale"] as const;
+export type LedgerState = (typeof LEDGER_STATES)[number];
+
+/** The states each status may carry (PART-I.md §4 "State mapping"). A duplicate has its canonical entry's status. */
+export const STATES_BY_STATUS: Record<LedgerStatus, readonly LedgerState[]> = {
+  open: ["new", "investigating", "confirmed", "known-open", "reopened", "duplicate"],
+  fixed: ["stale", "duplicate"],
+  "false-positive": ["not-actionable", "duplicate"],
+  "user-accepted": ["duplicate"],
+};
+
+/** What detected the finding (absent: Graphify). `ci`: CI or a local check (tests, lint, types, policy). */
+export const LEDGER_ORIGINS = ["graphify", "agent-review", "pr-review", "ci", "codeql", "dependabot", "npm-audit", "runtime", "user-report"] as const;
+
+export const SEVERITY_LEVELS = ["critical", "high", "medium", "low", "info"] as const;
+
+export const ROOT_CAUSE_CATEGORIES = [
+  "functional",
+  "architectural",
+  "integration",
+  "data-contract",
+  "type-or-schema",
+  "dependency",
+  "security",
+  "performance",
+  "reliability",
+  "configuration",
+  "documentation",
+  "test-infrastructure",
+  "tooling-or-ci",
+  "policy-violation",
+  "permission-guard-bypass",
+] as const;
+
+/**
+ * Outcome of a re-post of a resolved finding: `pending` until it is classified; `regression`: the defect is
+ * back; otherwise a false alarm: `stale` (the fix still holds on that commit) or `not-actionable` (the
+ * dismissal, or the risk the user accepted, still stands).
+ */
+export const RECURRENCE_OUTCOMES = ["pending", "regression", "stale", "not-actionable"] as const;
+
 /**
  * Evidence kinds:
  *  - `test:<path under tests/> › <text>` — <text> must be part of the full name of a PASSING test in
@@ -29,6 +75,8 @@ export const EVIDENCE_PATTERN =
 
 const text = z.string().trim().min(1);
 const headSha = z.string().regex(/^[0-9a-f]{7,64}$/, "head SHA must be 7-64 lowercase hex characters");
+const commitSha = z.string().regex(/^[0-9a-f]{7,64}$/, "commit SHA must be 7-64 lowercase hex characters");
+const entryId = z.string().regex(/^GF-\d{4,}$/, "id must look like GF-0001");
 /** A real calendar date, YYYY-MM-DD. */
 const isoDate = z
   .string()
@@ -46,9 +94,29 @@ export const GRAPHIFY_BOT = "graphify-labs[bot]";
 /** Minimum length of the technical justification of a false positive. */
 export const MIN_FALSE_POSITIVE_JUSTIFICATION = 40;
 
+const RecurrenceSchema = z
+  .strictObject({
+    /** The Graphify key of the re-posted finding, and the commit it was posted on. */
+    key: graphifyKey,
+    commit: commitSha,
+    date: isoDate,
+    outcome: z.enum(RECURRENCE_OUTCOMES),
+    /** Why the outcome was given, with its evidence; required once the recurrence is classified. */
+    note: text.optional(),
+  })
+  .superRefine((recurrence, ctx) => {
+    if (recurrence.outcome !== "pending" && recurrence.note === undefined) {
+      ctx.addIssue({ code: "custom", message: `recurrence outcome ${recurrence.outcome} needs a note` });
+    }
+  });
+
+/** Statuses and states share no value, so one value says which of the two changed. */
+const statusOrState = z.enum([...LEDGER_STATUSES, ...LEDGER_STATES]);
+const HistoryItemSchema = z.strictObject({ date: isoDate, from: statusOrState, to: statusOrState, reason: text });
+
 export const LedgerEntrySchema = z
   .strictObject({
-    id: z.string().regex(/^GF-\d{4,}$/, "id must look like GF-0001"),
+    id: entryId,
     title: text,
     aliases: z.array(text).default([]),
     /** Graphify's stable keys for this finding (one finding may be re-keyed by Graphify over time). */
@@ -74,10 +142,38 @@ export const LedgerEntrySchema = z
     resolution: text.optional(),
     evidence: z.array(z.string().regex(EVIDENCE_PATTERN, "unknown or malformed evidence")).default([]),
     notes: text.optional(),
+    origin: z.enum(LEDGER_ORIGINS).optional(),
+    /** Identities given by other sources (e.g. an independent review's label); each belongs to one entry. */
+    externalIds: z.array(text).optional(),
+    state: z.enum(LEDGER_STATES).optional(),
+    /** The canonical entry of a duplicate (state `duplicate`). */
+    duplicateOf: entryId.optional(),
+    relatedTo: z.array(entryId).optional(),
+    rootCauseGroup: text.optional(),
+    rootCauseCategory: z.enum(ROOT_CAUSE_CATEGORIES).optional(),
+    severityLevel: z.enum(SEVERITY_LEVELS).optional(),
+    /** Re-posts of the finding after it was resolved; append-only. */
+    recurrences: z.array(RecurrenceSchema).optional(),
+    /** Changes of status or state; append-only. */
+    history: z.array(HistoryItemSchema).optional(),
+    resolvedAt: isoDate.optional(),
+    /** `failsBefore`: a commit on which the regression test fails; `fixedIn`: the commit with the fix. */
+    verification: z.strictObject({ failsBefore: commitSha.optional(), fixedIn: commitSha.optional() }).optional(),
   })
   .superRefine((entry, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message: `${entry.id}: ${message}` });
     const has = (prefix: string) => entry.evidence.some((e) => e.startsWith(prefix));
+    if (new Set(entry.heads).size !== entry.heads.length) issue("duplicate head SHA");
+    if (entry.lastSeenAt < entry.firstSeenAt) issue("lastSeenAt is before firstSeenAt");
+    if (entry.state !== undefined && !STATES_BY_STATUS[entry.status].includes(entry.state)) {
+      issue(`state ${entry.state} does not belong to status ${entry.status} (allowed: ${STATES_BY_STATUS[entry.status].join(", ")})`);
+    }
+    if (entry.state === "duplicate" && entry.duplicateOf === undefined) issue("state duplicate needs duplicateOf");
+    if (entry.duplicateOf !== undefined && entry.state !== "duplicate") issue("duplicateOf needs state duplicate");
+    if (entry.relatedTo?.includes(entry.id)) issue("relatedTo names the entry itself");
+    // A duplicate may leave its resolution and evidence to its canonical entry, which has the same status and meets
+    // the rules below itself; LedgerSchema checks that link, and who dismissed a duplicate that may be blocking.
+    if (entry.state === "duplicate") return;
     if (entry.status !== "open") {
       if (!entry.resolution) issue(`status ${entry.status} needs a resolution`);
       if (entry.evidence.length === 0) issue(`status ${entry.status} needs evidence`);
@@ -102,8 +198,6 @@ export const LedgerEntrySchema = z
             : "a blocking finding";
       issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
     }
-    if (new Set(entry.heads).size !== entry.heads.length) issue("duplicate head SHA");
-    if (entry.lastSeenAt < entry.firstSeenAt) issue("lastSeenAt is before firstSeenAt");
   });
 
 export const LedgerSchema = z
@@ -124,6 +218,33 @@ export const LedgerSchema = z
         const other = owner.get(key);
         if (other && other !== entry.id) ctx.addIssue({ code: "custom", message: `Graphify key ${key.slice(0, 12)}… is recorded in ${other} and ${entry.id}` });
         owner.set(key, entry.id);
+      }
+    }
+    const byId = new Map(ledger.entries.map((e) => [e.id, e]));
+    const externalOwner = new Map<string, string>();
+    for (const entry of ledger.entries) {
+      const issue = (message: string) => ctx.addIssue({ code: "custom", message: `${entry.id}: ${message}` });
+      for (const externalId of entry.externalIds ?? []) {
+        const other = externalOwner.get(externalId);
+        if (other) issue(`external id ${externalId} is already recorded in ${other}`);
+        externalOwner.set(externalId, entry.id);
+      }
+      for (const id of entry.relatedTo ?? []) if (!byId.has(id)) issue(`relatedTo names ${id}, which does not exist`);
+      if (entry.duplicateOf === undefined) continue;
+      const canonical = byId.get(entry.duplicateOf);
+      if (entry.duplicateOf === entry.id) {
+        issue("duplicateOf names the entry itself");
+      } else if (!canonical) {
+        issue(`duplicateOf names ${entry.duplicateOf}, which does not exist`);
+      } else if (canonical.state === "duplicate" || canonical.duplicateOf !== undefined) {
+        // The canonical entry is never a duplicate itself, which rules out chains and cycles.
+        issue(`duplicateOf names ${canonical.id}, itself a duplicate: name its canonical entry (no chains or cycles)`);
+      } else {
+        if (entry.status !== canonical.status) issue(`a duplicate has its canonical entry's status: ${entry.status}, but ${canonical.id} is ${canonical.status}`);
+        const decided = [...entry.evidence, ...canonical.evidence].some((e) => e.startsWith("user-decision:"));
+        if (entry.status === "false-positive" && entry.blocking !== false && !decided) {
+          issue(`a duplicate that is or may be blocking needs user-decision: evidence, its own or that of ${canonical.id} (only the user accepts a risk)`);
+        }
       }
     }
   });
