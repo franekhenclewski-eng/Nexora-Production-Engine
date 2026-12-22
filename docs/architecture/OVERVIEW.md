@@ -39,12 +39,15 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
 
 The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
 `mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
-`isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
-shared domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts`
-imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and six,
-among them `requiredPlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
-module-ownership review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II: move
-the shared tables into a `src/knowledge/` leaf module so imports run one way.
+`isDynamicProfile` from `src/analysis/`, so the two directories depend on each other. `src/brief/schema.ts` and
+`src/workflows/planner.ts` also take a constant from each other's directory (`KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`), which
+joins the four directories in one loop. No file imports itself through a chain at run time; counting the type-only
+import of `ProjectBrief`, `src/types.ts`, `src/brief/schema.ts` and `src/workflows/schema.ts` form a cycle. Shared
+domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts` imports
+five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and six, among them
+`requiredPlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the module-ownership
+review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II, for both loops: move the
+shared tables and constants into a `src/knowledge/` leaf module so imports run one way.
 
 ## 2. Modules
 

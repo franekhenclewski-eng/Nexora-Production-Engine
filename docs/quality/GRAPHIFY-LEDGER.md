@@ -63,7 +63,7 @@ merge gate read none of these fields.
 | --- | --- |
 | `origin` | What detected the finding: `graphify` (also when absent) · `agent-review` · `pr-review` · `ci` (CI or a local check) · `codeql` · `dependabot` · `npm-audit` · `runtime` · `user-report` |
 | `externalIds` | Identities from other sources, e.g. an independent review's label; each is recorded once in the whole ledger |
-| `state` | Refines `status`. `open`: `new` (also when absent; until P25, `--update` also leaves a reopened entry without a state), `investigating`, `confirmed`, `known-open`, `reopened`; `fixed`: `stale`; `false-positive`: `not-actionable`; any status: `duplicate` |
+| `state` | Refines `status`. `open`: `new` (also when absent), `investigating`, `confirmed`, `known-open`, `reopened`; `fixed`: `stale`; `false-positive`: `not-actionable`; any status: `duplicate` |
 | `duplicateOf` | The canonical entry of a duplicate; present exactly when `state` is `duplicate`. It names an existing other entry that is not a duplicate itself, with the same `status` |
 | `relatedTo` | Ids of other existing entries |
 | `rootCauseGroup` | A name shared by the entries with one root cause |

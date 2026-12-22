@@ -61,6 +61,8 @@ U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `
 The optional `project.slug` names the project's folders: lower-case ASCII letters and digits joined by single hyphens,
 at most `MAX_SLUG_LENGTH` (40) characters, and not a name OneDrive and Windows reserve, such as `con`; without it the
 slug is derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`), and `nexora validate` prints it.
+The optional `business.domain` names the domain the new website will use, when it is already decided (`example.com`); the
+plan then does not ask for one.
 An error about a field names its path; `nexora` heads errors about reading the file "Cannot load brief" and errors
 about its content "Invalid brief".
 
