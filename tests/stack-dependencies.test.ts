@@ -668,6 +668,10 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     "Online shop with FAQ integration",
     "Online payments integrated with Visa and Mastercard",
     "Mapa dojazdu zintegrowana z Google",
+    "Rezerwacje online zintegrowane z kalendarzem Google",
+    "Newsletter zintegrowany z Kalendarzem wydarzeń",
+    "Online shop integrated with United Kingdom delivery",
+    "Sklep internetowy zintegrowany z Wielką Brytanią",
   ])("review: the ordinary words of %j are no system to give access to", (feature) => {
     expect(planned([feature]).features[0]?.capabilities).not.toEqual([]);
     expect(access([feature])).toEqual([]);
@@ -684,6 +688,13 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     "Online shop synced with SAP to Germany",
     "Online shop integrated with Media Expert",
     "Online payments integrated with Swedbank",
+    "Integracja z Kalendarzem Google",
+    "Integracja z kalendarzem Google",
+    "Formularz kontaktowy zintegrowany z Kalendarzem Google",
+    "Sklep internetowy zintegrowany z kalendarzem Outlook",
+    "Integracja ze Sklepem Allegro",
+    "Integration with Swiss Post",
+    "Online shop integrated with American Express",
   ])("review: %j still needs access", (feature) => {
     expect(access([feature])).toHaveLength(1);
   });

@@ -129,15 +129,17 @@ const COINED_NAME = `${NO_SYSTEM}\\p{L}*\\p{Lu}\\p{Ll}*\\p{Lu}[\\p{L}\\p{N}]*`;
 /** Capitalised words after "with" that name people, places, times or a part of the site, not a product. */
 const NO_PRODUCT = [
   "(?!(?:Local|Nature|Community|Children|Parents|Seniors|Residents|Natur|Społeczn|Lokaln|Mieszka|Rodzic|Senior|Dzie|Ukrai|Pol(?:and|ish|sk|ak)|Europ)\\p{L}*)",
-  // Countries and their languages, in both languages.
-  "(?!(?:German|Niem[ci]|Franc|French|Spain|Spanish|Hiszpan|Ital|Włoch|Włosk|Austri|Czech|Czesk|Slovak|Słowac|Lithuan|Litw|Norw|Sweden|Swedish|Szwe[cd]|Denmark|Danish|Netherland|Dutch|Holand|Belgi|Switzerland|Swiss|Szwajcar|Ireland|Irish|Irland|Brit|Brytyj|England|English|Angli|Angiel|Scot|Szkoc|Portug|Hungar|Węg|Romania|Rumu|America|Ameryk|United |Wielk))",
+  // Countries and their languages, in both languages; before a second name they start that of a firm ("Swiss Post").
+  "(?!(?:German|Niem[ci]|Franc|French|Spain|Spanish|Hiszpan|Ital|Włoch|Włosk|Austri|Czech|Czesk|Slovak|Słowac|Lithuan|Litw|Norw|Sweden|Swedish|Szwe[cd]|Denmark|Danish|Netherland|Dutch|Holand|Belgi|Switzerland|Swiss|Szwajcar|Ireland|Irish|Irland|Brit|Brytyj|England|English|Angli|Angiel|Scot|Szkoc|Portug|Hungar|Węg|Romania|Rumu|America|Ameryk)\\p{L}*(?!\\p{L}| \\p{Lu}))",
+  "(?!United (?:Kingdom|States)|Wielk\\p{L}+ Brytani)",
   // Months, days and holidays; "Monday" alone is also a product.
   "(?!(?:January|February|March|April|May|June|July|August|September|October|November|December|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Monday(?= (?:to|and|till|until|through|morning|evening)(?!\\p{L}))|Christmas|Easter|Black Friday|Boż\\p{L}+ Narodz\\p{L}+|Świ[ęą]t\\p{L}*|Wielkan\\p{L}+)(?![\\p{L}.]))",
-  // Parts of the site and of the business; "Customer.io" is a product.
-  "(?!(?:(?:About|Contact|Our|Online|Social|Customer|Client|User|Member|Shop|Store|Product|Service|Gallery|Calendar|News)s?|Sklep\\p{L}*|Kalendarz\\p{L}*|Galeri\\p{L}*|Kontakt\\p{L}*|Mediami)(?![\\p{L}.]))",
+  // Parts of the site and of the business; "Customer.io" and "Kalendarz Google" are products.
+  "(?!(?:(?:About|Contact|Our|Online|Social|Customer|Client|User|Member|Shop|Store|Product|Service|Gallery|Calendar|News)s?|Mediami)(?![\\p{L}.]))",
+  "(?!(?:Sklep|Kalendarz|Galeri|Kontakt)\\p{L}*(?![\\p{L}.]| \\p{Lu}))",
 ].join("");
 const NAMED_SYSTEM = [
-  new RegExp(`(?<!\\p{L})${INTEGRATION_WORD}(?: (?!sensoryczn)\\p{Ll}+){0,3}? (?:with|to|z|ze) (?:(?:our|the|naszym) )?${NO_SYSTEM}${NO_PRODUCT}\\p{Lu}\\p{L}{2}`, "u"),
+  new RegExp(`(?<!\\p{L})${INTEGRATION_WORD}(?: (?!sensoryczn)\\p{Ll}+){0,3}? (?:with|to|z|ze) (?:(?:our|the|naszym|kalendarzem) )?${NO_SYSTEM}${NO_PRODUCT}\\p{Lu}\\p{L}{2}`, "u"),
   new RegExp(`(?<!\\p{L})${INTEGRATION_WORD} ${COINED_NAME}`, "u"),
   new RegExp(`(?<![\\p{L}\\p{N}])${COINED_NAME} [Ii]ntegration(?!\\p{L})`, "u"),
 ];
