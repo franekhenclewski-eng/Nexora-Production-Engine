@@ -958,4 +958,17 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     expect(reasonOf(plan, "cms-access")).not.toMatch(/Git provider/);
     expect(plan.stack.rationale.join(" ")).toMatch(/Webflow \(a hosted site builder\) .* decided in the architecture workflow/);
   });
+
+  it("a framework only mentioned in constraints.mustUse is not combined with the preferred stack, but asked about", () => {
+    const plan = planOf({ preferredStack: "Tailwind CSS", mustUse: ["Integration with Nuxt"] }, ["Contact form"]);
+    expect(plan.stack.framework).toBe("Tailwind CSS");
+    expect(plan.gaps.find((gap) => gap.id === "preferred-stack-conflict")?.severity).toBe("important");
+  });
+
+  it('"Preferably not WordPress" names nothing wanted', () => {
+    expect(planOf({ preferredStack: "Preferably not WordPress" }, ["Contact form"]).stack).toMatchObject({
+      framework: "Astro",
+      overridden: false,
+    });
+  });
 });

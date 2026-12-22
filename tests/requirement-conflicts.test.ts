@@ -671,6 +671,141 @@ describe("preferred-stack-conflict", () => {
   });
 });
 
+describe("a text that is not plain gives the rule-based plan and one question", () => {
+  const SITE = ["News", "Contact form"];
+  const SHOP = ["Online shop", "Stripe payments"];
+  const plan = (preferredStack: string, mustUse: string[] = [], features = SITE): ProjectPlan =>
+    buildPlan(brief(features, { constraints: { preferredStack, ...(mustUse.length > 0 ? { mustUse } : {}) } }));
+  const unclear = (found: ProjectPlan, text: string): void => {
+    expectTier(found, "preferred-stack-unclear", "important");
+    expect(gap(found, "preferred-stack-unclear")?.assumption).toContain(`"${text}"`);
+    expect(conflicts(found)).toEqual([]);
+    expect(found.readiness).toBe("ready-with-assumptions");
+  };
+  /** What the plan recommends to build and to buy, without the alternatives and the client's own words. */
+  const recommended = (found: ProjectPlan): string =>
+    [
+      /\b(?:no|not|bez|nie|over|to|instead)\b|\(/i.test(found.stack.framework) ? "" : found.stack.framework,
+      found.stack.cms ?? "",
+      found.stack.data ?? "",
+      found.stack.hosting,
+      ...found.dependencies.map((dependency) => dependency.reason),
+    ].join(" | ");
+
+  it.each([
+    ["Currently on Wix", "WordPress", SITE],
+    ["Our old site was on Joomla", "WordPress", SITE],
+    ["Obecna strona działa na Joomla", "WordPress", SITE],
+    ["Nothing proprietary such as Wix", "WordPress", SITE],
+    ["We tried Wix and Squarespace, neither worked for us", "WordPress", SITE],
+    ["Shopify is too expensive for us", "WooCommerce", SHOP],
+    ["Sklep mamy teraz na Shoper", "WooCommerce", SHOP],
+    ["Cheaper than Shopify", "WooCommerce", SHOP],
+  ])('"%s" does not contradict a required %s', (text, required, features) => {
+    const found = plan(text, [required], features);
+    unclear(found, text);
+    expect(`${found.stack.cms ?? ""} ${found.stack.data ?? ""}`).toContain(required);
+  });
+
+  it.each([
+    ["Block theme, no paid WordPress plugins", "WordPress", SITE],
+    ["Lekki motyw, bez płatnych wtyczek WordPressa", "WordPress", SITE],
+    ["No WordPress page builders (Elementor, Divi)", "WordPress", SITE],
+    ["No headless WordPress, a classic theme", "WordPress", SITE],
+    ["We don't need a WordPress multisite", "WordPress", SITE],
+    ["Custom theme, no paid Shopify apps", "Shopify", SHOP],
+    ["Tailwind CSS, not the Next.js Pages Router", "Next.js", SITE],
+  ])('"%s" refuses a part of the required %s, not the platform', (text, required, features) => {
+    unclear(plan(text, [required], features), text);
+  });
+
+  it('"No migration away from Shopify" keeps a required Shopify, and refusing its paid apps keeps it recommended', () => {
+    const kept = plan("No migration away from Shopify", ["Shopify"], SHOP);
+    expect(conflicts(kept)).toEqual([]);
+    expect(kept.stack.data).toContain("Shopify");
+    const apps = plan("Standard theme, no paid Shopify apps", [], SHOP);
+    unclear(apps, "Standard theme, no paid Shopify apps");
+    expect(apps.stack.data).toContain("Shopify");
+  });
+
+  it.each<[string, string[], string[], RegExp]>([
+    ["No Wix, Squarespace or Webflow", [], SITE, /Wix|Squarespace|Webflow/],
+    ["Not WordPress, Joomla or Drupal", [], SITE, /WordPress|Joomla|Drupal/],
+    ["Next.js, bez WordPress, Wix, Drupal", [], SITE, /WordPress|Wix|Drupal/],
+    ["No WooCommerce, PrestaShop or Magento", [], SHOP, /WooCommerce|PrestaShop|Magento/],
+    ["No page builders (Wix, Squarespace), we'd like Next.js", [], SITE, /Wix|Squarespace/],
+    ["No Wix, Squarespace or Webflow", ["WordPress"], SITE, /Wix|Squarespace|Webflow/],
+    ["Bez Wixa, Squarespace ani Webflow", ["WordPress"], SITE, /Wix|Squarespace|Webflow/],
+    ["Not WooCommerce, PrestaShop or Magento", ["Shopify"], SHOP, /WooCommerce|PrestaShop|Magento/],
+    ["No Astro, Nuxt or Gatsby", ["Next.js"], SITE, /Astro|Nuxt|Gatsby/],
+    ["We prefer WordPress over Wix", [], SITE, /Wix/],
+    ["We prefer Shopify to WooCommerce", [], SHOP, /WooCommerce/],
+    ["Shopify (WooCommerce was too hard to maintain)", [], SHOP, /WooCommerce/],
+    ["WordPress, but not with WooCommerce", [], SHOP, /WooCommerce/],
+    ["WordPress, ale nie z WooCommerce", [], SHOP, /WooCommerce/],
+    ["Shopify, not with WordPress", [], SHOP, /WordPress/],
+    ["Next.js, not with WordPress", [], SITE, /WordPress/],
+    ["Drupal instead of Nuxt", ["No Nuxt"], SITE, /Nuxt/],
+    ["Not Nuxt", ["Integration with Nuxt"], SITE, /Nuxt/],
+    ["No Shopify", ["Integration with Shopify"], SHOP, /Shopify/],
+    ["Webflow, not Squarespace", ["Integration with Squarespace"], SITE, /Squarespace/],
+  ])('"%s" with mustUse %j builds no platform it refuses and does not block', (text, mustUse, features, refused) => {
+    const found = plan(text, mustUse, features);
+    expect(found.readiness).toBe("ready-with-assumptions");
+    expect(recommended(found)).not.toMatch(refused);
+    for (const required of mustUse.filter((entry) => !refused.test(entry))) {
+      expect(`${found.stack.framework} ${found.stack.cms ?? ""} ${found.stack.data ?? ""}`).toContain(required);
+    }
+  });
+
+  it.each([
+    [["Konta", "Kredyty", "Kontakt"]],
+    [["Accounts", "Tax advice", "Payroll", "Contact form"]],
+  ])("a bare page name in %j on a marketing site is asked about", (features) => {
+    const found = buildPlan(brief(features, { type: "marketing-site" }));
+    expectTier(found, "project-type-conflict", "important");
+    expect(found.readiness).toBe("ready-with-assumptions");
+  });
+
+  const GIT_CMS = "Git-based CMS (Decap CMS / Keystatic) — free";
+  const COMMERCE = "Commerce platform: Shopify Storefront API (managed) or Medusa (open-source, self-hosted)";
+  const NO_SHOPIFY = "Commerce platform: BigCommerce (managed, headless API) or Medusa (open-source, self-hosted)";
+  const REQUIRED = (name: string): string =>
+    `${name} (required by constraints.mustUse; headless or theme decided in the architecture workflow)`;
+  // CMS and commerce platform as the plan had them before preferredStack was read beyond its framework;
+  // a platform refused by its bare name is not among the examples ("Not Shopify, it is too expensive").
+  it.each<[string, string[], string[], { cms: string | null; data: string | null }]>([
+    ["Our agency knows WordPress best", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Something like Webflow", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Similar to Wix but faster", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Easier to edit than WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress jest dla nas za trudny", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Mieliśmy złe doświadczenia z Joomla", ["WordPress"], SITE, { cms: REQUIRED("WordPress"), data: null }],
+    ["Everything except Drupal", ["WordPress"], SITE, { cms: REQUIRED("WordPress"), data: null }],
+    ["Cokolwiek poza Wix", [], SITE, { cms: GIT_CMS, data: null }],
+    ["We are leaving Squarespace", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Odchodzimy od WordPressa", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Not WordPress, Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress, Webflow", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress if the budget allows", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress? Webflow?", [], SITE, { cms: GIT_CMS, data: null }],
+    ["We'd rather not use Drupal", ["Drupal"], SITE, { cms: REQUIRED("Drupal"), data: null }],
+    ["WordPress is not an option", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Bez wtyczek WordPressa", ["WordPress"], SITE, { cms: REQUIRED("WordPress"), data: null }],
+    ["Imports articles from WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Shopify, WooCommerce", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify over WooCommerce any day", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Strona działa teraz na PrestaShop", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Not Shopify, it is too expensive", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["No Magento extensions", [], SHOP, { cms: null, data: COMMERCE }],
+    ["WooCommerce was hard to maintain", [], SHOP, { cms: null, data: COMMERCE }],
+  ])('"%s" with mustUse %j chooses and refuses nothing', (text, mustUse, features, expected) => {
+    const found = plan(text, mustUse, features);
+    unclear(found, text);
+    expect(found.stack).toMatchObject({ framework: text, language: "TypeScript", ...expected });
+  });
+});
+
 describe("domain and hosting gaps", () => {
   it("still asks for the domain when the hosting is given", () => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { hosting: "Netlify" } }));
@@ -770,6 +905,11 @@ describe("domain and hosting gaps", () => {
       "-fabrikam-.example",
       "-example-.com",
       "fabrikam.-example",
+      // Invisible characters, which the URL parser drops, and a text over the length limit.
+      "fabri\u200Bkam.example",
+      "\u2060fabrikam.example",
+      "fabri\u2060kam.example",
+      `${"fabrikam.".repeat(300)}example`,
     ]) {
       expect(parse(bad).ok, bad).toBe(false);
     }

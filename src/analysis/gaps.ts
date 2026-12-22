@@ -13,6 +13,7 @@ import {
   platformsIn,
   prefersCms,
   preferredStack,
+  requiredPlatforms,
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
 import { isDynamicProfile } from "./profile.js";
@@ -143,7 +144,7 @@ export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
   const capabilities: Capability[] = [];
   if (mustUse.some((entry) => containsTerm(entry, PAYMENT_PROVIDER_TERMS))) capabilities.push("payments");
   if (mustUse.some((entry) => containsTerm(entry, BOOKING_PROVIDERS_IMPLYING_BOOKING))) capabilities.push("booking");
-  if (mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
+  if (requiredPlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
     capabilities.push("cms");
   }
   return capabilities;
@@ -850,10 +851,11 @@ const VISITOR_ACCOUNTS = [
 const LOGIN_LINK =
   /(?<![\p{L}\p{N}])(?:(?:login|log[\s-]in|sign[\s-]in)\s+links?(?:\s+to(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)?|(?:links?|linki|odno[sś]nik\p{L}*)(?:\s+logowania)?\s+(?:to|do)(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)(?![\p{L}\p{N}])/giu;
 /**
- * A feature that is only "Login": on a content site often the header link to a product that runs
- * elsewhere, so it does not make the project type certain to be wrong. "Client login" does.
+ * A feature that is only "Login" or "Accounts": on a content site often the header link to a product
+ * that runs elsewhere, or a page about bank accounts or accounting, so it does not make the project type
+ * certain to be wrong. "Client login" and "User accounts" do.
  */
-const BARE_LOGIN = /^(?:log ?in|logowanie)[.!]?$/;
+const BARE_LOGIN = /^(?:log ?in|logowanie|accounts?|kont[oa])[.!]?$/;
 /** Links that belong to accounts built here: a password reset, a confirmation or a magic link. */
 const ACCOUNT_LINK_TERMS = [
   "magic",
@@ -912,14 +914,15 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  * on the question. The first two kinds read free text, so they block only when both sides are plain
  * statements (certainty.ts), and the last two only when the required platforms are named plainly
  * (plainMustUsePlatforms in stack/select.ts: not "Product import from WooCommerce" or "Next.js or
- * Astro"); any other wording that may contradict is an "important" gap with the same question, whose assumption says what the plan builds. One gap per kind, blocking when any
- * contradiction in it is certain. Detected deterministically:
+ * Astro") and the preferred stack is plain (readStack there); any other wording that may contradict is
+ * an "important" gap with the same question, whose assumption says what the plan builds. One gap per kind,
+ * blocking when any contradiction in it is certain. Detected deterministically:
  * - capability-conflict: a capability the plan builds (from a feature, constraints.mustUse or
  *   project.type) that a feature explicitly rules out ("No online shop", see excludedCapabilities),
  *   except staff accounts next to ruled-out visitor accounts (accountsOfDifferentPeople);
  * - project-type-conflict: an explicit content type (marketing site, landing page, portfolio, blog)
  *   next to a shop or user accounts, which make it an e-commerce or web-application project (a link
- *   to a login elsewhere, "Login link to the app", does not, and a bare "Login" is only asked about);
+ *   to a login elsewhere, "Login link to the app", does not, and a bare "Login" or "Accounts" is only asked about);
  * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
  *   two commerce platforms, two site or two server frameworks; a site framework with a server
  *   framework as its back end is no conflict);
@@ -928,7 +931,10 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  *   combined with it: missingFrameworks in stack/select.ts), or ruling out a required platform
  *   ("Next.js, not WordPress"). Of alternatives ("WordPress or Astro") one that fits is enough. One
  *   that names no framework ("TypeScript and Tailwind CSS") is used with the required one: an
- *   important gap (frameworksUsedWithPreferred in stack/select.ts, which the stack follows).
+ *   important gap (frameworksUsedWithPreferred in stack/select.ts, which the stack follows);
+ * - preferred-stack-unclear, never blocking and instead of the one before: a preferredStack that names a
+ *   platform in a text that is not plain ("Currently on Wix", "We prefer WordPress over Wix"), or that
+ *   leaves the choice open ("No preference between Shopify and Medusa", "Next.js (currently Shopify)").
  */
 function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
   const gaps: RequirementGap[] = [];
@@ -1045,9 +1051,24 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
   }
 
   const preferred = preferredStack(brief);
-  if (preferred !== undefined) {
+  if (preferred?.asks === true) {
+    gaps.push({
+      id: "preferred-stack-unclear",
+      field: "constraints.preferredStack",
+      severity: "important",
+      question: `The preferred stack ("${preferred.text}") does not say plainly which platforms are wanted and which are not: which ones should be used?`,
+      assumption: preferred.plain
+        ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently. The client can correct this.`
+        : `The plan keeps "${preferred.text}" as the client's words and takes the rest of the stack from the rules and constraints.mustUse: no platform in it is read as a firm choice or refusal. The client can correct this.`,
+    });
+  } else if (preferred !== undefined) {
     const { alternatives, ruledOut } = preferred;
-    const together = frameworksUsedWithPreferred(preferred, mustUse).map((platform) => platform.name);
+    const plain = mustUse.filter((platform) => plainlyRequired.has(platform.name));
+    const together = frameworksUsedWithPreferred(preferred, plain).map((platform) => platform.name);
+    // "Integration with Nuxt" next to "Tailwind CSS": not used, but asked about.
+    const named = new Set(platformsIn(alternatives).map((platform) => platform.name));
+    const aside = mustUse.filter((platform) => platform.layer === "framework" && !plain.includes(platform) && !named.has(platform.name));
+    const beside = alternatives.length === 0 ? [] : [...together, ...aside.map((platform) => platform.name)];
     const leftOut = alternatives.map((alternative) => {
       const named = platformsIn([alternative]);
       const missing = new Set(missingFrameworks(alternative, mustUse, alternatives));
@@ -1076,13 +1097,17 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
             }),
         question: `The preferred stack ("${preferred.text}") leaves out ${overridden.join(", ")}, required by constraints.mustUse: which applies?`,
       });
-    } else if (together.length > 0) {
+    } else if (beside.length > 0) {
       gaps.push({
         id: "preferred-stack-conflict",
         field: "constraints.preferredStack",
         severity: "important",
-        question: `The preferred stack ("${preferred.text}") does not name ${together.join(" or ")}, required by constraints.mustUse: are they used together?`,
-        assumption: `The plan uses ${together.join(" with ")}, required by constraints.mustUse, together with the preferred stack ("${preferred.text}"). The client can correct this.`,
+        question: `The preferred stack ("${preferred.text}") does not name ${beside.join(" or ")}, required by constraints.mustUse: are they used together?`,
+        assumption: `The plan uses ${
+          together.length > 0 ? `${together.join(" with ")}, required by constraints.mustUse, together with ` : ""
+        }the preferred stack ("${preferred.text}")${
+          together.length < beside.length ? ": constraints.mustUse may name a platform for something else" : ""
+        }. The client can correct this.`,
       });
     }
   }

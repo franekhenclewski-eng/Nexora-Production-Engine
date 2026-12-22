@@ -4,7 +4,7 @@ import {
   commerceExample,
   excludedPlatforms,
   migrationSourcePlatforms,
-  mustUsePlatforms,
+  requiredPlatforms,
   nonJavaScriptOwner,
   preferredCommerce,
 } from "../stack/select.js";
@@ -327,7 +327,7 @@ export function detectDependencies(
     // constraints.mustUse or named in constraints.preferredStack is named instead, with its own cost;
     // one the client migrates away from or rules out (excludedPlatforms) never is.
     const paid = profile.budgetTier !== "high";
-    const required = mustUsePlatforms(brief).find((platform) => platform.layer === "commerce");
+    const required = requiredPlatforms(brief).find((platform) => platform.layer === "commerce");
     const preferred = preferredCommerce(brief);
     const named = required ?? preferred;
     const example = commerceExample(paid ? "managed" : "self-hosted", excludedPlatforms(brief, profile));

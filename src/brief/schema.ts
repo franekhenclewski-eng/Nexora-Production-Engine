@@ -105,25 +105,16 @@ const DOMAIN_NAME =
  * Domain name the new website uses ("example.com", "www.example.pl"), without scheme, path or port.
  * Canonicalized to lowercase (internationalized names in punycode, as browsers resolve them).
  */
-const DomainSchema = z
-  .string()
-  .trim()
-  .transform((value, ctx) => {
-    try {
-      const url = new URL(`https://${value}`);
-      if (
-        /^[^/:?#@\s]+$/.test(value) &&
-        url.pathname === "/" &&
-        DOMAIN_NAME.test(url.hostname)
-      ) {
-        return url.hostname;
-      }
-    } catch {
-      // reported below
-    }
-    ctx.addIssue({ code: "custom", message: `"${value}" is not a domain name (e.g. "example.com")` });
-    return z.NEVER;
-  });
+const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform((value, ctx) => {
+  try {
+    const url = new URL(`https://${value}`);
+    if (/^[^/:?#@\s]+$/.test(value) && url.pathname === "/" && DOMAIN_NAME.test(url.hostname)) return url.hostname;
+  } catch {
+    // reported below
+  }
+  ctx.addIssue({ code: "custom", message: `"${value}" is not a domain name (e.g. "example.com")` });
+  return z.NEVER;
+});
 
 /** BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. */
 const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).transform((tag, ctx) => {

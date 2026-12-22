@@ -158,8 +158,10 @@ function collectAssumptions(
   const assumptions = gaps
     .filter((gap): gap is RequirementGap & { assumption: string } => gap.assumption !== undefined)
     .map((gap) => `${gap.id}: ${gap.assumption}`);
-  // A framework required by constraints.mustUse already has its own constraint note.
-  if (stack.overridden && stack.frameworkSource !== "mustUse") {
+  // A framework required by constraints.mustUse already has its own constraint note, and a preferred stack
+  // the client is asked about (preferred-stack-unclear) is no firm requirement.
+  const asked = gaps.some((gap) => gap.id === "preferred-stack-unclear");
+  if (stack.overridden && stack.frameworkSource !== "mustUse" && !asked) {
     const planned = preferred === stack.framework ? "" : `, planned as ${stack.framework}`;
     assumptions.push(
       `stack: the preferred stack from the brief (${preferred}${planned}) overrides the rule-based recommendation; ` +

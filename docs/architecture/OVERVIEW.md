@@ -78,7 +78,7 @@ and whitespace included, is collapsed: "Online shop", "Online shop." and "online
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
 | Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
-| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause is a negation of bespoke wording ("No AI configurator", "Bez kalkulatora", "Without a dashboard"; not a hyphenated "no-" compound, a marketing qualifier, a phrase closed by "required" or a negated fee that qualifies the wording after it: "No-reply email notifications", "No fuss quote calculator", "No tools required kitchen configurator" and "No hidden fees price calculator" stay custom); the report lists it as "excluded (negated in the brief)" |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of the function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A refusal that says more ("We don't want the shop to be slow", "No external forum", "Nie zmieniać adresów URL") excludes nothing; the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.
@@ -100,7 +100,10 @@ AI, dashboard, ...) stay custom.
   a migration leaves is not recommended again; both are recorded in `StackRecommendation.constraintNotes` and listed
   as `stack:` assumptions.
 - `preferredStack` / `missingFrameworks` (`src/stack/select.ts`) — how `constraints.preferredStack` is read: the wanted
-  alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they replace.
+  alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they replace. Only a
+  plain text is read so: platform names, tools, separators and neutral words, with refusals and moves of bare names
+  (`readStack`). Any other text ("Currently on Wix", "no paid WordPress plugins") stays the framework's wording, chooses
+  and contradicts nothing, and gives the `important` gap `preferred-stack-unclear` when it names a platform.
   `frameworksUsedWithPreferred` — the required frameworks a preferred stack without one of its own ("TypeScript and
   Tailwind CSS") is used with. Read by stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
   platform a migration leaves to what is ruled out: neither the stack nor the dependencies recommend one of them.

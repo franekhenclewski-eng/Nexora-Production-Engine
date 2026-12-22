@@ -2351,6 +2351,59 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
   });
 });
 
+describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
+  // The expected values are those of the rules without the reading of refusals in sentences.
+  it.each<[string, Kind | Capability[]]>([
+    // How the wanted capability should behave.
+    ["We don't want the booking system to double-book rooms", ["booking"]],
+    ["We don't want the online shop to be slow on mobile", ["e-commerce", "payments"]],
+    ["We don't want our newsletter to end up in spam", ["newsletter"]],
+    ["We don't want the contact form to be spammed", ["contact-form"]],
+    ["We don't want the search to be slow", ["search"]],
+    ["We don't want the blog to look abandoned", ["blog"]],
+    ["We don't want the user accounts to be visible to others", ["user-accounts"]],
+    ["We do not want to lose the gallery", ["gallery"]],
+    ["We don't want a newsletter that needs daily work", ["newsletter"]],
+    // One audience or one kind of it, or what is wanted instead.
+    ["We don't want accounts for patients, only for doctors", ["user-accounts"]],
+    ["We don't need user accounts for shoppers, only for our staff", ["user-accounts"]],
+    ["Nie chcemy kont dla klientów, tylko dla pracowników", "custom"],
+    ["Bez kont dla klientów, tylko dla pracowników", "custom"],
+    ["Bez tłumaczeń maszynowych", "custom"],
+    ["We don't want an online shop, just a catalogue", ["e-commerce", "payments"]],
+    ["We don't want a complicated price calculator", "custom"],
+    ["No external forum", "custom"],
+    ["No calculator that rounds up", "custom"],
+    // Rules for the site and the work.
+    ["Nie zmieniać adresów URL", "custom"],
+    ["Nie pokazuj cen niezalogowanym", "custom"],
+    ["Nie wysyłaj przypomnień w nocy", "custom"],
+    ["Nie usuwać starych ogłoszeń", "custom"],
+    ["Nie pokazujemy cen klientom detalicznym", "custom"],
+    ["Do not change URLs", "custom"],
+    ["Bez zmiany adresów URL", "custom"],
+    ["Bez utraty pozycji w Google", "custom"],
+    ["Without changing the URLs", "custom"],
+    ["No downtime during the migration", "custom"],
+  ])("%s -> %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it.each([
+    "We don't want a blog",
+    "We don't want a blog and a newsletter",
+    "Please don't add live chat",
+    "We don't need a price calculator for now",
+    "Nie chcemy konfiguratora",
+    "Nie potrzebujemy kont klientów",
+    "Bez kont klientów",
+    "Bez tłumaczeń",
+    "Without a forum",
+  ])("%s is excluded", (source) => {
+    expect(kindOf(classify(source))).toBe("excluded");
+  });
+});
+
 describe("Part I 044 (P10) feature deduplication ignores punctuation", () => {
   const sources = (features: string[]): string[] =>
     normalizeFeatures(features).map((feature) => feature.source);
