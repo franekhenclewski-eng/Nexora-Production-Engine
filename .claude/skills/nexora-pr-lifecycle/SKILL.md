@@ -38,8 +38,8 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     Never a raw merge command, the merge API, the UI or an admin bypass. The gate merges only a PR opened by the account it runs as; leave a PR opened by anyone
     else to the user.
     The merge needs a settled Graphify review made for this PR (of the head, or of an older commit that is an
-    ancestor of the head with only the ledger changed since) with all its findings resolved; a completed head review, clean or with findings, is never
-    passed over (exit 3 in the 5 minutes after it completes and while a re-run of it is queued, running or only
+    ancestor of the head with only the ledger changed since) with all its findings resolved; a completed head
+    review, clean or with findings, is never passed over (exit 3 in the 5 minutes after it completes and while a re-run of it is queued, running or only
     started; then exit 1 when it was made for another PR only, or while its inline findings are missing [unless it
     reports only findings carried from earlier reviews, each posted by Graphify on an earlier commit or in an earlier review of the head, every verdict
     of the PR posted or only carrying, numbered 1 to N without a gap, the verdicts chaining, all resolved; exit 3

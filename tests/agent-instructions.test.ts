@@ -77,7 +77,7 @@ describe("NX-AUD-014: client-project artefacts never go to the engine repository
 
   it("the implementer keeps client-project code in the working folder and engine changes on an engine branch", () => {
     const text = norm(read(".claude/agents/nexora-implementer.md"));
-    expect(text).toMatch(/Client-project code and artefacts live in the project's working folder `out\/projects\/<slug>\/` \(git-ignored, ADR-0003\)[^.]*never in this engine repository/);
+    expect(text).toMatch(/Client-project code and artefacts live in the project's working folder `out\/projects\/<slug>\/` \(git-ignored, like the brief and the plan of ADR-0003\)[^.]*never in this engine repository/);
     expect(text).toMatch(/Engine changes \(a rule, a catalog workflow, a test\) go on a feature branch of this repository/);
   });
 
@@ -190,6 +190,16 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     const cells = (rows[0] ?? "").split("|").slice(1, -1).map((c) => c.trim());
     expect(cells).toHaveLength(5);
     for (const cell of cells) expect(cell.length, `${agent}: ${rows[0]}`).toBeGreaterThan(0);
+  });
+
+  it("says which agents have Microsoft 365 tools, as their tool lists do", () => {
+    const withM365 = AGENTS.filter((agent) => /^tools:.*mcp__Microsoft_365__/m.test(read(`.claude/agents/${agent}.md`)));
+    expect(withM365).toEqual(["nexora-intake-analyst"]);
+    expect(text).toMatch(/only `nexora-intake-analyst` has Microsoft 365 tools, the read-only `sharepoint_folder_search` and `read_resource`/);
+    expect(text).not.toMatch(/subagents get read-only Microsoft 365 tools/);
+    expect(norm(read(".claude/skills/nexora-client-documents/SKILL.md"))).toMatch(
+      /Of the agents only `nexora-intake-analyst` has Microsoft 365 tools, the read-only `sharepoint_folder_search` and `read_resource`/,
+    );
   });
 
   it("names every Skill", () => {

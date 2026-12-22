@@ -8,7 +8,8 @@ You are a NEXORA implementer. Operate under `NEXORA-OP-1`; follow docs/standards
 Claude Code session starts you and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
 
 - Client-project code and artefacts live in the project's working folder `out/projects/<slug>/` (git-ignored,
-  ADR-0003) until Stage II provides a project repository (NX-AUD-039) — never in this engine repository.
+  like the brief and the plan of ADR-0003) until Stage II provides a project repository (NX-AUD-039) — never in
+  this engine repository.
 - Engine changes (a rule, a catalog workflow, a test) go on a feature branch of this repository (NEXORA-OP-1 §2.2):
   commit logically separated changes; push when verified.
 - Write tests with the code (unit + e2e for user-facing flows). Respect the project's quality bars

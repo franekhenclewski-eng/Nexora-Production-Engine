@@ -50,8 +50,9 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 
 1. Wait for the Graphify review of the current head (a finished head review that reports findings is triaged before
    the merge; a merge may go ahead without the head's own review only when the commit of Graphify's last review of
-   the PR is an ancestor of the head and the ledger is the only path changed since, [below](#a-head-graphify-has-not-reviewed) — Graphify does not review a merged
-   PR, so nothing can be triaged after the merge). Get the findings as JSON in scratch space (not the repository). Preferred — complete and keyed — the PR's inline review comments:
+   the PR is an ancestor of the head and the ledger is the only path changed since,
+   [below](#a-head-graphify-has-not-reviewed) — Graphify does not review a merged PR, so nothing can be triaged after
+   the merge). Get the findings as JSON in scratch space (not the repository). Preferred — complete and keyed — the PR's inline review comments:
    `gh api "repos/{owner}/{repo}/pulls/{n}/comments?per_page=100" > /tmp/review.json`.
    Alternative: the Graphify MCP tool `review_status` called **with** `repository` and `pr_number` (without
    `pr_number` it returns a listing the tool rejects), saved as JSON — top findings only, no keys.
@@ -131,10 +132,9 @@ false "known" could hide a real defect, a false "new" costs one investigation.
 - Merging (NEXORA-OP-1 §2.5, §11) need not wait for a queued or running review of the final head when the reviewed
   commit is an ancestor of the head and only the ledger changed since: the gate needs a settled Graphify review made
   for this PR (of the head, or of an older commit of the PR that is an ancestor of the head with only the ledger
-  changed since, the trees compared), every finding posted on
-  the PR (on any commit) in the ledger with a status other than `open`, and no open entries. Once Graphify has
-  completed a review of the head — clean or with findings, made for this PR or for another — the gate does not fall
-  back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a
+  changed since, the trees compared), every finding posted on the PR (on any commit) in the ledger with a status
+  other than `open`, and no open entries. Once Graphify has completed a review of the head — clean or with findings,
+  made for this PR or for another — the gate does not fall back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a
   re-run of it is queued, running or only started (and, for the carried findings below, while a run on an earlier
   commit is queued, running or only started; an earlier verdict still settling is normally numbered after the head's,
   which refuses with exit 1), then refuses (exit 1) while a findings review's inline findings are missing or when the head's review was made for

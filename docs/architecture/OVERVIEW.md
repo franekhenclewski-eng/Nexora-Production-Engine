@@ -137,10 +137,11 @@ A Part document may also divide its own work into phases (Part I has Phases A to
 
 The main Claude Code session orchestrates. It is the only part of the layer that talks to the user: it starts each
 agent below as a subagent, asks the user the blocking questions (`NEXORA-OP-1` §4), does every Microsoft 365 write
-(subagents get read-only Microsoft 365 tools; `nexora-client-documents` Skill) and reports every stage (§8a). An agent
-never starts another agent: it stops and hands back to the main session, which starts the next one. Like the rest of
-the layer this is run manually today (§1); automated orchestration is Stage III of
-[`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
+and every Microsoft 365 step of a workflow whose agent has no Microsoft 365 tools (`nexora-client-documents` Skill;
+only `nexora-intake-analyst` has Microsoft 365 tools, the read-only `sharepoint_folder_search` and `read_resource`)
+and reports every stage (§8a). An agent never starts another agent: it stops and hands back to the main session,
+which starts the next one. Like the rest of the layer this is run manually today (§1); automated orchestration is
+Stage III of [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
 
 Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
 `out/projects/<slug>/`; the brief and the plan are also kept in the client's subfolder of the Microsoft 365
@@ -157,9 +158,9 @@ only this engine repository's PRs, and for a client project the main session rep
 | `nexora-intake-analyst` | A new brief, or a changed one | The client's brief; it follows the `nexora-intake` Skill | `out/projects/<slug>/brief.yaml` and `PLAN.md`, the readiness verdict, the blocking questions, one consolidated request for the dependencies that need the user, the target subfolder `Clients/<project>/`; or, when a required brief field is missing, only the question for it | The main session writes the brief and plan to Microsoft 365 and asks the blocking questions; when the plan is not blocked, `nexora-architect` |
 | `nexora-architect` | After intake, before implementation | `PLAN.md` (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `out/projects/<slug>/adr/`, any engine defect found | `nexora-implementer` |
 | `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in `out/projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
-| `nexora-qa-validator` | Before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
+| `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
 | `nexora-pr-steward` | An engine branch is ready to publish, or a PR needs attention | The branch; it follows the `nexora-pr-lifecycle` Skill | The PR with one §7 status, the §8/§8a report, the gated merge (`npm run merge-pr`), the Graphify steps it could not run (delegated to the main session) | The main session reports to the user |
 
 The Skills: `nexora-intake` (followed by `nexora-intake-analyst`, or by the main session directly),
-`nexora-client-documents` (the main session; a subagent only reads), `nexora-pr-lifecycle` (followed by
-`nexora-pr-steward`).
+`nexora-client-documents` (the main session; of the agents only `nexora-intake-analyst` can read with it),
+`nexora-pr-lifecycle` (followed by `nexora-pr-steward`).

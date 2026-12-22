@@ -27,6 +27,6 @@ session's. The rest is below.
   exit code 2), stop and hand back to the main session: the paths of `brief.yaml` and `PLAN.md`, the target
   subfolder `Clients/<project>/`, the readiness verdict, the blocking questions and the external dependencies that
   require the user (accounts, paid services) as one consolidated request. When a required brief field is missing
-  (step 1), stop before `validate` and hand back only the question for the missing fields. The main session writes the brief and
-  the plan to Microsoft 365 (`nexora-client-documents` Skill), asks the blocking questions and, when the plan is
-  not blocked, starts `nexora-architect`. You do nothing after the hand-back.
+  (step 1), stop before `validate` and hand back only the question for the missing fields. The main session writes
+  the brief and the plan to Microsoft 365 (`nexora-client-documents` Skill), asks the blocking questions and, when
+  the plan is not blocked, starts `nexora-architect`. You do nothing after the hand-back.
