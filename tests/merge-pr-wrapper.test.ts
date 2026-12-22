@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import { VERIFY_CHECK } from "../src/github/merge-readiness.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -1321,8 +1322,11 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
 
   it("reads the steps sequence at the indentation of steps: too (still the same order, accepted)", () => {
     const result = editCi((t) => {
-      const [head, tail] = t.split("    steps:\n");
-      return `${head}    steps:\n${tail!.replace(/^ {2}(?=\s)/gm, "")}`;
+      // Only the verify job's steps (the first steps: in the file); the jobs after it keep their layout.
+      const at = t.indexOf("    steps:\n") + "    steps:\n".length;
+      const jobEnd = t.indexOf("\n  dev-audit:\n", at);
+      expect(jobEnd).toBeGreaterThan(at);
+      return `${t.slice(0, at)}${t.slice(at, jobEnd).replace(/^ {2}(?=\s)/gm, "")}${t.slice(jobEnd)}`;
     });
     expect(result).toMatchObject({ status: 0 });
   });
@@ -1615,12 +1619,20 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   // and a commit SHA in `uses` may name a commit that exists only in a fork of the action. Both readings now allow
   // the setup actions only at a version tag and only with the inputs SETUP_ACTIONS lists.
   const FETCH_DEPTH = "          fetch-depth: 0\n";
+  // The verify job's actions/checkout inputs as ci.yml writes them (fetch-depth, then persist-credentials: false).
+  const PERSIST = "          persist-credentials: false\n";
+  const CHECKOUT_WITH =
+    "        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n" +
+    FETCH_DEPTH +
+    "          # The job token is not left in .git/config for the later steps, which run dependency code; nothing here\n" +
+    "          # pushes or fetches after the checkout (check:policy allows this input only as false, both readings).\n" +
+    "          persist-credentials: false\n";
   const NODE_VERSION = "          node-version-file: .nvmrc\n";
   const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   it.each<[string, (text: string) => string, string, string]>([
-    ["checks out another ref", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          ref: main\n`), "sets with: ref, which is not one of fetch-depth", "sets with: ref, which is not one of fetch-depth"],
-    ["checks out another repository", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          repository: evil/repo\n`), "sets with: repository, which is not one of fetch-depth", "sets with: repository, which is not one of fetch-depth"],
-    ["checks out into another path", (t) => t.replace(FETCH_DEPTH, `          path: elsewhere\n${FETCH_DEPTH}`), "sets with: path, which is not one of fetch-depth", "sets with: path, which is not one of fetch-depth"],
+    ["checks out another ref", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          ref: main\n`), "sets with: ref, which is not one of fetch-depth, persist-credentials", "sets with: ref, which is not one of fetch-depth, persist-credentials"],
+    ["checks out another repository", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          repository: evil/repo\n`), "sets with: repository, which is not one of fetch-depth, persist-credentials", "sets with: repository, which is not one of fetch-depth, persist-credentials"],
+    ["checks out into another path", (t) => t.replace(FETCH_DEPTH, `          path: elsewhere\n${FETCH_DEPTH}`), "sets with: path, which is not one of fetch-depth, persist-credentials", "sets with: path, which is not one of fetch-depth, persist-credentials"],
     [
       "sets up node with another input",
       (t) => t.replace(NODE_VERSION, `${NODE_VERSION}          registry-url: https://registry.example.com\n`),
@@ -1629,15 +1641,52 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ],
     [
       "passes its inputs as a flow mapping",
-      (t) => t.replace(`        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n${FETCH_DEPTH}`, "        with: { fetch-depth: 0, ref: main }\n"),
+      (t) => t.replace(CHECKOUT_WITH, "        with: { fetch-depth: 0, ref: main }\n"),
       'has a with that is not one plain input per line in block layout (at "{ fetch-depth: 0, ref: main }")',
-      "sets with: ref, which is not one of fetch-depth",
+      "sets with: ref, which is not one of fetch-depth, persist-credentials",
     ],
     [
       "takes the action at a commit SHA",
       (t) => t.replace("uses: actions/checkout@v7", `uses: actions/checkout@${"a".repeat(40)}`),
       "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
       "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
+    ],
+    // Part I finding 009: persist-credentials is allowed, but only as false; every other checkout input stays refused.
+    [
+      "keeps the job token in .git/config (persist-credentials: true)",
+      (t) => t.replace(PERSIST, "          persist-credentials: true\n"),
+      'sets with: persist-credentials to "true"; only false is allowed',
+      "sets with: persist-credentials to true; only false is allowed",
+    ],
+    [
+      "sets persist-credentials by an expression",
+      (t) => t.replace(PERSIST, "          persist-credentials: ${{ github.event_name != 'push' }}\n"),
+      `sets with: persist-credentials to ${JSON.stringify("${{ github.event_name != 'push' }}")}; only false is allowed`,
+      `sets with: persist-credentials to ${JSON.stringify("${{ github.event_name != 'push' }}")}; only false is allowed`,
+    ],
+    [
+      "sets persist-credentials to a number",
+      (t) => t.replace(PERSIST, "          persist-credentials: 0\n"),
+      'sets with: persist-credentials to "0"; only false is allowed',
+      "sets with: persist-credentials to 0; only false is allowed",
+    ],
+    [
+      "passes a token beside persist-credentials: false",
+      (t) => t.replace(PERSIST, `${PERSIST}          token: \${{ secrets.EXAMPLE_TOKEN }}\n`),
+      "sets with: token, which is not one of fetch-depth, persist-credentials",
+      "sets with: token, which is not one of fetch-depth, persist-credentials",
+    ],
+    [
+      "passes an ssh-key beside persist-credentials: false",
+      (t) => t.replace(PERSIST, `${PERSIST}          ssh-key: \${{ secrets.EXAMPLE_KEY }}\n`),
+      "sets with: ssh-key, which is not one of fetch-depth, persist-credentials",
+      "sets with: ssh-key, which is not one of fetch-depth, persist-credentials",
+    ],
+    [
+      "gives setup-node persist-credentials: false, an input only checkout may get",
+      (t) => t.replace(NODE_VERSION, `${NODE_VERSION}${PERSIST}`),
+      "sets with: persist-credentials, which is not one of node-version-file, node-version, cache",
+      "sets with: persist-credentials, which is not one of node-version-file, node-version, cache",
     ],
   ])("refuses, in both readings, a ci.yml whose setup step %s", (_label, edit, lineProblem, parsedProblem) => {
     const result = editCi(edit);
@@ -1649,11 +1698,117 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   it("accepts setup steps with only the allowed inputs, or none, at a version tag", () => {
     const result = editCi((t) =>
       t
-        .replace(`        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n${FETCH_DEPTH}`, "")
+        .replace(CHECKOUT_WITH, "")
         .replace("uses: actions/setup-node@v7", "uses: actions/setup-node@v7.1.0")
         .replace(NODE_VERSION, "          node-version: 22\n"),
     );
     expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  // Part I finding 009: a quoted "false" parses as the string "false" and YAML 1.2's False as the boolean false,
+  // but the line reading (CI's first, pre-install check) accepts only the plain text false, so both are refused.
+  it.each<[string, string, string]>([
+    ["a quoted string", '"false"', JSON.stringify('"false"')],
+    ["another spelling of the boolean", "False", '"False"'],
+  ])("refuses persist-credentials as %s, which only the line reading refuses", (_label, value, seen) => {
+    const result = editCi((t) => t.replace(PERSIST, `          persist-credentials: ${value}\n`));
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "actions/checkout@v7"\\) ${escapeRe(`sets with: persist-credentials to ${seen}; only false is allowed`)}`));
+    expect(result.output).not.toContain(`${AS_PARSED}step 1`);
+  });
+
+  it("accepts persist-credentials: false alone, with trailing blanks, or left out", () => {
+    for (const edit of [
+      (t: string) => t.replace(CHECKOUT_WITH, `        with:\n${PERSIST}`),
+      (t: string) => t.replace(PERSIST, "          persist-credentials: false  \n"),
+      (t: string) => t.replace(PERSIST, ""),
+    ]) {
+      const result = editCi(edit);
+      expect(result, result.output).toMatchObject({ status: 0 });
+    }
+  });
+
+  it("sets persist-credentials: false on every actions/checkout step of this repository's workflows", () => {
+    const dir = join(ROOT, ".github/workflows");
+    let checkouts = 0;
+    for (const name of readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n))) {
+      const workflow = parseYaml(readFileSync(join(dir, name), "utf8")) as { jobs: Record<string, { steps?: { uses?: string; with?: Record<string, unknown> }[] }> };
+      for (const job of Object.values(workflow.jobs)) {
+        for (const step of job.steps ?? []) {
+          if (!step.uses?.startsWith("actions/checkout@")) continue;
+          checkouts++;
+          expect(step.with?.["persist-credentials"], `${name}: ${step.uses}`).toBe(false);
+        }
+      }
+    }
+    expect(checkouts).toBeGreaterThanOrEqual(2);
+  });
+
+  // Part I finding 010: the verify job audits production dependencies only (tsx, a devDependency, runs the merge
+  // gate), so ci.yml must also audit every dependency, in a job other than verify that nothing skips, excuses or
+  // redirects: the job's keys, its permissions and every step before the audit are checked, so no earlier step
+  // can write $GITHUB_ENV, an .npmrc or the lockfile, or check out another ref.
+  const DEV_AUDIT_STEP = "      - name: Dependency audit (all dependencies, dev included)\n        run: npm audit --include=dev --audit-level=high\n";
+  const DEV_AUDIT_JOB = "  dev-audit:\n    name: Dependency audit (all dependencies, dev included)\n    runs-on: ubuntu-latest\n";
+  const DEV_AUDIT_STEPS = `${DEV_AUDIT_JOB}    timeout-minutes: 10\n    steps:\n`;
+  const DEV_AUDIT_CHECKOUT = "      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false\n";
+  /** Applies `edit` to the dev-audit job only (the last job of ci.yml). */
+  const inDevAudit = (t: string, edit: (job: string) => string): string => {
+    const at = t.indexOf(DEV_AUDIT_JOB);
+    expect(at).toBeGreaterThan(0);
+    const job = t.slice(at);
+    const edited = edit(job);
+    expect(edited).not.toBe(job);
+    return t.slice(0, at) + edited;
+  };
+  const beforeDevAudit = (step: string) => (t: string) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEPS, `${DEV_AUDIT_STEPS}${step}`));
+  const NO_DEV_AUDIT = `${ORDER}as parsed by the yaml package, no job other than verify runs the dependency audit that includes devDependencies as a step "run: npm audit --include=dev --audit-level=high"`;
+  it("keeps this repository's dev-inclusive audit in its own job, apart from the production audit in verify", () => {
+    const text = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(text).toContain(DEV_AUDIT_JOB);
+    expect(text).toContain(DEV_AUDIT_STEP);
+    expect(text.indexOf(DEV_AUDIT_JOB)).toBeLessThan(text.indexOf(DEV_AUDIT_STEP));
+    expect(text).toContain("run: npm audit --omit=dev --audit-level=high\n");
+  });
+
+  it.each<[string, (text: string) => string]>([
+    ["has no dev-inclusive audit step", (t) => t.replace(DEV_AUDIT_STEP, "      - name: Dependency audit (all dependencies, dev included)\n        run: echo skipped\n")],
+    ["audits production dependencies only there too", (t) => t.replace(DEV_AUDIT_STEP, DEV_AUDIT_STEP.replace("--include=dev", "--omit=dev"))],
+    ["audits only critical advisories", (t) => t.replace(DEV_AUDIT_STEP, DEV_AUDIT_STEP.replace("--audit-level=high", "--audit-level=critical"))],
+    ["lets the audit step fail", (t) => t.replace(DEV_AUDIT_STEP, `${DEV_AUDIT_STEP}        continue-on-error: true\n`)],
+    ["skips the audit step", (t) => t.replace(DEV_AUDIT_STEP, DEV_AUDIT_STEP.replace("        run:", "        if: false\n        run:"))],
+    ["lets the audit job fail", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    continue-on-error: true\n`)],
+    ["skips the audit job", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    if: false\n`)],
+    ["points the audit job at another registry", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    env:\n      npm_config_registry: https://registry.example.com/\n`)],
+    ["runs it only in the verify job", (t) => `${t.slice(0, t.indexOf("\n  # Part I finding 010"))}\n`.replace(TESTS_STEP, `${TESTS_STEP}${DEV_AUDIT_STEP}\n`)],
+    ["points the audit at another registry through $GITHUB_ENV in an earlier step", beforeDevAudit(`      - run: echo "npm_config_registry=https://registry.example.com/" >> "$GITHUB_ENV"\n\n`)],
+    ["writes an .npmrc in an earlier step", beforeDevAudit(`      - run: echo "registry=https://registry.example.com/" > .npmrc\n\n`)],
+    ["replaces the lockfile in an earlier step", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEP, `      - run: echo '{"lockfileVersion":3,"packages":{}}' > package-lock.json\n\n${DEV_AUDIT_STEP}`))],
+    ["runs another action before the audit", beforeDevAudit("      - uses: example-org/prepare-audit@v1\n\n")],
+    ["runs a step after the audit", (t) => `${t}\n      - run: echo done\n`],
+    ["checks out another ref for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          ref: main\n`))],
+    ["checks out another repository for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          repository: example-org/other\n`))],
+    ["keeps the token in the audit job's checkout", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, DEV_AUDIT_CHECKOUT.replace("false", "true")))],
+    ["takes the audit job's checkout at a commit", (t) => inDevAudit(t, (job) => job.replace("actions/checkout@v7", `actions/checkout@${"0".repeat(40)}`))],
+    ["gives the audit job write-all", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    permissions: write-all\n`)],
+    ["gives the audit job contents: write", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    permissions:\n      contents: write\n`)],
+    ["has only setup steps in the audit job", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEP, ""))],
+  ])("refuses, as parsed, a ci.yml that %s", (_label, edit) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(NO_DEV_AUDIT);
+  });
+
+  it("accepts the dev-inclusive audit in a job with another id and name", () => {
+    const result = editCi((t) => t.replace(DEV_AUDIT_JOB, "  audit-all:\n    name: Audit\n    runs-on: ubuntu-latest\n"));
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  it("accepts the dev-inclusive audit job with read-only permissions", () => {
+    for (const permissions of ["    permissions:\n      contents: read\n", "    permissions: {}\n", "    permissions:\n      contents: read\n      actions: none\n"]) {
+      const result = editCi((t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}${permissions}`));
+      expect(result, `${permissions}${result.output}`).toMatchObject({ status: 0 });
+    }
   });
 
   it("accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check", () => {

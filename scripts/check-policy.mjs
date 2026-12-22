@@ -535,9 +535,17 @@ const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run 
  * SHA, which GitHub also resolves to a commit that exists only in a fork of the action.
  */
 const SETUP_ACTIONS = new Map([
-  ["actions/checkout", ["fetch-depth"]],
+  ["actions/checkout", ["fetch-depth", "persist-credentials"]],
   ["actions/setup-node", ["node-version-file", "node-version", "cache"]],
 ]);
+/**
+ * The setup inputs allowed with one value only, as a test of the value each reading gives: `persist-credentials`
+ * only false (Part I finding 009), so actions/checkout does not leave the job token in .git/config for the later
+ * steps that run dependency code. The line reading sees the text `false`, the yaml package the boolean false; true,
+ * an expression (`${{ … }}`) and any other value are refused. A quoted "false" parses as the string "false", but
+ * the line reading sees its quotes and refuses it, so only a plain `false` passes both readings.
+ */
+const SETUP_INPUT_VALUES = new Map([["persist-credentials", (value) => value === false || (typeof value === "string" && value.trim() === "false")]]);
 const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
 const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
 /**
@@ -559,8 +567,35 @@ function setupStepProblem(keys, inputs, where) {
   for (const [input, value] of inputs) {
     if (!allowed.includes(input)) return `${at} sets with: ${input}, which is not one of ${allowed.join(", ")}, so the policy steps could check another tree or run other code`;
     if (!["string", "number", "boolean"].includes(typeof value)) return `${at} sets with: ${input} to something other than a plain value`;
+    const valid = SETUP_INPUT_VALUES.get(input);
+    if (valid !== undefined && !valid(value)) return `${at} sets with: ${input} to ${JSON.stringify(value)}; only false is allowed, so actions/checkout does not keep the job token in .git/config`;
   }
   return undefined;
+}
+
+/**
+ * setupStepProblem for a step of a parsed workflow (the yaml package's reading): undefined when it is an allowed
+ * setup step; null when it is not a mapping or uses neither action; otherwise the problem, as text.
+ */
+function parsedSetupStepProblem(step, where) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!isMap(step)) return null;
+  const inputs = step.with === undefined ? new Map() : isMap(step.with) ? new Map(Object.entries(step.with)) : "has a with that is not a mapping of inputs";
+  return setupStepProblem(new Map(Object.entries(step)), inputs, where);
+}
+
+/**
+ * What the `permissions` of a parsed workflow or job asks for beyond a read-only token, as problem texts ([] when
+ * nothing; leaving it out is allowed): at most contents: read, other scopes only "none". write-all, read-all or a
+ * write scope is refused (Graphify, PR #2).
+ */
+function permissionsProblems(permissions, where) {
+  if (permissions === undefined) return [];
+  if (permissions === null || typeof permissions !== "object" || Array.isArray(permissions))
+    return [`${where} sets permissions ${JSON.stringify(permissions)}, not a mapping with at most contents: read`];
+  return Object.entries(permissions)
+    .filter(([scope, access]) => !(scope === "contents" && access === "read") && access !== "none")
+    .map(([scope, access]) => `${where} sets permissions ${scope}: ${JSON.stringify(access)}; only contents: read (and none for other scopes) is allowed`);
 }
 
 // Run by the child: YAML 1.2 core schema, no merge keys, unique string keys, no aliases, warnings count as errors.
@@ -624,7 +659,7 @@ function parsedWorkflowProblems() {
     return [];
   }
   if (parsed.error) return [`${CI_WORKFLOW}: the policy step cannot be checked: ${parsed.error} (NEXORA-OP-1 §2.5)`];
-  const problems = ciWorkflowProblems(parsed.workflow).map((problem) =>
+  const problems = [...ciWorkflowProblems(parsed.workflow).map((problem) =>
     problem.ledger
       ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
       : problem.verifyBlock
@@ -632,7 +667,7 @@ function parsedWorkflowProblems() {
       : problem.verifyStep
       ? `${CI_WORKFLOW} must run ${problem.verifyStep} as its own step "run: ${problem.verifyStep}" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), with only a name (no if, continue-on-error, env, shell or working-directory), so that check fails when it fails: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`
       : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
-  );
+  ), ...ciDevAuditProblems(parsed.workflow).map((text) => `${CI_WORKFLOW}: ${text}`)];
   // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
   // report the required check too.
   const dir = posixPath.dirname(CI_WORKFLOW);
@@ -644,6 +679,38 @@ function parsedWorkflowProblems() {
     else for (const text of requiredCheckImpostors(other.workflow, null)) problems.push(`${file}: ${text} (NEXORA-OP-1 §2.5)`);
   }
   return problems;
+}
+
+/** The dependency audit that includes devDependencies (tsx, a devDependency, runs the merge gate). */
+const DEV_AUDIT_RUN = "npm audit --include=dev --audit-level=high";
+/**
+ * Part I finding 010: the verify job audits production dependencies only, so the parsed ci.yml must also run
+ * DEV_AUDIT_RUN in a job other than verify (an advisory published between two runs must not fail the required
+ * check) that nothing skips, excuses or redirects. The job sets only DEV_AUDIT_JOB_KEYS: no `if`,
+ * `continue-on-error`, `env` (a registry or other npm setting), `container`, `defaults` or anything else. Its
+ * permissions, if set, are at most contents: read (permissionsProblems). Its steps are exactly actions/checkout and
+ * actions/setup-node steps that setupStepProblem allows (at a version tag, only the inputs SETUP_ACTIONS allows, so
+ * no other ref, repository or path, and persist-credentials only false), then the audit as the last step, with only
+ * a name and a run. So no other step runs in the job: none can write npm_config_registry to $GITHUB_ENV, write an
+ * .npmrc or replace package-lock.json before the audit. `--include=dev` wins over an `omit=dev` in the environment
+ * or an .npmrc. [] when such a job exists.
+ */
+const DEV_AUDIT_JOB_KEYS = ["name", "runs-on", "timeout-minutes", "permissions", "steps"];
+function ciDevAuditProblems(workflow) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const jobs = isMap(workflow) && isMap(workflow.jobs) ? Object.entries(workflow.jobs) : [];
+  const isAudit = (step) => isMap(step) && Object.keys(step).every((k) => k === "name" || k === "run") && step.run === DEV_AUDIT_RUN;
+  const runsAudit = ([id, job]) =>
+    id !== VERIFY_JOB &&
+    isMap(job) &&
+    Object.keys(job).every((k) => DEV_AUDIT_JOB_KEYS.includes(k)) &&
+    permissionsProblems(job.permissions, `job ${id}`).length === 0 &&
+    Array.isArray(job.steps) &&
+    job.steps.length > 0 &&
+    isAudit(job.steps[job.steps.length - 1]) &&
+    job.steps.slice(0, -1).every((step, i) => parsedSetupStepProblem(step, `step ${i + 1}`) === undefined);
+  if (jobs.some(runsAudit)) return [];
+  return [`as parsed by the yaml package, no job other than ${VERIFY_JOB} runs the dependency audit that includes devDependencies as a step "run: ${DEV_AUDIT_RUN}" with only a name, as its last step, after only actions/checkout and actions/setup-node steps (each at a version tag, with only the inputs SETUP_ACTIONS allows: no ref, repository or path, persist-credentials only false), in a job that sets only ${DEV_AUDIT_JOB_KEYS.join(", ")}, with permissions at most contents: read (no other step may write $GITHUB_ENV, an .npmrc or the lockfile before it; tsx, a devDependency, runs the merge gate; Part I finding 010)`];
 }
 
 /**
@@ -769,12 +836,7 @@ function ciWorkflowProblems(workflow) {
   // The token the Verify run gets: at most contents: read (other scopes only "none"), at the workflow and job level.
   // A PR's own ci.yml asking for write-all, read-all or a write scope is refused (Graphify, PR #2).
   const readOnlyPermissions = (permissions, where) => {
-    if (permissions === undefined) return;
-    if (!isMap(permissions)) say(`${where} sets permissions ${JSON.stringify(permissions)}, not a mapping with at most contents: read`);
-    else
-      for (const [scope, access] of Object.entries(permissions))
-        if (!(scope === "contents" && access === "read") && access !== "none")
-          say(`${where} sets permissions ${scope}: ${JSON.stringify(access)}; only contents: read (and none for other scopes) is allowed`);
+    for (const text of permissionsProblems(permissions, where)) say(text);
   };
   readOnlyPermissions(workflow.permissions, "the workflow");
   keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
@@ -788,11 +850,7 @@ function ciWorkflowProblems(workflow) {
   const steps = Array.isArray(job.steps) ? job.steps : [];
   if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);
   const only = (step, allowed) => isMap(step) && Object.keys(step).every((k) => allowed.includes(k));
-  const setupProblem = (step, i) => {
-    if (!isMap(step)) return null;
-    const inputs = step.with === undefined ? new Map() : isMap(step.with) ? new Map(Object.entries(step.with)) : "has a with that is not a mapping of inputs";
-    return setupStepProblem(new Map(Object.entries(step)), inputs, `step ${i + 1}`);
-  };
+  const setupProblem = (step, i) => parsedSetupStepProblem(step, `step ${i + 1}`);
   const isRun = (step, test) => only(step, ["name", "run"]) && typeof step.run === "string" && test(step.run);
   const describe = (step, i) => `step ${i + 1} (${isMap(step) ? Object.keys(step).join(", ") || "empty" : JSON.stringify(step)}${isMap(step) && typeof step.run === "string" ? `: run ${JSON.stringify(step.run)}` : ""})`;
   let k = 0;

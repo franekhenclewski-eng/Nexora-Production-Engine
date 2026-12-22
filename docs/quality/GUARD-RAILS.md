@@ -602,10 +602,21 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   workflow and the job keep only the keys above; the job starts with actions/checkout and actions/setup-node
   steps (a `name`, `uses` and `with` only; each action at a version tag `vN`, `vN.N` or `vN.N.N`, not a commit
   SHA, which GitHub also resolves to a commit that exists only in a fork; and only the `with` inputs
-  `fetch-depth` for checkout and `node-version-file`, `node-version` and `cache` for setup-node, so no `ref`,
-  `repository`, `path` or `token` makes the policy steps check another tree while the job reports the required
-  check for the PR's head; both readings check this), then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
-  `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass.
+  `fetch-depth` and `persist-credentials` for checkout and `node-version-file`, `node-version` and `cache` for
+  setup-node, so no `ref`, `repository`, `path` or `token` makes the policy steps check another tree while the job
+  reports the required check for the PR's head; `persist-credentials` only as a plain `false`, so the job token is
+  not left in `.git/config` for the steps that run dependency code, never `true` or an expression (`ci.yml` sets
+  it on every checkout, which a test, not `check:policy`, keeps); both readings check this), then the three steps
+  in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`, `env`, `shell`,
+  `working-directory`), and has a `run: npm run check:ledger` step. As parsed, a job other than
+  verify that sets only `name`, `runs-on`, `timeout-minutes`, `permissions` (at most `contents: read`) and
+  `steps` (no `if`, `continue-on-error` or `env`) must also run `npm audit --include=dev --audit-level=high` as
+  its last step, with only a name, after nothing but actions/checkout and actions/setup-node steps held to the same
+  rules as the verify job's (version tag, allowed inputs only, `persist-credentials` only `false`), so no other
+  step can write `npm_config_registry` to `$GITHUB_ENV`, write an `.npmrc`, replace `package-lock.json` or check
+  out another ref before the audit (the verify job audits production dependencies only, and tsx, a devDependency, runs the merge
+  gate; it is kept out of the required check so an advisory published between two runs does not fail Verify, but
+  the gated merge still refuses a head with a failed check). Both readings must pass.
   The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
   check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
   `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
