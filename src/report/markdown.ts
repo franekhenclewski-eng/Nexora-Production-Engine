@@ -187,10 +187,17 @@ function renderWorkflowSteps(workflow: PlannedWorkflow, index: number): string[]
   if (workflow.generated) meta.push(generatedLabel(workflow));
   if (workflow.dependsOn.length > 0) meta.push(`Depends on: ${workflow.dependsOn.join(", ")}`);
   lines.push(`_${meta.join(" · ")}_`, "");
+  const executedWith: string[] = [];
+  if (workflow.agents.length > 0) executedWith.push(`Agents: ${workflow.agents.map(text).join(", ")}`);
+  if (workflow.skills.length > 0) executedWith.push(`Skills: ${workflow.skills.map(text).join(", ")}`);
+  if (executedWith.length > 0) lines.push(executedWith.join(" · "), "");
   if (workflow.notes.length > 0) {
     lines.push("Adaptation notes:", "", ...bullets(workflow.notes, ""), "");
   }
   lines.push("Steps:", "", ...workflow.steps.map((step, i) => `${i + 1}. ${inline(step)}`), "");
+  if (workflow.outputs.length > 0) {
+    lines.push("Outputs:", "", ...bullets(workflow.outputs, ""), "");
+  }
   if (workflow.validation.length > 0) {
     lines.push("Validation:", "", ...bullets(workflow.validation, ""), "");
   }

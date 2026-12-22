@@ -76,7 +76,11 @@ const PlannedWorkflowSchema = z.object({
   mode: z.enum(["reuse", "configure", "custom"]),
   notes: z.array(text),
   steps: z.array(text),
+  outputs: z.array(text),
   validation: z.array(text),
+  // Names as the catalog gives them: its schema asks only for non-empty text.
+  agents: z.array(text),
+  skills: z.array(text),
   dependsOn: z.array(id),
   clientDocuments: z.array(id),
   generated: z.boolean(),

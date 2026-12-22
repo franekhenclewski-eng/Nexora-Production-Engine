@@ -239,10 +239,22 @@
         "Prepare the commercial offer, service agreement and (when personal data is processed) the DPA",
         "Confirm blocking questions with the client before work starts"
       ],
+      "outputs": [
+        "Validated project brief",
+        "Project plan (classification, gaps, assumptions, dependencies, workflows)",
+        "Signed commercial offer and service agreement"
+      ],
       "validation": [
         "brief schema validation passes",
         "no unresolved blocking gaps",
         "every external dependency has an owner"
+      ],
+      "agents": [
+        "nexora-intake-analyst"
+      ],
+      "skills": [
+        "nexora-intake",
+        "nexora-client-documents"
       ],
       "dependsOn": [],
       "clientDocuments": [
@@ -267,10 +279,21 @@
         "Configure CI (lint, typecheck, tests, build) and preview deployments",
         "Create environment configuration templates without secrets"
       ],
+      "outputs": [
+        "Project architecture decision records (in the project's working folder)",
+        "Sitemap / information architecture",
+        "Scaffolded repository with CI"
+      ],
       "validation": [
         "eslint + tsc",
         "CI pipeline green on the scaffold",
         "no secrets committed"
+      ],
+      "agents": [
+        "nexora-architect"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "project-intake"
@@ -294,10 +317,22 @@
         "Document components and their states",
         "Obtain client sign-off of the design system and key page designs"
       ],
+      "outputs": [
+        "Design tokens",
+        "Core component library",
+        "Signed design approval record"
+      ],
       "validation": [
         "all text colour pairs meet WCAG AA contrast",
         "visual regression screenshots",
         "design approval record signed"
+      ],
+      "agents": [
+        "nexora-architect",
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-client-documents"
       ],
       "dependsOn": [
         "architecture-and-stack"
@@ -323,9 +358,20 @@
         "Prepare SEO metadata (titles, descriptions) per page",
         "Obtain client approval of final content"
       ],
+      "outputs": [
+        "Content inventory mapped to pages",
+        "Optimized asset library",
+        "Approved page copy and metadata"
+      ],
       "validation": [
         "every page in the sitemap has approved content",
         "every image has meaningful alt text or is marked decorative"
+      ],
+      "agents": [
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-client-documents"
       ],
       "dependsOn": [
         "architecture-and-stack"
@@ -348,10 +394,21 @@
         "Add unit tests for components with logic",
         "Deliver changes in small pull requests with previews"
       ],
+      "outputs": [
+        "Implemented pages and components",
+        "Unit test suite"
+      ],
       "validation": [
         "eslint + tsc",
         "vitest",
         "preview deployment builds successfully"
+      ],
+      "agents": [
+        "nexora-implementer",
+        "nexora-pr-steward"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "architecture-and-stack",
@@ -373,10 +430,20 @@
         "Add consent handling and privacy notices for personal data",
         "Test success and failure paths of every integration"
       ],
+      "outputs": [
+        "Working forms and integrations",
+        "Integration configuration documentation"
+      ],
       "validation": [
         "vitest",
         "playwright e2e",
         "consent is collected before personal data is sent to third parties"
+      ],
+      "agents": [
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "core-development"
@@ -396,10 +463,21 @@
         "Serve responsive images (srcset/sizes, modern formats)",
         "Check keyboard and touch interaction on all interactive components"
       ],
+      "outputs": [
+        "Responsive layouts across breakpoints",
+        "Baseline screenshots per breakpoint"
+      ],
       "validation": [
         "visual regression screenshots",
         "no horizontal overflow at any breakpoint",
         "touch targets at least 24x24 CSS px"
+      ],
+      "agents": [
+        "nexora-implementer",
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "core-development",
@@ -422,10 +500,20 @@
         "Fix semantic structure, landmarks, headings and form labels",
         "Run automated accessibility checks and a manual keyboard/screen-reader pass"
       ],
+      "outputs": [
+        "SEO metadata and structured data",
+        "Accessibility report"
+      ],
       "validation": [
         "axe-core: zero serious/critical violations",
         "structured data validation",
         "Lighthouse: accessibility >= 95, SEO >= 95"
+      ],
+      "agents": [
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "responsive-implementation",
@@ -447,11 +535,21 @@
         "Check all links, forms and error pages",
         "Log defects and verify fixes"
       ],
+      "outputs": [
+        "Test report",
+        "Approved visual baselines"
+      ],
       "validation": [
         "vitest",
         "playwright e2e",
         "visual regression screenshots",
         "broken-link check"
+      ],
+      "agents": [
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "responsive-implementation",
@@ -473,9 +571,19 @@
         "Configure caching headers and CDN",
         "Re-measure and compare against the budget"
       ],
+      "outputs": [
+        "Performance report with before/after metrics"
+      ],
       "validation": [
         "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95",
         "LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on key templates"
+      ],
+      "agents": [
+        "nexora-qa-validator",
+        "nexora-implementer"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle"
       ],
       "dependsOn": [
         "responsive-implementation"
@@ -497,10 +605,23 @@
         "Set up uptime monitoring, analytics and backups",
         "Complete the acceptance protocol and handover document with the client"
       ],
+      "outputs": [
+        "Live production website",
+        "Signed acceptance protocol",
+        "Handover document"
+      ],
       "validation": [
         "production smoke tests pass",
         "broken-link check",
         "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95"
+      ],
+      "agents": [
+        "nexora-pr-steward",
+        "nexora-qa-validator"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle",
+        "nexora-client-documents"
       ],
       "dependsOn": [
         "quality-assurance",
@@ -526,10 +647,21 @@
         "Review analytics against KPIs and propose improvements",
         "Handle change requests with estimates and approval"
       ],
+      "outputs": [
+        "Maintenance agreement",
+        "Recurring maintenance reports"
+      ],
       "validation": [
         "eslint + tsc",
         "vitest",
         "no known high/critical vulnerabilities in dependencies"
+      ],
+      "agents": [
+        "nexora-pr-steward"
+      ],
+      "skills": [
+        "nexora-pr-lifecycle",
+        "nexora-client-documents"
       ],
       "dependsOn": [
         "deployment-preparation"
