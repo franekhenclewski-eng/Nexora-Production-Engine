@@ -74,7 +74,11 @@ follows them (NEXORA-OP-1 §8a).
 The agent merges every ready PR it opened, permission-core PRs included (the policy, the hook, the gate, CI,
 `.claude` settings, `package.json` scripts), with no go-ahead from the user (NEXORA-OP-1 §2.5, user decision of
 2026-12-20). The gate merges only a PR opened by the account it runs as (the PR's `user.login` against `gh api
-user`); a PR opened by anyone else is left to the user.
+user`); a PR opened by anyone else is left to the user. That includes Dependabot's PRs: the weekly version updates
+configured in [`.github/dependabot.yml`](../../.github/dependabot.yml) (npm and GitHub Actions, directory `/`, a
+small open-PR limit) are opened by `dependabot[bot]`, so the gate refuses them (exit 1) and the user reviews and
+merges them. Turning on Dependabot alerts and security updates is a repository setting only the user changes
+(NEXORA-OP-1 §4); the agent does not change it.
 
 After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) a merge needs a settled Graphify
 review made for this PR (on the head as on an older commit, a commit shared with another PR, reviewed only for that
