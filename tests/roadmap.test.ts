@@ -78,6 +78,23 @@ function expectLinksResolve(path: string): void {
   }
 }
 
+/**
+ * The rows of a Part document's Progress table, [PR cell, State cell], in order and with repeats. The section ends at
+ * the next level-2 heading or the end of the file, and the cells are found by the header's names, so neither the last
+ * row of the file nor a further column is lost.
+ */
+function progressRows(part: string): [string, string][] {
+  const section = part.split(/^## Progress$/m)[1]?.split(/^## /m)[0] ?? "";
+  const [header = [], , ...rows] = section
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim()));
+  const pr = header.indexOf("PR");
+  const state = header.indexOf("State");
+  if (pr < 0 || state < 0) throw new Error("no Progress table with the columns PR and State");
+  return rows.map((cells) => [cells[pr] ?? "", cells[state] ?? ""]);
+}
+
 const ROADMAP_DIR = join(ROOT, "docs/roadmap");
 const PART_DOCS = readdirSync(ROADMAP_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory())
@@ -334,14 +351,19 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     }
   });
 
+  it("reads the Progress table up to the end of the file, by its column names", () => {
+    const table = "## Progress\n\n| PR | Topic | Merged | State |\n| --- | --- | --- | --- |\n| P1 | a \\| b | - | Done |\n| P2 | c | - | Planned |";
+    const rows = [["P1", "Done"], ["P2", "Planned"]];
+    expect(progressRows(table)).toEqual(rows);
+    expect(progressRows(`${table}\n\n## Next\n\n| P3 | x | y | z |\n`)).toEqual(rows);
+    expect(() => progressRows("## Progress\n\n| PR | Topic |\n| --- | --- |\n")).toThrow(/columns PR and State/);
+  });
+
   it("every PR a finding row names as \"Applied in P<n>\" has its own Progress row that is not Planned", () => {
     const part = read("docs/roadmap/stage-1/PART-I.md");
     const applied = [...new Set([...part.matchAll(/Applied in (P\d+)\b/g)].map((m) => m[1] ?? ""))];
     expect(applied.length).toBeGreaterThan(0);
-    const progress = part.slice(part.indexOf("## Progress"), part.indexOf("\n## ", part.indexOf("## Progress") + 1));
-    const rows = new Map(
-      [...progress.matchAll(/^\| (P\d+) \| [^|]+ \| ([^|]+) \|$/gm)].map((m) => [m[1] ?? "", (m[2] ?? "").trim()]),
-    );
+    const rows = new Map(progressRows(part));
     for (const pr of applied) {
       expect(rows.has(pr), `${pr} has no Progress row`).toBe(true);
       expect(rows.get(pr), pr).not.toBe("Planned");
@@ -352,9 +374,8 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     const part = read("docs/roadmap/stage-1/PART-I.md");
     const plan = [...part.matchAll(/^- \*\*P(\d+) `/gm)].map((m) => Number(m[1]));
     expect(plan.length).toBeGreaterThan(0);
-    const progress = part.slice(part.indexOf("## Progress"), part.indexOf("\n## ", part.indexOf("## Progress") + 1));
-    const listed = [...progress.matchAll(/^\| (P\d[^|]*) \|/gm)].flatMap((row) =>
-      [...(row[1] ?? "").matchAll(/P(\d+)(?:–P(\d+))?/g)].flatMap((m) => {
+    const listed = progressRows(part).map(([key]) => key).filter((key) => /^P\d/.test(key)).flatMap((key) =>
+      [...key.matchAll(/P(\d+)(?:–P(\d+))?/g)].flatMap((m) => {
         const from = Number(m[1]);
         return Array.from({ length: Number(m[2] ?? m[1]) - from + 1 }, (_, i) => from + i);
       }),

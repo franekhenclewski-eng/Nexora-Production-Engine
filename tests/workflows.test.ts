@@ -10,6 +10,7 @@ import { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "../src/workfl
 import { matchesCondition } from "../src/workflows/conditions.js";
 import { planWorkflows, slugify } from "../src/workflows/planner.js";
 import { WorkflowConditionSchema, WorkflowDefinitionSchema } from "../src/workflows/schema.js";
+import { frontMatterOf } from "./agent-tools.js";
 
 const EXPECTED_IDS = [
   "project-intake",
@@ -38,8 +39,8 @@ const CLAUDE_DIR = fileURLToPath(new URL("../.claude/", import.meta.url));
 
 /** The `name:` of a Markdown file's YAML front matter, or undefined. */
 function frontMatterName(file: string): string | undefined {
-  const head = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
-  return /^name:\s*(\S+)\s*$/m.exec(head)?.[1];
+  const name = frontMatterOf(readFileSync(file, "utf8"))?.["name"];
+  return typeof name === "string" ? name : undefined;
 }
 
 /** Agent names from `.claude/agents/<name>.md`, Skill names from `.claude/skills/<name>/SKILL.md`. */

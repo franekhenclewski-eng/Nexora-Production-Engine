@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { agentTools } from "./agent-tools.js";
+import { agentNames, agentTools } from "./agent-tools.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -49,7 +49,9 @@ describe("NX-AUD-015: MICROSOFT-365.md §6 documents client data", () => {
     expect(table.get("Writes")).toMatch(/Only the main Claude Code session writes there/);
     expect(table.get("Writes")).toMatch(/only `nexora-intake-analyst` has Microsoft 365 tools, and they are read-only/);
     // The premise: no other agent has a Microsoft 365 tool, and the intake analyst has only the two read tools.
-    for (const agent of ["nexora-architect", "nexora-implementer", "nexora-qa-validator", "nexora-pr-steward"])
+    const others = agentNames().filter((agent) => agent !== "nexora-intake-analyst");
+    expect(others.length).toBeGreaterThan(0);
+    for (const agent of others)
       expect(agentTools(agent).filter((t) => t.startsWith("mcp__Microsoft_365")), agent).toEqual([]);
     const m365 = agentTools("nexora-intake-analyst").filter((t) => t.startsWith("mcp__Microsoft_365"));
     expect(m365.sort()).toEqual(["mcp__Microsoft_365__read_resource", "mcp__Microsoft_365__sharepoint_folder_search"]);
