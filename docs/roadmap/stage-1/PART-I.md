@@ -72,10 +72,10 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P7 | test: STATUS ledger per-status counts | Merged on 2026-12-22 as PR #7 (179986f) |
 | P8 | brief: input hardening | Merged on 2026-12-22 as PR #7 (179986f) |
 | P9 | report: Markdown inline escaping | Merged on 2026-12-22 as PR #7 (179986f) |
-| P10 | features: negated bespoke features and punctuation dedupe | In progress |
-| P11 | gaps: requirement conflicts and domain/hosting split | In progress |
-| P12 | stack: override consistency | In progress |
-| P13 | planner: dependency closure and single lifecycle order | In progress |
+| P10 | features: negated bespoke features and punctuation dedupe | Merged on 2026-12-22 as PR #14 (89f4da1) |
+| P11 | gaps: requirement conflicts and domain/hosting split | Merged on 2026-12-22 as PR #14 (89f4da1) |
+| P12 | stack: override consistency | Merged on 2026-12-22 as PR #14 (89f4da1) |
+| P13 | planner: dependency closure and single lifecycle order | Merged on 2026-12-22 as PR #14 (89f4da1) |
 | P15 | triage-cli: error context and BOM | Merged on 2026-12-22 as PR #7 (179986f) |
 | P16 | plan: ProjectPlanSchema and version policy | In progress |
 | P19 | check-policy: require Verify steps and pin scripts | Merged on 2026-12-22 as PR #7 (179986f) |
