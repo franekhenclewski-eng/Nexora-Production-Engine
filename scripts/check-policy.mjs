@@ -1267,53 +1267,131 @@ for (const file of [...(tracked?.files ?? [])].filter(underNodeModules).sort()) 
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
-const { raw } = String;
-// How a placeholder starts, whatever follows (changeme2026, replace_with_password_1). "change" or "twoj" alone would
-// also pass a real password (Change-Winter-1, TwojDom77kq).
-const PLACEHOLDER_VERB = raw`change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with)`;
-// A password in a URL (postgres://user:password@host): at least 8 characters with a digit.
-const URL_PASSWORD = new RegExp(
-  [
-    raw`(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/?#"'\x60<>]*:`,
-    // Not a placeholder (password123, example-password1, TwojeHaslo123, your-…), a variable ($DB_PASSWORD), a port
-    // before other text (https://klient.pl:8443,biuro@klient.pl) or masked (***).
-    raw`(?!(?:(?:example|your|twoj[ae]?)?[-_]?(?:pass(?:word|wd)?|secret|haslo)|example)[-_]?\d{0,4}@|(?:your|twoj[ae]?)[-_]|${PLACEHOLDER_VERB}|\$\w+@|\d{2,5}[,;|)&])`,
-    raw`(?=[^\s/]*\d)(?![^\s/@]*\*{3})`,
-    // The password may hold an @: the host starts after the last one.
-    raw`[^\s/?#"'\x60<>{}]{8,}@(?![^\s/@]*@)`,
-    // Not a local or example host. A variable (${DB_HOST}) or no host (a socket path) counts as a real one.
-    raw`(?!(?:localhost|(?:[\w-]+\.)*example(?:\.(?:com|org|net|pl))?|host\.docker\.internal)(?!\.?[\w-])|127\.|0\.0\.0\.0|\[::1\])[\w[$\{/]`,
-  ].join(""),
-  "i",
-);
-// A dotted or env.X reference written without quotes (config.mail.password, process.env.SMTP_PASSWORD).
-const MEMBER = raw`[A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~])`;
-const ENV_REFERENCE = raw`(?:(?:process|import\.meta)\.)?env\.\w+(?![\w\-+/=.~])`;
-// A long value under a name with something around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN
-// only after an underscore). Such names are common in code and templates, so the value must hold a digit and not be a
-// placeholder, a reference or a call. The suffix takes one digit at a time: \d+ inside the repeated group is
-// exponential. The {0,64}, {0,12} and {0,200} bounds keep a long unbroken line from taking quadratic time.
-const NAMED_SECRET = new RegExp(
-  [
-    raw`(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)`,
-    raw`(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(?:["'\x60]\]?)?`,
-    "(?:",
-    [
-      // NAME=value, "name": "value", process.env["NAME"] = "value".
-      raw`[ \t]*[:=][ \t]*(?:["'\x60]|(?!${MEMBER})(?!${ENV_REFERENCE}))`,
-      // The quoted value on the next line.
-      raw`[ \t]*[:=]\s*["'\x60]`,
-      // The literal fallback of such a name (SMTP_PASSWORD || "...").
-      raw`\s*(?:\|\||\?\?)\s*["'\x60]`,
-      // A name and a value side by side (- name: SMTP_PASSWORD, value: "..."; key="SmtpPassword" value="...").
-      raw`,?\s*["']?value["']?[ \t]*[:=][ \t]*["'\x60]?`,
-    ].join("|"),
-    ")",
-    raw`(?!-?(?:(?:your|twoj[ae]?|example|placeholder|insert|enter|generate|wygeneruj|wstaw|wpisz|zmien|tutaj|podaj|uzupelnij|super-secret|at-least)[-_]|${PLACEHOLDER_VERB}))`,
-    raw`(?=[A-Za-z_\-+/=.~]{0,200}\d)[A-Za-z0-9_\-+/=.~]{16}(?![A-Za-z0-9_\-+/=.~]{0,200}[([])`,
-  ].join(""),
-  "i",
-);
+// Two kinds of secret need more than one pattern (NX-AUD-099): a password in a URL and a value under a secret-looking
+// name. A pattern finds the place, and the rules below decide on the value. Both are common in code, templates and
+// documentation too, so a value counts only when it holds a digit (or is very long) and is no placeholder, mask or reference.
+// Accepted misses, listed in GUARD-RAILS.md: a value without a digit, a short one, one with spaces, a value the rules
+// take for a placeholder (your-winter-2026), and names or notations not named here. This search is a second line.
+/** Words that open a placeholder: your-…, wpisz-…, changeme2026. A longer word (Yourkshire, Replaced) does not. */
+const PLACEHOLDER_START =
+  /^-?(?:your|twoj[ae]?|example|placeholder|insert|enter|generate|wygeneruj|wstaw|wpisz|zmie[nń]|tutaj|podaj|uzupe[lł]nij|super-secret|at-least|change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with))(?![a-z])/i;
+/** Words that show it anywhere in a value of plain words in one letter case: my-smtp-password-1, losowy-ciag-32. */
+const PLACEHOLDER_WORD = /(?:^|[-_])(?:password|passwd|has[lł]o|secret|key|klucz|example|dummy|fake|losowy|random)(?![a-z])/i;
+/** A whole value that says "password": password123, TwojeHaslo123, example_secret. */
+const PLACEHOLDER_NAME = /^(?:(?:example|your|my|twoj[ae]?|moje)?[-_]?(?:pass(?:word|wd)?|secret|has[lł]o)|example)[-_]?\d{0,4}$/i;
+const isPlaceholder = (value) => {
+  if (PLACEHOLDER_NAME.test(value)) return true;
+  // "Example-prod-77Kq" and "change-Zimowe-2026" are real passwords.
+  if (!value.split(/[-_]/).every((word) => /^\p{L}*\d*$/u.test(word))) return false;
+  const oneCase = value === value.toLowerCase() || value === value.toUpperCase();
+  return PLACEHOLDER_START.test(value) || (oneCase && PLACEHOLDER_WORD.test(value));
+};
+/** A value of key characters must be long; one with a letter and one of !@#$%^&*? is a password from 8 on. */
+const isLongEnough = (value) => value.length >= 16 || (value.length >= 8 && /[A-Za-z]/.test(value) && /[!@#$%^&*?]/.test(value));
+/**
+ * ***, xxxxxx, sk_live_xxxxxx1, 1234567890. Not a password that holds such a run among enough other characters: a
+ * long value, or 8 letters and digits with both letter cases (a mask shows less of what it hides).
+ */
+const isMasked = (value) => {
+  const rest = value.replace(/\*{3,}|(\w)\1{5,}/g, "");
+  const isWholePassword = /\d/.test(rest) && (isLongEnough(rest) || (/^[A-Za-z\d]{8,}$/.test(rest) && /[a-z]/.test(rest) && /[A-Z]/.test(rest)));
+  return (rest !== value && !isWholePassword) || /^[a-z_-]*1234567890\d*$/i.test(value);
+};
+/** $NAME, ${NAME}, {{ name }}, %NAME%, $(command), <name>, [name], a path (/run/secrets/x_1), ^a pattern$ or a link. */
+const isTemplate = (value) =>
+  /^\$\w+$|\$\{|\{\{|^%\w+%$|^\$\(|^<.*>$|^\[.*\]$|^\(.*\)$|^\^.*\$$|^[a-z]+:\/\/[^@]*$/.test(value) || /^\/[a-z\d_./-]*$/.test(value);
+/** How much of a value is read. One that goes on so far without a space is no word: its first digit may come later. */
+const READ_LENGTH = 400;
+const mayBeSecret = (value) => (/\d/.test(value) || (value.length >= READ_LENGTH && /[A-Za-z]/.test(value))) && !isMasked(value) && !isTemplate(value) && !isPlaceholder(value);
+
+/** scheme://user:password@host. The password may hold an @: the host starts after the last one. */
+const URL_WITH_PASSWORD =
+  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/?#"'`<>]*:([^\s/"'`<>]{8,})@(?![^\s/@]*@)(?=[\p{L}\d_[${/%"'`])(\[[\da-f:.]*\]|[\p{L}\d_.-]*)/giu;
+/** A host that is local or only an example. A variable or an empty host (a socket path) counts as a real one. */
+const HARMLESS_HOST =
+  /^(?:(?:[\w-]+\.)*(?:localhost|test|invalid|example(?:\.[a-z]{2,6})?)|host\.docker\.internal|127\.[\d.]+|0\.0\.0\.0|\[::1\])\.?$/i;
+const hasUrlPassword = (text) =>
+  [...text.matchAll(URL_WITH_PASSWORD)].some(
+    // A port before other text (https://klient.pl:8443,biuro@klient.pl) is no password.
+    ([, password, host]) => mayBeSecret(password) && !/^\d{2,5}[,;|)&?#]/.test(password) && !HARMLESS_HOST.test(host),
+  );
+
+/**
+ * A secret-looking name, alone or with something around it (password, SMTP_PASSWORD, STRIPE_SECRET_KEY, API_KEY_PAYU,
+ * smtpPassword, DB_PASS; a token only after an underscore or as an auth, access, API or bot token). The counts are
+ * bounded, and the suffix takes one digit at a time, so that a long line takes linear time.
+ */
+const SECRET_NAME =
+  /(?<![\p{L}\d_-])([A-Za-z0-9_-]{0,64}(?:secret|passwords?|passwd|passphrase|pass|pwd|has[lł]o|(?:api|private|encryption)[_-]?key|[A-Za-z0-9]_token|(?:auth|access|api|bot)token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(_[A-Z\d_]{1,30})?)(?![\p{L}\d_-])/giu;
+/** DB_PASS, dbPass and bypass_password name a secret, bypass and COMPASS do not. */
+const OTHER_WORD = /(?:[a-z]p(?:ass|wd)|[A-Z]P(?:ASS|WD))(?![A-Za-z])(?!.*(?:secret|SECRET|passw|PASSW|api|API))/;
+/** API_KEY_PAYU and API_KEY_GOOGLE_MAPS name a secret, PASSWORD_MIN_LENGTH does not. */
+const OTHER_THING = /_(?:URL|URI|PATH|FILE|NAME|ID|FIELD|LABEL|HINT|TEXT|ERROR|MIN|MAX|LENGTH|LEN|TTL|EXPIRY|EXPIRES|POLICY|REGEX|PATTERN|RESET)$/i;
+/**
+ * What leads from the name to its value: "=", ":", ":=", "?=", "=>" or "?:", with the type string or a YAML block sign after it,
+ * and a quoted value also on the next line, or with a prefix (r"..."); "||" or "??" before a quoted fallback; or a
+ * "value" beside the name (- name: SMTP_PASSWORD, value: "..."). The groups hold the opening quote.
+ */
+const LEADS_TO_VALUE =
+  /\\?["'`]?\]?(?:[ \t]*(?:[:?]?=>?|\??:)(?:[ \t]*&?(?:str|[Ss]tring)(?:[ \t]*\|[ \t]*\w+)?[ \t]*=)?(?:[ \t]*[|>][-+]?[ \t]*\r?\n[ \t]*|\s*\(?(?:[bfru]{1,2}|@)?\\?(["'`])|[ \t]*)|!?\s*(?:\|\||\?\?)\s*(["'`])|,?\s*["']?value["']?[ \t]*[:=][ \t]*(["'`]?))/y;
+/**
+ * A reference written without quotes: config.mail.password, settings?.smtp.password!, PRZELEWY24_API_KEY. Three
+ * digits with letters between them belong to a token (a chat bot's has two dots).
+ */
+const REFERENCE = /^(?!.*\d[A-Za-z]+\d[A-Za-z]+\d)(?:[A-Za-z_$][\w$]{0,31}(?:[?!]?\.[A-Za-z_$][\w$]{0,31})+!?|[A-Z][A-Z\d]*(?:_[A-Z\d]+)+)$/;
+const ENV_REFERENCE = /^(?:(?:process|import\.meta)\.)?env\.\w+!?$/;
+/** z.string().min(32), os.environ["SMTP_PASSWORD_1"]. */
+const CALL = /^[A-Za-z_$][\w$.]*[([].*[)\]]$/;
+/** A value without the punctuation of code, short enough to have been read whole. */
+const PLAIN_VALUE = /^[\w!@#$%^&*?.+/=~-]{1,399}$/;
+/** The rest of a quoted value: a quote after a backslash, or a doubled one, belongs to it. */
+const TO_CLOSING_QUOTE = { '"': /^(?:\\.|""|[^"\\])*/s, "'": /^(?:\\.|''|[^'\\])*/s, "`": /^(?:\\.|[^`\\])*/s };
+/** Where the value may end: at the first quote ("{\"password\":\"...\"}") or at the closing one ("abc\"def"). */
+const quotedValues = (rest, quote) => [
+  rest.split(quote, 1)[0].replace(/\\$/, ""),
+  TO_CLOSING_QUOTE[quote].exec(rest)[0].replace(/\\(["'`])/g, "$1"),
+];
+const isSecretLiteral = (value) => !/\s/.test(value) && isLongEnough(value) && mayBeSecret(value);
+/** os.getenv("SMTP_PASSWORD", "..."), define('DB_PASSWORD', '...'): the argument after an upper-case name. */
+const NEXT_ARGUMENT = /["'`]\s*,\s*(["'`])/y;
+/**
+ * A value that looks like a password wherever it stands (SMTP_PASSWORD=... node app.js): both letter cases, a
+ * digit and a symbol, no sign of an expression, and no e-mail address.
+ */
+const isStrongPassword = (value) =>
+  /^[\w@#%^*$][\w!@#%^*$+~.-]{7,}$/.test(value) && [/[a-z]/, /[A-Z]/, /\d/, /[!@#%^*$]/].every((kind) => kind.test(value)) &&
+  !REFERENCE.test(value) && !/^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(value) && mayBeSecret(value);
+const hasNamedSecret = (text) =>
+  [...text.matchAll(SECRET_NAME)].some((match) => {
+    const [name, , suffix] = match;
+    if (OTHER_WORD.test(name)) return false;
+    if (suffix && (name !== name.toUpperCase() || OTHER_THING.test(suffix))) return false;
+    const end = match.index + name.length;
+    LEADS_TO_VALUE.lastIndex = NEXT_ARGUMENT.lastIndex = end;
+    const lead = LEADS_TO_VALUE.exec(text) ?? (name === name.toUpperCase() ? NEXT_ARGUMENT.exec(text) : null);
+    if (!lead) return false;
+    const quote = lead[1] ?? lead[2] ?? lead[3];
+    const rest = text.slice(end + lead[0].length, end + lead[0].length + READ_LENGTH);
+    if (quote) return quotedValues(rest, quote).some(isSecretLiteral);
+    // ${SMTP_PASSWORD:-value}, the default of a shell or Compose variable.
+    const fallback = text.startsWith("${", match.index - 2) && /^[-=]?([^}]*)\}/.exec(rest);
+    if (fallback) return isSecretLiteral(fallback[1]);
+    const word = /^\S*/.exec(rest)[0];
+    if (isStrongPassword(/^[^\s,;"'`<>|)}\\]*/.exec(word)[0])) return true;
+    // A line of its own without "," or ";" (.env, YAML) holds a literal; elsewhere the value is code and ends at the punctuation.
+    const before = text.slice(Math.max(0, match.index - 20), match.index);
+    const ownLine = /(?:^|\n)[ \t\ufeff]*(?:#[ \t]*)?(?:(?:export|ENV|ARG|set)[ \t]+|-[ \t]+)?$/.test(before) && /^[ \t\r]*(?:\n|$|#)/.test(rest.slice(word.length)) && !/[,;]$/.test(word);
+    if (ownLine && name === name.toUpperCase()) {
+      // "KEY = settings.KEY_2" is code; "KEY=Hunter2.Secret99" is a value.
+      const code = ENV_REFERENCE.test(word) || CALL.test(word) || (/[ \t]/.test(lead[0]) && /^[a-z]/.test(word) && REFERENCE.test(word));
+      return !code && isLongEnough(word) && mayBeSecret(word);
+    }
+    if (ownLine && PLAIN_VALUE.test(word) && !REFERENCE.test(word) && isLongEnough(word) && mayBeSecret(word)) return true;
+    const value = /^[^,;"'`<>}]*/.exec(word)[0];
+    if (/[([]/.test(value) || REFERENCE.test(value) || ENV_REFERENCE.test(value)) return false;
+    return /^[\w\-+/=.~]{16}/.test(value) && mayBeSecret(value);
+  });
+
 const secretRes = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
@@ -1330,12 +1408,10 @@ const secretRes = [
   /\bwhsec_(?=[A-Za-z+/]*\d)[A-Za-z0-9+/]{24,}/,
   /\bre_(?=[A-Za-z_]*\d)[A-Za-z0-9]{6,12}_[A-Za-z0-9]{20,}/,
   /\bAIza(?=[A-Za-z_-]{0,34}\d)[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/,
-  URL_PASSWORD,
   // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A reference to an
   // environment variable under such a name (password: process.env.X) is reported too: telling it from one with a
   // literal fallback takes a parser.
   /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?[A-Za-z0-9_\-+/=.~]{16,}/i,
-  NAMED_SECRET,
 ];
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
 for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
@@ -1343,6 +1419,8 @@ for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
   if (isBinary(buffer)) continue;
   const text = buffer.toString("utf8");
   for (const re of secretRes) if (re.test(text)) errors.push(`${rel(file)}: possible secret (${re.source})`);
+  if (hasUrlPassword(text)) errors.push(`${rel(file)}: possible secret (a password in a URL)`);
+  if (hasNamedSecret(text)) errors.push(`${rel(file)}: possible secret (a value under a secret-looking name)`);
 }
 
 // 11. ci.yml and the other workflows as parsed by the yaml package (GF-0050), after every other check.

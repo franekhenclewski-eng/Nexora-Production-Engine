@@ -851,28 +851,37 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   only in spelling (case, `refs/heads//main`) are not treated as `main`; git rejects most of these.
 - **The secret search finds known forms only.** `check:policy` searches every text file for private keys, the key
   formats of GitHub, npm, AWS, Slack, Entra ID, `sk-…`, Stripe live keys, `whsec_…`, Resend and Google API keys
-  (`AIza…`), a password in a URL, and a value of 16 or more characters assigned to a secret-looking name (NX-AUD-099:
-  also with a prefix or suffix, such as `SMTP_PASSWORD` or `STRIPE_SECRET_KEY`; as the quoted fallback right after such
-  a name; quoted on the next line; or as the `value` beside such a `name` or `key`). To keep code and templates out:
-  - A prefixed name counts only with a value that holds a digit and is not a placeholder (`your-…`, `twoje-…`,
-    `change-me…`, `wpisz-…` and the like), a call or an unquoted member (`config.mail.password`, `env.SMTP_PASSWORD`).
-  - A URL password counts only with 8 or more characters and a digit, not when it is a placeholder (`password123`,
-    `your-…`, `TwojeHaslo123`, `changeme…`, `replace_with_…`, `example-password1`), a variable (`$DB_PASSWORD`) or
-    masked (`***`), and not for `localhost`, `127.*`, `0.0.0.0`, `[::1]`, `host.docker.internal`, `*.example` or
-    `example.com`, `.org`, `.net`, `.pl`.
-  - Under a name without a prefix or suffix (`password`, `apiKey`), any value of 16 or more characters is reported, an
-    environment reference (`password: process.env.X`) included, so such code needs another name or spelling.
+  (`AIza…`), and for two kinds of value it judges by rules (NX-AUD-099):
+  - A password in a URL (`scheme://user:password@host`) of 8 or more characters. A local or example host does not
+    count (`localhost`, `127.*`, `0.0.0.0`, `[::1]`, `host.docker.internal`, and names that end in `.test`,
+    `.invalid`, `.example` or `example.<tld>`).
+  - A value under a secret-looking name: `password`, `secret`, `api key`, also with a prefix (`SMTP_PASSWORD`), a few
+    usual endings (`STRIPE_SECRET_KEY`) or an upper-case suffix (`API_KEY_PAYU`), `pass`, `pwd`, `passphrase`,
+    `hasło`, `_token`, `authToken` and a private or encryption key. It is read after `=`, `:`, `=>` and the like, as
+    the quoted fallback right after such a name or the default in `${NAME:-…}`, quoted on the next line, in a YAML
+    block, as the `value` beside such a `name`, or as the quoted argument after an upper-case name
+    (`getenv("SMTP_PASSWORD", …)`). It needs 16 characters, or 8 with a letter and one of `!@#$%^&*?`. Without quotes
+    such a value counts on a line of its own (`.env`, YAML); elsewhere, and before a `,` or `;`, it is read as code
+    and must begin with 16 characters of `A-Z a-z 0-9 _ - + / = . ~`, or have 8 with both letter cases, a digit and
+    one of `!@#$%^*`.
 
-  Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list (`SMTP_PASSWORD_PL`,
-  `API_KEY_PAYU`), or under a prefixed token name without `_token` (`githubAuthToken`); one after a type annotation
-  (`password: string = "…"`), after `=>`, in a YAML block (`SMTP_PASSWORD: |`), after a space alone (`ENV NAME value` in
-  a Dockerfile) or passed to a call (`define('DB_PASSWORD', …)`); a fallback under a prefixed name, unless it directly
-  follows a reference whose own name looks secret; under a prefixed name, a value without a digit (a Gmail app
-  password) and an unquoted one made of dotted words; a short one, or one with a character outside
-  `A-Z a-z 0-9 _ - + / = . ~` among its first 16 (a Telegram bot token); and a URL password that holds `/`, `?`, `#`, a
-  quote, `<`, `>`, `{` or `}`, or begins with 2 to 5 digits and one of `, ; | ) &`. For a prefixed name the search
-  reads at most 64 characters before the keyword and 200 of the value, so that a long line stays fast. In CI the
-  search runs after the push, so it does not replace GitHub's push protection (NX-AUD-005).
+  Both need a digit in the value (or 400 characters without a space) and skip placeholders (`your-…`, `change-me…`,
+  `my-smtp-password-1`, `TwojeHaslo123`), masks (`***`, `xxxxxx`, unless enough other characters remain), templates
+  (`$NAME`, `${NAME}`, `<name>`), paths, links and, without quotes, references (`config.mail.password`,
+  `env.SMTP_PASSWORD`). `Password123!` counts as a password. Under a name without a prefix or suffix (`password`,
+  `apiKey`), any value of 16 or more key characters is reported, an environment reference (`password: process.env.X`)
+  included, so such code needs another name or spelling.
+
+  Not found: a secret under another name; a value without a digit (a Gmail app password), a shorter one, one with
+  spaces, or one the rules take for a placeholder (`your-winter-2026`); one after a space alone (`ENV NAME value`,
+  `--smtp-password value`), in a Markdown table or an XML element, as the only argument of a call (`setPassword(…)`)
+  or put together from parts (`"…" + "…"`); without quotes under a lower-case name, one with brackets or a quote; a
+  fallback, unless it directly follows a reference whose own name looks secret; a URL password that holds `/`, a
+  quote, `<` or `>`, that is one variable name after `$`, or that begins like a port (2 to 5 digits and one of `, ; |
+  ) & ? #`); and a token as the only credential of a URL (`https://token@host`). The search reads at most 64
+  characters before the keyword and 400 of the value, so that a long line stays fast. The search promises the forms
+  named as found and no others, and this list of the rest is not complete. In CI it runs after the push, so it does
+  not replace GitHub's push protection (NX-AUD-005).
 - **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…` or
   `repositories/{id}/…`, with or without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
   those spellings. A write to an endpoint the list above does not name (for example changing the default branch
