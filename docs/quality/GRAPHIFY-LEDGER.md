@@ -203,7 +203,8 @@ when there is no such commit, no ledger there, or a ledger that the current sche
   The link itself keeps the status: a `fixed` entry linked to a `false-positive` one needs `fixed` → `duplicate` and
   `fixed` → `false-positive`.
 - The check sees only the two ends. When a PR made several steps, the new `history` items carry the entry from one to the
-  other (for example `fixed` → `reopened`, and the entry is `fixed` again), and each step must be allowed.
+  other (for example `fixed` → `reopened`, and the entry is `fixed` again), and each step must be allowed. An entry whose
+  new items end at `stale` or `not-actionable` has that state, and one whose new items end that state does not have it.
 - A resolved entry has no `pending` recurrence, and a recurrence newly classified as `regression` needs a reopened entry:
   when the entry is resolved again, a reopen in its new `history` items dated on or after the recurrence.
 

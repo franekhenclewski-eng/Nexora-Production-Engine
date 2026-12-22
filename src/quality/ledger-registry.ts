@@ -242,8 +242,23 @@ const isReopen = ({ from, to }: HistoryItem): boolean =>
   (to === "reopened" || to === "open") && (from === "duplicate" || (from !== "open" && !(STATES_BY_STATUS.open as readonly string[]).includes(from)));
 
 /** `stale` or `not-actionable`, the states that refine a resolved status. */
-const refinementOf = (entry: LedgerEntry | undefined): LedgerState | undefined =>
-  entry?.state === "stale" || entry?.state === "not-actionable" ? entry.state : undefined;
+type Refinement = Extract<LedgerState, "stale" | "not-actionable">;
+const isRefinement = (label: LedgerStatus | LedgerState | undefined): label is Refinement => label === "stale" || label === "not-actionable";
+const refinementOf = (entry: LedgerEntry): Refinement | undefined => (isRefinement(entry.state) ? entry.state : undefined);
+
+/**
+ * The refinement that the appended history `items` lead to from `was`. "either": the entry was open or a duplicate, or
+ * was reopened, and no later item sets or ends one, so its resolution may come with a refinement or without.
+ */
+function refinementAfter(was: LedgerEntry | undefined, items: readonly HistoryItem[]): Refinement | undefined | "either" {
+  let refinement: Refinement | undefined | "either" = !was || was.status === "open" || was.state === "duplicate" ? "either" : refinementOf(was);
+  for (const item of items) {
+    if (isRefinement(item.to)) refinement = item.to;
+    else if (isReopen(item)) refinement = "either";
+    else if (isRefinement(item.from)) refinement = undefined;
+  }
+  return refinement;
+}
 
 /**
  * Checks every change from `base` to `head` against PART-I.md §4 and returns what it refuses ([] when all is
@@ -315,13 +330,11 @@ function stateProblems(was: LedgerEntry | undefined, now: LedgerEntry): string[]
     });
     // `stale` and `not-actionable` are no stages, so the replay does not see them appear on a resolved entry or
     // disappear from it. (A link to a canonical entry replaces them, and the replay checks that.)
-    const [before, after] = [refinementOf(was), refinementOf(now)];
-    if (was?.status === now.status && now.state !== "duplicate" && before !== after && !appended.some(isReopen)) {
-      const last = appended.at(-1);
-      if (after && last?.to !== after) throw new RefusedTransition(`${now.status} → ${after} needs a history item`);
-      if (!after && !(last?.from === before && last?.to === now.status)) {
-        throw new RefusedTransition(`state ${before} was removed: it needs a history item ${before} → ${now.status}`);
-      }
+    const [expected, after] = [refinementAfter(was, appended), refinementOf(now)];
+    if (now.state !== "duplicate" && expected !== "either" && expected !== after) {
+      throw new RefusedTransition(
+        after ? `${now.status} → ${after} needs a history item` : `state ${expected} was removed: it needs a history item ${expected} → ${now.status}`,
+      );
     }
   } catch (error) {
     if (!(error instanceof RefusedTransition)) throw error;

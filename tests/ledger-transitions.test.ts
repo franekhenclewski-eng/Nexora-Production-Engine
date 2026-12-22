@@ -120,6 +120,29 @@ describe("Part I P25 checkTransitions: the transitions of PART-I.md §4", () => 
     expect(linked([])).toEqual([{ id: "GF-0002", problem: `${status} → duplicate needs a history item` }]);
   });
 
+  it.each([
+    ["stale", FIXED],
+    ["not-actionable", REFUTED],
+  ])("the new history items decide whether a resolved entry is %s, also when both ends agree", (refined, resolved) => {
+    const { status } = resolved;
+    const was = { ...resolved, state: refined };
+    const [set, cleared] = [step(status, refined), step(refined, status)];
+    const missingClear = [`state ${refined} was removed: it needs a history item ${refined} → ${status}`];
+    const missingSet = [`${status} → ${refined} needs a history item`];
+    expect(change(resolved, { ...resolved, history: [set] })).toEqual(missingClear);
+    expect(change(was, { ...was, history: [cleared] })).toEqual(missingSet);
+    // Resolved in this change, or reopened and resolved again in it: either is right until a later item sets or ends it.
+    const reopen = [step(status, "reopened"), step("reopened", status)];
+    for (const [base, steps] of [[OPEN, [step("open", status)]], [resolved, reopen], [was, reopen]] as const) {
+      for (const now of [resolved, was]) expect(change(base, { ...now, history: steps })).toEqual([]);
+      expect(change(base, { ...resolved, history: [...steps, set] })).toEqual(missingClear);
+      expect(change(base, { ...was, history: [...steps, set] })).toEqual([]);
+      expect(change(base, { ...resolved, history: [...steps, set, cleared] })).toEqual([]);
+      expect(change(base, { ...was, history: [...steps, set, cleared] })).toEqual(missingSet);
+    }
+    expect(change(resolved, { ...resolved, history: [set, step(refined, "reopened")] })).toEqual([]);
+  });
+
   it("history items carry an entry over several steps made since the base, and each step must be allowed", () => {
     expect(change(state("new"), { ...FIXED, history: [step("new", "confirmed"), step("confirmed", "fixed")] })).toEqual([]);
     expect(change(state("new"), { ...FIXED, history: [step("new", "confirmed")] })).toEqual([]);
