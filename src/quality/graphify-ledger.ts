@@ -20,7 +20,10 @@ export type LedgerStatus = (typeof LEDGER_STATUSES)[number];
 // docs/quality/GRAPHIFY-LEDGER.md "Optional fields" and "Extending the schema"). All `.optional()`, never
 // `.default()`: main's strict schema judges a PR's ledger, so parsing must add no key.
 
-/** Refines `status`, which stays authoritative. An open entry without a state is new. */
+/**
+ * Refines `status`, which stays authoritative. An open entry without a state is new, or one that recordReview
+ * reopened: reopen() gives no state to an entry that had none (P25 adds `reopened` after it).
+ */
 export const LEDGER_STATES = ["new", "investigating", "confirmed", "known-open", "reopened", "duplicate", "not-actionable", "stale"] as const;
 export type LedgerState = (typeof LEDGER_STATES)[number];
 
@@ -184,8 +187,9 @@ export const LedgerEntrySchema = z
     }
     // Also for a duplicate: its resolution says why it is the same defect as its canonical entry.
     if (entry.status !== "open" && !entry.resolution) issue(`status ${entry.status} needs a resolution`);
-    // A duplicate may leave the rest of its evidence to its canonical entry, which has the same status and meets the
-    // rules below itself; LedgerSchema checks that link.
+    // None of the rules below holds for a duplicate: it may have no evidence, evidence it does give may be of any kind,
+    // and its resolution has no minimum length. Its canonical entry has the same status and meets these rules itself;
+    // LedgerSchema checks that link.
     if (entry.state === "duplicate") return;
     if (entry.status !== "open" && entry.evidence.length === 0) issue(`status ${entry.status} needs evidence`);
     if (entry.status === "fixed" && entry.evidence.length > 0 && !has("test:")) {
@@ -543,6 +547,8 @@ export interface Triage {
   findings: TriagedFinding[];
   /** Open ledger entries not among the visible findings of this review (candidates to re-check). */
   openNotSeen: LedgerEntry[];
+  /** Duplicates of the matched entries, whether or not this review reports them: a reopen takes them along. */
+  duplicatesOfMatched: LedgerEntry[];
   /** True when Graphify reported more findings than were exposed or parsed, so absence proves nothing. */
   partialCoverage: boolean;
 }
@@ -570,6 +576,7 @@ export function triage(ledger: Ledger, review: Review): Triage {
     review,
     findings,
     openNotSeen: ledger.entries.filter((e) => e.status === "open" && !seen.has(e.id)),
+    duplicatesOfMatched: ledger.entries.filter((e) => e.duplicateOf !== undefined && seen.has(e.duplicateOf)),
     partialCoverage: review.findingsTotal > review.findings.length,
   };
 }
@@ -599,8 +606,9 @@ export function reopenedEntries(before: Ledger, after: Ledger): LedgerEntry[] {
  * same review with the same date is idempotent. Resolving a finding needs evidence and is done by hand.
  * The one status change made here is a reopen (GF-0045): an entry closed as false-positive without
  * user-decision: evidence goes back to `open` (blocking) when a review gates it as blocking, with the reason
- * appended to its notes; reopenedEntries() lists such entries so the report names them. reopen() keeps the
- * optional `state` and `duplicateOf` valid. The input ledger is never changed.
+ * appended to its notes, and its duplicates go back to `open` with it, also one the user dismissed (blocking
+ * only if it was, or if the review gates it too); reopenedEntries() lists them all so the report names them.
+ * reopen() keeps the optional `state` and `duplicateOf` valid. The input ledger is never changed.
  */
 export function recordReview(ledger: Ledger, review: Review, seenAt: string): Ledger {
   isoDate.parse(seenAt);
@@ -704,13 +712,15 @@ const ACTION: Record<TriageKind, string> = {
 const REOPENED_ACTION =
   "reopened as blocking (dismissed as false-positive without user-decision: evidence): fix it with a regression test, or get the user's decision (NEXORA-OP-1 §11)";
 
-const REOPENED_DUPLICATE_ACTION = "reopened with its canonical entry: resolve the two together";
+const DUPLICATE_DISMISSAL = "dismissing a duplicate that is or may be blocking needs user-decision: evidence on the duplicate itself";
+
+const REOPENED_DUPLICATE_ACTION = `reopened with its canonical entry: resolve the two together; ${DUPLICATE_DISMISSAL}`;
 
 export interface RenderOptions {
   /**
    * Entries the recording of this input reopened (reopenedEntries of the ledger before and after --update).
    * The report is rendered from the ledger as it was before, so these are shown as they are now: open and
-   * blocking, with the reason, or open with the canonical entry they follow.
+   * blocking, with the reason, or open (blocking if the entry is) with the canonical entry they follow.
    */
   reopened?: readonly LedgerEntry[];
 }
@@ -734,7 +744,8 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
   // An entry dismissed without user-decision: evidence that a review Graphify gates as blocking reports is one
   // that recording this review reopens (recordReview, GF-0045). Without --update it has not been reopened yet;
   // the report still shows it as it will be (open, blocking), not as a settled recurrence (NEXORA-OP-1 §11).
-  // So it does for a duplicate of such an entry, which follows it.
+  // So it does for a duplicate of such an entry, which follows it: in its row when the review reports it (then it
+  // is blocking too), and in the list at the end of the report also when the review does not.
   const gatedBlocking = review.blockingCount !== null && review.blockingCount > 0;
   const toReopen = result.findings.flatMap((t) =>
     gatedBlocking && t.match && dismissedWithoutUser(t.match.entry) && !reopened.has(t.match.entry.id) ? [t.match.entry] : [],
@@ -742,6 +753,7 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
   const toReopenIds = new Set(toReopen.map((e) => e.id));
   const willFollow = (e: LedgerEntry) => e.duplicateOf !== undefined && toReopenIds.has(e.duplicateOf);
   const willReopen = (t: TriagedFinding) => t.match !== undefined && (toReopenIds.has(t.match.entry.id) || willFollow(t.match.entry));
+  const openStatus = (blocking: boolean) => (blocking ? "open, blocking" : "open");
   const kindOf = (t: TriagedFinding): TriageKind => (isReopened(t) || willReopen(t) ? "known-open" : t.kind);
   const counts: Record<TriageKind, number> = { new: 0, "possible-match": 0, "known-open": 0, "recurring-resolved": 0 };
   for (const t of result.findings) counts[kindOf(t)]++;
@@ -768,9 +780,9 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
       // The canonical entry this one is reopened with, if it is a duplicate that follows it.
       const canonical = now ? now.duplicateOf : pending && willFollow(e) ? e.duplicateOf : undefined;
       const status = now
-        ? `open (reopened from ${e.status}${canonical ? ` with ${canonical}` : ", blocking"})`
+        ? `open (reopened from ${e.status}${canonical ? ` with ${canonical}` : ""}${now.blocking === true ? ", blocking" : ""})`
         : pending
-          ? `${e.status} (--update reopens it${canonical ? ` with ${canonical}: open` : ": open, blocking"})`
+          ? `${e.status} (--update reopens it${canonical ? ` with ${canonical}` : ""}: open, blocking)`
           : (e?.status ?? "—");
       const action = canonical ? REOPENED_DUPLICATE_ACTION : now || pending ? REOPENED_ACTION : ACTION[t.kind];
       const kind = now ? `${kindOf(t)} (reopened)` : pending ? `${kindOf(t)} (to be reopened by --update)` : t.kind;
@@ -786,8 +798,10 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
     }
     lines.push("");
     if (followers.length > 0) {
-      lines.push("Duplicates reopened with their canonical entry (status open; resolve each together with that entry):");
-      for (const e of followers) lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Duplicate of ${e.duplicateOf}.`);
+      lines.push(`Duplicates reopened with their canonical entry (resolve each together with that entry; ${DUPLICATE_DISMISSAL}):`);
+      for (const e of followers) {
+        lines.push(`- ${e.id}: ${cell(e.file)} — ${cell(e.title)}. Status ${openStatus(e.blocking === true)}. Duplicate of ${e.duplicateOf}.`);
+      }
       lines.push("");
     }
   }
@@ -835,6 +849,12 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
     );
     for (const e of toReopen) {
       lines.push(`- ${e.id} is closed as false-positive without user-decision: evidence and this review blocks on it: --update reopens it (status open, blocking).`);
+    }
+    const reported = new Set(result.findings.map((t) => t.match?.entry.id));
+    for (const e of result.duplicatesOfMatched) {
+      if (!willFollow(e) || toReopenIds.has(e.id)) continue;
+      const status = openStatus(e.blocking === true || reported.has(e.id));
+      lines.push(`- ${e.id} (${e.status}) is a duplicate of ${e.duplicateOf}: --update reopens it too (status ${status}).`);
     }
     if (toReopen.length > 0) lines.push("");
   }

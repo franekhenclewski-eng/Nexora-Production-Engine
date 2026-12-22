@@ -336,7 +336,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 **Wave 5: error intelligence**
 - **P23 `ledger: unambiguous test evidence`**: 048. graphify-evidence.ts is not in GATE_FILES.
-- **P24 `ledger: schema Phase A`**: gate file, after PR #3 merges. Every optional field of §4's schema extension (for 046, 047, 049, 050 and the `verification` data of 054), all `.optional()`. The `duplicate` status is not added to the status enum: a duplicate is an entry with `state: duplicate` and `duplicateOf` whose status follows its canonical entry (§4 transitions), so every existing value still parses; a resolved duplicate's resolution says why it is the same defect as its canonical entry; its evidence may be left to that entry, except `user-decision:` evidence, which it needs itself where its status and `blocking` require one. recordReview's reopen (GF-0045) follows §4's transitions for entries that have these fields: an existing `state` becomes `reopened`, a duplicate reopened on its own is detached, and the duplicates of a reopened entry follow its status. Also documents 053, and updates the evidence comment in graphify-ledger.ts to P23's rule (every matching test passed; at least 12 characters).
+- **P24 `ledger: schema Phase A`**: gate file, after PR #3 merges. Every optional field of §4's schema extension (for 046, 047, 049, 050 and the `verification` data of 054), all `.optional()`. The `duplicate` status is not added to the status enum: a duplicate is an entry with `state: duplicate` and `duplicateOf` whose status follows its canonical entry (§4 transitions), so every existing value still parses; a resolved duplicate's resolution says why it is the same defect as its canonical entry; that resolution has no minimum length, and evidence the duplicate does give may be of any kind; its evidence may be left to that entry, except `user-decision:` evidence, which it needs itself where its status and `blocking` require one. recordReview's reopen (GF-0045) follows §4's transitions for entries that have these fields: an existing `state` becomes `reopened`, a duplicate reopened on its own is detached, and the duplicates of a reopened entry follow its status. Also documents 053, and updates the evidence comment in graphify-ledger.ts to P23's rule (every matching test passed; at least 12 characters).
 - **P25 `ledger: registry tooling`**: 052 (lookup and metrics), 047 (checkTransitions and `check:ledger --since`), 046 (recurrence recording, called by `graphify:triage --update` after recordReview, and, for each entry recordReview reopens, a history item, plus `state: reopened` when it had no state). Lives in non-gate src/quality/ledger-registry.ts; no gate file changes.
 - **P26 `ledger: back-fill`**: 049 (R-* entries) and 050 (categories and relations for every entry).
 - **P27 `gate: posted commits in heads`**: 046 gate side, as the user decided on 2026-12-21: the gate requires every
@@ -382,7 +382,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 | Spec state | Representation |
 |---|---|
-| NEW | open / new (absent `state` means new) |
+| NEW | open / new (absent `state` means new; until P25, the GF-0045 reopen also leaves an entry without one) |
 | UNDER INVESTIGATION | open / investigating |
 | CONFIRMED | open / confirmed |
 | KNOWN OPEN | open / known-open. It blocks the gate. Deferred defects go to the risk register instead. |

@@ -447,19 +447,20 @@ describe("ledger schema", () => {
         const dry = renderTriage(triage(before, both));
         expect(dry).toMatch(/\| known-open \(to be reopened by --update\) \| GF-0001 [^|]*\| false-positive \(--update reopens it: open, blocking\) \|/);
         expect(dry).toMatch(
-          /\| known-open \(to be reopened by --update\) \| GF-0002 [^|]*\| false-positive \(--update reopens it with GF-0001: open\) \|[^\n]*resolve the two together/,
+          /\| known-open \(to be reopened by --update\) \| GF-0002 [^|]*\| false-positive \(--update reopens it with GF-0001: open, blocking\) \|[^\n]*resolve the two together; [^\n]*user-decision: evidence on the duplicate itself/,
         );
         expect(dry).toContain("known open: 2 (to be reopened by --update: 2) · known recurring (resolved): 0");
         const wet = renderTriage(triage(before, both), { reopened: reopenedEntries(before, recordReview(before, both, DAY)) });
         expect(wet).toMatch(/\| known-open \(reopened\) \| GF-0001 [^|]*\| open \(reopened from false-positive, blocking\) \|/);
-        expect(wet).toMatch(/\| known-open \(reopened\) \| GF-0002 [^|]*\| open \(reopened from false-positive with GF-0001\) \|[^\n]*resolve the two together/);
+        expect(wet).toMatch(/\| known-open \(reopened\) \| GF-0002 [^|]*\| open \(reopened from false-positive with GF-0001, blocking\) \|[^\n]*resolve the two together; [^\n]*user-decision: evidence on the duplicate itself/);
+        expect(wet).toMatch(/\n- GF-0002: [^\n]*Status open, blocking\. Duplicate of GF-0001\.\n/);
         expect(wet).toContain("known open: 2 (reopened by this update: 2) · known recurring (resolved): 0");
 
         // A duplicate the review does not report is still listed, with its own reason.
         const one = blockingReview(KEY1);
         const listed = renderTriage(triage(before, one), { reopened: reopenedEntries(before, recordReview(before, one, DAY)) });
         expect(listed).toMatch(/Reopened by this update[^\n]*\n- GF-0001: [^\n]*Reason: a review gated it as blocking[^\n]*\n\n/);
-        expect(listed).toMatch(/Duplicates reopened with their canonical entry[^\n]*\n- GF-0002: [^\n]*Duplicate of GF-0001\.\n/);
+        expect(listed).toMatch(/Duplicates reopened with their canonical entry[^\n]*\n- GF-0002: [^\n]*Status open\. Duplicate of GF-0001\.\n/);
 
         // A detached duplicate is reported as any reopened entry.
         const linked = parse(first, duplicate);
@@ -467,6 +468,29 @@ describe("ledger schema", () => {
         const detached = renderTriage(triage(linked, alone), { reopened: reopenedEntries(linked, recordReview(linked, alone, DAY)) });
         expect(detached).toMatch(/\| GF-0002 [^|]*\| open \(reopened from false-positive, blocking\) \|/);
         expect(detached).not.toContain("Duplicates reopened");
+      });
+
+      it("the report without --update names every duplicate that --update reopens, with the status it will have", () => {
+        const third = { ...duplicate, ...decided, id: "GF-0003", graphifyKeys: [], blocking: true };
+        const unrelated = { ...duplicate, id: "GF-0005", graphifyKeys: [], duplicateOf: "GF-0004" };
+        const before = parse(first, { ...duplicate, ...decided }, third, { ...first, id: "GF-0004", graphifyKeys: [] }, unrelated);
+        const listed = (...keys: string[]) => {
+          const reviewed = blockingReview(...keys);
+          const statuses = new Map(recordReview(before, reviewed, DAY).entries.map((e) => [e.id, `${e.status}${e.blocking === true ? ", blocking" : ""}`]));
+          const lines = renderTriage(triage(before, reviewed)).split("\n").filter((l) => l.includes("is a duplicate of"));
+          for (const line of lines) expect(line).toContain(`(status ${statuses.get(line.slice(2, 9))})`);
+          return lines;
+        };
+        const followsBlocking = "- GF-0003 (false-positive) is a duplicate of GF-0001: --update reopens it too (status open, blocking).";
+        expect(listed(KEY1)).toEqual(["- GF-0002 (false-positive) is a duplicate of GF-0001: --update reopens it too (status open).", followsBlocking]);
+        // Reported by the blocking review as well, so it becomes blocking too.
+        expect(listed(KEY1, KEY2)).toEqual([
+          "- GF-0002 (false-positive) is a duplicate of GF-0001: --update reopens it too (status open, blocking).",
+          followsBlocking,
+        ]);
+        // Nothing is reopened: the review does not report the canonical entry, or does not block.
+        expect(listed(KEY2)).toEqual([]);
+        expect(renderTriage(triage(before, review([finding({ key: KEY1 })], HEAD_B, { blocking_count: 0 })))).not.toContain("is a duplicate of");
       });
     });
   });
