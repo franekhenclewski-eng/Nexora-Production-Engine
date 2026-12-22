@@ -150,7 +150,7 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, re-checked on 2026-12-22 on the final code of all Part I packages (c643908) by normalizing each quoted
+  misreadings, re-checked on 2026-12-22 on the final code of all Part I packages (ec99792) by normalizing each quoted
   phrase, and by planning the `preferredStack` and hosting examples below; each still gives the stated result:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
