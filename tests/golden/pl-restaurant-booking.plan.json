@@ -427,6 +427,7 @@
       "phase": "development",
       "mode": "configure",
       "notes": [
+        "Gallery — build the gallery with optimized responsive images, alternative texts and keyboard-accessible enlarging.",
         "Standard pages: \"Menu z cenami i daniami sezonowymi\" — ordinary content pages built here from the sitemap (no bespoke workflow)."
       ],
       "steps": [
@@ -552,6 +553,7 @@
         "Lighthouse: accessibility >= 95, SEO >= 95"
       ],
       "agents": [
+        "nexora-implementer",
         "nexora-qa-validator"
       ],
       "skills": [

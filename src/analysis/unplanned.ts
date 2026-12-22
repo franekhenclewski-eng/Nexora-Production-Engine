@@ -1,0 +1,510 @@
+import type { ProjectBrief } from "../brief/schema.js";
+import { platformsIn } from "../stack/select.js";
+import type {
+  Capability,
+  ExternalDependency,
+  NormalizedFeature,
+  PlannedWorkflow,
+  ProjectProfile,
+  RequirementGap,
+  StackRecommendation,
+} from "../types.js";
+import { requiresPlainly } from "./certainty.js";
+import { containsTerm, excludedCapabilities, NEGATORS, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+
+/**
+ * Gaps for what the brief says and the plan leaves out: wording in the purpose, the goal, the notes, a part
+ * of a feature or constraints.mustUse that no planning rule turned into work. Each one asks and quotes the
+ * brief; none adds anything to the plan. They read free text, so they rather miss a case than ask about an
+ * ordinary brief.
+ */
+
+/** Most quotations in one question, and most characters of each. */
+const MAX_QUOTES = 5;
+const MAX_QUOTE_LENGTH = 200;
+
+function quote(text: string): string {
+  const characters = [...text.replace(/\s+/g, " ").trim()];
+  return `"${characters.length > MAX_QUOTE_LENGTH ? `${characters.slice(0, MAX_QUOTE_LENGTH).join("").trimEnd()}…` : characters.join("")}"`;
+}
+
+/** The items, at most MAX_QUOTES of them, as one list. */
+function list(items: readonly string[], separator = "; "): string {
+  const more = items.length - MAX_QUOTES;
+  return items.slice(0, MAX_QUOTES).join(separator) + (more > 0 ? ` and ${more} more` : "");
+}
+
+/** Sentences of a text: a line, or up to a full stop that a capital letter follows ("np. sklep" is no end). */
+function sentences(text: string): string[] {
+  return text.split(/\n+|(?<=[.!?])\s+(?=["„(]?\p{Lu})/u).map((part) => part.trim()).filter((part) => part !== "");
+}
+
+/** Prose for a capability that the feature rules read only in the short wording of a feature list. */
+const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
+  [
+    ["e-commerce", "payments"],
+    /(?<![a-z])(?:sell|selling|buy|sprzedaz|sprzedawac|sprzedajemy|kupic|kupowac|kupuja) (?:(?!(?:by|with|through|dzieki)(?![a-z]))[a-z]+ ){0,6}(?:online|on the internet|przez internet|w internecie)(?! (?:ads?|marketing|campaigns?))(?![a-z])/,
+  ],
+  [["e-commerce", "payments"], /(?<![a-z])sklep(?:em|u|ie) (?:internetow[a-z]*|online)(?![a-z])/],
+  [
+    ["booking"],
+    /(?<![a-z])(?:book|reserve) (?:(?:a|an|the|their|your) )?(?:[a-z]+ )?(?:visits?|appointments?|tables?|rooms?|lessons?|class(?:es)?|sessions?|treatments?|consultations?|tours?|stays?) (?:[a-z]+ ){0,2}(?:online|(?:on|through|via) the (?:web)?site)(?![a-z])/,
+  ],
+  [["user-accounts"], /(?<![a-z])(?:sie (?:za)?logowac|(?:za)?logowac sie|loguja sie)(?![a-z])/],
+];
+
+function capabilitiesIn(text: string): Capability[] {
+  const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(text))).flatMap(([capabilities]) => capabilities);
+  return [...new Set([...normalizeFeatures([text]).flatMap((feature) => feature.capabilities), ...prose])];
+}
+
+const ONLINE_TERMS = [
+  "online",
+  "on line",
+  "internet*",
+  "web",
+  "website",
+  "site",
+  "e commerce",
+  "ecommerce",
+  "webshop",
+  "przez stron*",
+  "na stronie",
+  "card*",
+  "karta",
+  "karty",
+  "log in",
+] as const;
+
+/** Bookings, orders or payments taken without the website. */
+const OFFLINE_TERMS = [
+  "phone*",
+  "telephone*",
+  "telefon*",
+  "call",
+  "dzwon*",
+  "zadzwon*",
+  "in person",
+  "walk in",
+  "osobiscie",
+  "stacjonarn*",
+  "brick and mortar",
+  "opening hours",
+  "godziny otwarcia",
+] as const;
+
+/** A shop or a payment in a town ("our shop in Leeds", "sklep w Krakowie"): a place people visit. */
+const IN_A_TOWN = /(?<!\p{L})(?:in|w|we|at|przy)\s+\p{Lu}/u;
+
+/** The client's own shop ("our bike shop", "nasz sklep"), named without anything online: more likely a place than a function. */
+const OWN_SHOP = /(?<![a-z])(?:(?:our|the|my) (?:[a-z]+ )?(?:shop|store)|nasz[a-z]* (?:[a-z]+ )?sklep[a-z]*)(?![a-z])/;
+
+/**
+ * The client's trade is shops, bookings or payments; the website itself has none of them. A trade serves shops
+ * in the plural, and a preposition ends its name: "Online shop for our company" and "Producent mebli ze
+ * sklepem internetowym" are clients with a shop of their own.
+ */
+const TRADE = [
+  /(?<![a-z])(?:shop|store|commerce|payment|booking|reservation)s? (?:(?!(?:for|of|with|and|by|from|in|at|to|on|a|an|the|our)(?![a-z]))[a-z]+ ){0,2}(?:agency|agencies|software|suppliers?|providers?|consultants?|consultancy|consulting|develop[a-z]*|design(?:ers?)?|studio|compan(?:y|ies))(?![a-z])/,
+  /(?<![a-z])(?:software|provider|consultancy|consulting) for (?:[a-z]+ ){0,3}(?:shops?|stores?|commerce|payments?|bookings?|reservations?)(?![a-z])/,
+  /(?<![a-z])(?:agency|studio|suppliers?|developers?|consultants?|company|services?|solutions?|marketing|accounting) for (?:[a-z]+ ){0,2}(?:shops|stores|commerce)(?![a-z])/,
+  /(?<![a-z])(?:we (?:build|design|create|develop|make|help)|building|designing|developing) (?:[a-z]+ ){0,3}(?:shops|stores|commerce (?:sites|websites|platforms))(?![a-z])/,
+  /(?<![a-z])(?:booking|reservation) agency|(?<![a-z])payment (?:terminal|disputes?|apps?)(?![a-z])|(?<![a-z])card terminal|(?<![a-z])spor[a-z]* o platnosci/,
+  /(?<![a-z])(?:agencj|oprogramowani|producen|dostawc|wdraza)[a-z]* (?:(?!(?:z|ze|i|oraz|w|na|przez)(?![a-z]))[a-z]+ ){0,4}(?:sklep(?:y|ow|om|ami|ach)(?![a-z])|platnos|rezerwac|e commerce)/,
+  /(?<![a-z])(?:tworz|projektuj|buduj)[a-z]* (?:[a-z]+ ){0,2}sklepy(?![a-z])|(?<![a-z])(?:sklepom|dla (?:[a-z]+ )?sklepow)(?![a-z])/,
+  /(?<![a-z])(?:how to|jak) (?:sell|sprzedawac)(?![a-z])|(?<![a-z])(?:szkole[a-z]*|kurs[a-z]*) ze? sprzedazy/,
+];
+
+/** True when the wording is about something other than what the website does. */
+function isAboutElsewhere(sentence: string): boolean {
+  const text = normalizeText(sentence);
+  if (TRADE.some((pattern) => pattern.test(text))) return true;
+  const online = containsTerm(text, ONLINE_TERMS.filter((term) => term !== "site" && term !== "website"));
+  return !online && (containsTerm(text, OFFLINE_TERMS) || IN_A_TOWN.test(sentence) || OWN_SHOP.test(text));
+}
+
+/** Capabilities that decide what is built: one named only in the purpose or the goal is asked about. */
+const DECISIVE: readonly Capability[] = ["e-commerce", "payments", "user-accounts", "booking"];
+
+/** A goal that only wants more of something ("More bookings", "Więcej rezerwacji") names no function. */
+const GROWTH_TERMS = ["more", "increase*", "grow*", "boost*", "higher", "wiecej", "zwieksz*", "wzrost*", "fewer", "mniej"] as const;
+
+/** "Members renew their membership" and "Clients sign up for a consultation" name no login, "w rezerwacie" is a nature reserve. */
+const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie"] as const;
+
+/** The accounts an accounting office keeps are no accounts on the website. */
+const ACCOUNTING_TERMS = ["rachunkow*", "ksiegow*", "accounting", "bookkeeping"] as const;
+const ACCOUNTS = ["accounts", "konta", "kont"] as const;
+
+/**
+ * Gap for a shop, payments, user accounts or booking that the purpose or the primary outcome names while
+ * the plan has none and no feature refuses it (NX-AUD-082).
+ */
+export function unlistedCapabilitiesGap(
+  brief: ProjectBrief,
+  profile: ProjectProfile,
+  features: readonly NormalizedFeature[],
+): { gap: RequirementGap; capabilities: Capability[] } | undefined {
+  const refused = excludedCapabilities(features);
+  const found = new Set<Capability>();
+  const read = (text: string, goal: boolean): string[] =>
+    sentences(text).filter((sentence) => {
+      if (isAboutElsewhere(sentence)) return false;
+      if (goal && containsTerm(sentence, GROWTH_TERMS) && !containsTerm(sentence, ONLINE_TERMS)) return false;
+      const accounting = containsTerm(sentence, ACCOUNTING_TERMS) ? ACCOUNTS : [];
+      const named = capabilitiesIn(removeTerms(sentence, [...NO_FUNCTION, ...accounting]));
+      // Payments that only come with the shop follow the answer about the shop.
+      if (named.includes("e-commerce") && refused.includes("e-commerce")) return false;
+      const missing = DECISIVE.filter(
+        (capability) => named.includes(capability) && !profile.capabilities.includes(capability) && !refused.includes(capability),
+      );
+      for (const capability of missing) found.add(capability);
+      return missing.length > 0;
+    });
+  const fromPurpose = read(brief.project.purpose, false);
+  const quotes = [...fromPurpose, ...read(brief.goals.primaryOutcome, true)].map(quote);
+  if (quotes.length === 0) return undefined;
+  const capabilities = DECISIVE.filter((capability) => found.has(capability));
+  const names = capabilities.join(", ");
+  return {
+    capabilities,
+    gap: {
+      id: "unlisted-capabilities",
+      field: fromPurpose.length > 0 ? "project.purpose" : "goals.primaryOutcome",
+      severity: "important",
+      question: `The purpose or goal (${list([...new Set(quotes)])}) seems to name ${names}, but no feature asks for it: should the website have it?`,
+      assumption: `The plan does not include ${names}: it is built only from the features. If the website needs it, the client confirms it, it is added to the features and the plan is made again.`,
+    },
+  };
+}
+
+/** Bespoke functions that no capability workflow builds. Goods sold under the same names are left out below. */
+const FUNCTION_NAMES = [
+  /(?<![a-z0-9])(?:calculators?|configurators?|simulators?|kalkulator[a-z]*|konfigurator[a-z]*|symulator[a-z]*|kreator[a-z]*|quiz(?:zes|[a-z]{0,3})|(?:cost|price|quote) estimators?|virtual tours?|wirtualn[a-z]* (?:spacer|wycieczk)[a-z]*)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:name|pdf|quote|qr|qr code|code|document|invoice|contract|offer|certificate|label) generators?(?![a-z0-9])/,
+  /(?<![a-z0-9])generator[a-z]* (?:ofert|umow|pdf|kodow|dokumentow|faktur|wycen|certyfikatow|nazw)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:page|pizza|product|bundle|box|outfit|menu|meal|resume|cv|quote|package|bouquet|sandwich|burger|set|pc|cake|gift) builders?(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:3d|360) (?:[a-z]+ )?(?:previews?|view(?:er)?|planner|tour|walkthrough)(?![a-z0-9])|(?<![a-z0-9])(?:podglad[a-z]*|spacer[a-z]*|planer[a-z]*) (?:[a-z]+ )?3d(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:mini|browser|interactive|memory|quiz) ?games?(?![a-z0-9])|(?<![a-z0-9])(?:interaktywn[a-z]*|przegladarkow[a-z]*) gr[aey](?![a-z0-9])|^(?:a )?game$|^gr[ay]$/,
+] as const;
+/** Goods in the plural ("Online shop with calculators", "Sklep z kalkulatorami"), and a thing booked or sold ("Simulator booking"). */
+const GOODS = /(?:calculators|simulators|configurators|(?:kalkulator|symulator)(?:y|ow|ami|ach|om))(?![a-z0-9])/;
+const FUNCTION_AS_SUBJECT = /^ ?(?:(?:session|slot|ticket|online) )?(?:booking|reservation|shop|store|rental|hire|sales?)s?(?![a-z0-9])/;
+/** Words after which the function is what the feature is about, not a part of it ("Blog about calculators", "Book a simulator"). */
+const ABOUT_WORDS = /(?:^|(?<![a-z0-9]))(?:for|of|about|o|dla|book|reserve|buy|sell|rent|rezerwac[a-z]*|zarezerwuj|rezerwuj|galeri[a-z]*|wynajem|wynajmu|sprzedaz[a-z]*)(?: (?:a|an|the|our|your|flight|driving))?$/;
+
+/** The bespoke function a segment of a feature names, if any. */
+function namesFunction(segment: string, shop: boolean): boolean {
+  const text = normalizeText(segment);
+  return FUNCTION_NAMES.some((pattern) => {
+    const match = pattern.exec(text);
+    if (match === null) return false;
+    if (shop && GOODS.test(match[0])) return false;
+    return (
+      !FUNCTION_AS_SUBJECT.test(text.slice(match.index + match[0].length)) && !ABOUT_WORDS.test(text.slice(0, match.index).trim())
+    );
+  });
+}
+
+/**
+ * Names of pages as a whole segment of a list. Polish ones in the nominative only: "Galeria realizacji i
+ * usług" names no services page. The pages a shop, a form or a map brings along (products, returns, contact
+ * details, bank transfer) are not listed.
+ */
+const PAGE_NAME =
+  /^(?:(?:the|our|company|a|an|nasza?|nasze|strona|podstrona|zakladka|sekcja) )*(?:about(?: us| me| the company)?|our story|who we are|history|mission|team|offer|services|pricing|price lists?|prices|faqs?|doctors|lawyers|trainers|specialists|experts|timetable|schedule|events|menu|testimonials|reviews|case studies|references|portfolio|work|projects|partners|sponsors|clients|awards|careers?|job offers|o nas|o firmie|o mnie|historia(?: firmy)?|misja|zespol|kadra|oferta|uslugi|cennik|ceny|(?:najczestsze |czeste )?pytania(?: i odpowiedzi)?|lekarze|specjalisci|trenerzy|prawnicy|harmonogram|grafik zajec|plan zajec|wydarzenia|karta dan|opinie(?: klientow)?|referencje|realizacje|partnerzy|sponsorzy|klienci|certyfikaty|nagrody|kariera|praca)(?: (?:pages?|sections?|subpages?))?$/;
+/** Names that are a page even after "with" or "for" ("Contact form for guests, about us"). */
+const CERTAIN_PAGE = /(?:^| )(?:about(?: us| me)|o nas|o firmie|o mnie|faqs?)(?: (?:pages?|sections?))?$|^(?!product )(?:[a-z]+ ){1,2}(?:sub)?pages?$/;
+/** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). */
+const COMPLEMENT = /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|search|dla|do|z|ze|na|w|we|od|po|przy|przez|wedlug)(?![a-z0-9])/;
+
+const LIST_SEPARATOR = /[,;&+\n]|(?<=\s)(?:and|i|oraz|plus)(?=\s)/u;
+const PART_SEPARATOR = /[,;:&+()\n]|\s[-–—]\s|(?<=\s)(?:and|i|oraz|plus|with|z|ze|incl\.|including|but|ale)(?=\s)/u;
+const CLAUSE_SEPARATOR = /[,;:()\n]|\s[-–—]\s|(?<=\s)(?:but|ale)(?=\s)/u;
+
+/** True when a clause holds a negation: what it names may be what the client does not want. */
+const isNegated = (clause: string): boolean => {
+  const text = normalizeText(clause);
+  return /(?<![a-z])(?:don['’]?t|doesn['’]?t|nor|ani)(?![a-z])/.test(text) || text.split(/[^a-z0-9]+/).some((word) => NEGATORS.has(word));
+};
+
+/** The bespoke functions a capability-backed feature names next to its capability. */
+function functionParts(feature: NormalizedFeature): string[] {
+  const shop = feature.capabilities.includes("e-commerce");
+  return feature.source
+    .split(CLAUSE_SEPARATOR)
+    .filter((clause) => !isNegated(clause))
+    .filter((clause) => namesFunction(clause, shop))
+    .flatMap((clause) => clause.split(PART_SEPARATOR).filter((part) => namesFunction(part, shop)));
+}
+
+const BOOKED_WORDS = ["booking*", "search*", "shop*", "gallery", "galleries", "form*", "newsletter*", "calendar*"] as const;
+
+/** The pages a capability-backed feature lists next to its capability (text in brackets explains, so it lists none). */
+function pageParts(feature: NormalizedFeature): string[] {
+  const parts: string[] = [];
+  let complement = false;
+  const segments = feature.source.replace(/\([^)]*\)?/g, " ").split(LIST_SEPARATOR).map((part) => part.trim());
+  for (const [index, segment] of segments.entries()) {
+    const text = normalizeText(segment).replace(/[.!]+$/, "");
+    const next = normalizeText(segments[index + 1] ?? "");
+    const certain = CERTAIN_PAGE.test(text) && text !== "home page" && normalizeFeatures([segment]).some((part) => part.standardPage);
+    // "Services and events booking" books both: the word belongs to the capability that follows.
+    const shared = index === 0 && next !== "" && !PAGE_NAME.test(next) && normalizeFeatures([removeTerms(next, BOOKED_WORDS)]).some((part) => part.standardPage);
+    if (certain) complement = false;
+    if (certain || (!complement && !shared && PAGE_NAME.test(text) && !isNegated(segment))) parts.push(segment);
+    else if (COMPLEMENT.test(text) || /:|\s[-–—]\s/.test(segment)) complement = true;
+  }
+  return parts;
+}
+/**
+ * Gap for the pages and bespoke functions that a feature names next to a capability (NX-AUD-083): such a
+ * feature is delivered by the workflows of its capabilities, which build neither. Parts that another feature
+ * asks for are planned there.
+ */
+export function featurePartsGap(features: readonly NormalizedFeature[]): RequirementGap | undefined {
+  const plannedPages = new Set(features.filter((feature) => feature.standardPage).map((feature) => pageKey(feature.source)));
+  const planned = features.filter((feature) => feature.custom).map((feature) => normalizeText(feature.source));
+  const isPlanned = (part: string): boolean => {
+    const text = normalizeText(part);
+    if (plannedPages.has(pageKey(part))) return true;
+    return FUNCTION_NAMES.some((pattern) => pattern.test(text) && planned.some((source) => pattern.exec(source)?.[0].slice(0, 8) === pattern.exec(text)?.[0].slice(0, 8)));
+  };
+  const found = features
+    .filter((feature) => feature.capabilities.length > 0)
+    .map((feature) => {
+      const parts = [...pageParts(feature), ...functionParts(feature)].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
+      return { source: feature.source, parts: [...new Set(parts)].filter((part) => !isPlanned(part)) };
+    })
+    .filter(({ parts }) => parts.length > 0);
+  if (found.length === 0) return undefined;
+  const parts = list(found.flatMap((entry) => entry.parts.map(quote)), ", ");
+  return {
+    id: "feature-parts-unplanned",
+    field: "features",
+    severity: "important",
+    question: `${list(found.map((entry) => `${quote(entry.source)} also names ${list(entry.parts.map(quote), ", ")}`))}, which no planned workflow builds: should it be built as a feature of its own?`,
+    assumption: `The plan does not include ${parts}: only the other part of the feature is planned. If it is wanted, it is listed as a separate feature and the plan is made again.`,
+  };
+}
+
+/** A page name without the words around it, for comparison. */
+function pageKey(text: string): string {
+  return normalizeText(text).replace(/(?<![a-z])(?:the|our|a|an|pages?|sections?|strona|podstrona|nasza?|nasze)(?![a-z])/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** Wording of a wish in the notes; prose without it mostly describes something else. */
+const WISH_TERMS = [
+  "need",
+  "needed",
+  "want",
+  "would like",
+  "we'd like",
+  "must",
+  "should",
+  "please",
+  "add",
+  "also",
+  "require",
+  "required",
+  "has to",
+  "have to",
+  "wish",
+  "potrzeb*",
+  "chce*",
+  "chcial*",
+  "ma byc",
+  "maja byc",
+  "ma miec",
+  "musi",
+  "musza",
+  "powin*",
+  "prosimy",
+  "prosze",
+  "dodac",
+  "dodajcie",
+  "takze",
+  "rowniez",
+  "tez",
+  "przyda*",
+  "additionally",
+  "dodatkowo",
+] as const;
+/** Someone else's site or the present one. */
+const OTHER_SITE_TERMS = [
+  "competitor*",
+  "konkurenc*",
+  "konkurent*",
+  "current",
+  "currently",
+  "existing",
+  "old",
+  "obecn*",
+  "aktualn*",
+  "dotychczas*",
+  "stara",
+  "starej",
+  "starym",
+  "inspirat*",
+  "inspirac*",
+  "similar to",
+  "link*",
+  "allegro",
+  "etsy",
+  "medium",
+] as const;
+/** Not part of this project. */
+const LATER_TERMS = [
+  "later",
+  "in the future",
+  "next year",
+  "second phase",
+  "phase 2",
+  "after launch",
+  "one day",
+  "eventually",
+  "w przyszlosci",
+  "pozniej",
+  "kiedys",
+  "drugi etap*",
+  "drugim etapie",
+  "po starcie",
+  "za rok",
+  "przyszlym roku",
+] as const;
+/** Working with the client, per capability it is mistaken for: invoices, meetings, access and files. */
+const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
+  payments: ["invoice*", "instalment*", "installment*", "faktur*", "rata", "raty", "ratach", "zaliczk*", "first payment", "final payment", "upfront", "payment terms", "transz*", "warunki platnosci", "warunkow platnosci", "budget*", "budzet*"],
+  booking: ["call", "meeting*", "spotkani*", "rozmow*", "zoom", "photographer*", "fotograf*"],
+  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", ...ACCOUNTING_TERMS],
+  "file-downloads": ["dropbox", "drive", "zip", "logo", "wetransfer", "photo*", "zdjec*", "brief"],
+  gallery: ["dropbox", "drive", "wetransfer"],
+  maps: ["find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
+  cms: ["login detail*", "password*", "hasl*", "credential*"],
+  search: ["google", "seo", "rank*", "found", "pozycj*"],
+};
+const FORM_TERMS = ["form", "formularz*"] as const;
+
+/** The capabilities a sentence of the notes asks for. */
+function wishedCapabilities(sentence: string): Capability[] {
+  if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS) || isAboutElsewhere(sentence)) return [];
+  const wish = containsTerm(sentence, WISH_TERMS);
+  return capabilitiesIn(sentence).filter(
+    (capability) =>
+      (wish ||
+        requiresPlainly(sentence, capability) ||
+        (DECISIVE.includes(capability) && containsTerm(sentence, ["online", "internetow*"]))) &&
+      !containsTerm(sentence, COLLABORATION_TERMS[capability] ?? []) &&
+      (capability !== "contact-form" || containsTerm(sentence, FORM_TERMS)),
+  );
+}
+
+/** "We do not want ..." as the negation the feature rules read, without the site it is about, a courtesy or "at this stage". */
+function asRefusal(sentence: string): string {
+  return sentence
+    .replace(/\s+/g, " ")
+    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require)\s+(?:(?:any|an?)\s+)?/i, "No ")
+    .replace(/^\s*(?:klient(?:ka)?\s+)?(?:nie\s+(?:chce|potrzebuje)|rezygnuje(?:my)?\s+z)(?=\s)/i, (words) => (/z$/i.test(words) ? "Bez" : "Nie chcemy"))
+    .replace(/[\s,]+(?:please|at this stage|prosz[eę]|na tym etapie)(?=\s*[.!]?\s*$)/i, "")
+    .replace(/\s+(?:on|in)\s+(?:the|this|our)\s+(?:web)?site(?=\s*[.!]?\s*$)|\s+na\s+(?:naszej\s+|tej\s+)?stronie(?=\s*[.!]?\s*$)/i, "");
+}
+
+/**
+ * Gap for sentences of the notes that name a capability the plan lacks, or refuse one it has (NX-AUD-091).
+ * No other rule reads requirements there. `asked`: capabilities another gap already asks about.
+ */
+export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: readonly Capability[]): RequirementGap | undefined {
+  const missing: string[] = [];
+  const contradicted: string[] = [];
+  for (const sentence of new Set(sentences(brief.notes ?? ""))) {
+    const refused = containsTerm(sentence, OTHER_SITE_TERMS)
+      ? []
+      : excludedCapabilities(normalizeFeatures([asRefusal(sentence)])).filter((capability) => profile.capabilities.includes(capability));
+    if (refused.length > 0) contradicted.push(`${quote(sentence)} (${refused.join(", ")})`);
+    const wished = wishedCapabilities(sentence).filter(
+      (capability) => !profile.capabilities.includes(capability) && !asked.includes(capability),
+    );
+    if (wished.length > 0) missing.push(`${quote(sentence)} (${wished.join(", ")})`);
+  }
+  if (missing.length + contradicted.length === 0) return undefined;
+  const readings = [
+    ...(missing.length > 0 ? [`name something no feature asks for: ${list(missing)}`] : []),
+    ...(contradicted.length > 0 ? [`refuse something the plan builds: ${list(contradicted)}`] : []),
+  ];
+  return {
+    id: "notes-requirements",
+    field: "notes",
+    severity: "important",
+    question: `The notes ${readings.join(", and ")}. What applies?`,
+    assumption:
+      "The plan follows the features and the constraints, not the notes. What the client confirms is moved to the features and the plan is made again.",
+  };
+}
+
+/** Words of a constraints.mustUse entry that do not name the thing required. */
+const MUST_USE_FILLER = /^(?:cms|hosting|platform|platforma|framework|account|konto|the|a|an|our|nasz[ae]?)$/;
+
+const wordsOf = (text: string): string[] =>
+  (normalizeText(text).match(/[\p{L}\p{N}.+#]+/gu) ?? []).map((word) => word.replace(/^\.+|\.+$/g, "")).filter((word) => word !== "");
+
+/** What a chosen framework is itself built on, though the plan does not name it. */
+const BUILT_ON: readonly (readonly [RegExp, RegExp])[] = [
+  [/^(?:react(?:\.?js)?|node(?:\.?js)?)$/, /next\.js/i],
+  [/^(?:php|mysql)$/, /wordpress|woocommerce|prestashop|drupal|joomla|magento/i],
+];
+
+/**
+ * Gap for the constraints.mustUse entries reflected nowhere in the plan (NX-AUD-090): no gap, stack choice,
+ * dependency or workflow names them. A known platform counts by its name ("Next.js 15"), unless the entry
+ * names another product with it ("WordPress with Elementor").
+ */
+export function mustUseGap(
+  brief: ProjectBrief,
+  plan: {
+    gaps: readonly RequirementGap[];
+    stack: StackRecommendation;
+    dependencies: readonly ExternalDependency[];
+    workflows: readonly PlannedWorkflow[];
+  },
+): RequirementGap | undefined {
+  const entries = [...new Set(brief.constraints?.mustUse ?? [])];
+  if (entries.length === 0) return undefined;
+  const { gaps, stack, dependencies, workflows } = plan;
+  const base = `${stack.framework} ${stack.cms ?? ""}`;
+  const planned = ` ${wordsOf(
+    [
+      ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
+      ...Object.values(stack).flat().map(String),
+      ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
+      ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
+    ].join("\n"),
+  ).join(" ")} `;
+  const names = (words: readonly string[]): boolean => planned.includes(` ${words.join(" ")} `);
+  const missing = entries.filter((entry) => {
+    const words = wordsOf(entry);
+    if (names(words) || BUILT_ON.some(([entry, on]) => entry.test(words.join(" ")) && on.test(base))) return false;
+    const platforms = platformsIn([entry]);
+    if (platforms.length > 0) {
+      const products = (removeTerms(entry, platforms.map((platform) => platform.term)).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
+        (word) => !MUST_USE_FILLER.test(word) && isCapitalized(entry, word),
+      );
+      return !platforms.every((platform) => names(wordsOf(platform.name))) || !products.every((word) => names([word]));
+    }
+    const core = words.filter((word) => !MUST_USE_FILLER.test(word));
+    return core.length === 0 || !names(core);
+  });
+  if (missing.length === 0) return undefined;
+  const quoted = missing.map(quote).join(", ");
+  return {
+    id: "must-use-unplanned",
+    field: "constraints.mustUse",
+    severity: "important",
+    question: `${quoted}: required by constraints.mustUse, but no part of the plan mentions it. How should the website use or meet it?`,
+    assumption: `Required by the client and not planned yet: ${quoted}. The role of each is confirmed with the client in the architecture workflow.`,
+  };
+}
+
+/** True when the normalized word stands in the entry with a capital letter, not as its first word. */
+function isCapitalized(entry: string, word: string): boolean {
+  return (entry.match(/[\p{L}\p{N}]+/gu) ?? []).slice(1).some((original) => normalizeText(original) === word && /^\p{Lu}/u.test(original));
+}

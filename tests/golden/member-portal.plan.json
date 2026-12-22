@@ -368,7 +368,8 @@
       "phase": "development",
       "mode": "configure",
       "notes": [
-        "The project has custom features — reserve integration points and extend the development plan with the generated custom-feature workflows."
+        "The project has custom features — reserve integration points and extend the development plan with the generated custom-feature workflows.",
+        "User accounts — build registration or invitation, sign-in and sign-out, password reset (or provider login) and the protected pages on the chosen auth provider and database; a shop's customer accounts are those of its commerce platform."
       ],
       "steps": [
         "Implement layouts and shared page sections",
@@ -495,6 +496,7 @@
         "Lighthouse: accessibility >= 95, SEO >= 95"
       ],
       "agents": [
+        "nexora-implementer",
         "nexora-qa-validator"
       ],
       "skills": [

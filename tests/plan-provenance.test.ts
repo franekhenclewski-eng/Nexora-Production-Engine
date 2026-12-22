@@ -190,12 +190,13 @@ describe("finding 024: the embedded brief and its digest", () => {
     expect(digestBrief(edited)).not.toBe(buildPlan(fullBrief).briefDigest);
   });
 
-  it("the report shows no brief text it did not show before: the embedded brief is not rendered", () => {
-    const md = renderPlanMarkdown(buildPlan({ ...minimal, notes: "UNRENDERED-NOTE", business: { competitors: ["UNRENDERED-RIVAL"] } }));
+  it("of the embedded brief the report renders only the notes (NX-AUD-091)", () => {
+    const md = renderPlanMarkdown(buildPlan({ ...minimal, notes: "RENDERED-NOTE", business: { competitors: ["UNRENDERED-RIVAL"] } }));
     expect(md).not.toContain("UNRENDERED");
-    // Whatever the embedded brief says, the report is the same.
+    expect(md).toContain("> RENDERED-NOTE");
+    // Whatever else the embedded brief says, the report is the same.
     const plan = buildPlan(minimal);
-    expect(renderPlanMarkdown({ ...plan, brief: fullBrief })).toBe(renderPlanMarkdown(plan));
+    expect(renderPlanMarkdown({ ...plan, brief: { ...fullBrief, notes: undefined } })).toBe(renderPlanMarkdown(plan));
   });
 });
 

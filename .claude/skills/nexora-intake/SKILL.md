@@ -15,6 +15,9 @@ step.
 
 1. Extract the five required fields from the user's message: `project.name`, `project.purpose`,
    `goals.primaryOutcome`, `audience.primary`, `features[]`. Add optional fields only if stated.
+   Every requirement goes into `features[]` (one page or function per entry), `constraints` or `project.locales`,
+   never only into `notes`: notes are read just for a redesign or migration, the platform being left and the
+   language of the brief, and otherwise give at most a question.
    If one of the five is genuinely absent and cannot be inferred from the message, ask for it — once, together.
 2. Save as `out/projects/<slug>/brief.yaml` (see `examples/briefs/` for the format). `out/` is git-ignored:
    a client's brief and plan are client data and never enter the repository (ADR-0003; `npm run check:policy`

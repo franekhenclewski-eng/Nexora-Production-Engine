@@ -131,7 +131,7 @@
       "field": "constraints.deadline",
       "severity": "optional",
       "question": "Is there a fixed launch date or deadline?",
-      "assumption": "No fixed deadline: a standard timeline is estimated per workflow phase in the plan."
+      "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
     },
     {
       "id": "brand-guidelines",
@@ -161,7 +161,7 @@
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
-    "deadline: No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
+    "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
     "kpis: KPIs are derived from the primary outcome (\"Więcej klientów odwiedzających piekarnię i zamówień okolicznościowych przez formularz.\"): qualified contact-form leads, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
@@ -422,8 +422,10 @@
       "id": "core-development",
       "name": "Core component and page development",
       "phase": "development",
-      "mode": "reuse",
-      "notes": [],
+      "mode": "configure",
+      "notes": [
+        "Gallery — build the gallery with optimized responsive images, alternative texts and keyboard-accessible enlarging."
+      ],
       "steps": [
         "Implement layouts and shared page sections",
         "Build every page from the sitemap with real or placeholder content",
@@ -547,6 +549,7 @@
         "Lighthouse: accessibility >= 95, SEO >= 95"
       ],
       "agents": [
+        "nexora-implementer",
         "nexora-qa-validator"
       ],
       "skills": [

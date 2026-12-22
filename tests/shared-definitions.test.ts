@@ -61,6 +61,10 @@ describe("buildPlan normalizes the features once", () => {
     vi.mocked(normalizeFeatures).mockClear();
   });
 
+  /** Calls that read any of the brief's features; the purpose, the goal and the notes are read on their own (NX-AUD-082, 091). */
+  const callsReading = (features: string[]): string[][][] =>
+    vi.mocked(normalizeFeatures).mock.calls.filter(([texts]) => texts.some((text) => features.includes(text)));
+
   /** Reaches every step that reads the features: named languages, provider and custom-feature gaps, conflicts, dependencies. */
   const everyReader: ProjectBrief = {
     project: { name: "Fictional Hotel", purpose: "Hotel website" },
@@ -77,13 +81,13 @@ describe("buildPlan normalizes the features once", () => {
     expect(plan.dependencies.map((dependency) => dependency.id)).toEqual(
       expect.arrayContaining(["booking-provider", "payment-provider-account"]),
     );
-    expect(vi.mocked(normalizeFeatures).mock.calls).toEqual([[everyReader.features]]);
+    expect(callsReading(everyReader.features)).toEqual([[everyReader.features]]);
   });
 
   it("for an example brief", () => {
     const loaded = loadBriefFile(fileURLToPath(new URL("../examples/briefs/pl-restaurant-booking.yaml", import.meta.url)));
     if (!loaded.ok) throw new Error(loaded.pretty);
     buildPlan(loaded.brief);
-    expect(vi.mocked(normalizeFeatures).mock.calls).toEqual([[loaded.brief.features]]);
+    expect(callsReading(loaded.brief.features)).toEqual([[loaded.brief.features]]);
   });
 });

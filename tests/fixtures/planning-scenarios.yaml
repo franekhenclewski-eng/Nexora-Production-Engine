@@ -238,7 +238,7 @@
 - id: 25-en-implied-shop
   kind: requirement outside the features
   code: 0
-  expect: {type: marketing-site, locales: [en], capabilities: [], gaps: [project-type]}
+  expect: {type: marketing-site, locales: [en], capabilities: [], gaps: [unlisted-capabilities]}
   brief:
     project: {name: Nook Furniture, purpose: Sell handmade furniture online to customers across Europe.}
     goals: {primaryOutcome: Online orders paid by card}
@@ -247,7 +247,7 @@
 - id: 26-pl-uwagi-przecza
   kind: requirement outside the features
   code: 0
-  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [domain]}
+  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [notes-requirements]}
   brief:
     project: {name: Agroturystyka Modrzew, purpose: Strona gospodarstwa agroturystycznego.}
     goals: {primaryOutcome: Więcej rezerwacji noclegów}
