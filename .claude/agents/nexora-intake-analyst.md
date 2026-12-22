@@ -18,9 +18,10 @@ session's. The rest is below.
   this repository (ADR-0003).
 - Review the plan critically. If a rule produced a wrong result, fix the engine rule and add a regression test
   instead of hand-editing the plan (an engine change, in an engine PR scoped by NEXORA-OP-1 §2.3).
-- Only **blocking** questions go to the user (money, legal, credentials, product direction — NEXORA-OP-1 §4), and
-  you do not ask them yourself: they go into the hand-back, with any required brief field the Skill would ask for
-  (its step 1). Everything else proceeds on the documented assumptions.
+- Only **blocking** questions go to the user (money, legal, credentials, product direction — NEXORA-OP-1 §4;
+  requirements that certainly contradict each other — NEXORA-PR-1 §3), and you do not ask them yourself: they go into
+  the hand-back, with any required brief field the Skill would ask for (its step 1). Everything else proceeds on the
+  documented assumptions.
 - Microsoft 365: your tools are read-only (`sharepoint_folder_search`, `read_resource`). Verify the client's
   subfolder `Clients/<project>/` in "Nexora documents" and read templates; never upload, copy or rename anything.
 - **Hand-back:** once the brief is validated and `out/projects/<slug>/PLAN.md` is written (or the plan is blocked,

@@ -14,6 +14,7 @@ import { buildPlan } from "../src/plan/build.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
 import { selectStack } from "../src/stack/select.js";
 import type { Capability, ProjectProfile, ProjectType } from "../src/types.js";
+import { loadCatalog } from "../src/workflows/catalog.js";
 
 type Constraints = NonNullable<ProjectBrief["constraints"]>;
 
@@ -247,6 +248,18 @@ describe("001: the plan follows the override's language (not only the stack)", (
     );
   });
 
+  it("a catalog step that names TypeScript strict mode twice is reworded in both places", () => {
+    const catalog = loadCatalog().map((workflow) =>
+      workflow.id === "architecture-and-stack"
+        ? { ...workflow, steps: ["Set up TypeScript strict mode; CI checks TypeScript strict mode"] }
+        : workflow,
+    );
+    const { workflows } = buildPlan(brief({ mustUse: ["Django"] }), { catalog });
+    expect(workflows.find(({ id }) => id === "architecture-and-stack")?.steps).toEqual([
+      "Set up Python (strict type checking where available); CI checks Python (strict type checking where available)",
+    ]);
+  });
+
   it("must not regress: a plan without an override keeps the catalog's TypeScript toolchain", () => {
     const built = plan({});
     expect(built.stack.testing[0]).toBe("Vitest");
@@ -396,6 +409,10 @@ describe("001: a preferredStack without a framework is used with the required on
     ["TypeScript and Tailwind CSS", ["Next.js"], "Next.js + TypeScript and Tailwind CSS", "TypeScript", /next-intl/],
     ["React", ["Next.js"], "Next.js + React", "TypeScript", /next-intl/],
     ["TypeScript i Tailwind CSS", ["Nuxt"], "Nuxt + TypeScript i Tailwind CSS", "TypeScript", /Nuxt i18n/],
+    // Words the reader does not know next to a required framework do not change its i18n routing.
+    ["TypeScript, NextAuth", ["SvelteKit"], "SvelteKit + TypeScript, NextAuth", "TypeScript", /SvelteKit's i18n/],
+    ["TypeScript, decide on the rest next month", ["Nuxt"], "Nuxt + TypeScript, decide on the rest next month", "TypeScript", /Nuxt i18n/],
+    ["Material UI, Gastrofy", ["Nuxt"], "Nuxt + Material UI, Gastrofy", "TypeScript", /Nuxt i18n/],
     ["Tailwind CSS, no jQuery", ["Django"], "Django + Tailwind CSS", "Python", /Django's i18n/],
     ["React with a FastAPI backend", ["Next.js"], "Next.js with React with a FastAPI backend", "TypeScript", /next-intl/],
   ])("preferredStack %s with mustUse %j gives %s", (preferredStack, mustUse, framework, language, i18n) => {
@@ -990,14 +1007,36 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     "Django instead of PHP",
     "Next.js, no Python",
     "Next.js, bez Ruby",
+    "Medusa, no PHP",
   ])('"%s" is plain: no framework of the plan brings the refused language', (preferredStack) => {
     const plan = planOf({ preferredStack }, ["Contact form", "Blog"]);
     expect(plan.gaps.map((gap) => gap.id)).not.toContain("preferred-stack-unclear");
     expect(plan.stack.language).toBe(preferredStack.startsWith("Django") ? "Python" : "TypeScript");
   });
 
-  it('must not regress: "WordPress, no PHP" is asked about', () => {
-    expect(planOf({ preferredStack: "WordPress, no PHP" }, ["Contact form"]).gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  it.each<[string, string[]]>([
+    ["WordPress, no PHP", []],
+    ["WooCommerce, no PHP", []],
+    ["PrestaShop, no PHP", []],
+    ["Saleor, no Python", []],
+    ["Bez PHP", ["PrestaShop"]],
+    ["Next.js, no PHP", ["Magento 2"]],
+    ["Bez PHP", ["Symfony"]],
+    ["No Python", ["Flask"]],
+    ["No Ruby", ["Ruby on Rails"]],
+    ["No PHP", ["PHP 8"]],
+    // A platform whose language the engine does not know.
+    ["Next.js + Shopify, no PHP", []],
+    ["Next.js, no PHP", ["Contentful"]],
+    ["Next.js, no PHP", ["No WordPress"]],
+  ])('"%s" with mustUse %j is asked about: a platform it names may use the refused language', (preferredStack, mustUse) => {
+    const plan = planOf({ preferredStack, mustUse }, ["Online shop"]);
+    expect(plan.gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  });
+
+  it('"Next.js, no PHP" is plain next to a constraints.mustUse that refuses PHP too', () => {
+    const plan = planOf({ preferredStack: "Next.js, no PHP", mustUse: ["No PHP"] }, ["Contact form"]);
+    expect(plan.gaps.map((gap) => gap.id)).not.toContain("preferred-stack-unclear");
   });
 
   it("asks about a refused language that a required framework brings", () => {
