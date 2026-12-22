@@ -39,7 +39,24 @@ function sentences(text: string): string[] {
   return text.split(/\n+|(?<=[.!?])\s+(?=["„(]?\p{Lu})/u).map((part) => part.trim()).filter((part) => part !== "");
 }
 
-const capabilitiesIn = (text: string): Capability[] => normalizeFeatures([text]).flatMap((feature) => feature.capabilities);
+/** Prose for a capability that the feature rules read only in the short wording of a feature list. */
+const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
+  [
+    ["e-commerce", "payments"],
+    /(?<![a-z])(?:sell|selling|buy|sprzedaz|sprzedawac|sprzedajemy|kupic|kupowac|kupuja) (?:(?!(?:by|with|through|dzieki)(?![a-z]))[a-z]+ ){0,6}(?:online|on the internet|przez internet|w internecie)(?! (?:ads?|marketing|campaigns?))(?![a-z])/,
+  ],
+  [["e-commerce", "payments"], /(?<![a-z])sklep(?:em|u|ie) (?:internetow[a-z]*|online)(?![a-z])/],
+  [
+    ["booking"],
+    /(?<![a-z])(?:book|reserve) (?:(?:a|an|the|their|your) )?(?:[a-z]+ )?(?:visits?|appointments?|tables?|rooms?|lessons?|class(?:es)?|sessions?|treatments?|consultations?|tours?|stays?) (?:[a-z]+ ){0,2}(?:online|(?:on|through|via) the (?:web)?site)(?![a-z])/,
+  ],
+  [["user-accounts"], /(?<![a-z])(?:sie (?:za)?logowac|(?:za)?logowac sie|loguja sie)(?![a-z])/],
+];
+
+function capabilitiesIn(text: string): Capability[] {
+  const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(text))).flatMap(([capabilities]) => capabilities);
+  return [...new Set([...normalizeFeatures([text]).flatMap((feature) => feature.capabilities), ...prose])];
+}
 
 const ONLINE_TERMS = [
   "online",
@@ -82,14 +99,20 @@ const IN_A_TOWN = /(?<!\p{L})(?:in|w|we|at|przy)\s+\p{Lu}/u;
 /** The client's own shop ("our bike shop", "nasz sklep"), named without anything online: more likely a place than a function. */
 const OWN_SHOP = /(?<![a-z])(?:(?:our|the|my) (?:[a-z]+ )?(?:shop|store)|nasz[a-z]* (?:[a-z]+ )?sklep[a-z]*)(?![a-z])/;
 
-/** The client's trade is shops, bookings or payments; the website itself has none of them. */
+/**
+ * The client's trade is shops, bookings or payments; the website itself has none of them. A trade serves shops
+ * in the plural, and a preposition ends its name: "Online shop for our company" and "Producent mebli ze
+ * sklepem internetowym" are clients with a shop of their own.
+ */
 const TRADE = [
-  /(?<![a-z])(?:shop|store|commerce|payment|booking|reservation)s? (?:[a-z]+ ){0,2}(?:agency|agencies|software|suppliers?|providers?|consult[a-z]*|develop[a-z]*|design(?:ers?)?|studio|compan(?:y|ies))(?![a-z])/,
-  /(?<![a-z])(?:agency|software|supplier|provider|consult[a-z]*|developer|studio|system) (?:[a-z]+ ){0,2}for (?:[a-z]+ ){0,3}(?:shops?|stores?|commerce|payments?|bookings?|reservations?)(?![a-z])/,
-  /(?<![a-z])we (?:build|design|create|develop|make) (?:[a-z]+ ){0,3}(?:shops?|stores?|commerce)(?![a-z])/,
-  /(?<![a-z])(?:booking|reservation) agency|(?<![a-z])(?:payment|card) terminal/,
-  /(?<![a-z])(?:agencj|oprogramowani|producen|dostawc|tworzy|tworze|projektuje|wdraza)[a-z]* (?:[a-z]+ ){0,4}(?:sklep|platnos|rezerwac|e commerce)/,
-  /(?<![a-z])(?:rachunkow|ksiegow|accounting|bookkeeping)[a-z]*/,
+  /(?<![a-z])(?:shop|store|commerce|payment|booking|reservation)s? (?:(?!(?:for|of|with|and|by|from|in|at|to|on|a|an|the|our)(?![a-z]))[a-z]+ ){0,2}(?:agency|agencies|software|suppliers?|providers?|consultants?|consultancy|consulting|develop[a-z]*|design(?:ers?)?|studio|compan(?:y|ies))(?![a-z])/,
+  /(?<![a-z])(?:software|provider|consultancy|consulting) for (?:[a-z]+ ){0,3}(?:shops?|stores?|commerce|payments?|bookings?|reservations?)(?![a-z])/,
+  /(?<![a-z])(?:agency|studio|suppliers?|developers?|consultants?|company|services?|solutions?|marketing|accounting) for (?:[a-z]+ ){0,2}(?:shops|stores|commerce)(?![a-z])/,
+  /(?<![a-z])(?:we (?:build|design|create|develop|make|help)|building|designing|developing) (?:[a-z]+ ){0,3}(?:shops|stores|commerce (?:sites|websites|platforms))(?![a-z])/,
+  /(?<![a-z])(?:booking|reservation) agency|(?<![a-z])payment (?:terminal|disputes?|apps?)(?![a-z])|(?<![a-z])card terminal|(?<![a-z])spor[a-z]* o platnosci/,
+  /(?<![a-z])(?:agencj|oprogramowani|producen|dostawc|wdraza)[a-z]* (?:(?!(?:z|ze|i|oraz|w|na|przez)(?![a-z]))[a-z]+ ){0,4}(?:sklep(?:y|ow|om|ami|ach)(?![a-z])|platnos|rezerwac|e commerce)/,
+  /(?<![a-z])(?:tworz|projektuj|buduj)[a-z]* (?:[a-z]+ ){0,2}sklepy(?![a-z])|(?<![a-z])(?:sklepom|dla (?:[a-z]+ )?sklepow)(?![a-z])/,
+  /(?<![a-z])(?:how to|jak) (?:sell|sprzedawac)(?![a-z])|(?<![a-z])(?:szkole[a-z]*|kurs[a-z]*) ze? sprzedazy/,
 ];
 
 /** True when the wording is about something other than what the website does. */
@@ -106,6 +129,13 @@ const DECISIVE: readonly Capability[] = ["e-commerce", "payments", "user-account
 /** A goal that only wants more of something ("More bookings", "Więcej rezerwacji") names no function. */
 const GROWTH_TERMS = ["more", "increase*", "grow*", "boost*", "higher", "wiecej", "zwieksz*", "wzrost*", "fewer", "mniej"] as const;
 
+/** "Members renew their membership" and "Clients sign up for a consultation" name no login, "w rezerwacie" is a nature reserve. */
+const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie"] as const;
+
+/** The accounts an accounting office keeps are no accounts on the website. */
+const ACCOUNTING_TERMS = ["rachunkow*", "ksiegow*", "accounting", "bookkeeping"] as const;
+const ACCOUNTS = ["accounts", "konta", "kont"] as const;
+
 /**
  * Gap for a shop, payments, user accounts or booking that the purpose or the primary outcome names while
  * the plan has none and no feature refuses it (NX-AUD-082).
@@ -121,8 +151,8 @@ export function unlistedCapabilitiesGap(
     sentences(text).filter((sentence) => {
       if (isAboutElsewhere(sentence)) return false;
       if (goal && containsTerm(sentence, GROWTH_TERMS) && !containsTerm(sentence, ONLINE_TERMS)) return false;
-      // "Members renew their membership" names a membership, not a login.
-      const named = capabilitiesIn(removeTerms(sentence, ["membership*"]));
+      const accounting = containsTerm(sentence, ACCOUNTING_TERMS) ? ACCOUNTS : [];
+      const named = capabilitiesIn(removeTerms(sentence, [...NO_FUNCTION, ...accounting]));
       // Payments that only come with the shop follow the answer about the shop.
       if (named.includes("e-commerce") && refused.includes("e-commerce")) return false;
       const missing = DECISIVE.filter(
@@ -150,7 +180,7 @@ export function unlistedCapabilitiesGap(
 
 /** Bespoke functions that no capability workflow builds. Goods sold under the same names are left out below. */
 const FUNCTION_NAMES = [
-  /(?<![a-z0-9])(?:calculators?|configurators?|simulators?|kalkulator[a-z]*|konfigurator[a-z]*|symulator[a-z]*|kreator[a-z]*|quiz(?:zes|[a-z]{0,3})|virtual tours?|wirtualn[a-z]* (?:spacer|wycieczk)[a-z]*)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:calculators?|configurators?|simulators?|kalkulator[a-z]*|konfigurator[a-z]*|symulator[a-z]*|kreator[a-z]*|quiz(?:zes|[a-z]{0,3})|(?:cost|price|quote) estimators?|virtual tours?|wirtualn[a-z]* (?:spacer|wycieczk)[a-z]*)(?![a-z0-9])/,
   /(?<![a-z0-9])(?:name|pdf|quote|qr|qr code|code|document|invoice|contract|offer|certificate|label) generators?(?![a-z0-9])/,
   /(?<![a-z0-9])generator[a-z]* (?:ofert|umow|pdf|kodow|dokumentow|faktur|wycen|certyfikatow|nazw)(?![a-z0-9])/,
   /(?<![a-z0-9])(?:page|pizza|product|bundle|box|outfit|menu|meal|resume|cv|quote|package|bouquet|sandwich|burger|set|pc|cake|gift) builders?(?![a-z0-9])/,
@@ -186,7 +216,7 @@ const PAGE_NAME =
 /** Names that are a page even after "with" or "for" ("Contact form for guests, about us"). */
 const CERTAIN_PAGE = /(?:^| )(?:about(?: us| me)|o nas|o firmie|o mnie|faqs?)(?: (?:pages?|sections?))?$|^(?!product )(?:[a-z]+ ){1,2}(?:sub)?pages?$/;
 /** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). */
-const COMPLEMENT = /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|dla|do|z|ze|na|w|we|od|po|przy|przez|wedlug)(?![a-z0-9])/;
+const COMPLEMENT = /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|search|dla|do|z|ze|na|w|we|od|po|przy|przez|wedlug)(?![a-z0-9])/;
 
 const LIST_SEPARATOR = /[,;&+\n]|(?<=\s)(?:and|i|oraz|plus)(?=\s)/u;
 const PART_SEPARATOR = /[,;:&+()\n]|\s[-–—]\s|(?<=\s)(?:and|i|oraz|plus|with|z|ze|incl\.|including|but|ale)(?=\s)/u;
@@ -297,6 +327,8 @@ const WISH_TERMS = [
   "rowniez",
   "tez",
   "przyda*",
+  "additionally",
+  "dodatkowo",
 ] as const;
 /** Someone else's site or the present one. */
 const OTHER_SITE_TERMS = [
@@ -342,12 +374,13 @@ const LATER_TERMS = [
 ] as const;
 /** Working with the client, per capability it is mistaken for: invoices, meetings, access and files. */
 const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
-  payments: ["invoice*", "instalment*", "installment*", "faktur*", "rata", "raty", "ratach", "zaliczk*", "first payment", "final payment", "budget*", "budzet*"],
+  payments: ["invoice*", "instalment*", "installment*", "faktur*", "rata", "raty", "ratach", "zaliczk*", "first payment", "final payment", "upfront", "payment terms", "transz*", "warunki platnosci", "warunkow platnosci", "budget*", "budzet*"],
   booking: ["call", "meeting*", "spotkani*", "rozmow*", "zoom", "photographer*", "fotograf*"],
-  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania"],
-  "file-downloads": ["dropbox", "drive", "zip", "logo", "wetransfer", "photo*", "zdjec*"],
+  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", ...ACCOUNTING_TERMS],
+  "file-downloads": ["dropbox", "drive", "zip", "logo", "wetransfer", "photo*", "zdjec*", "brief"],
   gallery: ["dropbox", "drive", "wetransfer"],
-  maps: ["find", "found", "znalez*", "profile", "wizytowk*"],
+  maps: ["find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
+  cms: ["login detail*", "password*", "hasl*", "credential*"],
   search: ["google", "seo", "rank*", "found", "pozycj*"],
 };
 const FORM_TERMS = ["form", "formularz*"] as const;
@@ -366,10 +399,13 @@ function wishedCapabilities(sentence: string): Capability[] {
   );
 }
 
-/** "We do not want ..." as the negation the feature rules read, without the site it is about. */
+/** "We do not want ..." as the negation the feature rules read, without the site it is about, a courtesy or "at this stage". */
 function asRefusal(sentence: string): string {
   return sentence
-    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require)\s+(?:any\s+)?/i, "No ")
+    .replace(/\s+/g, " ")
+    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require)\s+(?:(?:any|an?)\s+)?/i, "No ")
+    .replace(/^\s*(?:klient(?:ka)?\s+)?(?:nie\s+(?:chce|potrzebuje)|rezygnuje(?:my)?\s+z)(?=\s)/i, (words) => (/z$/i.test(words) ? "Bez" : "Nie chcemy"))
+    .replace(/[\s,]+(?:please|at this stage|prosz[eę]|na tym etapie)(?=\s*[.!]?\s*$)/i, "")
     .replace(/\s+(?:on|in)\s+(?:the|this|our)\s+(?:web)?site(?=\s*[.!]?\s*$)|\s+na\s+(?:naszej\s+|tej\s+)?stronie(?=\s*[.!]?\s*$)/i, "");
 }
 
@@ -411,6 +447,12 @@ const MUST_USE_FILLER = /^(?:cms|hosting|platform|platforma|framework|account|ko
 const wordsOf = (text: string): string[] =>
   (normalizeText(text).match(/[\p{L}\p{N}.+#]+/gu) ?? []).map((word) => word.replace(/^\.+|\.+$/g, "")).filter((word) => word !== "");
 
+/** What a chosen framework is itself built on, though the plan does not name it. */
+const BUILT_ON: readonly (readonly [RegExp, RegExp])[] = [
+  [/^(?:react(?:\.?js)?|node(?:\.?js)?)$/, /next\.js/i],
+  [/^(?:php|mysql)$/, /wordpress|woocommerce|prestashop|drupal|joomla|magento/i],
+];
+
 /**
  * Gap for the constraints.mustUse entries reflected nowhere in the plan (NX-AUD-090): no gap, stack choice,
  * dependency or workflow names them. A known platform counts by its name ("Next.js 15"), unless the entry
@@ -428,6 +470,7 @@ export function mustUseGap(
   const entries = [...new Set(brief.constraints?.mustUse ?? [])];
   if (entries.length === 0) return undefined;
   const { gaps, stack, dependencies, workflows } = plan;
+  const base = `${stack.framework} ${stack.cms ?? ""}`;
   const planned = ` ${wordsOf(
     [
       ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
@@ -439,7 +482,7 @@ export function mustUseGap(
   const names = (words: readonly string[]): boolean => planned.includes(` ${words.join(" ")} `);
   const missing = entries.filter((entry) => {
     const words = wordsOf(entry);
-    if (names(words)) return false;
+    if (names(words) || BUILT_ON.some(([entry, on]) => entry.test(words.join(" ")) && on.test(base))) return false;
     const platforms = platformsIn([entry]);
     if (platforms.length > 0) {
       const products = (removeTerms(entry, platforms.map((platform) => platform.term)).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
@@ -456,7 +499,7 @@ export function mustUseGap(
     id: "must-use-unplanned",
     field: "constraints.mustUse",
     severity: "important",
-    question: `${quoted}: required by constraints.mustUse, but no part of the plan uses it. What is it needed for on this website?`,
+    question: `${quoted}: required by constraints.mustUse, but no part of the plan mentions it. How should the website use or meet it?`,
     assumption: `Required by the client and not planned yet: ${quoted}. The role of each is confirmed with the client in the architecture workflow.`,
   };
 }

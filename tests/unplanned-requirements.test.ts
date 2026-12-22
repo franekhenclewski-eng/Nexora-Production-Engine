@@ -50,6 +50,19 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["a member portal", { purpose: "Member portal where members log in" }, ["user-accounts"]],
     ["booking in the goal", { goal: "Customers book appointments online and pay by card" }, ["booking", "payments"]],
     ["rezerwacje w celu", { goal: "Klienci rezerwują wizyty online" }, ["booking"]],
+    ["a shop for our company", { purpose: "Online shop for our company" }, ["e-commerce"]],
+    ["a shop of a trade that sounds like a supplier's", { purpose: "Online shop of a design studio" }, ["e-commerce"]],
+    ["a shop the client creates", { purpose: "We create an online store for our candles" }, ["e-commerce"]],
+    ["producent ze sklepem", { purpose: "Strona producenta mebli ze sklepem internetowym" }, ["e-commerce"]],
+    ["agencja z rezerwacją", { purpose: "Agencja turystyczna z rezerwacją wycieczek online" }, ["booking"]],
+    ["biuro rachunkowe z rezerwacją", { purpose: "Biuro rachunkowe z rezerwacją konsultacji online" }, ["booking"]],
+    ["an accounting firm with a login", { purpose: "Accounting firm website where clients log in to see documents" }, ["user-accounts"]],
+    ["a booking system", { purpose: "A system for booking appointments online" }, ["booking"]],
+    ["bookings for consultations", { purpose: "Let clients make online bookings for consultations" }, ["booking"]],
+    ["sprzedaż przez internet", { purpose: "Sprzedaż ręcznie robionej biżuterii przez internet" }, ["e-commerce"]],
+    ["selling on the internet", { purpose: "Sell garden furniture on the internet" }, ["e-commerce"]],
+    ["visits booked online", { purpose: "Let patients book visits online" }, ["booking"]],
+    ["logowanie klientów", { purpose: "Strona, na której klienci mogą się zalogować" }, ["user-accounts"]],
     ["more bookings on the website", { goal: "More table reservations through the website" }, ["booking"]],
   ])("%s gives one important gap that quotes it", (_name, parts, capabilities) => {
     const plan = buildPlan(brief({ ...parts, features: PAGES }));
@@ -67,6 +80,7 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["a shop design agency", { purpose: "Present our online shop design agency" }],
     ["a shop-building agency", { purpose: "Web design agency for online shops" }],
     ["shop builders", { purpose: "We build e-commerce stores for brands" }],
+    ["e-commerce site builders", { purpose: "We build e-commerce sites for brands" }],
     ["agencja sklepów", { purpose: "Agencja tworząca sklepy internetowe" }],
     ["biuro rachunkowe", { purpose: "Biuro rachunkowe prowadzące konta firm" }],
     ["booking software", { purpose: "Present our booking software" }],
@@ -86,6 +100,21 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["sales", { goal: "Increase sales" }],
     ["a refused shop", { purpose: "Online shop selling candles.", features: ["Contact form", "No online shop"] }],
     ["a planned shop", { purpose: "Online shop selling candles.", features: ["Online shop", "Contact form"] }],
+    ["a payment lawyer", { purpose: "Law firm specialising in payment disputes" }],
+    ["kancelaria od płatności", { purpose: "Kancelaria zajmująca się sporami o płatności" }],
+    ["a payment app", { purpose: "Landing page for our payment app" }],
+    ["a supplier of shops", { purpose: "Fulfilment services for online stores" }],
+    ["a consultant of shops", { purpose: "We help online shops grow" }],
+    ["doradca sklepów", { purpose: "Pomagamy sklepom internetowym zwiększać sprzedaż" }],
+    ["a software house", { purpose: "Software house building online stores" }],
+    ["agencja projektująca sklepy", { purpose: "Agencja reklamowa projektująca sklepy internetowe" }],
+    ["a consultation", { goal: "Clients sign up for a consultation" }],
+    ["a nature reserve", { purpose: "Strona o rezerwacie przyrody" }],
+    ["a new book", { purpose: "Promote our new book of lessons and present the author online" }],
+    ["a course on selling", { purpose: "Educational site on how to sell online" }],
+    ["szkolenia ze sprzedaży", { purpose: "Szkolenia ze sprzedaży online dla firm" }],
+    ["a timetable", { purpose: "Schedule of classes on the website" }],
+    ["a negated sale", { purpose: "Company website, we do not sell furniture online" }],
     ["a negated purpose", { purpose: "Company website without an online shop" }],
   ])("%s gives none", (_name, parts) => {
     expect(ask(parts)).toBeUndefined();
@@ -108,6 +137,7 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     ["Contact form, about us and pricing pages", ["about us", "pricing pages"]],
     ["Cennik, usługi i rezerwacja online", ["Cennik", "usługi"]],
     ["Galeria zdjęć + wirtualny spacer", ["wirtualny spacer"]],
+    ["Contact form plus cost estimator", ["cost estimator"]],
   ])("%s gives a gap that names the rest", (feature, parts) => {
     const plan = buildPlan(brief({ features: [feature] }));
     const found = gap(plan, "feature-parts-unplanned");
@@ -153,6 +183,8 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     "Contact form, address and opening hours",
     "Services and events booking",
     "Customer accounts with order history and returns",
+    "Search products, services and events",
+    "Rezerwacja wizyt: lekarze, usługi, terminy",
   ])("%s gives none", (feature) => {
     expect(ask(feature)).toBeUndefined();
   });
@@ -185,6 +217,7 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Mailchimp"], ["Newsletter"]],
     [["Google Calendar"], ["Contact form"]],
     [["WordPress with Elementor"], ["Contact form"]],
+    [["React"], ["Contact form"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
     const found = result.gaps.filter((entry) => entry.id === "must-use-unplanned");
@@ -219,6 +252,8 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     ["Calendly", ["Contact form"]],
     ["Google Calendar", ["Online booking"]],
     ["Acme Pay", ["Online payments"]],
+    ["React", ["Online shop"]],
+    ["Node.js", ["Online shop"]],
   ])("%s is planned and gives none", (entry, features) => {
     expect(gap(plan([entry], features), "must-use-unplanned")).toBeUndefined();
   });
@@ -235,6 +270,11 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Chcemy też galerię zdjęć.", "Chcemy też galerię zdjęć.", "gallery", ["Contact form"]],
     ["Potrzebujemy newslettera", "Potrzebujemy newslettera", "newsletter", ["Contact form"]],
     ["Call us first.\nOnline booking for patients", "Online booking for patients", "booking", ["Contact form"]],
+    ["Klient nie chce sklepu internetowego.", "Klient nie chce sklepu internetowego.", "e-commerce", ["Sklep internetowy"]],
+    ["We don't need a shop at this stage.", "We don't need a shop at this stage.", "e-commerce", ["Online shop"]],
+    ["No newsletter please.", "No newsletter please.", "newsletter", ["Newsletter"]],
+    ["Rezygnujemy z bloga.", "Rezygnujemy z bloga.", "blog", ["Blog"]],
+    ["Dodatkowo: newsletter i blog", "Dodatkowo: newsletter i blog", "blog", ["Contact form"]],
     ["Klienci powinni mieć konta klienta.", "Klienci powinni mieć konta klienta.", "user-accounts", ["Contact form"]],
   ])("%s gives a gap that quotes the sentence", (notes, sentence, capability, features) => {
     const found = ask(notes, ...features);
@@ -268,6 +308,16 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Do not use stock photos.", ["Photo gallery"]],
     ["Chcemy, żeby strona była szybka i ładna.", ["Contact form"]],
     ["We must be easy to find on Google Maps.", ["Contact form"]],
+    ["We should get a discount for upfront payment.", ["Contact form"]],
+    ["Płatność musi być w dwóch transzach.", ["Contact form"]],
+    ["Potrzebujemy oferty i warunków płatności do piątku.", ["Contact form"]],
+    ["We also have a Facebook page and an Instagram account.", ["Contact form"]],
+    ["Mamy też konto na Instagramie.", ["Contact form"]],
+    ["Domena musi być zarejestrowana na konto klienta.", ["Contact form"]],
+    ["Please log in to our CMS with the credentials we sent.", ["Contact form"]],
+    ["Please review the document and download the brief.", ["Contact form"]],
+    ["Nie chcemy sklepu w kolorze czerwonym.", ["Sklep internetowy"]],
+    ["No newsletter popups on mobile.", ["Newsletter"]],
   ])("%s gives none", (notes, features) => {
     expect(ask(notes, ...features)).toBeUndefined();
   });
