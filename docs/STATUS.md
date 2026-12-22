@@ -2,16 +2,17 @@
 
 _Last updated: 2026-12-22_
 
-## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part II in progress (v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part II complete (v0.1.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20, version 1.3 since 2026-12-22). Under its execution rules (§4), every stage starts with an assessment of
+2026-12-20, version 1.4 since 2026-12-22). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
-merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is in progress**: its
-Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)) is complete, and its Part II
-([`docs/roadmap/stage-1/PART-II.md`](roadmap/stage-1/PART-II.md)) is in progress. Stage II has not started.
+merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is complete**
+(closed 2026-12-22): its Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)) is complete, and its
+Part II ([`docs/roadmap/stage-1/PART-II.md`](roadmap/stage-1/PART-II.md)) is complete, with the verdict READY WITH
+DOCUMENTED LIMITATIONS. Stage II has not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -72,32 +73,41 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
      the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
 
-### Stage I — Foundation & Stabilization: in progress (Part I complete, Part II in progress)
+### Stage I — Foundation & Stabilization: complete (Part I complete, Part II complete; closed 2026-12-22)
 
 **Part I** (repository audit, architectural assessment and production foundation) audited `main` at 9a6357e: 64
 components and 80 confirmed findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info). Its 27
 packages (P1–P27) applied 55 of them; 005 is a user action, and 24 are deferred to a named stage or recorded as known
 limitations. Of the 64 components 8 are now production-ready (4 before), 46 ready with documented limitations (37), 4
 need improvement (10), 5 are not implemented (12; what remains is work of Stages II to IV) and 1 is blocked on the
-user's templates. The evidence, the readiness table and the requirements for Stage II are in the
+user's templates. These are the counts at the close of Part I; the matrix of Part II, which joins the components, is the
+current one and rates the brief schema and its loading as ready with documented limitations. The evidence, the readiness table and the requirements for Stage II are in the
 [final engineering report](roadmap/stage-1/PART-I.md#6-final-engineering-report).
 
-**Check of the Stage I exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-i--foundation--stabilization)):
+**Part II** (integration, end-to-end verification and readiness for Stage II) verified the parts together: 20 boundaries,
+33 planning scenarios in Polish and English, the plan contract and the repository's controls. It confirmed 35 more findings
+(NX-AUD-081 to NX-AUD-115; none critical, 5 high) and fixed 33, among them every high one; 085 and 096 belong to the
+page generation and scaffolding of Stage II. Its readiness matrix, limitations and verdict are in its
+[final engineering report](roadmap/stage-1/PART-II.md#6-final-engineering-report).
+
+**Check of the Stage I exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-i--foundation--stabilization-complete)):
 
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
-| 1. `npm run verify` and CI on `main` pass, and the Graphify findings ledger has no open entry. | `main` at 335cab1 (PR #18, the last package): `npm run verify` passes with 6,125 tests, every CI check succeeded, and the ledger has no open entry (101 entries); read on 2026-12-22 | Met |
+| 1. `npm run verify` and CI on `main` pass, and the Graphify findings ledger has no open entry. | `main` at 0fbe13d (PR #22, the last package): `npm run verify` passes with 8,438 tests, every CI check succeeded, and the ledger has no open entry (128 entries); read on 2026-12-22 | Met |
 | 2. Every audit finding of Part I is fixed with a regression test or a documentation change, or recorded as a known limitation, as a dependency of a named later stage or as a user action under `NEXORA-OP-1` §4; none is left unclassified. | `PART-I.md` §2 and §3; `tests/roadmap.test.ts` | Met |
-| 3. A component-level production-readiness matrix covers every component, and each component not production-ready names its remaining findings or the stage that resolves it. | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now). Each such row names a finding, a stage, a user action or a known limitation | Met, counting a known limitation or a user action as a remaining finding |
-| 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. They show that the contract and its version exist, not that Stage II can consume it. Reopens, recurrences and duplicates are shown on test data only; no real case has occurred yet (Known limitations) | Met, except "that Stage II can consume": open until Part II's verdict on the contract |
+| 3. A component-level production-readiness matrix covers every component, and each component not production-ready names its remaining findings or the stage that resolves it. | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now). Each such row names a finding, a stage, a user action or a known limitation. [`PART-II.md` §6.2](roadmap/stage-1/PART-II.md#62-production-readiness-matrix) brings it up to date after the integration audit | Met, counting a known limitation or a user action as a remaining finding |
+| 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. That Stage II can consume the contract is the verdict of [`PART-II.md` §5.1](roadmap/stage-1/PART-II.md#51-qualification-of-the-plan-contract), ready with documented limitations; `verifyPlan` is the entry point. Reopens, recurrences and duplicates are shown on test data only; no real case has occurred yet (Known limitations) | Met |
 
-**Still open for Stage I:** [Part II](roadmap/stage-1/PART-II.md), in progress since 2026-12-22. It verifies the parts
-together and gives the verdict on the plan contract that criterion 4 still needs, so Stage I stays open until then. The
-exit conditions its assignment adds are its completion criteria.
+**What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007),
+ids for the stack and the providers before scaffolding (030, 096), a list of pages before page generation (085), the
+isolation of projects and client data in its first Part (008, 039), and the split of the rules before new
+ones (031, 078). The full register is in
+[`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register).
 
 ### User actions outstanding
 
-None of them blocks Part II. Only the user can do them (`NEXORA-OP-1` §4); the agent does not change these settings.
+None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the agent does not change these settings.
 
 - **Secret scanning and push protection** (NX-AUD-005): both are off on this public repository, as are validity checks
   and Dependabot security updates (read through the API on 2026-12-22). Stage IV needs the first two. The Dependabot
@@ -108,8 +118,9 @@ None of them blocks Part II. Only the user can do them (`NEXORA-OP-1` §4); the 
 - **Security tab and Actions settings:** check the CodeQL alerts, the default token permissions, the allowed actions and
   the approval of fork PRs. The agent gets 403 for them, so their state is not verified.
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
+- **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II assessment — after Stage I
+### Stage II assessment — next
 
 The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the plan schema (`ProjectPlan` in
 `src/types.ts`, runtime schema `ProjectPlanSchema`, produced by `buildPlan` and read with `verifyPlan` before anything is built from it (`readPlan` to show it); version policy in
@@ -133,12 +144,10 @@ the assessment is done.
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage I Part II** (Foundation Integration, End-to-End Verification & Stage II Readiness): finish the fixes of its
-   audit, then the final qualification and the verdict on Stage I.
-2. **Stage II**, in four Parts: the Stage II assessment (inputs above) opens Part I, project scaffolding (today the
+1. **Stage II**, in four Parts: the Stage II assessment (inputs above) opens Part I, project scaffolding (today the
    example plans select Astro and Next.js); then the design system, the pages, and the qualification of the generated
    projects.
-3. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
+2. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
    Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
    (`nexora-client-documents` Skill).
 

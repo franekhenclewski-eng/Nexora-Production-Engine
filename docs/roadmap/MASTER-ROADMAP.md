@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.3 — project isolation completes Stage II Part I (2026-12-22; history in §7)                           |
+| Version    | 1.4 — Stage I closed (2026-12-22; history in §7)                                                        |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -40,7 +40,7 @@ handling different types of website projects and delivering them with consistent
 
 ## 3. Master Roadmap
 
-Each open stage (I–V) states its objective, what it depends on, its exit criteria and its completion outcome, and is
+Each of the stages I–V states its objective, what it depends on, its exit criteria and its completion outcome, and is
 divided into Parts. The exit criteria are measurable and verified with evidence recorded in
 [`docs/STATUS.md`](../STATUS.md) (§4). A Part states its objective, its scope, what it delivers and when it is complete,
 including the exit criteria of the stage that it settles. A closed stage records what it was closed against.
@@ -68,7 +68,7 @@ foundation depth, with the evidence per item in `docs/STATUS.md`.
 merged in 9a6357e); the user renumbered it Stage 0 on 2026-12-21, when the stabilization work that follows became
 Stage I.
 
-### Stage I — Foundation & Stabilization
+### Stage I — Foundation & Stabilization (complete)
 
 **Objective:** Establish a reliable and maintainable foundation for further development.
 
@@ -98,7 +98,12 @@ Stage I.
 
 **Depends on:** Stage 0.
 
-**Completion outcome:** A stable, verified foundation ready for website production capabilities.
+**Closed against:** the four exit criteria above, with the evidence per criterion in `docs/STATUS.md` and the final report
+of each Part in its document.
+
+**Completion outcome:** A stable, verified foundation ready for website production capabilities. Closed on 2026-12-22 with
+the verdict "ready with documented limitations": what Stage II has to settle, and before which of its steps, is in the
+document of Part II.
 
 #### Part I — Repository Audit, Architectural Assessment & Production Foundation
 
@@ -491,6 +496,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; a stage's detailed tasks are held in Part documents, and an item an earlier Part defers to a stage stays in that stage's scope until it is resolved or deferred again; every open stage (I–V) gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified, and Stage 0 records what it was closed against; Stage I's scope restates the areas Stage 0 validated as component-level audit and stabilization work; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV; responsive validation and the deployment and maintenance workflows are placed in the stages whose tooling verifies them (III and IV). The product direction is unchanged. |
 | 1.2 | 2026-12-22 | On the user's instruction: every open stage is divided into Parts, each with its objective, scope, deliverables and completion condition, and the exit criteria it settles; an overview shows what each stage hands to the next. Objectives, exit criteria, dependencies and completion outcomes of the stages are unchanged, and so is Part I of Stage I. The former scope lists of Stages II–V are now the scopes of their Parts, or their boundaries. Four adjustments to the proposed division: the minimal quality harness and the development secret handling start in the first Part of Stage II, because an exit criterion wants them in every generated project; the modernization of existing websites is not optional, because an example brief needs it; in Stage III the criterion that all workflows run through the agents is settled with the quality workflows, not before them, so performance optimization, a step of the performance workflow, is done there too; and the final verification of security, quality and delivery stays in Stage V. |
 | 1.3 | 2026-12-22 | On the user's instruction (the update of Stage I Part II): the isolation of projects, which the scope of Stage II Part I named as a separate repository for each project, becomes part of that Part's completion condition, so that it cannot be left for later. Objectives, exit criteria, scopes and dependencies are unchanged. |
+| 1.4 | 2026-12-22 | Stage I is closed: both of its Parts are complete and its four exit criteria are met, with the evidence in `docs/STATUS.md`. Nothing else changes: the objectives, the exit criteria and the Parts of all stages stay as they are. |
 
 ## Final Product Vision
 

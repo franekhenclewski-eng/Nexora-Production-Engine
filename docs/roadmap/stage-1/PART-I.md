@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Document | `NEXORA-RM-1` Stage I Part I (Part document under the roadmap's §4 Parts rule) |
-| Stage | [Stage I — Foundation & Stabilization](../MASTER-ROADMAP.md#stage-i--foundation--stabilization) |
+| Stage | [Stage I — Foundation & Stabilization](../MASTER-ROADMAP.md#stage-i--foundation--stabilization-complete) |
 | Assigned | 2026-12-21, on the user's explicit instruction |
 | Baseline | `main` at 9a6357e (`npm run verify`: 3961 tests, policy integrity, ledger 56/56 resolved, build; CI green) |
 | Status | Complete: every package is merged; result in [§6](#6-final-engineering-report). The current position and its evidence are kept in [`docs/STATUS.md`](../../STATUS.md). |
@@ -626,7 +626,7 @@ reconciliation (055, Stage III). The five not implemented are the areas Stages I
 | Historical lookup | NOT IMPLEMENTED | RWDL | 052 is applied: `npm run ledger:lookup` finds entries by id, external id, key, fingerprint, title, similar title, words, symbol or file, with resolution, evidence and related entries (`lookupFindings`; `tests/ledger-registry.test.ts`, "ledger:lookup"). Run on the real ledger during this assessment. Its results are candidates that someone has to read. | Known limitation by design: the results are advisory. 052 applied. |
 | Metrics | NOT IMPLEMENTED | RWDL | 052 is applied: `npm run ledger:metrics` (`ledgerMetrics`; `tests/ledger-registry.test.ts`, "ledger:metrics"). Run on the real ledger: 102 entries, 96 fixed, 6 false-positive, 0 open. The time to resolution covers only the 11 entries with `resolvedAt`, and no recurrence is recorded yet, so those two figures say little so far. | Real data on recurrences: Stage III (§3 remainders). 052 applied. |
 | Graphify reconciliation | NEEDS IMPROVEMENT | NEEDS IMPROVEMENT | Still one-way: nothing in `src/quality/` or `src/github/` answers Graphify, and STATUS records that its summary of a46cac6 counted 8 resolved findings as open. The gate handles that case (carried findings, PR #3; `tests/merge-readiness.test.ts`). | 055 (Stage III) |
-| Stage II–IV area: Scaffolding | NOT IMPLEMENTED | NOT IMPLEMENTED | No scaffolding code in `src/`. Its input exists, not yet qualified by Part II: a plan contract with a runtime schema (`src/plan/schema.ts`). Stack values are still free text there (framework, cms, hosting). | 030; Stage II |
+| Stage II–IV area: Scaffolding | NOT IMPLEMENTED | NOT IMPLEMENTED | No scaffolding code in `src/`. Its input exists (qualified since in [Part II](PART-II.md)): a plan contract with a runtime schema (`src/plan/schema.ts`). Stack values are still free text there (framework, cms, hosting). | 030; Stage II |
 | Stage II–IV area: Agent execution | NOT IMPLEMENTED | NOT IMPLEMENTED | No orchestrator; the main session starts the agents by hand (OVERVIEW §7). 022 is fixed: each planned workflow names its agents, skills and outputs (`src/workflows/planner.ts`; `tests/workflows.test.ts`). | 028, 038; Stage III |
 | Stage II–IV area: Project isolation | NOT IMPLEMENTED | NOT IMPLEMENTED | Only the naming is settled: `<slug>` is the plan's `project.slug` (035), `/out/` is git-ignored, and the agents are told to keep client work there (014; `tests/agent-instructions.test.ts`, `tests/plan-provenance.test.ts`). A project has no repository or guard rails of its own. | 008, 039; Stage II |
 | Stage II–IV area: Quality infrastructure | NOT IMPLEMENTED | NOT IMPLEMENTED | Playwright, axe and Lighthouse appear only as text in the plan's stack (`src/stack/select.ts`); no such package is in package.json. The Lighthouse accessibility budget is now in the standards (029, doc part). | 029, 032, 057 (Stage III); the minimal harness is Stage II |
@@ -679,7 +679,8 @@ default token permissions, the allowed actions and the approval of fork PRs. Onl
 
 ### 6.7 Inputs and minimum requirements for Stage II
 
-This is an input to Stage II's own assessment (`NEXORA-RM-1` §4), not its plan. Part II qualifies these inputs first.
+This is an input to Stage II's own assessment (`NEXORA-RM-1` §4), not its plan. [Part II](PART-II.md#51-qualification-of-the-plan-contract) has
+qualified the plan contract: ready with documented limitations.
 
 **Inputs that exist:** the plan contract (`ProjectPlanSchema`, version policy), the plan's identity
 (`project.slug`, `brief`, `briefDigest`, `engineVersion`), the agents, Skills and outputs per workflow, the golden plans
