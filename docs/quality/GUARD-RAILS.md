@@ -141,7 +141,8 @@ are removed.
   `…/pulls/N/ccr/$X`), which would merge it once Verify passes, without the gate; any write to
   `…/branches/main/…` (protection, rename); any write to repository or organization rulesets; and the GraphQL
   mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `deleteRef`,
-  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The GraphQL
+  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The
+  repository's numeric form (`repositories/{id}/…`) is matched like `repos/{o}/{r}/…`. The GraphQL
   endpoint is recognised in every spelling (`graphql`, `/graphql`, `https://api.github.com/graphql`, GHES
   `api/graphql`, percent-escaped, with a query string, which is searched for mutations too). A GraphQL
   query computed at run time or read from a file (`-F query=@file`, `--input`) is denied; so is a field value
@@ -556,7 +557,10 @@ Changed since, under the second exception: writes to a pull request's auto-merge
 auto-merge, and the ruleset asks only for Verify and no approval. Layer 1 has a rule for it too
 (`Bash(gh api *pulls/*/auto_merge*)`), which `check:policy` requires. Being a text pattern, that rule also denies a
 read of the route, and a pull-request comment whose inline text names it (pass such a text with `-F body=@file`). That
-the route works was not tried; it is known only from the proxy's own message.
+the route works was not tried; it is known only from the proxy's own message. The same change makes every REST rule
+apply to the repository's numeric form (`repositories/{id}/…`): until then only `…/pulls/N/merge` was denied in it,
+so a wrapped auto-merge, a `DELETE` of the repository or of a ref, and a ruleset change were allowed. Whether the
+proxy serves that form was not tried either.
 
 Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
 does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
@@ -846,10 +850,18 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   suffix, such as `SMTP_PASSWORD` or `STRIPE_SECRET_KEY`). To keep code and templates out, a prefixed name counts
   only with a value that holds a digit and is not a placeholder (`your-…`, `change…`, `twoj…`), a call or a member
   (`config.mail.password`); a URL password only with 8 or more characters and a digit, and not for `localhost` or an
-  `example` host. A secret under another name (`DB_PASS`) or a short one is not found. In CI the search
-  runs after the push, so it does not replace GitHub's push protection (NX-AUD-005).
-- **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…`, with or
-  without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
+  `example` host. Under a name without a prefix or suffix (`password`, `apiKey`), a value that is only an
+  environment reference (`process.env.X` or `import.meta.env.X`, also with `!` or an empty-string fallback) is not
+  reported; one that goes on in any other way (a literal fallback, a second reference, a condition, a cast, a
+  comment) is. Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list
+  (`SMTP_PASSWORD_PL`, `API_KEY_PAYU`), or under a prefixed token name without `_token` (`githubAuthToken`); one
+  after a type annotation (`password: string = "…"`) or passed to a call (`define('DB_PASSWORD', …)`); a fallback
+  under a prefixed name, unless it directly follows a reference whose own name looks secret; and a
+  short one, or one with a character outside `A-Z a-z 0-9 _ - + / = . ~` among its first 16. For a prefixed name the
+  search reads at most 64 characters before the keyword and 200 of the value, so that a long line stays fast. In CI
+  the search runs after the push, so it does not replace GitHub's push protection (NX-AUD-005).
+- **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…` or
+  `repositories/{id}/…`, with or without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
   those spellings. A write to an endpoint the list above does not name (for example changing the default branch
   with `PATCH repos/{o}/{r}`) is not denied. Run-time parts of an endpoint are tried against a fixed set of
   values, not every possible string. Decoding is byte-wise (`%XX` only); `%uXXXX` and UTF-8 look-alikes are not
