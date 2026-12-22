@@ -2782,6 +2782,76 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     expect(planOf([feature]).profile.locales).toEqual(["pl"]);
   });
 
+  it.each<[string, string[]]>([
+    ["Strona także po niemiecku", ["pl", "de"]],
+    ["Strona dostępna też po ukraińsku", ["pl", "uk"]],
+    ["Strona również w języku niemieckim", ["pl", "de"]],
+    ["Strona także w języku niemieckim i angielskim", ["pl", "de", "en"]],
+    ["Strona po polsku, a także po angielsku", ["pl", "en"]],
+    ["Strona po polsku i też po angielsku", ["pl", "en"]],
+    ["Także po angielsku", ["pl", "en"]],
+    ["Wersje: polska, angielska", ["pl", "en"]],
+    ["Wersje: polska, angielska i niemiecka", ["pl", "en", "de"]],
+    ["Języki: polski, angielski", ["pl", "en"]],
+    ["Języki strony: polski i niemiecki", ["pl", "de"]],
+    ["Website also available in German", ["pl", "de"]],
+    ["Languages: Polish and English", ["pl", "en"]],
+  ])("engine-2: %s adds the languages to a Polish brief: %j", (feature, locales) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual(locales);
+    expect(plan.profile.capabilities).toEqual(["multilingual"]);
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each<[string, string[]]>([
+    ["Site also in German", ["en", "de"]],
+    ["Website available also in German", ["en", "de"]],
+    ["Website in German too", ["en", "de"]],
+    ["Also in German", ["en", "de"]],
+    ["Also available in German", ["en", "de"]],
+    ["Website also in Polish", ["en", "pl"]],
+    ["Website in Polish and also English", ["en", "pl"]],
+    ["Website in English, also in German", ["en", "de"]],
+    ["Website in English and in German", ["en", "de"]],
+    ["Website in English as well as German", ["en", "de"]],
+    ["Languages: Polish and English", ["en", "pl"]],
+    ["Languages: English, German and French", ["en", "de", "fr"]],
+    ["Site languages: English, German", ["en", "de"]],
+  ])("engine-2: %s adds the languages to an English brief: %j", (feature, locales) => {
+    const plan = planOf([feature], { project: { name: "Test", purpose: "Company website" } });
+    expect(plan.profile.locales).toEqual(locales);
+    expect(plan.profile.capabilities).toEqual(["multilingual"]);
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each(["Sklep internetowy także po angielsku", "Sklep internetowy, także po angielsku", "Online shop, also in English and Polish"])(
+    "engine-2: %s keeps the shop and adds the language",
+    (feature) => {
+      const plan = planOf([feature]);
+      expect(plan.profile.locales).toEqual(["pl", "en"]);
+      expect(plan.profile.capabilities).toEqual(["e-commerce", "payments", "multilingual"]);
+    },
+  );
+
+  it.each([
+    "Norwegian and English",
+    "Norweski i angielski",
+    "Rozmowy także po angielsku",
+    "Guided tours also in German",
+    "Workshops in English and also in German",
+    "Languages taught: English and German",
+    "Języki obce: angielski, niemiecki",
+    "Language courses: English, German",
+    "Wersje kalkulatora: polska, angielska",
+    "Wersje: podstawowa, rozszerzona",
+    "Wersje: polska kuchnia, włoska kuchnia",
+    "Strona także nie po angielsku",
+    "Website not in German",
+  ])("engine-2: %s says nothing about the site's languages", (feature) => {
+    expect(kindOf(classify(feature))).toBe("custom");
+    expect(planOf([feature]).profile.locales).toEqual(["pl"]);
+  });
+
   it("review: the plan does not list a language statement among the pages to build", () => {
     const plan = planOf(["Strona tylko w języku angielskim", "Cennik"]);
     const notes = plan.workflows.flatMap((workflow) => workflow.notes).join("\n");

@@ -70,12 +70,14 @@ const EN_SITE =
   `(?:(?:the|our|this|an?|new|simple|company|whole|entire|full) )*(?:web ?sites?|sites?|page|content|texts?|copy|${EN_SHOP})`;
 const PL_SITE =
   `(?:(?:cala|nasza|nowa|prosta|cale|wszystkie|caly|nasz|nowy|prosty) )*(?:(?:strona|witryna)(?: (?:internetowa|www|firmowa))?|serwis|tresci|tresc|teksty|${PL_SHOP})`;
-const EN_IS = "(?: (?:is|are|be|will be|should be|must be|to be|available|written|published))*";
-const PL_IS = "(?: (?:jest|sa|bedzie|beda|ma byc|maja byc|powinna byc|dostepn[aey]))*";
+const EN_IS = "(?: (?:is|are|be|will be|should be|must be|to be|available|written|published|also))*";
+const PL_IS = "(?: (?:jest|sa|bedzie|beda|ma byc|maja byc|powinna byc|dostepn[aey]|takze|rowniez|tez))*";
+const EN_ALSO = "(?:also )?";
+const PL_ALSO = "(?:(?:takze|rowniez|tez) )?";
 const EN_ONLY = "(?:only|just|exclusively|solely)";
 const PL_ONLY = "(?:tylko|wylacznie|jedynie)";
-const EN_SUBJECT = `(?:${EN_SITE}${EN_IS} )?`;
-const PL_SUBJECT = `(?:${PL_SITE}${PL_IS} )?`;
+const EN_SUBJECT = `(?:${EN_SITE}${EN_IS} (?:\\| )?)?${EN_ALSO}`;
+const PL_SUBJECT = `(?:${PL_SITE}${PL_IS} (?:\\| )?)?${PL_ALSO}`;
 const PL_VERSION_OF = "(?: (?:jezykowa|strony|witryny|serwisu))*";
 /** Where a Polish text puts the language: "w języku angielskim", "po angielsku", "w wersji angielskiej". */
 const plIn = (language: string): string[] => [
@@ -87,17 +89,28 @@ const plIn = (language: string): string[] => [
 
 const anyOf = (patterns: readonly string[]): RegExp => new RegExp(`^(?:${patterns.join("|")})$`);
 
-const EN_NEXT = `(?: and | \\| (?:and )?)${EN_LANGUAGE}`;
-const PL_NEXT = `(?: i | oraz | \\| )(?:po )?${PL_LANGUAGE}u`;
+const EN_AND = "(?: and | as well as | \\| (?:and )?)";
+const PL_AND = "(?: i | oraz | \\| (?:i |a )?)";
+const EN_NEXT = `${EN_AND}${EN_ALSO}(?:in )?${EN_LANGUAGE}`;
+const PL_NEXT = `${PL_AND}${PL_ALSO}(?:po )?${PL_LANGUAGE}u`;
+const EN_TOO = "(?: too| as well)?";
+/** The heading of a list of the site's languages; "Languages taught" and "Języki obce" name something else. */
+const EN_LANGUAGES = "(?:(?:web ?)?site )?languages?(?: versions?)?";
+const PL_LANGUAGES = "(?:jezyki|wersje)(?: (?:jezykowe|strony|witryny|serwisu))*";
 /**
  * A whole feature that names further languages of the site ("Strona po polsku i angielsku", "Strona po angielsku",
  * "Ukraińska wersja"). In English one language counts unless the brief may be written in it (see OWN_LANGUAGE).
+ * A list counts under its heading only ("Languages: Polish and English"): a bare "Norwegian and English" may
+ * be what a school teaches.
  */
 export const FURTHER_LANGUAGES = anyOf([
-  `${EN_SUBJECT}in (?:${ENGLISH_NAMES.filter((name) => !BRIEF_LANGUAGES.includes(name)).join("|")})(?: language)?`,
+  `${EN_SUBJECT}(?:available )?in (?:${ENGLISH_NAMES.filter((name) => !BRIEF_LANGUAGES.includes(name)).join("|")})(?: language)?${EN_TOO}`,
   `${PL_SUBJECT}(?:po (?:${OTHER_POLISH_STEMS.join("|")})u|w jezyku (?:${OTHER_POLISH_STEMS.join("|")})im)`,
-  `${EN_SUBJECT}(?:available )?in ${EN_LANGUAGE}(?:${EN_NEXT})+`,
+  `${EN_SUBJECT}(?:available )?in ${EN_LANGUAGE}(?:${EN_NEXT})+${EN_TOO}`,
   `${PL_SUBJECT}po ${PL_LANGUAGE}u(?:${PL_NEXT})+`,
+  `${PL_SUBJECT}w jezyku ${PL_LANGUAGE}im(?:${PL_AND}${PL_ALSO}(?:w jezyku )?${PL_LANGUAGE}im)+`,
+  `${EN_LANGUAGES} \\| ${EN_LANGUAGE}(?:${EN_AND}${EN_LANGUAGE})+`,
+  `${PL_LANGUAGES} \\| ${PL_LANGUAGE}[aiy](?:${PL_AND}${PL_LANGUAGE}[aiy])+`,
   `(?:${OTHER_POLISH_STEMS.join("|")})a wersja`,
   `${PL_SUBJECT}w (?:${OTHER_POLISH_STEMS.join("|")})iej wersji`,
 ]);
@@ -120,7 +133,7 @@ const ONLY_LANGUAGE = anyOf([
  * polsku"), either language of a brief in an English one ("Website in English").
  */
 const OWN_LANGUAGE = anyOf([
-  `${EN_SUBJECT}in (${BRIEF_LANGUAGES.join("|")})(?: language)?`,
+  `${EN_SUBJECT}(?:available )?in (${BRIEF_LANGUAGES.join("|")})(?: language)?${EN_TOO}`,
   ...plIn("polsk").map((where) => `${PL_SUBJECT}${where}`),
   `(?:wersja polska|polska wersja|wersja w jezyku polskim)${PL_VERSION_OF}`,
 ]);
