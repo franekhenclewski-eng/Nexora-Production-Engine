@@ -31,8 +31,8 @@
  *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
  *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
  *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
- *    with lint, typecheck, test, check:ledger and build as one block right after the second policy check, in that
- *    order, no other step before or between them;
+ *    with lint, typecheck, test, check:ledger, build and `run: npm run check:ledger -- --since origin/main` as one
+ *    block right after the second policy check, in that order, no other step before or between them;
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
  *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
@@ -528,10 +528,12 @@ const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
  * required check fails when they fail (the scripts they run are pinned in PINNED_SCRIPTS). A step allowed anywhere
  * before them could undo what they check once the policy check has passed (rewrite the pinned scripts with `npm pkg
  * set`, delete tests/, or write npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits
- * 0), and could itself carry an if or continue-on-error (Part I finding 004, review of P19). Other steps (the CLI
- * smoke test, the audit) may follow them: a later step cannot turn a failed step green.
+ * 0), and could itself carry an if or continue-on-error (Part I finding 004, review of P19). The last one compares
+ * the ledger with main's (Part I P25): without it here, a PR could drop the step together with the ledger entries it
+ * would refuse. Other steps (the CLI smoke test, the audit) may follow them: a later step cannot turn a failed step
+ * green.
  */
-const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build"];
+const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build", "npm run check:ledger -- --since origin/main"];
 /**
  * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
  * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,

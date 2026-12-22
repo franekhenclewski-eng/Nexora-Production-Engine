@@ -44,7 +44,9 @@ every error found on GitHub or in Graphify is fixed (§5 below) or, if it cannot
 Every Graphify finding goes into [`docs/quality/graphify-ledger.json`](../quality/graphify-ledger.json). After each
 review of the current head: `npm run graphify:triage -- <review.json>` → fix **new** findings (or record them as false
 positives with justification) and **possible matches** (treat as new), re-verify **recurring-resolved** ones with
-`npm run check:ledger` instead of re-working them, then `--update` to record the review. Full procedure: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md).
+`npm run check:ledger` instead of re-working them, then `--update` to record the review. Classify the recurrences the report lists as pending, and
+check the ledger's changes with `npm run check:ledger -- --since origin/main` (a step of its own in CI). Before you
+investigate a defect, `npm run ledger:lookup` finds earlier findings like it. Full procedure: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md).
 
 ## 5. Failure resolution loop
 

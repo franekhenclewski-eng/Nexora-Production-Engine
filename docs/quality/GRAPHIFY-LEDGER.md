@@ -4,9 +4,10 @@ Procedure for [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md) §11.4. The rules a
 describes the format and *how* to use the ledger.
 
 **Ledger:** [`graphify-ledger.json`](graphify-ledger.json) — the history of every Graphify review finding seen
-on this repository's pull requests. **Code:** `src/quality/graphify-ledger.ts` (schema, matching, triage) and
-`src/quality/graphify-triage-cli.ts`. **Tests:** `tests/graphify-ledger.test.ts`, which also validates the
-ledger itself on every `npm run verify` / CI run.
+on this repository's pull requests. **Code:** `src/quality/graphify-ledger.ts` (schema, matching, triage),
+`src/quality/graphify-triage-cli.ts`, `src/quality/ledger-registry.ts` (recurrences, transitions, lookup, metrics)
+and `src/quality/ledger-registry-cli.ts`. **Tests:** `tests/graphify-ledger.test.ts`, which also validates the
+ledger itself on every `npm run verify` / CI run, `tests/ledger-registry.test.ts` and `tests/ledger-transitions.test.ts`.
 
 ## Why
 
@@ -26,7 +27,7 @@ a new investigation — while every genuinely new finding is still surfaced.
 | `file`, `symbol`, `category`, `severity` | As Graphify reported them (`unknown` when an inline comment does not say) |
 | `blocking` | Seen in a review Graphify gated as blocking: only the user may dismiss it |
 | `status` | `open` · `fixed` · `false-positive` · `user-accepted` |
-| `heads` | Every head SHA whose review reported the finding (its length is the number of recurrences) |
+| `heads` | Every head SHA whose review reported the finding, before or after it was resolved (`recurrences` below holds only the re-posts after) |
 | `firstSeenAt`, `lastSeenAt` | Real calendar dates `YYYY-MM-DD` (from the review or its comments) |
 | `resolution` | Required unless `open`: what was done, or why the finding is wrong |
 | `evidence` | Required unless `open` or a [duplicate](#optional-fields) — see below |
@@ -53,8 +54,9 @@ list do not hold for a [duplicate](#optional-fields):
 
 Added in Stage I Part I (P24; design: [PART-I.md §4](../roadmap/stage-1/PART-I.md#4-error-intelligence-design-summary)).
 An entry may leave out any of them, and nothing fills in a default. `status` stays authoritative: apart from the
-schema check, the reopen [below](#reopening-and-the-optional-fields) and the report's naming of a duplicate's canonical
-entry, triage and the merge gate read none of these fields.
+schema check, the reopen [below](#reopening-and-the-optional-fields), the report's naming of a duplicate's canonical
+entry, the recording and listing of [recurrences](#recurrences) and the [transition check](#transitions), triage and the
+merge gate read none of these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -80,7 +82,7 @@ the duplicate. When a review re-posts a resolved duplicate, the triage report na
 to re-verify.
 
 The schema checks one version of the ledger. Which change of state is allowed, and that the append-only lists only
-grow, compares two versions; P25 adds that check.
+grow, compares two versions: [`npm run check:ledger -- --since <commit>`](#transitions) does that.
 
 ### Extending the schema
 
@@ -94,10 +96,10 @@ know. So a new field takes two PRs:
 
 ### Reopening and the optional fields
 
-When `--update` reopens a dismissed entry (GF-0045, step 3 below), it removes the entry's `resolvedAt` and keeps `state` and
-`duplicateOf` valid:
+When `--update` reopens a dismissed entry (GF-0045, step 3 below), it removes the entry's `resolvedAt` and keeps `state`
+and `duplicateOf` valid:
 
-- an entry that has a `state` gets `state: reopened`; an entry without one gets none;
+- the entry gets `state: reopened`, also when it had no `state` before;
 - a duplicate whose canonical entry is not reopened by the same review is detached from it: `duplicateOf` is removed, its
   `state` becomes `reopened`, and its `notes` name the former canonical entry. Only `user-decision:` evidence cited on
   the duplicate itself keeps it dismissed: the canonical entry's does not prevent this reopen;
@@ -106,8 +108,7 @@ When `--update` reopens a dismissed entry (GF-0045, step 3 below), it removes th
   reopened with their canonical entry"; without `--update` it names each one that recording the triaged review would
   reopen. They lose their `resolvedAt` too.
 
-`--update` writes no `history` item for these changes yet; P25 adds that, and `state: reopened` for an entry that had
-no `state`.
+`--update` also adds a `history` item for each entry it reopens.
 
 ## Procedure after every push
 
@@ -130,7 +131,9 @@ no `state`.
    - **known-open** — already recorded and still being fixed;
    - **recurring-resolved** — recorded as fixed / false positive / user-accepted. `npm run check:ledger`
      re-runs its evidence. If it holds, do not re-work it: report it as *known recurring (GF-nnnn)* and answer the
-     Graphify comment with the entry and evidence. If it fails, set the entry back to `open` and fix it.
+     Graphify comment with the entry and evidence. If it fails, reopen the entry (`status: open`,
+     `state: reopened` and a `history` item, see [Recurrences](#recurrences)) and fix it; keep the item even when the
+     fix is in the same PR.
      An entry closed as `false-positive` without `user-decision:` evidence that a review Graphify gates as
      blocking reports is not left alone: step 3 reopens it, and this report already shows it as
      *known-open (to be reopened by --update)* and names its duplicates — fix it, or get the user's
@@ -144,12 +147,80 @@ no `state`.
    change is made by hand.
 4. When a finding is fixed or refuted, edit its entry: `status`, `resolution`, `evidence`. Commit the ledger with
    the fix; `commit:` evidence can only name an earlier commit, so rely on `test:` evidence for the fix itself.
-5. Report in the PR (NEXORA-OP-1 §8): new / fixed / known recurring, each with its `GF-` id.
+5. Classify every [recurrence](#recurrences) the report lists as pending, then run
+   `npm run check:ledger -- --since origin/main`, which refuses an unclassified one.
+6. Report in the PR (NEXORA-OP-1 §8): new / fixed / known recurring, each with its `GF-` id.
 
 **Stopping rule.** A ledger change that only records heads, keys, sources or dates is committed together with the
 next substantive change (or once at the end of the PR's work), not pushed on its own. A push that changes only
 such bookkeeping needs no further `--update` for its own review unless that review reports new findings. This
 keeps "record the review → commit → new head → new review" from looping.
+
+## Recurrences
+
+When a finding with a Graphify key is posted again after its entry was resolved, on a commit that the entry's `heads`
+do not hold yet, `--update` appends `{ key, commit, date, outcome: "pending" }` to the entry's `recurrences`. The status
+does not change. A finding without a key (`review_status` input) adds none. The triage report ends with every recurrence
+still to classify. For each, re-run the entry's evidence on that commit and set its `outcome` with a `note`:
+
+- `stale`: the fix still holds;
+- `not-actionable`: the dismissal, or the risk the user accepted, still stands;
+- `regression`: the defect is back. Reopen the entry: `status: open`, `state: reopened`, and a `history` item such as
+  `{ "date": "2026-12-22", "from": "fixed", "to": "reopened", "reason": "…" }`, dated on or after the recurrence. Remove
+  its `resolvedAt`.
+
+Set `resolvedAt` when you resolve an entry, and again when you resolve it after a reopen. It keeps a late-recorded review
+from before the resolution from counting as a recurrence. It also catches a re-post on a commit that was first recorded
+from keyless `review_status` input, when the review is dated after the day in `resolvedAt`; on the same day, or without
+`resolvedAt`, that recurrence is lost, so prefer the PR's comments as input.
+
+An entry that `--update` itself reopens (GF-0045, step 3 above) gets `state: reopened` and a `history` item, and a
+duplicate that is reopened with its canonical entry gets a `history` item too; both lose their `resolvedAt`. A pending
+recurrence of an open entry may wait until the entry is resolved.
+
+`--update` can now write `recurrences`, `history` and `state`, so it needs a `main` whose schema knows them
+([Extending the schema](#extending-the-schema)).
+
+## Transitions
+
+`npm run check:ledger -- --since <commit>` compares the ledger in the working tree with the one at the merge base of
+`<commit>` and HEAD, and fails on a change that is not allowed. It re-runs no evidence: plain `npm run check:ledger` does
+that. CI runs it with `--since origin/main`, right after the build; `npm run verify` does not run it. It fails as well
+when there is no such commit, no ledger there, or a ledger that the current schema refuses.
+
+- An entry is never removed or replaced by another finding. `heads`, `graphifyKeys`, `externalIds`, `history` and
+  `recurrences` only grow; the one change inside them is the classification of a pending recurrence. `blocking` is never
+  lowered from `true`.
+- An entry without a `state` needs no new field for an ordinary change: open → resolved, a new entry, more heads.
+- An open entry that is not a duplicate, whatever its `state`, may become `investigating`, `confirmed`, `known-open`, a
+  duplicate or resolved without a `history` item, but not `new` again, and `reopened` only from a resolution or a refuted
+  duplicate link.
+- A resolved entry whose status stays gets `state: stale` or `not-actionable`, or loses it (`stale` → `fixed`,
+  `not-actionable` → `false-positive`), only with a `history` item.
+- A resolved entry goes back to `open` only as `state: reopened` with a `history` item. One resolution becomes another
+  only through such a reopen.
+- A resolved entry becomes a duplicate, a duplicate changes status with its canonical entry or names another one
+  (`duplicate` → `duplicate`), and a duplicate whose link is refuted becomes `reopened`, each only with a `history` item.
+  The link itself keeps the status: a `fixed` entry linked to a `false-positive` one needs `fixed` → `duplicate` and
+  `fixed` → `false-positive`.
+- The check sees only the two ends. When a PR made several steps, the new `history` items carry the entry from one to the
+  other (for example `fixed` → `reopened`, and the entry is `fixed` again), and each step must be allowed. An entry whose
+  new items end at `stale` or `not-actionable` has that state, and one whose new items end that state does not have it.
+- A resolved entry has no `pending` recurrence, and a recurrence newly classified as `regression` needs a reopened entry:
+  when the entry is resolved again, a reopen in its new `history` items dated on or after the recurrence.
+
+## Lookup and metrics
+
+Both commands only read the ledger and never affect triage; add `--json` for the full data. The lookup prints the first
+10 results as text and gives every result with `--json`; `--limit <n>` sets the number for both.
+
+- `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>] [--symbol <s>] [--key <hex>] [--id <id>] [--limit <n>] [--json]`: run it
+  before you investigate a defect, whatever reported it. `<id>` is an entry id or an external id, in any case; the words
+  search covers both too. It searches every file and other wordings, says why each entry matched (id, key, fingerprint, title, similar title, words, symbol, file) and names the linked entries. The results are
+  candidates: only a key or an exact title in the same file makes a finding known ([Matching](#matching)). The
+  fingerprint (a hash of the normalised path, symbol and title) is computed, never stored.
+- `npm run ledger:metrics`: counts by status, state, origin, severity, root cause and file; open entries and duplicates;
+  recurrences by outcome; reopened entries; and the days from the first report to the resolution where `resolvedAt` is set.
 
 ## A head Graphify has not reviewed
 
