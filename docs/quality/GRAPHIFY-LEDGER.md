@@ -96,7 +96,8 @@ know. So a new field takes two PRs:
 
 ### Reopening and the optional fields
 
-When `--update` reopens a dismissed entry (GF-0045, step 3 below), it keeps `state` and `duplicateOf` valid:
+When `--update` reopens a dismissed entry (GF-0045, step 3 below), it removes the entry's `resolvedAt` and keeps `state` and
+`duplicateOf` valid:
 
 - the entry gets `state: reopened`, also when it had no `state` before;
 - a duplicate whose canonical entry is not reopened by the same review is detached from it: `duplicateOf` is removed, its
@@ -104,8 +105,8 @@ When `--update` reopens a dismissed entry (GF-0045, step 3 below), it keeps `sta
   the duplicate itself keeps it dismissed: the canonical entry's does not prevent this reopen;
 - the duplicates of a reopened entry follow it to `open` and stay its duplicates, even one the user dismissed. One that
   the review gates as blocking too becomes `blocking`. The report lists them, with that status, under "Duplicates
-  reopened with their canonical entry"; without `--update` it names each one
-  that recording the triaged review would reopen.
+  reopened with their canonical entry"; without `--update` it names each one that recording the triaged review would
+  reopen. They lose their `resolvedAt` too.
 
 `--update` also adds a `history` item for each entry it reopens and removes its `resolvedAt`.
 

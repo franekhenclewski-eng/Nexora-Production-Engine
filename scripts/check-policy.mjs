@@ -548,11 +548,14 @@ const SETUP_ACTIONS = new Map([
 /**
  * The setup inputs allowed with one value only, as a test of the value each reading gives: `persist-credentials`
  * only false (Part I finding 009), so actions/checkout does not leave the job token in .git/config for the later
- * steps that run dependency code. The line reading sees the text `false`, the yaml package the boolean false; true,
- * an expression (`${{ … }}`) and any other value are refused. A quoted "false" parses as the string "false", but
- * the line reading sees its quotes and refuses it, so only a plain `false` passes both readings.
+ * steps that run dependency code. actions/checkout must set it (REQUIRED_SETUP_INPUTS): left out, it is true. The
+ * line reading sees the text `false`, the yaml package the boolean false; true, an expression (`${{ … }}`) and any
+ * other value are refused. A quoted "false" parses as the string "false", but the line reading sees its quotes and
+ * refuses it, so only a plain `false` passes both readings.
  */
 const SETUP_INPUT_VALUES = new Map([["persist-credentials", (value) => value === false || (typeof value === "string" && value.trim() === "false")]]);
+/** The inputs an action must set, because its default is refused. */
+const REQUIRED_SETUP_INPUTS = new Map([["actions/checkout", ["persist-credentials"]]]);
 const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
 const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
 /**
@@ -577,6 +580,8 @@ function setupStepProblem(keys, inputs, where) {
     const valid = SETUP_INPUT_VALUES.get(input);
     if (valid !== undefined && !valid(value)) return `${at} sets with: ${input} to ${JSON.stringify(value)}; only false is allowed, so actions/checkout does not keep the job token in .git/config`;
   }
+  const missing = (REQUIRED_SETUP_INPUTS.get(action) ?? []).find((input) => !inputs.has(input));
+  if (missing !== undefined) return `${at} does not set with: ${missing}, which defaults to true; it must be false, so ${action} does not keep the job token in .git/config`;
   return undefined;
 }
 
@@ -695,7 +700,7 @@ const DEV_AUDIT_RUN = "npm audit --include=dev --audit-level=high";
  * `continue-on-error`, `env` (a registry or other npm setting), `container`, `defaults` or anything else. Its
  * permissions, if set, are at most contents: read (permissionsProblems). Its steps are exactly actions/checkout and
  * actions/setup-node steps that setupStepProblem allows (at a version tag, only the inputs SETUP_ACTIONS allows, so
- * no other ref, repository or path, and persist-credentials only false), then the audit as the last step, with only
+ * no other ref, repository or path, and persist-credentials set to false), then the audit as the last step, with only
  * a name and a run. So no other step runs in the job: none can write npm_config_registry to $GITHUB_ENV, write an
  * .npmrc or replace package-lock.json before the audit. `--include=dev` wins over an `omit=dev` in the environment
  * or an .npmrc. [] when such a job exists.
@@ -715,7 +720,7 @@ function ciDevAuditProblems(workflow) {
     isAudit(job.steps[job.steps.length - 1]) &&
     job.steps.slice(0, -1).every((step, i) => parsedSetupStepProblem(step, `step ${i + 1}`) === undefined);
   if (jobs.some(runsAudit)) return [];
-  return [`as parsed by the yaml package, no job other than ${VERIFY_JOB} runs the dependency audit that includes devDependencies as a step "run: ${DEV_AUDIT_RUN}" with only a name, as its last step, after only actions/checkout and actions/setup-node steps (each at a version tag, with only the inputs SETUP_ACTIONS allows: no ref, repository or path, persist-credentials only false), in a job that sets only ${DEV_AUDIT_JOB_KEYS.join(", ")}, with permissions at most contents: read (no other step may write $GITHUB_ENV, an .npmrc or the lockfile before it; tsx, a devDependency, runs the merge gate; Part I finding 010)`];
+  return [`as parsed by the yaml package, no job other than ${VERIFY_JOB} runs the dependency audit that includes devDependencies as a step "run: ${DEV_AUDIT_RUN}" with only a name, as its last step, after only actions/checkout and actions/setup-node steps (each at a version tag, with only the inputs SETUP_ACTIONS allows: no ref, repository or path, and checkout's persist-credentials set to false), in a job that sets only ${DEV_AUDIT_JOB_KEYS.join(", ")}, with permissions at most contents: read (no other step may write $GITHUB_ENV, an .npmrc or the lockfile before it; tsx, a devDependency, runs the merge gate; Part I finding 010)`];
 }
 
 /**
