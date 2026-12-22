@@ -136,7 +136,7 @@ the assessment is done.
   inferred language is shown as a `locales` assumption in the plan, and `project.locales` sets it explicitly;
   better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045).
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
-- NEXORA subagents get only read-only MCP tools (Graphify review, Context7, Microsoft 365 folder read) plus the PR-activity subscription; Microsoft 365 writes stay in the main session.
+- NEXORA subagents get only read-only MCP tools plus the PR-activity subscription: Graphify review tools (`nexora-pr-steward`), Context7 (`nexora-architect`) and the Microsoft 365 folder read (`nexora-intake-analyst` only). Every Microsoft 365 write, and every Microsoft 365 step of another agent's workflow, stays in the main session ([OVERVIEW §7](architecture/OVERVIEW.md#7-execution-layer)).
 - Guard rails for NEXORA-OP-1 §3, in two layers:
   - **Deny rules** in `.claude/settings.json` block force-push, pushes to `main`, remote branch deletion, hard reset, destructive `git clean`, history rewrites and raw PR merges.
   - **`scripts/hooks/guard-git.mjs`**, a PreToolUse hook, parses each Bash command with a shell-aware parser and follows substitutions, nested shells, `eval`, wrappers, package runners, interpreters, the repository a command targets (`-C`, `cd`) and branch switches earlier in the same line; scripts computed at run time and then executed fail closed. It also denies `gh api` writes that delete or force-update refs, merge into `main` or change rulesets.

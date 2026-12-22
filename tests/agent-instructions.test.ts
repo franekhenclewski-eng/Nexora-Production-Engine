@@ -202,6 +202,22 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     );
   });
 
+  it("STATUS names each agent's read-only MCP tools as their tool lists do", () => {
+    const status = norm(read("docs/STATUS.md"));
+    expect(status).toMatch(/Graphify review tools \(`nexora-pr-steward`\), Context7 \(`nexora-architect`\) and the Microsoft 365 folder read \(`nexora-intake-analyst` only\)/);
+    const mcp = (agent: string): string[] =>
+      (/^tools:(.*)$/m.exec(read(`.claude/agents/${agent}.md`))?.[1] ?? "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.startsWith("mcp__"))
+        .map((t) => t.split("__")[1] ?? "");
+    expect(new Set(mcp("nexora-pr-steward"))).toEqual(new Set(["Graphify", "claude-code-remote"]));
+    expect(new Set(mcp("nexora-architect"))).toEqual(new Set(["Context7"]));
+    expect(new Set(mcp("nexora-intake-analyst"))).toEqual(new Set(["Microsoft_365"]));
+    expect(mcp("nexora-implementer")).toEqual([]);
+    expect(mcp("nexora-qa-validator")).toEqual([]);
+  });
+
   it("names every Skill", () => {
     for (const skill of SKILLS) expect(text).toContain(`\`${skill}\``);
   });
