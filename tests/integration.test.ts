@@ -63,9 +63,9 @@ function expectConsistentPlan(plan: ProjectPlan): void {
   const customCount = plan.features.filter((feature) => feature.custom).length;
   expect(plan.workflows.filter((workflow) => workflow.generated)).toHaveLength(customCount);
   expect(gapIds(plan).includes("custom-features")).toBe(customCount > 0);
-  // A feature is exactly one of: capability-backed, standard page, custom.
+  // A feature is exactly one of: capability-backed, standard page, custom, refused by the brief (excluded).
   for (const feature of plan.features) {
-    const kinds = [feature.capabilities.length > 0, feature.standardPage, feature.custom].filter(Boolean);
+    const kinds = [feature.capabilities.length > 0, feature.standardPage, feature.custom, feature.excluded].filter(Boolean);
     expect(kinds, feature.source).toHaveLength(1);
   }
   // Standard pages are built by core-development (listed in its notes), never by a generated workflow.
@@ -84,7 +84,7 @@ function expectConsistentPlan(plan: ProjectPlan): void {
 
 describe("example briefs", () => {
   it("covers every example file", () => {
-    expect(EXAMPLE_FILES.length).toBeGreaterThanOrEqual(9);
+    expect(EXAMPLE_FILES.length).toBeGreaterThanOrEqual(11);
   });
 
   it.each(EXAMPLE_FILES)("%s produces a structurally consistent plan", (file) => {
