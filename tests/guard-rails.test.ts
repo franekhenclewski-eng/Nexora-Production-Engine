@@ -307,6 +307,46 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     expect(hookDecision(command)).toBeNull();
   });
 
+  // The destructive forms GUARD-RAILS.md records as not denied ("Destructive local git operations the hook does not
+  // deny"). Pinned so that the document stays true: a change of the hook that denies one has to update the list too.
+  it.each([
+    // further pathspecs of the whole tree, or of nearly all of it
+    "git checkout -- :.",
+    "git restore ':(glob)**'",
+    "git restore '?*'",
+    "git checkout -- ':!README.md'",
+    // paths, options and subcommands known only at run time
+    "git checkout -- $P",
+    "echo . | xargs git checkout --",
+    "git restore --pathspec-from-file=list.txt",
+    "git checkout $F",
+    "git switch $F",
+    "git restore $F",
+    "git stash $A",
+    "git reflog $A",
+    "git gc $A",
+    "echo -f | xargs git checkout",
+    "echo drop | xargs git stash",
+    "git gc --prune=$D",
+    // -p with its answers piped in
+    "yes | git checkout -p .",
+    "yes | git restore -p",
+    // other commands that overwrite uncommitted work or delete objects and reflog entries
+    "git read-tree --reset -u HEAD",
+    "git checkout-index -f -a",
+    "git rm -rf .",
+    "git reset --merge",
+    "git gc --prune=1.second.ago",
+    "git maintenance run",
+    "git -c gc.pruneExpire=now maintenance run",
+    "git prune",
+    "git reflog delete HEAD@{1}",
+    // -C read as an option of the command that feeds xargs
+    "echo -C old new | xargs git branch",
+  ])("leaves a recorded limitation allowed: %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+
   // Words the hook only guesses to be a git command (interpreter code, script arguments, text that does not parse)
   // are not judged by these rules: a word of another key, string, call, sentence or argument is not git's.
   const otherWords = [
