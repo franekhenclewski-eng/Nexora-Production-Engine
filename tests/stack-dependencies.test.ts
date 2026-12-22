@@ -699,6 +699,52 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     expect(access([feature])).toHaveLength(1);
   });
 
+  it.each([
+    "Price list synced with our ERP",
+    "Cennik zsynchronizowany z naszym ERP",
+    "Events calendar integrated with Google Calendar",
+    "Cennik, integracja z Subiektem",
+    "Product catalogue synced with SAP",
+    "Katalog produktów zintegrowany z BaseLinkerem",
+    "Prices from our ERP",
+    "Oferta zsynchronizowana z naszym ERP",
+    "Job offers synced with our CRM",
+    "Reviews integrated with Google",
+  ])("the standard page %j needs access to the system, for core-development", (feature) => {
+    const plan = planned([feature]);
+    expect(plan.features[0]?.standardPage).toBe(true);
+    const entries = plan.dependencies.filter((dep) => dep.id.startsWith("external-system-"));
+    expect(entries).toMatchObject([{ kind: "access", requiresUser: true, policyRef: "NEXORA-OP-1 §6", neededBy: "core-development" }]);
+    expect(entries[0]?.reason).toContain(feature);
+    expect(plan.workflows.map((wf) => wf.id)).toContain("core-development");
+  });
+
+  it.each([
+    "Price list",
+    "Price list, not synced with our ERP",
+    "Cennik bez integracji z ERP",
+    "About our products integrated with SAP",
+    "O firmie: produkty zintegrowane z SAP",
+    "Case studies: products integrated with Salesforce",
+    "Regulamin integracji z Allegro",
+    "Usługi: integracja z Allegro, wdrożenia CRM",
+    "Oferta (integracje z ERP)",
+    "Realizacje - integracja SAP z Allegro",
+    "FAQ: how our products are synced with SAP",
+    "Informacje o dostawie (InPost, kurier)",
+    "Shipping information: InPost lockers",
+    "Zwroty przez Paczkomaty",
+    "Menu integrated with WordPress",
+    "Harmonogram integracji z Ukraińcami",
+  ])("the standard page %j needs no such access", (feature) => {
+    expect(planned([feature]).features[0]?.standardPage).toBe(true);
+    expect(access([feature])).toEqual([]);
+  });
+
+  it("a page is not asked twice about a service that another dependency names", () => {
+    expect(access(["Newsletter via Mailchimp", "Events calendar integrated with Mailchimp"])).toEqual([]);
+  });
+
   it("review: a service that another dependency of the plan names gets no second entry", () => {
     for (const [others, feature, id] of [
       [["Newsletter"], "Online shop integrated with Mailchimp", "newsletter-provider"],

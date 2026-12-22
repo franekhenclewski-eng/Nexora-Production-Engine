@@ -424,7 +424,7 @@ export function detectDependencies(
     });
   }
 
-  // --- Business systems connected to a capability ("Online shop integrated with our ERP") ----------
+  // --- Business systems connected to a capability or a page ("Price list synced with our ERP") -------
   const custom = externalSystemAccess(features, workflows);
   const usedIds = new Set(custom.map((dep) => dep.id));
   const named = [
