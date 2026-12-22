@@ -341,7 +341,13 @@ describe("robustness regressions", () => {
   });
 
   it("a lone carriage return cannot split a table row", () => {
-    const plan = buildPlan(brief(["Widget A\r| injected | cell |"]));
+    // The brief schema rejects a carriage return since Part I P8 (finding 017), so the text is put
+    // into an already built plan: the renderer must still flatten it on its own.
+    const rejected = validateBrief(brief(["Widget A\r| injected | cell |"]));
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) expect(rejected.errors[0]).toMatch(/^features\.0: .*U\+000D/);
+    const built = buildPlan(brief(["Widget A"]));
+    const plan = <ProjectPlan>JSON.parse(JSON.stringify(built).replaceAll("Widget A", "Widget A\\r| injected | cell |"));
     const md = renderPlanMarkdown(plan);
     expect(md).not.toContain("\r");
     expect(md).toContain("| Widget A \\| injected \\| cell \\| |");

@@ -1,5 +1,5 @@
 {
-  "$comment": "Registry of the Microsoft 365 (OneDrive) folder holding NEXORA client-document templates (Word). Identifiers only — no credentials. Access is granted per session by the claude.ai Microsoft 365 connector. See docs/integrations/MICROSOFT-365.md.",
+  "$comment": "Registry of the Microsoft 365 (OneDrive) folder holding NEXORA client-document templates (Word). Identifiers only — no credentials. Access is granted per session by the claude.ai Microsoft 365 connector. connector.requiredScopes records the connector's scopes at verification; they are account-wide, not limited to this folder (known limitation). Client data goes to Clients/<project>/ in the folder. See docs/integrations/MICROSOFT-365.md (sections 2 and 6).",
   "provider": "microsoft-365",
   "folder": {
     "name": "Nexora documents",

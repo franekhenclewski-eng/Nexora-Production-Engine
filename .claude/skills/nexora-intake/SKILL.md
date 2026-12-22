@@ -7,6 +7,12 @@ description: Start a new NEXORA website project from a concise brief (Polish or 
 
 Governed by `NEXORA-PR-1` (minimal intake) within `NEXORA-OP-1` autonomy limits.
 
+Run by the `nexora-intake-analyst` subagent, the Skill stops at the hand-back. When step 1 has a question (a
+required field is missing, so `validate` would fail with exit code 1), the subagent stops at step 1 and hands the
+question back instead of asking it. Otherwise it does steps 2–4 up to `PLAN.md` and leaves step 4's Microsoft 365
+copy and step 5 to the main session (docs/architecture/OVERVIEW.md §7). Run by the main session, it does every
+step.
+
 1. Extract the five required fields from the user's message: `project.name`, `project.purpose`,
    `goals.primaryOutcome`, `audience.primary`, `features[]`. Add optional fields only if stated.
    If one of the five is genuinely absent and cannot be inferred from the message, ask for it — once, together.
@@ -16,7 +22,8 @@ Governed by `NEXORA-PR-1` (minimal intake) within `NEXORA-OP-1` autonomy limits.
 3. `npm run nexora -- validate out/projects/<slug>/brief.yaml`
 4. `npm run nexora -- plan out/projects/<slug>/brief.yaml --out out/projects/<slug>/PLAN.md`
    (exit code 2 = blocked: present only the blocking questions). Keep the brief and the plan in the client's
-   subfolder of the Microsoft 365 "Nexora documents" folder (`Clients/<project>/`, `nexora-client-documents` Skill).
+   subfolder of the Microsoft 365 "Nexora documents" folder (`Clients/<project>/`, `nexora-client-documents` Skill;
+   location, access and retention: docs/integrations/MICROSOFT-365.md §6).
 5. Summarize for the user: project type, key assumptions, stack, what they must provide (accounts, paid
    services, content), which client documents from "Nexora documents" will be used. Then continue with the
    workflows in plan order without waiting for confirmation of non-blocking assumptions.

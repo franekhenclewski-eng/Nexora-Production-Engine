@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,17 +7,20 @@ import { loadBriefFile, parseBrief } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { loadDocumentsRegistry } from "../src/integrations/documents.js";
 import { buildPlan } from "../src/plan/build.js";
-import { renderPlanMarkdown } from "../src/report/markdown.js";
+import { inline, renderPlanMarkdown } from "../src/report/markdown.js";
 import type { ProjectPlan, WorkflowDefinition } from "../src/types.js";
 import { loadCatalog } from "../src/workflows/catalog.js";
 
 const EXAMPLES_DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 const EXAMPLE_FILES = [
   "clinic-modernization.yaml",
+  "en-blog-cms.json",
   "eshop-handmade.yaml",
   "eshop-missing-payment.yaml",
   "member-portal.yaml",
   "pl-bakery-website.yaml",
+  "pl-foundation-donations.yaml",
+  "pl-restaurant-booking.yaml",
   "saas-landing-minimal.yaml",
 ];
 
@@ -53,8 +56,23 @@ function tempFile(name: string, content: string): string {
 
 describe("example briefs", () => {
   it("covers every file in examples/briefs", () => {
-    const files = readdirSync(EXAMPLES_DIR).filter((f) => f.endsWith(".yaml")).sort();
+    const files = readdirSync(EXAMPLES_DIR).filter((f) => /\.(ya?ml|json)$/.test(f)).sort();
     expect(files).toEqual(EXAMPLE_FILES);
+  });
+
+  it("CI's CLI smoke test plans every example extension through the built CLI", () => {
+    const ci = readFileSync(fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)), "utf8");
+    const loop = /^\s*for brief in (.+); do$/m.exec(ci)?.[1] ?? "";
+    expect(ci).toMatch(/^\s*shopt -s nullglob$/m);
+    const globs = loop.split(/\s+/);
+    for (const ext of new Set(EXAMPLE_FILES.map((f) => f.slice(f.lastIndexOf("."))))) {
+      expect(globs, ext).toContain(`examples/briefs/*${ext}`);
+    }
+    for (const ext of [".yaml", ".yml", ".json"]) expect(globs).toContain(`examples/briefs/*${ext}`);
+    // The loop's body plans each brief with the built CLI (a commented-out line does not count).
+    const body = (/^\s*for brief in .+; do$([\s\S]*?)^\s*done$/m.exec(ci)?.[1] ?? "").split("\n").map((line) => line.trim());
+    expect(body).toContain('node dist/cli.js validate "$brief"');
+    expect(body.filter((line) => line.startsWith('node dist/cli.js plan "$brief" --format json'))).toHaveLength(1);
   });
 
   it.each(EXAMPLE_FILES)("%s is a valid brief and produces a consistent plan", (file) => {
@@ -114,6 +132,32 @@ describe("example briefs", () => {
     expect(generated.map((w) => w.id)).toEqual(["custom-feature-ai-generated-training-plans"]);
     expect(generated[0]?.mode).toBe("custom");
     expect(plan.features.find((f) => f.custom)?.source).toBe("AI-generated training plans");
+  });
+
+  it("pl-restaurant-booking books restaurant tables through an external reservation system", () => {
+    const plan = planFor("pl-restaurant-booking.yaml");
+    expect(plan.profile.locales).toEqual(["pl"]);
+    expect(plan.profile.capabilities).toEqual(expect.arrayContaining(["booking", "gallery", "maps"]));
+    expect(plan.dependencies.map((d) => d.id)).toContain("booking-provider");
+    expect(plan.gaps.find((g) => g.id === "booking-provider")?.question).toMatch(/table reservation/);
+    expect(plan.readiness).toBe("ready-with-assumptions");
+  });
+
+  it("pl-foundation-donations takes donations through the payment provider named in the brief", () => {
+    const plan = planFor("pl-foundation-donations.yaml");
+    expect(plan.profile.capabilities).toContain("payments");
+    expect(plan.profile.capabilities).not.toContain("e-commerce");
+    expect(plan.workflows.map((w) => w.id)).toContain("payments-integration");
+    expect(plan.dependencies.find((d) => d.id === "payment-provider-account")?.reason).toContain("PayU");
+    expect(plan.readiness).not.toBe("blocked");
+  });
+
+  it("en-blog-cms (a JSON brief) is a blog with an editable CMS", () => {
+    const plan = planFor("en-blog-cms.json");
+    expect(plan.classification.type).toBe("blog-content");
+    expect(plan.profile.capabilities).toEqual(expect.arrayContaining(["blog", "cms", "newsletter", "search"]));
+    expect(plan.workflows.map((w) => w.id)).toContain("cms-integration");
+    expect(plan.stack.cms).not.toBeNull();
   });
 
   it("pl-bakery-website detects Polish without explicit locales", () => {
@@ -226,7 +270,8 @@ describe("renderPlanMarkdown", () => {
     const plan = planFor("eshop-missing-payment.yaml");
     const md = renderPlanMarkdown(plan);
     expect(md).toContain("**BLOCKED**");
-    expect(md).toContain(`- ${plan.blockingQuestions[0] ?? ""}`);
+    // Bullets carry inline()-escaped text (P9): parentheses in the question are backslash-escaped.
+    expect(md).toContain(`- ${inline(plan.blockingQuestions[0] ?? "")}`);
   });
 
   it("escapes pipe characters in table cells", () => {

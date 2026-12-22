@@ -27,34 +27,80 @@ const LINE_BREAKS = /(?:\r\n|[\r\n\u2028\u2029])+/g;
 const LEADING_BLOCK_MARKER = /^(\s*)([#>+*=~`-]|\d+[.)])/;
 
 /**
- * Escape brief-derived text for inline use outside tables (headings, bullets, the title and the
- * purpose line): line breaks are flattened so the text cannot start new blocks, a leading block
- * marker (#, >, -, +, *, 1.) is backslash-escaped, and "<" is HTML-encoded so raw HTML is shown,
- * not rendered.
+ * Characters that open inline Markdown anywhere in a line: links and images ([ ] ( ) !), code spans
+ * (`), emphasis (* _), GFM strikethrough (~, single or double, as GitHub renders both), and the
+ * backslash itself, so a backslash from the brief cannot cancel the escape of the character after it.
  */
-export function inline(value: string): string {
+const INLINE_ACTIVE = /[\\[\]()!`*_~]/g;
+
+/** An "&" that starts an HTML entity ("&copy;", "&#x202E;"), which Markdown would decode; a lone "&" stays as typed. */
+const ENTITY_AMPERSAND = /&(?=(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]*);)/gi;
+
+/**
+ * Escape brief-derived text so it renders literally within a line: line breaks are flattened so the
+ * text cannot start new blocks, the INLINE_ACTIVE characters are backslash-escaped so links, images,
+ * emphasis, strikethrough and code spans show as typed, and "<" and entity-shaped "&" are
+ * HTML-encoded so raw HTML, <autolinks> and entities are shown, not rendered. Web addresses are shown
+ * as typed but are not links: GitHub autolinks a bare "https://" or "www." and would take the
+ * backslashes of the other escapes into the link's text and target, so the ":" before "//" and the dot
+ * after "www" are escaped. Letters (diacritics included), digits, hyphens and other dots are left
+ * unchanged.
+ */
+function text(value: string): string {
   return value
     .replace(LINE_BREAKS, " ")
-    .replace(/</g, "&lt;")
+    .replace(ENTITY_AMPERSAND, "&amp;")
+    .replace(INLINE_ACTIVE, "\\$&")
+    .replace(/:(?=\/\/)/g, "\\:")
+    .replace(/(www)\./gi, "$1\\.")
+    .replace(/</g, "&lt;");
+}
+
+/**
+ * Escape brief-derived text for inline use outside tables (headings, bullets, the title and the
+ * purpose line): text() escaping, then a leading block marker (#, >, -, +, 1.) is backslash-escaped,
+ * and so is a final run of "#" after a space, which would close a heading and disappear.
+ */
+export function inline(value: string): string {
+  return text(value)
     .trim()
     .replace(LEADING_BLOCK_MARKER, (_match, space: string, marker: string) =>
       /^\d/.test(marker) ? `${space}${marker.slice(0, -1)}\\${marker.slice(-1)}` : `${space}\\${marker}`,
-    );
+    )
+    .replace(/(\s)(#+)$/, "$1\\$2");
 }
 
-/** Escape a value for a Markdown table cell: pipes are escaped, line breaks flattened, "<" encoded. */
-function cell(value: string): string {
-  return value
-    .replace(/\\/g, "\\\\")
-    .replace(/\|/g, "\\|")
+/**
+ * A table cell the engine composes on purpose, such as "Title (`id`)" or "**yes**": its Markdown
+ * stays live, so every brief-derived part of it must already be escaped with text().
+ */
+interface MarkdownCell {
+  markdown: string;
+}
+
+type Cell = string | MarkdownCell;
+
+const markdown = (value: string): MarkdownCell => ({ markdown: value });
+
+/** A backslash escape, kept as it is, or a pipe that no backslash escapes yet. */
+const ESCAPED_OR_PIPE = /\\[\s\S]|\|/g;
+
+/**
+ * Render a Markdown table cell: a plain string gets text() escaping; in every cell pipes are escaped
+ * and line breaks flattened so the value stays in its column.
+ */
+function cell(value: Cell): string {
+  const rendered = typeof value === "string" ? text(value) : value.markdown;
+  return rendered
+    .replace(ESCAPED_OR_PIPE, (match) => (match === "|" ? "\\|" : match))
     .replace(LINE_BREAKS, " ")
-    .replace(/</g, "&lt;")
     .trim();
 }
 
-function table(headers: string[], rows: string[][]): string[] {
+/** A Markdown table; the headers are the engine's own text, so they are not escaped beyond pipes. */
+function table(headers: string[], rows: Cell[][]): string[] {
   return [
-    `| ${headers.map(cell).join(" | ")} |`,
+    `| ${headers.map((header) => cell(markdown(header))).join(" | ")} |`,
     `| ${headers.map(() => "---").join(" | ")} |`,
     ...rows.map((row) => `| ${row.map(cell).join(" | ")} |`),
   ];
@@ -91,10 +137,10 @@ function renderDependencies(dependencies: ExternalDependency[]): string[] {
   const lines = table(
     ["Dependency", "Kind", "Cost", "Requires user", "Needed by", "Reason", "Policy / notes"],
     dependencies.map((dep) => [
-      `${dep.title} (\`${dep.id}\`)`,
+      markdown(`${text(dep.title)} (\`${dep.id}\`)`),
       dep.kind,
       dep.cost,
-      dep.requiresUser ? "**yes**" : "no",
+      dep.requiresUser ? markdown("**yes**") : "no",
       dep.neededBy,
       dep.reason,
       dependencyNotes(dep),
@@ -155,7 +201,7 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
     ...table(
       ["Document", "Stage", "File", "Status", "Purpose"],
       documents.map((doc) => [
-        `${doc.title} (\`${doc.id}\`)`,
+        markdown(`${text(doc.title)} (\`${doc.id}\`)`),
         doc.stage,
         doc.fileName,
         doc.status === "available" ? "available" : "pending template",
@@ -203,7 +249,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
       plan.features.map((feature) => [
         feature.source,
         feature.capabilities.length > 0 ? feature.capabilities.join(", ") : "—",
-        featureHandling(feature),
+        markdown(featureHandling(feature)),
       ]),
     ),
     "",
@@ -231,7 +277,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
     ...table(
       ["Layer", "Choice"],
       [
-        ["Framework", stack.overridden ? `${stack.framework} (client preference)` : stack.framework],
+        ["Framework", stack.overridden ? markdown(`${text(stack.framework)} (client preference)`) : stack.framework],
         ["Language", stack.language],
         ["Styling", stack.styling],
         ["CMS", stack.cms ?? "none"],
@@ -261,7 +307,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
       plan.workflows.map((workflow, index) => [
         String(index + 1),
         workflow.phase,
-        `${workflow.name} (\`${workflow.id}\`)`,
+        markdown(`${text(workflow.name)} (\`${workflow.id}\`)`),
         workflow.mode,
         workflow.notes.join(" "),
       ]),

@@ -2,8 +2,10 @@
  * Evidence check for the Graphify findings ledger (NEXORA-OP-1 §11, `npm run check:ledger`).
  *
  * A resolved ledger entry is only as good as its evidence. This check makes the evidence real:
- *  - `test:<file> › <text>`: <text> must be part of the full name of a test that PASSED when the
- *    cited test files were run (a skipped, renamed, deleted or failing test does not count);
+ *  - `test:<file> › <text>`: <text> (at least MIN_TEST_NEEDLE characters) must be part of the full name
+ *    of a test in that file, and EVERY test whose full name contains it must have PASSED when the cited
+ *    test files were run: an ambiguous <text> that also matches a skipped or failing test fails, and so
+ *    does one that matches nothing (renamed or deleted); the problem lists every match with its status;
  *  - `doc:<file> › <text>`: the file exists and contains <text>;
  *  - `commit:<sha>`: the commit exists in this repository (skipped, with a note, in a shallow clone).
  */
@@ -17,7 +19,18 @@ export interface EvidenceProblem {
   id: string;
   evidence: string;
   problem: string;
+  /** For a `test:` evidence: every test of the cited file whose full name contains the cited text. */
+  matches?: TestResult[];
 }
+
+/** One test of a run: its full name and Vitest status (passed, skipped, todo, failed, ...). */
+export interface TestResult {
+  fullName: string;
+  status: string;
+}
+
+/** Shortest cited test text accepted: a shorter one matches tests by accident (Part I finding 048). */
+export const MIN_TEST_NEEDLE = 12;
 
 /** Splits `kind:path › text › more` into the path and the text after it (segments joined by a space). */
 export function splitEvidence(evidence: string): { kind: string; path: string; needle?: string } {
@@ -39,8 +52,8 @@ export function citedTestFiles(ledger: Ledger): string[] {
 
 export interface EvidenceContext {
   root: string;
-  /** Full names of the tests that passed, by repository-relative test file path. */
-  passedTests: ReadonlyMap<string, readonly string[]>;
+  /** Every test of the run (full name and status), by repository-relative test file path. */
+  testResults: ReadonlyMap<string, readonly TestResult[]>;
   /** true/false when the commit's existence is known, undefined when it cannot be checked. */
   commitExists: (sha: string) => boolean | undefined;
 }
@@ -49,13 +62,26 @@ export function checkEvidence(ledger: Ledger, ctx: EvidenceContext): EvidencePro
   const problems: EvidenceProblem[] = [];
   for (const entry of ledger.entries) {
     for (const evidence of entry.evidence) {
-      const fail = (problem: string) => problems.push({ id: entry.id, evidence, problem });
+      const fail = (problem: string, matches?: TestResult[]) =>
+        problems.push({ id: entry.id, evidence, problem, ...(matches ? { matches } : {}) });
       const { kind, path, needle } = splitEvidence(evidence);
       if (kind === "test") {
         if (!existsSync(resolve(ctx.root, path))) fail("test file does not exist");
         else if (!needle) fail("names no test (expected `test:<file> › <test name>`)");
-        else if (!(ctx.passedTests.get(path) ?? []).some((name) => name.includes(needle))) {
-          fail("matches no passing test in that file (skipped, renamed, deleted or failing?)");
+        else if (needle.length < MIN_TEST_NEEDLE) fail(`cited test name is shorter than ${MIN_TEST_NEEDLE} characters (ambiguous)`);
+        else {
+          const matches = (ctx.testResults.get(path) ?? []).filter((t) => t.fullName.includes(needle)).map((t) => ({ ...t }));
+          const notPassed = matches.filter((t) => t.status !== "passed");
+          if (matches.length === 0) fail("matches no test in that file (renamed, deleted, or the file did not run?)", matches);
+          else if (notPassed.length > 0) {
+            const listed = matches.map((t) => `${JSON.stringify(t.fullName)} (${t.status})`).join(", ");
+            fail(
+              matches.length === 1
+                ? `matches a test that did not pass: ${listed}`
+                : `ambiguous: matches ${matches.length} tests and ${notPassed.length} did not pass: ${listed}`,
+              matches,
+            );
+          }
         }
       } else if (kind === "doc") {
         if (!existsSync(resolve(ctx.root, path))) fail("file does not exist");
@@ -68,11 +94,11 @@ export function checkEvidence(ledger: Ledger, ctx: EvidenceContext): EvidencePro
   return problems;
 }
 
-/** Runs the cited test files with Vitest and returns the full names of the passing tests per file. */
-export function runCitedTests(root: string, files: readonly string[]): Map<string, string[]> {
-  const passed = new Map<string, string[]>(files.map((f) => [f, []]));
+/** Runs the cited test files with Vitest and returns every test (full name and status) per file. */
+export function runCitedTests(root: string, files: readonly string[]): Map<string, TestResult[]> {
+  const results = new Map<string, TestResult[]>(files.map((f) => [f, []]));
   const existing = files.filter((f) => existsSync(resolve(root, f)));
-  if (existing.length === 0) return passed;
+  if (existing.length === 0) return results;
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
   if (!existsSync(vitest)) throw new Error(`vitest not found at ${vitest}: run npm ci`);
   const dir = mkdtempSync(join(tmpdir(), "nexora-ledger-"));
@@ -86,9 +112,9 @@ export function runCitedTests(root: string, files: readonly string[]): Map<strin
     for (const file of report.testResults) {
       const rel = existing.find((f) => resolve(root, f) === resolve(file.name));
       if (!rel) continue;
-      passed.set(rel, file.assertionResults.filter((a) => a.status === "passed").map((a) => a.fullName));
+      results.set(rel, file.assertionResults.map((a) => ({ fullName: a.fullName, status: a.status })));
     }
-    return passed;
+    return results;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

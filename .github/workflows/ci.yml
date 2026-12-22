@@ -23,6 +23,9 @@ jobs:
         with:
           # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).
           fetch-depth: 0
+          # The job token is not left in .git/config for the later steps, which run dependency code; nothing here
+          # pushes or fetches after the checkout (check:policy allows this input only as false, both readings).
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -75,7 +78,8 @@ jobs:
           set -euo pipefail
           node dist/cli.js workflows
           node dist/cli.js documents
-          for brief in examples/briefs/*.yaml; do
+          shopt -s nullglob
+          for brief in examples/briefs/*.yaml examples/briefs/*.yml examples/briefs/*.json; do
             node dist/cli.js validate "$brief"
             set +e
             node dist/cli.js plan "$brief" --format json > /tmp/plan.json
@@ -89,3 +93,26 @@ jobs:
 
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+
+  # Part I finding 010: the verify job audits production dependencies only, but tsx, a devDependency, runs the
+  # merge gate. This job audits every dependency, dev included. It is a separate job, not a required check, so an
+  # advisory published between two runs does not fail Verify; the gated merge (npm run merge-pr) still refuses a
+  # head with a failed check. It reads only package-lock.json: no install, so no dependency code runs here.
+  # check:policy requires this step, with only a name, as the last step of a job other than verify that sets only
+  # name, runs-on, timeout-minutes, permissions (at most contents: read) and steps (no if, continue-on-error or
+  # env), after nothing but checkout and setup-node steps held to the verify job's rules.
+  dev-audit:
+    name: Dependency audit (all dependencies, dev included)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Dependency audit (all dependencies, dev included)
+        run: npm audit --include=dev --audit-level=high

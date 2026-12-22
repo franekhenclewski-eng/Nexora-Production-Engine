@@ -33,14 +33,19 @@ development lifecycle proceeds autonomously.
   of `main`'s commit, never from the PR branch: gate integrity compares only the three gate files with `main`'s, so a
   PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and
   `merge-pr` script would decide which gate runs (NEXORA-OP-1 §2.5).
+- **After every merge, clean up the unused branches:** check that GitHub deleted the PR's branch, and remove local
+  branches and worktrees that are fully in `origin/main`, only with `git branch -d` and `git worktree remove` (no
+  `--force`), after checking the worktree for ignored files such as `out/projects/`, which git deletes without a
+  warning; never `main`, an open PR's branch, unmerged work or someone else's branch (NEXORA-OP-1 §2.5).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.
 - **Before every push:** right branch, only intended changes, no secrets or sensitive data. Review the changes since the
   last reviewed state, and before a PR's final push the whole `main...head` diff, the way Graphify does, with adversarial
   verification (NEXORA-OP-1 §2.3).
-- **One concrete topic per PR** (no size limit; the topic is the limit). When a new topic starts, say in the report in one
-  sentence whether it gets its own PR (NEXORA-OP-1 §2.3, §8a).
+- **One topic per PR, or a bundle of independent topics** (no size limit). Dependent or risky changes (guard hook, gate
+  files, a phase of a phased change) keep their own PR. When a new topic starts, say in the report in one sentence
+  whether it gets its own PR or which bundle it joins (NEXORA-OP-1 §2.3, §8a).
 - **Guard hook frozen after PR #2:** change it only for regressions or bypasses the GitHub ruleset does not stop; record
   other variants as known limitations (NEXORA-OP-1 §2.3).
 - **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current

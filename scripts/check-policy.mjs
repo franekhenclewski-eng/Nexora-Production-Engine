@@ -29,7 +29,19 @@
  *    line by line (built-ins only) and, once node_modules is installed, parsed by the yaml package in a child
  *    process after every other check, which also requires the job to report the check branch protection
  *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
- *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050);
+ *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
+ *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
+ *    with lint, typecheck, test, check:ledger and build as one block right after the second policy check, in that
+ *    order, no other step before or between them;
+ *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
+ *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
+ *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
+ *  - ci.yml has no job other than verify that audits the dev dependencies too, as its last step after only
+ *    checkout and setup-node (Part I finding 010);
+ *  - the root holds a project .npmrc (its script-shell or node-options would change how npm runs every pinned
+ *    script), the configuration those tools read (vitest.config.ts, eslint.config.js, tsconfig.json,
+ *    tsconfig.build.json) is not its exact pinned text, or another config file they would read instead or as
+ *    well (vite.config.* or another vitest.config.* at the root, an eslint.config.* anywhere else) exists;
  *  - a job other than ci.yml's verify, in any workflow file, reports or could report that check: by its name
  *    or id, by a name with an expression (`${{ … }}`), or by a matrix that appends " (<values>)";
  *  - a file under a node_modules directory is tracked (committed package code would run in CI's first
@@ -356,11 +368,170 @@ try {
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }
+// The scripts the required Verify check and `npm run verify` run are pinned to these exact bodies (Part I finding
+// 004): an `echo` in place of a tool, `vitest run --passWithNoTests`, or a `verify` that drops `npm test` would keep
+// the check green with nothing checked. npm also runs a `pre<name>` and `post<name>` script around `npm run <name>`
+// (and `npm test`), which could remove what the step checks first, so none is allowed for these names. The steps
+// that run them in ci.yml are required by section 11 (ciWorkflowProblems, VERIFY_BLOCK).
+const PINNED_SCRIPTS = new Map([
+  ["lint", "eslint ."],
+  ["typecheck", "tsc -p tsconfig.json --noEmit"],
+  ["test", "vitest run"],
+  ["check:policy", "node scripts/check-policy.mjs"],
+  ["check:ledger", "tsx src/quality/graphify-triage-cli.ts --check-evidence"],
+  ["build", "tsc -p tsconfig.build.json"],
+  ["verify", "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build"],
+]);
+// The package's name is pinned as well: with an `exports` field, a package's own files import it by its name before
+// node_modules is searched (package self-reference), so a package named "typescript-eslint" or "vitest" would hand
+// eslint.config.js or vitest.config.ts, pinned below, a file of the repository in place of the tool it imports.
+const PACKAGE_NAME = "nexora-production-engine";
+try {
+  const pkg = JSON.parse(read("package.json"));
+  if (pkg.name !== PACKAGE_NAME) {
+    errors.push(`package.json: "name" must be exactly ${JSON.stringify(PACKAGE_NAME)}, found ${JSON.stringify(pkg.name ?? null)}: with "exports", a package named after a tool is what the pinned config files import in place of that tool (Part I finding 004; NEXORA-OP-1 §2.5)`);
+  }
+  const scripts = pkg.scripts ?? {};
+  for (const [name, body] of PINNED_SCRIPTS) {
+    if (scripts[name] !== body) {
+      errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check or \`npm run verify\` runs it; NEXORA-OP-1 §2.5)`);
+    }
+    for (const hook of [`pre${name}`, `post${name}`]) {
+      if (Object.hasOwn(scripts, hook)) errors.push(`package.json: "${hook}" must not exist: npm runs it around "${name}", which the required Verify check or \`npm run verify\` runs (NEXORA-OP-1 §2.5)`);
+    }
+  }
+} catch (e) {
+  errors.push(`package.json: ${e.message}`);
+}
+// What the pinned scripts check is decided by files beside package.json (review of P19): a project .npmrc with
+// `script-shell=/bin/true` makes npm start every pinned script with /bin/true, which exits 0 (`node-options` could
+// load code into each); `passWithNoTests` with an `include` that matches nothing in vitest.config.ts, global
+// `ignores` in eslint.config.js or a narrower `include` (or `noCheck`) in tsconfig.json is the config-file form of
+// a weakened script. So no project .npmrc may sit at the root, tracked or not, and the four config files are pinned
+// to their exact text (line endings normalized). These configs are code (TypeScript, JavaScript), so no reading of
+// their settings short of their exact text would hold. A config file the tools would read instead of or beside a
+// pinned one is refused: vitest takes the first of vitest.config.* and then vite.config.* in the root, and ESLint
+// looks a config up from each linted file's directory, so an eslint.config.* in a subdirectory would replace the
+// root one for every file under it. Changing one of these files on purpose means changing its pin here, in the
+// same PR. Each pin lists the file's lines: the file is those lines, each ended by a newline.
+const PINNED_CONFIGS = new Map(
+  [
+    [
+      "vitest.config.ts",
+      [
+        'import { defineConfig } from "vitest/config";',
+        '',
+        'export default defineConfig({',
+        '  test: {',
+        '    include: ["tests/**/*.test.ts"],',
+        '    environment: "node",',
+        '  },',
+        '});',
+      ],
+    ],
+    [
+      "eslint.config.js",
+      [
+        'import js from "@eslint/js";',
+        'import tseslint from "typescript-eslint";',
+        '',
+        'export default tseslint.config(',
+        '  { ignores: ["dist/**", "node_modules/**", "coverage/**", ".claude/worktrees/**"] },',
+        '  js.configs.recommended,',
+        '  ...tseslint.configs.recommended,',
+        '  {',
+        '    files: ["scripts/**/*.mjs"],',
+        '    languageOptions: {',
+        '      globals: { console: "readonly", process: "readonly", URL: "readonly" },',
+        '    },',
+        '  },',
+        '  {',
+        '    rules: {',
+        '      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],',
+        '      "@typescript-eslint/consistent-type-imports": "error",',
+        '    },',
+        '  },',
+        ');',
+      ],
+    ],
+    [
+      "tsconfig.json",
+      [
+        '{',
+        '  "compilerOptions": {',
+        '    "target": "ES2023",',
+        '    "lib": ["ES2023"],',
+        '    "module": "NodeNext",',
+        '    "moduleResolution": "NodeNext",',
+        '    "types": ["node"],',
+        '    "strict": true,',
+        '    "noUncheckedIndexedAccess": true,',
+        '    "exactOptionalPropertyTypes": false,',
+        '    "noImplicitOverride": true,',
+        '    "noFallthroughCasesInSwitch": true,',
+        '    "forceConsistentCasingInFileNames": true,',
+        '    "esModuleInterop": true,',
+        '    "skipLibCheck": true,',
+        '    "resolveJsonModule": true,',
+        '    "isolatedModules": true,',
+        '    "verbatimModuleSyntax": true,',
+        '    "rootDir": ".",',
+        '    "outDir": "dist"',
+        '  },',
+        '  "include": ["src", "tests", "vitest.config.ts"]',
+        '}',
+      ],
+    ],
+    [
+      "tsconfig.build.json",
+      [
+        '{',
+        '  "extends": "./tsconfig.json",',
+        '  "compilerOptions": {',
+        '    "rootDir": "src",',
+        '    "outDir": "dist",',
+        '    "declaration": true,',
+        '    "sourceMap": true',
+        '  },',
+        '  "include": ["src"]',
+        '}',
+      ],
+    ],
+  ].map(([file, lines]) => [file, `${lines.join("\n")}\n`]),
+);
+if (existsSync(join(root, ".npmrc"))) {
+  errors.push(`.npmrc must not exist at the root: npm reads it for every npm run and npm test, and its script-shell (e.g. /bin/true) or node-options would change how every script the required Verify check runs is run, so the check could pass with nothing checked (Part I finding 004; NEXORA-OP-1 §2.5)`);
+}
+for (const [file, text] of PINNED_CONFIGS) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file}: the required Verify check's tools read it (Part I finding 004)`);
+  else if (read(file) !== text) {
+    errors.push(`${file} must be exactly the text pinned in scripts/check-policy.mjs (PINNED_CONFIGS): it decides what the required Verify check's tools check, so a weakened one (passWithNoTests, global ignores, a narrower include) would keep the check green with less checked; change its pin in the same PR to change it on purpose (Part I finding 004; NEXORA-OP-1 §2.5)`);
+  }
+}
+const CONFIG_EXTENSIONS = ["js", "mjs", "cjs", "ts", "mts", "cts"];
+for (const file of allFiles.map(posix)) {
+  const base = file.slice(file.lastIndexOf("/") + 1);
+  const atRoot = !file.includes("/");
+  const otherVitest = atRoot && /^(?:vitest|vite)\.config\.([a-z]+)$/.test(base) && CONFIG_EXTENSIONS.includes(base.split(".").pop()) && file !== "vitest.config.ts";
+  const otherEslint = /^eslint\.config\.([a-z]+)$/.test(base) && CONFIG_EXTENSIONS.includes(base.split(".").pop()) && file !== "eslint.config.js";
+  if (otherVitest) errors.push(`${file} must not exist: only the pinned vitest.config.ts may configure vitest, which reads the first vitest.config.* or vite.config.* it finds (Part I finding 004; NEXORA-OP-1 §2.5)`);
+  if (otherEslint) errors.push(`${file} must not exist: ESLint would read it instead of the pinned eslint.config.js for the files ${atRoot ? "of the repository" : "under its directory"} (Part I finding 004; NEXORA-OP-1 §2.5)`);
+}
 // Required, not optional: deleting the file must not silently drop the requirement it carries.
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 /** The job branch protection requires: its id in ci.yml and the check name it reports (src/github/merge-readiness.ts). */
 const VERIFY_JOB = "verify";
 const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
+/**
+ * The steps that must come right after the second policy check, in this order, with no other step before or between
+ * them, each with only a name and this exact run (no if, continue-on-error, env, shell or working-directory), so the
+ * required check fails when they fail (the scripts they run are pinned in PINNED_SCRIPTS). A step allowed anywhere
+ * before them could undo what they check once the policy check has passed (rewrite the pinned scripts with `npm pkg
+ * set`, delete tests/, or write npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits
+ * 0), and could itself carry an if or continue-on-error (Part I finding 004, review of P19). Other steps (the CLI
+ * smoke test, the audit) may follow them: a later step cannot turn a failed step green.
+ */
+const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build"];
 /**
  * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
  * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,
@@ -369,9 +540,20 @@ const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
  * SHA, which GitHub also resolves to a commit that exists only in a fork of the action.
  */
 const SETUP_ACTIONS = new Map([
-  ["actions/checkout", ["fetch-depth"]],
+  ["actions/checkout", ["fetch-depth", "persist-credentials"]],
   ["actions/setup-node", ["node-version-file", "node-version", "cache"]],
 ]);
+/**
+ * The setup inputs allowed with one value only, as a test of the value each reading gives: `persist-credentials`
+ * only false (Part I finding 009), so actions/checkout does not leave the job token in .git/config for the later
+ * steps that run dependency code. actions/checkout must set it (REQUIRED_SETUP_INPUTS): left out, it is true. The
+ * line reading sees the text `false`, the yaml package the boolean false; true, an expression (`${{ … }}`) and any
+ * other value are refused. A quoted "false" parses as the string "false", but the line reading sees its quotes and
+ * refuses it, so only a plain `false` passes both readings.
+ */
+const SETUP_INPUT_VALUES = new Map([["persist-credentials", (value) => value === false || (typeof value === "string" && value.trim() === "false")]]);
+/** The inputs an action must set, because its default is refused. */
+const REQUIRED_SETUP_INPUTS = new Map([["actions/checkout", ["persist-credentials"]]]);
 const SETUP_ACTION_AT = /^(actions\/(?:checkout|setup-node))@/;
 const SETUP_VERSION_TAG = /^actions\/(?:checkout|setup-node)@v\d+(?:\.\d+){0,2}$/;
 /**
@@ -393,8 +575,37 @@ function setupStepProblem(keys, inputs, where) {
   for (const [input, value] of inputs) {
     if (!allowed.includes(input)) return `${at} sets with: ${input}, which is not one of ${allowed.join(", ")}, so the policy steps could check another tree or run other code`;
     if (!["string", "number", "boolean"].includes(typeof value)) return `${at} sets with: ${input} to something other than a plain value`;
+    const valid = SETUP_INPUT_VALUES.get(input);
+    if (valid !== undefined && !valid(value)) return `${at} sets with: ${input} to ${JSON.stringify(value)}; only false is allowed, so actions/checkout does not keep the job token in .git/config`;
   }
+  const missing = (REQUIRED_SETUP_INPUTS.get(action) ?? []).find((input) => !inputs.has(input));
+  if (missing !== undefined) return `${at} does not set with: ${missing}, which defaults to true; it must be false, so ${action} does not keep the job token in .git/config`;
   return undefined;
+}
+
+/**
+ * setupStepProblem for a step of a parsed workflow (the yaml package's reading): undefined when it is an allowed
+ * setup step; null when it is not a mapping or uses neither action; otherwise the problem, as text.
+ */
+function parsedSetupStepProblem(step, where) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!isMap(step)) return null;
+  const inputs = step.with === undefined ? new Map() : isMap(step.with) ? new Map(Object.entries(step.with)) : "has a with that is not a mapping of inputs";
+  return setupStepProblem(new Map(Object.entries(step)), inputs, where);
+}
+
+/**
+ * What the `permissions` of a parsed workflow or job asks for beyond a read-only token, as problem texts ([] when
+ * nothing; leaving it out is allowed): at most contents: read, other scopes only "none". write-all, read-all or a
+ * write scope is refused (Graphify, PR #2).
+ */
+function permissionsProblems(permissions, where) {
+  if (permissions === undefined) return [];
+  if (permissions === null || typeof permissions !== "object" || Array.isArray(permissions))
+    return [`${where} sets permissions ${JSON.stringify(permissions)}, not a mapping with at most contents: read`];
+  return Object.entries(permissions)
+    .filter(([scope, access]) => !(scope === "contents" && access === "read") && access !== "none")
+    .map(([scope, access]) => `${where} sets permissions ${scope}: ${JSON.stringify(access)}; only contents: read (and none for other scopes) is allowed`);
 }
 
 // Run by the child: YAML 1.2 core schema, no merge keys, unique string keys, no aliases, warnings count as errors.
@@ -458,11 +669,13 @@ function parsedWorkflowProblems() {
     return [];
   }
   if (parsed.error) return [`${CI_WORKFLOW}: the policy step cannot be checked: ${parsed.error} (NEXORA-OP-1 §2.5)`];
-  const problems = ciWorkflowProblems(parsed.workflow).map((problem) =>
+  const problems = [...ciWorkflowProblems(parsed.workflow).map((problem) =>
     problem.ledger
       ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
+      : problem.verifyBlock
+      ? `${CI_WORKFLOW} must run ${VERIFY_BLOCK.map((run) => `"run: ${run}"`).join(", ")} in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them and each with only a name, so no step can rewrite the pinned scripts, delete the tests or change how npm runs them once the policy check has passed: as parsed by the yaml package, ${problem.text} (Part I finding 004, NEXORA-OP-1 §2.5)`
       : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
-  );
+  ), ...ciDevAuditProblems(parsed.workflow).map((text) => `${CI_WORKFLOW}: ${text}`)];
   // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
   // report the required check too.
   const dir = posixPath.dirname(CI_WORKFLOW);
@@ -474,6 +687,38 @@ function parsedWorkflowProblems() {
     else for (const text of requiredCheckImpostors(other.workflow, null)) problems.push(`${file}: ${text} (NEXORA-OP-1 §2.5)`);
   }
   return problems;
+}
+
+/** The dependency audit that includes devDependencies (tsx, a devDependency, runs the merge gate). */
+const DEV_AUDIT_RUN = "npm audit --include=dev --audit-level=high";
+/**
+ * Part I finding 010: the verify job audits production dependencies only, so the parsed ci.yml must also run
+ * DEV_AUDIT_RUN in a job other than verify (an advisory published between two runs must not fail the required
+ * check) that nothing skips, excuses or redirects. The job sets only DEV_AUDIT_JOB_KEYS: no `if`,
+ * `continue-on-error`, `env` (a registry or other npm setting), `container`, `defaults` or anything else. Its
+ * permissions, if set, are at most contents: read (permissionsProblems). Its steps are exactly actions/checkout and
+ * actions/setup-node steps that setupStepProblem allows (at a version tag, only the inputs SETUP_ACTIONS allows, so
+ * no other ref, repository or path, and persist-credentials set to false), then the audit as the last step, with only
+ * a name and a run. So no other step runs in the job: none can write npm_config_registry to $GITHUB_ENV, write an
+ * .npmrc or replace package-lock.json before the audit. `--include=dev` wins over an `omit=dev` in the environment
+ * or an .npmrc. [] when such a job exists.
+ */
+const DEV_AUDIT_JOB_KEYS = ["name", "runs-on", "timeout-minutes", "permissions", "steps"];
+function ciDevAuditProblems(workflow) {
+  const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const jobs = isMap(workflow) && isMap(workflow.jobs) ? Object.entries(workflow.jobs) : [];
+  const isAudit = (step) => isMap(step) && Object.keys(step).every((k) => k === "name" || k === "run") && step.run === DEV_AUDIT_RUN;
+  const runsAudit = ([id, job]) =>
+    id !== VERIFY_JOB &&
+    isMap(job) &&
+    Object.keys(job).every((k) => DEV_AUDIT_JOB_KEYS.includes(k)) &&
+    permissionsProblems(job.permissions, `job ${id}`).length === 0 &&
+    Array.isArray(job.steps) &&
+    job.steps.length > 0 &&
+    isAudit(job.steps[job.steps.length - 1]) &&
+    job.steps.slice(0, -1).every((step, i) => parsedSetupStepProblem(step, `step ${i + 1}`) === undefined);
+  if (jobs.some(runsAudit)) return [];
+  return [`as parsed by the yaml package, no job other than ${VERIFY_JOB} runs the dependency audit that includes devDependencies as a step "run: ${DEV_AUDIT_RUN}" with only a name, as its last step, after only actions/checkout and actions/setup-node steps (each at a version tag, with only the inputs SETUP_ACTIONS allows: no ref, repository or path, and checkout's persist-credentials set to false), in a job that sets only ${DEV_AUDIT_JOB_KEYS.join(", ")}, with permissions at most contents: read (no other step may write $GITHUB_ENV, an .npmrc or the lockfile before it; tsx, a devDependency, runs the merge gate; Part I finding 010)`];
 }
 
 /**
@@ -573,7 +818,10 @@ function parseWorkflow(text) {
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
  * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
  * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. The job also runs
- * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count).
+ * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count); and, right
+ * after the second policy check, the steps of VERIFY_BLOCK (lint, typecheck, tests, build among them: Part I
+ * finding 004) in that order with no other step before or between them, { text, verifyBlock }: the first one that
+ * is missing or changed is reported.
  */
 function ciWorkflowProblems(workflow) {
   const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -596,12 +844,7 @@ function ciWorkflowProblems(workflow) {
   // The token the Verify run gets: at most contents: read (other scopes only "none"), at the workflow and job level.
   // A PR's own ci.yml asking for write-all, read-all or a write scope is refused (Graphify, PR #2).
   const readOnlyPermissions = (permissions, where) => {
-    if (permissions === undefined) return;
-    if (!isMap(permissions)) say(`${where} sets permissions ${JSON.stringify(permissions)}, not a mapping with at most contents: read`);
-    else
-      for (const [scope, access] of Object.entries(permissions))
-        if (!(scope === "contents" && access === "read") && access !== "none")
-          say(`${where} sets permissions ${scope}: ${JSON.stringify(access)}; only contents: read (and none for other scopes) is allowed`);
+    for (const text of permissionsProblems(permissions, where)) say(text);
   };
   readOnlyPermissions(workflow.permissions, "the workflow");
   keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
@@ -615,11 +858,7 @@ function ciWorkflowProblems(workflow) {
   const steps = Array.isArray(job.steps) ? job.steps : [];
   if (!Array.isArray(job.steps)) say(`job ${VERIFY_JOB} has no steps sequence`);
   const only = (step, allowed) => isMap(step) && Object.keys(step).every((k) => allowed.includes(k));
-  const setupProblem = (step, i) => {
-    if (!isMap(step)) return null;
-    const inputs = step.with === undefined ? new Map() : isMap(step.with) ? new Map(Object.entries(step.with)) : "has a with that is not a mapping of inputs";
-    return setupStepProblem(new Map(Object.entries(step)), inputs, `step ${i + 1}`);
-  };
+  const setupProblem = (step, i) => parsedSetupStepProblem(step, `step ${i + 1}`);
   const isRun = (step, test) => only(step, ["name", "run"]) && typeof step.run === "string" && test(step.run);
   const describe = (step, i) => `step ${i + 1} (${isMap(step) ? Object.keys(step).join(", ") || "empty" : JSON.stringify(step)}${isMap(step) && typeof step.run === "string" ? `: run ${JSON.stringify(step.run)}` : ""})`;
   let k = 0;
@@ -632,13 +871,28 @@ function ciWorkflowProblems(workflow) {
     [(run) => /^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/.test(run), "the step after the first policy check is not the install run: npm ci --ignore-scripts with only a name"],
     [POLICY_RUN, "the step after the install is not the second run: node scripts/check-policy.mjs with only a name"],
   ];
+  let policyStepsInOrder = true;
   for (const [test, problem] of required) {
     if (k >= steps.length || !isRun(steps[k], test)) {
       say(k < steps.length ? `${problem}: found ${describe(steps[k], k)}` : `${problem}: the job has no such step`);
+      policyStepsInOrder = false;
       break;
     }
     k++;
   }
+  // Right after the second policy check: VERIFY_BLOCK, in that order, no other step before or between them. Read
+  // only once the policy steps are in place: when they are not, that is reported above and the check fails already.
+  if (policyStepsInOrder) {
+    for (const [i, want] of VERIFY_BLOCK.entries()) {
+      if (k >= steps.length || !isRun(steps[k], (run) => run === want)) {
+        const found = k < steps.length ? `found ${describe(steps[k], k)}` : "the job has no such step";
+        problems.push({ text: `step ${i + 1} of the block after the second policy check is not run: ${want} with only a name: ${found}`, verifyBlock: true });
+        break;
+      }
+      k++;
+    }
+  }
+  // Its own rule and message (§11), said also when the block above stops at an earlier step.
   if (!steps.some((step) => isRun(step, (run) => run === "npm run check:ledger"))) say(`job ${VERIFY_JOB} has no step run: npm run check:ledger with only a name`, true);
   return problems;
 }

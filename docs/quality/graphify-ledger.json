@@ -1383,7 +1383,7 @@
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step checks out another ref",
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step checks out another repository",
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step takes the action at a commit SHA",
-        "test:tests/merge-pr-wrapper.test.ts › accepts setup steps with only the allowed inputs, or none, at a version tag",
+        "test:tests/merge-pr-wrapper.test.ts › accepts setup steps with only the inputs they need at a version tag",
         "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a %YAML 1.1 directive after a byte order mark"
       ]
     },
@@ -1586,6 +1586,7 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "carriedFindingsOfHead now holds the merge while any Graphify run on an earlier commit is queued or in progress (also beside a settled, posted review of that commit: a re-run's findings may still come), while its newest verdict settles, or while its newest completed Graphify run is the \"Review started for this commit\" placeholder (its review may still post findings); a placeholder followed by a run that ended without a verdict (failed, cancelled, a limit) holds nothing, since waiting would not change it. It reports that retryably and only after checking every other commit, so a refusal that waiting cannot clear (an earlier review's unposted findings) is reported first (exit 1, not 3). The same holds for a re-run of the head's own review (queued, running or only started), on the carried path, when the head's review was posted inline, and when the head's review reported new findings that were never posted (the re-run's verdict replaces it). An earlier commit's verdict still settling completed after the head's settled one, so Graphify normally numbers it after the head's and the gate refuses at once (exit 1: re-run the head's review or push); the wait holds only when Graphify's numbers do not follow completion (defence in depth, tested). In the carried case the CLI reads every Graphify run of each earlier commit (filter=all), and reads the clock once per gather, so the history and the head are judged at the same instant. The new tests fail on the gate without the fix; a control shows a run that ended without a review (\"Not reviewed: a newer commit was pushed\") does not hold the merge. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses, retryable, while an earlier commit's Graphify run is queued or in progress (its findings may come later)",
         "test:tests/merge-readiness.test.ts › refuses when an earlier review without its inline findings cannot be read, or completed after the head's review",
@@ -1598,8 +1599,7 @@
         "test:tests/merge-readiness.test.ts › waits (retryable) while a re-run of the head's posted review is queued, in progress or only started",
         "test:tests/merge-readiness.test.ts › waits (retryable) while a re-run follows a head review whose new findings were not posted (queued, in progress or only started)",
         "test:tests/merge-readiness.test.ts › waits (retryable) for an earlier commit's review still settling when Graphify numbered it before the head's (defence in depth)"
-      ],
-      "resolution": "carriedFindingsOfHead now holds the merge while any Graphify run on an earlier commit is queued or in progress (also beside a settled, posted review of that commit: a re-run's findings may still come), while its newest verdict settles, or while its newest completed Graphify run is the \"Review started for this commit\" placeholder (its review may still post findings); a placeholder followed by a run that ended without a verdict (failed, cancelled, a limit) holds nothing, since waiting would not change it. It reports that retryably and only after checking every other commit, so a refusal that waiting cannot clear (an earlier review's unposted findings) is reported first (exit 1, not 3). The same holds for a re-run of the head's own review (queued, running or only started), on the carried path, when the head's review was posted inline, and when the head's review reported new findings that were never posted (the re-run's verdict replaces it). An earlier commit's verdict still settling completed after the head's settled one, so Graphify normally numbers it after the head's and the gate refuses at once (exit 1: re-run the head's review or push); the wait holds only when Graphify's numbers do not follow completion (defence in depth, tested). In the carried case the CLI reads every Graphify run of each earlier commit (filter=all), and reads the clock once per gather, so the history and the head are judged at the same instant. The new tests fail on the gate without the fix; a control shows a run that ended without a review (\"Not reviewed: a newer commit was pushed\") does not hold the merge. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+      ]
     },
     {
       "id": "GF-0058",
@@ -1622,6 +1622,7 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "Z in \"Since the last review: X of Y fixed, Z open\" counts only the earlier findings still open, so a new finding makes the findings total exceed Z and the gate refuses (tested on the real summaries of 5fa82a2 and 4b2688a). The scenario (\"1 of 3 fixed, 2 open\" with one of the two findings new) needs Graphify to count a new finding as an earlier open one, which contradicts that line; no summary carries finding identities to match. Hardened anyway, fail closed: Z must be at most the distinct finding keys Graphify itself posted on the PR's earlier commits (comments by other accounts do not count); every Graphify verdict on the PR's commits, superseded runs and the head's included, must be made for this PR, concluded success or neutral, and posted by an inline-findings review of its commit that belongs to it (the newest verdict completed before the review was submitted, so an earlier review's inline findings do not cover a re-run's new ones), clean or only carrying findings; and the verdicts must chain (each one's Y equals the bugs of the one before it, as all five reviews of PR #2 do), and every verdict read must carry Graphify's number (\"Review N · last reviewed `<commit>`\", naming its own commit) with the numbers exactly 1 to N and the head's review N, so no review of a commit force-pushed away or of another PR is missing even when the counts happen to chain (PR #2's real reviews are numbered 1 to 5). The same per-verdict ownership of inline-findings reviews applies to the head's ordinary review, so an earlier verdict's inline findings never post a re-run's new ones. A re-review of the head that only carries findings counts the keys an earlier verdict of the head posted inline, each comment tied to its review by pull_request_review_id (a comment not tied to such a review counts nowhere), in Graphify's marked and unmarked reviews of the head alike (on PR #2's 4b2688a it posted 1 of 7 new findings in an unmarked review), only for an earlier verdict that reports findings, and only in reviews submitted before the re-review's run started (Graphify submits some reviews while a run is still going), so `@graphify review` on the head does not refuse falsely. Known limitation, documented in GRAPHIFY-LEDGER.md: the bound is a count, so a verdict whose reviews posted only some of its new findings while keys of findings fixed since make up the count is not caught (Graphify posted every new finding on PR #2); a per-verdict count is planned with the gate split (NX-AUD-079). Every posted finding must be resolved in the ledger (graphify-triaged). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0. Answered on its thread (r4999439099) and the thread resolved on 2026-12-21; Graphify's review of ad47440 still counted it among \"2 open\".",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses when a finding is new: the total exceeds the findings still open (5fa82a2, 4b2688a)",
         "test:tests/merge-readiness.test.ts › refuses when more findings are still open than distinct findings were posted on the PR's earlier commits",
@@ -1634,8 +1635,7 @@
         "test:tests/merge-readiness.test.ts › reads every earlier commit for carried findings, past the newest one with a posted review (exit 1 on an older unposted one)",
         "test:tests/merge-readiness.test.ts › counts a re-review of the head that only carries what an earlier review of the head posted inline, also on a single-commit PR",
         "test:tests/merge-readiness.test.ts › counts a head re-review's findings from Graphify's marked and unmarked reviews of the head, by Graphify only, for an earlier verdict that reports findings"
-      ],
-      "resolution": "Z in \"Since the last review: X of Y fixed, Z open\" counts only the earlier findings still open, so a new finding makes the findings total exceed Z and the gate refuses (tested on the real summaries of 5fa82a2 and 4b2688a). The scenario (\"1 of 3 fixed, 2 open\" with one of the two findings new) needs Graphify to count a new finding as an earlier open one, which contradicts that line; no summary carries finding identities to match. Hardened anyway, fail closed: Z must be at most the distinct finding keys Graphify itself posted on the PR's earlier commits (comments by other accounts do not count); every Graphify verdict on the PR's commits, superseded runs and the head's included, must be made for this PR, concluded success or neutral, and posted by an inline-findings review of its commit that belongs to it (the newest verdict completed before the review was submitted, so an earlier review's inline findings do not cover a re-run's new ones), clean or only carrying findings; and the verdicts must chain (each one's Y equals the bugs of the one before it, as all five reviews of PR #2 do), and every verdict read must carry Graphify's number (\"Review N · last reviewed `<commit>`\", naming its own commit) with the numbers exactly 1 to N and the head's review N, so no review of a commit force-pushed away or of another PR is missing even when the counts happen to chain (PR #2's real reviews are numbered 1 to 5). The same per-verdict ownership of inline-findings reviews applies to the head's ordinary review, so an earlier verdict's inline findings never post a re-run's new ones. A re-review of the head that only carries findings counts the keys an earlier verdict of the head posted inline, each comment tied to its review by pull_request_review_id (a comment not tied to such a review counts nowhere), in Graphify's marked and unmarked reviews of the head alike (on PR #2's 4b2688a it posted 1 of 7 new findings in an unmarked review), only for an earlier verdict that reports findings, and only in reviews submitted before the re-review's run started (Graphify submits some reviews while a run is still going), so `@graphify review` on the head does not refuse falsely. Known limitation, documented in GRAPHIFY-LEDGER.md: the bound is a count, so a verdict whose reviews posted only some of its new findings while keys of findings fixed since make up the count is not caught (Graphify posted every new finding on PR #2); a per-verdict count is planned with the gate split (NX-AUD-079). Every posted finding must be resolved in the ledger (graphify-triaged). Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0. Answered on its thread (r4999439099) and the thread resolved on 2026-12-21; Graphify's review of ad47440 still counted it among \"2 open\"."
+      ]
     },
     {
       "id": "GF-0059",
@@ -1658,10 +1658,10 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists), and only the rows before the autonomy row must carry that mark. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded"
-      ],
-      "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists), and only the rows before the autonomy row must carry that mark. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0."
+      ]
     },
     {
       "id": "GF-0060",
@@ -1684,10 +1684,10 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "By design, fail closed: only Graphify's marked inline-findings review proves that an earlier commit's verdict posted its findings. Graphify submits its investigation review and its \"Addressed in\" reply reviews while a later run is under way, so counting unmarked reviews (Graphify's suggestion, inlineReviewOwners(..., true)) would let such a review be owned by the earlier verdict and mark findings posted that were never posted: a fail-open. The consequence Graphify describes is a refused merge, never a wrong one (its own note: \"The merge is refused, which fails closed\"); the head's own re-review keys, where unmarked reviews were observed to carry findings (4b2688a), are counted separately with the started-before rule. Pinned: with Graphify's suggestion applied the pinning test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0. Its thread, answered in r4997756761, was resolved on 2026-12-21; Graphify's review of ad47440 still counted it among \"2 open\".",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses when the first review's findings have no Graphify inline-findings review, or the review the head compares with was not read"
-      ],
-      "resolution": "By design, fail closed: only Graphify's marked inline-findings review proves that an earlier commit's verdict posted its findings. Graphify submits its investigation review and its \"Addressed in\" reply reviews while a later run is under way, so counting unmarked reviews (Graphify's suggestion, inlineReviewOwners(..., true)) would let such a review be owned by the earlier verdict and mark findings posted that were never posted: a fail-open. The consequence Graphify describes is a refused merge, never a wrong one (its own note: \"The merge is refused, which fails closed\"); the head's own re-review keys, where unmarked reviews were observed to carry findings (4b2688a), are counted separately with the started-before rule. Pinned: with Graphify's suggestion applied the pinning test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0. Its thread, answered in r4997756761, was resolved on 2026-12-21; Graphify's review of ad47440 still counted it among \"2 open\"."
+      ]
     },
     {
       "id": "GF-0061",
@@ -1710,11 +1710,11 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "Every Amended row that mentions the route removed on 2026-12-20 (user-authorized, independent reviews, protected paths, go-ahead; any letter case or hyphen spelling) must now carry an explicit history marker wherever it stands (unmarkedRemovedRouteRows): a row before the autonomy row the exact \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\", a row after it that marker or \"removed on 2026-12-20\". Ordinary words such as \"no longer\" or \"is removed\" do not count, because the policy's live rules use them too. A regression test re-dates the policy's own superseded rows after the autonomy row without their marker, and injects other live-rule rows and spellings; all are caught. With the check limited to the earlier rows, with a marker that accepts \"no longer\"/\"is removed\", or with the old case-sensitive pattern, that test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded",
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ],
-      "resolution": "Every Amended row that mentions the route removed on 2026-12-20 (user-authorized, independent reviews, protected paths, go-ahead; any letter case or hyphen spelling) must now carry an explicit history marker wherever it stands (unmarkedRemovedRouteRows): a row before the autonomy row the exact \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\", a row after it that marker or \"removed on 2026-12-20\". Ordinary words such as \"no longer\" or \"is removed\" do not count, because the policy's live rules use them too. A regression test re-dates the policy's own superseded rows after the autonomy row without their marker, and injects other live-rule rows and spellings; all are caught. With the check limited to the earlier rows, with a marker that accepts \"no longer\"/\"is removed\", or with the old case-sensitive pattern, that test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed."
+      ]
     },
     {
       "id": "GF-0062",
@@ -1737,10 +1737,10 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "REMOVED_RULE now matches the wording of the route removed on 2026-12-20 as whole words only, so an ordinary Amended row about an \"independent reviewer\" is no longer taken for that route, while `independentReviews`, \"independent review(s)\", user-authorized, protected path(s) and go-ahead are still caught in any letter case or hyphen spelling. The regression test adds such an ordinary row (not reported) and an `independentReviews` row (reported); with the previous pattern it fails. Graphify's gate for this review (review_status for PR #3 at bfb5e54): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ],
-      "resolution": "REMOVED_RULE now matches the wording of the route removed on 2026-12-20 as whole words only, so an ordinary Amended row about an \"independent reviewer\" is no longer taken for that route, while `independentReviews`, \"independent review(s)\", user-authorized, protected path(s) and go-ahead are still caught in any letter case or hyphen spelling. The regression test adds such an ordinary row (not reported) and an `independentReviews` row (reported); with the previous pattern it fails. Graphify's gate for this review (review_status for PR #3 at bfb5e54): advisory, blocking_count 0."
+      ]
     },
     {
       "id": "GF-0063",
@@ -1763,10 +1763,10 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "REMOVED_RULE now takes \"go-ahead\" only with its hyphen, as every governing document spells the route removed on 2026-12-20, so an ordinary Amended row such as \"we go ahead with the release checklist\" is not reported. The regression test adds that row (not reported); with the previous `go[- ]ahead` pattern it fails. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ],
-      "resolution": "REMOVED_RULE now takes \"go-ahead\" only with its hyphen, as every governing document spells the route removed on 2026-12-20, so an ordinary Amended row such as \"we go ahead with the release checklist\" is not reported. The regression test adds that row (not reported); with the previous `go[- ]ahead` pattern it fails. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0."
+      ]
     },
     {
       "id": "GF-0064",
@@ -1789,10 +1789,10 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "A later Amended row that carries the history marker but restores the route or denies the marker (restored, reinstated, re-enabled, re-introduced, brought back, applies or is required again, revived, \"is false\", \"no longer applies\") is now reported by unmarkedRemovedRouteRows (REVIVED). The regression test adds three such rows, Graphify's example included; without the REVIVED check it fails. The policy's own rows still pass. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ],
-      "resolution": "A later Amended row that carries the history marker but restores the route or denies the marker (restored, reinstated, re-enabled, re-introduced, brought back, applies or is required again, revived, \"is false\", \"no longer applies\") is now reported by unmarkedRemovedRouteRows (REVIVED). The regression test adds three such rows, Graphify's example included; without the REVIVED check it fails. The policy's own rows still pass. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed."
+      ]
     },
     {
       "id": "GF-0065",
@@ -1815,11 +1815,11 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "Fixed at the cause: no word list can tell a row that records the route removed on 2026-12-20 from one that restores it (GF-0064's list missed \"is again required\"). unmarkedRemovedRouteRows no longer judges a later Amended row by its wording: a row after the autonomy row that mentions the removed route passes only when its exact text is listed in REVIEWED_LATER_ROWS (empty), so any later mention needs a deliberate, reviewed test edit; rows before it still need the superseded marker. The same cause at the second site Graphify named (the removed REVIVED list, which reported a history row saying \"not restored\") is gone with that list. The history itself (the Amended rows up to and including the autonomy row) is frozen by a SHA-256 digest and a row count, so a row put in above the autonomy row with the superseded marker, or an edit of the autonomy row, which the marker check exempts, fails too. The regression test reports five marked later rows (Graphify's example included) and passes a listed one but not a reworded copy; with the reviewed list ignored, or with the former history-marker check, it fails. Graphify's gate for this review (review_status for PR #3 at d0c93fa): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text",
         "test:tests/merge-gate-policy-text.test.ts › the frozen history catches a row put in above the autonomy row and an edit of the autonomy row"
-      ],
-      "resolution": "Fixed at the cause: no word list can tell a row that records the route removed on 2026-12-20 from one that restores it (GF-0064's list missed \"is again required\"). unmarkedRemovedRouteRows no longer judges a later Amended row by its wording: a row after the autonomy row that mentions the removed route passes only when its exact text is listed in REVIEWED_LATER_ROWS (empty), so any later mention needs a deliberate, reviewed test edit; rows before it still need the superseded marker. The same cause at the second site Graphify named (the removed REVIVED list, which reported a history row saying \"not restored\") is gone with that list. The history itself (the Amended rows up to and including the autonomy row) is frozen by a SHA-256 digest and a row count, so a row put in above the autonomy row with the superseded marker, or an edit of the autonomy row, which the marker check exempts, fails too. The regression test reports five marked later rows (Graphify's example included) and passes a listed one but not a reworded copy; with the reviewed list ignored, or with the former history-marker check, it fails. Graphify's gate for this review (review_status for PR #3 at d0c93fa): advisory, blocking_count 0."
+      ]
     },
     {
       "id": "GF-0066",
@@ -1840,10 +1840,286 @@
       ],
       "firstSeenAt": "2026-12-21",
       "lastSeenAt": "2026-12-21",
+      "resolution": "Fixed: the Amended-row test, the revived-row marker and the superseded-row check reuse SUPERSEDED (the revived-row marker builds on SUPERSEDED.source) instead of writing the marker regex out again, so the helper and the assertions cannot classify rows differently. Graphify reported it only in its check and review summary for 59f7492 (investigation, cleanup), with no inline comment and so no finding key. The regression test fails when a second regex literal of the marker is put back. Graphify's gate for this review (review_status for PR #3 at 59f7492): advisory, blocking_count 0. Graphify's review of ad47440 reported no new finding (bugs 0, cleanups 0) and no longer listed this one.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › the superseded marker is written once, as SUPERSEDED, and every check reuses it"
+      ]
+    },
+    {
+      "id": "GF-0067",
+      "title": "The per-file ledger-only check reads raw text while the sentence check normalizes it, so wrapped lines can fail the test",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": "LEDGER_ONLY",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "9231d0e60a1e77de2754b179ab2e8c8332a2f17d496e9205e8c6c1eb673c5cf5"
       ],
-      "resolution": "Fixed: the Amended-row test, the revived-row marker and the superseded-row check reuse SUPERSEDED (the revived-row marker builds on SUPERSEDED.source) instead of writing the marker regex out again, so the helper and the assertions cannot classify rows differently. Graphify reported it only in its check and review summary for 59f7492 (investigation, cleanup), with no inline comment and so no finding key. The regression test fails when a second regex literal of the marker is put back. Graphify's gate for this review (review_status for PR #3 at 59f7492): advisory, blocking_count 0. Graphify's review of ad47440 reported no new finding (bugs 0, cleanups 0) and no longer listed this one."
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The per-file and policy checks now test the ledger-only phrase on the whitespace-normalised text (statesLedgerOnly), as the sentence check does, so a document that wraps the phrase across lines still counts as stating it.",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › GF-0067 a document that wraps the ledger-only phrase across lines still states it"
+      ]
+    },
+    {
+      "id": "GF-0068",
+      "title": "The wording check accepts a ledger-only rule that rejects ancestor reviews",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": "withoutAncestor",
+      "category": "bug",
+      "severity": "low",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "9231d0e60a1e77de2754b179ab2e8c8332a2f17d496e9205e8c6c1eb673c5cf5"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "withoutAncestor accepts a ledger-only sentence only in the listed forms that state both conditions together (\"an ancestor of H and the ledger is the only path …\"), so a sentence that rejects or relaxes the ancestor condition in any wording is reported; a first version listed negations and missed \"regardless of whether\".",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged",
+        "test:tests/merge-gate-policy-text.test.ts › GF-0068 a sentence that states the ancestor condition is not flagged"
+      ]
+    },
+    {
+      "id": "GF-0069",
+      "title": "The pull request says it only changes documentation, but it changes behaviour",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": "LEDGER_ONLY",
+      "category": "bug",
+      "severity": "low",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "9231d0e60a1e77de2754b179ab2e8c8332a2f17d496e9205e8c6c1eb673c5cf5"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The behaviour changes the finding names are the two test defects GF-0067 and GF-0068, now fixed with regression tests. At 9231d0e the PR changed no engine source (src/, scripts/, CI and package.json were untouched); it was retitled and its body listed the test files and the one catalog step-text change (architecture-and-stack.yaml). It became a bundle later (NEXORA-OP-1 §2.3) that also changes src/, scripts/check-policy.mjs and ci.yml; its title and body name every topic it carries.",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › GF-0067 a document that wraps the ledger-only phrase across lines still states it",
+        "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged"
+      ]
+    },
+    {
+      "id": "GF-0070",
+      "title": "The front-matter name check fails on CRLF files, so the agent and Skill name test breaks on Windows checkouts with CRLF line endings",
+      "aliases": [],
+      "graphifyKeys": [
+        "e25d9a059e527a780e234dc7c1f520e767b60006129036d26ceda1725618963d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344060"
+      ],
+      "file": "tests/workflows.test.ts",
+      "symbol": "frontMatterName",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: the front matter is read by one helper, frontMatterOf in tests/agent-tools.ts, which accepts LF and CRLF line ends and parses the YAML; tests/workflows.test.ts uses it for the agent and Skill names. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/agent-instructions.test.ts › the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\"",
+        "test:tests/workflows.test.ts › derives the known agents and Skills from .claude/, each named as its file"
+      ]
+    },
+    {
+      "id": "GF-0071",
+      "title": "The claim that no other agent has Microsoft 365 tools is checked only for four hardcoded agent names",
+      "aliases": [],
+      "graphifyKeys": [
+        "8817491d33bfd741a364720a98c5e74aa55b03b0a764a31077d24d0b7324e57a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344130"
+      ],
+      "file": "tests/m365-client-data.test.ts",
+      "symbol": "agentTools",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: the test takes the agents from the files in .claude/agents (agentNames in tests/agent-tools.ts) instead of a list of four names, so a new agent with a Microsoft 365 tool fails it. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/m365-client-data.test.ts › writes only from the main session; the only agent with Microsoft 365 tools reads"
+      ]
+    },
+    {
+      "id": "GF-0072",
+      "title": "An empty `- ` item in a YAML tools list becomes a tool named \"null\" instead of being rejected or dropped",
+      "aliases": [],
+      "graphifyKeys": [
+        "d02bb9b9f85c9d6a7d85b5dc090faedbb18d0b8ad1546adbd89b3217ab8ae080"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344144"
+      ],
+      "file": "tests/agent-tools.ts",
+      "symbol": "toolsOf",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: toolsOf refuses a list item that is not text, an empty one included, instead of turning it into a tool called \"null\". Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/agent-instructions.test.ts › the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\""
+      ]
+    },
+    {
+      "id": "GF-0073",
+      "title": "Progress-row check can silently drop the last row when the Progress section is the file's final section",
+      "aliases": [],
+      "graphifyKeys": [
+        "1823318751cdab471c97d8ca2ff0d83220c244ca928008a8e7d10016dcf1a076"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344175"
+      ],
+      "file": "tests/roadmap.test.ts",
+      "symbol": "progress",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts reads the Progress section up to the next level-2 heading or the end of the file; both Progress tests use it. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
+      ]
+    },
+    {
+      "id": "GF-0074",
+      "title": "Progress-row regex requires exactly three cells, so a Progress table with more columns makes every PR look missing",
+      "aliases": [],
+      "graphifyKeys": [
+        "4ba521d9b1b970be4a0188e41cdd2d9a4919411bf37699dea70e3d2a5550282d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344207"
+      ],
+      "file": "tests/roadmap.test.ts",
+      "symbol": "rows",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts finds the PR and State cells by the header's column names, so a further column changes nothing, and a table without them is an error. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
+      ]
+    },
+    {
+      "id": "GF-0075",
+      "title": "Notes with Windows line endings (CRLF) are rejected as containing a forbidden control character",
+      "aliases": [],
+      "graphifyKeys": [
+        "9523c001599efd6c66f66bfe7483e075bb1ba7678ad7bfe3c18a5cde9b809ce8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015713495"
+      ],
+      "file": "src/brief/schema.ts",
+      "symbol": "notes",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "bacc5dc19fdead2ff30ebf8e2435b89055e8d1cc1742f1e165bccfefdb5070e3"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in fcc932f: every brief text reads a Windows line end (CRLF) as a newline before the character check, as YAML already does, so notes written on Windows pass from a JSON brief too; a carriage return alone is still refused. Graphify's gate for this review (review_status for PR #7 at bacc5dc): advisory, blocking_count 0; the review said its investigation did not finish.",
+      "evidence": [
+        "test:tests/brief-input.test.ts › reads a Windows line end as a newline in every text, and refuses a carriage return alone (GF-0075)"
+      ]
+    },
+    {
+      "id": "GF-0076",
+      "title": "Verify-run step check repeats part of the ordered block check",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/runs/157572844763"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "ciWorkflowProblems",
+      "category": "cleanup",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "bacc5dc19fdead2ff30ebf8e2435b89055e8d1cc1742f1e165bccfefdb5070e3"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in fcc932f: the separate search for the lint, typecheck, test and build steps anywhere in the job is gone; the ordered block after the second policy check requires the same steps and more, so every ci.yml the search refused is still refused, with one message instead of two. Graphify reported it only in its review summary (investigation, cleanup), with no inline comment and so no finding key. Graphify's gate for this review (review_status for PR #7 at bacc5dc): advisory, blocking_count 0; the review said its investigation did not finish.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its lint step (Part I finding 004)",
+        "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its build step (Part I finding 004)"
+      ]
+    },
+    {
+      "id": "GF-0077",
+      "title": "Removing the checkout setting leaves the job token available",
+      "aliases": [],
+      "graphifyKeys": [
+        "39b56d8517773db2443d70e43711a83e77fa643b46275d61ff32838e47cf455a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015868388"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "setupStepProblem",
+      "category": "security",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d924707859e0a941c159ca0a3a105b862ad7026aaa7406a4200df9e69baa6ed4"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 75e947e: check:policy requires persist-credentials: false on the actions/checkout step of the verify job and of the dependency audit job, in both readings; a test had accepted the input left out, which actions/checkout reads as true. ci.yml already set it on every checkout, so no run left the token behind. Graphify's gate for this review (review_status for PR #7 at d924707): advisory, blocking_count 0; its investigation did not finish.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses the verify job's checkout with persist-credentials left out, in both readings (GF-0077)"
+      ]
     }
   ]
 }

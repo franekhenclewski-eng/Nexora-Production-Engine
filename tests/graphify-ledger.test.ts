@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkEvidence, citedTestFiles, splitEvidence } from "../src/quality/graphify-evidence.js";
+import { MIN_TEST_NEEDLE, checkEvidence, citedTestFiles, runCitedTests, splitEvidence } from "../src/quality/graphify-evidence.js";
 import {
+  LEDGER_STATUSES,
   type Ledger,
   type ReviewFinding,
   matchFinding,
@@ -531,9 +532,15 @@ describe("evidence check", () => {
         { id: "GF-0001", title: "t", file: "f", symbol: null, category: "bug", severity: "m", status: "fixed", resolution: "r", evidence, heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-20" },
       ],
     });
-  const ctx = (passed: Record<string, string[]>, commits: Record<string, boolean | undefined> = {}) => ({
+  /** Tests given as a name (passed) or as [name, status]. */
+  const ctx = (tests: Record<string, (string | [string, string])[]>, commits: Record<string, boolean | undefined> = {}) => ({
     root: ROOT,
-    passedTests: new Map(Object.entries(passed)),
+    testResults: new Map(
+      Object.entries(tests).map(([file, list]) => [
+        file,
+        list.map((t) => (typeof t === "string" ? { fullName: t, status: "passed" } : { fullName: t[0], status: t[1] })),
+      ]),
+    ),
     commitExists: (sha: string) => commits[sha],
   });
 
@@ -560,7 +567,7 @@ describe("evidence check", () => {
     ]);
     const passed = { "tests/regressions.test.ts": ['feature "App store links" is not misread (capabilities [])'] };
     expect(checkEvidence(l, ctx(passed, { "0000000": false })).map((p) => p.problem)).toEqual([
-      "matches no passing test in that file (skipped, renamed, deleted or failing?)",
+      "matches no test in that file (renamed, deleted, or the file did not run?)",
       "test file does not exist",
       "file does not contain the cited text",
       "commit does not exist in this repository",
@@ -568,8 +575,62 @@ describe("evidence check", () => {
   });
 
   it("an unknown commit (shallow clone) is not reported as missing", () => {
-    const l = ledger(["test:tests/regressions.test.ts › y", "commit:abcdef1"]);
-    expect(checkEvidence(l, ctx({ "tests/regressions.test.ts": ["y"] }, {}))).toEqual([]);
+    const l = ledger(["test:tests/regressions.test.ts › the cited test", "commit:abcdef1"]);
+    expect(checkEvidence(l, ctx({ "tests/regressions.test.ts": ["the cited test"] }, {}))).toEqual([]);
+  });
+
+  const FILE = "tests/regressions.test.ts";
+  const cite = (needle: string) => ledger([`test:${FILE} › ${needle}`]);
+
+  it("an ambiguous cited name fails when one match passed and another was skipped, listing both (finding 048)", () => {
+    const tests = { [FILE]: [["suite A rejects an empty brief", "passed"], ["suite B rejects an empty brief", "skipped"], "suite C unrelated test"] as [string, string][] };
+    const problems = checkEvidence(cite("rejects an empty brief"), ctx(tests));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]!.problem).toBe(
+      'ambiguous: matches 2 tests and 1 did not pass: "suite A rejects an empty brief" (passed), "suite B rejects an empty brief" (skipped)',
+    );
+    expect(problems[0]!.matches).toEqual([
+      { fullName: "suite A rejects an empty brief", status: "passed" },
+      { fullName: "suite B rejects an empty brief", status: "skipped" },
+    ]);
+  });
+
+  it("an ambiguous cited name fails when a second match failed or is todo", () => {
+    for (const status of ["failed", "todo", "pending"]) {
+      const tests = { [FILE]: [["suite A rejects an empty brief", "passed"], ["suite B rejects an empty brief", status]] as [string, string][] };
+      expect(checkEvidence(cite("rejects an empty brief"), ctx(tests)).map((p) => p.matches?.map((m) => m.status))).toEqual([["passed", status]]);
+    }
+  });
+
+  it("an ambiguous cited name holds when every match passed", () => {
+    const tests = { [FILE]: ["suite A rejects an empty brief", "suite B rejects an empty brief"] };
+    expect(checkEvidence(cite("rejects an empty brief"), ctx(tests))).toEqual([]);
+  });
+
+  it("a single skipped match fails and is listed with its status", () => {
+    const problems = checkEvidence(cite("rejects an empty brief"), ctx({ [FILE]: [["suite rejects an empty brief", "skipped"]] }));
+    expect(problems.map((p) => [p.problem, p.matches])).toEqual([
+      ['matches a test that did not pass: "suite rejects an empty brief" (skipped)', [{ fullName: "suite rejects an empty brief", status: "skipped" }]],
+    ]);
+  });
+
+  it("a cited name that matches nothing is reported with no matches", () => {
+    const problems = checkEvidence(cite("rejects an empty brief"), ctx({ [FILE]: ["suite accepts a full brief"] }));
+    expect(problems.map((p) => [p.problem, p.matches])).toEqual([["matches no test in that file (renamed, deleted, or the file did not run?)", []]]);
+    expect(checkEvidence(cite("rejects an empty brief"), ctx({})).map((p) => p.problem)).toEqual([
+      "matches no test in that file (renamed, deleted, or the file did not run?)",
+    ]);
+  });
+
+  it(`a cited name shorter than MIN_TEST_NEEDLE (${MIN_TEST_NEEDLE}) characters is rejected even when it matches a passing test`, () => {
+    const tests = { [FILE]: ["x marks the spot here"] };
+    const short = "x".padEnd(MIN_TEST_NEEDLE - 1, "x");
+    expect(checkEvidence(cite("x"), ctx(tests)).map((p) => p.problem)).toEqual([`cited test name is shorter than ${MIN_TEST_NEEDLE} characters (ambiguous)`]);
+    expect(checkEvidence(cite(short), ctx({ [FILE]: [short] })).map((p) => p.problem)).toEqual([
+      `cited test name is shorter than ${MIN_TEST_NEEDLE} characters (ambiguous)`,
+    ]);
+    const exact = "y".padEnd(MIN_TEST_NEEDLE, "y");
+    expect(checkEvidence(cite(exact), ctx({ [FILE]: [exact] }))).toEqual([]);
   });
 });
 
@@ -660,6 +721,128 @@ describe("graphify-triage CLI", () => {
     const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
     expect(() => run(["--ledger", "ledger.json"], cwd)).toThrow(/usage/);
     expect(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update", "--date", "2026-02-30"], cwd)).toThrow();
+  });
+
+  /** The error `fn` throws (fails the test when it does not throw). */
+  const thrown = (fn: () => unknown): Error & { cause?: unknown } => {
+    try {
+      fn();
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+      return error as Error & { cause?: unknown };
+    }
+    throw new Error("expected an error");
+  };
+  const BOM = "\uFEFF";
+
+  it("Part I 042 a corrupt ledger names its path in every mode, with the parse error as cause", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    writeFileSync(ledgerPath, '{ "version": 1, "entries": [');
+    for (const args of [
+      ["review.json", "--ledger", "ledger.json", "--head", HEAD_A],
+      ["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update"],
+      ["--check-evidence", "--ledger", "ledger.json"],
+    ]) {
+      const error = thrown(() => run(args, cwd));
+      expect(error.message, args.join(" ")).toBe(`the ledger ${ledgerPath} is not valid JSON: ${(error.cause as Error).message}`);
+      expect(error.cause, args.join(" ")).toBeInstanceOf(SyntaxError);
+    }
+    // --update wrote nothing and released its lock.
+    expect(readFileSync(ledgerPath, "utf8")).toBe('{ "version": 1, "entries": [');
+    expect(existsSync(lockFileFor(ledgerPath))).toBe(false);
+  });
+
+  it("Part I 042 a corrupt or missing review names its path, with the original error as cause", () => {
+    const cwd = setup({});
+    const reviewPath = join(cwd, "review.json");
+    writeFileSync(reviewPath, "not json");
+    const corrupt = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(corrupt.message).toBe(`the review ${reviewPath} is not valid JSON: ${(corrupt.cause as Error).message}`);
+    expect(corrupt.cause).toBeInstanceOf(SyntaxError);
+
+    const missing = thrown(() => run(["missing.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(missing.message).toBe(`cannot read the review ${join(cwd, "missing.json")}: ${(missing.cause as Error).message}`);
+    expect((missing.cause as { code?: string }).code).toBe("ENOENT");
+  });
+
+  it("Part I 042 a ledger or review that fails validation names its path and keeps the validation error", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    writeFileSync(ledgerPath, JSON.stringify({ version: 2, repository: "r", entries: [] }));
+    const ledgerError = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(ledgerError.message).toContain(`the ledger ${ledgerPath} is invalid: `);
+    expect(ledgerError.message).toContain((ledgerError.cause as Error).message);
+    expect(ledgerError.message).toMatch(/version/);
+
+    writeFileSync(join(cwd, "review.json"), JSON.stringify({ findings: [] }));
+    const reviewError = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+    expect(reviewError.message).toBe(`the review ${join(cwd, "review.json")} is invalid: ${(reviewError.cause as Error).message}`);
+    expect(reviewError.message).toMatch(/unrecognised Graphify review input/);
+  });
+
+  it("Part I 042 a BOM-prefixed review and ledger load (triage, --update and --check-evidence)", () => {
+    const cwd = setup({});
+    const ledgerPath = join(cwd, "ledger.json");
+    const review = { review: { head_sha: HEAD_A, status: "completed", findings_total: 1, top_findings: [finding()], updated_at: "2026-12-19T10:00:00Z" } };
+    writeFileSync(join(cwd, "review.json"), `${BOM}${JSON.stringify(review)}`);
+    writeFileSync(ledgerPath, `${BOM}${JSON.stringify({ version: 1, repository: "r", entries: [] })}`);
+    expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd).output).toContain("New: 1");
+    expect(run(["--check-evidence", "--ledger", "ledger.json"], cwd).ok).toBe(true);
+    expect(run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update"], cwd).updated).toBe(true);
+    // The ledger is written as before (plain JSON, no BOM) and reads back with the recorded finding.
+    const saved = readFileSync(ledgerPath, "utf8");
+    expect(saved.startsWith("{")).toBe(true);
+    expect(parseLedger(JSON.parse(saved)).entries.map((e) => e.id)).toEqual(["GF-0001"]);
+  });
+
+  it("Part I 042 only one leading BOM is dropped: a BOM-only file or a second BOM is still invalid JSON, naming the path", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    for (const content of [BOM, `${BOM}${BOM}{}`, ""]) {
+      writeFileSync(ledgerPath, content);
+      const error = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd));
+      expect(error.message, JSON.stringify(content)).toContain(`the ledger ${ledgerPath} is not valid JSON: `);
+      expect(error.cause).toBeInstanceOf(SyntaxError);
+    }
+  });
+
+  it("Part I 042 a ledger or review that is not UTF-8 is refused by name, and --update leaves its bytes alone", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    const json = JSON.stringify({ version: 1, repository: "zażółć", entries: [] });
+    const cases: [Buffer, string][] = [
+      [Buffer.from('{ "version": 1, "repository": "caf\u00e9", "entries": [] }', "latin1"), "is not valid UTF-8: save it as UTF-8"],
+      [Buffer.from(`${BOM}${json}`, "utf16le"), "is encoded as UTF-16: save it as UTF-8"],
+      [Buffer.from(`${BOM}${json}`, "utf16le").swap16(), "is encoded as UTF-16: save it as UTF-8"],
+      [Buffer.from([0xff, 0xfe, 0, 0, 0x7b, 0, 0, 0]), "is encoded as UTF-32: save it as UTF-8"],
+    ];
+    for (const [bytes, problem] of cases) {
+      writeFileSync(ledgerPath, bytes);
+      const error = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update"], cwd));
+      expect(error.message).toBe(`the ledger ${ledgerPath} ${problem}`);
+      expect(readFileSync(ledgerPath).equals(bytes)).toBe(true);
+      expect(existsSync(lockFileFor(ledgerPath))).toBe(false);
+    }
+    writeFileSync(join(cwd, "review.json"), cases[0]![0]);
+    expect(thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd)).message).toBe(
+      `the review ${join(cwd, "review.json")} is not valid UTF-8: save it as UTF-8`,
+    );
+  });
+
+  it("Part I 042 a missing ledger is reported as the ledger in every mode, not as its lock file", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    for (const name of ["absent.json", "absent-dir/ledger.json"]) {
+      for (const args of [
+        ["review.json", "--ledger", name, "--head", HEAD_A],
+        ["review.json", "--ledger", name, "--head", HEAD_A, "--update"],
+        ["--check-evidence", "--ledger", name],
+      ]) {
+        const error = thrown(() => run(args, cwd));
+        expect(error.message, args.join(" ")).toMatch(new RegExp(`^cannot read the ledger .*${name.replace("/", ".")}: ENOENT`));
+        expect(existsSync(lockFileFor(join(cwd, name)))).toBe(false);
+      }
+    }
   });
 
   it("GF-0035 --date must be a real YYYY-MM-DD date (usage error, also without --update) and never overrides a review's own date", () => {
@@ -955,22 +1138,61 @@ describe("graphify-triage CLI", () => {
     expect(result.ok).toBe(false);
     expect(result.output).toContain("GF-0001: test:tests/gone.test.ts › x — test file does not exist");
   });
+
+  // End to end (finding 048): a real Vitest run must hand skipped tests to the check, not only passing ones.
+  // Without this, filtering runCitedTests' results to "passed" would let an ambiguous citation pass again.
+  it("--check-evidence runs the cited file with Vitest and fails an ambiguous name whose second match was skipped", { timeout: 60_000 }, () => {
+    const cwd = realpathSync(setup({}));
+    symlinkSync(realpathSync(join(ROOT, "node_modules")), join(cwd, "node_modules"), "dir");
+    mkdirSync(join(cwd, "tests"));
+    const file = "tests/cited.test.ts";
+    writeFileSync(
+      join(cwd, file),
+      [
+        'import { it } from "vitest";',
+        'it("suite A rejects an empty brief", () => {});',
+        'it.skip("suite B rejects an empty brief", () => {});',
+        'it("suite C accepts a full brief", () => {});',
+        "",
+      ].join("\n"),
+    );
+    expect(runCitedTests(cwd, [file]).get(file)).toEqual([
+      { fullName: "suite A rejects an empty brief", status: "passed" },
+      { fullName: "suite B rejects an empty brief", status: "skipped" },
+      { fullName: "suite C accepts a full brief", status: "passed" },
+    ]);
+    const entry = (id: string, needle: string) => ({
+      id, title: "t", file: "f", symbol: null, category: "bug", severity: "m", status: "fixed", resolution: "r",
+      evidence: [`test:${file} › ${needle}`], heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-20",
+    });
+    writeFileSync(
+      join(cwd, "ledger.json"),
+      JSON.stringify({ version: 1, repository: "r", entries: [entry("GF-0001", "rejects an empty brief"), entry("GF-0002", "suite C accepts a full brief")] }),
+    );
+    const result = run(["--check-evidence", "--ledger", "ledger.json"], cwd);
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain(
+      `GF-0001: test:${file} › rejects an empty brief — ambiguous: matches 2 tests and 1 did not pass: "suite A rejects an empty brief" (passed), "suite B rejects an empty brief" (skipped)`,
+    );
+    expect(result.output).not.toContain("GF-0002");
+  });
 });
 
 // Each test spawns check:policy (and its yaml child) several times: under the full parallel suite that took
 // longer than the default 5 s once, so this suite gets an explicit limit.
 describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, () => {
-  let dir: string | undefined;
+  /** Every copy of the running test: a test makes several, and one left behind takes megabytes of the temp directory. */
+  const copies: string[] = [];
   afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-    dir = undefined;
+    for (const copy of copies.splice(0)) rmSync(copy, { recursive: true, force: true });
   });
 
   function runPolicyAfter(
     edit: (root: string) => void,
     env: NodeJS.ProcessEnv = process.env,
   ): { status: number | null; output: string } {
-    dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
+    const dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
+    copies.push(dir);
     cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) && !/[\\/]\.claude[\\/]worktrees$/.test(src) });
     edit(dir);
     const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), dir], { encoding: "utf8", env });
@@ -1374,13 +1596,66 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     expect(status).not.toMatch(/are open until their fixes land/);
   });
 
+  /** Each "Ledger at <n> findings" statement of STATUS, up to the end of its open count. */
+  function ledgerStatements(status: string): string[] {
+    return [...status.matchAll(/Ledger at \d+ findings[^]*?\b\d+ open\b/g)].map((m) => m[0]);
+  }
+
+  /** Per-status counts a statement gives: "<n> `<status>`" or "<n> are `<status>`", plus "<n> open". */
+  function statedCounts(statement: string): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const m of statement.matchAll(/\b(\d+) (?:are )?`([a-z-]+)`/g)) counts.set(m[2] ?? "", Number(m[1]));
+    const open = /\b(\d+) open\b/.exec(statement);
+    if (open) counts.set("open", Number(open[1]));
+    return counts;
+  }
+
+  /** The GF ids a statement names one by one (a range such as GF-0001–GF-0066 is not a naming). */
+  function namedIds(statement: string): string[] {
+    return [...statement.replace(/GF-\d{4}–GF-\d{4}/g, "").matchAll(/\bGF-\d{4}\b/g)].map((m) => m[0]);
+  }
+
+  it("docs/STATUS.md gives the ledger's count for every status and names its non-fixed entries (NX-AUD-051)", () => {
+    const entries: Array<{ id: string; status: string }> = JSON.parse(read(DEFAULT_LEDGER)).entries;
+    const statements = ledgerStatements(norm(read("docs/STATUS.md")));
+    expect(statements).toHaveLength(2);
+    for (const statement of statements) {
+      const stated = statedCounts(statement);
+      for (const s of LEDGER_STATUSES) {
+        const count = entries.filter((e) => e.status === s).length;
+        // A status the ledger holds is stated with its real count; an absent one is stated as 0 or not at all.
+        if (count > 0 || s === "open") expect(stated.get(s), `${s} in: ${statement}`).toBe(count);
+        else expect(stated.get(s) ?? 0, `${s} in: ${statement}`).toBe(0);
+      }
+      expect([...stated.keys()].filter((s) => !(LEDGER_STATUSES as readonly string[]).includes(s)), statement).toEqual([]);
+      // Every entry that is neither fixed nor open is named by its id, in ledger order.
+      const named = entries.filter((e) => e.status !== "fixed" && e.status !== "open").map((e) => e.id);
+      expect(namedIds(statement), statement).toEqual(named);
+    }
+  });
+
+  it("the per-status check catches a stale count and an unnamed entry", () => {
+    const good =
+      "Ledger at 66 findings (GF-0001–GF-0066): 63 `fixed`, 3 `false-positive` (GF-0056, GF-0058, GF-0060, non-blocking) and 0 open";
+    expect(Object.fromEntries(statedCounts(ledgerStatements(good)[0] ?? ""))).toEqual({ fixed: 63, "false-positive": 3, open: 0 });
+    const stale = good.replace("63 `fixed`, 3 `false-positive`", "64 `fixed`, 2 `false-positive`");
+    expect(statedCounts(ledgerStatements(stale)[0] ?? "").get("fixed")).toBe(64);
+    const prose = "Ledger at 66 findings (GF-0001–GF-0066): 63 are `fixed` and 3 are `false-positive`; 0 open";
+    expect(Object.fromEntries(statedCounts(ledgerStatements(prose)[0] ?? ""))).toEqual({ fixed: 63, "false-positive": 3, open: 0 });
+    // The range is not a naming; dropping one id leaves the named list short of the ledger's.
+    expect(namedIds(good)).toEqual(["GF-0056", "GF-0058", "GF-0060"]);
+    expect(namedIds(good.replace("GF-0058, ", ""))).toEqual(["GF-0056", "GF-0060"]);
+    // A statement with no open count is not a ledger statement at all, so the main test's length check fails.
+    expect(ledgerStatements(good.replace(" and 0 open", ""))).toEqual([]);
+  });
+
   it("no governing document says one finished Graphify review of the PR is enough on its own to merge", () => {
     for (const doc of GOVERNING) expect(read(doc), doc).not.toMatch(/review of the PR is enough/i);
     // The CI-signals row names how the changes after an older commit's review are covered before the merge.
     const row = read("docs/workflows/PR-LIFECYCLE.md").split("\n").find((line) => line.startsWith("| Graphify review **of the current head SHA**"));
     expect(row).toBeDefined();
     expect(row).toMatch(/every finding resolved/);
-    expect(row).toMatch(/of an older commit with only the ledger changed since — otherwise wait for Graphify's review of the head/);
+    expect(row).toMatch(/of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head/);
     expect(row).not.toMatch(/independent review/);
   });
 

@@ -1,0 +1,688 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "name": "Medica Clinic website modernization",
+    "purpose": "Modernization and redesign of the outdated clinic website to improve trust and patient self-service."
+  },
+  "classification": {
+    "type": "modernization",
+    "confidence": 0.9,
+    "reasons": [
+      "Existing website referenced and the purpose/notes describe a redesign or migration."
+    ],
+    "hasExistingSite": true
+  },
+  "features": [
+    {
+      "source": "Online appointment booking",
+      "capabilities": [
+        "booking"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Multilingual content for foreign patients",
+      "capabilities": [
+        "multilingual"
+      ],
+      "standardPage": false,
+      "custom": false
+    },
+    {
+      "source": "Doctor profiles and services list",
+      "capabilities": [],
+      "standardPage": true,
+      "custom": false
+    }
+  ],
+  "profile": {
+    "type": "modernization",
+    "capabilities": [
+      "booking",
+      "multilingual"
+    ],
+    "hasExistingSite": true,
+    "hasCustomFeatures": false,
+    "locales": [
+      "pl",
+      "en"
+    ],
+    "budgetTier": "medium",
+    "contentReadiness": "partial"
+  },
+  "gaps": [
+    {
+      "id": "booking-provider",
+      "field": "constraints.mustUse",
+      "severity": "important",
+      "question": "Do you already use a booking/scheduling system (e.g. Calendly, Booksy, Cal.com)?",
+      "assumption": "An external scheduling provider is embedded; the provider is chosen during architecture."
+    },
+    {
+      "id": "privacy-compliance",
+      "field": "audience.regions",
+      "severity": "important",
+      "question": "Does the client have a privacy policy, a designated data controller and data processing agreements?",
+      "assumption": "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review. Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
+    },
+    {
+      "id": "existing-site-access",
+      "field": "business.existingWebsite",
+      "severity": "important",
+      "question": "Can you provide access to the current website's CMS, hosting and analytics?",
+      "assumption": "A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step."
+    },
+    {
+      "id": "domain-hosting",
+      "field": "constraints.hosting",
+      "severity": "important",
+      "question": "Do you own a domain, and is there a preferred or existing hosting provider?",
+      "assumption": "The existing domain is reused; free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision."
+    },
+    {
+      "id": "project-type",
+      "field": "project.type",
+      "severity": "optional",
+      "question": "The project was classified as \"modernization\" (confidence 90%). Is this the right archetype?",
+      "assumption": "Project is planned as a modernization (inferred: Existing website referenced and the purpose/notes describe a redesign or migration.)"
+    },
+    {
+      "id": "locales",
+      "field": "project.locales",
+      "severity": "optional",
+      "question": "Which language versions should the website have?",
+      "assumption": "Website language(s): pl, en (first is primary), inferred from the brief."
+    },
+    {
+      "id": "content-completion",
+      "field": "assets.content",
+      "severity": "optional",
+      "question": "Which content is still missing and who will supply it?",
+      "assumption": "Missing content is drafted by NEXORA from the existing material and submitted for client approval."
+    },
+    {
+      "id": "kpis",
+      "field": "goals.kpis",
+      "severity": "optional",
+      "question": "How will you measure the website's success?",
+      "assumption": "KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
+    }
+  ],
+  "assumptions": [
+    "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
+    "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review. Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA.",
+    "existing-site-access: A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step.",
+    "domain-hosting: The existing domain is reused; free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
+    "project-type: Project is planned as a modernization (inferred: Existing website referenced and the purpose/notes describe a redesign or migration.)",
+    "locales: Website language(s): pl, en (first is primary), inferred from the brief.",
+    "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
+    "kpis: KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
+  ],
+  "stack": {
+    "framework": "Astro",
+    "language": "TypeScript",
+    "styling": "Tailwind CSS",
+    "cms": null,
+    "hosting": "Static hosting with free tier (Cloudflare Pages / Netlify / Vercel) — final choice and account owned by client",
+    "data": null,
+    "testing": [
+      "Vitest",
+      "Playwright (e2e + visual regression)",
+      "axe-core (accessibility)",
+      "Lighthouse CI (performance budgets)"
+    ],
+    "rationale": [
+      "Astro: content-focused, ships zero JavaScript by default — best Core Web Vitals and SEO for content sites.",
+      "Static output keeps hosting free and operations minimal.",
+      "Final stack confirmed after the audit workflow; content migration from existing site.",
+      "Multilingual: i18n routing with Astro i18n, locale-prefixed URLs and hreflang alternates."
+    ],
+    "alternatives": [
+      "Next.js (static export) if significant interactive/app functionality is added later",
+      "Eleventy for a minimal, template-only site",
+      "Keep existing platform and modernize theme if audit shows migration is not justified"
+    ],
+    "overridden": false,
+    "constraintNotes": []
+  },
+  "dependencies": [
+    {
+      "id": "repository-access",
+      "kind": "access",
+      "title": "Source repository access",
+      "reason": "NEXORA works in a Git repository; CI, previews and deployments are wired to it.",
+      "cost": "free",
+      "requiresUser": false,
+      "neededBy": "project-intake"
+    },
+    {
+      "id": "existing-site-access",
+      "kind": "access",
+      "title": "Access to the existing website",
+      "reason": "The audit needs admin/CMS, analytics and Search Console access to the current site (https://example.com).",
+      "cost": "free",
+      "requiresUser": true,
+      "neededBy": "site-audit",
+      "policyRef": "NEXORA-OP-1 §4.3"
+    },
+    {
+      "id": "client-content",
+      "kind": "content",
+      "title": "Website content from the client",
+      "reason": "Content readiness is \"partial\": texts, images and approvals are needed (placeholder content is used until delivered).",
+      "cost": "varies",
+      "requiresUser": true,
+      "neededBy": "content-production"
+    },
+    {
+      "id": "existing-content-export",
+      "kind": "content",
+      "title": "Export of existing content",
+      "reason": "Content, media and URL inventory of the current site for migration and redirect mapping (public pages can be crawled; full export needs site access).",
+      "cost": "free",
+      "requiresUser": false,
+      "neededBy": "content-production"
+    },
+    {
+      "id": "booking-provider",
+      "kind": "account",
+      "title": "Booking / scheduling provider",
+      "reason": "Online booking needs a scheduling service (e.g. Cal.com / Calendly) connected to the client's calendar.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "forms-and-integrations",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "domain-and-dns",
+      "kind": "account",
+      "title": "Domain registration and DNS access",
+      "reason": "Production launch needs a domain owned by the client and DNS access for hosting, e-mail and verification records.",
+      "cost": "varies",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "hosting-account",
+      "kind": "account",
+      "title": "Hosting account",
+      "reason": "Hosting per stack recommendation: Static hosting with free tier (Cloudflare Pages / Netlify / Vercel) — final choice and account owned by client. The account must be owned by the client; free tiers may require upgrading as traffic grows.",
+      "cost": "freemium",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "legal-documents",
+      "kind": "decision",
+      "title": "Privacy policy and data processing agreement",
+      "reason": "Personal data is processed (booking): the client must approve a privacy policy (drafted by NEXORA) and sign a DPA based on the data-processing-agreement template in the Microsoft 365 'Nexora documents' folder.",
+      "cost": "varies",
+      "requiresUser": true,
+      "neededBy": "deployment-preparation",
+      "policyRef": "NEXORA-OP-1 §4.4"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "project-intake",
+      "name": "Project intake and requirements analysis",
+      "phase": "intake",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Collect the minimal brief (purpose, outcome, audience, essential features) via the client brief questionnaire",
+        "Validate the brief against the NEXORA brief schema",
+        "Classify the project type and normalize features into canonical capabilities",
+        "Detect requirement gaps and record assumptions for non-critical details",
+        "Identify accounts, access, credentials and external dependencies that only the client can provide",
+        "Prepare the commercial offer, service agreement and (when personal data is processed) the DPA",
+        "Confirm blocking questions with the client before work starts"
+      ],
+      "validation": [
+        "brief schema validation passes",
+        "no unresolved blocking gaps",
+        "every external dependency has an owner"
+      ],
+      "dependsOn": [],
+      "clientDocuments": [
+        "client-brief-questionnaire",
+        "commercial-offer",
+        "service-agreement",
+        "data-processing-agreement"
+      ],
+      "generated": false
+    },
+    {
+      "id": "site-audit",
+      "name": "Existing website audit",
+      "phase": "audit",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Crawl the existing site and build a URL and content inventory",
+        "Run baseline Lighthouse and axe-core audits on key templates",
+        "Record current SEO signals (rankings, metadata, structured data, backlinks to keep)",
+        "Identify the technology stack, hosting and third-party integrations in use",
+        "Classify content and features as keep, migrate, rewrite or drop",
+        "Produce a 301 redirect map for every URL that changes"
+      ],
+      "validation": [
+        "broken-link check",
+        "every indexed URL has a redirect or a kept equivalent",
+        "baseline Lighthouse and axe-core results stored for comparison"
+      ],
+      "dependsOn": [
+        "project-intake"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "architecture-and-stack",
+      "name": "Architecture and technology stack",
+      "phase": "architecture",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Confirm the recommended stack against constraints, budget and must-use technologies",
+        "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own working folder, never in the NEXORA engine repository",
+        "Define the sitemap and information architecture",
+        "Scaffold the repository with TypeScript strict mode, linting and formatting",
+        "Configure CI (lint, typecheck, tests, build) and preview deployments",
+        "Create environment configuration templates without secrets"
+      ],
+      "validation": [
+        "eslint + tsc",
+        "CI pipeline green on the scaffold",
+        "no secrets committed"
+      ],
+      "dependsOn": [
+        "project-intake",
+        "site-audit"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "design-system",
+      "name": "Design system preparation",
+      "phase": "design-system",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Derive the visual direction from brand context and guidelines",
+        "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
+        "Verify colour contrast for WCAG 2.2 AA",
+        "Build core components (buttons, forms, navigation, cards, layout primitives)",
+        "Document components and their states",
+        "Obtain client sign-off of the design system and key page designs"
+      ],
+      "validation": [
+        "all text colour pairs meet WCAG AA contrast",
+        "visual regression screenshots",
+        "design approval record signed"
+      ],
+      "dependsOn": [
+        "architecture-and-stack"
+      ],
+      "clientDocuments": [
+        "design-approval"
+      ],
+      "generated": false
+    },
+    {
+      "id": "content-production",
+      "name": "Content and asset production",
+      "phase": "content",
+      "mode": "configure",
+      "notes": [
+        "Content is partially ready — run a gap analysis and draft only the missing pieces.",
+        "Multiple locales — add a translation workflow (source locale first, then translation and native review per locale)."
+      ],
+      "steps": [
+        "Send the content and assets checklist to the client",
+        "Map available content and assets to the sitemap",
+        "Fill gaps with drafted copy and placeholder assets marked for review",
+        "Optimize and organize images (formats, sizes, alt text)",
+        "Prepare SEO metadata (titles, descriptions) per page",
+        "Obtain client approval of final content"
+      ],
+      "validation": [
+        "every page in the sitemap has approved content",
+        "every image has meaningful alt text or is marked decorative"
+      ],
+      "dependsOn": [
+        "site-audit",
+        "architecture-and-stack"
+      ],
+      "clientDocuments": [
+        "content-and-assets-checklist"
+      ],
+      "generated": false
+    },
+    {
+      "id": "core-development",
+      "name": "Core component and page development",
+      "phase": "development",
+      "mode": "configure",
+      "notes": [
+        "Standard pages: \"Doctor profiles and services list\" — ordinary content pages built here from the sitemap (no bespoke workflow)."
+      ],
+      "steps": [
+        "Implement layouts and shared page sections",
+        "Build every page from the sitemap with real or placeholder content",
+        "Wire navigation, routing and metadata",
+        "Add unit tests for components with logic",
+        "Deliver changes in small pull requests with previews"
+      ],
+      "validation": [
+        "eslint + tsc",
+        "vitest",
+        "preview deployment builds successfully"
+      ],
+      "dependsOn": [
+        "architecture-and-stack",
+        "design-system"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "forms-and-integrations",
+      "name": "Forms and third-party integrations",
+      "phase": "development",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Implement forms with client- and server-side validation",
+        "Add spam protection and rate limiting",
+        "Connect third-party services (e-mail delivery, newsletter, booking, maps, chat)",
+        "Add consent handling and privacy notices for personal data",
+        "Test success and failure paths of every integration"
+      ],
+      "validation": [
+        "vitest",
+        "playwright e2e",
+        "consent is collected before personal data is sent to third parties"
+      ],
+      "dependsOn": [
+        "core-development"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "responsive-implementation",
+      "name": "Responsive implementation",
+      "phase": "responsive",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Verify layouts at defined breakpoints (360, 768, 1024, 1440 px)",
+        "Fix overflow, touch target size and typography scaling issues",
+        "Serve responsive images (srcset/sizes, modern formats)",
+        "Check keyboard and touch interaction on all interactive components"
+      ],
+      "validation": [
+        "visual regression screenshots",
+        "no horizontal overflow at any breakpoint",
+        "touch targets at least 24x24 CSS px"
+      ],
+      "dependsOn": [
+        "core-development",
+        "forms-and-integrations"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "seo-accessibility",
+      "name": "SEO and accessibility",
+      "phase": "seo-accessibility",
+      "mode": "configure",
+      "notes": [
+        "Multiple locales — add hreflang annotations, localized metadata and per-locale sitemaps."
+      ],
+      "steps": [
+        "Add titles, meta descriptions, canonical URLs and Open Graph tags",
+        "Generate sitemap.xml and robots.txt",
+        "Add structured data (Organization, BreadcrumbList and page-specific types)",
+        "Fix semantic structure, landmarks, headings and form labels",
+        "Run automated accessibility checks and a manual keyboard/screen-reader pass"
+      ],
+      "validation": [
+        "axe-core: zero serious/critical violations",
+        "structured data validation",
+        "Lighthouse: accessibility >= 95, SEO >= 95"
+      ],
+      "dependsOn": [
+        "responsive-implementation",
+        "content-production"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "quality-assurance",
+      "name": "Quality assurance and visual validation",
+      "phase": "testing",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Run the full unit and end-to-end test suites",
+        "Execute critical user journeys in Chromium, Firefox and WebKit",
+        "Capture and review visual regression screenshots against approved designs",
+        "Check all links, forms and error pages",
+        "Log defects and verify fixes"
+      ],
+      "validation": [
+        "vitest",
+        "playwright e2e",
+        "visual regression screenshots",
+        "broken-link check"
+      ],
+      "dependsOn": [
+        "responsive-implementation",
+        "seo-accessibility"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "performance-optimization",
+      "name": "Performance optimization",
+      "phase": "performance",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Measure Lighthouse and Core Web Vitals on key templates",
+        "Optimize images, fonts and critical CSS",
+        "Reduce and split JavaScript bundles",
+        "Configure caching headers and CDN",
+        "Re-measure and compare against the budget"
+      ],
+      "validation": [
+        "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95",
+        "LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on key templates"
+      ],
+      "dependsOn": [
+        "responsive-implementation"
+      ],
+      "clientDocuments": [],
+      "generated": false
+    },
+    {
+      "id": "deployment-preparation",
+      "name": "Deployment preparation and handover",
+      "phase": "deployment",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Confirm production accounts, domain and DNS access provided by the client",
+        "Configure production environment variables and secrets with the client",
+        "Apply redirects and verify HTTPS",
+        "Deploy to production and run smoke tests",
+        "Set up uptime monitoring, analytics and backups",
+        "Complete the acceptance protocol and handover document with the client"
+      ],
+      "validation": [
+        "production smoke tests pass",
+        "broken-link check",
+        "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95"
+      ],
+      "dependsOn": [
+        "quality-assurance",
+        "performance-optimization",
+        "seo-accessibility"
+      ],
+      "clientDocuments": [
+        "acceptance-protocol",
+        "handover-document"
+      ],
+      "generated": false
+    },
+    {
+      "id": "maintenance-plan",
+      "name": "Maintenance and continuous improvement",
+      "phase": "maintenance",
+      "mode": "reuse",
+      "notes": [],
+      "steps": [
+        "Agree the maintenance scope and SLA with the client",
+        "Schedule dependency and security updates",
+        "Monitor uptime, errors and Core Web Vitals",
+        "Review analytics against KPIs and propose improvements",
+        "Handle change requests with estimates and approval"
+      ],
+      "validation": [
+        "eslint + tsc",
+        "vitest",
+        "no known high/critical vulnerabilities in dependencies"
+      ],
+      "dependsOn": [
+        "deployment-preparation"
+      ],
+      "clientDocuments": [
+        "maintenance-agreement",
+        "change-request"
+      ],
+      "generated": false
+    }
+  ],
+  "validationPlan": [
+    "brief schema validation passes",
+    "no unresolved blocking gaps",
+    "every external dependency has an owner",
+    "broken-link check",
+    "every indexed URL has a redirect or a kept equivalent",
+    "baseline Lighthouse and axe-core results stored for comparison",
+    "eslint + tsc",
+    "CI pipeline green on the scaffold",
+    "no secrets committed",
+    "all text colour pairs meet WCAG AA contrast",
+    "visual regression screenshots",
+    "design approval record signed",
+    "every page in the sitemap has approved content",
+    "every image has meaningful alt text or is marked decorative",
+    "vitest",
+    "preview deployment builds successfully",
+    "playwright e2e",
+    "consent is collected before personal data is sent to third parties",
+    "no horizontal overflow at any breakpoint",
+    "touch targets at least 24x24 CSS px",
+    "axe-core: zero serious/critical violations",
+    "structured data validation",
+    "Lighthouse: accessibility >= 95, SEO >= 95",
+    "Lighthouse: performance >= 90, accessibility >= 95, SEO >= 95",
+    "LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on key templates",
+    "production smoke tests pass",
+    "no known high/critical vulnerabilities in dependencies"
+  ],
+  "clientDocuments": [
+    {
+      "id": "client-brief-questionnaire",
+      "title": "Client brief questionnaire",
+      "purpose": "Collects the minimal NEXORA brief (purpose, outcome, audience, essential features) plus optional context from the client.",
+      "stage": "intake",
+      "fileName": "client-brief-questionnaire.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "commercial-offer",
+      "title": "Commercial offer / quotation",
+      "purpose": "Scope, price and timeline offer generated from the NEXORA project plan.",
+      "stage": "intake",
+      "fileName": "commercial-offer.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "service-agreement",
+      "title": "Website development service agreement",
+      "purpose": "Contract governing scope, deliverables, IP transfer, payment and acceptance.",
+      "stage": "intake",
+      "fileName": "service-agreement.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "data-processing-agreement",
+      "title": "Data processing agreement (GDPR/RODO)",
+      "purpose": "Required when NEXORA processes personal data on the client's behalf (forms, accounts, newsletter, analytics).",
+      "stage": "intake",
+      "fileName": "data-processing-agreement.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "design-approval",
+      "title": "Design approval record",
+      "purpose": "Client sign-off of the design system and key page designs before development.",
+      "stage": "design-system",
+      "fileName": "design-approval.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "content-and-assets-checklist",
+      "title": "Content and assets request checklist",
+      "purpose": "List of texts, images, logo and brand materials requested from the client.",
+      "stage": "content",
+      "fileName": "content-and-assets-checklist.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "acceptance-protocol",
+      "title": "Acceptance protocol",
+      "purpose": "Formal acceptance of the delivered website against the agreed scope and validation results.",
+      "stage": "deployment",
+      "fileName": "acceptance-protocol.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "handover-document",
+      "title": "Handover document",
+      "purpose": "Accounts, access transfer, operating instructions and maintenance contacts handed to the client.",
+      "stage": "deployment",
+      "fileName": "handover-document.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "maintenance-agreement",
+      "title": "Maintenance and support agreement (SLA)",
+      "purpose": "Post-delivery maintenance scope, response times and pricing.",
+      "stage": "maintenance",
+      "fileName": "maintenance-agreement.docx",
+      "status": "pending-template"
+    },
+    {
+      "id": "change-request",
+      "title": "Change request form",
+      "purpose": "Records post-delivery change requests and their estimate and approval.",
+      "stage": "maintenance",
+      "fileName": "change-request.docx",
+      "status": "pending-template"
+    }
+  ],
+  "readiness": "ready-with-assumptions",
+  "blockingQuestions": []
+}

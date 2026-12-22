@@ -18,20 +18,21 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 ## 3. PR preparation checklist
 
 - [ ] Source/target branches correct
-- [ ] Full diff inspected; no unrelated changes
+- [ ] Full diff inspected; no changes outside the PR's topic or topics (NEXORA-OP-1 §2.3)
 - [ ] No secrets, credentials, personal or client data (NEXORA-OP-1 §6)
 - [ ] Architecture consistent with `docs/architecture/OVERVIEW.md`; ADR added for significant changes
 - [ ] Docs and `docs/STATUS.md` updated
 - [ ] Tests added/updated for behaviour changes
-- [ ] Description follows `.github/pull_request_template.md` (scope, risks, limitations, verification)
+- [ ] Description follows `.github/pull_request_template.md` (scope, risks, limitations, verification); a bundled PR names
+      every topic it carries
 
 ## 4. Validation signals to inspect after each push
 
 | Signal | Where |
 | --- | --- |
-| CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit | GitHub Actions |
+| CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit; the separate `dev-audit` job (all dependencies, dev included; not a required check, but `npm run merge-pr` refuses a head with any failed check) | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
-| Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
+| Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
@@ -73,7 +74,12 @@ follows them (NEXORA-OP-1 §8a).
 The agent merges every ready PR it opened, permission-core PRs included (the policy, the hook, the gate, CI,
 `.claude` settings, `package.json` scripts), with no go-ahead from the user (NEXORA-OP-1 §2.5, user decision of
 2026-12-20). The gate merges only a PR opened by the account it runs as (the PR's `user.login` against `gh api
-user`); a PR opened by anyone else is left to the user.
+user`); a PR opened by anyone else is left to the user. That includes Dependabot's PRs: the weekly version updates
+configured in [`.github/dependabot.yml`](../../.github/dependabot.yml) (npm and GitHub Actions, directory `/`, a
+small open-PR limit) are opened by `dependabot[bot]`, so the gate refuses them (exit 1) and the user reviews and
+merges them. Major updates of `@types/node` are ignored there: it follows the minimum supported Node version, and
+CI would pass a newer major. Turning on Dependabot alerts and security updates is a repository setting only the user
+changes (NEXORA-OP-1 §4); the agent does not change it.
 
 After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) a merge needs a settled Graphify
 review made for this PR (on the head as on an older commit, a commit shared with another PR, reviewed only for that
@@ -131,10 +137,13 @@ it (NEXORA-OP-1 §2.5, §11).
 2. `npm run merge-pr -- <n> --head <sha>` — re-checks everything, merges exactly that head SHA (a merge commit by
    default) and confirms the PR is merged.
 3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
-   report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
+   report the stage with status `MERGED — VERIFIED`. Then clean up the unused
+   branches: check that GitHub deleted the PR's branch, and remove the local branches and worktrees that are fully in
+   `origin/main` with `git branch -d` and `git worktree remove`, never with `--force`, after checking each worktree
+   for ignored files such as `out/projects/`, which git deletes without a warning (NEXORA-OP-1 §2.5).
 4. Nothing about Graphify is left for after the merge: Graphify does not review a merged PR. The report states
-   which review covered the head — Graphify's own, or Graphify's review of an older commit after which only the
-   ledger changed (naming that commit) (NEXORA-OP-1 §11).
+   which review covered the head — Graphify's own, or Graphify's review of an older commit, an ancestor of the head,
+   after which only the ledger changed (naming that commit) (NEXORA-OP-1 §11).
 
 Only a completed Graphify run whose title carries its verdict (a score out of 5, e.g. "5/5 · Safe to merge") is a
 review; "Not reviewed: …" and the placeholder "Review started for this commit" (completed when Graphify's wait ends,
@@ -156,7 +165,7 @@ nothing was merged; the log says which.
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | push, pull_request | `verify` (Node 22: lint, typecheck, test, policy check, build, CLI smoke test, production dependency audit) |
+| `.github/workflows/ci.yml` | push, pull_request | `verify` (Node 22: lint, typecheck, test, policy check, build, CLI smoke test, production dependency audit; the required check); `dev-audit` (`npm audit --include=dev --audit-level=high` over the lockfile, no install; not required). Every actions/checkout step sets `persist-credentials: false`. |
 
 Web and Apple pipelines are kept separate: Apple (Xcode/simulator) jobs, if ever needed, go into their own
 workflow on `macos-*` runners and must not block Web validation. Paid runners or external CI services require

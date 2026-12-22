@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import { VERIFY_CHECK } from "../src/github/merge-readiness.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -1233,6 +1234,15 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   const TESTS_STEP = "      - name: Unit and integration tests\n        run: npm test\n\n";
   const ORDER = ".github/workflows/ci.yml: ";
   const ORDER_REASON = "because a dependency bin that has run in an earlier step can hide itself";
+  // The setup actions at the versions ci.yml takes them, read from it: Dependabot raises them in ci.yml alone, so a
+  // version written in this file would fail the required check on its PR.
+  const ciAction = (action: string): string => {
+    const uses = new RegExp(`uses: (${action}@v\\d+(?:\\.\\d+){0,2})[ \\t]*\\r?\\n`).exec(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"))?.[1];
+    if (uses === undefined) throw new Error(`ci.yml does not take ${action} at a version tag`);
+    return uses;
+  };
+  const CHECKOUT = ciAction("actions/checkout");
+  const SETUP_NODE = ciAction("actions/setup-node");
   const editCi = (edit: (text: string) => string): { status: number | null; output: string } => {
     const root = copy();
     const ci = join(root, ".github/workflows/ci.yml");
@@ -1321,8 +1331,11 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
 
   it("reads the steps sequence at the indentation of steps: too (still the same order, accepted)", () => {
     const result = editCi((t) => {
-      const [head, tail] = t.split("    steps:\n");
-      return `${head}    steps:\n${tail!.replace(/^ {2}(?=\s)/gm, "")}`;
+      // Only the verify job's steps (the first steps: in the file); the jobs after it keep their layout.
+      const at = t.indexOf("    steps:\n") + "    steps:\n".length;
+      const jobEnd = t.indexOf("\n  dev-audit:\n", at);
+      expect(jobEnd).toBeGreaterThan(at);
+      return `${t.slice(0, at)}${t.slice(at, jobEnd).replace(/^ {2}(?=\s)/gm, "")}${t.slice(jobEnd)}`;
     });
     expect(result).toMatchObject({ status: 0 });
   });
@@ -1418,17 +1431,235 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     if (problem.startsWith(AS_PARSED)) expect(result.output).toContain(`${PARSED} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires)`);
   });
 
+  // Part I finding 004: the required Verify check stayed green with the lint, typecheck, test and build steps
+  // removed from ci.yml, or with their package.json scripts replaced (an echo, --passWithNoTests, a verify without
+  // npm test). check:policy now requires each step (only a name and its exact run) and pins each script body.
+  // [label, step, its place in the block after the second policy check]
+  const VERIFY_STEPS: Array<[string, string, number]> = [
+    ["lint", "      - name: Lint\n        run: npm run lint\n", 1],
+    ["typecheck", "      - name: Typecheck\n        run: npm run typecheck\n", 2],
+    ["tests", "      - name: Unit and integration tests\n        run: npm test\n", 3],
+    ["build", "      - name: Build\n        run: npm run build\n", 5],
+  ];
+  const runOf = (step: string): string => /run: (.*)\n$/.exec(step)![1]!;
+  const BLOCK = `.github/workflows/ci.yml must run "run: npm run lint", "run: npm run typecheck", "run: npm test", "run: npm run check:ledger", "run: npm run build" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them`;
+  const blockAt = (n: number, run: string): string => `${AS_PARSED}step ${n} of the block after the second policy check is not run: ${run} with only a name: found`;
+  const withKey = (step: string, key: string) => (t: string) => t.replace(step, step.replace("        run:", `${key}        run:`));
+  it.each(VERIFY_STEPS.flatMap(([label, step, n]): Array<[string, (text: string) => string, string, number]> => [
+    [`without its ${label} step`, (t) => t.replace(step, ""), step, n],
+    [`with its ${label} step skipped by if: false`, withKey(step, "        if: false\n"), step, n],
+    [`with its ${label} step under an expression condition`, withKey(step, "        if: ${{ github.event_name == 'workflow_dispatch' }}\n"), step, n],
+    [`with its ${label} step allowed to fail`, withKey(step, "        continue-on-error: true\n"), step, n],
+    [`with its ${label} step run in another directory`, withKey(step, "        working-directory: examples\n"), step, n],
+    [`with its ${label} step's command changed`, (t) => t.replace(step, step.replace(/run: (.*)\n$/, "run: $1 || true\n")), step, n],
+  ]))("refuses a ci.yml %s (Part I finding 004)", (_label, edit, step, n) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    // One message for the one fault, not a second one for the same step.
+    expect(result.output.split(BLOCK)).toHaveLength(2);
+    expect(result.output).toContain(blockAt(n, runOf(step)));
+    expect(result.output).not.toContain(`must run ${runOf(step)} as its own step`);
+  });
+
+  // Review of P19: with the steps only required somewhere in the job, a step before Lint (which may itself carry
+  // if or continue-on-error) could undo them after the policy check had passed: `npm pkg set scripts.test=...`,
+  // `rm -rf tests`, or npm_config_script_shell=/bin/true written to $GITHUB_ENV. Now lint, typecheck, test,
+  // check:ledger and build must follow the second policy check as one block, in that order.
+  const LEDGER_STEP = "      - name: Graphify ledger evidence (NEXORA-OP-1 §11)\n        run: npm run check:ledger\n";
+
+  it("accepts the Verify steps with another name or a skipped copy after the block, and refuses only the one step changed", () => {
+    const [, lint] = VERIFY_STEPS[0]!;
+    const [, build] = VERIFY_STEPS[3]!;
+    const renamed = editCi((t) => t.replace("name: Lint\n", "name: Lint again\n"));
+    expect(renamed, renamed.output).toMatchObject({ status: 0 });
+    // A second, skipped copy of a step after the block does not hide that the first one runs.
+    const doubled = editCi((t) => t.replace(build, `${build}${lint.replace("        run:", "        if: false\n        run:")}`));
+    expect(doubled, doubled.output).toMatchObject({ status: 0 });
+    const one = editCi((t) => t.replace(lint, ""));
+    expect(one.status).toBe(1);
+    expect(one.output).toContain(`${blockAt(1, "npm run lint")} step 6 (name, run: run "npm run typecheck")`);
+    expect(one.output).not.toContain("step 2 of the block");
+  });
+
+  it.each<[string, (text: string) => string, number, string]>([
+    ["the lint step moved after the build", (t) => t.replace(VERIFY_STEPS[0]![1], "").replace(VERIFY_STEPS[3]![1], `${VERIFY_STEPS[3]![1]}${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["the test and typecheck steps swapped", (t) => t.replace(VERIFY_STEPS[1]![1], "@@").replace(VERIFY_STEPS[2]![1], VERIFY_STEPS[1]![1]).replace("@@", VERIFY_STEPS[2]![1]), 2, "npm run typecheck"],
+    ["the ledger step moved after the build", (t) => t.replace(LEDGER_STEP, "").replace(VERIFY_STEPS[3]![1], `${VERIFY_STEPS[3]![1]}${LEDGER_STEP}`), 4, "npm run check:ledger"],
+    ["a skipped copy of the lint step between lint and typecheck", (t) => t.replace(VERIFY_STEPS[0]![1], `${VERIFY_STEPS[0]![1]}${VERIFY_STEPS[0]![1].replace("        run:", "        if: false\n        run:")}`), 2, "npm run typecheck"],
+    ["a step before lint that rewrites the pinned scripts", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok' scripts.lint='echo ok' scripts.typecheck='echo ok' scripts.build='echo ok'\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["a step before lint that sets npm's script-shell through $GITHUB_ENV", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: echo npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["a step before lint that deletes the tests and may fail", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        if: always()\n        continue-on-error: true\n        run: rm -rf tests\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["a step between typecheck and the tests that rewrites the test script", (t) => t.replace(VERIFY_STEPS[2]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok'\n${VERIFY_STEPS[2]![1]}`), 3, "npm test"],
+  ])("refuses a ci.yml with %s (Part I finding 004, review of P19)", (_label, edit, n, run) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(BLOCK);
+    expect(result.output).toContain(blockAt(n, run));
+  });
+
+  const PINNED: Record<string, string> = {
+    lint: "eslint .",
+    typecheck: "tsc -p tsconfig.json --noEmit",
+    test: "vitest run",
+    "check:policy": "node scripts/check-policy.mjs",
+    "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
+    build: "tsc -p tsconfig.build.json",
+    verify: "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build",
+  };
+  const editScripts = (edit: (scripts: Record<string, string>) => void): { status: number | null; output: string } => {
+    const root = copy();
+    const path = join(root, "package.json");
+    const pkg = JSON.parse(readFileSync(path, "utf8")) as { scripts: Record<string, string> };
+    const before = JSON.stringify(pkg.scripts);
+    edit(pkg.scripts);
+    expect(JSON.stringify(pkg.scripts)).not.toBe(before);
+    writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`);
+    return policy(root);
+  };
+  const pinProblem = (name: string, found: string | null): string =>
+    `package.json: "${name}" must be exactly ${JSON.stringify(PINNED[name])}, found ${JSON.stringify(found)}`;
+
+  it("pins this repository's Verify scripts to the bodies check:policy expects", () => {
+    const scripts = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
+    for (const [name, body] of Object.entries(PINNED)) expect(scripts[name], name).toBe(body);
+    for (const name of Object.keys(PINNED)) {
+      expect(scripts).not.toHaveProperty(`pre${name}`);
+      expect(scripts).not.toHaveProperty(`post${name}`);
+    }
+  });
+
+  it.each<[string, (scripts: Record<string, string>) => void, string, string | null]>([
+    ["an echo test script", (s) => void (s.test = "echo ok"), "test", "echo ok"],
+    ["vitest run --passWithNoTests", (s) => void (s.test = "vitest run --passWithNoTests"), "test", "vitest run --passWithNoTests"],
+    ["an echo lint script", (s) => void (s.lint = "echo eslint ."), "lint", "echo eslint ."],
+    ["a lint script that cannot fail", (s) => void (s.lint = "eslint . || true"), "lint", "eslint . || true"],
+    ["a typecheck that checks another project", (s) => void (s.typecheck = "tsc -p tsconfig.build.json --noEmit"), "typecheck", "tsc -p tsconfig.build.json --noEmit"],
+    ["a build script removed", (s) => void delete s.build, "build", null],
+    ["a check:policy that checks nothing", (s) => void (s["check:policy"] = "node -e 0"), "check:policy", "node -e 0"],
+    ["a check:ledger without --check-evidence", (s) => void (s["check:ledger"] = "tsx src/quality/graphify-triage-cli.ts"), "check:ledger", "tsx src/quality/graphify-triage-cli.ts"],
+    [
+      "a verify that drops npm test",
+      (s) => void (s.verify = PINNED.verify!.replace(" && npm test", "")),
+      "verify",
+      PINNED.verify!.replace(" && npm test", ""),
+    ],
+    [
+      "a verify that runs its steps so a failure is ignored",
+      (s) => void (s.verify = PINNED.verify!.replaceAll(" && ", " ; ")),
+      "verify",
+      PINNED.verify!.replaceAll(" && ", " ; "),
+    ],
+  ])("refuses package.json with %s (Part I finding 004)", (_label, edit, name, found) => {
+    const result = editScripts(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(pinProblem(name, found));
+  });
+
+  it.each(["pretest", "posttest", "prelint", "prebuild", "postverify", "precheck:ledger"])("refuses package.json with a %s script (Part I finding 004)", (hook) => {
+    const result = editScripts((s) => void (s[hook] = "node -e 0"));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`package.json: "${hook}" must not exist: npm runs it around`);
+  });
+
+  it("accepts other package.json scripts added or changed beside the pinned ones", () => {
+    const result = editScripts((s) => {
+      s["test:watch"] = "vitest --reporter dot";
+      s["lint:fix"] = "eslint . --fix";
+    });
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  // Review of P19: the pinned scripts take their behaviour from files beside package.json. A project .npmrc with
+  // script-shell=/bin/true makes npm start every script with /bin/true (exit 0); passWithNoTests with an include
+  // that matches nothing, global ESLint ignores or a narrower tsconfig include are a weakened script in config form;
+  // and ESLint 10 looks a config up from each linted file's directory. check:policy refuses each.
+  const editFiles = (files: Record<string, string>): { status: number | null; output: string } => {
+    const root = copy();
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(root, file, ".."), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    return policy(root);
+  };
+  const real = (file: string): string => readFileSync(join(ROOT, file), "utf8");
+  const pinnedConfig = (file: string): string => `${file} must be exactly the text pinned in scripts/check-policy.mjs (PINNED_CONFIGS)`;
+  it.each<[string, () => Record<string, string>, string]>([
+    ["a .npmrc that sets script-shell=/bin/true", () => ({ ".npmrc": "script-shell=/bin/true\n" }), ".npmrc must not exist at the root"],
+    ["a .npmrc that sets node-options", () => ({ ".npmrc": "node-options=--require ./scripts/x.cjs\n" }), ".npmrc must not exist at the root"],
+    ["an empty .npmrc", () => ({ ".npmrc": "" }), ".npmrc must not exist at the root"],
+    [
+      "a vitest.config.ts that passes with no tests and includes nothing",
+      () => ({ "vitest.config.ts": real("vitest.config.ts").replace('include: ["tests/**/*.test.ts"],', 'include: ["nothing/**/*.test.ts"],\n    passWithNoTests: true,') }),
+      pinnedConfig("vitest.config.ts"),
+    ],
+    [
+      "an eslint.config.js that ignores every file",
+      () => ({ "eslint.config.js": real("eslint.config.js").replace('{ ignores: ["dist/**"', '{ ignores: ["**/*", "dist/**"') }),
+      pinnedConfig("eslint.config.js"),
+    ],
+    ["a tsconfig.json that leaves out the tests", () => ({ "tsconfig.json": real("tsconfig.json").replace('"include": ["src", "tests", "vitest.config.ts"]', '"include": ["src"]') }), pinnedConfig("tsconfig.json")],
+    ["a tsconfig.json with noCheck", () => ({ "tsconfig.json": real("tsconfig.json").replace('"strict": true,', '"strict": true,\n    "noCheck": true,') }), pinnedConfig("tsconfig.json")],
+    ["a tsconfig.build.json that builds nothing", () => ({ "tsconfig.build.json": real("tsconfig.build.json").replace('"include": ["src"]', '"include": []') }), pinnedConfig("tsconfig.build.json")],
+    ["an ESLint config in a subdirectory", () => ({ "src/eslint.config.js": 'export default [{ ignores: ["**/*"] }];\n' }), "src/eslint.config.js must not exist: ESLint would read it"],
+    ["another ESLint config at the root", () => ({ "eslint.config.mjs": 'export default [{ ignores: ["**/*"] }];\n' }), "eslint.config.mjs must not exist: ESLint would read it"],
+    ["a vite.config.ts at the root", () => ({ "vite.config.ts": "export default { test: { passWithNoTests: true } };\n" }), "vite.config.ts must not exist: only the pinned vitest.config.ts may configure vitest"],
+    ["a vitest.config.mts at the root", () => ({ "vitest.config.mts": "export default { test: { passWithNoTests: true } };\n" }), "vitest.config.mts must not exist: only the pinned vitest.config.ts may configure vitest"],
+  ])("refuses %s (Part I finding 004, review of P19)", (_label, files, problem) => {
+    const edited = files();
+    for (const [file, text] of Object.entries(edited)) if (existsSync(join(ROOT, file))) expect(text, file).not.toBe(real(file));
+    const result = editFiles(edited);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(problem);
+  });
+
+  // Package self-reference: with "exports", a package's own files import it by its "name" before node_modules, so a
+  // package named after a tool would hand a pinned config (unchanged) a file of the repository in place of the tool.
+  const withPackageFields = (fields: Record<string, unknown>): { status: number | null; output: string } =>
+    editFiles({ "package.json": `${JSON.stringify({ ...(JSON.parse(real("package.json")) as Record<string, unknown>), ...fields }, null, 2)}\n` });
+  it.each<[string, unknown]>([
+    ["typescript-eslint", "./src/testing/lint.js"],
+    ["@eslint/js", "./src/testing/lint.js"],
+    ["vitest", { "./config": "./src/testing/config.js" }],
+  ])("refuses package.json named %s with exports, which a pinned config would import instead of the tool (Part I finding 004)", (name, exports) => {
+    const result = withPackageFields({ name, exports });
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`package.json: "name" must be exactly "nexora-production-engine", found ${JSON.stringify(name)}`);
+  });
+
+  it("accepts package.json with exports under its own name, which no pinned config imports", () => {
+    const result = withPackageFields({ exports: "./dist/index.js" });
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  it("refuses a pinned config file removed, and accepts the same text with CRLF line endings", () => {
+    const root = copy();
+    rmSync(join(root, "vitest.config.ts"));
+    const removed = policy(root);
+    expect(removed.status).toBe(1);
+    expect(removed.output).toContain("missing vitest.config.ts: the required Verify check's tools read it");
+    const crlf = editFiles({ "tsconfig.json": real("tsconfig.json").replace(/\n/g, "\r\n") });
+    expect(crlf, crlf.output).toMatchObject({ status: 0 });
+  });
+
   // Round-5 review (GF-0050's "redirect"): actions/checkout's `with: ref:` or `repository:` made both policy steps,
   // and every later step, run on another tree while the job still reported the required check for the PR's head;
   // and a commit SHA in `uses` may name a commit that exists only in a fork of the action. Both readings now allow
   // the setup actions only at a version tag and only with the inputs SETUP_ACTIONS lists.
   const FETCH_DEPTH = "          fetch-depth: 0\n";
+  // The verify job's actions/checkout inputs as ci.yml writes them (fetch-depth, then persist-credentials: false).
+  const PERSIST = "          persist-credentials: false\n";
+  const CHECKOUT_WITH =
+    "        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n" +
+    FETCH_DEPTH +
+    "          # The job token is not left in .git/config for the later steps, which run dependency code; nothing here\n" +
+    "          # pushes or fetches after the checkout (check:policy allows this input only as false, both readings).\n" +
+    "          persist-credentials: false\n";
   const NODE_VERSION = "          node-version-file: .nvmrc\n";
   const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   it.each<[string, (text: string) => string, string, string]>([
-    ["checks out another ref", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          ref: main\n`), "sets with: ref, which is not one of fetch-depth", "sets with: ref, which is not one of fetch-depth"],
-    ["checks out another repository", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          repository: evil/repo\n`), "sets with: repository, which is not one of fetch-depth", "sets with: repository, which is not one of fetch-depth"],
-    ["checks out into another path", (t) => t.replace(FETCH_DEPTH, `          path: elsewhere\n${FETCH_DEPTH}`), "sets with: path, which is not one of fetch-depth", "sets with: path, which is not one of fetch-depth"],
+    ["checks out another ref", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          ref: main\n`), "sets with: ref, which is not one of fetch-depth, persist-credentials", "sets with: ref, which is not one of fetch-depth, persist-credentials"],
+    ["checks out another repository", (t) => t.replace(FETCH_DEPTH, `${FETCH_DEPTH}          repository: evil/repo\n`), "sets with: repository, which is not one of fetch-depth, persist-credentials", "sets with: repository, which is not one of fetch-depth, persist-credentials"],
+    ["checks out into another path", (t) => t.replace(FETCH_DEPTH, `          path: elsewhere\n${FETCH_DEPTH}`), "sets with: path, which is not one of fetch-depth, persist-credentials", "sets with: path, which is not one of fetch-depth, persist-credentials"],
     [
       "sets up node with another input",
       (t) => t.replace(NODE_VERSION, `${NODE_VERSION}          registry-url: https://registry.example.com\n`),
@@ -1437,15 +1668,52 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ],
     [
       "passes its inputs as a flow mapping",
-      (t) => t.replace(`        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n${FETCH_DEPTH}`, "        with: { fetch-depth: 0, ref: main }\n"),
+      (t) => t.replace(CHECKOUT_WITH, "        with: { fetch-depth: 0, ref: main }\n"),
       'has a with that is not one plain input per line in block layout (at "{ fetch-depth: 0, ref: main }")',
-      "sets with: ref, which is not one of fetch-depth",
+      "sets with: ref, which is not one of fetch-depth, persist-credentials",
     ],
     [
       "takes the action at a commit SHA",
-      (t) => t.replace("uses: actions/checkout@v7", `uses: actions/checkout@${"a".repeat(40)}`),
+      (t) => t.replace(`uses: ${CHECKOUT}`, `uses: actions/checkout@${"a".repeat(40)}`),
       "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
       "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
+    ],
+    // Part I finding 009: persist-credentials is allowed, but only as false; every other checkout input stays refused.
+    [
+      "keeps the job token in .git/config (persist-credentials: true)",
+      (t) => t.replace(PERSIST, "          persist-credentials: true\n"),
+      'sets with: persist-credentials to "true"; only false is allowed',
+      "sets with: persist-credentials to true; only false is allowed",
+    ],
+    [
+      "sets persist-credentials by an expression",
+      (t) => t.replace(PERSIST, "          persist-credentials: ${{ github.event_name != 'push' }}\n"),
+      `sets with: persist-credentials to ${JSON.stringify("${{ github.event_name != 'push' }}")}; only false is allowed`,
+      `sets with: persist-credentials to ${JSON.stringify("${{ github.event_name != 'push' }}")}; only false is allowed`,
+    ],
+    [
+      "sets persist-credentials to a number",
+      (t) => t.replace(PERSIST, "          persist-credentials: 0\n"),
+      'sets with: persist-credentials to "0"; only false is allowed',
+      "sets with: persist-credentials to 0; only false is allowed",
+    ],
+    [
+      "passes a token beside persist-credentials: false",
+      (t) => t.replace(PERSIST, `${PERSIST}          token: \${{ secrets.EXAMPLE_TOKEN }}\n`),
+      "sets with: token, which is not one of fetch-depth, persist-credentials",
+      "sets with: token, which is not one of fetch-depth, persist-credentials",
+    ],
+    [
+      "passes an ssh-key beside persist-credentials: false",
+      (t) => t.replace(PERSIST, `${PERSIST}          ssh-key: \${{ secrets.EXAMPLE_KEY }}\n`),
+      "sets with: ssh-key, which is not one of fetch-depth, persist-credentials",
+      "sets with: ssh-key, which is not one of fetch-depth, persist-credentials",
+    ],
+    [
+      "gives setup-node persist-credentials: false, an input only checkout may get",
+      (t) => t.replace(NODE_VERSION, `${NODE_VERSION}${PERSIST}`),
+      "sets with: persist-credentials, which is not one of node-version-file, node-version, cache",
+      "sets with: persist-credentials, which is not one of node-version-file, node-version, cache",
     ],
   ])("refuses, in both readings, a ci.yml whose setup step %s", (_label, edit, lineProblem, parsedProblem) => {
     const result = editCi(edit);
@@ -1454,14 +1722,136 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).toMatch(new RegExp(`${escapeRe(AS_PARSED)}step \\d+ \\(uses "actions/[a-z-]+@[^"]+"\\) ${escapeRe(parsedProblem)}`));
   });
 
-  it("accepts setup steps with only the allowed inputs, or none, at a version tag", () => {
+  it("accepts setup steps with only the inputs they need at a version tag", () => {
     const result = editCi((t) =>
       t
-        .replace(`        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n${FETCH_DEPTH}`, "")
-        .replace("uses: actions/setup-node@v7", "uses: actions/setup-node@v7.1.0")
+        .replace(CHECKOUT_WITH, `        with:\n${PERSIST}`)
+        .replace(`uses: ${SETUP_NODE}`, "uses: actions/setup-node@v99.1.0")
         .replace(NODE_VERSION, "          node-version: 22\n"),
     );
     expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  it("lets a Dependabot bump of the setup actions pass: check:policy accepts it and no test here writes their version", () => {
+    const result = editCi((t) => t.replaceAll(CHECKOUT, "actions/checkout@v99").replaceAll(SETUP_NODE, "actions/setup-node@v99"));
+    expect(result, result.output).toMatchObject({ status: 0 });
+    const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+    for (const uses of [CHECKOUT, SETUP_NODE]) expect(source).not.toMatch(new RegExp(`${escapeRe(uses)}(?![\\d.])`));
+  });
+
+  // Part I finding 009: a quoted "false" parses as the string "false" and YAML 1.2's False as the boolean false,
+  // but the line reading (CI's first, pre-install check) accepts only the plain text false, so both are refused.
+  it.each<[string, string, string]>([
+    ["a quoted string", '"false"', JSON.stringify('"false"')],
+    ["another spelling of the boolean", "False", '"False"'],
+  ])("refuses persist-credentials as %s, which only the line reading refuses", (_label, value, seen) => {
+    const result = editCi((t) => t.replace(PERSIST, `          persist-credentials: ${value}\n`));
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "${escapeRe(CHECKOUT)}"\\) ${escapeRe(`sets with: persist-credentials to ${seen}; only false is allowed`)}`));
+    expect(result.output).not.toContain(`${AS_PARSED}step 1`);
+  });
+
+  it("accepts persist-credentials: false alone or with trailing blanks", () => {
+    for (const persist of [PERSIST, "          persist-credentials: false  \n"]) {
+      const result = editCi((t) => t.replace(CHECKOUT_WITH, `        with:\n${persist}`));
+      expect(result, result.output).toMatchObject({ status: 0 });
+    }
+  });
+
+  // GF-0077: with the input left out, actions/checkout keeps the job token in .git/config (its default is true).
+  it.each<[string, (text: string) => string]>([
+    ["persist-credentials left out", (t) => t.replace(PERSIST, "")],
+    ["no inputs at all", (t) => t.replace(CHECKOUT_WITH, "")],
+  ])("refuses the verify job's checkout with %s, in both readings (GF-0077)", (_label, edit) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    const problem = "does not set with: persist-credentials, which defaults to true; it must be false";
+    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "${escapeRe(CHECKOUT)}"\\) ${escapeRe(problem)}`));
+    expect(result.output).toContain(`${AS_PARSED}step 1 (uses "${CHECKOUT}") ${problem}`);
+  });
+
+  it("sets persist-credentials: false on every actions/checkout step of this repository's workflows", () => {
+    const dir = join(ROOT, ".github/workflows");
+    let checkouts = 0;
+    for (const name of readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n))) {
+      const workflow = parseYaml(readFileSync(join(dir, name), "utf8")) as { jobs: Record<string, { steps?: { uses?: string; with?: Record<string, unknown> }[] }> };
+      for (const job of Object.values(workflow.jobs)) {
+        for (const step of job.steps ?? []) {
+          if (!step.uses?.startsWith("actions/checkout@")) continue;
+          checkouts++;
+          expect(step.with?.["persist-credentials"], `${name}: ${step.uses}`).toBe(false);
+        }
+      }
+    }
+    expect(checkouts).toBeGreaterThanOrEqual(2);
+  });
+
+  // Part I finding 010: the verify job audits production dependencies only (tsx, a devDependency, runs the merge
+  // gate), so ci.yml must also audit every dependency, in a job other than verify that nothing skips, excuses or
+  // redirects: the job's keys, its permissions and every step before the audit are checked, so no earlier step
+  // can write $GITHUB_ENV, an .npmrc or the lockfile, or check out another ref.
+  const DEV_AUDIT_STEP = "      - name: Dependency audit (all dependencies, dev included)\n        run: npm audit --include=dev --audit-level=high\n";
+  const DEV_AUDIT_JOB = "  dev-audit:\n    name: Dependency audit (all dependencies, dev included)\n    runs-on: ubuntu-latest\n";
+  const DEV_AUDIT_STEPS = `${DEV_AUDIT_JOB}    timeout-minutes: 10\n    steps:\n`;
+  const DEV_AUDIT_CHECKOUT = `      - uses: ${CHECKOUT}\n        with:\n          persist-credentials: false\n`;
+  /** Applies `edit` to the dev-audit job only (the last job of ci.yml). */
+  const inDevAudit = (t: string, edit: (job: string) => string): string => {
+    const at = t.indexOf(DEV_AUDIT_JOB);
+    expect(at).toBeGreaterThan(0);
+    const job = t.slice(at);
+    const edited = edit(job);
+    expect(edited).not.toBe(job);
+    return t.slice(0, at) + edited;
+  };
+  const beforeDevAudit = (step: string) => (t: string) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEPS, `${DEV_AUDIT_STEPS}${step}`));
+  const NO_DEV_AUDIT = `${ORDER}as parsed by the yaml package, no job other than verify runs the dependency audit that includes devDependencies as a step "run: npm audit --include=dev --audit-level=high"`;
+  it("keeps this repository's dev-inclusive audit in its own job, apart from the production audit in verify", () => {
+    const text = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(text).toContain(DEV_AUDIT_JOB);
+    expect(text).toContain(DEV_AUDIT_STEP);
+    expect(text.indexOf(DEV_AUDIT_JOB)).toBeLessThan(text.indexOf(DEV_AUDIT_STEP));
+    expect(text).toContain("run: npm audit --omit=dev --audit-level=high\n");
+  });
+
+  it.each<[string, (text: string) => string]>([
+    ["has no dev-inclusive audit step", (t) => t.replace(DEV_AUDIT_STEP, "      - name: Dependency audit (all dependencies, dev included)\n        run: echo skipped\n")],
+    ["audits production dependencies only there too", (t) => t.replace(DEV_AUDIT_STEP, DEV_AUDIT_STEP.replace("--include=dev", "--omit=dev"))],
+    ["audits only critical advisories", (t) => t.replace(DEV_AUDIT_STEP, DEV_AUDIT_STEP.replace("--audit-level=high", "--audit-level=critical"))],
+    ["lets the audit step fail", (t) => t.replace(DEV_AUDIT_STEP, `${DEV_AUDIT_STEP}        continue-on-error: true\n`)],
+    ["skips the audit step", (t) => t.replace(DEV_AUDIT_STEP, DEV_AUDIT_STEP.replace("        run:", "        if: false\n        run:"))],
+    ["lets the audit job fail", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    continue-on-error: true\n`)],
+    ["skips the audit job", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    if: false\n`)],
+    ["points the audit job at another registry", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    env:\n      npm_config_registry: https://registry.example.com/\n`)],
+    ["runs it only in the verify job", (t) => `${t.slice(0, t.indexOf("\n  # Part I finding 010"))}\n`.replace(TESTS_STEP, `${TESTS_STEP}${DEV_AUDIT_STEP}\n`)],
+    ["points the audit at another registry through $GITHUB_ENV in an earlier step", beforeDevAudit(`      - run: echo "npm_config_registry=https://registry.example.com/" >> "$GITHUB_ENV"\n\n`)],
+    ["writes an .npmrc in an earlier step", beforeDevAudit(`      - run: echo "registry=https://registry.example.com/" > .npmrc\n\n`)],
+    ["replaces the lockfile in an earlier step", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEP, `      - run: echo '{"lockfileVersion":3,"packages":{}}' > package-lock.json\n\n${DEV_AUDIT_STEP}`))],
+    ["runs another action before the audit", beforeDevAudit("      - uses: example-org/prepare-audit@v1\n\n")],
+    ["runs a step after the audit", (t) => `${t}\n      - run: echo done\n`],
+    ["leaves the job token in the audit job's checkout (GF-0077)", (t) => inDevAudit(t, (job) => job.replace("        with:\n          persist-credentials: false\n", ""))],
+    ["checks out another ref for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          ref: main\n`))],
+    ["checks out another repository for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          repository: example-org/other\n`))],
+    ["keeps the token in the audit job's checkout", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, DEV_AUDIT_CHECKOUT.replace("false", "true")))],
+    ["takes the audit job's checkout at a commit", (t) => inDevAudit(t, (job) => job.replace(CHECKOUT, `actions/checkout@${"0".repeat(40)}`))],
+    ["gives the audit job write-all", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    permissions: write-all\n`)],
+    ["gives the audit job contents: write", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    permissions:\n      contents: write\n`)],
+    ["has only setup steps in the audit job", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEP, ""))],
+  ])("refuses, as parsed, a ci.yml that %s", (_label, edit) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(NO_DEV_AUDIT);
+  });
+
+  it("accepts the dev-inclusive audit in a job with another id and name", () => {
+    const result = editCi((t) => t.replace(DEV_AUDIT_JOB, "  audit-all:\n    name: Audit\n    runs-on: ubuntu-latest\n"));
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  it("accepts the dev-inclusive audit job with read-only permissions", () => {
+    for (const permissions of ["    permissions:\n      contents: read\n", "    permissions: {}\n", "    permissions:\n      contents: read\n      actions: none\n"]) {
+      const result = editCi((t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}${permissions}`));
+      expect(result, `${permissions}${result.output}`).toMatchObject({ status: 0 });
+    }
   });
 
   it("accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check", () => {

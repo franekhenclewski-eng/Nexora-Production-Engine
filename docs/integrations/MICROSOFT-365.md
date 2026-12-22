@@ -28,7 +28,12 @@ Access is **not** stored in the repository. It is provided per session by the **
 - Claude chats and Claude Code sessions with the Microsoft 365 connector enabled can search, read and write
   files in the folder (`mcp__Microsoft_365__sharepoint_search`, `sharepoint_folder_search`, `read_resource`,
   `sharepoint_upload_file`, `sharepoint_update_file`, …).
-- Scopes granted at verification include `Files.Read.All` and `Files.ReadWrite.All` (sufficient for Word templates).
+- The connector held `Files.Read.All` and `Files.ReadWrite.All` at verification; the registry records them as
+  `requiredScopes`. Both are **account-wide**: they reach every file of the signed-in OneDrive, not only this
+  folder. **Known limitation:** keeping the work inside "Nexora documents" is procedural, not technical. The Skills
+  name only this folder, of the agents only `nexora-intake-analyst` has Microsoft 365 tools (read-only), and every
+  write runs in the main session; nothing in the connector stops a session from reaching other files of the
+  account.
 - If a session lacks the connector, enable it in claude.ai → Settings → Connectors → Microsoft 365. No token,
   key or password may ever be committed (NEXORA-OP-1 §6).
 
@@ -45,7 +50,7 @@ commit client documents or personal data (NEXORA-OP-1 §6).
 3. When a template is uploaded to the folder, set its `status` to `available` in the registry
    (file name per `fileName`, or update `fileName` to the uploaded name) and open a PR.
 4. Filling a template for a concrete client happens in Microsoft 365 (copy → fill), driven by the
-   `nexora-client-documents` Skill. **Sending** any document to a client is an external communication and
+   `nexora-client-documents` Skill; the filled copy goes to the client's subfolder ([§6](#6-client-data)). **Sending** any document to a client is an external communication and
    requires the user's authorization (NEXORA-OP-1 §4.4).
 
 ## 4. Template registry (planned)
@@ -73,3 +78,19 @@ Microsoft 365 connector → sharepoint_folder_search(name: "Nexora documents")
 ```
 
 Update `verifiedAt` / `contentsAtVerification` in the registry after re-verifying.
+
+## 6. Client data
+
+A client's brief and plan and the filled copies of templates are client data (ADR-0003; NEXORA-OP-1 §6). They
+live in Microsoft 365, never in this repository, in one subfolder per client project:
+
+| Topic | Rule |
+| --- | --- |
+| Location | `Nexora documents/Clients/<project>/`, one subfolder per client project; `<project>` is the project's slug, as in the working folder `out/projects/<slug>/`. The templates stay at the top level of "Nexora documents". |
+| Contents | The brief and the plan (`brief.yaml`, `PLAN.md`), which the main session copies there after intake (`nexora-intake` Skill, step 4), and the filled templates (`nexora-client-documents` Skill). Project ADRs and code stay in the working folder; where they are kept beyond it is a Stage II decision ([OVERVIEW §7](../architecture/OVERVIEW.md#7-execution-layer)). |
+| Writes | Only the main Claude Code session writes there, through the connector on the account owner's sign-in. Of the agents only `nexora-intake-analyst` has Microsoft 365 tools, and they are read-only. |
+| Access | The account owner, and anyone the owner shares "Nexora documents" or a subfolder with. A client subfolder inherits the folder's sharing, so "Nexora documents" itself is never shared with a client and never through an "anyone with the link" link (§2). Sharing a client's subfolder or a document with the client is external communication and needs the user's authorization (NEXORA-OP-1 §4.4). |
+| Retention | NEXORA deletes nothing in it on its own: deleting client data needs the user's authorization (NEXORA-OP-1 §4.2). How long client data is kept (for example until the maintenance agreement ends, or until the client asks under the data processing agreement) is a contractual decision for the user (NEXORA-OP-1 §4.4), recorded in the client's agreement, not in this repository. |
+
+The client subfolders share the templates folder today. A separate top-level folder for client data would let the
+templates be shared without the client data; whether to set one up is the user's decision.

@@ -210,6 +210,55 @@ function writeIfUnchanged(ledgerPath: string, expectedHash: string, content: str
   }
 }
 
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Parse the bytes of a JSON input file. A leading UTF-8 BOM (as some Windows editors write) is
+ * dropped. Bytes that are not valid UTF-8 are refused: decoding them to U+FFFD would let --update
+ * write the damage over the original. Every error names what the file is and its path, with the
+ * original error, where there is one, as `cause`.
+ */
+export function parseJsonBytes(bytes: Buffer, path: string, what: string): unknown {
+  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  const utf32le = utf16 && bytes[0] === 0xff && bytes[2] === 0 && bytes[3] === 0;
+  if (utf32le) throw new Error(`the ${what} ${path} is encoded as UTF-32: save it as UTF-8`);
+  if (utf16) throw new Error(`the ${what} ${path} is encoded as UTF-16: save it as UTF-8`);
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch (error) {
+    throw new Error(`the ${what} ${path} is not valid UTF-8: save it as UTF-8`, { cause: error });
+  }
+  try {
+    return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch (error) {
+    throw new Error(`the ${what} ${path} is not valid JSON: ${messageOf(error)}`, { cause: error });
+  }
+}
+
+/** Read an input file; a read error names what the file is and its path, with the original error as `cause`. */
+function readInput(path: string, what: string): Buffer {
+  try {
+    return readFileSync(path);
+  } catch (error) {
+    throw new Error(`cannot read the ${what} ${path}: ${messageOf(error)}`, { cause: error });
+  }
+}
+
+/** Read and parse a JSON input file (see parseJsonBytes); errors name what the file is and its path. */
+export function readJson(path: string, what: string): unknown {
+  return parseJsonBytes(readInput(path, what), path, what);
+}
+
+/** Validate a parsed input file; a validation error names what the file is and its path, with the original error as `cause`. */
+function validated<T>(path: string, what: string, value: unknown, parse: (value: unknown) => T): T {
+  try {
+    return parse(value);
+  } catch (error) {
+    throw new Error(`the ${what} ${path} is invalid: ${messageOf(error)}`, { cause: error });
+  }
+}
+
 function currentHead(cwd: string): string | undefined {
   const r = spawnSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : undefined;
@@ -234,12 +283,12 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
 
   if (values["check-evidence"]) {
     if (positionals.length > 0) throw new Error(USAGE);
-    const ledger = parseLedger(JSON.parse(readFileSync(ledgerPath, "utf8")));
+    const ledger = validated(ledgerPath, "ledger", readJson(ledgerPath, "ledger"), parseLedger);
     const lookup = gitCommitLookup(cwd);
     let commitsUnchecked = 0;
     const problems = checkEvidence(ledger, {
       root: cwd,
-      passedTests: runCitedTests(cwd, citedTestFiles(ledger)),
+      testResults: runCitedTests(cwd, citedTestFiles(ledger)),
       commitExists: (sha) => {
         const exists = lookup(sha);
         if (exists === undefined) commitsUnchecked++;
@@ -259,7 +308,8 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
 
   const reviewPath = positionals[0];
   if (!reviewPath || positionals.length > 1) throw new Error(USAGE);
-  const reviews = parseReviews(JSON.parse(readFileSync(resolve(cwd, reviewPath), "utf8")));
+  const reviewFile = resolve(cwd, reviewPath);
+  const reviews = validated(reviewFile, "review", readJson(reviewFile, "review"), parseReviews);
   if (reviews.length === 0) throw new Error("no Graphify findings in the input");
   const wanted = values.head ?? currentHead(cwd);
   if (!wanted) throw new Error("cannot determine the current head (not a git checkout): pass --head <sha>");
@@ -271,13 +321,16 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     );
   }
   if (!values.update) {
-    const ledger = parseLedger(JSON.parse(readFileSync(ledgerPath, "utf8")));
+    const ledger = validated(ledgerPath, "ledger", readJson(ledgerPath, "ledger"), parseLedger);
     return { output: renderTriage(triage(ledger, review)), updated: false, ok: true };
   }
+  // A missing ledger is reported as such, not as a lock file that cannot be created; the read that
+  // counts is the one under the lock.
+  readInput(ledgerPath, "ledger");
   const release = acquireLedgerLock(lockFileFor(ledgerPath), options.lock);
   try {
-    const original = readFileSync(ledgerPath);
-    const ledger = parseLedger(JSON.parse(original.toString("utf8")));
+    const original = readInput(ledgerPath, "ledger");
+    const ledger = validated(ledgerPath, "ledger", parseJsonBytes(original, ledgerPath, "ledger"), parseLedger);
     const today = new Date().toISOString().slice(0, 10);
     // A review's own date wins: --date must not re-date every review in the input to one day.
     const next = reviews.reduce((acc, r) => recordReview(acc, r, r.seenAt ?? values.date ?? today), ledger);

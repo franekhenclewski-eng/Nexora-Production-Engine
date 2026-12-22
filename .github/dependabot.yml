@@ -1,0 +1,26 @@
+# Dependabot version updates (Stage I Part I P21, finding 011). Weekly, with few open PRs at a time.
+# Dependabot's PRs are opened by dependabot[bot], not by the account the merge gate runs as, so the gate
+# (npm run merge-pr, NEXORA-OP-1 §2.5) refuses them: the user reviews and merges them. Dependabot security
+# updates (and alerts) are a repository setting the user turns on (NEXORA-OP-1 §4), not part of this file.
+# See docs/workflows/PR-LIFECYCLE.md §8.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    ignore:
+      # @types/node follows the minimum supported Node version (engines, .nvmrc; Part I finding 007), not the
+      # latest release: newer types would let code that needs a newer Node pass the typecheck.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"

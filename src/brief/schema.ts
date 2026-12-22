@@ -1,48 +1,117 @@
 import { z } from "zod";
 import { PROJECT_TYPES } from "../types.js";
 
+/** Most items a brief list (features, KPIs, regions, competitors, mustUse, locales) may hold. */
+export const MAX_LIST_ITEMS = 200;
+/** Most characters (Unicode code points, after trimming) in one brief string field. */
+export const MAX_STRING_LENGTH = 2000;
+/** Most characters (Unicode code points) in the free-form `notes` field. */
+export const MAX_NOTES_LENGTH = 20000;
+
 /**
- * Website address of the client's current site. People usually write it without a scheme
- * ("www.example.com"), so "https://" is added when no "scheme://" is present; afterwards only
- * http(s) URLs with a dotted host name (or localhost) and no credentials are accepted — never
- * javascript:, mailto:, file: or similar values.
+ * Characters a brief string must not contain: C0 controls other than tab and newline (so also NUL and
+ * a carriage return outside a CRLF line end), DEL, the C1 controls U+0080-U+009F, the zero-width
+ * characters U+200B, U+200C, U+2060 and U+FEFF, and the bidirectional formatting characters
+ * (Bidi_Control) U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069. Free text except `notes`,
+ * the website address and the locales are trimmed first (String.prototype.trim; the enum and date
+ * fields must match exactly), which removes a leading or trailing U+000B, U+000C, carriage return or
+ * U+FEFF (a BOM) of these; U+200B, U+200C and U+2060 are not whitespace, so they are rejected anywhere
+ * in the string, at its ends too. The zero-width joiner U+200D is allowed only inside an emoji
+ * sequence (after a pictograph or skin-tone modifier, optionally with U+FE0F, and before a
+ * pictograph), so emoji such as "👩‍💻" still pass.
  */
-const WebsiteUrlSchema = z.preprocess(
-  (value) =>
-    typeof value === "string" && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value.trim()) ? `https://${value.trim()}` : value,
-  z
+const FORBIDDEN_CHARACTER =
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D|\u200D(?!\p{Extended_Pictographic})/u;
+
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/** Length in Unicode code points, so an emoji counts as one character. */
+function codePointLength(value: string): number {
+  return [...value].length;
+}
+
+/** Names the first forbidden character, e.g. "... characters (found U+200B)". */
+function forbiddenCharacterMessage(input: unknown): string {
+  const found = typeof input === "string" ? FORBIDDEN_CHARACTER.exec(input)?.[0] : undefined;
+  const codePoint = found?.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0");
+  return `must not contain control, zero-width or bidirectional formatting characters${codePoint ? ` (found U+${codePoint})` : ""}`;
+}
+
+/**
+ * Shared checks of every brief string: a length cap and no forbidden (invisible or control) characters.
+ * A Windows line end (CRLF) becomes a newline first, as YAML already reads it, so text typed on Windows
+ * passes from a JSON brief too; a carriage return alone is refused.
+ */
+function safeString(schema: z.ZodString, maxLength: number): z.ZodString {
+  return schema
+    .overwrite((value) => value.replaceAll("\r\n", "\n"))
+    .refine((value) => codePointLength(value) <= maxLength, {
+      error: `must be at most ${maxLength} characters`,
+      abort: true,
+    })
+    .refine((value) => !FORBIDDEN_CHARACTER.test(value), {
+      error: (issue) => forbiddenCharacterMessage(issue.input),
+      abort: true,
+    });
+}
+
+/**
+ * Free text of a brief: trimmed, non-empty, at most MAX_STRING_LENGTH characters, no forbidden
+ * characters, and at least one letter or digit (so "---", "🎂" or a lone zero-width space is rejected,
+ * while Polish diacritics and emoji next to words still pass).
+ */
+function briefText(requiredMessage?: string): z.ZodString {
+  const nonEmpty = z
     .string()
     .trim()
-    .refine((value) => {
-      try {
-        const url = new URL(value);
-        return (
-          (url.protocol === "http:" || url.protocol === "https:") &&
-          url.username === "" &&
-          url.password === "" &&
-          (url.hostname === "localhost" || /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname))
-        );
-      } catch {
-        return false;
-      }
-    }, "must be a website address (http or https), e.g. https://example.com or www.example.com"),
-);
+    .min(1, requiredMessage === undefined ? { abort: true } : { error: requiredMessage, abort: true });
+  return safeString(nonEmpty, MAX_STRING_LENGTH).refine((value) => LETTER_OR_DIGIT.test(value), {
+    error: "must contain at least one letter or digit",
+  });
+}
+
+/** A brief list: at most MAX_LIST_ITEMS items. */
+function briefList<T extends z.ZodType>(item: T) {
+  return z.array(item).max(MAX_LIST_ITEMS, `must have at most ${MAX_LIST_ITEMS} items`);
+}
+
+/**
+ * Website address of the client's current site. People usually write it without a scheme
+ * ("www.example.com", "//www.example.com"), so "https://" is added when no "scheme://" is present; the
+ * length limit applies to the address as written, before the scheme is added. Afterwards only http(s)
+ * URLs with a dotted host name (or localhost) and no credentials are accepted — never javascript:,
+ * mailto:, file: or similar values. Whitespace, a backslash and more than two slashes after the scheme
+ * are refused: the URL parser repairs them, so it would check another address than the one kept.
+ */
+const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
+  .transform((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value.replace(/^\/\//, "")}`))
+  .refine((value) => {
+    if (/[\s\\]|^[^:]*:\/{3}/.test(value)) return false;
+    try {
+      const url = new URL(value);
+      return (
+        (url.protocol === "http:" || url.protocol === "https:") &&
+        url.username === "" &&
+        url.password === "" &&
+        (url.hostname === "localhost" || /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname))
+      );
+    } catch {
+      return false;
+    }
+  }, "must be a website address (http or https), e.g. https://example.com or www.example.com");
 
 /** BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. */
-const LocaleSchema = z
-  .string()
-  .trim()
-  .min(2)
-  .transform((tag, ctx) => {
-    try {
-      const [canonical] = Intl.getCanonicalLocales(tag);
-      if (canonical !== undefined) return canonical;
-    } catch {
-      // reported below
-    }
-    ctx.addIssue({ code: "custom", message: `"${tag}" is not a valid BCP 47 language tag (e.g. "pl", "en-GB")` });
-    return z.NEVER;
-  });
+const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).transform((tag, ctx) => {
+  try {
+    const [canonical] = Intl.getCanonicalLocales(tag);
+    if (canonical !== undefined) return canonical;
+  } catch {
+    // reported below
+  }
+  ctx.addIssue({ code: "custom", message: `"${tag}" is not a valid BCP 47 language tag (e.g. "pl", "en-GB")` });
+  return z.NEVER;
+});
 
 /**
  * The minimal project brief (NEXORA principle: minimal project intake).
@@ -55,45 +124,45 @@ export const ProjectBriefSchema = z
   .object({
     project: z
       .object({
-        name: z.string().trim().min(1, "project.name is required"),
-        purpose: z.string().trim().min(1, "project.purpose is required"),
+        name: briefText("project.name is required"),
+        purpose: briefText("project.purpose is required"),
         type: z.enum(PROJECT_TYPES).optional(),
         /** BCP 47 language tags, e.g. ["pl", "en"]. First entry is the primary locale. */
-        locales: z.array(LocaleSchema).min(1).optional(),
+        locales: briefList(LocaleSchema).min(1).optional(),
       })
       .strict(),
     business: z
       .object({
-        name: z.string().trim().min(1).optional(),
-        industry: z.string().trim().min(1).optional(),
-        brandContext: z.string().trim().min(1).optional(),
+        name: briefText().optional(),
+        industry: briefText().optional(),
+        brandContext: briefText().optional(),
         existingWebsite: WebsiteUrlSchema.optional(),
         /** Informational only: validated, but no planning rule reads it, so it does not change the plan. */
-        competitors: z.array(z.string().trim().min(1)).optional(),
+        competitors: briefList(briefText()).optional(),
       })
       .strict()
       .optional(),
     goals: z
       .object({
-        primaryOutcome: z.string().trim().min(1, "goals.primaryOutcome is required"),
-        kpis: z.array(z.string().trim().min(1)).optional(),
+        primaryOutcome: briefText("goals.primaryOutcome is required"),
+        kpis: briefList(briefText()).optional(),
       })
       .strict(),
     audience: z
       .object({
-        primary: z.string().trim().min(1, "audience.primary is required"),
-        regions: z.array(z.string().trim().min(1)).optional(),
+        primary: briefText("audience.primary is required"),
+        regions: briefList(briefText()).optional(),
       })
       .strict(),
-    features: z.array(z.string().trim().min(1)).min(1, "at least one essential feature is required"),
+    features: briefList(briefText()).min(1, "at least one essential feature is required"),
     constraints: z
       .object({
         budgetTier: z.enum(["low", "medium", "high"]).optional(),
         /** ISO date (YYYY-MM-DD). */
         deadline: z.iso.date().optional(),
-        preferredStack: z.string().trim().min(1).optional(),
-        hosting: z.string().trim().min(1).optional(),
-        mustUse: z.array(z.string().trim().min(1)).optional(),
+        preferredStack: briefText().optional(),
+        hosting: briefText().optional(),
+        mustUse: briefList(briefText()).optional(),
       })
       .strict()
       .optional(),
@@ -110,7 +179,8 @@ export const ProjectBriefSchema = z
       })
       .strict()
       .optional(),
-    notes: z.string().optional(),
+    /** Free-form; may be empty, but is capped at MAX_NOTES_LENGTH characters and has no forbidden characters. */
+    notes: safeString(z.string(), MAX_NOTES_LENGTH).optional(),
   })
   .strict();
 

@@ -26,7 +26,7 @@
 ## Policy checklist (NEXORA-OP-1)
 
 - [ ] No secrets, credentials, client or personal data
-- [ ] No unrelated changes
+- [ ] No changes outside the topic or topics named in this description
 - [ ] Docs and `docs/STATUS.md` updated
 - [ ] Significant architecture changes have an ADR
 
