@@ -500,6 +500,18 @@ describe("001: platforms named in preferredStack fill their layers", () => {
     ]) {
       expect(data({ preferredStack }), preferredStack).toContain("Shopify (constraints.preferredStack)");
     }
+    // "and with" and "anymore with" start a new wanted item; they join nothing to the ruled-out platform.
+    expect(data({ preferredStack: "Astro, not WordPress and with Shopify" })).toContain("Shopify (constraints.preferredStack)");
+    for (const preferredStack of [
+      "Next.js, no WordPress and with Sanity",
+      "Astro, nie WordPress i z Sanity",
+      "Next.js, not WordPress anymore with Sanity",
+      "Next.js, not WordPress any longer with Sanity",
+    ]) {
+      expect(selectStack(brief({ preferredStack }), profile("blog-content", ["blog"])).cms, preferredStack).toBe(
+        "Sanity (constraints.preferredStack)",
+      );
+    }
     const planned = buildPlan(brief({ preferredStack: "Next.js instead of Gatsby with Shopify", mustUse: ["Shopify"] }, ["Online shop"]));
     expect(planned.gaps.map((entry) => entry.id)).not.toContain("preferred-stack-conflict");
   });

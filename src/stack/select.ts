@@ -175,6 +175,8 @@ const RULED_OUT_JOINED = new RegExp(
 );
 /** Openers after which "with" joins the wanted stack, not the ruled-out platform ("Astro instead of WordPress with Sanity"). */
 const WITH_IS_WANTED = /^(?:(?:we|please|proszę)\s+)*(?:instead|rather|zamiast|without|bez)/iu;
+/** Ends of a RULED_OUT match after which "with" starts a wanted item ("no WordPress and with Sanity"). */
+const NEW_ITEM = /\s(?:and|i|oraz|anymore|any\s+(?:more|longer))$/iu;
 /** Openers of RULED_OUT that name a replaced platform, which the wanted one may follow directly. */
 const REPLACED = /^(?:(?:we|please|proszę)\s+)*(?:instead|rather|zamiast)/iu;
 /** A negated decision, which rules out none of the platforms after it ("No preference between Shopify and Medusa"). */
@@ -262,7 +264,8 @@ function splitRuledOut(text: string): { affirmed: string; ruledOut: string[] } {
     const end = ruledOutEnd(match, wanted.slice(0, offset));
     const undecided = UNDECIDED.test(match);
     ruledOut.push(undecided ? "" : baseNames(match.slice(0, end)));
-    const joinedIsWanted = undecided || WITH_IS_WANTED.test(match) || match.search(PLATFORM_NAME) < 0;
+    const joinedIsWanted =
+      undecided || WITH_IS_WANTED.test(match) || NEW_ITEM.test(match) || match.search(PLATFORM_NAME) < 0;
     return ` ${match.slice(end)}${joinedIsWanted ? joined : ""}`;
   });
   return { affirmed, ruledOut };
