@@ -1075,7 +1075,56 @@ describe("NX-AUD-093: of alternatives in preferredStack one framework is planned
     expect(planOf({ preferredStack: "WordPress (or Astro)", mustUse: ["Astro"] }, ["Contact form"]).stack.framework).toBe("Astro");
   });
 
-  it.each(["Next.js, not WordPress", "Next.js", "Nuxt with Laravel API", "Next.js + TypeScript and Tailwind CSS", "Our in-house framework"])(
+  it.each([
+    ["Shopify or WooCommerce", "Shopify"],
+    ["Shopify albo WooCommerce", "Shopify"],
+    ["WooCommerce lub Shopify", "WooCommerce"],
+    ["Shopify, WooCommerce or Medusa", "Shopify"],
+    ["Shopify (or WooCommerce)", "Shopify"],
+    ["Sanity or Strapi", "Sanity"],
+    ["(Sanity or Strapi)", "(Sanity)"],
+    ["Storyblok or Contentful", "Storyblok"],
+    ["PHP or Python", "PHP"],
+  ])("%s, without a framework, is planned exactly as %s", (preferred, only) => {
+    for (const features of [["Online shop", "Card payments"], ["Blog", "Contact form"]]) {
+      const built = planOf({ preferredStack: preferred }, features);
+      const single = planOf({ preferredStack: only }, features);
+      const { rationale: _given, ...stack } = built.stack;
+      const { rationale: _single, ...expected } = single.stack;
+      expect(stack).toEqual(expected);
+      expect(stack.framework).toBe(only);
+      expect(built.workflows).toEqual(single.workflows);
+      expect(built.dependencies).toEqual(single.dependencies);
+      expect(built.assumptions.join("\n")).toContain(`(${preferred}, planned as ${only})`);
+    }
+  });
+
+  it.each<[string, string[], string]>([
+    ["Shopify or WooCommerce", ["WooCommerce"], "WooCommerce"],
+    ["Sanity or Strapi", ["Strapi"], "Strapi"],
+    ["Sanity or Webflow", ["Next.js"], "Webflow"],
+    ["(Sanity or Strapi)", ["Next.js"], "Next.js + (Sanity)"],
+    ["Sanity or Strapi, not WordPress", [], "Sanity"],
+  ])("%s with mustUse %j is planned as %s", (preferredStack, mustUse, framework) => {
+    expect(planOf({ preferredStack, mustUse }, ["Online shop", "Blog"]).stack.framework).toBe(framework);
+  });
+
+  it.each(["Shopify or Wix", "Shopify, WooCommerce", "Shopify or something similar"])("must not regress: %s is still asked about", (preferred) => {
+    const plan = planOf({ preferredStack: preferred }, ["Online shop"]);
+    expect(plan.stack.framework).toBe(preferred);
+    expect(plan.gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  });
+
+  it.each([
+    "Next.js, not WordPress",
+    "Next.js",
+    "Nuxt with Laravel API",
+    "Next.js + TypeScript and Tailwind CSS",
+    "Our in-house framework",
+    "Whatever is best or cheapest",
+    "Shopify",
+    "Sanity + Shopify",
+  ])(
     "must not regress: %s, without alternatives, stays as written",
     (preferred) => {
       expect(planOf({ preferredStack: preferred }, ["Contact form"]).stack.framework).toBe(preferred);

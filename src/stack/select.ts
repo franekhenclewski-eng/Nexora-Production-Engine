@@ -1423,10 +1423,13 @@ function preferredFramework(draft: Draft, brief: ProjectBrief, preferred: Prefer
   const [option] = preferred.alternatives;
   if (option === undefined) return preferred.text;
   const together = requiredWithPreferred(brief, preferred);
-  if (together.length > 0) return `${together.map((platform) => platform.name).join(" with ")} + ${option}`;
+  if (together.length > 0) return `${together.map((platform) => platform.name).join(" with ")} + ${pairBrackets(option)}`;
   const named = frameworksBeside(option, requiredPlatforms(brief));
-  // Of alternatives ("Next.js or Astro") one is built, so only it is the framework (NX-AUD-093).
-  const literal = named.length === 0 || preferred.alternatives.length === 1 ? preferred.text : pairBrackets(option);
+  // Of alternatives ("Next.js or Astro", "Shopify or WooCommerce") one is built, so only it is the framework
+  // (NX-AUD-093). Unknown words that name no framework ("Whatever is best or cheapest") offer no such choice.
+  const choice = named.length > 0 || !stackWords(preferred.text).kinds.includes("?");
+  const literal =
+    preferred.alternatives.length === 1 || !choice ? preferred.text : pairBrackets(chosenAlternative(brief) ?? option);
   const site = named.find((profile) => !profile.server);
   const server = named.find((profile) => profile.server);
   if ((site === undefined) === (server === undefined)) return literal;
