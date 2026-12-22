@@ -1288,10 +1288,14 @@ const isPlaceholder = (value) => {
 };
 /** A value of key characters must be long; one with a letter and one of !@#$%^&*? is a password from 8 on. */
 const isLongEnough = (value) => value.length >= 16 || (value.length >= 8 && /[A-Za-z]/.test(value) && /[!@#$%^&*?]/.test(value));
-/** ***, xxxxxx, sk_live_xxxxxx1, 1234567890. Not a password that holds such a run among enough other characters. */
+/**
+ * ***, xxxxxx, sk_live_xxxxxx1, 1234567890. Not a password that holds such a run among enough other characters: a
+ * long value, or 8 letters and digits with both letter cases (a mask shows less of what it hides).
+ */
 const isMasked = (value) => {
   const rest = value.replace(/\*{3,}|(\w)\1{5,}/g, "");
-  return (rest !== value && !(isLongEnough(rest) && /\d/.test(rest))) || /^[a-z_-]*1234567890\d*$/i.test(value);
+  const isWholePassword = /\d/.test(rest) && (isLongEnough(rest) || (/^[A-Za-z\d]{8,}$/.test(rest) && /[a-z]/.test(rest) && /[A-Z]/.test(rest)));
+  return (rest !== value && !isWholePassword) || /^[a-z_-]*1234567890\d*$/i.test(value);
 };
 /** $NAME, ${NAME}, {{ name }}, %NAME%, $(command), <name>, [name], a path (/run/secrets/x_1), ^a pattern$ or a link. */
 const isTemplate = (value) =>

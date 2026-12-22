@@ -584,6 +584,8 @@ describe("policy check regressions", () => {
       `Hasło: ${"P@ssw0rd-1"}`,
       `passphrase: "${RANDOM}"`,
       `bypass_password: "${RANDOM}"`,
+      // A run of equal characters after a whole password is no mask.
+      `SMTP_PASSWORD=${"Abcd1234"}******`,
       `ENCRYPTION_KEY=${RANDOM}`,
       // The first digit comes after the part of the value that is read (GF-0110).
       `SMTP_PASSWORD=${LETTERS}1`,
@@ -675,6 +677,8 @@ describe("policy check regressions", () => {
         `STRIPE_SECRET_KEY=sk_${LIVE}_${"x".repeat(24)}`,
         `SMTP_PASSWORD=${"x".repeat(400)}1`,
         "SMTP_PASSWORD=sm***@ovh1",
+        "STRIPE_SECRET_KEY=sk_live_51Hx******",
+        "SMTP_PASSWORD=Abcd12******",
         'os.getenv("SMTP_PASSWORD", "change-me-2026-now")',
         'const names = ["password", "new-password-field-2"];',
         "login: admin, password: Jan.Kowalski1@firma.pl",
