@@ -66,7 +66,8 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P2 | docs: accuracy corrections | Merged on 2026-12-21 as PR #6 (cfc0595) |
 | P3 | agents/skills: instruction corrections | In progress |
 | P4 | docs: M365 client-data and privacy | In progress |
-| P5–P27 | As planned in §3 | Planned |
+| P5 | test: catalog agent/skill references from .claude | In progress |
+| P6–P27 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
 baseline snapshot; the final engineering report re-assesses every component against it.
@@ -214,7 +215,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ### 2.4 Integration
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
-| 034 | Catalog agent and skill names are checked against hard-coded lists, not .claude/ (probe: deleting the architect still passes) | low | P | tests/workflows.test.ts:31-39,153-163; catalog.ts; check-policy.mjs | Derive the lists from `.claude/agents/*.md` and `.claude/skills/*/SKILL.md`. Optionally pass known names to validateCatalog. | A missing agent fails; derived-list test. |
+| 034 | Catalog agent and skill names are checked against hard-coded lists, not .claude/ (probe: deleting the architect still passes) | low | P | tests/workflows.test.ts:31-39,153-163; catalog.ts; check-policy.mjs | Derive the lists from `.claude/agents/*.md` and `.claude/skills/*/SKILL.md`. Optionally pass known names to validateCatalog. Applied in P5 (tests/workflows.test.ts derives the lists from `.claude/`, checks each front-matter `name:`, that every agent and Skill is used, and that a copy of `.claude/` without the architect fails; validateCatalog is unchanged). | A missing agent fails; derived-list test. |
 | 035 | No stable project id; `<slug>` and `Clients/<project>/` are never defined | low | P | types.ts:272; intake SKILL.md:13-17; intake-analyst.md:10,13; ADR-0003:17; STANDARDS:47 | `project.slug` from slugify(name), or an optional validated brief field. Reference it in the Skills and docs. | "Piekarnia Złoty Kłos" gives piekarnia-zloty-klos; an explicit slug is validated. |
 | 036 | Registry templates have no itemId or uri, so `available` cannot be proved | low | L | documents.ts:20-27 | Optional itemId/uri, required when status is available. | available without itemId is rejected. |
 | 037 | All 10 client templates are missing (the live folder is empty) | info | L (user) | nexora-documents.json:20-101 | The user supplies the templates (§4.4), then syncs them through the Skill and a PR. | 036's test afterwards. |

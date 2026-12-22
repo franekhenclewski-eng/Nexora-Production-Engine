@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import documentsRegistry from "../integrations/microsoft365/nexora-documents.json" with { type: "json" };
 import { WORKFLOW_PHASES } from "../src/types.js";
@@ -29,14 +30,40 @@ const EXPECTED_IDS = [
   "maintenance-plan",
 ];
 
-const KNOWN_AGENTS = [
-  "nexora-intake-analyst",
-  "nexora-architect",
-  "nexora-implementer",
-  "nexora-qa-validator",
-  "nexora-pr-steward",
-];
-const KNOWN_SKILLS = ["nexora-intake", "nexora-pr-lifecycle", "nexora-client-documents"];
+/**
+ * The agents and Skills a catalog workflow may name: those that exist in `.claude/` (NX-AUD-034). A workflow that
+ * names a removed or renamed agent or Skill fails, so the catalog cannot point at one that Stage III would not find.
+ */
+const CLAUDE_DIR = fileURLToPath(new URL("../.claude/", import.meta.url));
+
+/** The `name:` of a Markdown file's YAML front matter, or undefined. */
+function frontMatterName(file: string): string | undefined {
+  const head = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
+  return /^name:\s*(\S+)\s*$/m.exec(head)?.[1];
+}
+
+/** Agent names from `.claude/agents/<name>.md`, Skill names from `.claude/skills/<name>/SKILL.md`. */
+function claudeNames(dir: string): { agents: string[]; skills: string[] } {
+  const agents = readdirSync(join(dir, "agents"))
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => file.slice(0, -".md".length))
+    .sort();
+  const skills = readdirSync(join(dir, "skills"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(dir, "skills", entry.name, "SKILL.md")))
+    .map((entry) => entry.name)
+    .sort();
+  return { agents, skills };
+}
+
+/** The catalog workflows' references to agents or Skills that `known` does not hold, as "<workflow> -> <name>". */
+function unknownReferences(workflows: WorkflowDefinition[], known: { agents: string[]; skills: string[] }): string[] {
+  return workflows.flatMap((wf) => [
+    ...wf.agents.filter((agent) => !known.agents.includes(agent)).map((agent) => `${wf.id} -> agent ${agent}`),
+    ...wf.skills.filter((skill) => !known.skills.includes(skill)).map((skill) => `${wf.id} -> skill ${skill}`),
+  ]);
+}
+
+const { agents: KNOWN_AGENTS, skills: KNOWN_SKILLS } = claudeNames(CLAUDE_DIR);
 
 function profile(overrides: Partial<ProjectProfile> = {}): ProjectProfile {
   return {
@@ -157,8 +184,46 @@ describe("bundled catalog", () => {
       expect(wf.outputs.length, wf.id).toBeGreaterThan(0);
       expect(wf.validation.length, wf.id).toBeGreaterThan(0);
       expect(wf.agents.length, wf.id).toBeGreaterThan(0);
-      for (const agent of wf.agents) expect(KNOWN_AGENTS, wf.id).toContain(agent);
-      for (const skill of wf.skills) expect(KNOWN_SKILLS, wf.id).toContain(skill);
+    }
+    expect(unknownReferences(catalog, { agents: KNOWN_AGENTS, skills: KNOWN_SKILLS })).toEqual([]);
+  });
+
+  it("derives the known agents and Skills from .claude/, each named as its file", () => {
+    expect(KNOWN_AGENTS).toEqual([
+      "nexora-architect",
+      "nexora-implementer",
+      "nexora-intake-analyst",
+      "nexora-pr-steward",
+      "nexora-qa-validator",
+    ]);
+    expect(KNOWN_SKILLS).toEqual(["nexora-client-documents", "nexora-intake", "nexora-pr-lifecycle"]);
+    for (const agent of KNOWN_AGENTS) expect(frontMatterName(join(CLAUDE_DIR, "agents", `${agent}.md`)), agent).toBe(agent);
+    for (const skill of KNOWN_SKILLS) expect(frontMatterName(join(CLAUDE_DIR, "skills", skill, "SKILL.md")), skill).toBe(skill);
+  });
+
+  it("every agent and every Skill in .claude/ is named by at least one catalog workflow", () => {
+    expect(KNOWN_AGENTS.filter((agent) => !catalog.some((wf) => wf.agents.includes(agent)))).toEqual([]);
+    expect(KNOWN_SKILLS.filter((skill) => !catalog.some((wf) => wf.skills.includes(skill)))).toEqual([]);
+  });
+
+  it("a workflow naming a removed agent or Skill fails (the architect deleted from a copy of .claude/)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nexora-claude-"));
+    try {
+      mkdirSync(join(dir, "agents"));
+      mkdirSync(join(dir, "skills"));
+      for (const agent of KNOWN_AGENTS.filter((a) => a !== "nexora-architect")) writeFileSync(join(dir, "agents", `${agent}.md`), `---\nname: ${agent}\n---\n`);
+      for (const skill of KNOWN_SKILLS.filter((s) => s !== "nexora-intake")) {
+        mkdirSync(join(dir, "skills", skill));
+        writeFileSync(join(dir, "skills", skill, "SKILL.md"), `---\nname: ${skill}\n---\n`);
+      }
+      // A Skill folder without SKILL.md is not a Skill.
+      mkdirSync(join(dir, "skills", "nexora-intake"));
+      const missing = unknownReferences(catalog, claudeNames(dir));
+      expect(missing).toContain("architecture-and-stack -> agent nexora-architect");
+      expect(missing).toContain("project-intake -> skill nexora-intake");
+      expect(missing.every((ref) => /-> (agent nexora-architect|skill nexora-intake)$/.test(ref))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
