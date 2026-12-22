@@ -12,6 +12,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps"
+    ignore:
+      # @types/node follows the minimum supported Node version (engines, .nvmrc; Part I finding 007), not the
+      # latest release: newer types would let code that needs a newer Node pass the typecheck.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

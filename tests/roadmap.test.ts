@@ -348,6 +348,21 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     }
   });
 
+  it("the Progress table gives every PR of PART-I's plan one state: its own row or the row of planned ranges, never both", () => {
+    const part = read("docs/roadmap/stage-1/PART-I.md");
+    const plan = [...part.matchAll(/^- \*\*P(\d+) `/gm)].map((m) => Number(m[1]));
+    expect(plan.length).toBeGreaterThan(0);
+    const progress = part.slice(part.indexOf("## Progress"), part.indexOf("\n## ", part.indexOf("## Progress") + 1));
+    const listed = [...progress.matchAll(/^\| (P\d[^|]*) \|/gm)].flatMap((row) =>
+      [...(row[1] ?? "").matchAll(/P(\d+)(?:–P(\d+))?/g)].flatMap((m) => {
+        const from = Number(m[1]);
+        return Array.from({ length: Number(m[2] ?? m[1]) - from + 1 }, (_, i) => from + i);
+      }),
+    );
+    const sorted = (numbers: number[]): number[] => [...numbers].sort((a, b) => a - b);
+    expect(sorted(listed)).toEqual(sorted(plan));
+  });
+
   it.each([ROADMAP_PATH, STATUS_PATH, "README.md", "CLAUDE.md"])("every link in %s resolves, anchors included", (path) => {
     expectLinksResolve(path);
   });

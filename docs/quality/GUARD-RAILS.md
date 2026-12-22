@@ -638,10 +638,12 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   `ignores`, a narrower `include` or `noCheck` would be a weakened script in config form), and refuses a config
   file the tools would read instead or as well: `vite.config.*` or another `vitest.config.*` at the root, and an
   `eslint.config.*` anywhere but the root `eslint.config.js` (ESLint looks a config up from each linted file's
-  directory). Changing one of those scripts or files on purpose means changing its pin in
-  `scripts/check-policy.mjs` in the same PR. Known limitations of this rule: the source itself can still opt out
-  of a check (`it.skip`, a test that asserts nothing, `/* eslint-disable */`, `// @ts-nocheck`, `// @ts-ignore`);
-  npm configuration outside the repository (the runner's user and global npmrc) is not the PR's to change; and the
+  directory). It pins the `package.json` `name` too: with an `exports` field, a package's own files import it by
+  its name before `node_modules`, so a package named `typescript-eslint` or `vitest` would hand a pinned config a
+  file of the repository in place of the tool. Changing the name, one of those scripts or one of those files on
+  purpose means changing its pin in `scripts/check-policy.mjs` in the same PR. Known limitations of this rule: the
+  source itself can still opt out of a check (`it.skip`, a test that asserts nothing, `/* eslint-disable */`, `// @ts-nocheck`,
+  `// @ts-ignore`); npm configuration outside the repository (the runner's user and global npmrc) is not the PR's to change; and the
   tools' own code is pinned only by the lockfile and its integrity hashes. The full-diff review (NEXORA-OP-1
   §2.3) is what catches the first.
   Loading the `yaml` package runs its code with the check's access to the file system: a tampered one could

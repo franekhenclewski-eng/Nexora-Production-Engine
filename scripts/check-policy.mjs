@@ -379,8 +379,16 @@ const PINNED_SCRIPTS = new Map([
   ["build", "tsc -p tsconfig.build.json"],
   ["verify", "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build"],
 ]);
+// The package's name is pinned as well: with an `exports` field, a package's own files import it by its name before
+// node_modules is searched (package self-reference), so a package named "typescript-eslint" or "vitest" would hand
+// eslint.config.js or vitest.config.ts, pinned below, a file of the repository in place of the tool it imports.
+const PACKAGE_NAME = "nexora-production-engine";
 try {
-  const scripts = JSON.parse(read("package.json")).scripts ?? {};
+  const pkg = JSON.parse(read("package.json"));
+  if (pkg.name !== PACKAGE_NAME) {
+    errors.push(`package.json: "name" must be exactly ${JSON.stringify(PACKAGE_NAME)}, found ${JSON.stringify(pkg.name ?? null)}: with "exports", a package named after a tool is what the pinned config files import in place of that tool (Part I finding 004; NEXORA-OP-1 §2.5)`);
+  }
+  const scripts = pkg.scripts ?? {};
   for (const [name, body] of PINNED_SCRIPTS) {
     if (scripts[name] !== body) {
       errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check runs it; NEXORA-OP-1 §2.5)`);

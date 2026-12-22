@@ -1234,6 +1234,15 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   const TESTS_STEP = "      - name: Unit and integration tests\n        run: npm test\n\n";
   const ORDER = ".github/workflows/ci.yml: ";
   const ORDER_REASON = "because a dependency bin that has run in an earlier step can hide itself";
+  // The setup actions at the versions ci.yml takes them, read from it: Dependabot raises them in ci.yml alone, so a
+  // version written in this file would fail the required check on its PR.
+  const ciAction = (action: string): string => {
+    const uses = new RegExp(`uses: (${action}@v\\d+(?:\\.\\d+){0,2})\\n`).exec(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"))?.[1];
+    if (uses === undefined) throw new Error(`ci.yml does not take ${action} at a version tag`);
+    return uses;
+  };
+  const CHECKOUT = ciAction("actions/checkout");
+  const SETUP_NODE = ciAction("actions/setup-node");
   const editCi = (edit: (text: string) => string): { status: number | null; output: string } => {
     const root = copy();
     const ci = join(root, ".github/workflows/ci.yml");
@@ -1604,6 +1613,25 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).toContain(problem);
   });
 
+  // Package self-reference: with "exports", a package's own files import it by its "name" before node_modules, so a
+  // package named after a tool would hand a pinned config (unchanged) a file of the repository in place of the tool.
+  const withPackageFields = (fields: Record<string, unknown>): { status: number | null; output: string } =>
+    editFiles({ "package.json": `${JSON.stringify({ ...(JSON.parse(real("package.json")) as Record<string, unknown>), ...fields }, null, 2)}\n` });
+  it.each<[string, unknown]>([
+    ["typescript-eslint", "./src/testing/lint.js"],
+    ["@eslint/js", "./src/testing/lint.js"],
+    ["vitest", { "./config": "./src/testing/config.js" }],
+  ])("refuses package.json named %s with exports, which a pinned config would import instead of the tool (Part I finding 004)", (name, exports) => {
+    const result = withPackageFields({ name, exports });
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`package.json: "name" must be exactly "nexora-production-engine", found ${JSON.stringify(name)}`);
+  });
+
+  it("accepts package.json with exports under its own name, which no pinned config imports", () => {
+    const result = withPackageFields({ exports: "./dist/index.js" });
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
   it("refuses a pinned config file removed, and accepts the same text with CRLF line endings", () => {
     const root = copy();
     rmSync(join(root, "vitest.config.ts"));
@@ -1647,7 +1675,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ],
     [
       "takes the action at a commit SHA",
-      (t) => t.replace("uses: actions/checkout@v7", `uses: actions/checkout@${"a".repeat(40)}`),
+      (t) => t.replace(`uses: ${CHECKOUT}`, `uses: actions/checkout@${"a".repeat(40)}`),
       "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
       "does not take actions/checkout at a version tag vN, vN.N or vN.N.N",
     ],
@@ -1699,10 +1727,17 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     const result = editCi((t) =>
       t
         .replace(CHECKOUT_WITH, "")
-        .replace("uses: actions/setup-node@v7", "uses: actions/setup-node@v7.1.0")
+        .replace(`uses: ${SETUP_NODE}`, "uses: actions/setup-node@v99.1.0")
         .replace(NODE_VERSION, "          node-version: 22\n"),
     );
     expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  it("lets a Dependabot bump of the setup actions pass: check:policy accepts it and no test here writes their version", () => {
+    const result = editCi((t) => t.replaceAll(CHECKOUT, "actions/checkout@v99").replaceAll(SETUP_NODE, "actions/setup-node@v99"));
+    expect(result, result.output).toMatchObject({ status: 0 });
+    const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+    for (const uses of [CHECKOUT, SETUP_NODE]) expect(source).not.toMatch(new RegExp(`${escapeRe(uses)}(?![\\d.])`));
   });
 
   // Part I finding 009: a quoted "false" parses as the string "false" and YAML 1.2's False as the boolean false,
@@ -1713,7 +1748,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   ])("refuses persist-credentials as %s, which only the line reading refuses", (_label, value, seen) => {
     const result = editCi((t) => t.replace(PERSIST, `          persist-credentials: ${value}\n`));
     expect(result.status).toBe(1);
-    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "actions/checkout@v7"\\) ${escapeRe(`sets with: persist-credentials to ${seen}; only false is allowed`)}`));
+    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "${escapeRe(CHECKOUT)}"\\) ${escapeRe(`sets with: persist-credentials to ${seen}; only false is allowed`)}`));
     expect(result.output).not.toContain(`${AS_PARSED}step 1`);
   });
 
@@ -1751,7 +1786,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   const DEV_AUDIT_STEP = "      - name: Dependency audit (all dependencies, dev included)\n        run: npm audit --include=dev --audit-level=high\n";
   const DEV_AUDIT_JOB = "  dev-audit:\n    name: Dependency audit (all dependencies, dev included)\n    runs-on: ubuntu-latest\n";
   const DEV_AUDIT_STEPS = `${DEV_AUDIT_JOB}    timeout-minutes: 10\n    steps:\n`;
-  const DEV_AUDIT_CHECKOUT = "      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false\n";
+  const DEV_AUDIT_CHECKOUT = `      - uses: ${CHECKOUT}\n        with:\n          persist-credentials: false\n`;
   /** Applies `edit` to the dev-audit job only (the last job of ci.yml). */
   const inDevAudit = (t: string, edit: (job: string) => string): string => {
     const at = t.indexOf(DEV_AUDIT_JOB);
@@ -1789,7 +1824,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["checks out another ref for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          ref: main\n`))],
     ["checks out another repository for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          repository: example-org/other\n`))],
     ["keeps the token in the audit job's checkout", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, DEV_AUDIT_CHECKOUT.replace("false", "true")))],
-    ["takes the audit job's checkout at a commit", (t) => inDevAudit(t, (job) => job.replace("actions/checkout@v7", `actions/checkout@${"0".repeat(40)}`))],
+    ["takes the audit job's checkout at a commit", (t) => inDevAudit(t, (job) => job.replace(CHECKOUT, `actions/checkout@${"0".repeat(40)}`))],
     ["gives the audit job write-all", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    permissions: write-all\n`)],
     ["gives the audit job contents: write", (t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}    permissions:\n      contents: write\n`)],
     ["has only setup steps in the audit job", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEP, ""))],

@@ -77,8 +77,9 @@ The agent merges every ready PR it opened, permission-core PRs included (the pol
 user`); a PR opened by anyone else is left to the user. That includes Dependabot's PRs: the weekly version updates
 configured in [`.github/dependabot.yml`](../../.github/dependabot.yml) (npm and GitHub Actions, directory `/`, a
 small open-PR limit) are opened by `dependabot[bot]`, so the gate refuses them (exit 1) and the user reviews and
-merges them. Turning on Dependabot alerts and security updates is a repository setting only the user changes
-(NEXORA-OP-1 §4); the agent does not change it.
+merges them. Major updates of `@types/node` are ignored there: it follows the minimum supported Node version, and
+CI would pass a newer major. Turning on Dependabot alerts and security updates is a repository setting only the user
+changes (NEXORA-OP-1 §4); the agent does not change it.
 
 After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) a merge needs a settled Graphify
 review made for this PR (on the head as on an older commit, a commit shared with another PR, reviewed only for that

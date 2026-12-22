@@ -23,6 +23,7 @@ const Update = z
     directory: z.string().min(1),
     schedule: z.object({ interval: z.string() }).passthrough(),
     "open-pull-requests-limit": z.number().int().optional(),
+    ignore: z.array(z.object({ "dependency-name": z.string(), "update-types": z.array(z.string()).optional() }).passthrough()).optional(),
   })
   .passthrough();
 const Config = z.object({ version: z.literal(2), updates: z.array(Update).min(1) }).passthrough();
@@ -51,6 +52,9 @@ function dependabotProblems(text: string): string[] {
     const limit = update["open-pull-requests-limit"];
     if (limit === undefined) problems.push(`${ecosystem}: no open-pull-requests-limit`);
     else if (limit < 1 || limit > MAX_OPEN_PRS) problems.push(`${ecosystem}: open-pull-requests-limit ${limit} not in 1..${MAX_OPEN_PRS}`);
+    // @types/node follows the minimum supported Node version (finding 007), and CI would pass a newer major.
+    const held = (update.ignore ?? []).some((i) => i["dependency-name"] === "@types/node" && i["update-types"]?.includes("version-update:semver-major"));
+    if (ecosystem === "npm" && !held) problems.push("npm: major updates of @types/node are not ignored");
   }
   return problems;
 }
@@ -61,6 +65,9 @@ updates:
     directory: "/"
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: weekly }
@@ -84,6 +91,8 @@ describe(".github/dependabot.yml (finding 011)", () => {
     ["no open-PR limit", VALID.replace("    open-pull-requests-limit: 3\n", ""), /github-actions: no open-pull-requests-limit/],
     ["limit 0 (version updates off)", VALID.replace("open-pull-requests-limit: 5", "open-pull-requests-limit: 0"), /npm: open-pull-requests-limit 0/],
     ["limit above the cap", VALID.replace("open-pull-requests-limit: 3", `open-pull-requests-limit: ${MAX_OPEN_PRS + 1}`), /github-actions: open-pull-requests-limit 11/],
+    ["no ignore for @types/node majors", VALID.replace(/ {4}ignore:\n.*\n.*\n/, ""), /npm: major updates of @types\/node are not ignored/],
+    ["only @types/node minors ignored", VALID.replace("semver-major", "semver-minor"), /npm: major updates of @types\/node are not ignored/],
     ["version 1", VALID.replace("version: 2", "version: 1"), /version:/],
     ["duplicate key", VALID.replace("version: 2", "version: 2\nversion: 2"), /YAML:/],
     ["not YAML", "updates: [", /YAML:/],
