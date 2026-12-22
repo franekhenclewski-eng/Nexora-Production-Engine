@@ -60,4 +60,5 @@ Deviations are allowed when justified by the project and recorded in the project
 - A client's brief and generated plan are client data too: work on them in the git-ignored `out/projects/<slug>/`
   (`project.slug` in the plan) and keep them in the client's subfolder of "Nexora documents". The JSON plan contains the
   whole brief. `examples/briefs/` (and so `tests/golden/`) is for briefs written as examples, never a client's.
-  `npm run check:policy` fails when a `projects/` folder exists in the repository.
+  `npm run check:policy` fails when a `projects/` folder or a generated plan (other than
+  `tests/golden/*.plan.json`) is in the repository; it cannot recognize a client's brief.
