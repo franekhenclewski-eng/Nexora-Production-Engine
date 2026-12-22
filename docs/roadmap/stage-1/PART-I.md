@@ -67,7 +67,8 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P3 | agents/skills: instruction corrections | In progress |
 | P4 | docs: M365 client-data and privacy | In progress |
 | P5 | test: catalog agent/skill references from .claude | In progress |
-| P6–P27 | As planned in §3 | Planned |
+| P6 | test: golden example plans and new examples | In progress |
+| P7–P27 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
 baseline snapshot; the final engineering report re-assesses every component against it.
@@ -249,7 +250,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ### 2.7 Missing regression tests
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
-| 056 | Few examples (1 PL, no JSON, no blog/donations; the only booking example, clinic-modernization, is EN) and no golden example plans | low | P | examples/briefs; tests/plan.test.ts:55; integration.test.ts:20-80 | Add 3-4 briefs (PL restaurant booking, PL foundation donations, EN blog/CMS as JSON). Golden JSON plans with a fixed `--today`. | Golden comparison per example; the JSON brief loads. |
+| 056 | Few examples (1 PL, no JSON, no blog/donations; the only booking example, clinic-modernization, is EN) and no golden example plans | low | P | examples/briefs; tests/plan.test.ts:55; integration.test.ts:20-80 | Add 3-4 briefs (PL restaurant booking, PL foundation donations, EN blog/CMS as JSON). Golden JSON plans with a fixed `--today`. Applied in P6 (CI's CLI smoke loop now also runs `.yml` and `.json` briefs through `dist/cli.js`; three fictional briefs: `pl-restaurant-booking.yaml`, `pl-foundation-donations.yaml` with PayU, `en-blog-cms.json`; `tests/golden-plans.test.ts` compares the CLI JSON plan of all 9 examples, YAML and JSON, at `--today 2026-12-01` with `tests/golden/<stem>.plan.json`; regeneration only with `UPDATE_GOLDEN=1`, refused in CI; the example lists in `plan.test.ts` and `integration.test.ts` include `.json`). | Golden comparison per example; the JSON brief loads. |
 | 057 | Coverage is not measured in the repo; runCitedTests is untested in-process and casts the reporter output | low | L | package.json; vitest.config.ts; graphify-evidence.ts:72-103 | Add @vitest/coverage-v8 with thresholds (95 statements / 90 branches). Fixture test. zod for the reporter JSON. | Fixture with one passed and one skipped test; malformed report gives a clear error. |
 | 058 | 7.4k lines of security-critical .mjs are not type-checked; lint is not type-aware | low | L | tsconfig.json:22; check-policy.mjs; merge-pr.mjs; guard-git.mjs | `@ts-check` plus JSDoc and a non-strict `typecheck:scripts`. Hook excluded (frozen). Repro needs `--ignoreConfig`. | The typecheck step itself. |
 

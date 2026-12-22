@@ -1,0 +1,36 @@
+{
+  "project": {
+    "name": "Northbound Notes",
+    "purpose": "Content site and blog about slow travel, edited by a small team without developer help.",
+    "locales": ["en"]
+  },
+  "business": {
+    "name": "Northbound Notes",
+    "industry": "travel publishing",
+    "brandContext": "Calm long-form writing, large photography, no pop-ups."
+  },
+  "goals": {
+    "primaryOutcome": "Grow a returning readership and newsletter list.",
+    "kpis": ["Monthly returning readers", "Newsletter subscribers"]
+  },
+  "audience": {
+    "primary": "Travellers who plan long, slow trips by train",
+    "regions": ["United Kingdom", "Ireland"]
+  },
+  "features": [
+    "Blog with categories and tags",
+    "Editable content (CMS) for non-technical editors",
+    "Newsletter sign-up",
+    "Site search"
+  ],
+  "constraints": {
+    "budgetTier": "medium",
+    "deadline": "2027-03-31"
+  },
+  "assets": {
+    "logo": true,
+    "brandGuidelines": true,
+    "content": "ready",
+    "images": "ready"
+  }
+}

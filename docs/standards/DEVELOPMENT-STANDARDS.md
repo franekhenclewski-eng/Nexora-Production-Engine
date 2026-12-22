@@ -19,6 +19,10 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   (see the `src/types.ts` header); changing them requires updating `docs/architecture/OVERVIEW.md`.
 - **No duplicate abstractions:** extend existing modules/workflows instead of adding parallel ones.
 - **Tests:** vitest; every rule in analysis/stack/dependencies/planner has a test; bugs get regression tests.
+- **Golden plans:** every brief in `examples/briefs/` (YAML or JSON) has a golden JSON plan in
+  `tests/golden/<stem>.plan.json`, planned at a fixed `--today` (`tests/golden-plans.test.ts`). A change that alters
+  an example plan fails that test; when the change is intended, regenerate on purpose with
+  `UPDATE_GOLDEN=1 npx vitest run tests/golden-plans.test.ts` (refused in CI) and review the golden diff in the same PR.
 - **Lint/format:** ESLint (typescript-eslint recommended + `consistent-type-imports`).
 - **Dependencies:** free/open-source, pinned exact versions; justify each new runtime dependency in the PR.
 - **Gate:** `npm run verify` must pass locally and in CI.

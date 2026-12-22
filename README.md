@@ -11,6 +11,7 @@ the agents and Skills; automated orchestration is Stage III of the roadmap.
 npm ci
 npm run nexora -- plan examples/briefs/pl-bakery-website.yaml        # markdown plan
 npm run nexora -- plan examples/briefs/eshop-handmade.yaml --format json
+npm run nexora -- plan examples/briefs/en-blog-cms.json --today 2026-12-01   # JSON brief, fixed planning date
 npm run nexora -- validate examples/briefs/saas-landing-minimal.yaml
 npm run nexora -- workflows
 npm run nexora -- documents

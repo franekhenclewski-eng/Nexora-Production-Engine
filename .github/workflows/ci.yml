@@ -75,7 +75,8 @@ jobs:
           set -euo pipefail
           node dist/cli.js workflows
           node dist/cli.js documents
-          for brief in examples/briefs/*.yaml; do
+          shopt -s nullglob
+          for brief in examples/briefs/*.yaml examples/briefs/*.yml examples/briefs/*.json; do
             node dist/cli.js validate "$brief"
             set +e
             node dist/cli.js plan "$brief" --format json > /tmp/plan.json

@@ -18,7 +18,7 @@ import { CAPABILITIES, PROJECT_TYPES } from "../src/types.js";
 import type { Capability, ProjectPlan, ProjectType } from "../src/types.js";
 
 const EXAMPLES_DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
-const EXAMPLE_FILES = readdirSync(EXAMPLES_DIR).filter((file) => file.endsWith(".yaml")).sort();
+const EXAMPLE_FILES = readdirSync(EXAMPLES_DIR).filter((file) => /\.(ya?ml|json)$/.test(file)).sort();
 
 function example(file: string): ProjectBrief {
   const result = loadBriefFile(join(EXAMPLES_DIR, file));
@@ -81,7 +81,7 @@ function expectConsistentPlan(plan: ProjectPlan): void {
 
 describe("example briefs", () => {
   it("covers every example file", () => {
-    expect(EXAMPLE_FILES.length).toBeGreaterThanOrEqual(6);
+    expect(EXAMPLE_FILES.length).toBeGreaterThanOrEqual(9);
   });
 
   it.each(EXAMPLE_FILES)("%s produces a structurally consistent plan", (file) => {
