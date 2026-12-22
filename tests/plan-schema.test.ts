@@ -20,7 +20,6 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLES_DIR = join(ROOT, "examples/briefs");
 const GOLDEN_DIR = join(ROOT, "tests/golden");
 const EXAMPLE_FILES = readdirSync(EXAMPLES_DIR).filter((file) => /\.(ya?ml|json)$/.test(file)).sort();
-const GOLDEN_FILES = readdirSync(GOLDEN_DIR).filter((file) => file.endsWith(".plan.json")).sort();
 
 const options = { catalog: loadCatalog(), registry: loadDocumentsRegistry(), today: "2026-12-01" };
 
@@ -52,10 +51,6 @@ describe("ProjectPlanSchema accepts the engine's plans unchanged", () => {
     const loaded = loadBriefFile(join(EXAMPLES_DIR, file));
     if (!loaded.ok) throw new Error(loaded.pretty);
     expectOnContract(asJson(buildPlan(loaded.brief, options)), file);
-  });
-
-  it.each(GOLDEN_FILES)("%s", (file) => {
-    expectOnContract(JSON.parse(readFileSync(join(GOLDEN_DIR, file), "utf8")), file);
   });
 
   it("the plans of 200 generated briefs", () => {
@@ -116,16 +111,22 @@ describe("ProjectPlanSchema refuses a plan that breaks the contract", () => {
 });
 
 describe("schemaVersion policy", () => {
-  it("a plan that only adds fields still parses as version 1, without the added fields", () => {
-    const plan = JSON.parse(readFileSync(join(GOLDEN_DIR, "member-portal.plan.json"), "utf8")) as ProjectPlan;
-    const newer = {
-      ...plan,
-      addedLater: { any: "value" },
-      workflows: plan.workflows.map((workflow) => ({ ...workflow, addedLater: [] })),
-      clientDocuments: plan.clientDocuments.map((document) => ({ ...document, addedLater: 1 })),
-    };
-    expect(ProjectPlanSchema.parse(newer)).toStrictEqual(plan);
-  });
+  /** The value with an unknown field added to every object in it, at any level. */
+  const withAdded = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withAdded);
+    if (value === null || typeof value !== "object") return value;
+    const fields = Object.entries(value).map(([key, item]) => [key, withAdded(item)] as const);
+    return { ...Object.fromEntries(fields), addedLater: { any: "value" } };
+  };
+
+  // The first plan has gaps with an assumption, the second a blocking one.
+  it.each(["member-portal", "eshop-missing-payment"])(
+    "a plan that only adds fields, at every level, still parses as version 1, without them: %s",
+    (name) => {
+      const plan: unknown = JSON.parse(readFileSync(join(GOLDEN_DIR, `${name}.plan.json`), "utf8"));
+      expect(ProjectPlanSchema.parse(withAdded(plan))).toStrictEqual(plan);
+    },
+  );
 
   it("is documented with the plan contract in OVERVIEW", () => {
     const overview = readFileSync(join(ROOT, "docs/architecture/OVERVIEW.md"), "utf8");
@@ -137,8 +138,10 @@ describe("schemaVersion policy", () => {
 
   it("CI's smoke step checks every example plan of the built CLI against the exported schema", () => {
     const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-    expect(ci).toContain('import { ProjectPlanSchema } from "./dist/index.js";');
-    expect(ci).toContain("deepStrictEqual(ProjectPlanSchema.parse(plan), plan);");
+    // Whole lines of the loop over the briefs: a commented-out line, or one outside the loop, does not count.
+    const body = (/^\s*for brief in .+; do$([\s\S]*?)^\s*done$/m.exec(ci)?.[1] ?? "").split("\n").map((line) => line.trim());
+    expect(body).toContain('import { ProjectPlanSchema } from "./dist/index.js";');
+    expect(body).toContain("deepStrictEqual(ProjectPlanSchema.parse(plan), plan);");
   });
 });
 
