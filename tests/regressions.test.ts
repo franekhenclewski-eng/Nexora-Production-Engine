@@ -441,6 +441,205 @@ describe("policy check regressions", () => {
     }
   });
 
+  // Values are built at runtime, as above: no literal here has the shape of a secret.
+  const RANDOM = "x9Y8z7W6v5U4t3S2r1Q0";
+  const LIVE = "live";
+  // An environment reference under an unprefixed name is a finding in this file too, so it is built the same way.
+  const ENV = "process.env";
+  const leakFiles = (lines: string[]): string[] => {
+    const root = tempDir();
+    lines.forEach((line, i) => put(root, `leak-${i}.txt`, `${line}\n`));
+    const { stderr } = runPolicy(root);
+    return lines.filter((_line, i) => stderr.includes(`leak-${i}.txt: possible secret`));
+  };
+
+  it("NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs", () => {
+    const leaks = [
+      `STRIPE_SECRET_KEY=sk_${LIVE}_${RANDOM}`,
+      `STRIPE_WEBHOOK_SECRET=whsec_${RANDOM}abcd`,
+      `RESEND_API_KEY=re_${RANDOM}`,
+      `SMTP_PASSWORD=${RANDOM}`,
+      `NEXTAUTH_SECRET=${RANDOM}`,
+      `AWS_SECRET_ACCESS_KEY=${RANDOM}/${RANDOM}`,
+      `MAPS=AIza${"SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6q"}`,
+      `DATABASE_URL=postgres://app:${RANDOM}@db.klient.pl:5432/app`,
+      // The key formats alone, whatever the name around them.
+      `const stripe = new Stripe("rk_${LIVE}_${RANDOM}");`,
+      `Klucz webhooka: whsec_${RANDOM}abcd`,
+      `new Resend("re_c1D2e3F4_${RANDOM}abcd")`,
+      // The names in other spellings and file types.
+      `export SMTP_PASSWORD="${RANDOM}"`,
+      `  smtpPassword: "${RANDOM}",`,
+      `"payu_client_secret": "${RANDOM}"`,
+      `API_KEY_PROD: ${RANDOM}`,
+      `SLACK_BOT_TOKEN=${RANDOM}`,
+      `REDIS=rediss://:${RANDOM}@cache.klient.pl:6379`,
+      `repo: https://deploy:${RANDOM}@git.klient.pl/strona.git`,
+      // A real password that only starts like a placeholder (GF-0103).
+      `DATABASE_URL=postgres://app:${"Passw0rd-prod-2026"}@db.klient.pl:5432/app`,
+      `DATABASE_URL=postgres://app:${"SecretGarden77"}@db.klient.pl:5432/app`,
+      `DATABASE_URL=postgres://app:${"haslo-Zimowe-2026"}@db.klient.pl:5432/app`,
+      `DATABASE_URL=postgres://app:${"change-Zimowe-2026"}@db.klient.pl:5432/app`,
+      // Characters a password may hold, and hosts that only look like an example (GF-0105).
+      `DATABASE_URL=postgres://app:${"Abcd1234$xyz"}@db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"Abcd*1234*xyz"}@db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"$Abcd1234-xyz"}@db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"Abcd:1234:xyz"}@db.klient.pl/app`,
+      `REDIS_URL=redis://:${"Abcd1234xyz"}@cache.klient.pl:6379`,
+      `DATABASE_URL=postgres://app:${"Abcd1234xyz"}@example-firma.pl/app`,
+      `DATABASE_URL=postgres://app:${"Abcd1234xyz"}@localhost-db.klient.pl/app`,
+      `DATABASE_URL=postgres://app:${"Yourkshire2026x"}@db.klient.pl:5432/app`,
+      `DATABASE_URL=postgres://app:${"Example-prod-77Kq"}@db.klient.pl:5432/app`,
+      `DATABASE_URL=postgres://app:${"Replaced-9xKq2w"}@db.klient.pl:5432/app`,
+      `DATABASE_URL=postgres://app:${"TwojDom77kq"}@db.klient.pl:5432/app`,
+      // A literal fallback after an environment reference.
+      `password: ${ENV}.SMTP_PASSWORD || "${RANDOM}"`,
+      `secret: ${ENV}.AUTH_SALT ?? '${RANDOM}',`,
+      `const smtpPassword = process.env.SMTP_PASSWORD ?? "${RANDOM}";`,
+      // The value on the next line, in backticks, or beside the name in a configuration file.
+      `const smtpPassword =\n  "${RANDOM}";`,
+      `const smtpPassword = \`${RANDOM}\`;`,
+      `const p = ${ENV}.SMTP_PASSWORD ||\n  "${RANDOM}";`,
+      `const p = ${ENV}.SMTP_PASSWORD\n  || "${RANDOM}";`,
+      `${ENV}["SMTP_PASSWORD"] = "${RANDOM}";`,
+      `const p = ${ENV}["SMTP_PASSWORD"] || "${RANDOM}";`,
+      `- name: SMTP_PASSWORD\n  value: "${RANDOM}"`,
+      `<add key="SmtpPassword" value="${RANDOM}" />`,
+      // A real password that only starts like a placeholder, or holds dots, under such a name.
+      `SMTP_PASSWORD=${"TwojDom77kqZima2026"}`,
+      `SMTP_PASSWORD="${"Change-Winter-2026-kq"}"`,
+      `SMTP_PASSWORD="${"Zima2026.Firma.Smtp"}"`,
+      // A password in a URL beside a variable, without a host, or with an @ in the password or the user.
+      `postgres://\${DB_USER}:${"Abcd1234xyz"}@db.klient.pl/app`,
+      `postgres://app:${"Abcd1234xyz"}@\${DB_HOST}:5432/app`,
+      `postgres://app:${"Abcd1234xyz"}@/app?host=/cloudsql/p:r:i`,
+      `postgres://app:${"P@ssw0rd2026x"}@db.klient.pl/app`,
+      `smtps://biuro@klient.pl:${"Abcd1234xyz"}@smtp.klient.pl:465`,
+      // A value longer than the part of it the search reads.
+      `SMTP_PASSWORD=${RANDOM.repeat(23)}`,
+    ];
+    expect(leakFiles(leaks)).toEqual(leaks);
+  });
+
+  it("NX-AUD-099: still finds every environment reference under an unprefixed name, whatever follows it", () => {
+    const leaks = [
+      `secret: ${ENV}.STRIPE_SECRET_KEY,`,
+      `const mail = {\n  password: ${ENV}.SMTP_PASSWORD\n};`,
+      `connect({ host, password: ${ENV}.SMTP_PASSWORD });`,
+      `apiKey: ${"import.meta"}.env.VITE_MAPS_API_KEY_2, // "${RANDOM}"`,
+      `password: ${ENV}.SMTP_PASSWORD! || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD ?? ${ENV}.MAIL_PASSWORD ?? "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD || "Zima2026haslo",`,
+      `password: ${ENV}.SMTP_PASSWORD ?? ("${RANDOM}"),`,
+      `password: ${ENV}.SMTP_PASSWORD ? ${ENV}.SMTP_PASSWORD : "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD as string || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD || "" || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD /* panel */ || "${RANDOM}",`,
+      `login((password = ${ENV}.SMTP_PASSWORD) || "${RANDOM}");`,
+      `String(password = ${ENV}.SMTP_PASSWORD).trim() || "${RANDOM}";`,
+      `apiKey: ${"import.meta"}.env.VITE_MAPS_KEY! || "${RANDOM}",`,
+      // The value goes on in the next line.
+      `password: ${ENV}.SMTP_PASSWORD\n    || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD\r\n    ?? ${ENV}.MAIL_PASSWORD ?? "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD\n    // only for tests\n    ?? "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD\n    ?.trim() ?? "${RANDOM}",`,
+    ];
+    expect(leakFiles(leaks)).toEqual(leaks);
+  });
+
+  it("NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text", () => {
+    expect(
+      leakFiles([
+        "STRIPE_SECRET_KEY=your-key-here",
+        "STRIPE_SECRET_KEY=",
+        "SMTP_PASSWORD=\nNEXT_PUBLIC_SITE_URL2=https://example.com/pl/2026",
+        "STRIPE_SECRET_KEY=process.env.STRIPE_SECRET_KEY",
+        "const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);",
+        "SMTP_PASSWORD=your-smtp-password-from-2026",
+        "NEXTAUTH_SECRET=change-me-in-production-1",
+        "NEXTAUTH_SECRET=${NEXTAUTH_SECRET_2026_PRODUCTION}",
+        "STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY_2026 }}",
+        `STRIPE_SECRET_KEY=sk_${LIVE}_${"x".repeat(24)}`,
+        `STRIPE_WEBHOOK_SECRET=whsec_${"x".repeat(32)}`,
+        "RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxxxxx",
+        "resetPassword: generateResetPasswordLinkV2(user),",
+        "smtpPassword: settings.mail2.smtp.password,",
+        "PASSWORD_RESET_URL=/konto/reset-hasla/krok-1/formularz",
+        "MAX_TOKENS=1000000000000000000",
+        "Hasło (password): co najmniej 12 znaków, w tym cyfra i znak specjalny.",
+        "The API key: ask the client for it before stage 2 starts, never by e-mail.",
+        "nextPageToken: CAUQAA1234567890abcd",
+        "DATABASE_URL=postgres://postgres:postgres1234@localhost:5432/app",
+        "DATABASE_URL=postgres://user:password@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:password123@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:secret2026@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:password_2026@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://$DB_USER:$DB_PASSWORD_1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://${DB_USER}:${DB_PASSWORD_1}@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://app:ab12******@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@db.example.com:5432/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@localhost:5432/app",
+        "See http://klient.pl:8080/a, then write to 2026@klient.pl",
+        "DATABASE_URL=postgres://user:TwojeHaslo123@db.klient.pl/app",
+        "DATABASE_URL=postgres://user:YourPassword123@db.klient.pl/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@host.docker.internal/app",
+        "DATABASE_URL=postgres://app:Abcd1234xyz@[::1]/app",
+        "https://klient.pl:8443,biuro@klient.pl",
+        "[www](https://klient.pl:8443),[mail](mailto:biuro@klient.pl)",
+        "JWT_SECRET=super-secret-jwt-token-with-at-least-32-characters-long",
+        "SMTP_PASSWORD=tutaj-wklej-haslo-z-panelu-1",
+        "SMTP_PASSWORD=enter-your-password-here-1",
+        "password: ${SMTP_PASSWORD:-change-me-2026-now}",
+        "p24ApiKey: env.PRZELEWY24_PRODUCTION_API_KEY,",
+        `MAPS=AIzaSy${"X".repeat(33)}`,
+        "DATABASE_URL=postgres://user:your-password-1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:twoje_haslo_1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:changeme2026@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:change-me-1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:replace_with_password_1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:example-password1@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:${DB_PASSWORD_2026}@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:<password-2026>@db.klient.pl:5432/app",
+        "https://user:pass1234word@example.com/path",
+        "http://localhost:3000/@klient/strona-2026",
+        "https://maps.google.com/maps?q=52.2297,21.0122&ll=@52.2297000,21.0122",
+        "Zobacz https://klient.pl:8443/kontakt lub napisz na biuro2026@klient.pl",
+        "re_index_pages_after_import_2026_01",
+        "NEXTAUTH_SECRET=generate-with-openssl-rand-base64-32",
+        "AUTH_SECRET=wygeneruj-openssl-rand-base64-32",
+        "SMTP_PASSWORD=twoje-haslo-smtp-2026",
+        "STRIPE_SECRET_KEY=wstaw-tutaj-klucz-1",
+        "SMTP_PASSWORD=wpisz-haslo-z-panelu-ovh-24",
+        "NEXTAUTH_SECRET=zmien-mnie-przed-wdrozeniem-1",
+        "DATABASE_URL=postgres://uzytkownik:haslo1234@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:twoje-haslo-1@db.klient.pl:5432/app",
+        "if (hasPassword || isValidPasswordResetV2) return;",
+      ]),
+    ).toEqual([]);
+  });
+
+  // Each text is a file of its own: a match ends the search of a file early. The first took exponential time with
+  // \d+ inside the repeated suffix. The next four long lines took quadratic time (12 s or more each) with unbounded parts.
+  it.each([
+    ["a secret-looking name with a long number", `password${"1".repeat(60)}\nx_token_${"20261222".repeat(8)}\n`, false],
+    ["a long line of names", "1_token1".repeat(50_000), false],
+    ["a long line of names and equals signs", "password=".repeat(44_444), true],
+    ["a long line of assignments that ends as a call", `${"password=1".repeat(40_000)}(`, true],
+    ["a long line of token assignments that ends as a call", `${"a_token=".repeat(50_000)}1(`, false],
+    ["a long line of addresses with a colon", "a://b:1$*:".repeat(40_000), false],
+    ["a long password without a host", `a://b:${"1:$**x".repeat(60_000)}`, false],
+    ["a long line of passwords", `a://b:${"12345678@".repeat(45_000)}`, false],
+    ["a long run of line breaks after a name", `x_password${"\n".repeat(400_000)}`, false],
+    ["a long line of names and values", "password value".repeat(28_000), false],
+    ["a long host name", `a://b:${"Abcd1234"}@${"a.".repeat(150_000)}/`, true],
+  ])("NX-AUD-099: reads %s in linear time", (_label, text, found) => {
+    const root = tempDir();
+    put(root, "numer.txt", text);
+    const result = spawnSync(process.execPath, [POLICY_SCRIPT, root], { encoding: "utf8", timeout: 8_000 });
+    expect(result.signal).toBeNull();
+    expect(result.stderr.includes("numer.txt: possible secret")).toBe(found);
+  }, 30_000);
+
   it("accepts CRLF frontmatter and rejects a projects/ folder with client data", () => {
     const root = tempDir();
     put(

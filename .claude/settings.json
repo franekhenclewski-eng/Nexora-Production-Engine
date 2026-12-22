@@ -37,6 +37,7 @@
       "Bash(git clean -dfx*)",
       "Bash(gh pr merge*)",
       "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *pulls/*/auto_merge*)",
       "Bash(gh repo delete*)",
       "mcp__github__merge_pull_request",
       "mcp__github__delete_repository"

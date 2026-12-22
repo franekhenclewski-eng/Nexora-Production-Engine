@@ -667,7 +667,7 @@ remainders) and in the "Remaining" column of §6.3. The risks that matter for th
 | The plan schema checks structure, not agreement between the parts, and stack values are text | A program could act on an unclear value | Nothing reads a plan yet; 030 comes first in Stage II |
 | Recurrence, reopen and duplicate handling have met test data only | A real case may show a gap | Transition check in CI, and the gate refuses open entries |
 | Governance code is larger than the engine (line counts in §6.3) and has very long functions | Changes to it are slow and risky | The hook is frozen; 079 splits the gate in Stage II |
-| Secret scanning and push protection are off on a public repository | A pushed secret would not be stopped by GitHub | `check:policy` searches for secrets; 005 is the user's |
+| Secret scanning and push protection are off on a public repository | A pushed secret would not be stopped by GitHub | `check:policy` searches for known secret forms only, and in CI only after the push (widened by NX-AUD-099; limits in GUARD-RAILS.md); 005 is the user's |
 
 ### 6.6 User actions
 

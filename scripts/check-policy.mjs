@@ -34,7 +34,9 @@
  *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
  *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
  *    with lint, typecheck, test, check:ledger, build and `run: npm run check:ledger -- --since origin/main` as one
- *    block right after the second policy check, in that order, no other step before or between them;
+ *    block right after the second policy check, in that order, no other step before or between them; that reading
+ *    also requires the workflow's permissions block and the unfiltered pull_request event, and refuses
+ *    pull_request_target;
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
  *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
@@ -321,6 +323,7 @@ const REQUIRED_DENY = [
   "Bash(git clean -dfx*)",
   "Bash(gh pr merge*)",
   "Bash(gh api *pulls/*/merge*)",
+  "Bash(gh api *pulls/*/auto_merge*)",
   "Bash(gh repo delete*)",
   "mcp__github__merge_pull_request",
   "mcp__github__delete_repository",
@@ -615,8 +618,8 @@ function parsedSetupStepProblem(step, where) {
 
 /**
  * What the `permissions` of a parsed workflow or job asks for beyond a read-only token, as problem texts ([] when
- * nothing; leaving it out is allowed): at most contents: read, other scopes only "none". write-all, read-all or a
- * write scope is refused (Graphify, PR #2).
+ * nothing; leaving it out is allowed here, ciWorkflowProblems requires it for the workflow): at most contents: read,
+ * other scopes only "none". write-all, read-all or a write scope is refused (Graphify, PR #2).
  */
 function permissionsProblems(permissions, where) {
   if (permissions === undefined) return [];
@@ -866,6 +869,15 @@ function ciWorkflowProblems(workflow) {
     for (const text of permissionsProblems(permissions, where)) say(text);
   };
   readOnlyPermissions(workflow.permissions, "the workflow");
+  if (workflow.permissions === undefined) say("the workflow sets no permissions, so its jobs get the repository's default token: it must set contents: read");
+  // The events, as `on` names them: one, a list or a mapping. A pull_request run checks the PR with a read-only
+  // token; a pull_request_target run would have the base repository's token and secrets (NX-AUD-098).
+  const events = isMap(workflow.on) ? Object.keys(workflow.on) : [workflow.on].flat();
+  if (!events.includes("pull_request")) say("the workflow does not run on pull_request, so Verify does not check a pull request");
+  // A filter (types, branches, paths) leaves some pull requests without the required check.
+  const filters = isMap(workflow.on) && isMap(workflow.on.pull_request) ? Object.keys(workflow.on.pull_request) : [];
+  if (filters.length) say(`the workflow filters pull_request by ${filters.join(", ")}, so Verify does not check every pull request`);
+  if (events.includes("pull_request_target")) say("the workflow runs on pull_request_target, which gives a pull request's run the base repository's token and secrets");
   keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
   if (!isMap(workflow.jobs)) return [...problems, { text: "the workflow has no jobs mapping" }];
   const job = workflow.jobs[VERIFY_JOB];
@@ -1255,6 +1267,53 @@ for (const file of [...(tracked?.files ?? [])].filter(underNodeModules).sort()) 
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
+const { raw } = String;
+// How a placeholder starts, whatever follows (changeme2026, replace_with_password_1). "change" or "twoj" alone would
+// also pass a real password (Change-Winter-1, TwojDom77kq).
+const PLACEHOLDER_VERB = raw`change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with)`;
+// A password in a URL (postgres://user:password@host): at least 8 characters with a digit.
+const URL_PASSWORD = new RegExp(
+  [
+    raw`(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/?#"'\x60<>]*:`,
+    // Not a placeholder (password123, example-password1, TwojeHaslo123, your-…), a variable ($DB_PASSWORD), a port
+    // before other text (https://klient.pl:8443,biuro@klient.pl) or masked (***).
+    raw`(?!(?:(?:example|your|twoj[ae]?)?[-_]?(?:pass(?:word|wd)?|secret|haslo)|example)[-_]?\d{0,4}@|(?:your|twoj[ae]?)[-_]|${PLACEHOLDER_VERB}|\$\w+@|\d{2,5}[,;|)&])`,
+    raw`(?=[^\s/]*\d)(?![^\s/@]*\*{3})`,
+    // The password may hold an @: the host starts after the last one.
+    raw`[^\s/?#"'\x60<>{}]{8,}@(?![^\s/@]*@)`,
+    // Not a local or example host. A variable (${DB_HOST}) or no host (a socket path) counts as a real one.
+    raw`(?!(?:localhost|(?:[\w-]+\.)*example(?:\.(?:com|org|net|pl))?|host\.docker\.internal)(?!\.?[\w-])|127\.|0\.0\.0\.0|\[::1\])[\w[$\{/]`,
+  ].join(""),
+  "i",
+);
+// A dotted or env.X reference written without quotes (config.mail.password, process.env.SMTP_PASSWORD).
+const MEMBER = raw`[A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~])`;
+const ENV_REFERENCE = raw`(?:(?:process|import\.meta)\.)?env\.\w+(?![\w\-+/=.~])`;
+// A long value under a name with something around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN
+// only after an underscore). Such names are common in code and templates, so the value must hold a digit and not be a
+// placeholder, a reference or a call. The suffix takes one digit at a time: \d+ inside the repeated group is
+// exponential. The {0,64}, {0,12} and {0,200} bounds keep a long unbroken line from taking quadratic time.
+const NAMED_SECRET = new RegExp(
+  [
+    raw`(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)`,
+    raw`(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(?:["'\x60]\]?)?`,
+    "(?:",
+    [
+      // NAME=value, "name": "value", process.env["NAME"] = "value".
+      raw`[ \t]*[:=][ \t]*(?:["'\x60]|(?!${MEMBER})(?!${ENV_REFERENCE}))`,
+      // The quoted value on the next line.
+      raw`[ \t]*[:=]\s*["'\x60]`,
+      // The literal fallback of such a name (SMTP_PASSWORD || "...").
+      raw`\s*(?:\|\||\?\?)\s*["'\x60]`,
+      // A name and a value side by side (- name: SMTP_PASSWORD, value: "..."; key="SmtpPassword" value="...").
+      raw`,?\s*["']?value["']?[ \t]*[:=][ \t]*["'\x60]?`,
+    ].join("|"),
+    ")",
+    raw`(?!-?(?:(?:your|twoj[ae]?|example|placeholder|insert|enter|generate|wygeneruj|wstaw|wpisz|zmien|tutaj|podaj|uzupelnij|super-secret|at-least)[-_]|${PLACEHOLDER_VERB}))`,
+    raw`(?=[A-Za-z_\-+/=.~]{0,200}\d)[A-Za-z0-9_\-+/=.~]{16}(?![A-Za-z0-9_\-+/=.~]{0,200}[([])`,
+  ].join(""),
+  "i",
+);
 const secretRes = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
@@ -1265,8 +1324,18 @@ const secretRes = [
   /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/,
   // Microsoft Entra ID (Azure AD) client secrets: 3 characters, a digit, "Q~", 31-34 more.
   /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~.-])/,
-  // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "...").
+  // Keys of services a website uses (NX-AUD-099): Stripe, webhook signing (whsec_), Resend, Google. The digit
+  // each must hold keeps placeholders (sk_live_xxxx...) and plain names out.
+  /\b[sr]k_live_(?=[A-Za-z]*\d)[A-Za-z0-9]{16,}/,
+  /\bwhsec_(?=[A-Za-z+/]*\d)[A-Za-z0-9+/]{24,}/,
+  /\bre_(?=[A-Za-z_]*\d)[A-Za-z0-9]{6,12}_[A-Za-z0-9]{20,}/,
+  /\bAIza(?=[A-Za-z_-]{0,34}\d)[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/,
+  URL_PASSWORD,
+  // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A reference to an
+  // environment variable under such a name (password: process.env.X) is reported too: telling it from one with a
+  // literal fallback takes a parser.
   /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?[A-Za-z0-9_\-+/=.~]{16,}/i,
+  NAMED_SECRET,
 ];
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
 for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {
