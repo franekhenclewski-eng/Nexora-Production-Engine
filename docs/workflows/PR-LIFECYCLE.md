@@ -33,7 +33,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 | CI (`ci.yml`): lint, typecheck, tests, policy integrity, build, CLI smoke test, production dependency audit; the separate `dev-audit` job (all dependencies, dev included; not a required check, but `npm run merge-pr` refuses a head with any failed check) | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
 | Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
-| Automated and human review comments | `gh api repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
+| Automated and human review comments | `gh api --paginate repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
 | Merge conflicts | `mergeable` field of `gh api repos/{owner}/{repo}/pulls/{n}` |
 
 A PR accepted by GitHub is **not** a validated PR. NEXORA-OP-1 §11 makes this check mandatory after every push:

@@ -2637,6 +2637,9 @@ describe("merge readiness: every commit Graphify posted a finding on is in the f
     for (const login of [VIEWER, "someone"]) expect(triaged([posted(POSTED), posted(LATER, KEY_FIXED, { user: { login } })], l)).toBe("ok");
     expect(triaged([posted(LATER, KEY_FIXED, { user: null })], l)).toContain(LACKS);
     expect(triaged([posted(LATER, KEY_FIXED, { user: undefined })], l)).toContain(LACKS);
+    // The triage records nothing for it, so its commit is added to `heads` by hand (GRAPHIFY-LEDGER.md, Posted commits).
+    expect(parseReviews([posted(LATER, KEY_FIXED, { user: null })])).toEqual([]);
+    expect(triaged([posted(LATER, KEY_FIXED, { user: null })], recordedOn(POSTED, LATER))).toBe("ok");
     // The other conditions still read every comment: an unknown key in anyone's comment refuses as before.
     expect(triaged([posted(LATER, KEY_UNKNOWN, { user: { login: "someone" } })], l)).toContain("Graphify findings not in the ledger");
   });

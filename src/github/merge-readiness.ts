@@ -1023,7 +1023,8 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // inline comments, each at the commit it was made on, also when the comment is resolved or outdated or the PR no
   // longer lists the commit. A finding that a review only carries in its summary has no comment, so it makes no pair.
   // Nor does a marker quoted in another account's comment, which the triage never records; a comment without an
-  // author counts as Graphify's (fail closed).
+  // author counts as Graphify's (fail closed), although the triage does not record it: its commit is added to
+  // `heads` by hand.
   const unknownKeys = new Map<string, string>();
   const openKeys = new Set<string>();
   const unrecorded = new Map<string, { id: string; key: string; commit: string }>();
