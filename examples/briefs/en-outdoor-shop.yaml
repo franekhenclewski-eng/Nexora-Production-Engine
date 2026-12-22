@@ -1,0 +1,33 @@
+# Outdoor shop whose type is inferred from its features: guided trips, live chat, analytics, two languages. Fictional business.
+project:
+  name: Ridgeline Outfitters
+  purpose: Online store for outdoor gear with guided trips and a journal.
+  locales: [en, de]
+business:
+  name: Ridgeline Outfitters
+  industry: outdoor equipment
+  brandContext: Rugged and friendly, large landscape photography, plain language.
+goals:
+  primaryOutcome: Sell gear and guided trips online.
+  kpis: [Monthly online orders, Trip bookings]
+audience:
+  primary: Hikers and climbers
+  regions: [United Kingdom, Germany]
+features:
+  - Product catalogue with cart and checkout
+  - Card payments
+  - Customer accounts with order history
+  - Booking of guided trips
+  - Blog with trip reports
+  - Site search with filters
+  - Newsletter sign-up
+  - Live chat support
+  - Analytics dashboard for the owner
+constraints:
+  budgetTier: high
+  deadline: "2027-10-01"
+  mustUse: [Stripe]
+assets:
+  logo: true
+  content: partial
+  images: ready

@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-22_
 
-## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part I complete (v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part II in progress (v0.1.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.2 since 2026-12-22). Under its execution rules (§4), every stage starts with an assessment of
@@ -10,8 +10,8 @@ the repository, and a stage counts as complete only with verification evidence a
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
 merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is in progress**: its
-Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)) is complete, and its Part II, which the user has
-defined, is next and has not started. Stage II has not started.
+Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)) is complete, and its Part II
+([`docs/roadmap/stage-1/PART-II.md`](roadmap/stage-1/PART-II.md)) is in progress. Stage II has not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -72,7 +72,7 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
      the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
 
-### Stage I — Foundation & Stabilization: in progress (Part I complete, Part II next)
+### Stage I — Foundation & Stabilization: in progress (Part I complete, Part II in progress)
 
 **Part I** (repository audit, architectural assessment and production foundation) audited `main` at 9a6357e: 64
 components and 80 confirmed findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info). Its 27
@@ -91,24 +91,23 @@ user's templates. The evidence, the readiness table and the requirements for Sta
 | 3. A component-level production-readiness matrix covers every component, and each component not production-ready names its remaining findings or the stage that resolves it. | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now). Each such row names a finding, a stage, a user action or a known limitation | Met, counting a known limitation or a user action as a remaining finding |
 | 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. They show that the contract and its version exist, not that Stage II can consume it. Reopens, recurrences and duplicates are shown on test data only; no real case has occurred yet (Known limitations) | Met, except "that Stage II can consume": open until Part II's verdict on the contract |
 
-**Still open for Stage I:** Part II. It verifies the parts together and gives the verdict on the plan contract that
-criterion 4 still needs, so Stage I stays open until then; the exit conditions its assignment adds are recorded when it
-starts.
+**Still open for Stage I:** [Part II](roadmap/stage-1/PART-II.md), in progress since 2026-12-22. It verifies the parts
+together and gives the verdict on the plan contract that criterion 4 still needs, so Stage I stays open until then. The
+exit conditions its assignment adds are its completion criteria.
 
 ### User actions outstanding
 
 None of them blocks Part II. Only the user can do them (`NEXORA-OP-1` §4); the agent does not change these settings.
 
 - **Secret scanning and push protection** (NX-AUD-005): both are off on this public repository, as are validity checks
-  and Dependabot security updates (read through the API on 2026-12-22). Stage IV needs the first two. Whether Dependabot
-  alerts are on is not verified.
+  and Dependabot security updates (read through the API on 2026-12-22). Stage IV needs the first two. The Dependabot
+  alerts answered on 2026-12-22 with no alert in any state; the on/off setting itself is not readable by the agent.
 - **Word templates** (NX-AUD-037): all ten in "Nexora documents" are missing; Stage IV needs them.
 - **Destructive local git forms the hook still allows** (rest of NX-AUD-006): decide whether to accept them
   ([list](quality/GUARD-RAILS.md#frozen-after-pr-2-user-decision-2026-12-20)).
 - **Security tab and Actions settings:** check the CodeQL alerts, the default token permissions, the allowed actions and
   the approval of fork PRs. The agent gets 403 for them, so their state is not verified.
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
-- **PR #11** (Dependabot, TypeScript 7.1.2): close it. typescript-eslint does not support that version yet (NX-AUD-080).
 
 ### Stage II assessment — after Stage I
 
@@ -125,7 +124,7 @@ the assessment is done.
 | --- | --- |
 | Operating policy `NEXORA-OP-1` | ✅ Adopted, persisted, referenced from CLAUDE.md, workflow docs, standards, agents, Skills; enforced by `npm run check:policy` |
 | Principle `NEXORA-PR-1` (minimal intake, adaptive workflows) | ✅ Adopted and implemented by the planning engine |
-| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema`, CLI (deadline checked against the planning date, `--today`) |
+| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan reader `readPlan`, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
 | CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, Graphify ledger transitions, CLI smoke test, prod dependency audit) and the separate `dev-audit` job (all dependencies, dev included; not a required check) |
@@ -133,8 +132,8 @@ the assessment is done.
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage I Part II** (Foundation Integration, End-to-End Verification & Stage II Readiness): a preflight that checks
-   Part I's completion on `main`, then its Part document and the verification itself.
+1. **Stage I Part II** (Foundation Integration, End-to-End Verification & Stage II Readiness): finish the fixes of its
+   audit, then the final qualification and the verdict on Stage I.
 2. **Stage II**, in four Parts: the Stage II assessment (inputs above) opens Part I, project scaffolding (today the
    example plans select Astro and Next.js); then the design system, the pages, and the qualification of the generated
    projects.

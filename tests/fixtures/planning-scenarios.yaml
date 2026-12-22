@@ -1,0 +1,295 @@
+# Planning scenarios of Stage I Part II: briefs of fictional businesses and what each plan must hold.
+# tests/planning-scenarios.test.ts runs every one through the CLI. `code` is the exit code (0 planned, 2 blocked, 1
+# refused); `named` is text the plan must repeat outside the embedded brief; `after` maps a workflow to one it depends on;
+# `pages` and `excluded` count features. Lists of capabilities, locales, custom workflows and blocking gaps are complete.
+- id: 01-en-simple-landing
+  kind: simple website
+  code: 0
+  expect: {type: landing-page, locales: [en], capabilities: [contact-form, maps]}
+  brief:
+    project: {name: Hollow Oak Beekeeping Day, purpose: One-page site announcing a one-day beekeeping workshop.}
+    goals: {primaryOutcome: Fill the 30 workshop places with enquiries}
+    audience: {primary: Hobby gardeners, regions: [Ireland]}
+    features: [Contact form for enquiries, Workshop programme, Directions map]
+    constraints: {budgetTier: low}
+    assets: {logo: true, content: ready}
+- id: 02-pl-prosta-wizytowka
+  kind: simple website
+  code: 0
+  expect: {type: marketing-site, locales: [pl], capabilities: [contact-form, maps]}
+  brief:
+    project: {name: Warsztat Kołodziej, purpose: Prosta strona wizytówka warsztatu samochodowego.}
+    goals: {primaryOutcome: Więcej telefonów i zapytań od kierowców}
+    audience: {primary: Kierowcy z okolicy, regions: [Polska]}
+    features: [Formularz kontaktowy, Cennik usług, Mapa dojazdu, Godziny otwarcia]
+    constraints: {budgetTier: low}
+    assets: {logo: true, content: partial}
+- id: 03-en-multipage
+  kind: several pages
+  code: 0
+  expect: {type: marketing-site, locales: [en-GB], capabilities: [contact-form], pages: 8}
+  brief:
+    project: {name: Larkfield Legal, purpose: Company website for a regional law firm., locales: [en-GB]}
+    goals: {primaryOutcome: More qualified enquiries from local companies}
+    audience: {primary: Small business owners, regions: [United Kingdom]}
+    features: [Home page, About us, Services overview with a page per practice area, Team page, FAQ, Testimonials, Careers page, Privacy policy, Contact form]
+    constraints: {budgetTier: medium}
+- id: 04-pl-portfolio-wielostronicowe
+  kind: several pages
+  code: 0
+  expect: {type: portfolio, locales: [pl], capabilities: [contact-form, gallery], pages: 5}
+  brief:
+    project: {name: Pracownia Brzoza, purpose: Portfolio pracowni architektonicznej prezentujące realizacje.}
+    goals: {primaryOutcome: Zapytania o projekty domów jednorodzinnych}
+    audience: {primary: Inwestorzy indywidualni, regions: [Polska]}
+    features: [Galeria realizacji, O nas, Oferta, Zespół, Referencje, Polityka prywatności, Formularz kontaktowy]
+    assets: {logo: true, brandGuidelines: true, content: ready, images: ready}
+- id: 05-en-complex
+  kind: complex
+  code: 0
+  expect: {type: e-commerce, locales: [en, de], capabilities: [e-commerce, payments, blog, booking, newsletter, multilingual, user-accounts, search, analytics, live-chat], dependencies: [auth-provider, database, commerce-platform-account, payment-provider-account, booking-provider, live-chat-provider, analytics-account]}
+  brief:
+    project: {name: Ridgeline Outfitters, purpose: Online store for outdoor gear with guided trips and a journal., locales: [en, de]}
+    goals: {primaryOutcome: Sell gear and guided trips online}
+    audience: {primary: Hikers and climbers, regions: [United Kingdom, Germany]}
+    features: [Product catalogue with cart and checkout, Card payments, Customer accounts with order history, Booking of guided trips, Blog with trip reports, Site search with filters, Newsletter sign-up, Live chat support, English and German versions, Analytics dashboard for the owner]
+    constraints: {budgetTier: high, mustUse: [Stripe], deadline: "2027-10-01"}
+- id: 06-pl-zlozony
+  kind: complex
+  code: 0
+  expect: {type: e-commerce, locales: [pl], capabilities: [e-commerce, payments, blog, booking, newsletter, user-accounts, search, file-downloads], named: [Przelewy24]}
+  brief:
+    project: {name: Ogrody Jaskółka, purpose: Sklep internetowy z sadzonkami oraz zapisy na warsztaty ogrodnicze.}
+    goals: {primaryOutcome: Sprzedaż sadzonek online i zapisy na warsztaty}
+    audience: {primary: Właściciele ogrodów, regions: [Polska]}
+    features: [Sklep z koszykiem, Płatności BLIK i kartą, Konta klientów, Rezerwacja miejsc na warsztaty, Blog z poradami, Wyszukiwarka roślin, Newsletter, Katalog roślin w PDF do pobrania]
+    constraints: {budgetTier: medium, mustUse: [Przelewy24]}
+- id: 07-en-incomplete-minimal
+  kind: incomplete brief
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [], gaps: [project-type, brand-assets, content-readiness, domain, hosting, budget, deadline, kpis]}
+  brief:
+    project: {name: Tide & Timber, purpose: A website for our company.}
+    goals: {primaryOutcome: Be visible online}
+    audience: {primary: Customers}
+    features: [Home page]
+- id: 08-pl-niekompletny-odrzucony
+  kind: incomplete brief
+  code: 1
+  expect: {error: [goals, at least one essential feature is required]}
+  brief:
+    project: {name: Studio Mgła, purpose: Strona studia jogi.}
+    audience: {primary: Mieszkańcy miasta}
+    features: []
+- id: 09-en-ambiguous
+  kind: ambiguous requirements
+  code: 2
+  expect: {type: e-commerce, locales: [en], capabilities: [e-commerce, payments, user-accounts], framework: React, blocking: [payment-provider], custom: [custom-feature-something-interactive-for-visitors]}
+  brief:
+    project: {name: Corner Forge, purpose: Website that might later grow into something bigger.}
+    goals: {primaryOutcome: Not decided yet - either more leads or online sales}
+    audience: {primary: Makers and hobbyists}
+    features: [Something interactive for visitors, Maybe a members area, Possibly an online shop or just a catalogue]
+    constraints: {preferredStack: React or Vue}
+- id: 10-pl-niejednoznaczny
+  kind: ambiguous requirements
+  code: 0
+  expect: {type: marketing-site, locales: [pl], capabilities: [booking, gallery], gaps: [booking-provider, custom-features], custom: [custom-feature-moze-kiedys-sklep-z-kosmetykami]}
+  brief:
+    project: {name: Salon Szafir, purpose: Strona salonu fryzjerskiego.}
+    goals: {primaryOutcome: Więcej klientów}
+    audience: {primary: Mieszkańcy dzielnicy, regions: [Polska]}
+    features: [Rezerwacja wizyt telefonicznie albo online, Coś w rodzaju galerii, Może kiedyś sklep z kosmetykami]
+- id: 11-en-contradictory
+  kind: contradictory requirements
+  code: 0
+  expect: {type: landing-page, locales: [en], capabilities: [e-commerce, payments, user-accounts], gaps: [capability-conflict, project-type-conflict]}
+  brief:
+    project: {name: Pebble Press, purpose: Single landing page for a small publisher., type: landing-page}
+    goals: {primaryOutcome: Sell books directly to readers}
+    audience: {primary: Readers, regions: [United States]}
+    features: [Online shop with cart and checkout, No user accounts, Customer login with saved addresses]
+    constraints: {budgetTier: low, mustUse: [Stripe]}
+- id: 12-pl-sprzeczny
+  kind: contradictory requirements
+  code: 2
+  expect: {type: e-commerce, locales: [pl], capabilities: [e-commerce, payments, newsletter], blocking: [capability-conflict]}
+  brief:
+    project: {name: Miody Zagroda, purpose: Sklep internetowy z miodem.}
+    goals: {primaryOutcome: Sprzedaż miodu online}
+    audience: {primary: Miłośnicy miodu, regions: [Polska]}
+    features: [Sklep internetowy, Bez sklepu internetowego, Newsletter, Bez newslettera]
+    constraints: {mustUse: [PayU]}
+- id: 13-en-missing-technical
+  kind: missing technical requirements
+  code: 2
+  expect: {type: e-commerce, locales: [en], capabilities: [e-commerce, payments, booking, user-accounts], blocking: [payment-provider], gaps: [booking-provider, product-catalog, hosting]}
+  brief:
+    project: {name: Kettle & Crumb, purpose: Online shop for tea and biscuits.}
+    goals: {primaryOutcome: Sell tea online}
+    audience: {primary: Tea drinkers, regions: [Ireland]}
+    features: [Online store, Payments at checkout, Customer accounts, Table booking for the tea room]
+- id: 14-pl-brak-technicznych
+  kind: missing technical requirements
+  code: 2
+  expect: {type: marketing-site, locales: [pl], capabilities: [payments, blog], blocking: [payment-provider], custom: [custom-feature-lista-zwierzat-do-adopcji]}
+  brief:
+    project: {name: Fundacja Ciche Łapy, purpose: Strona fundacji pomagającej zwierzętom.}
+    goals: {primaryOutcome: Więcej wpłat i adopcji}
+    audience: {primary: Darczyńcy, regions: [Polska]}
+    features: [Zbieranie darowizn online, Lista zwierząt do adopcji, Aktualności]
+- id: 15-en-tech-conflict
+  kind: conflicting technology
+  code: 2
+  expect: {type: e-commerce, locales: [en], capabilities: [e-commerce, payments], blocking: [must-use-conflict]}
+  brief:
+    project: {name: Bramble Homeware, purpose: Online shop for homeware.}
+    goals: {primaryOutcome: Sell homeware online}
+    audience: {primary: Home owners, regions: [United Kingdom]}
+    features: [Online shop, Card payments]
+    constraints: {preferredStack: Django, hosting: GitHub Pages, mustUse: [Shopify, WooCommerce, Next.js, Stripe]}
+- id: 16-pl-nietypowy-stack
+  kind: unusual constraints
+  code: 0
+  expect: {type: web-application, locales: [pl], capabilities: [user-accounts, search, file-downloads], framework: Django z PostgreSQL}
+  brief:
+    project: {name: Archiwum Dźwięków, purpose: Portal z nagraniami terenowymi dla zalogowanych badaczy.}
+    goals: {primaryOutcome: Badacze wyszukują i pobierają nagrania}
+    audience: {primary: Badacze dźwięku, regions: [Polska]}
+    features: [Logowanie użytkowników, Wyszukiwarka nagrań, Pobieranie plików audio]
+    constraints: {preferredStack: Django z PostgreSQL, hosting: własny serwer VPS, budgetTier: medium}
+- id: 17-en-unusual-constraints
+  kind: unusual constraints
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [contact-form, blog, cms, gallery], named: [No cookies, WordPress]}
+  brief:
+    project: {name: Old Mill Museum, purpose: Museum website with visitor information.}
+    goals: {primaryOutcome: More visitors}
+    audience: {primary: Families and schools, regions: [United Kingdom]}
+    features: [Opening hours, Exhibitions gallery, News, Contact form]
+    constraints: {preferredStack: plain HTML and CSS without any JavaScript framework, hosting: our own Apache server, mustUse: [No cookies, WordPress]}
+- id: 18-en-integrations
+  kind: external integrations
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [contact-form, booking, newsletter, analytics, maps, live-chat], named: [Calendly, HubSpot, Mailchimp, Intercom, Google Analytics 4]}
+  brief:
+    project: {name: Beacon Physio, purpose: Website of a physiotherapy practice.}
+    goals: {primaryOutcome: More appointments booked online}
+    audience: {primary: Patients with sports injuries, regions: [Ireland]}
+    features: [Online appointment booking through Calendly, Contact form that sends leads to HubSpot, Newsletter via Mailchimp, Google Maps directions, Live chat with Intercom, Google Analytics 4, Reviews imported from Google]
+    constraints: {budgetTier: medium}
+- id: 19-pl-integracje
+  kind: external integrations
+  code: 0
+  expect: {type: e-commerce, locales: [pl], capabilities: [e-commerce, payments, newsletter], named: [PayU, BaseLinker, MailerLite], custom: [custom-feature-integracja-z-baselinker, custom-feature-paczkomaty-inpost, custom-feature-faktury-z-fakturowni], after: {custom-feature-integracja-z-baselinker: commerce-integration}}
+  brief:
+    project: {name: Kawa Kotwica, purpose: Sklep internetowy palarni kawy zintegrowany z magazynem.}
+    goals: {primaryOutcome: Sprzedaż kawy online}
+    audience: {primary: Miłośnicy kawy, regions: [Polska]}
+    features: [Sklep internetowy, Płatności przez PayU, Integracja z BaseLinker, Paczkomaty InPost, Faktury z Fakturowni, Newsletter przez MailerLite]
+- id: 20-en-capability-deps
+  kind: dependent capabilities
+  code: 0
+  expect: {type: web-application, locales: [en], capabilities: [payments, booking, user-accounts, file-downloads], dependencies: [auth-provider, database, payment-provider-account]}
+  brief:
+    project: {name: Stillwater Courses, purpose: Membership site where paying members download course material.}
+    goals: {primaryOutcome: Monthly subscriptions}
+    audience: {primary: Adult learners, regions: [United States]}
+    features: [Monthly subscription payments, Downloads available to paying members only, Booking of one-to-one calls after payment]
+    constraints: {mustUse: [Stripe]}
+- id: 21-pl-zaleznosci
+  kind: dependent capabilities
+  code: 0
+  expect: {type: web-application, locales: [pl], capabilities: [payments, user-accounts], custom: [custom-feature-kursy-wideo-dostepne-po-zakupie, custom-feature-quiz-po-kazdej-lekcji], after: {custom-feature-kursy-wideo-dostepne-po-zakupie: payments-integration}}
+  brief:
+    project: {name: Akademia Szydełka, purpose: Platforma z kursami szydełkowania online.}
+    goals: {primaryOutcome: Sprzedaż kursów online}
+    audience: {primary: Osoby uczące się szydełkować, regions: [Polska]}
+    features: [Kursy wideo dostępne po zakupie, Konta uczestników, Płatność jednorazowa za kurs, Quiz po każdej lekcji]
+    constraints: {mustUse: [Tpay]}
+- id: 22-en-modernization
+  kind: modernization
+  code: 0
+  expect: {type: modernization, locales: [en], capabilities: [contact-form, blog, gallery], framework: Astro, workflows: [site-audit], dependencies: [existing-site-access, existing-content-export], custom: [custom-feature-concert-calendar]}
+  brief:
+    project: {name: Harbour Choir, purpose: Redesign of our existing WordPress site and migration to Astro., type: modernization}
+    business: {existingWebsite: www.example.org, domain: example.org}
+    goals: {primaryOutcome: More concert visitors}
+    audience: {primary: Local music lovers, regions: [United Kingdom]}
+    features: [Concert calendar, Photo gallery, News blog, Contact form]
+    constraints: {preferredStack: Astro}
+- id: 23-pl-modernizacja-shopify
+  kind: modernization
+  code: 0
+  expect: {type: modernization, locales: [pl], capabilities: [e-commerce, payments], workflows: [site-audit], custom: [custom-feature-przeniesienie-historii-zamowien], after: {custom-feature-przeniesienie-historii-zamowien: commerce-integration}}
+  brief:
+    project: {name: Sklep Wełna i Len, purpose: Modernizacja sklepu i przeniesienie go z Shopify na własne rozwiązanie.}
+    business: {existingWebsite: example.com}
+    goals: {primaryOutcome: Niższe prowizje i szybszy sklep}
+    audience: {primary: Klientki kupujące ubrania, regions: [Polska]}
+    features: [Sklep internetowy, Płatności Przelewy24, Przeniesienie historii zamówień]
+    constraints: {mustUse: [Medusa]}
+- id: 24-en-multilingual
+  kind: several languages
+  code: 0
+  expect: {type: marketing-site, locales: [de, en, fr, it], capabilities: [contact-form, booking, gallery], gaps: [deadline-feasibility], custom: [custom-feature-weather-widget]}
+  brief:
+    {"project":{"name":"Alpine Hut Verena","purpose":"Website of a mountain hut with room information.","locales":["de","en","fr","it"]},"goals":{"primaryOutcome":"More overnight stays requested"},"audience":{"primary":"Hikers from all over Europe","regions":["Switzerland","Italy"]},"features":["Room booking request form","Photo gallery","Weather widget","Contact page"],"constraints":{"budgetTier":"medium","deadline":"2026-12-10"}}
+- id: 25-en-implied-shop
+  kind: requirement outside the features
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [], gaps: [project-type]}
+  brief:
+    project: {name: Nook Furniture, purpose: Sell handmade furniture online to customers across Europe.}
+    goals: {primaryOutcome: Online orders paid by card}
+    audience: {primary: Furniture buyers, regions: [Germany]}
+    features: [Home page, About us, Product pages]
+- id: 26-pl-uwagi-przecza
+  kind: requirement outside the features
+  code: 0
+  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [domain]}
+  brief:
+    project: {name: Agroturystyka Modrzew, purpose: Strona gospodarstwa agroturystycznego.}
+    goals: {primaryOutcome: Więcej rezerwacji noclegów}
+    audience: {primary: Rodziny z dziećmi, regions: [Polska]}
+    features: [Rezerwacja noclegów online, Płatności online, Galeria]
+    constraints: {mustUse: [PayU]}
+    notes: Nie chcemy płatności online na stronie. Strona ma być także po niemiecku.
+- id: 27-pl-strona-po-angielsku
+  kind: language of the site
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [gallery], custom: [custom-feature-zapisy-na-kursy-online]}
+  brief:
+    project: {name: Baltic Sail School, purpose: Strona szkoły żeglarstwa dla turystów zagranicznych. Strona ma być tylko w języku angielskim.}
+    goals: {primaryOutcome: Zapisy na kursy żeglarskie}
+    audience: {primary: Turyści z zagranicy, regions: [Polska]}
+    features: [Zapisy na kursy online, Strona tylko w języku angielskim, Galeria zdjęć]
+- id: 28-en-headless-cms
+  kind: complex
+  code: 0
+  expect: {type: blog-content, locales: [en], capabilities: [blog, cms, newsletter, search], framework: Next.js, custom: [custom-feature-editors-publish-content-themselves, custom-feature-rss-feed]}
+  brief:
+    project: {name: Slow Grain Journal, purpose: Magazine about regional grain and bread., type: blog-content}
+    goals: {primaryOutcome: Regular readers}
+    audience: {primary: Home bakers, regions: [United Kingdom]}
+    features: [Articles with categories, Editors publish content themselves, Search, RSS feed, Newsletter]
+    constraints: {preferredStack: Next.js, hosting: Vercel, mustUse: [Sanity], budgetTier: medium}
+- id: 29-en-refusals-in-features
+  kind: refused features
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [contact-form, gallery], excluded: 3}
+  brief:
+    project: {name: Fern & Fold, purpose: Marketing website for a paper studio.}
+    goals: {primaryOutcome: More workshop enquiries}
+    audience: {primary: Craft lovers, regions: [Ireland]}
+    features: [Contact form, Gallery without a lightbox, No shop, No blog, Newsletter is not needed]
+- id: 30-pl-aplikacja-wielofunkcyjna
+  kind: complex
+  code: 0
+  expect: {type: web-application, locales: [pl, uk], capabilities: [payments, blog, multilingual, user-accounts, file-downloads], framework: Laravel, custom: [custom-feature-zglaszanie-usterek-ze-zdjeciem-i-statuse, custom-feature-podglad-salda-czynszu-z-systemu-ksiegowe]}
+  brief:
+    project: {name: Spółdzielnia Lipowa, purpose: Portal mieszkańca spółdzielni z logowaniem., slug: portal-lipowa}
+    goals: {primaryOutcome: Mniej spraw załatwianych w biurze}
+    audience: {primary: Mieszkańcy osiedla, regions: [Polska]}
+    features: [Logowanie mieszkańców, Zgłaszanie usterek ze zdjęciem i statusem, Podgląd salda czynszu z systemu księgowego, Płatność czynszu online, Aktualności, Dokumenty do pobrania, Wersja ukraińska]
+    constraints: {budgetTier: high, hosting: serwer spółdzielni, mustUse: [Laravel, PayU]}

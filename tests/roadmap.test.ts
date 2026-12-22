@@ -751,3 +751,37 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expectLinksResolve(path);
   });
 });
+
+describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or handed to a named stage", () => {
+  const PART = read("docs/roadmap/stage-1/PART-II.md");
+  const section = (from: string, to: string): string => PART.slice(PART.indexOf(from), PART.indexOf(to));
+  const rows = section("\n## 2. ", "\n## 3. ")
+    .split("\n")
+    .filter((line) => /^\| \d{3} \|/.test(line))
+    .map((line) => line.split(" | ").map((cell) => cell.replace(/^\| | \|$/g, "")));
+
+  it("the register goes on from Part I, NX-AUD-081 to NX-AUD-103, each once", () => {
+    expect(rows.map(([id]) => id)).toEqual(Array.from({ length: 23 }, (_, k) => String(k + 81).padStart(3, "0")));
+  });
+
+  it("each finding has a severity, an answer on Stage II and a state; no blocking one is deferred", () => {
+    for (const [id, , , severity, blocks, state] of rows) {
+      expect(["critical", "high", "medium", "low"], id).toContain(severity);
+      expect(["yes", "no"], id).toContain(blocks);
+      expect(state, id).toMatch(blocks === "yes" ? /^Fixed\b/ : /^(?:Fixed\b|Deferred to Stage (?:II|III|IV|V)\b)/);
+    }
+  });
+
+  it("a fixed finding names a test that exists, or why there is none; a deferred one is a dependency of Stage II", () => {
+    const dependencies = PART.slice(PART.indexOf("\n### 5.2 "));
+    for (const [id = "", , , , , state = "", test = ""] of rows) {
+      if (state.startsWith("Deferred")) {
+        expect(dependencies, id).toContain(id);
+        continue;
+      }
+      const files = [...test.matchAll(/tests\/[\w-]+\.test\.ts/g)].map(([file]) => file);
+      expect(files.length > 0 || test.startsWith("None: "), id).toBe(true);
+      for (const file of files) expect(existsSync(join(ROOT, file)), `${id}: ${file}`).toBe(true);
+    }
+  });
+});

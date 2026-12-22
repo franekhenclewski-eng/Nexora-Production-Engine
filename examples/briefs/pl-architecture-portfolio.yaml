@@ -1,0 +1,29 @@
+# Polish architecture portfolio: a chosen framework, a required CMS and a feature the client refuses. Fictional business.
+project:
+  name: Pracownia Brzoza
+  purpose: Portfolio pracowni architektonicznej, które prezentuje realizacje i pozwala wysłać zapytanie.
+business:
+  name: Pracownia Brzoza
+  industry: architektura
+  brandContext: Spokojna, jasna typografia, dużo światła na zdjęciach, naturalne materiały.
+goals:
+  primaryOutcome: Zapytania o projekty domów jednorodzinnych.
+  kpis: [Liczba zapytań miesięcznie]
+audience:
+  primary: Inwestorzy indywidualni planujący budowę domu
+  regions: [Polska]
+features:
+  - Galeria realizacji
+  - O nas
+  - Oferta
+  - Formularz kontaktowy
+  - Bez bloga
+constraints:
+  budgetTier: medium
+  preferredStack: SvelteKit
+  mustUse: [Sanity]
+assets:
+  logo: true
+  brandGuidelines: true
+  content: ready
+  images: ready

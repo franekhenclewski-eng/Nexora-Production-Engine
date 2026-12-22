@@ -116,6 +116,8 @@ exit criterion 4 except whether Stage II can consume the plan contract.
 
 #### Part II — Foundation Integration, End-to-End Verification & Stage II Readiness
 
+**Document:** [Part II — Foundation Integration, End-to-End Verification & Stage II Readiness](stage-1/PART-II.md)
+
 **Objective:** Verify that the components stabilized in Part I work as one coherent and predictable system.
 
 **Scope:**
