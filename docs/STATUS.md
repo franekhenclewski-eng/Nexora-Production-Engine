@@ -136,6 +136,14 @@ the assessment is done.
   inferred language is shown as a `locales` assumption in the plan, and `project.locales` sets it explicitly;
   better detection (inflected forms, n-gram scoring) is deferred to Stage II (NX-AUD-045).
 - Stack and dependency recommendations are defaults; versions and providers are confirmed in the architecture workflow.
+- Microsoft 365 connector scopes (`Files.Read.All`, `Files.ReadWrite.All`) are account-wide; keeping the work inside
+  "Nexora documents" is procedural, not technical. Client data lives in its `Clients/<project>/` subfolders, with
+  the access and retention rules of [MICROSOFT-365.md §6](integrations/MICROSOFT-365.md#6-client-data) (NX-AUD-015,
+  019).
+- Commit metadata is public: some commits by the account owner carry a personal e-mail address in their author
+  field. It stays in the history, since removing it would need a history rewrite (NEXORA-OP-1 §3). For future
+  commits the account owner can turn on GitHub's "Keep my email addresses private" and "Block command line pushes
+  that expose my email" settings; the agent's commits use a no-reply address (NX-AUD-020).
 - NEXORA subagents get only read-only MCP tools plus the PR-activity subscription: Graphify review tools (`nexora-pr-steward`), Context7 (`nexora-architect`) and the Microsoft 365 folder read (`nexora-intake-analyst` only). Every Microsoft 365 write, and every Microsoft 365 step of another agent's workflow, stays in the main session ([OVERVIEW §7](architecture/OVERVIEW.md#7-execution-layer)).
 - Guard rails for NEXORA-OP-1 §3, in two layers:
   - **Deny rules** in `.claude/settings.json` block force-push, pushes to `main`, remote branch deletion, hard reset, destructive `git clean`, history rewrites and raw PR merges.

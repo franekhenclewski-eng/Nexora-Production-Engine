@@ -22,7 +22,8 @@ step.
 3. `npm run nexora -- validate out/projects/<slug>/brief.yaml`
 4. `npm run nexora -- plan out/projects/<slug>/brief.yaml --out out/projects/<slug>/PLAN.md`
    (exit code 2 = blocked: present only the blocking questions). Keep the brief and the plan in the client's
-   subfolder of the Microsoft 365 "Nexora documents" folder (`Clients/<project>/`, `nexora-client-documents` Skill).
+   subfolder of the Microsoft 365 "Nexora documents" folder (`Clients/<project>/`, `nexora-client-documents` Skill;
+   location, access and retention: docs/integrations/MICROSOFT-365.md §6).
 5. Summarize for the user: project type, key assumptions, stack, what they must provide (accounts, paid
    services, content), which client documents from "Nexora documents" will be used. Then continue with the
    workflows in plan order without waiting for confirmation of non-blocking assumptions.

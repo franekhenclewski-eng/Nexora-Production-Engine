@@ -334,6 +334,20 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     }
   });
 
+  it("every PR a finding row names as \"Applied in P<n>\" has its own Progress row that is not Planned", () => {
+    const part = read("docs/roadmap/stage-1/PART-I.md");
+    const applied = [...new Set([...part.matchAll(/Applied in (P\d+)\b/g)].map((m) => m[1] ?? ""))];
+    expect(applied.length).toBeGreaterThan(0);
+    const progress = part.slice(part.indexOf("## Progress"), part.indexOf("\n## ", part.indexOf("## Progress") + 1));
+    const rows = new Map(
+      [...progress.matchAll(/^\| (P\d+) \| [^|]+ \| ([^|]+) \|$/gm)].map((m) => [m[1] ?? "", (m[2] ?? "").trim()]),
+    );
+    for (const pr of applied) {
+      expect(rows.has(pr), `${pr} has no Progress row`).toBe(true);
+      expect(rows.get(pr), pr).not.toBe("Planned");
+    }
+  });
+
   it.each([ROADMAP_PATH, STATUS_PATH, "README.md", "CLAUDE.md"])("every link in %s resolves, anchors included", (path) => {
     expectLinksResolve(path);
   });

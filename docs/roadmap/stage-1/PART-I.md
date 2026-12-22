@@ -65,7 +65,8 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P1 | Roadmap renumbering (Stage 0 + Parts), measurable exit criteria and stage dependencies, this document | Merged on 2026-12-21 as PR #5 (2663788) |
 | P2 | docs: accuracy corrections | Merged on 2026-12-21 as PR #6 (cfc0595) |
 | P3 | agents/skills: instruction corrections | In progress |
-| P4–P27 | As planned in §3 | Planned |
+| P4 | docs: M365 client-data and privacy | In progress |
+| P5–P27 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
 baseline snapshot; the final engineering report re-assesses every component against it.
@@ -186,12 +187,12 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 012 | Actions are pinned by mutable tag and check-policy forbids SHA pins | low | L | ci.yml:22,27; check-policy.mjs:368-376 | Keep tags (documented trade-off), or allow a SHA with a `# vN` comment verified against the tag. | If changed: SHA with matching comment accepted, bare SHA refused. |
 | 013 | Agent tool grants exceed their roles (architect has WebFetch with Bash/Write; intake has Write/Bash) | low | L | .claude/agents/*.md frontmatter | Remove Bash or web tools from the architect. Narrow the intake-analyst. Add a permission matrix to OVERVIEW. | Optional: agents with web tools have no Bash. |
 | 014 | Agents point client-project ADRs and workflows at the public engine repo | low | D | nexora-architect.md:14-16; nexora-implementer.md:9; architecture-and-stack.yaml; check-policy.mjs:252-255 | Reword: engine ADRs and catalog are for engine decisions only; project artefacts go to out/projects/<slug>/. Applied in P3 (architect, implementer, the architecture-and-stack catalog step and output, OVERVIEW §7; check-policy unchanged). | Optional policy-text test. |
-| 015 | Client data is planned inside the templates folder (`Clients/<project>/`), which the integration doc does not cover | low | D | nexora-client-documents SKILL.md:24; nexora-intake SKILL.md:19; intake-analyst.md:15; MICROSOFT-365.md; ADR-0003 | Document the location, access model and retention. Consider a separate client folder. | Policy-text test that MICROSOFT-365.md documents the location. |
+| 015 | Client data is planned inside the templates folder (`Clients/<project>/`), which the integration doc does not cover | low | D | nexora-client-documents SKILL.md:24; nexora-intake SKILL.md:19; intake-analyst.md:15; MICROSOFT-365.md; ADR-0003 | Document the location, access model and retention. Consider a separate client folder. Applied in P4 (MICROSOFT-365.md §6: location, contents, writes, access and retention; the Skills link to it; a separate client folder is left to the user). | Policy-text test that MICROSOFT-365.md documents the location. |
 | 016 | Inline Markdown links and images from the brief render live in the plan | low | P | src/report/markdown.ts:35-53 | Escape `[ ] ( ) ! \` * _` in inline() and cell(). | The injection brief produces no unescaped `](`; normal text is unchanged. |
 | 017 | Feature and string fields with no letter or digit, zero-width characters, bidi controls or NUL are accepted | low | P | src/brief/schema.ts:87; planner.ts:183-195 | Require a `\p{L}` or `\p{N}`. Reject C0 controls (except tab and newline) and bidi characters. | Each bad input is rejected with its path; PL diacritics and emoji still pass. |
 | 018 | No size limits on brief input (5000 features give a 5 MB plan) | low | P | schema.ts:54-110; load.ts:50 | Caps (e.g. 200 features, 2000 characters each, 20000 for notes) and a file-size check. | Over the limit rejected with its path; at the limit passes. |
-| 019 | Connector scopes are account-wide (Files.ReadWrite.All) | info | D | nexora-documents.json:18; MICROSOFT-365.md:31 | Record as a known limitation: confinement is procedural. Rename or annotate `requiredScopes`. | — |
-| 020 | Personal Gmail in 5 commit authors (the OneDrive-id part is already documented in MICROSOFT-365.md:35-37) | info | D | git history | The user enables GitHub email privacy for future commits. No history rewrite. | — |
+| 019 | Connector scopes are account-wide (Files.ReadWrite.All) | info | D | nexora-documents.json:18; MICROSOFT-365.md:31 | Record as a known limitation: confinement is procedural. Rename or annotate `requiredScopes`. Applied in P4 (MICROSOFT-365.md §2 and STATUS record the known limitation; the registry's `$comment` annotates `requiredScopes`). | — |
+| 020 | Personal Gmail in 5 commit authors (the OneDrive-id part is already documented in MICROSOFT-365.md §2, the paragraph on identifiers) | info | D | git history | The user enables GitHub email privacy for future commits. No history rewrite. Applied in P4 (STATUS records it, with the two GitHub settings for the user). | — |
 
 ### 2.3 Architectural inconsistencies
 | ID | Title | Sev | Scope | Files | Solution | Tests |
