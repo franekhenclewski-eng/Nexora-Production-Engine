@@ -372,7 +372,7 @@ try {
 // 004): an `echo` in place of a tool, `vitest run --passWithNoTests`, or a `verify` that drops `npm test` would keep
 // the check green with nothing checked. npm also runs a `pre<name>` and `post<name>` script around `npm run <name>`
 // (and `npm test`), which could remove what the step checks first, so none is allowed for these names. The steps
-// that run them in ci.yml are required by section 11 (ciWorkflowProblems, VERIFY_RUN_STEPS, VERIFY_BLOCK).
+// that run them in ci.yml are required by section 11 (ciWorkflowProblems, VERIFY_BLOCK).
 const PINNED_SCRIPTS = new Map([
   ["lint", "eslint ."],
   ["typecheck", "tsc -p tsconfig.json --noEmit"],
@@ -523,19 +523,13 @@ const CI_WORKFLOW = ".github/workflows/ci.yml";
 const VERIFY_JOB = "verify";
 const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
 /**
- * The steps, besides the policy checks and the install (whose order ciWorkflowProblems checks) and
- * `npm run check:ledger` (GF-0050), that the verify job must run, each as a step with only a name and this exact
- * run (no if, continue-on-error, env, shell or working-directory), so the required check fails when they fail
- * (Part I finding 004; the scripts they run are pinned in PINNED_SCRIPTS).
- */
-const VERIFY_RUN_STEPS = ["npm run lint", "npm run typecheck", "npm test", "npm run build"];
-/**
- * The steps that must come right after the second policy check, in this order, with no other step before or
- * between them, each with only a name and this exact run. A step allowed anywhere before them could undo what they
- * check once the policy check has passed (rewrite the pinned scripts with `npm pkg set`, delete tests/, or write
- * npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits 0), and could itself carry an
- * if or continue-on-error (Part I finding 004, review of P19). Other steps (the CLI smoke test, the audit) may
- * follow them: a later step cannot turn a failed step green.
+ * The steps that must come right after the second policy check, in this order, with no other step before or between
+ * them, each with only a name and this exact run (no if, continue-on-error, env, shell or working-directory), so the
+ * required check fails when they fail (the scripts they run are pinned in PINNED_SCRIPTS). A step allowed anywhere
+ * before them could undo what they check once the policy check has passed (rewrite the pinned scripts with `npm pkg
+ * set`, delete tests/, or write npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits
+ * 0), and could itself carry an if or continue-on-error (Part I finding 004, review of P19). Other steps (the CLI
+ * smoke test, the audit) may follow them: a later step cannot turn a failed step green.
  */
 const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build"];
 /**
@@ -675,8 +669,6 @@ function parsedWorkflowProblems() {
       ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
       : problem.verifyBlock
       ? `${CI_WORKFLOW} must run ${VERIFY_BLOCK.map((run) => `"run: ${run}"`).join(", ")} in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them and each with only a name, so no step can rewrite the pinned scripts, delete the tests or change how npm runs them once the policy check has passed: as parsed by the yaml package, ${problem.text} (Part I finding 004, NEXORA-OP-1 §2.5)`
-      : problem.verifyStep
-      ? `${CI_WORKFLOW} must run ${problem.verifyStep} as its own step "run: ${problem.verifyStep}" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), with only a name (no if, continue-on-error, env, shell or working-directory), so that check fails when it fails: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`
       : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
   ), ...ciDevAuditProblems(parsed.workflow).map((text) => `${CI_WORKFLOW}: ${text}`)];
   // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
@@ -821,10 +813,10 @@ function parseWorkflow(text) {
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
  * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
  * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. The job also runs
- * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count), and each of
- * VERIFY_RUN_STEPS (lint, typecheck, tests, build: Part I finding 004) as such a step, { text, verifyStep }; and,
- * right after the second policy check, the steps of VERIFY_BLOCK in that order with no other step before or
- * between them, { text, verifyBlock }.
+ * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count); and, right
+ * after the second policy check, the steps of VERIFY_BLOCK (lint, typecheck, tests, build among them: Part I
+ * finding 004) in that order with no other step before or between them, { text, verifyBlock }: the first one that
+ * is missing or changed is reported.
  */
 function ciWorkflowProblems(workflow) {
   const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -895,10 +887,8 @@ function ciWorkflowProblems(workflow) {
       k++;
     }
   }
+  // Its own rule and message (§11), said also when the block above stops at an earlier step.
   if (!steps.some((step) => isRun(step, (run) => run === "npm run check:ledger"))) say(`job ${VERIFY_JOB} has no step run: npm run check:ledger with only a name`, true);
-  for (const want of VERIFY_RUN_STEPS) {
-    if (!steps.some((step) => isRun(step, (run) => run === want))) problems.push({ text: `job ${VERIFY_JOB} has no step run: ${want} with only a name`, verifyStep: want });
-  }
   return problems;
 }
 

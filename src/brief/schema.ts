@@ -10,15 +10,15 @@ export const MAX_NOTES_LENGTH = 20000;
 
 /**
  * Characters a brief string must not contain: C0 controls other than tab and newline (so also NUL and
- * carriage return), DEL, the C1 controls U+0080-U+009F, the zero-width characters U+200B, U+200C,
- * U+2060 and U+FEFF, and the bidirectional formatting characters (Bidi_Control) U+061C, U+200E,
- * U+200F, U+202A-U+202E and U+2066-U+2069. Free text except `notes`, the website address and the
- * locales are trimmed first (String.prototype.trim; the enum and date fields must match exactly),
- * which removes a leading or trailing U+000B, U+000C, carriage return or U+FEFF (a BOM) of these;
- * U+200B, U+200C and U+2060 are not whitespace, so they are rejected anywhere in the string, at its
- * ends too. The zero-width joiner U+200D is allowed only inside an emoji sequence (after a pictograph
- * or skin-tone modifier, optionally with U+FE0F, and before a pictograph), so emoji such as "👩‍💻"
- * still pass.
+ * a carriage return outside a CRLF line end), DEL, the C1 controls U+0080-U+009F, the zero-width
+ * characters U+200B, U+200C, U+2060 and U+FEFF, and the bidirectional formatting characters
+ * (Bidi_Control) U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069. Free text except `notes`,
+ * the website address and the locales are trimmed first (String.prototype.trim; the enum and date
+ * fields must match exactly), which removes a leading or trailing U+000B, U+000C, carriage return or
+ * U+FEFF (a BOM) of these; U+200B, U+200C and U+2060 are not whitespace, so they are rejected anywhere
+ * in the string, at its ends too. The zero-width joiner U+200D is allowed only inside an emoji
+ * sequence (after a pictograph or skin-tone modifier, optionally with U+FE0F, and before a
+ * pictograph), so emoji such as "👩‍💻" still pass.
  */
 const FORBIDDEN_CHARACTER =
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
@@ -38,9 +38,14 @@ function forbiddenCharacterMessage(input: unknown): string {
   return `must not contain control, zero-width or bidirectional formatting characters${codePoint ? ` (found U+${codePoint})` : ""}`;
 }
 
-/** Shared checks of every brief string: a length cap and no forbidden (invisible or control) characters. */
+/**
+ * Shared checks of every brief string: a length cap and no forbidden (invisible or control) characters.
+ * A Windows line end (CRLF) becomes a newline first, as YAML already reads it, so text typed on Windows
+ * passes from a JSON brief too; a carriage return alone is refused.
+ */
 function safeString(schema: z.ZodString, maxLength: number): z.ZodString {
   return schema
+    .overwrite((value) => value.replaceAll("\r\n", "\n"))
     .refine((value) => codePointLength(value) <= maxLength, {
       error: `must be at most ${maxLength} characters`,
       abort: true,

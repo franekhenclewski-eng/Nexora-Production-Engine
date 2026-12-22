@@ -147,6 +147,19 @@ describe("brief text content (finding 017)", () => {
     expect(errorsOf(withValue("business.existingWebsite", "https://example.com/a///b"))).toEqual([]);
   });
 
+  it("reads a Windows line end as a newline in every text, and refuses a carriage return alone (GF-0075)", () => {
+    const crlf = JSON.stringify({ ...minimal, notes: "Pierwsza\r\nDruga\r\n", business: { brandContext: "Ciepły ton\r\nbez żargonu" } });
+    const result = parseBrief(crlf, "json");
+    if (!result.ok) throw new Error(result.pretty);
+    expect(result.brief.notes).toBe("Pierwsza\nDruga\n");
+    expect(result.brief.business?.brandContext).toBe("Ciepły ton\nbez żargonu");
+    expect(errorsOf(withValue("notes", "a\rb"))).toEqual([
+      "notes: must not contain control, zero-width or bidirectional formatting characters (found U+000D)",
+    ]);
+    // A CRLF counts as one character of the length limit.
+    expect(errorsOf(withValue("notes", "\r\n".repeat(MAX_NOTES_LENGTH)))).toEqual([]);
+  });
+
   it("trims free text but not notes, with the forbidden characters that count as whitespace", () => {
     const trimmed = validateBrief(withValue("project.name", "\u000B\uFEFFNazwa\u000C\r"));
     expect(trimmed.ok && trimmed.brief.project.name).toBe("Nazwa");

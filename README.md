@@ -49,12 +49,12 @@ UTF-32 and other encodings such as Latin-1 are rejected), a regular file (not a 
 `MAX_BRIEF_FILE_BYTES` (1 MiB). A list holds at most `MAX_LIST_ITEMS` (200) items, a string at most
 `MAX_STRING_LENGTH` (2000) characters after trimming, and `notes` at most `MAX_NOTES_LENGTH` (20000) characters;
 characters are Unicode code points, so an emoji counts as one. No string may contain control characters other than tab
-and newline, zero-width characters (U+200B, U+200C, U+2060, U+FEFF; the joiner U+200D only inside an emoji sequence;
-a leading or trailing U+FEFF is trimmed, except in `notes` and in the fields with fixed values or a date, which are not
-trimmed; the others are rejected at the ends too) or bidirectional formatting
-characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `notes` needs at least
-one letter or digit. An error about a field names its path; `nexora` heads errors about reading the file "Cannot load brief"
-and errors about its content "Invalid brief".
+and newline (a Windows line end, CRLF, is read as a newline), zero-width characters (U+200B, U+200C, U+2060, U+FEFF;
+the joiner U+200D only inside an emoji sequence; a leading or trailing U+FEFF is trimmed, except in `notes` and in the
+fields with fixed values or a date, which are not trimmed; the others are rejected at the ends too) or bidirectional
+formatting characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `notes`
+needs at least one letter or digit. An error about a field names its path; `nexora` heads errors about reading the
+file "Cannot load brief" and errors about its content "Invalid brief".
 
 ## Documentation
 
