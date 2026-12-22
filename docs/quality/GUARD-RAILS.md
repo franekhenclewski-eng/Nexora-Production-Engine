@@ -606,6 +606,33 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   `repository`, `path` or `token` makes the policy steps check another tree while the job reports the required
   check for the PR's head; both readings check this), then the three steps in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`,
   `env`, `shell`, `working-directory`), and has a `run: npm run check:ledger` step. Both readings must pass.
+  The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
+  check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
+  `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
+  `shell`, `working-directory`, no `|| true`), and requires lint, typecheck, test, `run: npm run check:ledger` and
+  build as one block right after the second policy check, in that order, with no other step before or between
+  them: a step allowed there, which could itself carry `if: always()` and `continue-on-error`, could undo them
+  after the policy check had passed (`npm pkg set scripts.test='echo ok'`, `rm -rf tests`, or
+  `npm_config_script_shell=/bin/true` written to `$GITHUB_ENV`, which makes every later `npm run` exit 0). Other
+  steps (the CLI smoke test, the audit) may follow the block: a later step cannot turn a failed one green. And
+  `check:policy` pins the `package.json` scripts they and
+  `npm run verify` run to their exact bodies (`lint`, `typecheck`, `test`, `check:policy`, `check:ledger`,
+  `build` and the `verify` composition, so an `echo` script, `vitest run --passWithNoTests` or a `verify` without
+  `npm test` fails) and refuses a `pre<name>` or `post<name>` script for any of them, which npm would run around
+  it. What those scripts check is decided by files beside them, so `check:policy` also refuses a project
+  `.npmrc` at the root, tracked or not (its `script-shell=/bin/true` makes npm start every script with
+  `/bin/true`, which exits 0; its `node-options` would load code into each), pins `vitest.config.ts`,
+  `eslint.config.js`, `tsconfig.json` and `tsconfig.build.json` to their exact text (line endings normalized; they
+  are code or decide what is checked, so `passWithNoTests` with an `include` that matches nothing, global ESLint
+  `ignores`, a narrower `include` or `noCheck` would be a weakened script in config form), and refuses a config
+  file the tools would read instead or as well: `vite.config.*` or another `vitest.config.*` at the root, and an
+  `eslint.config.*` anywhere but the root `eslint.config.js` (ESLint looks a config up from each linted file's
+  directory). Changing one of those scripts or files on purpose means changing its pin in
+  `scripts/check-policy.mjs` in the same PR. Known limitations of this rule: the source itself can still opt out
+  of a check (`it.skip`, a test that asserts nothing, `/* eslint-disable */`, `// @ts-nocheck`, `// @ts-ignore`);
+  npm configuration outside the repository (the runner's user and global npmrc) is not the PR's to change; and the
+  tools' own code is pinned only by the lockfile and its integrity hashes. The full-diff review (NEXORA-OP-1
+  §2.3) is what catches the first.
   Loading the `yaml` package runs its code with the check's access to the file system: a tampered one could
   delete a planted `node_modules/.bin/sh` or rewrite the lockfile, or misreport the parse. It is harmless only
   because it runs last, in a child process, after every other check has read what it reads (the scan of

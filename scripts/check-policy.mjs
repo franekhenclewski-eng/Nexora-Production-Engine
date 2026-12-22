@@ -29,7 +29,16 @@
  *    line by line (built-ins only) and, once node_modules is installed, parsed by the yaml package in a child
  *    process after every other check, which also requires the job to report the check branch protection
  *    requires ("Verify (lint, types, tests, policy, build)"), each check step to have only a name and a run, no
- *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050);
+ *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
+ *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
+ *    with lint, typecheck, test, check:ledger and build as one block right after the second policy check, in that
+ *    order, no other step before or between them;
+ *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
+ *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
+ *  - the root holds a project .npmrc (its script-shell or node-options would change how npm runs every pinned
+ *    script), the configuration those tools read (vitest.config.ts, eslint.config.js, tsconfig.json,
+ *    tsconfig.build.json) is not its exact pinned text, or another config file they would read instead or as
+ *    well (vite.config.* or another vitest.config.* at the root, an eslint.config.* anywhere else) exists;
  *  - a job other than ci.yml's verify, in any workflow file, reports or could report that check: by its name
  *    or id, by a name with an expression (`${{ … }}`), or by a matrix that appends " (<values>)";
  *  - a file under a node_modules directory is tracked (committed package code would run in CI's first
@@ -356,11 +365,168 @@ try {
 } catch (e) {
   errors.push(`package.json: ${e.message}`);
 }
+// The scripts the required Verify check and `npm run verify` run are pinned to these exact bodies (Part I finding
+// 004): an `echo` in place of a tool, `vitest run --passWithNoTests`, or a `verify` that drops `npm test` would keep
+// the check green with nothing checked. npm also runs a `pre<name>` and `post<name>` script around `npm run <name>`
+// (and `npm test`), which could remove what the step checks first, so none is allowed for these names. The steps
+// that run them in ci.yml are required by section 11 (ciWorkflowProblems, VERIFY_RUN_STEPS, VERIFY_BLOCK).
+const PINNED_SCRIPTS = new Map([
+  ["lint", "eslint ."],
+  ["typecheck", "tsc -p tsconfig.json --noEmit"],
+  ["test", "vitest run"],
+  ["check:policy", "node scripts/check-policy.mjs"],
+  ["check:ledger", "tsx src/quality/graphify-triage-cli.ts --check-evidence"],
+  ["build", "tsc -p tsconfig.build.json"],
+  ["verify", "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build"],
+]);
+try {
+  const scripts = JSON.parse(read("package.json")).scripts ?? {};
+  for (const [name, body] of PINNED_SCRIPTS) {
+    if (scripts[name] !== body) {
+      errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check runs it; NEXORA-OP-1 §2.5)`);
+    }
+    for (const hook of [`pre${name}`, `post${name}`]) {
+      if (Object.hasOwn(scripts, hook)) errors.push(`package.json: "${hook}" must not exist: npm runs it around "${name}", which the required Verify check runs (NEXORA-OP-1 §2.5)`);
+    }
+  }
+} catch (e) {
+  errors.push(`package.json: ${e.message}`);
+}
+// What the pinned scripts check is decided by files beside package.json (review of P19): a project .npmrc with
+// `script-shell=/bin/true` makes npm start every pinned script with /bin/true, which exits 0 (`node-options` could
+// load code into each); `passWithNoTests` with an `include` that matches nothing in vitest.config.ts, global
+// `ignores` in eslint.config.js or a narrower `include` (or `noCheck`) in tsconfig.json is the config-file form of
+// a weakened script. So no project .npmrc may sit at the root, tracked or not, and the four config files are pinned
+// to their exact text (line endings normalized). These configs are code (TypeScript, JavaScript), so no reading of
+// their settings short of their exact text would hold. A config file the tools would read instead of or beside a
+// pinned one is refused: vitest takes the first of vitest.config.* and then vite.config.* in the root, and ESLint
+// looks a config up from each linted file's directory, so an eslint.config.* in a subdirectory would replace the
+// root one for every file under it. Changing one of these files on purpose means changing its pin here, in the
+// same PR. Each pin lists the file's lines: the file is those lines, each ended by a newline.
+const PINNED_CONFIGS = new Map(
+  [
+    [
+      "vitest.config.ts",
+      [
+        'import { defineConfig } from "vitest/config";',
+        '',
+        'export default defineConfig({',
+        '  test: {',
+        '    include: ["tests/**/*.test.ts"],',
+        '    environment: "node",',
+        '  },',
+        '});',
+      ],
+    ],
+    [
+      "eslint.config.js",
+      [
+        'import js from "@eslint/js";',
+        'import tseslint from "typescript-eslint";',
+        '',
+        'export default tseslint.config(',
+        '  { ignores: ["dist/**", "node_modules/**", "coverage/**", ".claude/worktrees/**"] },',
+        '  js.configs.recommended,',
+        '  ...tseslint.configs.recommended,',
+        '  {',
+        '    files: ["scripts/**/*.mjs"],',
+        '    languageOptions: {',
+        '      globals: { console: "readonly", process: "readonly", URL: "readonly" },',
+        '    },',
+        '  },',
+        '  {',
+        '    rules: {',
+        '      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],',
+        '      "@typescript-eslint/consistent-type-imports": "error",',
+        '    },',
+        '  },',
+        ');',
+      ],
+    ],
+    [
+      "tsconfig.json",
+      [
+        '{',
+        '  "compilerOptions": {',
+        '    "target": "ES2023",',
+        '    "lib": ["ES2023"],',
+        '    "module": "NodeNext",',
+        '    "moduleResolution": "NodeNext",',
+        '    "types": ["node"],',
+        '    "strict": true,',
+        '    "noUncheckedIndexedAccess": true,',
+        '    "exactOptionalPropertyTypes": false,',
+        '    "noImplicitOverride": true,',
+        '    "noFallthroughCasesInSwitch": true,',
+        '    "forceConsistentCasingInFileNames": true,',
+        '    "esModuleInterop": true,',
+        '    "skipLibCheck": true,',
+        '    "resolveJsonModule": true,',
+        '    "isolatedModules": true,',
+        '    "verbatimModuleSyntax": true,',
+        '    "rootDir": ".",',
+        '    "outDir": "dist"',
+        '  },',
+        '  "include": ["src", "tests", "vitest.config.ts"]',
+        '}',
+      ],
+    ],
+    [
+      "tsconfig.build.json",
+      [
+        '{',
+        '  "extends": "./tsconfig.json",',
+        '  "compilerOptions": {',
+        '    "rootDir": "src",',
+        '    "outDir": "dist",',
+        '    "declaration": true,',
+        '    "sourceMap": true',
+        '  },',
+        '  "include": ["src"]',
+        '}',
+      ],
+    ],
+  ].map(([file, lines]) => [file, `${lines.join("\n")}\n`]),
+);
+if (existsSync(join(root, ".npmrc"))) {
+  errors.push(`.npmrc must not exist at the root: npm reads it for every npm run and npm test, and its script-shell (e.g. /bin/true) or node-options would change how every script the required Verify check runs is run, so the check could pass with nothing checked (Part I finding 004; NEXORA-OP-1 §2.5)`);
+}
+for (const [file, text] of PINNED_CONFIGS) {
+  if (!existsSync(join(root, file))) errors.push(`missing ${file}: the required Verify check's tools read it (Part I finding 004)`);
+  else if (read(file) !== text) {
+    errors.push(`${file} must be exactly the text pinned in scripts/check-policy.mjs (PINNED_CONFIGS): it decides what the required Verify check's tools check, so a weakened one (passWithNoTests, global ignores, a narrower include) would keep the check green with less checked; change its pin in the same PR to change it on purpose (Part I finding 004; NEXORA-OP-1 §2.5)`);
+  }
+}
+const CONFIG_EXTENSIONS = ["js", "mjs", "cjs", "ts", "mts", "cts"];
+for (const file of allFiles.map(posix)) {
+  const base = file.slice(file.lastIndexOf("/") + 1);
+  const atRoot = !file.includes("/");
+  const otherVitest = atRoot && /^(?:vitest|vite)\.config\.([a-z]+)$/.test(base) && CONFIG_EXTENSIONS.includes(base.split(".").pop()) && file !== "vitest.config.ts";
+  const otherEslint = /^eslint\.config\.([a-z]+)$/.test(base) && CONFIG_EXTENSIONS.includes(base.split(".").pop()) && file !== "eslint.config.js";
+  if (otherVitest) errors.push(`${file} must not exist: only the pinned vitest.config.ts may configure vitest, which reads the first vitest.config.* or vite.config.* it finds (Part I finding 004; NEXORA-OP-1 §2.5)`);
+  if (otherEslint) errors.push(`${file} must not exist: ESLint would read it instead of the pinned eslint.config.js for the files ${atRoot ? "of the repository" : "under its directory"} (Part I finding 004; NEXORA-OP-1 §2.5)`);
+}
 // Required, not optional: deleting the file must not silently drop the requirement it carries.
 const CI_WORKFLOW = ".github/workflows/ci.yml";
 /** The job branch protection requires: its id in ci.yml and the check name it reports (src/github/merge-readiness.ts). */
 const VERIFY_JOB = "verify";
 const VERIFY_CHECK = "Verify (lint, types, tests, policy, build)";
+/**
+ * The steps, besides the policy checks and the install (whose order ciWorkflowProblems checks) and
+ * `npm run check:ledger` (GF-0050), that the verify job must run, each as a step with only a name and this exact
+ * run (no if, continue-on-error, env, shell or working-directory), so the required check fails when they fail
+ * (Part I finding 004; the scripts they run are pinned in PINNED_SCRIPTS).
+ */
+const VERIFY_RUN_STEPS = ["npm run lint", "npm run typecheck", "npm test", "npm run build"];
+/**
+ * The steps that must come right after the second policy check, in this order, with no other step before or
+ * between them, each with only a name and this exact run. A step allowed anywhere before them could undo what they
+ * check once the policy check has passed (rewrite the pinned scripts with `npm pkg set`, delete tests/, or write
+ * npm_config_script_shell=/bin/true into $GITHUB_ENV so every later `npm run` exits 0), and could itself carry an
+ * if or continue-on-error (Part I finding 004, review of P19). Other steps (the CLI smoke test, the audit) may
+ * follow them: a later step cannot turn a failed step green.
+ */
+const VERIFY_BLOCK = ["npm run lint", "npm run typecheck", "npm test", "npm run check:ledger", "npm run build"];
 /**
  * The actions the verify job may run before its first policy check, and the only `with` inputs each may get, as
  * plain values: none of them chooses which tree is checked out or which code runs (actions/checkout's ref,
@@ -461,6 +627,10 @@ function parsedWorkflowProblems() {
   const problems = ciWorkflowProblems(parsed.workflow).map((problem) =>
     problem.ledger
       ? `${CI_WORKFLOW} must run npm run check:ledger as its own step "run: npm run check:ledger" in job ${VERIFY_JOB}: ${problem.text} (NEXORA-OP-1 §11)`
+      : problem.verifyBlock
+      ? `${CI_WORKFLOW} must run ${VERIFY_BLOCK.map((run) => `"run: ${run}"`).join(", ")} in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them and each with only a name, so no step can rewrite the pinned scripts, delete the tests or change how npm runs them once the policy check has passed: as parsed by the yaml package, ${problem.text} (Part I finding 004, NEXORA-OP-1 §2.5)`
+      : problem.verifyStep
+      ? `${CI_WORKFLOW} must run ${problem.verifyStep} as its own step "run: ${problem.verifyStep}" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), with only a name (no if, continue-on-error, env, shell or working-directory), so that check fails when it fails: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`
       : `${CI_WORKFLOW} must run the policy check as its own step "run: node scripts/check-policy.mjs" in job ${VERIFY_JOB} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), unconditionally, in the checkout and with the runner's node, before the install and any npm run, not through npm run, whose PATH starts with node_modules/.bin where a planted sh or node would run in its place: as parsed by the yaml package, ${problem.text} (NEXORA-OP-1 §2.5)`,
   );
   // GitHub runs every workflow file directly in .github/workflows (.yml or .yaml): a job in any of them could
@@ -573,7 +743,10 @@ function parseWorkflow(text) {
  * a name and a run only, so none has an if, continue-on-error, env, shell, working-directory or any other key that
  * could skip, redirect or change it. The workflow and the job may set only keys that change none of their steps
  * (no env, defaults, if, container, strategy, ...); no key anywhere is a merge key. The job also runs
- * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count).
+ * `npm run check:ledger` as such a step (GF-0050's variant: a mention in a comment does not count), and each of
+ * VERIFY_RUN_STEPS (lint, typecheck, tests, build: Part I finding 004) as such a step, { text, verifyStep }; and,
+ * right after the second policy check, the steps of VERIFY_BLOCK in that order with no other step before or
+ * between them, { text, verifyBlock }.
  */
 function ciWorkflowProblems(workflow) {
   const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -632,14 +805,31 @@ function ciWorkflowProblems(workflow) {
     [(run) => /^npm ci --ignore-scripts(?: --no-audit| --no-fund)*$/.test(run), "the step after the first policy check is not the install run: npm ci --ignore-scripts with only a name"],
     [POLICY_RUN, "the step after the install is not the second run: node scripts/check-policy.mjs with only a name"],
   ];
+  let policyStepsInOrder = true;
   for (const [test, problem] of required) {
     if (k >= steps.length || !isRun(steps[k], test)) {
       say(k < steps.length ? `${problem}: found ${describe(steps[k], k)}` : `${problem}: the job has no such step`);
+      policyStepsInOrder = false;
       break;
     }
     k++;
   }
+  // Right after the second policy check: VERIFY_BLOCK, in that order, no other step before or between them. Read
+  // only once the policy steps are in place: when they are not, that is reported above and the check fails already.
+  if (policyStepsInOrder) {
+    for (const [i, want] of VERIFY_BLOCK.entries()) {
+      if (k >= steps.length || !isRun(steps[k], (run) => run === want)) {
+        const found = k < steps.length ? `found ${describe(steps[k], k)}` : "the job has no such step";
+        problems.push({ text: `step ${i + 1} of the block after the second policy check is not run: ${want} with only a name: ${found}`, verifyBlock: true });
+        break;
+      }
+      k++;
+    }
+  }
   if (!steps.some((step) => isRun(step, (run) => run === "npm run check:ledger"))) say(`job ${VERIFY_JOB} has no step run: npm run check:ledger with only a name`, true);
+  for (const want of VERIFY_RUN_STEPS) {
+    if (!steps.some((step) => isRun(step, (run) => run === want))) problems.push({ text: `job ${VERIFY_JOB} has no step run: ${want} with only a name`, verifyStep: want });
+  }
   return problems;
 }
 

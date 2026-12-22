@@ -1418,6 +1418,198 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     if (problem.startsWith(AS_PARSED)) expect(result.output).toContain(`${PARSED} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires)`);
   });
 
+  // Part I finding 004: the required Verify check stayed green with the lint, typecheck, test and build steps
+  // removed from ci.yml, or with their package.json scripts replaced (an echo, --passWithNoTests, a verify without
+  // npm test). check:policy now requires each step (only a name and its exact run) and pins each script body.
+  const VERIFY_STEPS: Array<[string, string]> = [
+    ["lint", "      - name: Lint\n        run: npm run lint\n"],
+    ["typecheck", "      - name: Typecheck\n        run: npm run typecheck\n"],
+    ["tests", "      - name: Unit and integration tests\n        run: npm test\n"],
+    ["build", "      - name: Build\n        run: npm run build\n"],
+  ];
+  const runOf = (step: string): string => /run: (.*)\n$/.exec(step)![1]!;
+  const stepProblem = (step: string): string =>
+    `.github/workflows/ci.yml must run ${runOf(step)} as its own step "run: ${runOf(step)}" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires), with only a name`;
+  const stepMissing = (step: string): string => `${AS_PARSED}job verify has no step run: ${runOf(step)} with only a name`;
+  const withKey = (step: string, key: string) => (t: string) => t.replace(step, step.replace("        run:", `${key}        run:`));
+  it.each(VERIFY_STEPS.flatMap(([label, step]): Array<[string, (text: string) => string, string]> => [
+    [`without its ${label} step`, (t) => t.replace(step, ""), step],
+    [`with its ${label} step skipped by if: false`, withKey(step, "        if: false\n"), step],
+    [`with its ${label} step under an expression condition`, withKey(step, "        if: ${{ github.event_name == 'workflow_dispatch' }}\n"), step],
+    [`with its ${label} step allowed to fail`, withKey(step, "        continue-on-error: true\n"), step],
+    [`with its ${label} step run in another directory`, withKey(step, "        working-directory: examples\n"), step],
+    [`with its ${label} step's command changed`, (t) => t.replace(step, step.replace(/run: (.*)\n$/, "run: $1 || true\n")), step],
+  ]))("refuses a ci.yml %s (Part I finding 004)", (_label, edit, step) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(stepProblem(step));
+    expect(result.output).toContain(stepMissing(step));
+  });
+
+  // Review of P19: with the steps only required somewhere in the job, a step before Lint (which may itself carry
+  // if or continue-on-error) could undo them after the policy check had passed: `npm pkg set scripts.test=...`,
+  // `rm -rf tests`, or npm_config_script_shell=/bin/true written to $GITHUB_ENV. Now lint, typecheck, test,
+  // check:ledger and build must follow the second policy check as one block, in that order.
+  const BLOCK = `.github/workflows/ci.yml must run "run: npm run lint", "run: npm run typecheck", "run: npm test", "run: npm run check:ledger", "run: npm run build" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them`;
+  const blockAt = (n: number, run: string): string => `${AS_PARSED}step ${n} of the block after the second policy check is not run: ${run} with only a name: found`;
+  const LEDGER_STEP = "      - name: Graphify ledger evidence (NEXORA-OP-1 §11)\n        run: npm run check:ledger\n";
+
+  it("accepts the Verify steps with another name or a skipped copy after the block, and refuses only the one step changed", () => {
+    const [, lint] = VERIFY_STEPS[0]!;
+    const [, build] = VERIFY_STEPS[3]!;
+    const renamed = editCi((t) => t.replace("name: Lint\n", "name: Lint again\n"));
+    expect(renamed, renamed.output).toMatchObject({ status: 0 });
+    // A second, skipped copy of a step after the block does not hide that the first one runs.
+    const doubled = editCi((t) => t.replace(build, `${build}${lint.replace("        run:", "        if: false\n        run:")}`));
+    expect(doubled, doubled.output).toMatchObject({ status: 0 });
+    const one = editCi((t) => t.replace(lint, ""));
+    expect(one.status).toBe(1);
+    expect(one.output).toContain(stepMissing(lint));
+    expect(one.output).toContain(`${blockAt(1, "npm run lint")} step 6 (name, run: run "npm run typecheck")`);
+    for (const [, other] of VERIFY_STEPS.slice(1)) expect(one.output).not.toContain(stepMissing(other));
+  });
+
+  it.each<[string, (text: string) => string, number, string]>([
+    ["the lint step moved after the build", (t) => t.replace(VERIFY_STEPS[0]![1], "").replace(VERIFY_STEPS[3]![1], `${VERIFY_STEPS[3]![1]}${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["the test and typecheck steps swapped", (t) => t.replace(VERIFY_STEPS[1]![1], "@@").replace(VERIFY_STEPS[2]![1], VERIFY_STEPS[1]![1]).replace("@@", VERIFY_STEPS[2]![1]), 2, "npm run typecheck"],
+    ["the ledger step moved after the build", (t) => t.replace(LEDGER_STEP, "").replace(VERIFY_STEPS[3]![1], `${VERIFY_STEPS[3]![1]}${LEDGER_STEP}`), 4, "npm run check:ledger"],
+    ["a skipped copy of the lint step between lint and typecheck", (t) => t.replace(VERIFY_STEPS[0]![1], `${VERIFY_STEPS[0]![1]}${VERIFY_STEPS[0]![1].replace("        run:", "        if: false\n        run:")}`), 2, "npm run typecheck"],
+    ["a step before lint that rewrites the pinned scripts", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok' scripts.lint='echo ok' scripts.typecheck='echo ok' scripts.build='echo ok'\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["a step before lint that sets npm's script-shell through $GITHUB_ENV", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: echo npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["a step before lint that deletes the tests and may fail", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        if: always()\n        continue-on-error: true\n        run: rm -rf tests\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
+    ["a step between typecheck and the tests that rewrites the test script", (t) => t.replace(VERIFY_STEPS[2]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok'\n${VERIFY_STEPS[2]![1]}`), 3, "npm test"],
+  ])("refuses a ci.yml with %s (Part I finding 004, review of P19)", (_label, edit, n, run) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(BLOCK);
+    expect(result.output).toContain(blockAt(n, run));
+  });
+
+  const PINNED: Record<string, string> = {
+    lint: "eslint .",
+    typecheck: "tsc -p tsconfig.json --noEmit",
+    test: "vitest run",
+    "check:policy": "node scripts/check-policy.mjs",
+    "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
+    build: "tsc -p tsconfig.build.json",
+    verify: "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build",
+  };
+  const editScripts = (edit: (scripts: Record<string, string>) => void): { status: number | null; output: string } => {
+    const root = copy();
+    const path = join(root, "package.json");
+    const pkg = JSON.parse(readFileSync(path, "utf8")) as { scripts: Record<string, string> };
+    const before = JSON.stringify(pkg.scripts);
+    edit(pkg.scripts);
+    expect(JSON.stringify(pkg.scripts)).not.toBe(before);
+    writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`);
+    return policy(root);
+  };
+  const pinProblem = (name: string, found: string | null): string =>
+    `package.json: "${name}" must be exactly ${JSON.stringify(PINNED[name])}, found ${JSON.stringify(found)}`;
+
+  it("pins this repository's Verify scripts to the bodies check:policy expects", () => {
+    const scripts = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
+    for (const [name, body] of Object.entries(PINNED)) expect(scripts[name], name).toBe(body);
+    for (const name of Object.keys(PINNED)) {
+      expect(scripts).not.toHaveProperty(`pre${name}`);
+      expect(scripts).not.toHaveProperty(`post${name}`);
+    }
+  });
+
+  it.each<[string, (scripts: Record<string, string>) => void, string, string | null]>([
+    ["an echo test script", (s) => void (s.test = "echo ok"), "test", "echo ok"],
+    ["vitest run --passWithNoTests", (s) => void (s.test = "vitest run --passWithNoTests"), "test", "vitest run --passWithNoTests"],
+    ["an echo lint script", (s) => void (s.lint = "echo eslint ."), "lint", "echo eslint ."],
+    ["a lint script that cannot fail", (s) => void (s.lint = "eslint . || true"), "lint", "eslint . || true"],
+    ["a typecheck that checks another project", (s) => void (s.typecheck = "tsc -p tsconfig.build.json --noEmit"), "typecheck", "tsc -p tsconfig.build.json --noEmit"],
+    ["a build script removed", (s) => void delete s.build, "build", null],
+    ["a check:policy that checks nothing", (s) => void (s["check:policy"] = "node -e 0"), "check:policy", "node -e 0"],
+    ["a check:ledger without --check-evidence", (s) => void (s["check:ledger"] = "tsx src/quality/graphify-triage-cli.ts"), "check:ledger", "tsx src/quality/graphify-triage-cli.ts"],
+    [
+      "a verify that drops npm test",
+      (s) => void (s.verify = PINNED.verify!.replace(" && npm test", "")),
+      "verify",
+      PINNED.verify!.replace(" && npm test", ""),
+    ],
+    [
+      "a verify that runs its steps so a failure is ignored",
+      (s) => void (s.verify = PINNED.verify!.replaceAll(" && ", " ; ")),
+      "verify",
+      PINNED.verify!.replaceAll(" && ", " ; "),
+    ],
+  ])("refuses package.json with %s (Part I finding 004)", (_label, edit, name, found) => {
+    const result = editScripts(edit);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(pinProblem(name, found));
+  });
+
+  it.each(["pretest", "posttest", "prelint", "prebuild", "postverify", "precheck:ledger"])("refuses package.json with a %s script (Part I finding 004)", (hook) => {
+    const result = editScripts((s) => void (s[hook] = "node -e 0"));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`package.json: "${hook}" must not exist: npm runs it around`);
+  });
+
+  it("accepts other package.json scripts added or changed beside the pinned ones", () => {
+    const result = editScripts((s) => {
+      s["test:watch"] = "vitest --reporter dot";
+      s["lint:fix"] = "eslint . --fix";
+    });
+    expect(result, result.output).toMatchObject({ status: 0 });
+  });
+
+  // Review of P19: the pinned scripts take their behaviour from files beside package.json. A project .npmrc with
+  // script-shell=/bin/true makes npm start every script with /bin/true (exit 0); passWithNoTests with an include
+  // that matches nothing, global ESLint ignores or a narrower tsconfig include are a weakened script in config form;
+  // and ESLint 10 looks a config up from each linted file's directory. check:policy refuses each.
+  const editFiles = (files: Record<string, string>): { status: number | null; output: string } => {
+    const root = copy();
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(root, file, ".."), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    return policy(root);
+  };
+  const real = (file: string): string => readFileSync(join(ROOT, file), "utf8");
+  const pinnedConfig = (file: string): string => `${file} must be exactly the text pinned in scripts/check-policy.mjs (PINNED_CONFIGS)`;
+  it.each<[string, () => Record<string, string>, string]>([
+    ["a .npmrc that sets script-shell=/bin/true", () => ({ ".npmrc": "script-shell=/bin/true\n" }), ".npmrc must not exist at the root"],
+    ["a .npmrc that sets node-options", () => ({ ".npmrc": "node-options=--require ./scripts/x.cjs\n" }), ".npmrc must not exist at the root"],
+    ["an empty .npmrc", () => ({ ".npmrc": "" }), ".npmrc must not exist at the root"],
+    [
+      "a vitest.config.ts that passes with no tests and includes nothing",
+      () => ({ "vitest.config.ts": real("vitest.config.ts").replace('include: ["tests/**/*.test.ts"],', 'include: ["nothing/**/*.test.ts"],\n    passWithNoTests: true,') }),
+      pinnedConfig("vitest.config.ts"),
+    ],
+    [
+      "an eslint.config.js that ignores every file",
+      () => ({ "eslint.config.js": real("eslint.config.js").replace('{ ignores: ["dist/**"', '{ ignores: ["**/*", "dist/**"') }),
+      pinnedConfig("eslint.config.js"),
+    ],
+    ["a tsconfig.json that leaves out the tests", () => ({ "tsconfig.json": real("tsconfig.json").replace('"include": ["src", "tests", "vitest.config.ts"]', '"include": ["src"]') }), pinnedConfig("tsconfig.json")],
+    ["a tsconfig.json with noCheck", () => ({ "tsconfig.json": real("tsconfig.json").replace('"strict": true,', '"strict": true,\n    "noCheck": true,') }), pinnedConfig("tsconfig.json")],
+    ["a tsconfig.build.json that builds nothing", () => ({ "tsconfig.build.json": real("tsconfig.build.json").replace('"include": ["src"]', '"include": []') }), pinnedConfig("tsconfig.build.json")],
+    ["an ESLint config in a subdirectory", () => ({ "src/eslint.config.js": 'export default [{ ignores: ["**/*"] }];\n' }), "src/eslint.config.js must not exist: ESLint would read it"],
+    ["another ESLint config at the root", () => ({ "eslint.config.mjs": 'export default [{ ignores: ["**/*"] }];\n' }), "eslint.config.mjs must not exist: ESLint would read it"],
+    ["a vite.config.ts at the root", () => ({ "vite.config.ts": "export default { test: { passWithNoTests: true } };\n" }), "vite.config.ts must not exist: only the pinned vitest.config.ts may configure vitest"],
+    ["a vitest.config.mts at the root", () => ({ "vitest.config.mts": "export default { test: { passWithNoTests: true } };\n" }), "vitest.config.mts must not exist: only the pinned vitest.config.ts may configure vitest"],
+  ])("refuses %s (Part I finding 004, review of P19)", (_label, files, problem) => {
+    const edited = files();
+    for (const [file, text] of Object.entries(edited)) if (existsSync(join(ROOT, file))) expect(text, file).not.toBe(real(file));
+    const result = editFiles(edited);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(problem);
+  });
+
+  it("refuses a pinned config file removed, and accepts the same text with CRLF line endings", () => {
+    const root = copy();
+    rmSync(join(root, "vitest.config.ts"));
+    const removed = policy(root);
+    expect(removed.status).toBe(1);
+    expect(removed.output).toContain("missing vitest.config.ts: the required Verify check's tools read it");
+    const crlf = editFiles({ "tsconfig.json": real("tsconfig.json").replace(/\n/g, "\r\n") });
+    expect(crlf, crlf.output).toMatchObject({ status: 0 });
+  });
+
   // Round-5 review (GF-0050's "redirect"): actions/checkout's `with: ref:` or `repository:` made both policy steps,
   // and every later step, run on another tree while the job still reported the required check for the PR's head;
   // and a commit SHA in `uses` may name a commit that exists only in a fork of the action. Both readings now allow
