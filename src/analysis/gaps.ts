@@ -930,8 +930,9 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  *   important gap (frameworksUsedWithPreferred in stack/select.ts, which the stack follows);
  * - preferred-stack-unclear, never blocking and instead of the one before: a preferredStack that names a
  *   platform in a text that is not plain ("Currently on Wix", "We prefer WordPress over Wix"), that
- *   leaves the choice open ("No preference between Shopify and Medusa", "Next.js (currently Shopify)"), or
- *   that refuses a tool or a host, which the plan may still name ("No Vercel").
+ *   leaves the choice open ("No preference between Shopify and Medusa", "Next.js (currently Shopify)"), or,
+ *   next to the one before if there is one, that refuses a tool, a host or a language which the plan may still
+ *   name ("No Vercel", "No PHP" with a required Laravel).
  */
 function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
   const gaps: RequirementGap[] = [];
@@ -1052,7 +1053,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     });
   }
 
-  if (preferred?.asks === true) {
+  if (preferred?.asks === true || preferred?.refusesTool === true) {
     gaps.push({
       id: "preferred-stack-unclear",
       field: "constraints.preferredStack",
@@ -1062,7 +1063,8 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
         ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently or rule out a tool or host it names. The client can correct this.`
         : `The plan keeps "${preferred.text}" as the client's words and takes the rest of the stack from the rules and constraints.mustUse: no platform in it is read as a firm choice or refusal. The client can correct this.`,
     });
-  } else if (preferred !== undefined) {
+  }
+  if (preferred?.asks === false) {
     const { alternatives, ruledOut } = preferred;
     const plain = mustUse.filter((platform) => plainlyRequired.has(platform.name));
     const together = frameworksUsedWithPreferred(preferred, plain).map((platform) => platform.name);

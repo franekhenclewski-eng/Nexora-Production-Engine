@@ -2222,7 +2222,10 @@ const REFUSING_VERB =
 /** What may stand before it: the client or the site as its subject, and a courtesy or a time. */
 const REFUSING_SUBJECT =
   "(?:(?:at this stage|for now|we|i|please|really|definitely|still|also|currently|the|our|this|new|website|site|project) )*";
-/** A refusal in a sentence: group 1 is what is refused, not translations, which the client may deliver. */
+/**
+ * A refusal in a sentence: group 1 is what is refused. The English "We don't need translations" is none, as the
+ * client may deliver them; "Nie potrzebujemy tłumaczeń" is one, like "Bez tłumaczeń".
+ */
 const REFUSAL = new RegExp(`^${REFUSING_SUBJECT}(?:${REFUSING_VERB}) (?!(?:.* )?translations?(?: |$))(.+)$`);
 /** Joins two refusals ("We don't want a blog and we don't need an online shop"). */
 const JOINED_REFUSAL = new RegExp(` (?:and|but|or|i|oraz|ale) (?=${REFUSING_SUBJECT}(?:${REFUSING_VERB}) )`);

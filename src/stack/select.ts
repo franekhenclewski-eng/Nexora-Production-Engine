@@ -203,14 +203,19 @@ export interface PreferredStack {
   alternatives: readonly string[];
   /** Names of the known platforms it rules out, or may refuse when it is not plain: none is recommended. */
   ruledOut: readonly string[];
-  /** Whether the client is asked how the text is meant (the preferred-stack-unclear gap). */
+  /** Whether the client is asked how the text is meant (the preferred-stack-unclear gap) instead of about a conflict. */
   asks: boolean;
+  /**
+   * Whether it refuses a tool, a host or a language that the plan may name all the same: the same gap, next
+   * to any conflict. PHP, Python and Ruby come only with a framework that the text or constraints.mustUse names.
+   */
+  refusesTool: boolean;
 }
 
 export function preferredStack(brief: ProjectBrief): PreferredStack | undefined {
   const text = brief.constraints?.preferredStack;
   if (text === undefined) return undefined;
-  const { alternatives, ...reading } = readStack(text);
+  const { alternatives, refusedTools, ...reading } = readStack(text);
   // An alternative that names a required framework fits best, then one that names a required platform
   // of another layer ("Sanity or Strapi"), then one the required frameworks are combined with.
   const required = mustUsePlatforms(brief);
@@ -222,9 +227,13 @@ export function preferredStack(brief: ProjectBrief): PreferredStack | undefined 
       platformsIn([option]).some((named) => required.some((platform) => platform.name === named.name)),
     ) ??
     fits[0];
+  const languages = [...alternatives, ...required.map(({ name }) => name)]
+    .flatMap(knownFrameworks)
+    .map(({ language }) => language.toLowerCase());
   return {
     text,
     ...reading,
+    refusesTool: refusedTools.some((tool) => !SERVER_LANGUAGES.has(tool) || languages.includes(tool)),
     alternatives:
       fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)],
   };
@@ -666,6 +675,11 @@ const FRAMEWORK_PROFILES: readonly FrameworkProfile[] = [
   { terms: ["phoenix"], name: "Phoenix", language: "Elixir", server: true },
 ];
 
+/** The languages of the server frameworks, in lower case. */
+const SERVER_LANGUAGES: ReadonlySet<string> = new Set(
+  FRAMEWORK_PROFILES.filter(({ server }) => server).map(({ language }) => language.toLowerCase()),
+);
+
 /** Names of the platforms and frameworks by keyword, longest keyword first, so "Next.js" is not cut short. */
 const NAMES_BY_TERM = [
   ...KNOWN_PLATFORMS.map(({ term, name }) => [term, name] as const),
@@ -738,7 +752,8 @@ interface StackWord {
 /**
  * The words of a stack text and their kinds, one letter each: those of STACK_WORDS, "," "/" "+" (also "&"),
  * ";" for any other punctuation, "p" for the WordPress plugin WooCommerce next to WordPress, "?" unknown. A
- * shop ("s") is "n" next to a commerce platform, the one before it if any ("Shopify for the shop"), else "X".
+ * shop ("s") is "n" next to a commerce platform, the one before it if any ("Shopify for the shop", "no Shopify for
+ * our shop"), else "X".
  */
 function stackWords(text: string): { words: StackWord[]; kinds: string } {
   let kinds = "";
@@ -754,7 +769,7 @@ function stackWords(text: string): { words: StackWord[]; kinds: string } {
     .replace(/P(?:([W+/]?)P)?/g, (found, _, at: number) =>
       words[at]?.name === "WordPress" && words[at + found.length - 1]?.name === "WooCommerce" ? `${found.slice(0, -1)}p` : found,
     )
-    .replace(/([Pp][nG]*)?s/g, (found, before: string | undefined, at: number) => {
+    .replace(/([Pp](?:[nG]*|(?<=[NBR](?:[Pp][OA,/+]?)*)[nGE]*))?s/g, (found, before: string | undefined, at: number) => {
       const platform = before === undefined ? words.slice(at).find(({ name }) => name !== "") : words[at];
       return `${before ?? ""}${layerOf(platform?.name ?? "") === "commerce" ? "n" : "X"}`;
     });
@@ -769,8 +784,8 @@ function layerOf(name: string): string | undefined {
   return isServerFramework(platform) ? "server" : platform.layer;
 }
 
-/** A stack text as read by readStack; the fields are those of PreferredStack. */
-type StackReading = Pick<PreferredStack, "plain" | "ruledOut" | "asks"> & { alternatives: string[] };
+/** A stack text as read by readStack: fields of PreferredStack, and the tools, hosts and languages refused, in lower case. */
+type StackReading = Pick<PreferredStack, "plain" | "ruledOut" | "asks"> & { alternatives: string[]; refusedTools: string[] };
 
 /**
  * One platform, or WordPress with its plugin; one refused thing; a list of current or replaced platforms; and
@@ -820,19 +835,22 @@ function namesPartOnly(kinds: string): boolean {
  * Shopify and Medusa" wants and rules out nothing.
  */
 function readStack(text: string): StackReading {
-  const named: StackReading = { plain: true, alternatives: splitAlternatives(text), ruledOut: [], asks: false };
+  const named: StackReading = { plain: true, alternatives: splitAlternatives(text), ruledOut: [], asks: false, refusedTools: [] };
   if (NEXT_SHORTHAND.test(text.trim())) return named;
   const { words, kinds } = stackWords(text);
   const reading = kinds.includes("?") ? undefined : plainReading(text, words, kinds);
   // Without a known platform nothing can be misread: the text is a framework or tools of the client's own.
   if (reading !== undefined || !kinds.includes("P")) return reading ?? named;
-  // Bare names after a negation may be refused, so none is recommended ("no Shopify apps", "... theme" refuse a part).
+  // Bare names after a negation may be refused, so none is recommended ("no Shopify apps", "... theme" and "... for the
+  // blog" refuse a part, "no Shopify for this project" does not unless the text names Shopify elsewhere too).
   const maybe = [...kinds.matchAll(/[NBR]P(?:Wp|[OA,/+]?[Pp])*/g)].flatMap((match) => {
     const end = match.index + match[0].length;
-    const refused = !/^n*[?XTHYG]/.test(kinds.slice(end)) || REASON.test(words[end]?.text ?? "");
-    return refused ? words.slice(match.index, end).flatMap(({ name }) => name || []) : [];
+    const after = kinds.slice(end);
+    if (/^n*(?:\?|(?:G[nE]*)?[XTHY])/.test(after) && !REASON.test(words[end]?.text ?? "")) return [];
+    const elsewhere = /^n*G/.test(after) ? words.filter((_, at) => at < match.index || at >= end) : [];
+    return words.slice(match.index, end).flatMap(({ name }) => (elsewhere.some((word) => word.name === name) ? [] : name || []));
   });
-  return { plain: false, alternatives: [], ruledOut: maybe, asks: true };
+  return { plain: false, alternatives: [], ruledOut: maybe, asks: true, refusedTools: [] };
 }
 
 /** The reading of a text without unknown words; undefined when it is not plain. */
@@ -854,10 +872,10 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
   const wants = (): StackWord[] => platforms(0, words.length).filter((word) => !dropped.has(word));
 
   if (kinds.startsWith("U")) {
-    return /^U[POA,;nGV]*$/.test(kinds) ? { plain: true, alternatives: [], ruledOut: [], asks: kinds.includes("P") } : undefined;
+    return /^U[POA,;nGV]*$/.test(kinds) ? { plain: true, alternatives: [], ruledOut: [], asks: kinds.includes("P"), refusedTools: [] } : undefined;
   }
   if (namesPartOnly(kinds)) return undefined;
-  let refusesHost = false;
+  const refusedTools: string[] = [];
   for (let at = 0; at < words.length; ) {
     const kept = read(FORMS.kept, at);
     const refusal = read(FORMS.refusal, at);
@@ -882,7 +900,7 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
         if (listed.size > 1 && replaces) end = at + kinds.slice(at).indexOf(",");
         else if (open && !/^(?:nor|ani)$/i.test(connector)) return undefined;
       }
-      refusesHost ||= kinds.slice(at, end).includes("H");
+      refusedTools.push(...words.slice(at, end).flatMap((word, index) => (kinds[at + index] === "H" ? word.text.toLowerCase() : [])));
       const joined = negation === "N" && kinds[at + 1] === "P" && over === "" ? read(JOINED, end) : null;
       // "Instead of Wix, Webflow" and "without WordPress with Astro" name the wanted one next.
       const wantedNext =
@@ -928,8 +946,14 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
     if (/[LQ](?!W)/.test(between)) return undefined;
     // A move without its source ("WordPress site, moving to Next.js") may leave the other platform.
     if (/[M;,]/.test(between) && words.some((word, at) => kinds[at] === "M" && !dropped.has(word))) return undefined;
-    // A slash may mean "or" ("WordPress/Astro"); a UI library, which has no layer, goes with its framework ("Vue/Nuxt").
-    if (/Pn*\/n*P/.test(between) && others.filter(({ name }) => layerOf(name) !== undefined).length > 1) return undefined;
+    // A slash may mean "or" ("WordPress/Astro"); a UI library, which has no layer, goes with the framework beside it
+    // ("React/Next.js with Sanity").
+    const either = others.some((word, index) => {
+      const beside = others[index + 1];
+      if (beside === undefined || layerOf(word.name) === undefined || layerOf(beside.name) === undefined) return false;
+      return /^Pn*\/n*P$/.test(kinds.slice(words.indexOf(word), words.indexOf(beside) + 1));
+    });
+    if (either) return undefined;
   }
 
   // What is left needs a successor: "Replace Shopify with Next.js" may keep the shop behind a new front end.
@@ -974,7 +998,7 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
     return new Set(layers).size < layers.length;
   });
   if (crowded || mixesAlternatives(alternatives)) return undefined;
-  return { plain: true, alternatives, ruledOut: [...ruledOut], asks: asks || refusesHost };
+  return { plain: true, alternatives, ruledOut: [...ruledOut], asks, refusedTools };
 }
 
 /**

@@ -982,6 +982,24 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     },
   );
 
+  it.each([
+    "Next.js, no WordPress or PHP",
+    "Next.js, no PHP",
+    "Next.js instead of PHP",
+    "Next.js + Sanity, no PHP",
+    "Django instead of PHP",
+    "Next.js, no Python",
+    "Next.js, bez Ruby",
+  ])('"%s" is plain: no framework of the plan brings the refused language', (preferredStack) => {
+    const plan = planOf({ preferredStack }, ["Contact form", "Blog"]);
+    expect(plan.gaps.map((gap) => gap.id)).not.toContain("preferred-stack-unclear");
+    expect(plan.stack.language).toBe(preferredStack.startsWith("Django") ? "Python" : "TypeScript");
+  });
+
+  it('must not regress: "WordPress, no PHP" is asked about', () => {
+    expect(planOf({ preferredStack: "WordPress, no PHP" }, ["Contact form"]).gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  });
+
   it("asks about a refused language that a required framework brings", () => {
     const plan = planOf({ preferredStack: "Bez PHP", mustUse: ["Laravel"] }, ["Contact form"]);
     expect(plan.stack.language).toBe("PHP");

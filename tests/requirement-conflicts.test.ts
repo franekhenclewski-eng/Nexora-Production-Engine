@@ -574,6 +574,11 @@ describe("preferred-stack-conflict", () => {
     ["Next.js zamiast WordPressa", ["WordPress"]],
     ["Next.js, never WordPress", ["WordPress"]],
     ["TypeScript, not Next.js", ["Next.js"]],
+    // A tool, host or language refused with it does not hide that.
+    ["Next.js, no WordPress, no PHP", ["WordPress"]],
+    ["Next.js, no WordPress, no Tailwind", ["WordPress"]],
+    ["Next.js, no WordPress, no Vercel", ["WordPress"]],
+    ["Django, no PHP", ["Laravel"]],
     // Another framework, a library of another framework, and a CMS next to a required one.
     ["Remix", ["Next.js"]],
     ["Vue", ["Next.js"]],
@@ -861,6 +866,17 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["Shopify, but not the Shopify blog", [], SHOP, { cms: null, data: COMMERCE }],
     ["Next.js instead of a Shopify theme", [], SHOP, { cms: null, data: COMMERCE }],
     ["Shopify, ale bez Shopify na blog", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, no Shopify for our blog", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, no Shopify for the front end", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify, no Shopify for content pages", [], SHOP, { cms: null, data: COMMERCE }],
+    // "For", "in" or "on" without a part refuses the platform itself; a required one stays.
+    ["Next.js, no Shopify for this project", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["No Shopify for us, too expensive", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["No Shopify for our shop please", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["Next.js, no Shopify or WooCommerce for the shop", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["Bez Shopify w tym projekcie", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["Next.js, nie Shopify na sklep", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["Next.js, no Shopify for this project", ["Existing Shopify store"], SHOP, { cms: null, data: REQUIRED_SHOP }],
     // "Any ... but" refuses what follows it.
     ["Any CMS but WordPress", [], SITE, { cms: GIT_CMS, data: null }],
     ["Any CMS, but WordPress please", ["Sanity"], SITE, { cms: REQUIRED("Sanity"), data: null }],
@@ -875,6 +891,7 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["WordPress/Astro", [], SITE, { cms: GIT_CMS, data: null }],
     ["WordPress / Next.js", [], SITE, { cms: GIT_CMS, data: null }],
     ["Shopify/Wix", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js with Sanity/Strapi", [], SITE, { cms: GIT_CMS, data: null }],
   ])('"%s" with mustUse %j chooses and refuses nothing', (text, mustUse, features, expected) => {
     const found = plan(text, mustUse, features);
     unclear(found, text);
@@ -891,6 +908,20 @@ describe("a text that stays plain next to those", () => {
     const plan = buildPlan(brief(["Online shop"], { constraints: { preferredStack } }));
     expect(gap(plan, "preferred-stack-unclear")).toBeUndefined();
     expect(plan.stack).toMatchObject({ framework: preferredStack, cms, data });
+  });
+
+  it.each([
+    ["React/Next.js with Sanity", "Sanity"],
+    ["Next.js/React with Sanity", "Sanity"],
+    ["React/Next.js, Sanity", "Sanity"],
+    ["Vue/Nuxt with Storyblok", "Storyblok"],
+    ["Vue / Nuxt + Strapi", "Strapi"],
+    ["React/Next.js + Shopify", "Commerce platform: Shopify"],
+  ])("%s: the slash joins a UI library and its framework", (preferredStack, chosen) => {
+    const plan = buildPlan(brief([chosen.includes("Shopify") ? "Online shop" : "Blog"], { constraints: { preferredStack } }));
+    expect(gap(plan, "preferred-stack-unclear")).toBeUndefined();
+    expect(plan.stack.framework).toBe(preferredStack);
+    expect([plan.stack.cms, plan.stack.data]).toContain(`${chosen} (constraints.preferredStack)`);
   });
 });
 

@@ -2461,6 +2461,7 @@ describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
     "Nie potrzebujemy kont klientów",
     "Bez kont klientów",
     "Bez tłumaczeń",
+    "Nie potrzebujemy tłumaczeń",
     "Without a forum",
   ])("%s is excluded", (source) => {
     expect(kindOf(classify(source))).toBe("excluded");
