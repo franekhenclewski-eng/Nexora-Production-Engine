@@ -42,8 +42,7 @@ const sameCommit = (a: string, b: string): boolean => a.startsWith(b) || b.start
 
 /**
  * Completes one recordReview call: `before` is the ledger it was given and `after` the one it returned, for the same
- * `review` and `seenAt`. Changes no status, and recording the same review again adds nothing. A reopened entry loses
- * its `resolvedAt`: a stale one would later turn the reviews recorded while it was open into recurrences.
+ * `review` and `seenAt`. Changes no status, and recording the same review again adds nothing.
  *
  * A recurrence is a finding with a Graphify key whose entry was resolved in `before`, on a commit that the entry's
  * `heads` did not hold. Two dates refine that when the entry has a `resolvedAt`: a review older than it is no
@@ -63,7 +62,6 @@ export function recordRegistry(before: Ledger, after: Ledger, review: Review, se
       next.recurrences = [...(next.recurrences ?? []), { key, commit: review.headSha, date: seenAt, outcome: "pending" }];
     }
     if (reopened.has(entry.id)) {
-      delete next.resolvedAt;
       const follows = entry.state === "duplicate"; // reopened with its canonical entry, and still its duplicate
       if (!follows) next.state = "reopened";
       const item: HistoryItem = {
@@ -81,7 +79,8 @@ export function recordRegistry(before: Ledger, after: Ledger, review: Review, se
 
 function isRecurrence(prior: LedgerEntry, entry: LedgerEntry, key: string, review: Review, seenAt: string): boolean {
   if (entry.recurrences?.some((r) => r.key === key && sameCommit(r.commit, review.headSha))) return false;
-  if (prior.resolvedAt !== undefined && seenAt < prior.resolvedAt) return false;
+  // The review's own date where the input carries one: an earlier --date must not hide a recurrence (GF-0079).
+  if (prior.resolvedAt !== undefined && (review.seenAt ?? seenAt) < prior.resolvedAt) return false;
   if (!prior.heads.some((h) => sameCommit(h, review.headSha))) return true;
   // Only the review's own date counts here: --date or today's date would turn every replay into a recurrence.
   return prior.resolvedAt !== undefined && review.seenAt !== undefined && review.seenAt > prior.resolvedAt;
@@ -217,24 +216,45 @@ function followItem(at: Position, item: HistoryItem): Position {
 }
 
 /**
- * Replays the appended history `items` from `at` and passes the position they lead to on to `finish`; throws
- * RefusedTransition when the items or `finish` refuse. An open entry may become a duplicate without an item, so when
- * the plain replay is refused, an item open → <resolution> is also read as that duplicate following its canonical entry.
+ * Replays the appended history `items` from `start` and passes the position they lead to on to `finish`; throws
+ * RefusedTransition when the items or `finish` refuse. An open entry may become a duplicate without an item, so an
+ * item open → <resolution> is also read as that duplicate following its canonical entry: `positions` holds every
+ * reading that still stands, the plain one first. When none is accepted, the plain reading's refusal is thrown. A loop,
+ * not a recursion, because a history has no maximum length (GF-0080).
  */
-function replay(at: Position, items: readonly HistoryItem[], finish: (end: Position) => void): void {
-  const [item, ...rest] = items;
-  if (!item) return finish(at);
-  try {
-    replay(followItem(at, item), rest, finish);
-  } catch (refusal) {
-    const maybeLinked = !at.duplicate && !isResolved(at.stage) && item.from === "open" && item.to !== "open" && isStatus(item.to);
-    if (!(refusal instanceof RefusedTransition) || !maybeLinked) throw refusal;
+function replay(start: Position, items: readonly HistoryItem[], finish: (end: Position) => void): void {
+  let positions: Position[] = [start];
+  let plainStands = true;
+  let refusal: RefusedTransition | undefined;
+  /** The result of `step`, or undefined when it refuses; the first refusal of the plain reading is kept. */
+  const attempt = <T>(plain: boolean, step: () => T): T | undefined => {
     try {
-      replay(followItem({ duplicate: true, status: "open" }, item), rest, finish);
+      return step();
     } catch (error) {
-      throw error instanceof RefusedTransition ? refusal : error;
+      if (!(error instanceof RefusedTransition)) throw error;
+      if (plain) refusal ??= error;
+      return undefined;
     }
+  };
+  for (const item of items) {
+    const next = new Map<string, Position>();
+    const add = (at: Position | undefined) => {
+      if (at) next.set(JSON.stringify(at), at);
+    };
+    positions.forEach((at, index) => {
+      const plain = plainStands && index === 0;
+      const followed = attempt(plain, () => followItem(at, item));
+      if (plain) plainStands = followed !== undefined;
+      add(followed);
+      if (!at.duplicate && !isResolved(at.stage) && item.from === "open" && item.to !== "open" && isStatus(item.to)) {
+        add(attempt(false, () => followItem({ duplicate: true, status: "open" }, item)));
+      }
+    });
+    positions = [...next.values()];
+    if (positions.length === 0) break;
   }
+  const accepted = positions.some((at, index) => attempt(plainStands && index === 0, () => (finish(at), true)));
+  if (!accepted) throw refusal ?? new RefusedTransition("the history items lead nowhere");
 }
 
 /** An item that takes a resolved entry, or a duplicate, back to open work; open → open reopens nothing. */
@@ -510,7 +530,10 @@ export function ledgerMetrics(ledger: Ledger): LedgerMetrics {
   const ids = (list: readonly LedgerEntry[]) => list.map((e) => e.id);
   const count = (value: (e: LedgerEntry) => string): Record<string, number> => {
     const counts = new Map<string, number>();
-    for (const e of entries) counts.set(value(e), (counts.get(value(e)) ?? 0) + 1);
+    for (const e of entries) {
+      const key = value(e);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     return Object.fromEntries([...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
   };
   const groups = new Map<string, string[]>();

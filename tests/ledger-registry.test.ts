@@ -88,6 +88,15 @@ describe("Part I P25 recordRegistry: recurrences of resolved findings", () => {
     expect(record(keyless, review([posted(1)])).entries[0]).not.toHaveProperty("recurrences");
   });
 
+  it("the review's own date decides whether it is older than the resolution, not an earlier --date (GF-0079)", () => {
+    const resolved = ledgerOf(entry(1, { ...FIXED, resolvedAt: "2026-12-10" }));
+    const later: Review = { ...review([posted(1)]), seenAt: "2026-12-15" };
+    expect(record(resolved, later, "2026-12-01").entries[0]!.recurrences).toHaveLength(1);
+    // A later --date does not turn a review from before the resolution into a recurrence either.
+    const earlier: Review = { ...review([posted(1)]), seenAt: "2026-12-05" };
+    expect(record(resolved, earlier, "2026-12-15").entries[0]).not.toHaveProperty("recurrences");
+  });
+
   it("the report names each pending recurrence and what to do with it, and is empty when none is pending", () => {
     const after = record(ledgerOf(entry(1, FIXED), entry(2, FIXED)), review([posted(2)]));
     expect(pendingRecurrences(after).map((p) => p.entry.id)).toEqual(["GF-0002"]);
