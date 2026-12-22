@@ -370,6 +370,25 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     }
   });
 
+  it("a Progress row is planned, in progress or merged with its date, PR and commit, and packages of one PR name one merge", () => {
+    const merges = new Map<string, string>();
+    for (const path of PART_DOCS) {
+      for (const [key, state] of progressRows(read(path))) {
+        if (state === "Planned" || state === "In progress") continue;
+        const merged = /^Merged on (\d{4}-\d{2}-\d{2})(?: as PR (#\d+))? \(([0-9a-f]{7,40})\)$/.exec(state);
+        expect(merged, `${path}, ${key}: "${state}"`).not.toBeNull();
+        // A row is named after its package (P7, merged as a PR of its own number) or after the PR itself (#3).
+        const pr = merged?.[2] ?? key;
+        expect(pr, `${path}, ${key}: names no PR`).toMatch(/^#\d+$/);
+        const merge = `${merged?.[1]} (${merged?.[3]})`;
+        expect(merges.get(pr) ?? merge, `${path}, ${key}: PR ${pr} is recorded with two merges`).toBe(merge);
+        merges.set(pr, merge);
+      }
+    }
+    expect(merges.size).toBeGreaterThan(0);
+    expect(new Set(merges.values()).size, "two PRs share one merge commit").toBe(merges.size);
+  });
+
   it("the Progress table gives every PR of PART-I's plan one state: its own row or the row of planned ranges, never both", () => {
     const part = read("docs/roadmap/stage-1/PART-I.md");
     const plan = [...part.matchAll(/^- \*\*P(\d+) `/gm)].map((m) => Number(m[1]));
