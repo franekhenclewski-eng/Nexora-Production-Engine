@@ -3,9 +3,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// NEXORA-RM-1 (docs/roadmap/MASTER-ROADMAP.md) version 1.1: Stage 0 (closed) and Stages I–V, each open stage with
-// measurable exit criteria and a "Depends on" line; a stage's detailed tasks live in Part documents under
-// docs/roadmap/stage-<n>/; docs/STATUS.md keeps the current position and its evidence.
+// NEXORA-RM-1 (docs/roadmap/MASTER-ROADMAP.md) since version 1.2: Stage 0 (closed) and Stages I–V, each open stage with
+// measurable exit criteria, a "Depends on" line and Parts that settle those criteria; a Part's detailed tasks live in
+// its document under docs/roadmap/stage-<n>/, created when it starts; docs/STATUS.md keeps the current position and its evidence.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROADMAP_PATH = "docs/roadmap/MASTER-ROADMAP.md";
@@ -17,7 +17,9 @@ const STAGES = ["0", "I", "II", "III", "IV", "V"] as const;
 const OPEN_STAGES = STAGES.filter((s) => s !== "0");
 const ROMAN: Record<string, number> = { "0": 0, I: 1, II: 2, III: 3, IV: 4, V: 5 };
 /** The bold fields a stage of the roadmap may have; anything else (a task list, say) belongs in a Part document. */
-const STAGE_FIELDS = new Set(["Objective:", "Scope:", "Scope", "Closed against:", "Parts:", "Exit criteria:", "Depends on:", "Completion outcome:"]);
+const STAGE_FIELDS = new Set(["Objective:", "Scope", "Boundaries:", "Closed against:", "Exit criteria:", "Depends on:", "Completion outcome:"]);
+/** The bold fields a Part has in the roadmap, in order; "Document:" comes first once the Part has started. */
+const PART_FIELDS = ["Objective:", "Scope:", "Delivers:", "Complete when:"];
 
 /** Text outside fenced code blocks. */
 const withoutFences = (text: string): string => text.replace(/^```[\s\S]*?^```/gm, "");
@@ -100,15 +102,38 @@ const PART_DOCS = readdirSync(ROADMAP_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .flatMap((d) => readdirSync(join(ROADMAP_DIR, d.name)).map((f) => `docs/roadmap/${d.name}/${f}`));
 
-/** The Parts a stage links: [numeral, title, path]. The field may wrap over several lines. */
+/** The `#### Part <n> — <title>` sections of a stage, in order, with the text below each heading. */
+function roadmapParts(numeral: string): { part: string; title: string; body: string }[] {
+  return stageBody(ROADMAP, numeral)
+    .split(/^(?=#### )/m)
+    .slice(1)
+    .map((section) => {
+      const [heading = "", ...lines] = section.split("\n");
+      const m = /^#### Part ([IVX]+) — (.+)$/.exec(heading);
+      expect(m, `Stage ${numeral}: ${heading}`).not.toBeNull();
+      return { part: m?.[1] ?? "", title: m?.[2] ?? "", body: lines.join("\n") };
+    });
+}
+
+/** The Parts of a stage that have a document: [numeral, title, path]. Its link names the Part as the heading does. */
 function partsOf(numeral: string): { part: string; title: string; path: string }[] {
-  const field = (stageBody(ROADMAP, numeral).split("**Parts:**")[1] ?? "").split(/\n\n|\n\*\*/)[0] ?? "";
-  const line = field.replace(/\s*\n\s*/g, " ");
-  return [...line.matchAll(/\[Part ([IVX]+) — ([^\]]+)\]\((stage-(\d+)\/PART-([IVX]+)\.md)\)/g)].map((m) => {
-    expect(Number(m[4]), `${m[3]} under Stage ${numeral}`).toBe(ROMAN[numeral]);
-    expect(m[5], `${m[3]}: link label`).toBe(m[1]);
-    return { part: m[1] ?? "", title: m[2] ?? "", path: `docs/roadmap/${m[3]}` };
+  return roadmapParts(numeral).flatMap(({ part, title, body }) => {
+    const field = /^\*\*Document:\*\* (.+)$/m.exec(body)?.[1];
+    if (field === undefined) return [];
+    const path = `stage-${ROMAN[numeral]}/PART-${part}.md`;
+    expect(field, `Stage ${numeral}, Part ${part}`).toBe(`[Part ${part} — ${title}](${path})`);
+    return [{ part, title, path: `docs/roadmap/${path}` }];
   });
+}
+
+/** The stage's exit criteria that a Part says it settles; only partly when it settles "part of" one or one "except" something. */
+function settledCriteria(body: string): { criterion: number; partial: boolean }[] {
+  const condition = (body.split("**Complete when:**")[1] ?? "").replace(/\s+/g, " ");
+  return [...condition.matchAll(/\bsettles? ([^.]*)/g)].flatMap((m) =>
+    [...(m[1] ?? "").matchAll(/(\bpart of )?\bexit criteri(?:on|a) (\d(?:(?:, | and )\d)*)( except\b)?/g)].flatMap((c) =>
+      (c[2]?.match(/\d/g) ?? []).map((d) => ({ criterion: Number(d), partial: c[1] !== undefined || c[3] !== undefined })),
+    ),
+  );
 }
 
 /** STATUS's roadmap position: the current stage, its name, its latest Part and whether that is in progress or complete. */
@@ -207,11 +232,10 @@ function claimHolds({ negated, word }: { negated: boolean; word: string }, state
   return (state === "complete") !== negated;
 }
 
-/** The Parts a stage names in the roadmap, linked or not yet, whose document is missing or not complete. */
+/** The Parts a stage has in the roadmap whose document is missing or not complete. */
 function openPartsOf(numeral: string): Set<string> {
-  const field = (stageBody(ROADMAP, numeral).split("**Parts:**")[1] ?? "").split(/\n\n|\n\*\*/)[0] ?? "";
   const complete = new Set(partsOf(numeral).filter((p) => partState(read(p.path)) === "complete").map((p) => p.part));
-  return new Set([...field.matchAll(/\bPart ([IVX]+) — /g)].map((m) => m[1] ?? "").filter((part) => !complete.has(part)));
+  return new Set(roadmapParts(numeral).map(({ part }) => part).filter((part) => !complete.has(part)));
 }
 
 /**
@@ -239,7 +263,7 @@ describe("NEXORA-RM-1: stages", () => {
   });
 
   it.each([...STAGES])("Stage %s has an objective, a completion outcome and only the known fields", (numeral) => {
-    const body = stageBody(ROADMAP, numeral);
+    const body = stageBody(ROADMAP, numeral).split(/^#### /m)[0] ?? "";
     expect(body).toMatch(/^\*\*Objective:\*\* \S/m);
     expect(body).toMatch(/^\*\*Completion outcome:\*\* \S/m);
     for (const m of body.matchAll(/^\*\*([^*]+)\*\*/gm)) expect(STAGE_FIELDS, `Stage ${numeral}: **${m[1]}**`).toContain(m[1]);
@@ -247,6 +271,7 @@ describe("NEXORA-RM-1: stages", () => {
 
   it.each(DONE)("complete Stage %s records what it was closed against", (numeral) => {
     expect(stageBody(ROADMAP, numeral)).toMatch(/^\*\*Closed against:\*\* \S/m);
+    expect([...openPartsOf(numeral)], `Stage ${numeral}: Parts that are not complete`).toEqual([]);
   });
 
   it.each(OPEN_STAGES)("Stage %s has 2–4 numbered exit criteria", (numeral) => {
@@ -259,6 +284,48 @@ describe("NEXORA-RM-1: stages", () => {
   it.each(OPEN_STAGES)("Stage %s depends on the stage before it", (numeral) => {
     const line = stageBody(ROADMAP, numeral).match(/^\*\*Depends on:\*\* (.+)$/m)?.[1] ?? "";
     expect(line, `Stage ${numeral}`).toMatch(new RegExp(`^Stage ${STAGES[(ROMAN[numeral] ?? 0) - 1]}\\b`));
+  });
+
+  it.each(OPEN_STAGES)("Stage %s is divided into Parts, numbered in order, each with exactly the fields of a Part", (numeral) => {
+    const parts = roadmapParts(numeral);
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    expect(parts.map(({ part }) => ROMAN[part])).toEqual(parts.map((_, k) => k + 1));
+    expect(new Set(parts.map(({ title }) => title)).size).toBe(parts.length);
+    for (const { part, body } of parts) {
+      const fields = [...body.matchAll(/^\*\*([^*]+)\*\*(?=\s+(?!\*\*|#)\S)/gm)].map((m) => m[1]);
+      expect(fields.filter((field) => field !== "Document:"), `Stage ${numeral}, Part ${part}`).toEqual(PART_FIELDS);
+      expect(fields.indexOf("Document:"), `Stage ${numeral}, Part ${part}: Document: comes first`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it.each(OPEN_STAGES)("each exit criterion of Stage %s is settled by its Parts, in full or by at least two of them in part, and no Part settles another", (numeral) => {
+    const criteria = stageBody(ROADMAP, numeral).split("**Exit criteria:**")[1]?.split(/\n\*\*/)[0] ?? "";
+    const numbers = [...criteria.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+    const settled = roadmapParts(numeral).flatMap(({ body }) => settledCriteria(body));
+    expect([...new Set(settled.map((s) => s.criterion))].sort()).toEqual(numbers);
+    for (const n of numbers) {
+      const own = settled.filter((s) => s.criterion === n);
+      expect(own.some((s) => !s.partial) || own.length >= 2, `Stage ${numeral}: exit criterion ${n} is settled only in part`).toBe(true);
+    }
+  });
+
+  it("reads the criteria a Part settles, not those it only mentions", () => {
+    const part = (condition: string): string[] =>
+      settledCriteria(`**Complete when:** ${condition}`).map((s) => `${s.criterion}${s.partial ? " in part" : ""}`);
+    expect(part("It settles exit criteria 1, 2 and 3, and\nexit criterion 4 except the contract.")).toEqual(["1", "2", "3", "4 in part"]);
+    expect(part("It settles exit criterion 3 and the remaining part of exit\ncriterion 1.")).toEqual(["3", "1 in part"]);
+    expect(part("Every check of exit criterion 2 runs. It settles exit criterion 1.")).toEqual(["1"]);
+    expect(part("The checks of exit criterion 2 pass.")).toEqual([]);
+  });
+
+  it("the overview lists every stage under its name with its number of Parts", () => {
+    const overview = tableRows(sectionOf(ROADMAP, /^## 3\. Master Roadmap$/));
+    expect(overview.map(([stage, parts]) => [stage, parts])).toEqual(
+      stageHeadings(ROADMAP).map(({ numeral, title }) => {
+        const count = roadmapParts(numeral).length;
+        return [`${numeral} — ${title.replace(/\s*\(complete\)$/, "")}`, count === 0 ? "—" : String(count)];
+      }),
+    );
   });
 
   it("keeps Part-level detail out of the roadmap: no audit IDs, plan items or ledger entries", () => {
@@ -482,7 +549,8 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     }
     expect(position?.[3]).toBe(parts.at(-1)?.part);
     expect(STATUS).toContain(`](roadmap/stage-${ROMAN[numeral]}/PART-${position?.[3]}.md)`);
-    // Parts follow each other: every Part before the latest is complete.
+    // Parts follow each other: none before the latest is left out, and each of those is complete.
+    expect(parts.map((p) => p.part)).toEqual(roadmapParts(numeral).slice(0, parts.length).map((p) => p.part));
     expect(parts.map((p) => partState(read(p.path)))).toEqual(parts.map((_, k) => (k < parts.length - 1 ? "complete" : position?.[4])));
   });
 

@@ -10,8 +10,9 @@
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
 This document holds the detailed tasks of Part I: the audit's readiness matrix and findings register, the
-implementation plan, the error-intelligence design, what remains unverified and the final engineering report. The master roadmap stays at the level
-of stages; `docs/STATUS.md` keeps the current position and its evidence.
+implementation plan, the error-intelligence design, what remains unverified and the final engineering report. The
+master roadmap describes the objective, scope and outcome of each Part; `docs/STATUS.md` keeps the current position and
+its evidence.
 
 ## Objective
 
