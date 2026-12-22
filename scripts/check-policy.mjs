@@ -9,7 +9,8 @@
  *  - a relative Markdown link points to a missing file;
  *  - an agent/Skill lacks valid frontmatter (Skill name must equal its directory);
  *  - the Microsoft 365 registry is malformed;
- *  - client project data (a `projects/` folder) is stored in the repository (ADR-0003);
+ *  - client project data is stored in the repository (ADR-0003): a `projects/` folder, or a plan the engine wrote
+ *    (JSON or Markdown, under any file name) outside tests/golden/ and the git-ignored out/;
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
@@ -265,6 +266,24 @@ try {
 //    out/projects/ locally and in the client's Microsoft 365 folder.
 if (existsSync(join(root, "projects"))) {
   errors.push("projects/: client briefs and plans must not be stored in the repository (ADR-0003) — use out/projects/");
+}
+// `nexora plan --out` writes wherever it is told to, and a plan holds the client's brief, so a plan is recognized by
+// its content: the JSON plan by the brief and digest it embeds, the Markdown plan by its first heading.
+function isGeneratedPlan(text) {
+  const body = text.replace(/^\uFEFF/, "").trimStart();
+  if (body.startsWith("# NEXORA project plan: ")) return true;
+  if (!body.startsWith("{") || !body.includes('"briefDigest"')) return false;
+  try {
+    const plan = JSON.parse(body);
+    return typeof plan.briefDigest === "string" && typeof plan.brief === "object" && plan.brief !== null;
+  } catch {
+    return false;
+  }
+}
+for (const file of allFiles) {
+  const path = posix(file);
+  if (path.startsWith("tests/golden/") || !isGeneratedPlan(readFileSync(file, "utf8"))) continue;
+  errors.push(`${path}: a generated project plan holds the client's brief and must not be stored in the repository (ADR-0003) — use out/projects/`);
 }
 
 // 8. Guard-rail deny rules (NEXORA-OP-1 §3) stay in .claude/settings.json and are not weakened.

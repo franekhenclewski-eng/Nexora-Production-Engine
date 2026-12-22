@@ -455,6 +455,30 @@ describe("policy check regressions", () => {
     expect(stderr).toContain("projects/: client briefs and plans must not be stored in the repository");
   });
 
+  it("rejects a generated plan in the repository, under any file name; golden plans, out/ and texts about plans pass", () => {
+    const root = tempDir();
+    const loaded = validateBrief(brief(["Contact form"]));
+    if (!loaded.ok) throw new Error(loaded.pretty);
+    const plan = buildPlan(loaded.brief);
+    const json = JSON.stringify(plan, null, 2);
+    const markdown = renderPlanMarkdown(plan);
+    const rejected = ["PLAN.md", "docs/acme.txt", "acme/plan.json", "examples/briefs/acme.plan"];
+    put(root, "PLAN.md", markdown);
+    put(root, "docs/acme.txt", `\uFEFF${markdown}`);
+    put(root, "acme/plan.json", json);
+    put(root, "examples/briefs/acme.plan", JSON.stringify(plan));
+    const accepted = ["tests/golden/acme.plan.json", "out/projects/acme/PLAN.md", "docs/about.md", "docs/shape.json", "docs/broken.json"];
+    put(root, "tests/golden/acme.plan.json", json);
+    put(root, "out/projects/acme/PLAN.md", markdown);
+    put(root, "docs/about.md", "# Plans\n\nA plan starts with `# NEXORA project plan: ` and has a `briefDigest`.\n");
+    put(root, "docs/shape.json", '{ "briefDigest": { "type": "string" } }\n');
+    put(root, "docs/broken.json", '{ "briefDigest": \n');
+    const { status, stderr } = runPolicy(root);
+    expect(status).toBe(1);
+    for (const file of rejected) expect(stderr, file).toContain(`${file}: a generated project plan holds the client's brief`);
+    for (const file of accepted) expect(stderr, file).not.toContain(`${file}: a generated project plan`);
+  });
+
   it("passes on the repository itself", () => {
     expect(runPolicy(fileURLToPath(new URL("..", import.meta.url))).status).toBe(0);
   });
