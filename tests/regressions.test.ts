@@ -441,6 +441,80 @@ describe("policy check regressions", () => {
     }
   });
 
+  // Values are built at runtime, as above: no literal here has the shape of a secret.
+  const RANDOM = "x9Y8z7W6v5U4t3S2r1Q0";
+  const LIVE = "live";
+  const leakFiles = (lines: string[]): string[] => {
+    const root = tempDir();
+    lines.forEach((line, i) => put(root, `leak-${i}.txt`, `${line}\n`));
+    const { stderr } = runPolicy(root);
+    return lines.filter((_line, i) => stderr.includes(`leak-${i}.txt: possible secret`));
+  };
+
+  it("NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs", () => {
+    const leaks = [
+      `STRIPE_SECRET_KEY=sk_${LIVE}_${RANDOM}`,
+      `STRIPE_WEBHOOK_SECRET=whsec_${RANDOM}abcd`,
+      `RESEND_API_KEY=re_${RANDOM}`,
+      `SMTP_PASSWORD=${RANDOM}`,
+      `NEXTAUTH_SECRET=${RANDOM}`,
+      `AWS_SECRET_ACCESS_KEY=${RANDOM}/${RANDOM}`,
+      `MAPS=AIza${"SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6q"}`,
+      `DATABASE_URL=postgres://app:${RANDOM}@db.klient.pl:5432/app`,
+      // The key formats alone, whatever the name around them.
+      `const stripe = new Stripe("rk_${LIVE}_${RANDOM}");`,
+      `Klucz webhooka: whsec_${RANDOM}abcd`,
+      `new Resend("re_c1D2e3F4_${RANDOM}abcd")`,
+      // The names in other spellings and file types.
+      `export SMTP_PASSWORD="${RANDOM}"`,
+      `  smtpPassword: "${RANDOM}",`,
+      `"payu_client_secret": "${RANDOM}"`,
+      `API_KEY_PROD: ${RANDOM}`,
+      `SLACK_BOT_TOKEN=${RANDOM}`,
+      `REDIS=rediss://:${RANDOM}@cache.klient.pl:6379`,
+      `repo: https://deploy:${RANDOM}@git.klient.pl/strona.git`,
+    ];
+    expect(leakFiles(leaks)).toEqual(leaks);
+  });
+
+  it("NX-AUD-099: passes placeholders, empty entries, environment references and ordinary text", () => {
+    expect(
+      leakFiles([
+        "STRIPE_SECRET_KEY=your-key-here",
+        "STRIPE_SECRET_KEY=",
+        "SMTP_PASSWORD=\nNEXT_PUBLIC_SITE_URL2=https://example.com/pl/2026",
+        "STRIPE_SECRET_KEY=process.env.STRIPE_SECRET_KEY",
+        "const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);",
+        "secret: process.env.STRIPE_SECRET_KEY,",
+        'password: process.env.SMTP_PASSWORD_V2 ?? "",',
+        "apiKey: import.meta.env.VITE_MAPS_API_KEY_2,",
+        "SMTP_PASSWORD=your-smtp-password-from-2026",
+        "NEXTAUTH_SECRET=change-me-in-production-1",
+        "NEXTAUTH_SECRET=${NEXTAUTH_SECRET_2026_PRODUCTION}",
+        "STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY_2026 }}",
+        `STRIPE_SECRET_KEY=sk_${LIVE}_${"x".repeat(24)}`,
+        `STRIPE_WEBHOOK_SECRET=whsec_${"x".repeat(32)}`,
+        "RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxxxxx",
+        "resetPassword: generateResetPasswordLinkV2(user),",
+        "smtpPassword: settings.mail2.smtp.password,",
+        "PASSWORD_RESET_URL=/konto/reset-hasla/krok-1/formularz",
+        "MAX_TOKENS=1000000000000000000",
+        "Hasło (password): co najmniej 12 znaków, w tym cyfra i znak specjalny.",
+        "The API key: ask the client for it before stage 2 starts, never by e-mail.",
+        "nextPageToken: CAUQAA1234567890abcd",
+        "DATABASE_URL=postgres://postgres:postgres1234@localhost:5432/app",
+        "DATABASE_URL=postgres://user:password@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:${DB_PASSWORD_2026}@db.klient.pl:5432/app",
+        "DATABASE_URL=postgres://user:<password-2026>@db.klient.pl:5432/app",
+        "https://user:pass1234word@example.com/path",
+        "http://localhost:3000/@klient/strona-2026",
+        "https://maps.google.com/maps?q=52.2297,21.0122&ll=@52.2297000,21.0122",
+        "Zobacz https://klient.pl:8443/kontakt lub napisz na biuro2026@klient.pl",
+        "re_index_pages_after_import_2026_01",
+      ]),
+    ).toEqual([]);
+  });
+
   it("accepts CRLF frontmatter and rejects a projects/ folder with client data", () => {
     const root = tempDir();
     put(

@@ -34,7 +34,8 @@
  *    merge key or alias, and a `run: npm run check:ledger` step (GF-0050), and the steps `run: npm run lint`,
  *    `run: npm run typecheck`, `run: npm test` and `run: npm run build`, each with only a name (Part I finding 004),
  *    with lint, typecheck, test, check:ledger, build and `run: npm run check:ledger -- --since origin/main` as one
- *    block right after the second policy check, in that order, no other step before or between them;
+ *    block right after the second policy check, in that order, no other step before or between them; that reading
+ *    also requires the workflow's permissions block and the pull_request event, and refuses pull_request_target;
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
  *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
@@ -321,6 +322,7 @@ const REQUIRED_DENY = [
   "Bash(git clean -dfx*)",
   "Bash(gh pr merge*)",
   "Bash(gh api *pulls/*/merge*)",
+  "Bash(gh api *pulls/*/auto_merge*)",
   "Bash(gh repo delete*)",
   "mcp__github__merge_pull_request",
   "mcp__github__delete_repository",
@@ -615,8 +617,8 @@ function parsedSetupStepProblem(step, where) {
 
 /**
  * What the `permissions` of a parsed workflow or job asks for beyond a read-only token, as problem texts ([] when
- * nothing; leaving it out is allowed): at most contents: read, other scopes only "none". write-all, read-all or a
- * write scope is refused (Graphify, PR #2).
+ * nothing; leaving it out is allowed here, ciWorkflowProblems requires it for the workflow): at most contents: read,
+ * other scopes only "none". write-all, read-all or a write scope is refused (Graphify, PR #2).
  */
 function permissionsProblems(permissions, where) {
   if (permissions === undefined) return [];
@@ -866,6 +868,12 @@ function ciWorkflowProblems(workflow) {
     for (const text of permissionsProblems(permissions, where)) say(text);
   };
   readOnlyPermissions(workflow.permissions, "the workflow");
+  if (workflow.permissions === undefined) say("the workflow sets no permissions, so its jobs get the repository's default token: it must set contents: read");
+  // The events, as `on` names them: one, a list or a mapping. A pull_request run checks the PR with a read-only
+  // token; a pull_request_target run would have the base repository's token and secrets (NX-AUD-098).
+  const events = isMap(workflow.on) ? Object.keys(workflow.on) : [workflow.on].flat();
+  if (!events.includes("pull_request")) say("the workflow does not run on pull_request, so Verify does not check a pull request");
+  if (events.includes("pull_request_target")) say("the workflow runs on pull_request_target, which gives a pull request's run the base repository's token and secrets");
   keysOutside(workflow, ["name", "run-name", "on", "permissions", "concurrency", "jobs"], "the workflow");
   if (!isMap(workflow.jobs)) return [...problems, { text: "the workflow has no jobs mapping" }];
   const job = workflow.jobs[VERIFY_JOB];
@@ -1265,8 +1273,22 @@ const secretRes = [
   /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/,
   // Microsoft Entra ID (Azure AD) client secrets: 3 characters, a digit, "Q~", 31-34 more.
   /(?<![A-Za-z0-9_~.-])[A-Za-z0-9_~.-]{3}\dQ~[A-Za-z0-9_~.-]{31,34}(?![A-Za-z0-9_~.-])/,
-  // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "...").
-  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?[A-Za-z0-9_\-+/=.~]{16,}/i,
+  // Keys of services a website uses (NX-AUD-099): Stripe, webhook signing (whsec_), Resend, Google. The digit
+  // each must hold keeps placeholders (sk_live_xxxx...) and plain names out.
+  /\b[sr]k_live_(?=[A-Za-z]*\d)[A-Za-z0-9]{16,}/,
+  /\bwhsec_(?=[A-Za-z+/]*\d)[A-Za-z0-9+/]{24,}/,
+  /\bre_(?=[A-Za-z_]*\d)[A-Za-z0-9]{6,12}_[A-Za-z0-9]{20,}/,
+  /\bAIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/,
+  // A password in a URL (postgres://user:password@host): at least 8 characters with a digit, not a placeholder,
+  // and not for a local or example host.
+  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/@?#"'`<>{}]*:(?!pass|your|change|replace|example|secret)(?=[^\s:/@]*\d)[^\s:/@?#"'`<>{}$*]{8,}@(?!localhost\b|127\.|(?:[\w-]+\.)*example\b)[\w[]/i,
+  // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A value that
+  // is only a reference to an environment variable (process.env.X) is no secret.
+  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))[A-Za-z0-9_\-+/=.~]{16,}/i,
+  // The same with a name around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN only after an
+  // underscore). Such names are common in code and templates, so the value must hold a digit and not be a
+  // placeholder, a call or a member of an object (config.mail.password).
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d+))*["']?[ \t]*[:=][ \t]*["']?(?!your|change|replace|example|placeholder|insert)(?![A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~]))(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))(?=[A-Za-z_\-+/=.~]*\d)[A-Za-z0-9_\-+/=.~]{16,}(?![A-Za-z0-9_\-+/=.~([])/i,
 ];
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
 for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {

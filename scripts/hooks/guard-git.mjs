@@ -5361,8 +5361,9 @@ function analyzeGh(fields, cc, { speculative = false } = {}) {
   // complete a prohibited endpoint (…/pulls/$N/merge, repos/o/r/git/refs/heads/$B, "$ENDPOINT").
   let path = route.replaceAll("{branch}", UNK);
   // A run-time part in a segment after pulls/<n>/ (…/pulls/1/merg$(printf e), …/pulls/1/$X) can
-  // complete the merge endpoint, which no candidate value below would reproduce.
-  if (cc && /(?:^|\/)pulls\/[^/]+\/[^/]*\uE000/.test(path)) throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint: ${GATED_MERGE}`);
+  // complete the merge endpoint, which no candidate value below would reproduce; one right after
+  // pulls/<n>/ccr/ the auto-merge endpoint. A run-time id further on (…/comments/$ID/replies) is not one.
+  if (cc && /(?:^|\/)pulls\/[^/]+\/(?:ccr\/)?[^/]*\uE000/.test(path)) throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint: ${GATED_MERGE}`);
   if (path.includes(UNK) && !cc) path = path.replaceAll(UNK, "x");
   const paths = path.includes(UNK) ? API_CANDIDATES.map((c) => path.replaceAll(UNK, c).replace(/\/+$/, "")) : [path];
   for (const m of methods) {
@@ -5472,6 +5473,7 @@ const API_CANDIDATES = [
   "repos/o/r/merges",
   "repos/o/r/rulesets/1",
   "repos/o/r/pulls/1/merge",
+  "repos/o/r/pulls/1/ccr/auto_merge",
   "repos/o/r/branches/main/protection",
   "orgs/o/rulesets",
 ];
@@ -5479,6 +5481,7 @@ const API_CANDIDATES = [
 /**
  * Why a gh api request maps to an operation NEXORA-OP-1 §3 prohibits, else null: deleting the
  * repository or a ref, force-updating a ref or updating main, merging into main (merges, pulls/N/merge),
+ * changing a PR's auto-merge (pulls/N/ccr/auto_merge, a route of the session's GitHub proxy: NX-AUD-087),
  * changing main's branch settings (protection, rename) and changing rulesets.
  */
 function apiDanger(method, path, fields, unknownFields) {
@@ -5490,6 +5493,7 @@ function apiDanger(method, path, fields, unknownFields) {
   const rest = m[1] ?? "";
   if (rest === "") return method === "DELETE" ? "deleting a repository needs the user's explicit authorization" : null;
   if (/^pulls\/[^/]+\/merge$/.test(rest)) return `merging a pull request through the API is not allowed: ${GATED_MERGE}`;
+  if (/^pulls\/[^/]+\/(?:ccr\/)?auto_merge$/.test(rest)) return `changing a pull request's auto-merge, which merges it without the gate, is not allowed: ${GATED_MERGE}`;
   if (/^git\/refs(\/|$)/.test(rest)) {
     if (method === "DELETE") return "deleting a branch or tag through the API needs explicit authorization";
     const force = field("force");

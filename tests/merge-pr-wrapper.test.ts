@@ -1424,11 +1424,35 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       (t) => t.replace("        run: npm run check:ledger\n", "        # check:ledger disabled\n        run: echo skipped\n"),
       '.github/workflows/ci.yml must run npm run check:ledger as its own step "run: npm run check:ledger" in job verify',
     ],
+    [
+      "without the workflow's permissions block (NX-AUD-098)",
+      (t) => t.replace("permissions:\n  contents: read\n", ""),
+      `${AS_PARSED}the workflow sets no permissions, so its jobs get the repository's default token`,
+    ],
+    [
+      "with permissions only on the verify job (NX-AUD-098)",
+      (t) => t.replace("permissions:\n  contents: read\n", "").replace("    timeout-minutes: 15\n", "    timeout-minutes: 15\n    permissions:\n      contents: read\n"),
+      `${AS_PARSED}the workflow sets no permissions, so its jobs get the repository's default token`,
+    ],
+    ["without the pull_request trigger (NX-AUD-098)", (t) => t.replace("  pull_request:\n", ""), `${AS_PARSED}the workflow does not run on pull_request`],
+    ["with pull_request_target in place of pull_request (NX-AUD-098)", (t) => t.replace("  pull_request:\n", "  pull_request_target:\n"), `${AS_PARSED}the workflow runs on pull_request_target`],
+    ["with pull_request_target beside pull_request (NX-AUD-098)", (t) => t.replace("  pull_request:\n", "  pull_request:\n  pull_request_target:\n"), `${AS_PARSED}the workflow runs on pull_request_target`],
+    [
+      "on a list of events with pull_request_target (NX-AUD-098)",
+      (t) => t.replace(/^on:\n(?: {2}.*\n)+/m, "on: [push, pull_request, pull_request_target]\n"),
+      `${AS_PARSED}the workflow runs on pull_request_target`,
+    ],
+    ["on push alone (NX-AUD-098)", (t) => t.replace(/^on:\n(?: {2}.*\n)+/m, "on: push\n"), `${AS_PARSED}the workflow does not run on pull_request`],
   ])("refuses, as parsed, a ci.yml that runs the policy check %s", (_label, edit, problem) => {
     const result = editCi(edit);
     expect(result.status).toBe(1);
     expect(result.output).toContain(problem);
     if (problem.startsWith(AS_PARSED)) expect(result.output).toContain(`${PARSED} (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires)`);
+  });
+
+  it("accepts a ci.yml that names its events as a list, pull_request included (NX-AUD-098)", () => {
+    const result = editCi((t) => t.replace(/^on:\n(?: {2}.*\n)+/m, "on: [push, pull_request]\n"));
+    expect(result, result.output).toMatchObject({ status: 0 });
   });
 
   // Part I finding 004: the required Verify check stayed green with the lint, typecheck, test and build steps

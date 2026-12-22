@@ -136,7 +136,9 @@ are removed.
   for the endpoint. Denied: deleting the
   repository (`DELETE repos/{o}/{r}`); deleting any ref (`DELETE …/git/refs/…`); updating or creating a ref with
   `force=true` or on `heads/main`; `POST …/merges` into `main` (or with a base that is missing or computed);
-  merging a pull request (`…/pulls/N/merge`, with or without a query string); any write to
+  merging a pull request (`…/pulls/N/merge`, with or without a query string); any write to a pull request's
+  auto-merge (`…/pulls/N/ccr/auto_merge`, a route of the session's GitHub proxy, or `…/pulls/N/auto_merge`; also
+  `…/pulls/N/ccr/$X`), which would merge it once Verify passes, without the gate; any write to
   `…/branches/main/…` (protection, rename); any write to repository or organization rulesets; and the GraphQL
   mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `deleteRef`,
   `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The GraphQL
@@ -549,6 +551,12 @@ GUARD4: it does not make `IFS`, `HOME` or `CDPATH` run-time values, so `git push
 `BR=claude/feature-2` after it stays allowed (an earlier GUARD4 attempt denied it, a regression that was
 removed).
 
+Changed since, under the second exception: writes to a pull request's auto-merge route are denied (NX-AUD-087,
+2026-12-22; see "GitHub API writes" above). It is a raw merge the ruleset does not stop: the repository allows
+auto-merge, and the ruleset asks only for Verify and no approval. Layer 1 has a rule for it too
+(`Bash(gh api *pulls/*/auto_merge*)`), which `check:policy` requires. That the route works was not tried; it is
+known only from the proxy's own message.
+
 Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
 does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
 
@@ -716,6 +724,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   out another ref before the audit (the verify job audits production dependencies only, and tsx, a devDependency, runs the merge
   gate; it is kept out of the required check so an advisory published between two runs does not fail Verify, but
   the gated merge still refuses a head with a failed check). Both readings must pass.
+  The parsed reading also requires the workflow's `permissions` block (at most `contents: read`; without it the jobs
+  get the repository's default token) and the `pull_request` event, and refuses `pull_request_target`, whose runs
+  get the base repository's token and secrets (NX-AUD-098).
   The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
   check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
   `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
@@ -724,7 +735,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   block right after the second policy check, in that order, with no other step before or between them: a step allowed there, which could itself carry `if: always()` and `continue-on-error`, could undo them
   after the policy check had passed (`npm pkg set scripts.test='echo ok'`, `rm -rf tests`, or
   `npm_config_script_shell=/bin/true` written to `$GITHUB_ENV`, which makes every later `npm run` exit 0). Other
-  steps (the CLI smoke test, the audit) may follow the block: a later step cannot turn a failed one green. And
+  steps (the CLI smoke test, the audit) may follow the block: a later step cannot turn a failed one green. Those
+  two are not held in place: `check:policy` passes without the smoke test or the production audit step. And
   `check:policy` pins the `package.json` scripts they and
   `npm run verify` run to their exact bodies (`lint`, `typecheck`, `test`, `check:policy`, `check:ledger`,
   `build` and the `verify` composition, so an `echo` script, `vitest run --passWithNoTests` or a `verify` without
@@ -827,6 +839,14 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   counts as the current branch and is checked like `HEAD`. A partly computed refspec without `:` (for example
   `"claude/$TOPIC"`) is allowed only when no value of it could spell `main`. Branch names that differ from `main`
   only in spelling (case, `refs/heads//main`) are not treated as `main`; git rejects most of these.
+- **The secret search finds known forms only.** `check:policy` searches every text file for private keys, the key
+  formats of GitHub, npm, AWS, Slack, Entra ID, `sk-…`, Stripe live keys, `whsec_…`, Resend and Google, a password
+  in a URL, and a value of 16 or more characters assigned to a secret-looking name (NX-AUD-099: also with a prefix or
+  suffix, such as `SMTP_PASSWORD` or `STRIPE_SECRET_KEY`). To keep code and templates out, a prefixed name counts
+  only with a value that holds a digit and is not a placeholder (`your-…`, `change…`), a call or a member
+  (`config.mail.password`); a URL password only with 8 or more characters and a digit, and not for `localhost` or an
+  `example` host. A secret under another name (`DB_PASS`) or a short one is not found. In CI the search
+  runs after the push, so it does not replace GitHub's push protection (NX-AUD-005).
 - **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…`, with or
   without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
   those spellings. A write to an endpoint the list above does not name (for example changing the default branch
