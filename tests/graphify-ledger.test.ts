@@ -14,6 +14,7 @@ import {
   REOPEN_REASON,
   ROOT_CAUSE_CATEGORIES,
   SEVERITY_LEVELS,
+  STATES_BY_STATUS,
   type Ledger,
   type ReviewFinding,
   matchFinding,
@@ -232,6 +233,21 @@ describe("ledger schema", () => {
       }
     });
 
+    it("PART-I.md §4 lists the transitions that a merged ledger, which has no open entry, can show (P25 enforces the list)", () => {
+      const part = readFileSync(join(ROOT, "docs/roadmap/stage-1/PART-I.md"), "utf8");
+      const bullets = (part.split("**Allowed transitions:**\n")[1]?.split("\n\n")[0] ?? "").split("\n");
+      const sameStatus = bullets.find((line) => line.startsWith("- resolved, status unchanged")) ?? "";
+      for (const status of LEDGER_STATUSES.filter((s) => s !== "open")) {
+        for (const state of STATES_BY_STATUS[status]) {
+          expect(sameStatus).toContain(`${state === "duplicate" ? "any resolved entry" : status} → ${state}`);
+        }
+      }
+      expect(bullets.some((line) => line.startsWith("- duplicate → duplicate of another canonical entry"))).toBe(true);
+      const net = bullets.find((line) => line.includes("checkTransitions(base, head)")) ?? "";
+      expect(net).toContain("An entry the base does not have counts as new.");
+      expect(net).toMatch(/new `history` items must form a chain of allowed transitions/);
+    });
+
     it("state duplicate and duplicateOf need each other", () => {
       expect(() => parse(fixed, { ...fixed, ...second, state: "duplicate" })).toThrow(/state duplicate needs duplicateOf/);
       expect(() => parse(fixed, { ...fixed, ...second, duplicateOf: "GF-0001" })).toThrow(/duplicateOf needs state duplicate/);
@@ -254,12 +270,26 @@ describe("ledger schema", () => {
       expect(() => parse(fixed, { ...open, ...link })).toThrow(/open, but GF-0001 is fixed/);
     });
 
-    it("a duplicate may leave its resolution and evidence to its canonical entry", () => {
-      const link = { ...base, ...second, state: "duplicate", duplicateOf: "GF-0001" };
+    it("a duplicate may leave its evidence to its canonical entry", () => {
+      const link = { ...base, ...second, state: "duplicate", duplicateOf: "GF-0001", resolution: "Same defect as GF-0001." };
       expect(() => parse(fixed, { ...link, status: "fixed" })).not.toThrow();
       expect(() => parse(dismissed, { ...link, status: "false-positive" })).not.toThrow();
       // The canonical entry still has to meet the rules.
       expect(() => parse({ ...base, status: "fixed" }, { ...link, status: "fixed" })).toThrow(/GF-0001: status fixed needs a resolution/);
+      expect(() => parse({ ...base, status: "fixed", resolution: "r" }, { ...link, status: "fixed" })).toThrow(/GF-0001: status fixed needs evidence/);
+    });
+
+    it("a resolved duplicate needs a resolution that says why it is the same defect; an open one does not", () => {
+      const link = { ...base, ...second, state: "duplicate", duplicateOf: "GF-0001" };
+      const decided = { evidence: ["user-decision:chat 2026-12-20"] };
+      for (const blocking of [false, "unknown", true]) {
+        for (const status of LEDGER_STATUSES.filter((s) => s !== "open")) {
+          const duplicate = { ...link, ...decided, status, blocking };
+          expect(() => parse(byStatus[status]!, duplicate), `${status} ${blocking}`).toThrow(new RegExp(`GF-0002: status ${status} needs a resolution`));
+          expect(() => parse(byStatus[status]!, { ...duplicate, resolution: "Same defect as GF-0001." }), `${status} ${blocking}`).not.toThrow();
+        }
+        expect(() => parse(open, { ...link, status: "open", blocking }), String(blocking)).not.toThrow();
+      }
     });
 
     it("a duplicate needs its own user-decision: evidence: the one on its canonical entry does not cover it", () => {
@@ -271,7 +301,7 @@ describe("ledger schema", () => {
         expect(() => parse(accepted, { ...duplicate, ...decided }), String(blocking)).not.toThrow();
       }
       for (const blocking of ["unknown", true]) {
-        const duplicate = { ...link, status: "false-positive", blocking };
+        const duplicate = { ...link, status: "false-positive", resolution: "Same defect as GF-0001.", blocking };
         for (const canonical of [dismissed, { ...dismissed, ...decided }]) {
           expect(() => parse(canonical, duplicate), String(blocking)).toThrow(/GF-0002: a .*blocking.* needs user-decision/);
           expect(() => parse(canonical, { ...duplicate, ...decided }), String(blocking)).not.toThrow();
@@ -283,7 +313,9 @@ describe("ledger schema", () => {
       const keyed = { graphifyKeys: [KEY2], state: "duplicate", duplicateOf: "GF-0001" };
       const report = (duplicate: object) =>
         renderTriage(triage(parse(fixed, { ...base, ...second, ...keyed, ...duplicate }), review([finding({ key: KEY2 })], HEAD_B)));
-      expect(report({ status: "fixed" })).toContain("Evidence to re-verify:\n- GF-0002 (fixed): duplicate of GF-0001, re-verify the evidence of GF-0001\n");
+      expect(report({ status: "fixed", resolution: "Same defect." })).toContain(
+        "Evidence to re-verify:\n- GF-0002 (fixed): Same defect. — duplicate of GF-0001, re-verify the evidence of GF-0001\n",
+      );
       expect(report(FIXED)).toContain(
         "- GF-0002 (fixed): fixed — test:tests/x.test.ts › y — duplicate of GF-0001, re-verify the evidence of GF-0001\n",
       );

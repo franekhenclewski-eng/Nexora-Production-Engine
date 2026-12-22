@@ -70,11 +70,12 @@ entry, triage and the merge gate read none of these fields.
 | `resolvedAt` | Date of the resolution |
 | `verification` | `failsBefore` (a commit on which the regression test fails) and `fixedIn` (the commit with the fix); both optional |
 
-A duplicate may leave out `resolution` and `evidence`, or only point to its canonical entry's: that entry has the same
-status and must meet the rules above itself. The user's decision is the exception: a duplicate that is `user-accepted`,
-or `false-positive` with `blocking` `true` or `unknown`, needs `user-decision:` evidence of its own, because a decision
-on the canonical entry does not name the duplicate. When a review re-posts a resolved duplicate, the triage report names
-the canonical entry whose evidence to re-verify.
+A duplicate may leave out `evidence`: its canonical entry has the same status and must meet the rules above itself. Its
+`resolution` is still required unless `open`, and says why it is the same defect as its canonical entry. The user's
+decision is the exception for the evidence: a duplicate that is `user-accepted`, or `false-positive` with `blocking`
+`true` or `unknown`, needs `user-decision:` evidence of its own, because a decision on the canonical entry does not name
+the duplicate. When a review re-posts a resolved duplicate, the triage report names the canonical entry whose evidence
+to re-verify.
 
 The schema checks one version of the ledger. Which change of state is allowed, and that the append-only lists only
 grow, compares two versions; P25 adds that check.

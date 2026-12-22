@@ -182,13 +182,12 @@ export const LedgerEntrySchema = z
             : "a blocking finding";
       issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
     }
-    // A duplicate may leave the rest of its resolution and evidence to its canonical entry, which has the same status
-    // and meets the rules below itself; LedgerSchema checks that link.
+    // Also for a duplicate: its resolution says why it is the same defect as its canonical entry.
+    if (entry.status !== "open" && !entry.resolution) issue(`status ${entry.status} needs a resolution`);
+    // A duplicate may leave the rest of its evidence to its canonical entry, which has the same status and meets the
+    // rules below itself; LedgerSchema checks that link.
     if (entry.state === "duplicate") return;
-    if (entry.status !== "open") {
-      if (!entry.resolution) issue(`status ${entry.status} needs a resolution`);
-      if (entry.evidence.length === 0) issue(`status ${entry.status} needs evidence`);
-    }
+    if (entry.status !== "open" && entry.evidence.length === 0) issue(`status ${entry.status} needs evidence`);
     if (entry.status === "fixed" && entry.evidence.length > 0 && !has("test:")) {
       issue("status fixed needs a regression test as evidence (test:tests/… › name)");
     }
@@ -797,7 +796,7 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
     lines.push("Evidence to re-verify:");
     for (const t of resolved) {
       const e = t.match!.entry;
-      // Only a duplicate may lack a resolution or evidence of its own (LedgerEntrySchema).
+      // Only a duplicate may lack evidence of its own (LedgerEntrySchema).
       const link = e.duplicateOf ? `duplicate of ${e.duplicateOf}, re-verify the evidence of ${e.duplicateOf}` : "";
       lines.push(`- ${e.id} (${e.status}): ${[e.resolution, e.evidence.join(", "), link].filter(Boolean).join(" — ")}`);
     }
