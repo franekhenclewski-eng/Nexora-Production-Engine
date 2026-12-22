@@ -140,18 +140,21 @@ function tableRows(text: string): string[][] {
 }
 
 /**
- * What contradicts a completed Part in its own document: no final engineering report, a phase that is not done, a
- * completion criterion without a "Yes" in the report, a Progress row that is not merged, or a value still to be filled
+ * What contradicts a completed Part in its own document: no final engineering report, no phases or completion criteria
+ * under the expected headings, a phase that is not done, a completion criterion without a "Yes" in the report, a Progress row that is not merged, or a value still to be filled
  * in after the last merge.
  */
 function openPoints(part: string): string[] {
   const rows = progressRows(part).filter(([, state]) => !state.startsWith("Merged on "));
-  const phases = tableRows(sectionOf(part, /^## Phases$/)).filter((cells) => !/^Done\b/.test(cells.at(-1) ?? ""));
+  const allPhases = tableRows(sectionOf(part, /^## Phases$/));
+  const phases = allPhases.filter((cells) => !/^Done\b/.test(cells.at(-1) ?? ""));
   const criteria = [...sectionOf(part, /^## Completion criteria$/).matchAll(/^(\d+)\. /gm)].map((m) => m[1] ?? "");
   const report = tableRows(sectionOf(part, /^### \d+\.\d+ Result against the completion criteria$/));
   const met = new Map(report.map((cells) => [cells[0] ?? "", cells.at(-1) ?? ""]));
   return [
     ...(/^## \d+\. Final engineering report$/m.test(part) ? [] : ["no final engineering report"]),
+    ...(allPhases.length > 0 ? [] : ["no phases"]),
+    ...(criteria.length > 0 ? [] : ["no completion criteria"]),
     ...phases.map((cells) => `phase ${cells[0]}: ${cells.at(-1)}`),
     ...criteria.filter((n) => !/^Yes\b/.test(met.get(n) ?? "")).map((n) => `criterion ${n}: ${met.get(n) ?? "no result"}`),
     ...rows.map(([key, state]) => `${key}: ${state}`),
@@ -162,6 +165,8 @@ function openPoints(part: string): string[] {
 /**
  * What a text says of the state of its Parts ("Part I is not complete", "its Part II, which …, has started"): the Part,
  * whether the statement is negated, and the state word. A statement ends with its sentence or at the next Part or Stage.
+ * Only these plain forms with the state words below are read; other wordings (plural Parts, "no longer", a condition
+ * such as "until Part II is complete") are not interpreted.
  */
 function partClaims(text: string): { part: string; negated: boolean; word: string; said: string }[] {
   const plain = text
@@ -169,7 +174,7 @@ function partClaims(text: string): { part: string; negated: boolean; word: strin
     .replace(/[*`]/g, "")
     .replace(/\n(?=\s*\n|#|\s*[-|] |\s*\d+\. )/g, ". ")
     .replace(/\s+/g, " ");
-  const word = "(complete|completed|finished|closed|in progress|started|begun)\\b";
+  const word = "(complete|completed|finished|closed|done|in progress|started|begun)\\b";
   // "Part I complete", "Part I (audit), now in progress": the state follows the name without a verb.
   const bare = new RegExp(`^(?: \\([^)]*\\))?,? (?:(not|never) )?(?:(?:now|already) )?${word}`);
   const verb = new RegExp(
@@ -189,12 +194,21 @@ function claimHolds({ negated, word }: { negated: boolean; word: string }, state
   return (state === "complete") !== negated;
 }
 
-/** Whether a criterion's state is unmet. An exception must name the Part that settles it, which is not complete yet. */
-function criterionUnmet(state: string, complete: ReadonlySet<string>): boolean {
-  if (!/^(?:Met\b|@@AFTER-MERGE:)/.test(state)) return true;
-  if (!/\b(?:except|open until)\b/.test(state)) return false;
-  const settledBy = /\bopen until Part ([IVX]+)\b/.exec(state)?.[1];
-  return settledBy === undefined || complete.has(settledBy);
+/** The Parts a stage names in the roadmap, linked or not yet, whose document is missing or not complete. */
+function openPartsOf(numeral: string): Set<string> {
+  const field = (stageBody(ROADMAP, numeral).split("**Parts:**")[1] ?? "").split(/\n\n|\n\*\*/)[0] ?? "";
+  const complete = new Set(partsOf(numeral).filter((p) => partState(read(p.path)) === "complete").map((p) => p.part));
+  return new Set([...field.matchAll(/\bPart ([IVX]+) — /g)].map((m) => m[1] ?? "").filter((part) => !complete.has(part)));
+}
+
+/**
+ * Whether a criterion's state is unmet. Met is only: "Met"; "Met, counting <how it was read>"; "Met, except <one thing>:
+ * open until Part <n>…" with a Part that is still open; or a value to be filled in after the last merge.
+ */
+function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean {
+  if (/^@@AFTER-MERGE:|^Met(?:, counting [^;]+)?$/.test(state)) return false;
+  const settledBy = /^Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*$/.exec(state)?.[1];
+  return settledBy === undefined || !openParts.has(settledBy);
 }
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
 /** The stages before the current one, which must be complete. */
@@ -459,7 +473,7 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(parts.map((p) => partState(read(p.path)))).toEqual(parts.map((_, k) => (k < parts.length - 1 ? "complete" : position?.[4])));
   });
 
-  it("whatever STATUS says of a Part of the current stage agrees with that Part's document; a Part without one has not started", () => {
+  it("STATUS's plain statements about a Part of the current stage agree with that Part's document; a Part without one has not started", () => {
     const states = new Map(partsOf(position?.[1] ?? "").map((p) => [p.part, partState(read(p.path))]));
     const claims = partClaims(STATUS);
     expect(claims.length).toBeGreaterThan(1);
@@ -499,17 +513,25 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     if (position?.[4] !== "complete") return;
     // A value still to be filled in after the last merge is reported by the test of the completed Part.
     const states = rows.map((cells) => cells.at(-1) ?? "");
-    const complete = new Set(partsOf(numeral).filter((p) => partState(read(p.path)) === "complete").map((p) => p.part));
-    expect(states.filter((state) => criterionUnmet(state, complete))).toEqual([]);
+    const openParts = openPartsOf(numeral);
+    expect(states.filter((state) => criterionUnmet(state, openParts))).toEqual([]);
   });
 
-  it("an exception to a met criterion must name a Part that is not complete yet", () => {
+  it("a criterion is met without a qualification, or with one exception that a Part still open settles", () => {
     const open = 'Met, except "that Stage II can consume": open until Part II\'s verdict on the contract';
-    expect(criterionUnmet("Met", new Set(["I"]))).toBe(false);
-    expect(criterionUnmet(open, new Set(["I"]))).toBe(false);
-    expect(criterionUnmet(open, new Set(["I", "II"]))).toBe(true);
-    expect(criterionUnmet("Met, except the report", new Set(["I"]))).toBe(true);
-    expect(criterionUnmet("Not met", new Set(["I"]))).toBe(true);
+    for (const state of ["Met", "Met, counting a known limitation as a remaining finding", open])
+      expect(criterionUnmet(state, new Set(["II"])), state).toBe(false);
+    expect(criterionUnmet(open, new Set())).toBe(true);
+    for (const state of [
+      "Not met",
+      "Met in part",
+      "Met, but the ledger has two open entries",
+      "Met, with the exception of the plan contract",
+      "Met, except the report",
+      "Met, except the golden plans, which fail; the contract is open until Part II",
+      "Met, except the contract: open until Part IX",
+    ])
+      expect(criterionUnmet(state, new Set(["II"])), state).toBe(true);
   });
 
   it("a Part that calls itself complete has its report, only merged packages and no value left to fill in", () => {
@@ -523,24 +545,24 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
   });
 
   it("a complete Part is refused without its report, with an unmerged package or with a value left to fill in", () => {
-    const done = "| Status | Complete. |\n\n## Progress\n\n| PR | State |\n| --- | --- |\n| #1 | Merged on 2026-01-01 (abcdef0) |\n\n## 6. Final engineering report\n";
+    const done = [
+      "| Status | Complete. |\n\n## Progress\n\n| PR | State |\n| --- | --- |\n| #1 | Merged on 2026-01-01 (abcdef0) |\n",
+      "## Phases\n\n| Phase | State |\n|---|---|\n| A | Done: all |\n",
+      "## Completion criteria\n\n1. Verified.\n",
+      "## 6. Final engineering report\n",
+      "### 6.1 Result against the completion criteria\n\n| # | Met |\n|---|---|\n| 1 | Yes, with a limit |\n",
+    ].join("\n");
     expect(partState(done)).toBe("complete");
     expect(openPoints(done)).toEqual([]);
     expect(openPoints(done.replace("## 6. Final engineering report", ""))).toEqual(["no final engineering report"]);
     expect(openPoints(done.replace("Merged on 2026-01-01 (abcdef0)", "In progress"))).toEqual(["#1: In progress"]);
     expect(openPoints(`${done}\n@@AFTER-MERGE:commit@@`)).toEqual(["@@AFTER-MERGE:commit@@"]);
     expect(partState(done.replace("Complete.", "Nearly complete"))).toBeUndefined();
-
-    const checked = [
-      done,
-      "### 6.1 Result against the completion criteria\n\n| # | Met |\n|---|---|\n| 1 | Yes, with a limit |\n",
-      "## Phases\n\n| Phase | State |\n|---|---|\n| A | Done: all |\n",
-      "## Completion criteria\n\n1. Verified.\n",
-    ].join("\n");
-    expect(openPoints(checked)).toEqual([]);
-    expect(openPoints(checked.replace("Done: all", "In progress"))).toEqual(["phase A: In progress"]);
-    expect(openPoints(checked.replace("Yes, with a limit", "No"))).toEqual(["criterion 1: No"]);
-    expect(openPoints(checked.replace("| 1 | Yes, with a limit |\n", ""))).toEqual(["criterion 1: no result"]);
+    expect(openPoints(done.replace("Done: all", "In progress"))).toEqual(["phase A: In progress"]);
+    expect(openPoints(done.replace("Yes, with a limit", "No"))).toEqual(["criterion 1: No"]);
+    expect(openPoints(done.replace("| 1 | Yes, with a limit |\n", ""))).toEqual(["criterion 1: no result"]);
+    expect(openPoints(done.replace("## Phases", "## Stages"))).toEqual(["no phases"]);
+    expect(openPoints(done.replace("## Completion criteria", "## Completion criteria of Part I"))).toEqual(["no completion criteria"]);
   });
 
   it("each stage heading of STATUS uses the roadmap's name; complete exactly when the roadmap says so; only the current stage in progress", () => {

@@ -395,7 +395,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | `check:policy` recognizes a `projects/` folder and a generated plan (GF-0101), but not a client's brief file saved elsewhere in the repository | Stage II | Part of the guard rails for client projects (008). |
 | No agent or Skill has run on a real client project | Stage III | Its first exit criterion is that the agents execute the workflows on a generated project, which Stage II provides. |
 | Recurrences, reopened findings and duplicates are handled by code tested on test data only, and the metrics on them have no data | Stage III | There failed checks are recorded in the findings registry (its third exit criterion). A real case that occurs earlier is recorded the same way. |
-| Importers for CodeQL, Dependabot and npm audit findings | Stage III | Part of automatic failure analysis; such findings are entered by hand until then. |
+| Importers for CodeQL, Dependabot and npm audit findings | Stage III | Part of automatic failure analysis; until then such a finding can only be entered by hand, and the CodeQL alerts fixed within Part I's PRs (bacc5dc, 02fc793, cb76643) have no entry. |
 | `rootCauseCategory` is not demanded of a new fixed ledger entry | Stage III | Taken up with 054, which works on the same entries. |
 | The engine does not check that `project.slug` is unique | Known limitation | It plans one brief at a time and knows no other project; the intake Skill sets the slug when two projects would share one. |
 | `engineVersion` does not change with each rule change, so it does not identify the commit that made a plan | Known limitation | It is the package version; the embedded brief lets a plan be made again and compared. |
@@ -493,8 +493,9 @@ A fingerprint (sha256 of normalized path, symbol and title, first 16 hex charact
 ## 6. Final engineering report
 
 Written on 2026-12-22 on the code of all packages, with P12 up to its commit bbaf2f5, and re-checked the same day on
-ec99792, which holds the final code of the engine (P12 up to 02fc793) except a later change to one comment in
-`src/plan/schema.ts` (P17, 4a1797e): the examples quoted in §2, rows 001 to 003, and in STATUS's known limitations, the
+ec99792, which holds the final code of the engine (P12 up to 02fc793) except two later changes that
+alter no output, one comment in `src/plan/schema.ts` (P17, 4a1797e) and the hyphen trimming in `slugify` (P18,
+cb76643): the examples quoted in §2, rows 001 to 003, and in STATUS's known limitations, the
 probes of the planning rows in §6.3 and the CLI runs. The policy check for generated plans (P18, GF-0101) came after it;
 the line counts and the ledger counts are those of the closing change. Each example gives the stated result; the ledger counts and the row on stack selection were updated.
 Sections 1 to 5 stay as the record of the audit and the plan; this section says what came out of it.
@@ -609,7 +610,7 @@ reconciliation (055, Stage III). The five not implemented are the areas Stages I
 | PR-LIFECYCLE.md | PRODUCTION-READY | PRODUCTION-READY | Its commands match package.json and `NEXORA-OP-1` §2.5, and it covers Dependabot (§8, `tests/dependabot.test.ts`) and dev-audit (§4, §9). The lists of what Verify runs in §4 and §9 now name check:ledger and the ledger transition check, which they left out. | — |
 | Repository security settings | NEEDS IMPROVEMENT | NEEDS IMPROVEMENT | Read with `gh api` on 2026-12-22: the repository is public; secret scanning, push protection, validity checks and Dependabot security updates are all disabled. 011 is fixed only as far as a file can fix it (dependabot.yml). The ruleset Protect-main is active. Actions settings (default token permissions, allowed actions, fork-PR approval) and whether Dependabot alerts are on: not verified (403). | 005 (user action); the Actions settings (user action, no ID) |
 | Agent tool permissions | RWDL | RWDL | The deny rules and the hook also apply to subagents (`.claude/settings.json`). The front matter of the five agents shows only read-only Microsoft 365, Context7 and Graphify tools plus the PR subscription; `tests/agent-instructions.test.ts` keeps OVERVIEW §7 and STATUS equal to the tool lists. The architect still has WebFetch with Bash and Write, and the intake analyst Bash and Write. | 013, 038 (Stage III) |
-| Governance code structure | NEEDS IMPROVEMENT | NEEDS IMPROVEMENT | It has grown since the baseline: 11,749 lines of governance code (9,809 before) against 10,046 of engine (6,931 before); the hook has 5,776 lines and `evaluateMergeReadiness` 413 (305 before). New ledger tooling is in its own module that the gate does not import (`src/quality/ledger-registry.ts`). | 079 (Stage II); 058 (Stage III) |
+| Governance code structure | NEEDS IMPROVEMENT | NEEDS IMPROVEMENT | It has grown since the baseline: 11,749 lines of governance code (9,809 before) against 10,047 of engine (6,931 before); the hook has 5,776 lines and `evaluateMergeReadiness` 413 (305 before). New ledger tooling is in its own module that the gate does not import (`src/quality/ledger-registry.ts`). | 079 (Stage II); 058 (Stage III) |
 | Ledger schema | RWDL | RWDL | 046, 049, 050 and 053 are applied: optional origin, externalIds, state, duplicateOf, relatedTo, severityLevel, rootCauseCategory, recurrences, history and verification, with cross-entry checks (`src/quality/graphify-ledger.ts`; `tests/graphify-ledger.test.ts`, "Part I P24 optional fields"). `category` and `severity` stay free text (78 of 99 entries have category "unknown"), and the schema does not demand the new fields. | 054 (Stage III) for the use of `verification`; the free text is a known limitation |
 | Ledger matching and triage | RWDL | RWDL | A finding is still known only by key or exact title in the same file, by design; possible matches are advisory (GRAPHIFY-LEDGER.md "Matching"). New: a re-posted resolved finding is recorded as a pending recurrence and listed by the triage (`recordRegistry`; `tests/ledger-registry.test.ts`), and lookup searches other files and wordings. | Known limitation: Graphify exposes only part of its findings; 055 (Stage III) |
 | Evidence re-verification | RWDL | RWDL | Re-run in CI by check:ledger. The ambiguous and one-letter names of 048 are now refused (`src/quality/graphify-evidence.ts`; `tests/graphify-ledger.test.ts`, "evidence check"). There is no proof that a cited test failed before the fix. | 054, 057 (Stage III) |
@@ -647,7 +648,7 @@ reconciliation (055, Stage III). The five not implemented are the areas Stages I
 | CI on it (Verify, dev-audit, CodeQL) | @@AFTER-MERGE:CI results on the final main commit@@. Before P10–P14 and P16–P18, `main` at 7bf51cb: all succeeded |
 | Graphify and ledger | @@AFTER-MERGE:Graphify review state and ledger count after the last merge@@ |
 | Packages and their PRs | Progress table above |
-| For the assessment in §6.3 | The 19 engine and agent-instruction test files, typecheck, and the example and contradictory briefs run through the CLI. On the final code of the packages (ec99792): 2,741 tests and typecheck passed, eight example briefs exit 0, and the example without a payment provider and the contradictory brief are blocked (exit 2) as intended. In earlier runs on a loaded machine one test, the plans of 200 generated briefs, went over Vitest's 5-second limit; P16 has it as four tests of 50 briefs |
+| For the assessment in §6.3 | The 19 engine and agent-instruction test files, typecheck, and the example and contradictory briefs run through the CLI. On ec99792 (what changed after it: introduction of §6): 2,741 tests and typecheck passed, eight example briefs exit 0, and the example without a payment provider and the contradictory brief are blocked (exit 2) as intended. In earlier runs on a loaded machine one test, the plans of 200 generated briefs, went over Vitest's 5-second limit; P16 has it as four tests of 50 briefs |
 
 Not verified: the live Microsoft 365 folder (last checked 2026-12-20), test coverage, the dependencies' licences,
 whether the business names of the older example briefs are fictional, and the settings and alerts named in §6.6.
@@ -685,7 +686,7 @@ as fixtures, and the findings registry.
 |---|---|---|
 | A generator reads a plan only through `ProjectPlanSchema`, and builds nothing from a `blocked` plan or another `schemaVersion` | plan contract | Required, first |
 | Machine-readable ids for framework, CMS and hosting, added without raising `schemaVersion`, and a gap when the hosting cannot run the framework | 030, hosting compatibility | Required before scaffolding |
-| Each project has its own repository with its own guard rails, and its client data cannot reach this one | 008, 039, client-plan check | Required before the first real project |
+| Each project has its own repository with its own guard rails, and its client data cannot reach this one | 008, 039, client-brief check | Required before the first real project |
 | The generated project has the minimal quality harness and development secret handling | Stage II exit criterion 3 | Required for every generated project |
 | Shared constants in a leaf module, and the feature rules split, before Stage II adds rules | 031, import loop, 078, phase wording | Required before new rules |
 | A supported Node version, tested in CI | 007 | At the start, by 2027-04-30 at the latest |

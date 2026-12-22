@@ -150,7 +150,7 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, re-checked on 2026-12-22 on the final code of all Part I packages (ec99792) by normalizing each quoted
+  misreadings, re-checked on 2026-12-22 on ec99792 (later changes: `PART-I.md` §6) by normalizing each quoted
   phrase, and by planning the `preferredStack` and hosting examples below; each still gives the stated result:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
@@ -174,8 +174,8 @@ the assessment is done.
 - The engine does not check that `project.slug` is unique, and `engineVersion` does not change with each rule change, so
   it does not identify the commit that made a plan ([OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract").
 - Recurrences, reopened findings and duplicates are recorded and checked by tested code, but no real case has occurred
-  yet (Stage III): no ledger entry has a state, a history or a recurrence. Findings of sources other than Graphify are
-  entered by hand.
+  yet (Stage III): no ledger entry has a state, a history or a recurrence. Findings of sources other than Graphify can
+  only be entered by hand; CodeQL alerts fixed within a PR have no entry.
 - Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
   audience region names Poland, or at least two words of a short list of Polish function and business words appear
   in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example
