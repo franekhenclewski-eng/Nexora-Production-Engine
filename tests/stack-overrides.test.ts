@@ -965,6 +965,23 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     expect(plan.gaps.find((gap) => gap.id === "preferred-stack-conflict")?.severity).toBe("important");
   });
 
+  it.each(["No React", "Without React", "No React, no Angular"])('"%s" builds an application without a React framework', (preferredStack) => {
+    const { stack } = planOf({ preferredStack }, ["User accounts"]);
+    expect(stack.framework).toBe("SvelteKit");
+    expect(stack.framework + stack.alternatives.join(" ")).not.toMatch(/React|Next\.js|Remix|Gatsby/);
+  });
+
+  it.each(["No Supabase", "No Vercel", "Next.js, no Vercel", "Netlify, no Vercel", "Keep our WordPress, no Docker"])(
+    '"%s" asks about the refused tool or host',
+    (preferredStack) => {
+      const plan = planOf({ preferredStack }, ["User accounts"]);
+      const found = plan.gaps.find((gap) => gap.id === "preferred-stack-unclear");
+      expect(found?.severity).toBe("important");
+      expect(found?.assumption).toContain(`"${preferredStack}"`);
+      expect(plan.readiness).toBe("ready-with-assumptions");
+    },
+  );
+
   it('"Preferably not WordPress" names nothing wanted', () => {
     expect(planOf({ preferredStack: "Preferably not WordPress" }, ["Contact form"]).stack).toMatchObject({
       framework: "Astro",

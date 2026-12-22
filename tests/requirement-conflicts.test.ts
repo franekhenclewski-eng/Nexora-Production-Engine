@@ -719,6 +719,46 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     unclear(plan(text, [required], features), text);
   });
 
+  it.each([
+    // Only a part of the site moves.
+    ["Replace the Shopify theme with Next.js", "Shopify", SHOP],
+    ["Replace the Shopify front end with Next.js", "Shopify", SHOP],
+    ["Move the blog from Shopify to WordPress", "Shopify", SHOP],
+    ["From a Shopify theme to Next.js", "Shopify", SHOP],
+    ["Replace Shopify with Next.js", "Shopify", SHOP],
+    ["Zmiana motywu Shopify na Next.js", "Shopify", SHOP],
+    ["Zamiana motywu WordPress na Astro", "WordPress", SITE],
+    // A platform for a part of the site.
+    ["WordPress only for the blog", "Webflow", SITE],
+    ["WordPress tylko na blog", "Webflow", SITE],
+    ["Tylko blog na WordPressie", "Webflow", SITE],
+    ["Blog on WordPress", "Webflow", SITE],
+    // An old site and a new one, and two wishes.
+    ["Our site: WordPress. New site: Next.js", "Next.js", SITE],
+    ["We like WordPress, but prefer Next.js", "Next.js", SITE],
+    ["Strona na WordPressie, nowa w Next.js", "Next.js", SITE],
+    // A refusal of the first or of all, and alternatives that fill different parts.
+    ["Nie Shoper, WooCommerce lub PrestaShop", "WooCommerce", SHOP],
+    ["Not Wix, WordPress or Drupal", "WordPress", SITE],
+    ["Shopify or Wix", "Shopify", SHOP],
+    ["Shopify or WordPress with WooCommerce", "Shopify", SHOP],
+  ])('"%s" with a required %s is asked about and does not block', (text, required, features) => {
+    const found = plan(text, [required], features);
+    unclear(found, text);
+    expect(`${found.stack.framework} ${found.stack.cms ?? ""} ${found.stack.data ?? ""}`).toContain(required);
+  });
+
+  it("a preferredStack that explains two required frameworks makes their conflict a question", () => {
+    const found = plan("Astro for the site, Next.js for the app", ["Astro", "Next.js"]);
+    expect(conflicts(found)).toEqual(["must-use-conflict"]);
+    expectTier(found, "must-use-conflict", "important");
+    expect(found.readiness).toBe("ready-with-assumptions");
+    // A plain preferredStack, or one that names only one of them, explains nothing.
+    for (const text of ["Astro", "Something like Astro"]) {
+      expectTier(plan(text, ["Astro", "Next.js"]), "must-use-conflict", "blocking");
+    }
+  });
+
   it('"No migration away from Shopify" keeps a required Shopify, and refusing its paid apps keeps it recommended', () => {
     const kept = plan("No migration away from Shopify", ["Shopify"], SHOP);
     expect(conflicts(kept)).toEqual([]);
@@ -799,6 +839,15 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["Not Shopify, it is too expensive", [], SHOP, { cms: null, data: NO_SHOPIFY }],
     ["No Magento extensions", [], SHOP, { cms: null, data: COMMERCE }],
     ["WooCommerce was hard to maintain", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Replace the Shopify theme with Next.js", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Move our blog from Shopify to WordPress", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Przejście z motywu Shopify na Next.js", [], SHOP, { cms: null, data: COMMERCE }],
+    ["WordPress only for the blog", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress blog, Next.js site", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Our site WordPress, new site Astro", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Nie Shoper, WooCommerce lub PrestaShop", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify or Wix", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify or WordPress with WooCommerce", [], SHOP, { cms: null, data: COMMERCE }],
   ])('"%s" with mustUse %j chooses and refuses nothing', (text, mustUse, features, expected) => {
     const found = plan(text, mustUse, features);
     unclear(found, text);

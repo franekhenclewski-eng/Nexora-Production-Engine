@@ -39,7 +39,7 @@ The arrows are data flow, not imports. The module imports do not run one way: `s
 `isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
 shared domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts`
 imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and six,
-among them `mustUsePlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
+among them `requiredPlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
 module-ownership review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II: move
 the shared tables into a `src/knowledge/` leaf module so imports run one way.
 
@@ -71,14 +71,14 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 Every free-text feature from the brief is normalized (EN + PL keywords; duplicates are dropped when their text is the
 same after case and diacritics are normalized and every run of characters other than letters and digits, punctuation
 and whitespace included, is collapsed: "Online shop", "Online shop." and "online-shop!" are one feature, "Blog" and
-"Blog 2" are two) into exactly one of four classes:
+"Blog 2" are two; currency signs, "<", ">" and a "+" or "#" that ends a word count as text) into exactly one of four classes:
 
 | Class | Fields | Delivered by |
 | --- | --- | --- |
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
 | Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
-| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of the function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A refusal that says more ("We don't want the shop to be slow", "No external forum", "Nie zmieniać adresów URL") excludes nothing; the report lists it as "excluded (negated in the brief)" |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of a function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A refusal that says more or names no function ("We don't want the shop to be slow", "We don't want accounts, not counting staff", "No downtime", "Nie zmieniać adresów URL") excludes nothing; the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.
@@ -102,8 +102,9 @@ AI, dashboard, ...) stay custom.
 - `preferredStack` / `missingFrameworks` (`src/stack/select.ts`) — how `constraints.preferredStack` is read: the wanted
   alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they replace. Only a
   plain text is read so: platform names, tools, separators and neutral words, with refusals and moves of bare names
-  (`readStack`). Any other text ("Currently on Wix", "no paid WordPress plugins") stays the framework's wording, chooses
-  and contradicts nothing, and gives the `important` gap `preferred-stack-unclear` when it names a platform.
+  (`readStack`). Any other text ("Currently on Wix", "no paid WordPress plugins", "WordPress only for the blog") stays
+  the framework's wording, chooses and contradicts nothing, and gives the `important` gap `preferred-stack-unclear` when
+  it names a platform. A refused tool or host ("No Vercel") gives that gap too.
   `frameworksUsedWithPreferred` — the required frameworks a preferred stack without one of its own ("TypeScript and
   Tailwind CSS") is used with. Read by stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
   platform a migration leaves to what is ruled out: neither the stack nor the dependencies recommend one of them.

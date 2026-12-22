@@ -2385,8 +2385,46 @@ describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
     ["Bez utraty pozycji w Google", "custom"],
     ["Without changing the URLs", "custom"],
     ["No downtime during the migration", "custom"],
+    // Someone does need the account the text waives for others.
+    ["Guests don't need an account to book, members do", ["booking", "user-accounts"]],
+    ["Patients don't need an account to book, only to see their results", ["booking", "user-accounts"]],
+    ["Guests don't need an account to book unless they are new", ["user-accounts"]],
+    // An exception after the refusal, not one more thing refused.
+    ["We don't want user accounts, not counting staff", ["user-accounts"]],
+    ["We don't want user accounts, no one except our staff logs in", ["user-accounts"]],
+    ["We don't need online booking, not for small groups anyway", ["booking"]],
+    ["Nie chcemy kont klientów, nie licząc hurtowni", "custom"],
+    // What the accounts are for, or a part of another function.
+    ["We don't want booking payments", ["payments", "booking"]],
+    ["We don't want a blog search", ["blog", "search"]],
+    // A quality of the site or the work, and "no cost", which is a price.
+    ["No downtime", "custom"],
+    ["Bez przestojów", "custom"],
+    ["No errors", "custom"],
+    ["Without JavaScript", "custom"],
+    ["No cost mortgage calculator", "custom"],
+    ["Bez kosztów kalkulator wyceny", "custom"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it.each(["We don't need accounts to book", "You don't need an account to book online", "Guests don't need an account to book a table"])(
+    "%s waives the account and keeps the booking",
+    (source) => {
+      expect(kindOf(classify(source))).toEqual(["booking"]);
+    },
+  );
+
+  it("reads 200 long refusals in about the time of 200 long features", { timeout: 120_000 }, () => {
+    const time = (lead: string): number => {
+      const features = Array.from({ length: 200 }, (_, index) => `${lead} ${"a blog and ".repeat(178)}a newsletter ${index}`);
+      const start = performance.now();
+      normalizeFeatures(features);
+      return performance.now() - start;
+    };
+    time("We want");
+    // It was more than 20 times as long when every word was looked up from the start of the text.
+    expect(time("We don't want")).toBeLessThan(8 * time("We want") + 1000);
   });
 
   it.each([
@@ -2425,6 +2463,16 @@ describe("Part I 044 (P10) feature deduplication ignores punctuation", () => {
   it("a '+' or '#' that ends a word is part of the name", () => {
     expect(sources(["Course: C++", "Course: C#", "Course: C", "Course - C."])).toEqual(["Course: C++", "Course: C#", "Course: C"]);
     expect(sources(["Sala A", "Sala A+", "+ Sala A", "# Sala A"])).toEqual(["Sala A", "Sala A+"]);
+  });
+
+  it("a currency sign, '<' or '>' keeps two features apart", () => {
+    for (const pair of [
+      ["Price calculator in €", "Price calculator in $"],
+      ["Price list (€)", "Price list (£)"],
+      ["Discount calculator < 100 items", "Discount calculator > 100 items"],
+    ]) {
+      expect(sources(pair)).toEqual(pair);
+    }
   });
 
   it("duplicates differing only in punctuation give one custom workflow", () => {

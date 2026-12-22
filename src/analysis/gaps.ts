@@ -925,7 +925,8 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  *   to a login elsewhere, "Login link to the app", does not, and a bare "Login" or "Accounts" is only asked about);
  * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
  *   two commerce platforms, two site or two server frameworks; a site framework with a server
- *   framework as its back end is no conflict);
+ *   framework as its back end is no conflict); an important gap when a preferredStack that is not plain
+ *   names all of them, as it may say what each is for ("Astro for the site, Next.js for the app");
  * - preferred-stack-conflict: constraints.preferredStack naming a different platform for a layer that
  *   constraints.mustUse fills (a required back end next to a preferred front end, or the reverse, is
  *   combined with it: missingFrameworks in stack/select.ts), or ruling out a required platform
@@ -933,8 +934,9 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  *   that names no framework ("TypeScript and Tailwind CSS") is used with the required one: an
  *   important gap (frameworksUsedWithPreferred in stack/select.ts, which the stack follows);
  * - preferred-stack-unclear, never blocking and instead of the one before: a preferredStack that names a
- *   platform in a text that is not plain ("Currently on Wix", "We prefer WordPress over Wix"), or that
- *   leaves the choice open ("No preference between Shopify and Medusa", "Next.js (currently Shopify)").
+ *   platform in a text that is not plain ("Currently on Wix", "We prefer WordPress over Wix"), that
+ *   leaves the choice open ("No preference between Shopify and Medusa", "Next.js (currently Shopify)"), or
+ *   that refuses a tool or a host, which the plan may still name ("No Vercel").
  */
 function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
   const gaps: RequirementGap[] = [];
@@ -1032,8 +1034,13 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
   const crowded = CONFLICT_LAYERS.map((layer) => [layer, namesInLayer(mustUse, layer)] as const).filter(
     ([, names]) => names.length > 1,
   );
+  const preferred = preferredStack(brief);
   if (crowded.length > 0) {
-    const certain = crowded.some(([, names]) => names.filter((name) => plainlyRequired.has(name)).length > 1);
+    // "Astro for the site, Next.js for the app" may already say what each of them is for.
+    const explained = new Set(preferred?.plain === false ? platformsIn([preferred.text]).map((platform) => platform.name) : []);
+    const certain = crowded.some(
+      ([, names]) => names.filter((name) => plainlyRequired.has(name)).length > 1 && !names.every((name) => explained.has(name)),
+    );
     gaps.push({
       id: "must-use-conflict",
       field: "constraints.mustUse",
@@ -1050,7 +1057,6 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     });
   }
 
-  const preferred = preferredStack(brief);
   if (preferred?.asks === true) {
     gaps.push({
       id: "preferred-stack-unclear",
@@ -1058,7 +1064,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
       severity: "important",
       question: `The preferred stack ("${preferred.text}") does not say plainly which platforms are wanted and which are not: which ones should be used?`,
       assumption: preferred.plain
-        ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently. The client can correct this.`
+        ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently or rule out a tool or host it names. The client can correct this.`
         : `The plan keeps "${preferred.text}" as the client's words and takes the rest of the stack from the rules and constraints.mustUse: no platform in it is read as a firm choice or refusal. The client can correct this.`,
     });
   } else if (preferred !== undefined) {

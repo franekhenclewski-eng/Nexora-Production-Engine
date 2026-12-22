@@ -695,23 +695,31 @@ const STACK_WORDS: readonly (readonly [kind: string, words: string])[] = [
   ["N", "(?:(?:we|i|please|proszę)\\s+)*(?:never\\s+mind|anything\\s+but|avoid|nigdy(?:\\s+nie)?|never|do\\s+not|don['’]?t|not(?!\\s+only)|no|nie(?!\\s+tylko))(?:\\s+(?:want|need|to|use|using|with|for|z|ze|chcemy|chcę|potrzebujemy|używa\\p{L}*|an?|the|any))*"],
   /** A current platform, and a word that says so before its name. */
   ["S", "currently|obecnie|aktualnie|we\\s+use|używamy|(?:the\\s+)?(?:current|existing|old|obecn[ay]|star[ay])\\s+(?:site|website|shop|store|strona|sklep)\\s+(?:is|runs|jest)"],
-  ["E", "current|existing|old|obecn\\p{L}*|star(?:y|a|ego|ej)"],
+  ["E", "current|existing|old|obecn\\p{L}*|star(?:y|a|ego|ej)|our|nasz\\p{L}*"],
   /** Moving from one platform to another. */
   ["M", "(?:leav|chang|replac|migrat|mov)(?:e|ing|ion)|(?:abandon|drop|switch)(?:p?ing)?|mind|(?:odchodz|odejś|przechodz|przejś|zmie[nń]|zmian|rezygn|porzuc|zast[ęą]p|zamian|migracj)\\p{L}*"],
   ["F", "(?:away\\s+)?from|od"],
-  ["G", "to|na|do|by|przez"],
+  ["G", "to|na|do|by|przez|for|dla|on|in|w"],
   ["P", PLATFORM_NAME.source],
-  /** Languages, libraries and hosts, which fill no layer of the plan. */
-  ["T", "typescript|javascript|php|python|ruby|html|css|tailwind(?:\\s*css)?|sass|scss|bootstrap|jquery|node(?:\\.js)?|my\\s?sql|postgres(?:ql)?|mongodb|supabase|firebase|vercel|netlify|cloudflare|aws|azure|vps|docker|stripe|templates?|szablon\\p{L}*"],
+  /** Languages, libraries and hosts, which fill no layer of the plan; the rules may recommend an "H" by name. */
+  ["H", "typescript|node(?:\\.js)?|postgres(?:ql)?|supabase|vercel|netlify|cloudflare|vps|docker|stripe"],
+  ["T", "javascript|php|python|ruby|html|css|tailwind(?:\\s*css)?|sass|scss|bootstrap|jquery|my\\s?sql|mongodb|firebase|aws|azure|templates?|szablon\\p{L}*"],
   ["K", "keep(?:\\s+it)?|stay|zosta\\p{L}*"],
   /** Ends a refusal ("not WordPress anymore"). */
   ["V", "any\\s?more|any\\s+longer|at\\s+all|już"],
-  ["L", "but|ale|lecz|only|just|tylko|us(?:e|ing)|u[żz]yj\\p{L}*|(?:we\\s+|we['’]d\\s+|i\\s+)?(?:want|like|prefer(?:red|ably)?|need)(?:\\s+to)?|chcemy|preferujemy|wolimy|najlepiej|ideally|please|proszę"],
+  /** Limits what follows it ("just Next.js"); anything else it limits is not plain ("WordPress only for the blog"). */
+  ["Q", "only|just|tylko"],
+  ["L", "but|ale|lecz|us(?:e|ing)|u[żz]yj\\p{L}*|(?:we\\s+|we['’]d\\s+|i\\s+)?(?:want|like|prefer(?:red|ably)?|need)(?:\\s+to)?|chcemy|preferujemy|wolimy|najlepiej|ideally|please|proszę"],
   ["O", "or|nor|lub|albo|ani"],
   ["A", "and|i|oraz"],
   ["W", "with|z|ze"],
+  /** Parts of a site: a platform whose part is moved or refused is not itself left ("Replace the Shopify theme"). */
+  ["X", "themes?|motyw\\p{L}*|pages?|blog\\p{L}*"],
+  ["Y", "front[\\s-]?end|back[\\s-]?end|headless|hosting\\p{L}*|(?:rest\\s+|graphql\\s+)?api|graphql"],
+  /** A part as well, but the whole of a commerce platform ("our WooCommerce shop"). */
+  ["s", "shops?|stores?|sklep\\p{L}*"],
   /** Neutral words. */
-  ["n", "v?\\d+(?:\\.\\d+)*|an?|the|any|our|nasz\\p{L}*|we|it|as|for|in|on|of|w|jako|dla|new|now[aey]|modern|latest|newest|najnowsz\\p{L}*|versions?|wersj\\p{L}*|themes?|motyw\\p{L}*|hosting\\p{L}*|hosted|stack|frameworks?|cms|headless|(?:web)?sites?|web|pages?|blog\\p{L}*|shops?|stores?|stron\\p{L}*|witryn\\p{L}*|sklep\\p{L}*|apps?(?:\\s+router)?|applications?|aplikacj\\p{L}*|tools?|rest|graphql|api|front[\\s-]?end|back[\\s-]?end|static|serverless|next\\s+to\\s+our\\s+(?:crm|erp)"],
+  ["n", "v?\\d+(?:\\.\\d+)*|an?|the|any|we|it|as|of|jako|new|now[aey]|modern|latest|newest|najnowsz\\p{L}*|versions?|wersj\\p{L}*|hosted|stack|frameworks?|cms|(?:web)?sites?|web|stron\\p{L}*|witryn\\p{L}*|apps?(?:\\s+router)?|applications?|aplikacj\\p{L}*|tools?|static|serverless|next\\s+to\\s+our\\s+(?:crm|erp)"],
 ];
 const STACK_TOKEN = new RegExp(
   `(?:${STACK_WORDS.map(([, words]) => `(${words})`).join("|")})(?![\\p{L}\\p{N}])|[,/+&;()–—-]|[.!:](?=\\s|$)|[\\p{L}\\p{N}]+|\\S`,
@@ -729,7 +737,8 @@ interface StackWord {
 
 /**
  * The words of a stack text and their kinds, one letter each: those of STACK_WORDS, "," "/" "+" (also "&"),
- * ";" for any other punctuation, "p" for the WordPress plugin WooCommerce next to WordPress, "?" unknown.
+ * ";" for any other punctuation, "p" for the WordPress plugin WooCommerce next to WordPress, "?" unknown. A
+ * shop ("s") is "n" next to a commerce platform, the one before it if any ("Shopify for the shop"), else "X".
  */
 function stackWords(text: string): { words: StackWord[]; kinds: string } {
   let kinds = "";
@@ -741,9 +750,14 @@ function stackWords(text: string): { words: StackWord[]; kinds: string } {
     const term = NAMES_BY_TERM.find(([entry]) => word.toLowerCase().startsWith(entry.replace(/a$/, "")));
     return { start: match.index, text: word, name: known === "P" ? (term?.[1] ?? word) : "" };
   });
-  kinds = kinds.replace(/P(?:([W+]?)P)?/g, (found, _, at: number) =>
-    words[at]?.name === "WordPress" && words[at + found.length - 1]?.name === "WooCommerce" ? `${found.slice(0, -1)}p` : found,
-  );
+  kinds = kinds
+    .replace(/P(?:([W+]?)P)?/g, (found, _, at: number) =>
+      words[at]?.name === "WordPress" && words[at + found.length - 1]?.name === "WooCommerce" ? `${found.slice(0, -1)}p` : found,
+    )
+    .replace(/([Pp][nG]*)?s/g, (found, before: string | undefined, at: number) => {
+      const platform = before === undefined ? words.slice(at).find(({ name }) => name !== "") : words[at];
+      return `${before ?? ""}${layerOf(platform?.name ?? "") === "commerce" ? "n" : "X"}`;
+    });
   return { words, kinds };
 }
 
@@ -758,10 +772,14 @@ function layerOf(name: string): string | undefined {
 /** A stack text as read by readStack; the fields are those of PreferredStack. */
 type StackReading = Pick<PreferredStack, "plain" | "ruledOut" | "asks"> & { alternatives: string[] };
 
-/** One platform, or WordPress with its plugin; one refused thing; a list of current or replaced platforms. */
+/**
+ * One platform, or WordPress with its plugin; one refused thing; a list of current or replaced platforms; and
+ * what may not follow such a list, as it names a part of the last platform ("from Shopify templates").
+ */
 const ONE = "P(?:[W+]?p)?";
-const ITEM = `(?:${ONE}|T)`;
+const ITEM = `(?:${ONE}|[TH])`;
 const LIST = `[nE]*${ONE}n*(?:[OA+/]${ONE}n*)*`;
+const NO_PART = `(?!n*(?:[THXY]|[OA+/]n*P))`;
 /**
  * The forms of a plain text that refuse or leave a platform, read where they start:
  * - `refusal` of bare names, "not WordPress or Joomla" or (group 2) "No Wix, Squarespace or Webflow";
@@ -773,19 +791,31 @@ const LIST = `[nE]*${ONE}n*(?:[OA+/]${ONE}n*)*`;
 const FORMS = {
   refusal: new RegExp(`([NBR])(?:(${ITEM}(?:,${ITEM})+,?[OA]${ITEM})|${ITEM}(?:[OA/]${ITEM})*)(V*)`, "y"),
   kept: new RegExp(`([NBR]M[FW]*)(${LIST})?(?:([GW])(${LIST}))?(?![GW])`, "y"),
-  move: new RegExp(`(?:Mn*[FW]*|F|(?<![^])W)(${LIST})([GW](?=n*P))?`, "y"),
-  state: new RegExp(`S[WGnL]*(${LIST})`, "y"),
+  move: new RegExp(`(?:M[nE]*[FW]*|F|(?<![^])W)(${LIST})${NO_PART}([GW](?=n*P))?`, "y"),
+  state: new RegExp(`S[WGnL]*(${LIST})${NO_PART}`, "y"),
 };
 /** Platforms joined to a refused one ("not WordPress with Strapi"): not wanted either. */
-const JOINED = new RegExp(`Wn*[PT]n*(?:[OAW]n*Pn*)*(?=[;LNB,]|$)`, "y");
+const JOINED = new RegExp(`Wn*[PTH]n*(?:[OAW]n*Pn*)*(?=[;LQNB,]|$)`, "y");
 /** What may follow a refusal; after a comma another name may be wanted or refused, so there it is not plain. */
-const REFUSAL_END = /(?:[;LNB]|,(?!n*P)|[OA][WNBL]|$)/y;
+const REFUSAL_END = /(?:[;LQNB]|,(?!n*P)|[OA][WNBL]|$)/y;
+/** A limit that is not on a platform ("only for the blog"), or a platform for one part ("for the blog", "blog on ..."). */
+const LIMITED = /Q(?![nLG]*P|[;,]|$)|Gn*X|XGn*P/;
+
+/**
+ * True for a text whose platforms may serve only a part of the site: see LIMITED; "blog on WordPress only"; and
+ * a move that names a front end, a back end or a headless use, which may keep behind it the platform it leaves.
+ */
+function namesPartOnly(kinds: string): boolean {
+  return LIMITED.test(kinds) || (kinds.includes("X") && /Q(?:[;,]|$)/.test(kinds)) || (kinds.includes("Y") && /[MF]/.test(kinds));
+}
 
 /**
  * Read a stack text (constraints.preferredStack). It is plain only when every word of it is one of
  * STACK_WORDS and what it refuses, leaves or uses now has one of the FORMS; any other text is not plain
  * ("Not WordPress, Next.js", "no paid WordPress plugins", "We prefer WordPress over Wix"), and the plan then
- * follows the rules and asks. A plain current platform is left when a wanted one takes its layer, kept
+ * follows the rules and asks. The same holds for a platform that serves, moves or refuses only a part of the
+ * site ("WordPress only for the blog", "Replace the Shopify theme with Next.js"), for an old site next to a new
+ * one, and for alternatives of different layers ("Shopify or Wix"). A plain current platform is left when a wanted one takes its layer, kept
  * otherwise, and asked about either way unless the text says to keep it. A plain "No preference between
  * Shopify and Medusa" wants and rules out nothing.
  */
@@ -809,6 +839,7 @@ function readStack(text: string): StackReading {
 function plainReading(text: string, words: readonly StackWord[], kinds: string): StackReading | undefined {
   const dropped = new Set<StackWord>();
   const ruledOut = new Set<string>();
+  const moved: StackWord[] = [];
   const current: StackWord[] = [];
   const currently: StackWord[] = [];
   const platforms = (from: number, to: number): StackWord[] => words.slice(from, to).filter(({ name }) => name !== "");
@@ -823,8 +854,10 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
   const wants = (): StackWord[] => platforms(0, words.length).filter((word) => !dropped.has(word));
 
   if (kinds.startsWith("U")) {
-    return /^U[POA,;nV]*$/.test(kinds) ? { plain: true, alternatives: [], ruledOut: [], asks: kinds.includes("P") } : undefined;
+    return /^U[POA,;nGV]*$/.test(kinds) ? { plain: true, alternatives: [], ruledOut: [], asks: kinds.includes("P") } : undefined;
   }
+  if (namesPartOnly(kinds)) return undefined;
+  let refusesHost = false;
   for (let at = 0; at < words.length; ) {
     const kept = read(FORMS.kept, at);
     const refusal = read(FORMS.refusal, at);
@@ -841,11 +874,15 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
       const replaces = negation === "R" && platforms(0, at).every((word) => dropped.has(word));
       let end = at + form.length;
       if (list !== undefined) {
-        // One kind of platform is one list; "Not WordPress, Next.js or Nuxt" may want the frameworks.
+        // "No Wix, Squarespace or Webflow" is one list; "Not WordPress, Next.js or Nuxt" may want the frameworks, and
+        // "Not Wix, WordPress or Drupal" and "Nie Wix, WordPress lub Drupal" what follows the comma.
         const listed = new Set(platforms(at, end).map(({ name }) => /^(?:framework|server)$/.test(layerOf(name) ?? "framework")));
+        const connector = words[end - over.length - 2]?.text ?? "";
+        const open = listed.size > 1 || /^(?:lub|albo)$/i.test(connector) || /^not$/i.test(words[at]?.text ?? "");
         if (listed.size > 1 && replaces) end = at + kinds.slice(at).indexOf(",");
-        else if (listed.size > 1 && !/^(?:nor|ani)$/i.test(words[end - over.length - 2]?.text ?? "")) return undefined;
+        else if (open && !/^(?:nor|ani)$/i.test(connector)) return undefined;
       }
+      refusesHost ||= kinds.slice(at, end).includes("H");
       const joined = negation === "N" && kinds[at + 1] === "P" && over === "" ? read(JOINED, end) : null;
       // "Instead of Wix, Webflow" and "without WordPress with Astro" name the wanted one next.
       const wantedNext =
@@ -860,35 +897,51 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
       const [form, left = "", onward] = move;
       const elsewhere = platforms(at, at + form.length).length < platforms(0, words.length).length;
       if (onward === undefined && !(elsewhere && /^M.*[FW]/.test(form.slice(0, -left.length)))) return undefined;
+      moved.push(...platforms(at, at + form.length));
       drop(at, at + form.length);
       at += form.length;
     } else if (state !== null) {
       current.push(...platforms(at, at + state[0].length));
       currently.push(...words.slice(at, at + state[0].length));
       at += state[0].length;
-    } else if (/^(?:[NBRUSEF]|M(?!n*G)|W$)/.test(kinds.slice(at))) {
+    } else if (/^(?:[NBRUSEF]|M(?![nE]*G)|W$)/.test(kinds.slice(at))) {
       return undefined;
     } else {
-      at += kinds[at] === "M" ? kinds.slice(at).indexOf("G") + 1 : 1;
+      // Up to the target of a move ("Move our site to"), or with what is kept ("Keep our").
+      at += /^(?:M[nE]*G|K[nE]*)/.exec(kinds.slice(at))?.[0].length ?? 1;
     }
   }
   // "Sklep z WooCommerce na WordPressie" uses both; other pairs may be a move or a mistake.
-  for (const { index } of kinds.matchAll(/P(?=Gn*P)/g)) {
+  for (const { index, 1: between = "" } of kinds.matchAll(/[Pp](?=([nXY]*)Gn*P)/g)) {
     const [first = "", second = ""] = [words[index]?.name, platforms(index + 1, words.length)[0]?.name];
-    if (dropped.has(words[index + 1] as StackWord)) continue;
+    const link = words[index + 1 + between.length];
+    if (link === undefined || dropped.has(link) || /^(?:on|in|w)$/i.test(link.text)) continue;
     if (kinds[index - 1] !== "W" || layerOf(first) === layerOf(second) || knownFrameworks(first).length > 0) return undefined;
   }
-
-  // The current platforms: kept when the text says so or the wanted ones leave their layer to them.
   const others = wants().filter((word) => !current.includes(word));
+  if (others.length > 1) {
+    // Several sites or parts ("WordPress, new site: Next.js", "Shopify shop, WordPress blog"), or several wishes
+    // ("We like WordPress, but prefer Next.js").
+    if (/X(?!W)/.test(kinds) || words.some(({ text: word }) => /^(?:new|now[aey])$/i.test(word))) return undefined;
+    const [first = 0, ...next] = others.map((word) => words.indexOf(word));
+    if (/[LQ](?!W)/.test(kinds.slice(first, next.at(-1)))) return undefined;
+  }
+
+  // What is left needs a successor: "Replace Shopify with Next.js" may keep the shop behind a new front end.
+  const succeeded = ({ name }: StackWord): boolean =>
+    knownFrameworks(name).length > 0 || others.some((other) => layerOf(other.name) === layerOf(name));
+  if (!moved.every(succeeded)) return undefined;
+  // The current platforms: kept when the text says so or the wanted ones leave their layer to them.
   const asks = current.length > 0 && !kinds.includes("K");
   if (asks) {
     if (others.length === 0) return undefined;
-    const left = current.filter(
-      ({ name }) => knownFrameworks(name).length > 0 || others.some((other) => layerOf(other.name) === layerOf(name)),
-    );
+    const left = current.filter(succeeded);
     left.forEach(({ name }) => ruledOut.add(name));
     (left.length === current.length ? currently : left).forEach((word) => dropped.add(word));
+  }
+  // "No React" rules out what is built on React alone, such as Next.js.
+  for (const { name, libraries } of FRAMEWORK_PROFILES) {
+    if (libraries?.every((library) => ruledOut.has(library)) === true) ruledOut.add(name);
   }
   if (wants().some(({ name }) => ruledOut.has(name))) return undefined;
 
@@ -902,7 +955,7 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
   }
   if (dropped.size > 0) {
     // "Preferably not WordPress" names nothing wanted.
-    if (!words.some((word, at) => !dropped.has(word) && /[PpTC]/.test(kinds[at] ?? ""))) affirmed = "";
+    if (!words.some((word, at) => !dropped.has(word) && /[PpTHC]/.test(kinds[at] ?? ""))) affirmed = "";
     affirmed = affirmed.replace(/[ \t]+/g, " ");
   }
   const alternatives = splitAlternatives(affirmed)
@@ -915,7 +968,23 @@ function plainReading(text: string, words: readonly StackWord[], kinds: string):
     const layers = platformsIn([part]).map(({ name }) => layerOf(name));
     return new Set(layers).size < layers.length;
   });
-  return crowded ? undefined : { plain: true, alternatives, ruledOut: [...ruledOut], asks };
+  if (crowded || mixesAlternatives(alternatives)) return undefined;
+  return { plain: true, alternatives, ruledOut: [...ruledOut], asks: asks || refusesHost };
+}
+
+/**
+ * True when alternatives that name no framework do not stand for a layer of the one that is built: "Shopify or
+ * Wix" and "Shopify or WordPress with WooCommerce" offer two whole solutions, "Next.js, Sanity or Strapi" two CMSs.
+ */
+function mixesAlternatives(alternatives: readonly string[]): boolean {
+  const layers = alternatives.map((option) => new Set(platformsIn([option]).map(({ name }) => layerOf(name))));
+  const chosen = Math.max(0, alternatives.findIndex((option) => knownFrameworks(option).length > 0));
+  return alternatives.some((option, at) => {
+    const own = layers[at] ?? new Set();
+    const built = layers[chosen] ?? new Set();
+    if (at === chosen || own.size === 0 || knownFrameworks(option).length > 0) return false;
+    return ![...own].every((layer) => built.has(layer)) || (at < chosen && own.size < built.size);
+  });
 }
 
 /**
@@ -1434,7 +1503,7 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     applyPreferredPlatforms(draft, brief);
   } else if (preferred !== undefined) {
     draft.rationale.push(
-      `constraints.preferredStack ("${preferred.text}") names no wanted stack, ${preferred.asks ? "and no decision" : "only what to avoid"}${replaced ? "" : ": the framework is not overridden by it"}.`,
+      `constraints.preferredStack ("${preferred.text}") names no wanted stack${preferred.asks ? "" : ", only what to avoid"}${replaced ? "" : ": the framework is not overridden by it"}.`,
     );
   }
 
