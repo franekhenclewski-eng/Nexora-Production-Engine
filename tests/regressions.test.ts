@@ -560,8 +560,8 @@ describe("policy check regressions", () => {
     ).toEqual([]);
   });
 
-  // Each text is a file of its own: a match ends the search of a file early. With an unbounded part in the
-  // pattern, the time grows with the square of a long line's length: 12 s or more for each of these.
+  // Each text is a file of its own: a match ends the search of a file early. The first took exponential time with
+  // \d+ inside the repeated suffix. The four long lines took quadratic time (12 s or more each) with unbounded parts.
   it.each([
     ["a secret-looking name with a long number", `password${"1".repeat(60)}\nx_token_${"20261222".repeat(8)}\n`, false],
     ["a long line of names", "1_token1".repeat(50_000), false],

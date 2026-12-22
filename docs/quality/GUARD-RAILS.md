@@ -853,7 +853,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   `example` host. Under a name without a prefix or suffix (`password`, `apiKey`), a value that is only an
   environment reference (`process.env.X` or `import.meta.env.X`, also with `!` or an empty-string fallback) is not
   reported; one that goes on in any other way (a literal fallback, a second reference, a condition, a cast, a
-  comment) is. Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list
+  comment) is. After a closing bracket or quote, or on the next line, only one that goes on with `|`, `?`, `&`, `+`,
+  `.`, `/` or `as` is: a comparison there, or a fallback after two brackets (`((password = process.env.X)) || "…"`),
+  is missed. Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list
   (`SMTP_PASSWORD_PL`, `API_KEY_PAYU`), or under a prefixed token name without `_token` (`githubAuthToken`); one
   after a type annotation (`password: string = "…"`) or passed to a call (`define('DB_PASSWORD', …)`); a fallback
   under a prefixed name, unless it directly follows a reference whose own name looks secret; and a

@@ -1289,7 +1289,8 @@ const secretRes = [
   // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A value that
   // is only a reference to an environment variable is no secret: process.env.X, also with ! or an empty-string
   // fallback, up to a separator, a closing bracket or quote, or the end of the line. A reference that goes on in
-  // any other way (a fallback, a condition, a cast, a call), also after a bracket or on the next line, is reported.
+  // any other way (a fallback, a condition, a cast, a call) is reported; after a closing bracket or quote, or on the
+  // next line, only one that goes on with | ? & + . / or "as" is (not a comparison there, or a second bracket).
   /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?(?!(?:process|import\.meta)\.env\.\w+!?(?:\s*(?:\|\||\?\?)\s*(?:""|''))?[ \t]*(?:[,;]|(?:[)}\]"'`]|(?![^\r\n]))(?!\s*(?:[|?&+./]|as\b))))[A-Za-z0-9_\-+/=.~]{16,}/i,
   // The same with a name around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN only after an
   // underscore), or as the literal fallback of such a name (SMTP_PASSWORD || "..."). Such names are common in code
