@@ -181,7 +181,7 @@
 - id: 19-pl-integracje
   kind: external integrations
   code: 0
-  expect: {type: e-commerce, locales: [pl], capabilities: [e-commerce, payments, newsletter], named: [PayU, BaseLinker, MailerLite], custom: [custom-feature-integracja-z-baselinker, custom-feature-paczkomaty-inpost, custom-feature-faktury-z-fakturowni], after: {custom-feature-integracja-z-baselinker: commerce-integration}}
+  expect: {type: e-commerce, locales: [pl], capabilities: [e-commerce, payments, newsletter], named: [PayU, MailerLite], dependencies: [external-system-integracja-z-baselinker, external-system-paczkomaty-inpost, external-system-faktury-z-fakturowni], custom: [custom-feature-integracja-z-baselinker, custom-feature-paczkomaty-inpost, custom-feature-faktury-z-fakturowni], after: {custom-feature-integracja-z-baselinker: commerce-integration}}
   brief:
     project: {name: Kawa Kotwica, purpose: Sklep internetowy palarni kawy zintegrowany z magazynem.}
     goals: {primaryOutcome: Sprzedaż kawy online}
