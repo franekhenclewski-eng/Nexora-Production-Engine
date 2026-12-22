@@ -102,9 +102,9 @@ are removed.
   `filter-branch`/`filter-repo`, `update-ref -d`, `gh pr merge` (merges go through `npm run merge-pr`, which the hook allows),
   `gh pr close --delete-branch`, `gh repo delete`.
 - **Destructive local operations** (added in Stage I Part I P22, NX-AUD-006), denied for the same reason as
-  `git reset --hard`: `git checkout -f`/`--force`; `git checkout` of the whole directory (`.`, `..`, `:`, `:/` or
-  `:(top)`, also followed by `*`, and `*` alone, quoted or not; with or without a tree and `--`); `git restore` of
-  the same paths, unless only the index is restored (`--staged` without `--worktree`); `git switch -f`/`--force`/
+  `git reset --hard`: `git checkout -f`/`--force`; `git checkout` of the whole directory (`.` or `..`, also
+  `./*` and `../*`; `:`, `:/` or `:(top)`, also followed by `*`; and `*` alone; quoted or not, with or without a tree
+  and `--`); `git restore` of the same paths, unless only the index is restored (`--staged` without `--worktree`); `git switch -f`/`--force`/
   `--discard-changes`; `git stash drop` and `clear`; `git branch -M`, `-C` and `-f`/`--force` (also with `-m`);
   `git reflog expire` (not `--dry-run`);
   `git gc --prune=now`, `--prune=all` and a zero age (`--prune=0`, `--prune=0.seconds.ago`), also when
@@ -123,9 +123,11 @@ are removed.
   named shell, a backtick command). The hook knows such a call by its name (`run`, `call`, `exec`, `system` …; a
   JavaScript `exec` only in code that names `child_process` or `shelljs`); `re.compile("…")` and a pattern's
   `/…/.exec("…")` are none, and a perl or ruby backtick after a `/` or `s{` in its statement is taken for a pattern's
-  (``s/`a`/`b`/``). They do not judge words the hook only guesses to be a git command (other interpreter code, script
+  (``s/`a`/`b`/``; an `s`, `m` or `qr` that is a name, as in `$s` or `|s|`, or stands after a comma, as in `|k, s|`,
+  opens no pattern). They do not judge words the hook only guesses to be a git command (other interpreter code, script
   arguments, text that does not parse), because `.`, `-f` and `drop` are ordinary words there; the older rules (push, reset,
-  clean, `branch -D` …) still do. A request for help (`--help`, `-h`) and `git config --get`, `--list` or `--unset`
+  clean, `branch -D` …) still do. A request for help (`--help`, `-h`; not as the value of an option such as
+  `--format`) and `git config --get`, `--list` or `--unset`
   are not denied by them.
 - **GitHub API writes (`gh api`).** The method is read from `-X`/`--method` in any spelling (`-XDELETE`,
   `--method=PATCH`); `-f`/`-F`/`--field`/`--input` without a method mean POST, as gh does. Short flags are
@@ -568,6 +570,7 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   forms found so far; it is not exhaustive. Listing them does not accept the risk: that decision is the user's
   ([PART-I.md](../roadmap/stage-1/PART-I.md), user actions).
   - Other pathspecs that match the whole tree, or nearly all of it, in `git checkout` and `git restore`: `:.`,
+    `.*` and `..*` (quoted or not; a shell that keeps `.` in the expansion of `.*` passes it to git),
     `':(glob)**'`, `?*` (quoted or not) and exclude-only pathspecs such as `':!README.md'` (everything except that
     file). They are further spellings of `.`. Denying every pattern would refuse `src/*` and `*.ts`.
   - The whole tree named as a directory, by its literal absolute path (`git checkout -- /path/to/repo`) or by a path
@@ -606,11 +609,15 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
     - an argument list in interpreter code, also for a call the hook knows
       (`subprocess.run(["git", "checkout", "."])`, `execFileSync("git", ["restore", "."])`,
       `system("git", "stash", "drop")`; `["bash", "-c", "git checkout ."]` is denied);
+    - a command string given by keyword after another keyword argument
+      (`subprocess.run(shell=True, args="git checkout .")`; `subprocess.run(args="git checkout .", shell=True)` is
+      denied);
     - a command string in several parts (`'git checkout ' '.'`, `spawnSync('git checkout', ['.'], { shell: true })`),
       in a call the hook does not know (python `invoke`, a renamed `execSync`, ruby `%x(…)`, awk `| getline`), or
       after a comment whose apostrophe makes the hook misread the program's strings;
     - a perl or ruby backtick command after a `/` in the same statement (the replacement of
-      ``s/x/`git stash drop`/e``), and a command in code passed as a string (`eval`, python `exec`);
+      ``s/x/`git stash drop`/e``) or after a bare name `s`, `m` or `qr` that opens a list
+      (ruby ``puts(s, `git stash drop`)``), and a command in code passed as a string (`eval`, python `exec`);
     - the arguments of a script the hook does not see into (`node run.mjs git checkout .`,
       `node run.mjs 'git stash drop'`);
     - shell text the hook cannot parse, and a command name known only at run time (`"$GIT" checkout .`, which may as
@@ -969,7 +976,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   out (or calls `re.compile`) with computed arguments, a git command such code or a script's argument only
   mentions when an older rule covers it (`node note.mjs 'never run git reset --hard'`), a destructive local git
   command as the first string of a call that only shares its name with one that runs commands
-  (`suite.run("git stash drop")`, or `re.exec("git stash drop")` in code that names `child_process`), a git command
+  (`suite.run("git stash drop")`, or `re.exec("git stash drop")` in code that names `child_process`) or that stands in
+  a comment of the program (`# subprocess.run("git checkout .", shell=True)`), a git command
   given as separate words to a program the hook does not know and followed by that program's own `.` or `-f`
   (`./run.sh git checkout x --root .`; quote the git command, or put the program's options first),
   `git push origin "$X"`, `git checkout - && git push`, a switch followed by `;` (not `&&`) and a push from a session on `main`, a bare push in the same command line as

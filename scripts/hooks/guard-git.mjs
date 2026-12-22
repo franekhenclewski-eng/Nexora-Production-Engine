@@ -4277,8 +4277,9 @@ function checkShellOuts(lang, code, cc) {
       (q !== "'" && !["js", "py", "awk"].includes(lang) && /[$@]|#\{/.test(text));
     if (q === "`" && lang !== "js" && dynamic) throw new Deny("a shell command in interpreter code that is computed at run time cannot be checked");
     // Outside JavaScript, a backtick after a `/` or an `s{` in its statement is taken for a pattern's (s/`a`/`b`/).
+    // An s, m or qr that is a name (`$s`, `|s|`) or stands after a comma (`|k, s|`) opens no pattern.
     const statement = q === "`" ? stripped.slice(Math.max(stripped.lastIndexOf(";"), stripped.lastIndexOf("\n")) + 1) : "";
-    const isCommand = lang === "js" ? code[k - 1] === "$" : !/\/|\b(?:s|m|qr)[{|#!,(]/.test(statement);
+    const isCommand = lang === "js" ? code[k - 1] === "$" : !/\/|(?<![\w$@%|.]|, ?)(?:s|m|qr)[{|#!,(]/.test(statement);
     // A `-c` is a shell's only after a shell's name in the same argument list: grep has one too.
     const afterShellC = /^-[a-z]*c$/.test(literals.at(-1)?.text ?? "") && /^[^;=()\]]+$/.test(stripped.slice(shellAt));
     if ((q === "`" && isCommand) || afterShellC) commands.add(stripped.length + 1);
@@ -4565,8 +4566,9 @@ function analyzeGit(fields, cc, { speculative = false, aliases = [] } = {}) {
 }
 
 /**
- * True for a path that names the whole current directory, a parent of it or the whole work tree: `.`, `..`, `:`, `:/`
- * and `:(top)`, also followed by `*`, and `*` alone, quoted or not (`starOnly`: the shell expands it to every file).
+ * True for a path that names the whole current directory, a parent of it or the whole work tree: `.` and `..` (also
+ * `./*` and `../*`, not `.*`), `:`, `:/` and `:(top)` (also followed by `*`), and `*` alone, quoted or not (`starOnly`:
+ * the shell expands it to every file).
  */
 const wholeTree = (a) => /^(?:\.\.?(?:\/+\.\.?)*(?:\/+\**)?|\*+|:(?:\/+|\(top\))?\**)$/.test(a.starOnly ? a.globText.replaceAll(UNK, "*") : a.text);
 
@@ -4576,6 +4578,16 @@ const mayBeNow = (value) => value.unknown || PRUNE_NOW.test(value.text);
 /** `gc.reflogExpire` and `gc.reflogExpireUnreachable`, also for one ref pattern (`gc.<pattern>.reflogExpire`). */
 const REFLOG_EXPIRE_KEY = /^gc\.(?:.*\.)?reflogexpire(?:unreachable)?$/i;
 
+/** The long options of these commands that take the next word as their value (also those newer than git 2.43). */
+const LOCAL_VALUE_OPTIONS = {
+  branch: ["--format", "--sort", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--set-upstream-to"],
+  checkout: ["--conflict", "--orphan", "--pathspec-from-file", "--unified", "--inter-hunk-context"],
+  switch: ["--create", "--force-create", "--conflict", "--orphan"],
+  restore: ["--source", "--conflict", "--pathspec-from-file", "--unified", "--inter-hunk-context"],
+  reflog: ["--expire", "--expire-unreachable"],
+  gc: ["--max-cruft-size", "--expire-to"],
+};
+
 /**
  * Denies the local operations that, like `git reset --hard`, discard uncommitted changes, stashes, a branch or the
  * recovery history. Called only for a git command the guard parsed, never for guessed words (guessing()).
@@ -4583,7 +4595,9 @@ const REFLOG_EXPIRE_KEY = /^gc\.(?:.*\.)?reflogexpire(?:unreachable)?$/i;
 function checkLocalDestruction(name, args, entries) {
   const options = dashArgs(args);
   // `--help` (or -h) makes git print help only, unless it is the value of the long option before it (--format --help).
-  if (options.some((a, k) => /^(?:--help|-h)$/.test(a.text) && !/^--(?!force$|discard-changes$|all$)[^=]*$/.test(options[k - 1]?.text ?? ""))) return;
+  // `--force` is an option itself, no abbreviation of --force-create.
+  const takesValue = (a) => !!a && a.text !== "--force" && !a.text.includes("=") && longIs(a.text, ...(LOCAL_VALUE_OPTIONS[name] ?? []));
+  if (options.some((a, k) => /^(?:--help|-h)$/.test(a.text) && !takesValue(options[k - 1]))) return;
   // `git branch --sort -refname`: a key (a word, not a cluster such as -f) after a separate --sort is its value.
   const isSortKey = (a, before) =>
     name === "branch" && /^-[a-z:*]{4,}(?:=\S*)?$/i.test(a.text) && !!before && !before.unknown && !before.text.includes("=") && longIs(before.text, "--sort");
