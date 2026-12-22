@@ -1383,7 +1383,7 @@
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step checks out another ref",
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step checks out another repository",
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step takes the action at a commit SHA",
-        "test:tests/merge-pr-wrapper.test.ts › accepts setup steps with only the allowed inputs, or none, at a version tag",
+        "test:tests/merge-pr-wrapper.test.ts › accepts setup steps with only the inputs they need at a version tag",
         "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a %YAML 1.1 directive after a byte order mark"
       ]
     },
@@ -2058,7 +2058,7 @@
       "symbol": "notes",
       "category": "bug",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "bacc5dc19fdead2ff30ebf8e2435b89055e8d1cc1742f1e165bccfefdb5070e3"
@@ -2093,6 +2093,32 @@
       "evidence": [
         "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its lint step (Part I finding 004)",
         "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its build step (Part I finding 004)"
+      ]
+    },
+    {
+      "id": "GF-0077",
+      "title": "Removing the checkout setting leaves the job token available",
+      "aliases": [],
+      "graphifyKeys": [
+        "39b56d8517773db2443d70e43711a83e77fa643b46275d61ff32838e47cf455a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015868388"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "setupStepProblem",
+      "category": "security",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d924707859e0a941c159ca0a3a105b862ad7026aaa7406a4200df9e69baa6ed4"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 75e947e: check:policy requires persist-credentials: false on the actions/checkout step of the verify job and of the dependency audit job, in both readings; a test had accepted the input left out, which actions/checkout reads as true. ci.yml already set it on every checkout, so no run left the token behind. Graphify's gate for this review (review_status for PR #7 at d924707): advisory, blocking_count 0; its investigation did not finish.",
+      "evidence": [
+        "test:tests/merge-pr-wrapper.test.ts › refuses the verify job's checkout with persist-credentials left out, in both readings (GF-0077)"
       ]
     }
   ]
