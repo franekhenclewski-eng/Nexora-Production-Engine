@@ -233,7 +233,8 @@ commit, the agent removes what the merged PR no longer needs:
 - the PR's remote branch: GitHub deletes it on merge (the repository's "Automatically delete head branches"
   setting); the agent checks that it is gone;
 - local branches whose every commit is in `origin/main`, with their worktrees, using only the forms that refuse to
-  lose work: `git branch -d` and `git worktree remove` without `--force`; `git fetch --prune` drops the stale
+  lose work: `git branch -d` and `git worktree remove` without `--force`. A worktree that another one links into
+  (a shared `node_modules`) stays until that link points elsewhere; `git fetch --prune` drops the stale
   remote-tracking references.
 
 At the end of every stage or Part the agent lists the branches that remain. Never deleted: `main`; the head branch of
