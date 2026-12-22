@@ -3100,15 +3100,16 @@ describe("guard-git: decisions made in this process are the hook process's decis
 });
 
 describe("check:policy guard-rail section", () => {
-  let dir: string | undefined;
+  /** Every copy of the running test: a test makes several, and one left behind takes megabytes of the temp directory. */
+  const copies: string[] = [];
   afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
-    dir = undefined;
+    for (const copy of copies.splice(0)) rmSync(copy, { recursive: true, force: true });
   });
 
   /** Copies the repository (without dependencies and history) and edits its settings. */
   function runPolicyWith(edit: (settings: Record<string, unknown>) => void): { status: number | null; output: string } {
-    dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
+    const dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
+    copies.push(dir);
     cpSync(ROOT, dir, {
       recursive: true,
       filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src),
