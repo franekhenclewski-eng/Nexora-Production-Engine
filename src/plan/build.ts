@@ -6,7 +6,7 @@ import { buildProfile } from "../analysis/profile.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
-import { selectStack } from "../stack/select.js";
+import { selectStack, stackToolchain } from "../stack/select.js";
 import type {
   ClientDocumentTemplate,
   DocumentsRegistry,
@@ -68,7 +68,10 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const gaps = analyzeGaps(brief, profile, classification, { today: options.today });
   const stack = selectStack(brief, profile);
   const dependencies = detectDependencies(brief, profile, stack);
-  const workflows = filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile);
+  const workflows = adaptWorkflowsToStack(
+    filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
+    stack,
+  );
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,
@@ -119,6 +122,28 @@ function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectP
   }));
 }
 
+/** The catalog's TypeScript toolchain: the scaffold phrase and the validation entries. */
+const TYPESCRIPT_SCAFFOLD = "TypeScript strict mode";
+const TYPESCRIPT_LINT = "eslint + tsc";
+const TYPESCRIPT_UNIT = "vitest";
+
+/**
+ * Word the catalog's TypeScript toolchain for the stack's languages: a framework override in
+ * another language (mustUse Django, preferredStack "Nuxt with Laravel API") scaffolds and validates
+ * the repository with that language's tooling instead of TypeScript strict mode, eslint + tsc and
+ * vitest. A TypeScript-only stack keeps the catalog wording unchanged.
+ */
+function adaptWorkflowsToStack(workflows: PlannedWorkflow[], stack: StackRecommendation): PlannedWorkflow[] {
+  const toolchain = stackToolchain(stack);
+  const replace = (entry: string): string[] =>
+    entry === TYPESCRIPT_LINT ? toolchain.lint : entry === TYPESCRIPT_UNIT ? toolchain.unit : [entry];
+  return workflows.map((workflow) => ({
+    ...workflow,
+    steps: workflow.steps.map((step) => step.replace(TYPESCRIPT_SCAFFOLD, toolchain.scaffold)),
+    validation: [...new Set(workflow.validation.flatMap(replace))],
+  }));
+}
+
 /**
  * Gap assumptions as "<gap id>: <assumption>", plus a note when the stack was user-overridden and
  * one per stack choice fixed by the brief (constraints.mustUse, migration source platform).
@@ -127,7 +152,8 @@ function collectAssumptions(gaps: RequirementGap[], stack: StackRecommendation):
   const assumptions = gaps
     .filter((gap): gap is RequirementGap & { assumption: string } => gap.assumption !== undefined)
     .map((gap) => `${gap.id}: ${gap.assumption}`);
-  if (stack.overridden) {
+  // A framework required by constraints.mustUse already has its own constraint note.
+  if (stack.overridden && stack.frameworkSource !== "mustUse") {
     assumptions.push(
       `stack: the preferred stack from the brief (${stack.framework}) overrides the rule-based recommendation; ` +
         "NEXORA assumes it is a firm client requirement.",

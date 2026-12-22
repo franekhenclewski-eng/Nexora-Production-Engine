@@ -6,10 +6,10 @@ import type { Capability, ProjectProfile, StackRecommendation } from "../types.j
 /**
  * Rule-based technology stack selection.
  *
- * Principles: prefer free / open-source tooling, TypeScript everywhere, and a fixed quality
- * toolchain (unit, e2e + visual regression, accessibility, performance budgets). The function is
- * pure and deterministic: the same brief + profile always yields the same recommendation, with
- * rationale lines in a stable order.
+ * Principles: prefer free / open-source tooling, TypeScript everywhere (unless a framework override
+ * names another language), and a fixed quality toolchain (unit, e2e + visual regression,
+ * accessibility, performance budgets). The function is pure and deterministic: the same brief +
+ * profile always yields the same recommendation, with rationale lines in a stable order.
  */
 
 /** Testing toolchain applied to every project (validation is never optional). */
@@ -287,11 +287,259 @@ function baseStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draf
   return draft;
 }
 
-/** i18n routing solution for a framework name (rule-based or client-preferred). */
+/**
+ * What the stack needs to know about a known framework: its language, whether it needs an
+ * application server (it cannot ship as static or serverless output), whether it is itself a CMS,
+ * and its i18n routing solution.
+ */
+interface FrameworkProfile {
+  /** Keywords (normalized notation, see containsTerm), matched as whole terms. */
+  terms: readonly string[];
+  name: string;
+  language: string;
+  server: boolean;
+  cms?: boolean;
+  i18n?: string;
+}
+
+const NEXT_PROFILE: FrameworkProfile = {
+  terms: ["next.js", "nextjs", "next js"],
+  name: "Next.js",
+  language: "TypeScript",
+  server: false,
+  i18n: "next-intl",
+};
+
+/**
+ * Known frameworks, in match order: front-end frameworks first, so in a combination ("Next.js with
+ * Django REST") the site framework comes first and the server back ends after it. Unknown
+ * frameworks keep the rule-based language.
+ */
+const FRAMEWORK_PROFILES: readonly FrameworkProfile[] = [
+  NEXT_PROFILE,
+  { terms: ["nuxt", "nuxt.js", "nuxtjs"], name: "Nuxt", language: "TypeScript", server: false, i18n: "Nuxt i18n (@nuxtjs/i18n)" },
+  { terms: ["astro"], name: "Astro", language: "TypeScript", server: false, i18n: "Astro i18n" },
+  { terms: ["sveltekit", "svelte kit"], name: "SvelteKit", language: "TypeScript", server: false },
+  { terms: ["remix"], name: "Remix", language: "TypeScript", server: false },
+  { terms: ["gatsby"], name: "Gatsby", language: "TypeScript", server: false },
+  { terms: ["hugo"], name: "Hugo", language: "Go", server: false },
+  { terms: ["jekyll"], name: "Jekyll", language: "Ruby", server: false },
+  { terms: ["wagtail"], name: "Wagtail", language: "Python", server: true, cms: true },
+  { terms: ["django"], name: "Django", language: "Python", server: true },
+  { terms: ["flask"], name: "Flask", language: "Python", server: true },
+  { terms: ["fastapi"], name: "FastAPI", language: "Python", server: true },
+  { terms: ["ruby on rails", "rails"], name: "Ruby on Rails", language: "Ruby", server: true },
+  { terms: ["laravel"], name: "Laravel", language: "PHP", server: true },
+  { terms: ["symfony"], name: "Symfony", language: "PHP", server: true },
+  { terms: ["wordpress"], name: "WordPress", language: "PHP", server: true, cms: true },
+  { terms: ["drupal"], name: "Drupal", language: "PHP", server: true, cms: true },
+  { terms: ["joomla"], name: "Joomla", language: "PHP", server: true, cms: true },
+  { terms: ["asp.net", "blazor"], name: "ASP.NET", language: "C#", server: true },
+  { terms: ["spring boot", "spring framework"], name: "Spring", language: "Java", server: true },
+  { terms: ["phoenix"], name: "Phoenix", language: "Elixir", server: true },
+];
+
+/**
+ * A value that is only "Next", optionally with a version or "App Router" ("Next", "next 14",
+ * "Next 14 App Router"): shorthand for Next.js. A bare "next" inside free text ("WordPress next to
+ * our CRM") is not, so it is not one of NEXT_PROFILE's whole terms.
+ */
+const NEXT_SHORTHAND = /^next(?:\s+v?\d+(?:\.\d+)*)?(?:\s+(?:with\s+)?(?:the\s+)?app\s+router)?$/i;
+
+/**
+ * Profiles of every known framework named in `framework` (whole terms only), in FRAMEWORK_PROFILES
+ * order: front-end frameworks first, then server back ends.
+ */
+function frameworkProfiles(framework: string): FrameworkProfile[] {
+  if (NEXT_SHORTHAND.test(framework.trim())) return [NEXT_PROFILE];
+  return FRAMEWORK_PROFILES.filter((profile) => containsTerm(framework, profile.terms));
+}
+
+/**
+ * i18n routing solution for a framework name (rule-based or client-preferred): that of the site
+ * framework, the first one named. The framework is matched by whole term: "WordPress next to our
+ * CRM" is not Next.js.
+ */
 function i18nLibrary(framework: string): string {
-  if (/astro/i.test(framework)) return "Astro i18n";
-  if (/next/i.test(framework)) return "next-intl";
-  return `${framework}'s i18n routing (confirmed in the architecture workflow)`;
+  return frameworkProfiles(framework)[0]?.i18n ?? `${framework}'s i18n routing (confirmed in the architecture workflow)`;
+}
+
+/** Languages the rule-based TypeScript tooling (Drizzle ORM, Auth.js, ESLint, tsc, Vitest) fits. */
+const JS_LANGUAGES = new Set(["TypeScript", "JavaScript"]);
+
+/** Lint/type-check and unit-test tooling of a language, in the workflow validation notation. */
+interface LanguageToolchain {
+  lint: string;
+  unit: string;
+}
+
+/** The catalog's TypeScript toolchain, as its validation entries name it. */
+const TYPESCRIPT_TOOLCHAIN: LanguageToolchain = { lint: "eslint + tsc", unit: "vitest" };
+
+/** Toolchains of the languages FRAMEWORK_PROFILES names besides TypeScript. */
+const LANGUAGE_TOOLCHAINS: Readonly<Record<string, LanguageToolchain>> = {
+  Python: { lint: "ruff + mypy", unit: "pytest" },
+  PHP: { lint: "PHP_CodeSniffer + PHPStan", unit: "PHPUnit" },
+  Ruby: { lint: "RuboCop", unit: "RSpec or Minitest" },
+  Go: { lint: "gofmt + go vet", unit: "go test" },
+  "C#": { lint: "dotnet format + .NET analyzers", unit: "xUnit" },
+  Java: { lint: "Checkstyle + javac", unit: "JUnit" },
+  Elixir: { lint: "mix format + Credo", unit: "ExUnit" },
+};
+
+function toolchain(language: string): LanguageToolchain {
+  return JS_LANGUAGES.has(language) ? TYPESCRIPT_TOOLCHAIN : (LANGUAGE_TOOLCHAINS[language] ?? TYPESCRIPT_TOOLCHAIN);
+}
+
+/**
+ * Languages of a stack: its language (the site framework's), then the language of every known
+ * server back end named with the framework in another language ("Next.js with Django REST" gives
+ * TypeScript and Python).
+ */
+export function stackLanguages(stack: Pick<StackRecommendation, "framework" | "language">): string[] {
+  const languages = [stack.language];
+  for (const profile of frameworkProfiles(stack.framework)) {
+    if (profile.server && !languages.includes(profile.language)) languages.push(profile.language);
+  }
+  return languages;
+}
+
+/**
+ * The stack's replacements for the TypeScript toolchain the workflow catalog names: the scaffold
+ * phrase for "TypeScript strict mode", and the lint/type-check and unit-test entries for the
+ * validation entries "eslint + tsc" and "vitest". A TypeScript-only stack gets the catalog's own
+ * wording back.
+ */
+export function stackToolchain(stack: Pick<StackRecommendation, "framework" | "language">): {
+  scaffold: string;
+  lint: string[];
+  unit: string[];
+} {
+  const languages = stackLanguages(stack);
+  return {
+    scaffold: listJoin(
+      languages.map((language) =>
+        JS_LANGUAGES.has(language) ? `${language} strict mode` : `${language} (strict type checking where available)`,
+      ),
+    ),
+    lint: languages.map((language) => toolchain(language).lint),
+    unit: languages.map((language) => toolchain(language).unit),
+  };
+}
+
+/** Rule-based data layer of an application: Drizzle ORM is a TypeScript library. */
+const DRIZZLE = "Drizzle ORM";
+/** TypeScript-only tools of the rule-based application stack. */
+const TYPESCRIPT_ONLY_TOOLS = [DRIZZLE, "Auth.js"] as const;
+/** The rule-based unit-test runner (DEFAULT_TESTING): a JavaScript/TypeScript runner. */
+const VITEST = "Vitest";
+
+/**
+ * Make the stack consistent with a framework that replaced the rule-based one (preferredStack or a
+ * mustUse framework). Every known framework named counts: the first is the site framework, and a
+ * server framework named with a front end ("Django backend with an Astro frontend") is its back end.
+ *
+ * - The language follows the site framework; the unit-test runner follows each language.
+ * - A server framework replaces the rule-based static or serverless hosting, and a CMS framework or
+ *   a server framework replaces the rule-based CMS as before (a CMS required by constraints.mustUse
+ *   is never changed here).
+ * - The data layer and auth belong to the server back end, or to the site framework without one:
+ *   when that is not TypeScript, Drizzle ORM is replaced by its ORM, or, for a static site
+ *   generator (Hugo, Jekyll) with no back end, by an ORM chosen with a separate back end, which a
+ *   dynamic profile (accounts, payments, a shop) then needs for its server work and hosting.
+ *
+ * Returns the rule-based rationale lines the override made obsolete (removed from draft.rationale),
+ * marked as superseded. A framework named together with others keeps its own lines.
+ */
+function reconcileFramework(
+  draft: Draft,
+  ruleFramework: string,
+  ruleLines: ReadonlySet<string>,
+  dynamic: boolean,
+): string[] {
+  const rule = frameworkProfiles(ruleFramework)[0];
+  const named = frameworkProfiles(draft.framework);
+  if (draft.framework === ruleFramework || (rule !== undefined && named.length === 1 && named[0] === rule)) return [];
+
+  const site = named[0];
+  const server = named.find((profile) => profile.server);
+  const frontEnd = site !== undefined && site !== server ? site : undefined;
+  const owner = server ?? site;
+
+  const obsolete: ((line: string) => boolean)[] = [];
+  const notes: string[] = [];
+  // Lines naming the replaced framework ("Astro: content-focused…", "…Astro with a serverless adapter…").
+  if (rule === undefined || !named.includes(rule)) {
+    const ruleName = rule?.name ?? ruleFramework;
+    obsolete.push((line) => line.includes(ruleName));
+  }
+
+  if (site !== undefined) {
+    draft.language = site.language;
+    const units = stackLanguages(draft).map((language) =>
+      JS_LANGUAGES.has(language) ? VITEST : toolchain(language).unit,
+    );
+    draft.testing = draft.testing.flatMap((tool) => (tool === VITEST ? units : [tool]));
+    if (frontEnd !== undefined && server !== undefined) {
+      notes.push(
+        `${frontEnd.name} is the site (front-end) framework, so the language is ${frontEnd.language}; ${server.name} is the back end (${server.language}).`,
+      );
+    }
+  }
+
+  if (owner !== undefined && !JS_LANGUAGES.has(owner.language)) {
+    obsolete.push((line) => TYPESCRIPT_ONLY_TOOLS.some((tool) => line.includes(tool)));
+    if (owner.server) {
+      if (draft.data !== null && draft.data.includes(DRIZZLE)) {
+        draft.data = draft.data.replace(DRIZZLE, `the ORM and migrations of ${owner.name}`);
+      }
+    } else {
+      if (draft.data !== null && draft.data.includes(DRIZZLE)) {
+        draft.data = draft.data.replace(DRIZZLE, "the ORM of a separate back end (chosen in the architecture workflow)");
+      }
+      if (dynamic) {
+        draft.hosting = `Static hosting for the ${owner.name} site plus application hosting for a separate back end (chosen in the architecture workflow) — final choice and account owned by client`;
+        notes.push(
+          `${owner.name} is a static site generator with no server runtime: the accounts, payments or database the project needs require a separate back end, chosen in the architecture workflow.`,
+        );
+      }
+    }
+  }
+
+  if (server !== undefined) {
+    const medusa = draft.hosting.includes("Medusa") ? " (plus Node hosting for Medusa if it is chosen)" : "";
+    const front = frontEnd !== undefined ? `, with the ${frontEnd.name} front end on static or serverless hosting or served by it` : "";
+    draft.hosting = `Application hosting for ${server.name} (${server.language}): PaaS or VPS${front} — final choice and account owned by client${medusa}`;
+    obsolete.push((line) => line.startsWith("Static output") || line.startsWith("Payments need server endpoints"));
+    notes.push(
+      `${server.name} needs an application server (${server.language}), so it replaces the rule-based static or serverless hosting.`,
+    );
+  }
+
+  const cmsOwner = named.find((profile) => profile.cms === true) ?? server;
+  const ruleCms = draft.cms === GIT_CMS || draft.cms === HEADLESS_CMS ? draft.cms : null;
+  if (cmsOwner !== undefined && ruleCms !== null && (cmsOwner.cms === true || ruleCms === GIT_CMS)) {
+    draft.alternatives.unshift(`${ruleCms} (rule-based recommendation)`);
+    draft.cms =
+      cmsOwner.cms === true
+        ? `${cmsOwner.name} (the framework is the CMS)`
+        : `${cmsOwner.name} admin or a headless CMS (chosen in the architecture workflow)`;
+    obsolete.push((line) => line.startsWith("Git-based CMS") || line.startsWith("Headless CMS"));
+    notes.push(
+      cmsOwner.cms === true
+        ? `${cmsOwner.name} is itself a CMS, so it replaces the rule-based CMS (${ruleCms}).`
+        : `A Git-based CMS edits a static site's repository, so with ${cmsOwner.name} the CMS is its admin or a headless CMS.`,
+    );
+  }
+
+  const superseded: string[] = [];
+  draft.rationale = draft.rationale.filter((line) => {
+    if (!ruleLines.has(line) || !obsolete.some((test) => test(line))) return true;
+    superseded.push(`Superseded by the framework override (${draft.framework}): ${line}`);
+    return false;
+  });
+  draft.rationale.push(...notes);
+  return superseded;
 }
 
 /**
@@ -314,7 +562,8 @@ function listJoin(items: readonly string[]): string {
 /**
  * Apply platforms required by constraints.mustUse. A hard requirement is never silently
  * contradicted: the CMS or commerce layer is set to the required platform, a required framework
- * replaces the rule-based one (unless constraints.preferredStack names a framework), and a hosted
+ * replaces the rule-based one (unless constraints.preferredStack names a framework; the stack is
+ * then `overridden` with frameworkSource "mustUse", see reconcileFramework), and a hosted
  * site builder is recorded without switching the framework, as whether the site is built in it is
  * an architecture decision. Each applied requirement is listed in constraintNotes, and whatever it
  * replaces is kept first among the alternatives: the rule-based choice labelled "(rule-based
@@ -397,6 +646,8 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
           `${platform.name} is required by constraints.mustUse and replaces the rule-based framework (${draft.framework}); compatibility with the remaining stack is validated in the architecture workflow.`,
         );
         draft.framework = platform.name;
+        draft.overridden = true;
+        draft.frameworkSource = "mustUse";
         break;
     }
   }
@@ -407,6 +658,8 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
   const sources = migrationSourcePlatforms(brief, profile);
   const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
   const draft = baseStack(profile, excluded);
+  const ruleFramework = draft.framework;
+  const ruleLines = new Set(draft.rationale);
   const commerce = draft.data !== null && draft.data.startsWith("Commerce platform:");
   for (const platform of sources) {
     if (platform.layer === "commerce" && commerce) {
@@ -423,6 +676,7 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     const original = draft.framework;
     draft.framework = preferred;
     draft.overridden = true;
+    draft.frameworkSource = "preferredStack";
     draft.rationale.push(
       `Framework overridden by client preference (constraints.preferredStack = "${preferred}"); rule-based choice was ${original}. Compatibility with the remaining stack is validated in the architecture workflow.`,
     );
@@ -430,6 +684,10 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
       draft.alternatives.unshift(`${original} (rule-based recommendation)`);
     }
   }
+
+  // The rules' framework lines are superseded, not listed first, and the language, hosting and
+  // CMS follow the final framework.
+  const superseded = reconcileFramework(draft, ruleFramework, ruleLines, isDynamicProfile(profile));
 
   // Multilingual sites need locale-aware routing; the solution depends on the FINAL framework
   // (after any client override). Several locales imply multilingual even without the capability.
@@ -445,5 +703,6 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     draft.rationale.push(`Hosting set by client constraint (constraints.hosting = "${hosting}").`);
   }
 
+  draft.rationale.push(...superseded);
   return draft;
 }

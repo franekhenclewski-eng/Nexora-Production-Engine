@@ -110,8 +110,13 @@ export interface StackRecommendation {
   testing: string[];
   rationale: string[];
   alternatives: string[];
-  /** True when constraints.preferredStack overrode the rule-based choice. */
+  /**
+   * True when the brief overrode the rule-based framework: constraints.preferredStack, or a
+   * framework required by constraints.mustUse.
+   */
   overridden: boolean;
+  /** Which brief field overrode the framework; present only when `overridden` is true. */
+  frameworkSource?: "preferredStack" | "mustUse";
   /**
    * Choices fixed by the brief rather than by the rules: platforms required by constraints.mustUse
    * and current platforms of a migration that are not recommended again. Each note is also a

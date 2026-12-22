@@ -80,7 +80,9 @@ describe("plans#2: constraints.mustUse platforms are applied to the stack", () =
   it("a required framework replaces the rule-based one unless preferredStack names one", () => {
     const next = buildPlan(brief(["Blog"], { constraints: { mustUse: ["Next.js"] } }));
     expect(next.stack.framework).toBe("Next.js");
-    expect(next.stack.overridden).toBe(false);
+    // Part I P12 (finding 001): a required framework is an override from constraints.mustUse.
+    expect(next.stack.overridden).toBe(true);
+    expect(next.stack.frameworkSource).toBe("mustUse");
     expect(next.assumptions.some((entry) => /^stack: Next\.js is required/.test(entry))).toBe(true);
     const preferred = buildPlan(brief(["Blog"], { constraints: { mustUse: ["Next.js"], preferredStack: "SvelteKit" } }));
     expect(preferred.stack.framework).toBe("SvelteKit");
