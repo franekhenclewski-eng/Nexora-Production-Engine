@@ -101,7 +101,7 @@ describe("example briefs", () => {
     const plan = buildPlan(example("eshop-handmade.yaml"));
     const payment = plan.dependencies.find((dep) => dep.id === "payment-provider-account");
     expect(payment?.reason).toContain("Przelewy24");
-    expect(plan.gaps.find((gap) => gap.id === "domain-hosting")?.assumption).toMatch(/serverless/);
+    expect(plan.gaps.find((gap) => gap.id === "hosting")?.assumption).toMatch(/serverless/);
   });
 
   it("member-portal: UK audience gets the privacy gap and the AI feature gets a scope gap", () => {
@@ -238,7 +238,7 @@ describe("cross-module consistency", () => {
   });
 
   it("uses dynamic-hosting wording only for projects with a server runtime", () => {
-    const hosting = (plan: ProjectPlan): string => plan.gaps.find((gap) => gap.id === "domain-hosting")?.assumption ?? "";
+    const hosting = (plan: ProjectPlan): string => plan.gaps.find((gap) => gap.id === "hosting")?.assumption ?? "";
     expect(hosting(buildPlan(brief(["Contact form"])))).toMatch(/static hosting/);
     expect(hosting(buildPlan(brief(["Member login"])))).toMatch(/serverless/);
   });

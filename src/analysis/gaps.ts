@@ -1,7 +1,8 @@
 import type { ProjectBrief } from "../brief/schema.js";
-import type { Capability, Classification, GapSeverity, ProjectProfile, RequirementGap } from "../types.js";
-import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
-import { migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
+import type { Capability, Classification, GapSeverity, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
+import { containsTerm, excludedCapabilities, normalizeFeatures, normalizeText } from "./features.js";
+import { migrationSourcePlatforms, mustUsePlatforms, platformsIn } from "../stack/select.js";
+import type { KnownPlatform } from "../stack/select.js";
 import { isDynamicProfile } from "./profile.js";
 
 /**
@@ -712,9 +713,198 @@ function productCatalogAssumption(brief: ProjectBrief, classification: Classific
 }
 
 /**
+ * Project types whose archetype has neither a shop nor user accounts. Given explicitly next to a
+ * requirement for one of them, the brief contradicts itself: inferred, the type would follow the
+ * capability (see TYPE_DECIDING_CAPABILITIES).
+ */
+const CONTENT_PROJECT_TYPES: readonly ProjectType[] = ["marketing-site", "landing-page", "portfolio", "blog-content"];
+
+/** Capabilities that decide an inferred project type, with that type, in classifyProject's order. */
+const TYPE_DECIDING_CAPABILITIES: ReadonlyArray<readonly [Capability, ProjectType]> = [
+  ["e-commerce", "e-commerce"],
+  ["user-accounts", "web-application"],
+];
+
+/**
+ * Stack layer a required platform fills. A CMS and a hosted site builder fill the same one (the
+ * stack's CMS layer, see applyMustUsePlatforms in stack/select.ts).
+ */
+type ConflictLayer = "framework" | "content" | "commerce";
+
+const CONFLICT_LAYERS: readonly ConflictLayer[] = ["framework", "content", "commerce"];
+
+const CONFLICT_LAYER_LABELS: Readonly<Record<ConflictLayer, string>> = {
+  framework: "site framework",
+  content: "CMS or site builder",
+  commerce: "commerce platform",
+};
+
+/** Names of the platforms in one layer, in the given (KNOWN_PLATFORMS) order. */
+function namesInLayer(platforms: readonly KnownPlatform[], layer: ConflictLayer): string[] {
+  return platforms
+    .filter((platform) => (platform.layer === "cms" || platform.layer === "builder" ? "content" : platform.layer) === layer)
+    .map((platform) => platform.name);
+}
+
+/**
+ * Blocking gaps for requirements that contradict each other (NX-AUD-003). A contradiction is never
+ * resolved by an assumption: only the client knows which requirement applies, so the plan is blocked
+ * on the question. Detected deterministically:
+ * - capability-conflict: a capability the plan builds (from a feature, constraints.mustUse or
+ *   project.type) that a feature explicitly rules out ("No online shop", see excludedCapabilities);
+ * - project-type-conflict: an explicit content type (marketing site, landing page, portfolio, blog)
+ *   next to a shop or user accounts, which make it an e-commerce or web-application project;
+ * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
+ *   two commerce platforms, two frameworks);
+ * - preferred-stack-conflict: constraints.preferredStack, which replaces the framework, without a
+ *   framework that constraints.mustUse requires, or naming a different platform for a layer that
+ *   constraints.mustUse fills.
+ */
+function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
+  const gaps: RequirementGap[] = [];
+  const features = normalizeFeatures(brief.features);
+  const quote = (text: string): string => `"${text}"`;
+
+  const conflicting = excludedCapabilities(features).filter((capability) => profile.capabilities.includes(capability));
+  if (conflicting.length > 0) {
+    const required = mustUseCapabilities(brief);
+    const details = conflicting.map((capability) => {
+      const requiredBy = features.filter((feature) => feature.capabilities.includes(capability)).map((feature) => quote(feature.source));
+      if (required.includes(capability)) requiredBy.push("constraints.mustUse");
+      if (requiredBy.length === 0) requiredBy.push(`project.type "${profile.type}"`);
+      const ruledOutBy = features
+        .filter((feature) => excludedCapabilities([feature]).includes(capability))
+        .map((feature) => quote(feature.source));
+      return `${capability} (required by ${requiredBy.join(", ")}; ruled out by ${ruledOutBy.join(", ")})`;
+    });
+    gaps.push({
+      id: "capability-conflict",
+      field: "features",
+      severity: "blocking",
+      question: `The brief both requires and rules out ${details.join("; ")}: which applies?`,
+    });
+  }
+
+  const type = brief.project.type;
+  if (type !== undefined && CONTENT_PROJECT_TYPES.includes(type)) {
+    const signals = TYPE_DECIDING_CAPABILITIES.filter(([capability]) => profile.capabilities.includes(capability));
+    const [first] = signals;
+    if (first !== undefined) {
+      gaps.push({
+        id: "project-type-conflict",
+        field: "project.type",
+        severity: "blocking",
+        question: `The project type is given as "${type}", but the brief requires ${signals.map(([capability]) => capability).join(" and ")}, which point to the "${first[1]}" type: which type applies?`,
+      });
+    }
+  }
+
+  const mustUse = mustUsePlatforms(brief);
+  const crowded = CONFLICT_LAYERS.map((layer) => [layer, namesInLayer(mustUse, layer)] as const).filter(
+    ([, names]) => names.length > 1,
+  );
+  if (crowded.length > 0) {
+    gaps.push({
+      id: "must-use-conflict",
+      field: "constraints.mustUse",
+      severity: "blocking",
+      question: `constraints.mustUse requires several platforms for one stack layer (${crowded
+        .map(([layer, names]) => `${CONFLICT_LAYER_LABELS[layer]}: ${names.join(", ")}`)
+        .join("; ")}): which one is used${crowded.length > 1 ? " in each layer" : ""}?`,
+    });
+  }
+
+  const preferred = brief.constraints?.preferredStack;
+  if (preferred !== undefined) {
+    const named = platformsIn([preferred]);
+    const overridden = CONFLICT_LAYERS.flatMap((layer) => {
+      const inPreferred = namesInLayer(named, layer);
+      // The preferred stack always replaces the framework; other layers only when it names one.
+      if (layer !== "framework" && inPreferred.length === 0) return [];
+      return namesInLayer(mustUse, layer).filter((name) => !inPreferred.includes(name));
+    });
+    if (overridden.length > 0) {
+      gaps.push({
+        id: "preferred-stack-conflict",
+        field: "constraints.preferredStack",
+        severity: "blocking",
+        question: `The preferred stack ("${preferred}") leaves out ${overridden.join(", ")}, required by constraints.mustUse: which applies?`,
+      });
+    }
+  }
+  return gaps;
+}
+
+/**
+ * Hosts shared by many sites (social networks, site builders' free subdomains, page hosts): a
+ * website address under one of them is a page on someone else's domain, not the client's own.
+ */
+const SHARED_HOSTS = [
+  "facebook.com",
+  "fb.com",
+  "instagram.com",
+  "linkedin.com",
+  "twitter.com",
+  "x.com",
+  "tiktok.com",
+  "youtube.com",
+  "pinterest.com",
+  "google.com",
+  "goo.gl",
+  "business.site",
+  "linktr.ee",
+  "wixsite.com",
+  "wix.com",
+  "webflow.io",
+  "squarespace.com",
+  "wordpress.com",
+  "blogspot.com",
+  "weebly.com",
+  "jimdosite.com",
+  "jimdofree.com",
+  "webnode.page",
+  "webnode.com",
+  "strikingly.com",
+  "carrd.co",
+  "godaddysites.com",
+  "myshopify.com",
+  "etsy.com",
+  "allegro.pl",
+  "booksy.com",
+  "znanylekarz.pl",
+  "github.io",
+  "gitlab.io",
+  "netlify.app",
+  "vercel.app",
+  "pages.dev",
+  "web.app",
+  "firebaseapp.com",
+  "herokuapp.com",
+];
+
+/**
+ * The client's own domain from a website address validated by the brief schema, or undefined
+ * when the address is not plausibly one: a page below the root ("https://www.facebook.com/fabrikam")
+ * or a host under a shared platform (SHARED_HOSTS: "fabrikam.wixsite.com").
+ */
+function ownDomain(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  const host = parsed.hostname;
+  if (parsed.pathname !== "/" && parsed.pathname !== "") return undefined;
+  if (SHARED_HOSTS.some((shared) => host === shared || host.endsWith(`.${shared}`))) return undefined;
+  return host;
+}
+
+/**
  * Identify missing but necessary requirements. Every non-blocking gap carries an explicit
  * assumption NEXORA proceeds with; blocking gaps (decisions only the client can make, e.g.
- * financial/legal) carry none. Result order: blocking, important, optional — stable within each.
+ * financial/legal, or requirements that contradict each other, see conflictGaps) carry none. Result order: blocking, important, optional — stable within each.
  */
 export function analyzeGaps(
   brief: ProjectBrief,
@@ -722,7 +912,7 @@ export function analyzeGaps(
   classification: Classification,
   options: AnalyzeGapsOptions = {},
 ): RequirementGap[] {
-  const gaps: RequirementGap[] = [];
+  const gaps: RequirementGap[] = conflictGaps(brief, profile);
   const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
 
   // Project type inferred rather than given.
@@ -969,19 +1159,53 @@ export function analyzeGaps(
     });
   }
 
-  if (!brief.constraints?.hosting) {
-    const domain = classification.hasExistingSite
-      ? "The existing domain is reused"
-      : "The client owns or will purchase the domain";
-    const hosting = isDynamicProfile(profile)
-      ? "managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
-      : "free-tier static hosting is used where the stack allows it";
+  // The domain and the hosting are separate decisions (NX-AUD-043): naming a hosting provider does
+  // not say which domain the site uses. A domain given in the brief (business.domain) settles it; a
+  // known current address on the client's own domain (business.existingWebsite) leaves only its
+  // reuse to confirm; one on a shared platform or below the root (a social profile, a builder's
+  // free subdomain) tells nothing about the client's domain, so the question stays.
+  const existingWebsite = brief.business?.existingWebsite;
+  const currentDomain = ownDomain(existingWebsite);
+  if (brief.business?.domain === undefined && currentDomain !== undefined) {
     gaps.push({
-      id: "domain-hosting",
+      id: "domain",
+      field: "business.domain",
+      severity: "optional",
+      question: `Is the current domain (${currentDomain}) kept for the new website?`,
+      assumption: `The existing domain ${currentDomain} is reused.`,
+    });
+  } else if (brief.business?.domain === undefined && existingWebsite !== undefined) {
+    gaps.push({
+      id: "domain",
+      field: "business.domain",
+      severity: "important",
+      question: `The current website (${existingWebsite}) is not on a domain of its own: do you own a domain for the new website, or should one be registered?`,
+      assumption: "The client owns or will purchase the domain; any purchase remains the client's decision.",
+    });
+  } else if (brief.business?.domain === undefined) {
+    gaps.push({
+      id: "domain",
+      field: "business.domain",
+      severity: "important",
+      question: classification.hasExistingSite
+        ? "Which domain does the current website use, and is it kept for the new website?"
+        : "Do you own a domain for the website, or should one be registered?",
+      assumption: classification.hasExistingSite
+        ? "The existing domain is reused."
+        : "The client owns or will purchase the domain; any purchase remains the client's decision.",
+    });
+  }
+
+  if (!brief.constraints?.hosting) {
+    const hosting = isDynamicProfile(profile)
+      ? "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
+      : "Free-tier static hosting is used where the stack allows it";
+    gaps.push({
+      id: "hosting",
       field: "constraints.hosting",
       severity: "important",
-      question: "Do you own a domain, and is there a preferred or existing hosting provider?",
-      assumption: `${domain}; ${hosting}. Any purchase remains the client's decision.`,
+      question: "Is there a preferred or existing hosting provider?",
+      assumption: `${hosting}. Any purchase remains the client's decision.`,
     });
   }
 

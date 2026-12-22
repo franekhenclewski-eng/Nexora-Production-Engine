@@ -115,7 +115,7 @@ AI, dashboard, ...) stay custom.
 | --- | --- | --- |
 | `ready-to-start` | No gaps | Execute workflows |
 | `ready-with-assumptions` | Only non-blocking gaps, each with a documented assumption | Execute workflows; assumptions visible in plan |
-| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction) | Ask only the blocking questions (CLI exit code 2) |
+| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction, requirements that contradict each other) | Ask only the blocking questions (CLI exit code 2) |
 
 ## 5. Extension points
 

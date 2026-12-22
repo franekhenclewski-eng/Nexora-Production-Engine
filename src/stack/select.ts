@@ -87,7 +87,7 @@ export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
 ];
 
 /** Known platforms named in the texts, in KNOWN_PLATFORMS order, without duplicates. */
-function platformsIn(texts: readonly string[]): KnownPlatform[] {
+export function platformsIn(texts: readonly string[]): KnownPlatform[] {
   const found = new Map<string, KnownPlatform>();
   for (const platform of KNOWN_PLATFORMS) {
     if (!found.has(platform.name) && texts.some((text) => containsTerm(text, [platform.term]))) {

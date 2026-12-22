@@ -1910,14 +1910,15 @@ function negatedRunStart(words: readonly string[], end: number): number {
 function stripTrailingNegation(clause: string): {
   text: string;
   negated: boolean;
+  spans: NegatedSpan[];
 } {
   const match = TRAILING_NEGATION.exec(clause);
-  if (!match) return { text: clause, negated: false };
+  if (!match) return { text: clause, negated: false, spans: [] };
   const before = clause.slice(0, match.index).split(" ").filter(Boolean);
   let start = negatedRunStart(before, before.length);
   // "Booking fee not required": the fee is not needed, the booking is.
   if (start < 0 || negatesFee(before.slice(start)))
-    return { text: clause, negated: false };
+    return { text: clause, negated: false, spans: [] };
   while (start >= 2 && LIST_CONNECTORS.has(before[start - 1] ?? "")) {
     const previous = negatedRunStart(before, start - 1);
     if (previous < 0) break;
@@ -1927,6 +1928,7 @@ function stripTrailingNegation(clause: string): {
   return {
     text: [...before.slice(0, start), after].join(" ").trim(),
     negated: true,
+    spans: [{ words: before.slice(start), context: before.slice(start) }],
   };
 }
 
@@ -1987,13 +1989,19 @@ function waivesRequirementOnly(negatedWords: readonly string[]): boolean {
   );
 }
 
-/** Remove negated capability wording ("no online payments", "bez logowania") from a normalized clause. */
+/**
+ * Remove negated capability wording ("no online payments", "bez logowania") from a normalized clause.
+ * `spans` holds the negated words of each negation (without the negator), except a waived
+ * requirement that keeps its transaction ("Book without registration").
+ */
 function stripLeadingNegations(clause: string): {
   text: string;
   negated: boolean;
+  spans: NegatedSpan[];
 } {
   const words = clause.split(" ").filter(Boolean);
   const kept: string[] = [];
+  const spans: NegatedSpan[] = [];
   let negated = false;
   for (let index = 0; index < words.length; index++) {
     const word = words[index] ?? "";
@@ -2018,10 +2026,25 @@ function stripLeadingNegations(clause: string): {
         BROWSE_SHOP.test(words.slice(index + 1).join(" ")))
     ) {
       kept.push("online");
+    } else {
+      spans.push({
+        words: words.slice(index + 1, end + 1),
+        context: words.slice(index + 1),
+      });
     }
     index = end;
   }
-  return { text: kept.join(" "), negated };
+  return { text: kept.join(" "), negated, spans };
+}
+
+/** Words a negation covers (without the negator), and the clause from their start on. */
+interface NegatedSpan {
+  words: string[];
+  /**
+   * The negated words and the rest of their clause: capability wording may run past the negation's
+   * scope ("No newsletter sign-up" negates "newsletter sign"; "sign up" is still wording).
+   */
+  context: string[];
 }
 
 /**
@@ -2085,6 +2108,11 @@ function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
 interface PreparedFeature {
   /** Normalized text without negated and on-site payment wording; clauses joined by " | ". */
   text: string;
+  /**
+   * The negated wording itself, one entry per negation ("no newsletter pop ups" -> "newsletter pop
+   * ups"; "Rezerwacje online - niepotrzebne" -> "rezerwacje online"): what the feature may rule out.
+   */
+  negatedSpans: NegatedSpan[];
   /** True when negated capability wording was removed ("No user accounts", "Bez newslettera"). */
   negated: boolean;
   /**
@@ -2109,6 +2137,7 @@ function prepareFeature(feature: string): PreparedFeature {
   const clauses: string[] = [];
   // Per clause: does the raw clause hold a hyphenated "no-" compound (see negatesWholeClause)?
   const hyphenated: boolean[] = [];
+  const spans: NegatedSpan[][] = [];
   for (const raw of feature.split(CLAUSE_BREAK)) {
     let compound = HYPHENATED_NEGATOR.test(raw);
     let clause = normalizeText(raw)
@@ -2120,22 +2149,26 @@ function prepareFeature(feature: string): PreparedFeature {
       })
       .replace(/\s+/g, " ")
       .trim();
-    // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous one.
+    // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous
+    // one (whose own negations are taken again with it).
     if (clauses.length > 0 && TRAILING_NEGATION.exec(clause)?.index === 0) {
       clause = `${clauses.pop() ?? ""} ${clause}`;
       compound = hyphenated.pop() ?? false;
+      spans.pop();
     }
     const trailing = stripTrailingNegation(clause);
     const leading = stripLeadingNegations(trailing.text);
     negated ||= trailing.negated || leading.negated;
     clauses.push(leading.text);
     hyphenated.push(compound);
+    spans.push([...trailing.spans, ...leading.spans]);
   }
   const kept = clauses
     .map((text, index) => ({ text, hyphenated: hyphenated[index] ?? false }))
     .filter((clause) => clause.text !== "");
   return {
     text: kept.map((clause) => clause.text).join(" | "),
+    negatedSpans: spans.flat(),
     negated,
     negatedOnly:
       kept.length > 0 &&
@@ -2958,4 +2991,95 @@ export function collectCapabilities(
   features: NormalizedFeature[],
 ): Capability[] {
   return canonicalOrder(features.flatMap((feature) => feature.capabilities));
+}
+
+/**
+ * Words that may stand next to capability wording in a negation without narrowing it: "No online
+ * shop", "Bez sklepu internetowego", "No customer login", "Nie potrzebujemy newslettera". Any other
+ * word names a part or a qualifier of the capability ("No newsletter pop-ups", "No social login",
+ * "No live chat bots", "No shop discounts"), which rules out only that part.
+ */
+const GENERIC_NEGATED_WORD =
+  /^(?:a|an|the|any|our|your|online|internet|web|site|websites?|pages?|sections?|features?|functions?|functionality|options?|modules?|systems?|tools?|platforms?|integrations?|integrated|needed|required|necessary|wanted|planned|yet|at|all|customers?|clients?|users?|members?|internetow[a-z]*|stron[a-z]*|sekcj[a-z]*|funkcj[a-z]*|opcj[a-z]*|modul[a-z]*|system[a-z]*|narzedz[a-z]*|platform[a-z]*|integracj[a-z]*|klient[a-z]*|uzytkownik[a-z]*|potrzebujemy|planujemy|chcemy|przewidujemy|potrzebn[a-z]*|wymagan[a-z]*)$/;
+
+/**
+ * True when every word of a negated span is capability wording (NEGATABLE_GROUPS), a list
+ * connector, a need word or a generic word (GENERIC_NEGATED_WORD): the negation covers the
+ * capability itself, not a part or qualifier of it.
+ */
+function negatesWholeCapability(span: NegatedSpan): boolean {
+  const context = span.context.join(" ");
+  const covered = new Set<number>();
+  for (const [, terms] of NEGATABLE_GROUPS) {
+    for (const term of terms) {
+      for (const match of context.matchAll(
+        new RegExp(cachedTerm(term).source, "g"),
+      )) {
+        const first = context.slice(0, match.index).split(" ").length - 1;
+        const count = match[0].trim().split(" ").length;
+        for (let at = first; at < first + count; at++) covered.add(at);
+      }
+    }
+  }
+  return span.words.every(
+    (word, index) =>
+      covered.has(index) ||
+      LIST_CONNECTORS.has(word) ||
+      NEED_WORDS.has(word) ||
+      GENERIC_NEGATED_WORD.test(word),
+  );
+}
+
+/** Multilingual wording that names more than one language ("No translations"), not one version ("No English version"). */
+const ONE_LANGUAGE =
+  /english|german|french|polish|ukrainian|spanish|angielsk|niemieck|w jezyku/;
+const WHOLE_MULTILINGUAL_TERMS = CAPABILITY_KEYWORDS.multilingual.filter(
+  (term) => !ONE_LANGUAGE.test(term),
+);
+/** Capabilities a negation in a booking or shop feature waives as a manner ("Online booking, no payments"). */
+const MANNER_CAPABILITIES: ReadonlySet<Capability> = new Set([
+  "payments",
+  "user-accounts",
+]);
+
+/**
+ * Capabilities the brief explicitly rules out: those a negation in any feature names ("No user
+ * accounts", "Bez sklepu i płatności online", "Contact form, no newsletter"), taken from the negated
+ * wording alone, so "No live chat - ask in our store" rules out the chat, not the shop. A bare shop
+ * word counts as the shop ("No shop or payments" rules out e-commerce and payments), as it does for
+ * the negation itself. Payments count only when named: "No e-commerce" rules out the shop, not a
+ * donation form. Not ruled out:
+ * - a part or qualifier of a capability (negatesWholeCapability): "No newsletter pop-ups", "No social
+ *   login"; nor one language version ("No English version") for multilingual;
+ * - a capability the same feature keeps, and a waived requirement or payment of a booking or shop
+ *   feature ("Book without registration", "Rezerwacja online bez logowania", "Online booking, no
+ *   payments"): the negation says how, not whether.
+ * In CAPABILITIES order, without duplicates.
+ */
+export function excludedCapabilities(
+  features: readonly NormalizedFeature[],
+): Capability[] {
+  return canonicalOrder(
+    features.flatMap((feature) => {
+      const kept = new Set(feature.capabilities);
+      const transaction = kept.has("booking") || kept.has("e-commerce");
+      return prepareFeature(feature.source)
+        .negatedSpans.filter(negatesWholeCapability)
+        .flatMap(({ words }) => {
+          const span = words.join(" ");
+          const groups = termGroups(span);
+          const named = new Set(matchCapabilities(span));
+          if (groups.has("e-commerce")) named.add("e-commerce");
+          if (!groups.has("payments")) named.delete("payments");
+          if (!containsTerm(span, WHOLE_MULTILINGUAL_TERMS))
+            named.delete("multilingual");
+          return [...named];
+        })
+        .filter(
+          (capability) =>
+            !kept.has(capability) &&
+            !(transaction && MANNER_CAPABILITIES.has(capability)),
+        );
+    }),
+  );
 }

@@ -174,18 +174,18 @@ describe("engine logic regressions", () => {
     );
     expect(members.stack.framework).toBe("Next.js (App Router)");
     expect(members.stack.data).not.toBeNull();
-    expect(gap(members, "domain-hosting")?.assumption).toMatch(/serverless/);
+    expect(gap(members, "hosting")?.assumption).toMatch(/serverless/);
 
     const hotel = buildPlan(brief(["Room booking", "Pay deposit online"], { constraints: { mustUse: ["Stripe"] } }));
     expect(hotel.profile.capabilities).toContain("payments");
     expect(hotel.stack.hosting).toMatch(/Serverless/);
     expect(hotel.stack.hosting).not.toMatch(/^Static hosting/);
-    expect(gap(hotel, "domain-hosting")?.assumption).toMatch(/serverless/);
+    expect(gap(hotel, "hosting")?.assumption).toMatch(/serverless/);
     expect(workflow(hotel, "performance-optimization")?.mode).toBe("configure");
 
     const brochure = buildPlan(brief(["Contact form"]));
     expect(brochure.stack.hosting).toMatch(/^Static hosting/);
-    expect(gap(brochure, "domain-hosting")?.assumption).toMatch(/static hosting/);
+    expect(gap(brochure, "hosting")?.assumption).toMatch(/static hosting/);
   });
 
   it("a language school's course offer is not a multilingual site", () => {

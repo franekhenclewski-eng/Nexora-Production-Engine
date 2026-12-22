@@ -71,11 +71,18 @@
       "assumption": "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review."
     },
     {
-      "id": "domain-hosting",
+      "id": "domain",
+      "field": "business.domain",
+      "severity": "important",
+      "question": "Do you own a domain for the website, or should one be registered?",
+      "assumption": "The client owns or will purchase the domain; any purchase remains the client's decision."
+    },
+    {
+      "id": "hosting",
       "field": "constraints.hosting",
       "severity": "important",
-      "question": "Do you own a domain, and is there a preferred or existing hosting provider?",
-      "assumption": "The client owns or will purchase the domain; managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision."
+      "question": "Is there a preferred or existing hosting provider?",
+      "assumption": "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision."
     },
     {
       "id": "deadline",
@@ -102,7 +109,8 @@
   "assumptions": [
     "product-catalog: Up to ~100 products, entered and managed in the commerce platform's admin panel.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
-    "domain-hosting: The client owns or will purchase the domain; managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
+    "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
+    "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
     "deadline: No fixed deadline: a standard timeline is estimated per workflow phase in the plan.",
     "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
