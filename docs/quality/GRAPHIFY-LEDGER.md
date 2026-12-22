@@ -97,7 +97,7 @@ know. So a new field takes two PRs:
 
 When `--update` reopens a dismissed entry (GF-0045, step 3 below), it keeps `state` and `duplicateOf` valid:
 
-- an entry that has a `state` gets `state: reopened`; an entry without one gets none;
+- the entry gets `state: reopened`, also when it had no `state` before;
 - a duplicate whose canonical entry is not reopened by the same review is detached from it: `duplicateOf` is removed, its
   `state` becomes `reopened`, and its `notes` name the former canonical entry. Only `user-decision:` evidence cited on
   the duplicate itself keeps it dismissed: the canonical entry's does not prevent this reopen;
@@ -106,8 +106,7 @@ When `--update` reopens a dismissed entry (GF-0045, step 3 below), it keeps `sta
   reopened with their canonical entry"; without `--update` it names each one
   that recording the triaged review would reopen.
 
-`--update` writes no `history` item for these changes yet; P25 adds that, and `state: reopened` for an entry that had
-no `state`.
+`--update` also adds a `history` item for each entry it reopens and removes its `resolvedAt`.
 
 ## Procedure after every push
 
