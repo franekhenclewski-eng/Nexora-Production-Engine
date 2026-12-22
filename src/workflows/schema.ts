@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { CAPABILITIES, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
+import { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
 import type { WorkflowCondition, WorkflowDefinition } from "../types.js";
-
-export const BUDGET_TIERS = ["low", "medium", "high"] as const;
-export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
 
 const nonEmptyString = z.string().trim().min(1);
 
@@ -54,13 +51,23 @@ export const WorkflowDefinitionSchema = z.strictObject({
     .default({ configure: [], redesign: [] }),
 });
 
-/** Compile-time guarantee that the parsed schema output satisfies the shared contract. */
-type AssertAssignable<Actual extends Expected, Expected> = Actual;
+/** Compile-time check that Actual is assignable to Expected; used in both directions, it ties a schema to its type. */
+export type AssertAssignable<Actual extends Expected, Expected> = Actual;
+
+/** Compile-time guarantee, in both directions, that the schemas and the shared contract describe the same data. */
 export type _WorkflowDefinitionContractCheck = AssertAssignable<
   z.output<typeof WorkflowDefinitionSchema>,
   WorkflowDefinition
 >;
+export type _WorkflowDefinitionTypeCheck = AssertAssignable<
+  WorkflowDefinition,
+  z.output<typeof WorkflowDefinitionSchema>
+>;
 export type _WorkflowConditionContractCheck = AssertAssignable<
   z.output<typeof WorkflowConditionSchema>,
   WorkflowCondition
+>;
+export type _WorkflowConditionTypeCheck = AssertAssignable<
+  WorkflowCondition,
+  z.output<typeof WorkflowConditionSchema>
 >;

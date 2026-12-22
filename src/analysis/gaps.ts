@@ -244,8 +244,11 @@ const BOOKING_EXAMPLES: Readonly<Record<BookingKind, readonly string[]>> = {
  * appointment scheduler. The booking features decide first, then the industry, then the purpose.
  * Shared by the booking-provider gap and dependency so their examples agree.
  */
-export function bookingContext(brief: ProjectBrief): { kind: BookingKind; examples: readonly string[] } {
-  const bookingFeatures = normalizeFeatures(brief.features)
+export function bookingContext(
+  brief: ProjectBrief,
+  features: readonly NormalizedFeature[],
+): { kind: BookingKind; examples: readonly string[] } {
+  const bookingFeatures = features
     .filter((feature) => feature.capabilities.includes("booking"))
     .map((feature) => feature.source)
     .join("\n");
@@ -353,6 +356,7 @@ const EU_REGION_TERMS = [
  */
 export function namedProviders(
   brief: ProjectBrief,
+  features: readonly NormalizedFeature[],
   capability: Extract<Capability, "payments" | "booking">,
 ): string[] {
   const terms = capability === "payments" ? PAYMENT_PROVIDER_TERMS : BOOKING_PROVIDER_TERMS;
@@ -367,7 +371,7 @@ export function namedProviders(
         ? containsTerm(entry, PROVIDER_ROLE_TERMS.payments) && !containsTerm(entry, PAYMENT_METHOD_TERMS)
         : containsTerm(withoutBookingChannels(entry), PROVIDER_ROLE_TERMS.booking)),
   );
-  const fromFeatures = normalizeFeatures(brief.features)
+  const fromFeatures = features
     .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
     .map((feature) => feature.source);
   return [...new Set([...fromMustUse, ...fromFeatures])];
@@ -377,8 +381,8 @@ export function namedProviders(
  * constraints.mustUse entries that name a calendar or OTA listing channel but no booking system
  * ("Google Calendar", "Booking.com"): the booking system integrates them, they are not it (GF-0037).
  */
-export function bookingChannels(brief: ProjectBrief): string[] {
-  const named = new Set(namedProviders(brief, "booking"));
+export function bookingChannels(brief: ProjectBrief, features: readonly NormalizedFeature[]): string[] {
+  const named = new Set(namedProviders(brief, features, "booking"));
   return (brief.constraints?.mustUse ?? []).filter(
     (entry) => containsTerm(entry, BOOKING_CHANNEL_TERMS) && !named.has(entry),
   );
@@ -676,16 +680,16 @@ function deadlineFeasibilityGap(deadline: string, today: string): RequirementGap
 }
 
 /** Capabilities that come from the brief's features alone (without mustUse or type inference). */
-function featureCapabilities(brief: ProjectBrief, profile: ProjectProfile): Capability[] {
-  const fromFeatures = new Set(normalizeFeatures(brief.features).flatMap((feature) => feature.capabilities));
+function featureCapabilities(features: readonly NormalizedFeature[], profile: ProjectProfile): Capability[] {
+  const fromFeatures = new Set(features.flatMap((feature) => feature.capabilities));
   // An e-commerce project always takes payments (see buildProfile), so that is not mustUse-only either.
   if (profile.type === "e-commerce" || fromFeatures.has("e-commerce")) fromFeatures.add("payments");
   return [...fromFeatures];
 }
 
 /** Booking-provider assumption naming the right tool class (see bookingContext). */
-function bookingProviderAssumption(brief: ProjectBrief): string {
-  const { kind } = bookingContext(brief);
+function bookingProviderAssumption(brief: ProjectBrief, features: readonly NormalizedFeature[]): string {
+  const { kind } = bookingContext(brief, features);
   const provider =
     kind === "rooms"
       ? "An external hotel booking engine with a channel manager is integrated"
@@ -696,8 +700,8 @@ function bookingProviderAssumption(brief: ProjectBrief): string {
 }
 
 /** Booking-provider question with examples of the right tool class (see bookingContext). */
-function bookingProviderQuestion(brief: ProjectBrief): string {
-  const { kind, examples } = bookingContext(brief);
+function bookingProviderQuestion(brief: ProjectBrief, features: readonly NormalizedFeature[]): string {
+  const { kind, examples } = bookingContext(brief, features);
   const system =
     kind === "rooms"
       ? "a hotel booking engine / channel manager"
@@ -934,9 +938,12 @@ function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], ruli
  *   next to the one before if there is one, that refuses a tool, a host or a language which the plan may still
  *   name ("No Vercel", "No PHP" with a required Laravel).
  */
-function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
+function conflictGaps(
+  brief: ProjectBrief,
+  profile: ProjectProfile,
+  features: readonly NormalizedFeature[],
+): RequirementGap[] {
   const gaps: RequirementGap[] = [];
-  const features = normalizeFeatures(brief.features);
   const quote = (text: string): string => `"${text}"`;
 
   const required = mustUseCapabilities(brief);
@@ -1191,14 +1198,16 @@ function ownDomain(url: string | undefined): string | undefined {
  * Identify missing but necessary requirements. Every non-blocking gap carries an explicit
  * assumption NEXORA proceeds with; blocking gaps (decisions only the client can make, e.g.
  * financial/legal, or requirements that certainly contradict each other, see conflictGaps) carry none. Result order: blocking, important, optional — stable within each.
+ * `features` are the normalized features of the brief, the ones the profile was built from.
  */
 export function analyzeGaps(
   brief: ProjectBrief,
   profile: ProjectProfile,
   classification: Classification,
+  features: readonly NormalizedFeature[],
   options: AnalyzeGapsOptions = {},
 ): RequirementGap[] {
-  const gaps: RequirementGap[] = conflictGaps(brief, profile);
+  const gaps: RequirementGap[] = conflictGaps(brief, profile, features);
   const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
 
   // Project type inferred rather than given.
@@ -1297,8 +1306,8 @@ export function analyzeGaps(
 
   // A payment provider required by constraints.mustUse adds the payments capability even when no
   // feature takes payments (mustUseCapabilities); whether the website itself takes them is confirmed.
-  const mustUseProviders = namedProviders(brief, "payments");
-  if (has("payments") && mustUseProviders.length > 0 && !featureCapabilities(brief, profile).includes("payments")) {
+  const mustUseProviders = namedProviders(brief, features, "payments");
+  if (has("payments") && mustUseProviders.length > 0 && !featureCapabilities(features, profile).includes("payments")) {
     const providers = mustUseProviders;
     const list = providers.map((entry) => `"${entry}"`).join(", ");
     gaps.push({
@@ -1310,7 +1319,7 @@ export function analyzeGaps(
     });
   }
 
-  if (has("payments") && namedProviders(brief, "payments").length === 0) {
+  if (has("payments") && namedProviders(brief, features, "payments").length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "payments");
     const question =
       "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
@@ -1349,9 +1358,9 @@ export function analyzeGaps(
     });
   }
 
-  if (has("booking") && namedProviders(brief, "booking").length === 0) {
+  if (has("booking") && namedProviders(brief, features, "booking").length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "booking");
-    const channels = bookingChannels(brief);
+    const channels = bookingChannels(brief, features);
     const channelNote =
       channels.length === 0
         ? ""
@@ -1364,12 +1373,12 @@ export function analyzeGaps(
       severity: "important",
       question:
         (hinted.length === 0 && unhinted.length > 0
-          ? `${bookingProviderQuestion(brief)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
-          : bookingProviderQuestion(brief)) + channelNote,
+          ? `${bookingProviderQuestion(brief, features)} Is ${quotedAlternatives(unhinted)} (required by constraints.mustUse) meant as the booking system?`
+          : bookingProviderQuestion(brief, features)) + channelNote,
       assumption:
         hinted.length > 0
           ? `The booking/scheduling system is the one named in constraints.mustUse (${hinted.join("; ")}), embedded or integrated.`
-          : bookingProviderAssumption(brief),
+          : bookingProviderAssumption(brief, features),
     });
   }
 
@@ -1422,7 +1431,7 @@ export function analyzeGaps(
 
   // Features no catalog workflow covers get a bespoke workflow; their scope must be pinned down and
   // any third-party service they need (e.g. an AI API) surfaced before money is spent (NEXORA-OP-1 §4.1).
-  const customFeatures = normalizeFeatures(brief.features).filter((feature) => feature.custom);
+  const customFeatures = features.filter((feature) => feature.custom);
   if (customFeatures.length > 0) {
     const list = customFeatures.map((feature) => `"${feature.source}"`).join(", ");
     gaps.push({

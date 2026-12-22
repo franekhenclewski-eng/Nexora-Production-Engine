@@ -34,6 +34,9 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
           └──► renderPlanMarkdown / JSON (CLI) ──► execution layer (agents & Skills, run manually today)
 ```
 
+`buildPlan` normalizes the brief's features once and hands the result to every step that reads them
+(`resolveLocales`, `buildProfile`, `analyzeGaps`, `detectDependencies`, `planWorkflows`).
+
 The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
 `mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
 `isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
@@ -47,7 +50,7 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`) |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: UTF-8 decoding, the 1 MiB file cap, empty-file and load-failure messages); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |

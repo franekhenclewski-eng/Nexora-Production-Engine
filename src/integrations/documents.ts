@@ -4,6 +4,7 @@ import { z } from "zod";
 import { stripBom } from "../brief/load.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { ClientDocumentTemplate, DocumentsRegistry, PlannedWorkflow } from "../types.js";
+import { KEBAB_CASE_ID, type AssertAssignable } from "../workflows/schema.js";
 
 /**
  * Absolute path of the bundled registry of the Microsoft 365 "Nexora documents" folder
@@ -15,7 +16,6 @@ export const DEFAULT_REGISTRY_PATH: string = fileURLToPath(
 );
 
 const nonEmptyString = z.string().trim().min(1);
-const KEBAB_CASE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const ClientDocumentTemplateSchema = z.strictObject({
   id: z.string().regex(KEBAB_CASE_ID, "template id must be kebab-case"),
@@ -67,11 +67,14 @@ export const DocumentsRegistrySchema = z
   })
   .transform(({ $comment: _comment, ...registry }) => registry);
 
-/** Compile-time guarantee that the parsed schema output satisfies the shared contract. */
-type AssertAssignable<Actual extends Expected, Expected> = Actual;
+/** Compile-time guarantee, in both directions, that the schema and the shared contract describe the same registry. */
 export type _DocumentsRegistryContractCheck = AssertAssignable<
   z.output<typeof DocumentsRegistrySchema>,
   DocumentsRegistry
+>;
+export type _DocumentsRegistryTypeCheck = AssertAssignable<
+  DocumentsRegistry,
+  z.output<typeof DocumentsRegistrySchema>
 >;
 
 /**

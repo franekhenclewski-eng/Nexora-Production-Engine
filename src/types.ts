@@ -44,6 +44,14 @@ export const CAPABILITIES = [
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
+/** Budget tiers of a project; the brief, the profile, the plan and the workflow conditions share them. */
+export const BUDGET_TIERS = ["low", "medium", "high"] as const;
+export type BudgetTier = (typeof BUDGET_TIERS)[number];
+
+/** How far the client's content (and images) is ready; shared like BUDGET_TIERS. */
+export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
+export type ContentReadiness = (typeof CONTENT_READINESS)[number];
+
 /** A feature from the brief after normalization. */
 export interface NormalizedFeature {
   /** Original text from the brief. */
@@ -152,8 +160,8 @@ export interface ProjectProfile {
   hasExistingSite: boolean;
   hasCustomFeatures: boolean;
   locales: string[];
-  budgetTier: "low" | "medium" | "high";
-  contentReadiness: "ready" | "partial" | "none";
+  budgetTier: BudgetTier;
+  contentReadiness: ContentReadiness;
 }
 
 /** Condition DSL used by workflow definitions. All present keys must hold (AND). */
@@ -166,8 +174,8 @@ export interface WorkflowCondition {
   existingSite?: boolean;
   customFeatures?: boolean;
   multiLocale?: boolean;
-  budgetTiers?: Array<"low" | "medium" | "high">;
-  contentReadiness?: Array<"ready" | "partial" | "none">;
+  budgetTiers?: BudgetTier[];
+  contentReadiness?: ContentReadiness[];
   /**
    * Compares against "served by a server/serverless runtime" (see isDynamicProfile in
    * analysis/profile): e-commerce or web-application type, or the e-commerce, user-accounts or

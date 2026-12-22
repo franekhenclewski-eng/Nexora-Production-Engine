@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeFeatures } from "../src/analysis/features.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import type { Capability, ProjectProfile, ProjectType } from "../src/types.js";
 import { DEFAULT_TESTING, selectStack } from "../src/stack/select.js";
@@ -37,7 +38,7 @@ function profile(
 }
 
 function deps(b: ProjectBrief, p: ProjectProfile) {
-  return detectDependencies(b, p, selectStack(b, p));
+  return detectDependencies(b, p, selectStack(b, p), normalizeFeatures(b.features));
 }
 
 function ids(b: ProjectBrief, p: ProjectProfile): string[] {

@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
-import type { Capability } from "../types.js";
-import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
+import type { Capability, NormalizedFeature } from "../types.js";
+import { containsTerm, normalizeText } from "./features.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
 
@@ -117,8 +117,8 @@ export function canonicalLocale(tag: string): string {
 }
 
 /** Languages named in the multilingual features, in order of first mention. */
-function namedLanguages(brief: ProjectBrief): string[] {
-  const words = normalizeFeatures(brief.features)
+function namedLanguages(features: readonly NormalizedFeature[]): string[] {
+  const words = features
     .filter((feature) => feature.capabilities.includes("multilingual"))
     .flatMap((feature) => normalizeText(feature.source).split(/[^a-z0-9]+/));
   const tags: string[] = [];
@@ -136,10 +136,12 @@ function namedLanguages(brief: ProjectBrief): string[] {
  * locale gets the languages its multilingual features name ("English, French and German" -> en,
  * fr, de); when none is named, a second locale is assumed: "en", or — when English is primary —
  * "pl" only for a Polish brief/audience. `assumed` is true whenever any locale was inferred.
+ * `features` are the normalized features of the brief.
  */
 export function resolveLocales(
   brief: ProjectBrief,
   capabilities: Capability[],
+  features: readonly NormalizedFeature[],
 ): { locales: string[]; assumed: boolean } {
   const given = brief.project.locales;
   let assumed = false;
@@ -155,7 +157,7 @@ export function resolveLocales(
   if (capabilities.includes("multilingual") && locales.length === 1) {
     const primary = locales[0] ?? "en";
     const language = (tag: string): string => tag.split("-")[0] ?? tag;
-    const named = namedLanguages(brief).filter((tag) => tag !== language(primary));
+    const named = namedLanguages(features).filter((tag) => tag !== language(primary));
     const added = named.length > 0 ? named : language(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
     // English primary, no other language named and nothing Polish: nothing is added — the second
     // language stays an open question (locales gap) rather than a guess, so nothing is assumed here.

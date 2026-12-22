@@ -1,0 +1,74 @@
+/**
+ * One definition of the shared value lists and one normalization pass (Stage I Part I, NX-AUD-027):
+ * the brief, the plan and the workflow conditions take the same budget tiers and content readiness,
+ * and buildPlan normalizes the brief's features once and hands them to every step.
+ */
+import { fileURLToPath } from "node:url";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Features from "../src/analysis/features.js";
+import { normalizeFeatures } from "../src/analysis/features.js";
+import { loadBriefFile } from "../src/brief/load.js";
+import { ProjectBriefSchema } from "../src/brief/schema.js";
+import type { ProjectBrief } from "../src/brief/schema.js";
+import { buildPlan } from "../src/plan/build.js";
+import { ProjectPlanSchema } from "../src/plan/schema.js";
+import { BUDGET_TIERS, CONTENT_READINESS } from "../src/types.js";
+import { WorkflowConditionSchema } from "../src/workflows/schema.js";
+
+vi.mock("../src/analysis/features.js", async (importOriginal) => {
+  const original = await importOriginal<typeof Features>();
+  return { ...original, normalizeFeatures: vi.fn(original.normalizeFeatures) };
+});
+
+const brief = ProjectBriefSchema.shape;
+const profile = ProjectPlanSchema.shape.profile.shape;
+const condition = WorkflowConditionSchema.shape;
+
+describe("shared value lists", () => {
+  it("the brief, the plan's profile and the workflow conditions have the same budget tiers", () => {
+    const budgetTier = brief.constraints.unwrap().shape.budgetTier.unwrap();
+    expect(budgetTier.options).toEqual(BUDGET_TIERS);
+    expect(profile.budgetTier.options).toEqual(BUDGET_TIERS);
+    expect(condition.budgetTiers.unwrap().element.options).toEqual(BUDGET_TIERS);
+  });
+
+  it("the brief, the plan's profile and the workflow conditions have the same content readiness", () => {
+    const assets = brief.assets.unwrap().shape;
+    expect(assets.content.unwrap().options).toEqual(CONTENT_READINESS);
+    expect(assets.images.unwrap().options).toEqual(CONTENT_READINESS);
+    expect(profile.contentReadiness.options).toEqual(CONTENT_READINESS);
+    expect(condition.contentReadiness.unwrap().element.options).toEqual(CONTENT_READINESS);
+  });
+});
+
+describe("buildPlan normalizes the features once", () => {
+  beforeEach(() => {
+    vi.mocked(normalizeFeatures).mockClear();
+  });
+
+  /** Reaches every step that reads the features: named languages, provider and custom-feature gaps, conflicts, dependencies. */
+  const everyReader: ProjectBrief = {
+    project: { name: "Fictional Hotel", purpose: "Hotel website" },
+    goals: { primaryOutcome: "More bookings" },
+    audience: { primary: "Guests" },
+    features: ["Room booking", "Payments via Stripe", "English and German versions", "No newsletter", "AI room configurator"],
+    constraints: { mustUse: ["Google Calendar"] },
+  };
+
+  it("for a brief whose features every step reads", () => {
+    const plan = buildPlan(everyReader);
+    expect(plan.profile.locales).toEqual(["en", "de"]);
+    expect(plan.gaps.map((gap) => gap.id)).toEqual(expect.arrayContaining(["booking-provider", "custom-features"]));
+    expect(plan.dependencies.map((dependency) => dependency.id)).toEqual(
+      expect.arrayContaining(["booking-provider", "payment-provider-account"]),
+    );
+    expect(vi.mocked(normalizeFeatures).mock.calls).toEqual([[everyReader.features]]);
+  });
+
+  it("for an example brief", () => {
+    const loaded = loadBriefFile(fileURLToPath(new URL("../examples/briefs/pl-restaurant-booking.yaml", import.meta.url)));
+    if (!loaded.ok) throw new Error(loaded.pretty);
+    buildPlan(loaded.brief);
+    expect(vi.mocked(normalizeFeatures).mock.calls).toEqual([[loaded.brief.features]]);
+  });
+});

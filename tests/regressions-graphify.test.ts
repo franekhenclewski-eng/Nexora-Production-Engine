@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { classifyProject } from "../src/analysis/classify.js";
+import { normalizeFeatures } from "../src/analysis/features.js";
 import { resolveLocales } from "../src/analysis/locale.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { EXIT_ERROR, main } from "../src/cli.js";
@@ -172,10 +173,10 @@ describe("GF-0017 cli: --out never overwrites the input brief", () => {
 describe("GF-0019 locale: assumed only when a locale is inferred", () => {
   it("GF-0019 explicit locales with nothing added are not reported as assumed", () => {
     const explicit = brief(["Multilingual site"], { project: { name: "Test", purpose: "Company website", locales: ["en"] } });
-    expect(resolveLocales(explicit, ["multilingual"])).toEqual({ locales: ["en"], assumed: false });
+    expect(resolveLocales(explicit, ["multilingual"], normalizeFeatures(explicit.features))).toEqual({ locales: ["en"], assumed: false });
     // Must not regress: an added second locale is an assumption.
     const german = brief(["Multilingual site"], { project: { name: "Test", purpose: "Company website", locales: ["de"] } });
-    expect(resolveLocales(german, ["multilingual"])).toEqual({ locales: ["de", "en"], assumed: true });
+    expect(resolveLocales(german, ["multilingual"], normalizeFeatures(german.features))).toEqual({ locales: ["de", "en"], assumed: true });
   });
 });
 
