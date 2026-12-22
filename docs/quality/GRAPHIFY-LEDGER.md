@@ -52,8 +52,8 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 
 Added in Stage I Part I (P24; design: [PART-I.md §4](../roadmap/stage-1/PART-I.md#4-error-intelligence-design-summary)).
 An entry may leave out any of them, and nothing fills in a default. `status` stays authoritative: apart from the
-schema check and the reopen [below](#reopening-and-the-optional-fields), triage and the merge gate read none of these
-fields.
+schema check, the reopen [below](#reopening-and-the-optional-fields) and the report's naming of a duplicate's canonical
+entry, triage and the merge gate read none of these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -71,8 +71,10 @@ fields.
 | `verification` | `failsBefore` (a commit on which the regression test fails) and `fixedIn` (the commit with the fix); both optional |
 
 A duplicate may leave out `resolution` and `evidence`, or only point to its canonical entry's: that entry has the same
-status and must meet the rules above itself. A duplicate dismissed as `false-positive` whose `blocking` is `true` or
-`unknown` still needs `user-decision:` evidence, its own or its canonical entry's.
+status and must meet the rules above itself. The user's decision is the exception: a duplicate that is `user-accepted`,
+or `false-positive` with `blocking` `true` or `unknown`, needs `user-decision:` evidence of its own, because a decision
+on the canonical entry does not name the duplicate. When a review re-posts a resolved duplicate, the triage report names
+the canonical entry whose evidence to re-verify.
 
 The schema checks one version of the ledger. Which change of state is allowed, and that the append-only lists only
 grow, compares two versions; P25 adds that check.

@@ -149,9 +149,10 @@ describe("ledger schema", () => {
     const recurrence = { key: KEY1, commit: HEAD_B, date: "2026-12-21", outcome: "pending" };
     const item = { date: "2026-12-21", from: "fixed", to: "reopened", reason: "the test fails again" };
 
-    it("the repository's ledger parses to the same data and round-trips byte for byte: parsing adds no key", () => {
-      const bytes = readFileSync(join(ROOT, DEFAULT_LEDGER), "utf8");
-      expect(`${JSON.stringify(parseLedger(JSON.parse(bytes)), null, 2)}\n`).toBe(bytes);
+    it("the repository's ledger parses to the same data: parsing adds no key", () => {
+      // Compared as data, not as text: the order of an entry's keys is free, so a hand edit may put a field anywhere.
+      const data: unknown = JSON.parse(readFileSync(join(ROOT, DEFAULT_LEDGER), "utf8"));
+      expect(parseLedger(data)).toStrictEqual(data);
     });
 
     it.each<[string, unknown]>([
@@ -253,20 +254,41 @@ describe("ledger schema", () => {
       expect(() => parse(fixed, { ...open, ...link })).toThrow(/open, but GF-0001 is fixed/);
     });
 
-    it("a duplicate may leave its resolution and evidence to its canonical entry, but only the user dismisses a blocking one", () => {
+    it("a duplicate may leave its resolution and evidence to its canonical entry", () => {
       const link = { ...base, ...second, state: "duplicate", duplicateOf: "GF-0001" };
       expect(() => parse(fixed, { ...link, status: "fixed" })).not.toThrow();
-      expect(() => parse(accepted, { ...link, status: "user-accepted", resolution: "See GF-0001." })).not.toThrow();
       expect(() => parse(dismissed, { ...link, status: "false-positive" })).not.toThrow();
       // The canonical entry still has to meet the rules.
       expect(() => parse({ ...base, status: "fixed" }, { ...link, status: "fixed" })).toThrow(/GF-0001: status fixed needs a resolution/);
+    });
+
+    it("a duplicate needs its own user-decision: evidence: the one on its canonical entry does not cover it", () => {
+      const link = { ...base, ...second, state: "duplicate", duplicateOf: "GF-0001" };
       const decided = { evidence: ["user-decision:chat 2026-12-20"] };
-      for (const blocking of [true, "unknown"]) {
-        const duplicate = { ...link, status: "false-positive", blocking };
-        expect(() => parse(dismissed, duplicate)).toThrow(/GF-0002: a duplicate that is or may be blocking needs user-decision/);
-        expect(() => parse(dismissed, { ...duplicate, ...decided })).not.toThrow();
-        expect(() => parse({ ...dismissed, ...decided }, duplicate)).not.toThrow();
+      for (const blocking of [false, "unknown", true]) {
+        const duplicate = { ...link, status: "user-accepted", resolution: "See GF-0001.", blocking };
+        expect(() => parse(accepted, duplicate), String(blocking)).toThrow(/GF-0002: user-accepted needs user-decision/);
+        expect(() => parse(accepted, { ...duplicate, ...decided }), String(blocking)).not.toThrow();
       }
+      for (const blocking of ["unknown", true]) {
+        const duplicate = { ...link, status: "false-positive", blocking };
+        for (const canonical of [dismissed, { ...dismissed, ...decided }]) {
+          expect(() => parse(canonical, duplicate), String(blocking)).toThrow(/GF-0002: a .*blocking.* needs user-decision/);
+          expect(() => parse(canonical, { ...duplicate, ...decided }), String(blocking)).not.toThrow();
+        }
+      }
+    });
+
+    it("the report names the canonical entry whose evidence a re-posted duplicate relies on", () => {
+      const keyed = { graphifyKeys: [KEY2], state: "duplicate", duplicateOf: "GF-0001" };
+      const report = (duplicate: object) =>
+        renderTriage(triage(parse(fixed, { ...base, ...second, ...keyed, ...duplicate }), review([finding({ key: KEY2 })], HEAD_B)));
+      expect(report({ status: "fixed" })).toContain("Evidence to re-verify:\n- GF-0002 (fixed): duplicate of GF-0001, re-verify the evidence of GF-0001\n");
+      expect(report(FIXED)).toContain(
+        "- GF-0002 (fixed): fixed — test:tests/x.test.ts › y — duplicate of GF-0001, re-verify the evidence of GF-0001\n",
+      );
+      const alone = renderTriage(triage(parse({ ...fixed, graphifyKeys: [KEY1] }), review([finding({ key: KEY1 })], HEAD_B)));
+      expect(alone).toContain("- GF-0001 (fixed): fixed — test:tests/x.test.ts › y\n");
     });
 
     it("relatedTo names existing, other entries", () => {

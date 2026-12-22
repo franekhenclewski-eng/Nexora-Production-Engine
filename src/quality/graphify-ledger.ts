@@ -172,8 +172,18 @@ export const LedgerEntrySchema = z
     if (entry.state === "duplicate" && entry.duplicateOf === undefined) issue("state duplicate needs duplicateOf");
     if (entry.duplicateOf !== undefined && entry.state !== "duplicate") issue("duplicateOf needs state duplicate");
     if (entry.relatedTo?.includes(entry.id)) issue("relatedTo names the entry itself");
-    // A duplicate may leave its resolution and evidence to its canonical entry, which has the same status and meets
-    // the rules below itself; LedgerSchema checks that link, and who dismissed a duplicate that may be blocking.
+    // Also for a duplicate: the user's decision on its canonical entry does not name this finding.
+    if ((entry.status === "user-accepted" || (entry.blocking !== false && entry.status === "false-positive")) && !has("user-decision:")) {
+      const what =
+        entry.status === "user-accepted"
+          ? "user-accepted"
+          : entry.blocking === "unknown"
+            ? "a finding whose blocking state is unknown (read from input that carries no Graphify gate, e.g. PR comments)"
+            : "a blocking finding";
+      issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
+    }
+    // A duplicate may leave the rest of its resolution and evidence to its canonical entry, which has the same status
+    // and meets the rules below itself; LedgerSchema checks that link.
     if (entry.state === "duplicate") return;
     if (entry.status !== "open") {
       if (!entry.resolution) issue(`status ${entry.status} needs a resolution`);
@@ -189,15 +199,6 @@ export const LedgerEntrySchema = z
       if (entry.evidence.length > 0 && !(has("test:") || has("doc:") || has("pr-comment:") || has("user-decision:"))) {
         issue("false-positive needs test:, doc:, pr-comment: or user-decision: evidence");
       }
-    }
-    if ((entry.status === "user-accepted" || (entry.blocking !== false && entry.status === "false-positive")) && !has("user-decision:")) {
-      const what =
-        entry.status === "user-accepted"
-          ? "user-accepted"
-          : entry.blocking === "unknown"
-            ? "a finding whose blocking state is unknown (read from input that carries no Graphify gate, e.g. PR comments)"
-            : "a blocking finding";
-      issue(`${what} needs user-decision: evidence (only the user accepts a risk)`);
     }
   });
 
@@ -240,12 +241,8 @@ export const LedgerSchema = z
       } else if (canonical.state === "duplicate" || canonical.duplicateOf !== undefined) {
         // The canonical entry is never a duplicate itself, which rules out chains and cycles.
         issue(`duplicateOf names ${canonical.id}, itself a duplicate: name its canonical entry (no chains or cycles)`);
-      } else {
-        if (entry.status !== canonical.status) issue(`a duplicate has its canonical entry's status: ${entry.status}, but ${canonical.id} is ${canonical.status}`);
-        const decided = [...entry.evidence, ...canonical.evidence].some((e) => e.startsWith("user-decision:"));
-        if (entry.status === "false-positive" && entry.blocking !== false && !decided) {
-          issue(`a duplicate that is or may be blocking needs user-decision: evidence, its own or that of ${canonical.id} (only the user accepts a risk)`);
-        }
+      } else if (entry.status !== canonical.status) {
+        issue(`a duplicate has its canonical entry's status: ${entry.status}, but ${canonical.id} is ${canonical.status}`);
       }
     }
   });
@@ -800,7 +797,9 @@ export function renderTriage(result: Triage, options: RenderOptions = {}): strin
     lines.push("Evidence to re-verify:");
     for (const t of resolved) {
       const e = t.match!.entry;
-      lines.push(`- ${e.id} (${e.status}): ${e.resolution ?? ""} — ${e.evidence.join(", ")}`);
+      // Only a duplicate may lack a resolution or evidence of its own (LedgerEntrySchema).
+      const link = e.duplicateOf ? `duplicate of ${e.duplicateOf}, re-verify the evidence of ${e.duplicateOf}` : "";
+      lines.push(`- ${e.id} (${e.status}): ${[e.resolution, e.evidence.join(", "), link].filter(Boolean).join(" — ")}`);
     }
     lines.push("");
   }
