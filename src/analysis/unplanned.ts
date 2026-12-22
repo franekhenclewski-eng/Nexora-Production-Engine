@@ -437,7 +437,7 @@ const SERVICE_ACCOUNT = new RegExp(
   "giu",
 );
 /** The visitors of the site: an account they need is about signing in. "Klient" and "the client" are the client. */
-const VISITORS = ["users", "customer*", "clients", "members", "visitors", "patients", "klienci", "klientom", "klientow", "uzytkowni*", "pacjenci"] as const;
+const VISITORS = ["users", "customer*", "clients", "members", "visitors", "patients", "parents", "students", "klienci", "klientom", "klientow", "uzytkowni*", "pacjenci", "rodzice", "uczniowie", "studenci"] as const;
 
 /** True when the only accounts a sentence names are the client's own with a service. */
 function namesOwnAccountOnly(sentence: string): boolean {

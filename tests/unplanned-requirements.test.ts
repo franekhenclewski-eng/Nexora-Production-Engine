@@ -445,6 +445,10 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     "Rejestracja przez konto Google jest potrzebna.",
     "Klienci powinni móc połączyć konto Google.",
     "Potrzebne konto klienta i konto Google",
+    "Parents need a Google account to see the photos.",
+    "Students must have a Microsoft account.",
+    "Rodzice muszą mieć konto Google, żeby zobaczyć zdjęcia.",
+    "Uczniowie potrzebują konta Microsoft.",
   ])("%s is a wish for user accounts", (notes) => {
     expect(ask(notes)?.question).toContain(`"${notes}" (user-accounts)`);
   });
