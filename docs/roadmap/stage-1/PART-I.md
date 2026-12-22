@@ -76,7 +76,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P19 | check-policy: require Verify steps and pin scripts | Merged on 2026-12-22 as PR #7 (179986f) |
 | P20 | ci: checkout persist-credentials false and dev-inclusive audit | Merged on 2026-12-22 as PR #7 (179986f) |
 | P21 | ci: dependabot configuration | Merged on 2026-12-22 as PR #7 (179986f) |
-| P22 | guard: destructive local git operations | In progress |
+| P22 | guard: destructive local git operations | Merged on 2026-12-22 as PR #10 (6819406) |
 | P23 | ledger: unambiguous test evidence | Merged on 2026-12-22 as PR #7 (179986f) |
 | P24 | ledger: schema Phase A | Merged on 2026-12-22 as PR #8 (1a0fc71) |
 | P25 | ledger: registry tooling | Merged on 2026-12-22 as PR #9 (ce11366) |
