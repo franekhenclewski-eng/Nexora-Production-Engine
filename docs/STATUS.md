@@ -75,7 +75,7 @@ Part I (repository audit, architectural assessment and production foundation) ho
 `npm run verify`: 3961 tests, policy integrity, ledger 56/56 resolved, build; CI green) assessed 64 components (4
 production-ready, 37 ready with documented limitations, 10 needing improvement, 12 not implemented, 1 blocked on the
 user's templates) and confirmed 80 findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info)
-by adversarial verification. Those in Part I's scope are taken up in five waves of single-topic PRs (P1–P27):
+by adversarial verification. Those in Part I's scope are taken up in five waves of PRs (P1–P27; independent ones bundled, `NEXORA-OP-1` §2.3):
 documentation and tests, the planning engine, the plan contract, CI and governance, and error intelligence; the rest
 are user actions, deferred to named later stages or recorded as known limitations (`PART-I.md` §3). The Stage I exit
 criteria are in the roadmap (§3).
@@ -101,7 +101,7 @@ the assessment is done.
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage I Part I:** the PRs of its plan ([`PART-I.md`](roadmap/stage-1/PART-I.md) §3), one topic each, then its
+1. **Stage I Part I:** the PRs of its plan ([`PART-I.md`](roadmap/stage-1/PART-I.md) §3), independent ones bundled, then its
    final engineering report and the check of the Stage I exit criteria.
 2. **Stage II:** start with the Stage II assessment (inputs above), then project scaffolding, i.e. a starter
    repository per plan (Astro / Next.js templates) generated from `nexora plan`, together with design-system

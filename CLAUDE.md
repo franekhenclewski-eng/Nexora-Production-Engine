@@ -39,8 +39,9 @@ development lifecycle proceeds autonomously.
 - **Before every push:** right branch, only intended changes, no secrets or sensitive data. Review the changes since the
   last reviewed state, and before a PR's final push the whole `main...head` diff, the way Graphify does, with adversarial
   verification (NEXORA-OP-1 §2.3).
-- **One concrete topic per PR** (no size limit; the topic is the limit). When a new topic starts, say in the report in one
-  sentence whether it gets its own PR (NEXORA-OP-1 §2.3, §8a).
+- **One topic per PR, or a bundle of independent topics** (no size limit). Dependent or risky changes (guard hook, gate
+  files, a phase of a phased change) keep their own PR. When a new topic starts, say in the report in one sentence
+  whether it gets its own PR or which bundle it joins (NEXORA-OP-1 §2.3, §8a).
 - **Guard hook frozen after PR #2:** change it only for regressions or bypasses the GitHub ruleset does not stop; record
   other variants as known limitations (NEXORA-OP-1 §2.3).
 - **After every push:** verify GitHub (runs, required checks, mergeability) and Graphify (the review of the current

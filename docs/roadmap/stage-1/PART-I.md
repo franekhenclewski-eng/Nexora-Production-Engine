@@ -34,6 +34,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 
 | Date | Decision | Source |
 | --- | --- | --- |
+| 2026-12-22 | Topics that do not depend on each other may share a PR, permanently (`NEXORA-OP-1` §2.3, amended): for the rest of Part I, P4–P7; the engine input and output fixes (P8, P9, P15, P23); the plan-rule fixes (P10–P13, whose golden plans are regenerated once); the CI and governance changes (P19–P21). Dependent or risky items keep their own PR: P14, P16–P18, P22, P24–P27. Each Pn keeps its own Progress row and its "Applied in Pn" marks; a bundled PR's report names every Pn it carries | The user's instruction, to cut the serial Graphify review and merge waits |
 | 2026-12-21 | The closed initial foundation stage is **Stage 0**; the current work is Stage I Part I. Git history is not rewritten: commit ce1d393 ("Close NEXORA-RM-1 Stage I", merged in 9a6357e from `claude/stage-i-closure`) recorded Stage 0 under its old name | The user's instruction |
 | 2026-12-21 | The assignment's "Do not merge into main without explicit authorization" is read as subordinate to `NEXORA-OP-1` §2.5: the agent keeps merging its own ready PRs through the gated `npm run merge-pr` | The user's choice between the two readings (merge through the gate) |
 | 2026-12-21 | A finding re-posted after it was resolved is recorded as a recurrence (`pending`); triage must classify it, and the transition check refuses an unclassified one. A recurrence classified as a regression reopens its entry (status open, state reopened, with a history item). Nothing changes state automatically | The user accepted the proposed default |
@@ -52,7 +53,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | D | Error intelligence and finding management | Assessed (§2.6, §4); implementation in P23–P27 |
 | E | Future website production architecture | Assessed; Stage II dependencies in the roadmap and §3 "Deferred" |
 | F | Prioritization | Done (§3) |
-| G | Stabilization | In progress: the PRs of §3, one topic each |
+| G | Stabilization | In progress: the PRs of §3, independent topics bundled |
 | H | Verification | Per PR (`npm run verify`, CI, Graphify review and ledger triage, `NEXORA-OP-1` §11) and once at the end |
 | I | Documentation | Starts with P1 (this document and the roadmap renumbering); P2–P4 follow |
 | J | Final engineering report | After the last Part I PR |
@@ -287,7 +288,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 
 ---
 
-## 3. Part I implementation plan (one topic per PR, lowest risk first)
+## 3. Part I implementation plan (lowest risk first; independent topics may share a PR, `NEXORA-OP-1` §2.3)
 
 **Constraints for every PR:**
 - No PR touched merge-readiness.ts or merge-pr-cli.ts while PR #3 was open (it merged on 2026-12-21 as 994a77e).

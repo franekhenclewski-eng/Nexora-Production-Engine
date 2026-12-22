@@ -21,6 +21,7 @@
 | Amended   | 2026-12-20 — §2.3/§8a (§11 is referenced, not amended): one concrete topic per PR, a review of the whole PR diff before pushing, the guard hook frozen after PR #2, and a one-sentence PR-split statement when a new topic starts, on the user's explicit instruction |
 | Amended   | 2026-12-20 — §2.3/§2.5/§3/§7/§8a/§11: **full merge autonomy**, on the user's explicit instruction (given in Polish: full autonomy, change §2.5 to achieve it and remove what was there only to cover the go-ahead rule, so that the user's confirmation is not needed). The agent merges every ready PR it opened into `main` itself through `npm run merge-pr`, permission-core PRs included, with no go-ahead from the user; the go-ahead machinery is removed (the permission-core condition and its protected paths, the `--user-authorized` option, the go-ahead PR comment, the ledger's `independentReviews` and the report's go-ahead paragraph); a new gate condition: the PR was opened by the account the gate runs as (a PR opened by anyone else is left to the user). PR #2 is the last PR opened by the agent that the user merges by hand. Gate integrity compares only the three gate files with `main`'s, so a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper `scripts/merge-pr.mjs` and `merge-pr` script would decide which gate runs; so the agent runs `npm run merge-pr` only from a checkout of `main`'s commit |
 | Amended   | 2026-12-21 — §2.5: a completed Graphify review of the head whose verdict reports findings, without an inline-findings review of the head, counts as a settled review of the head only when every finding it reports was carried from earlier reviews of the PR (its "Since the last review: X of Y fixed, Z open" line and its findings line read, the findings total at most Z, every Graphify verdict on the PR's commits, superseded runs and the head's included, made for this PR, concluded success or neutral, and either posted by an inline-findings review of its commit that belongs to it, clean, or itself only carrying findings, so every carried finding was posted, every verdict read numbered by Graphify ("Review N · last reviewed `<commit>`", its own commit) with the numbers exactly 1 to N and the head's review N, so no review of a commit force-pushed away or of another PR is missing, the verdicts chaining (each one's Y the bugs of the one before it), no run on any commit of the PR, the head included, still queued or running, no earlier verdict settling and no commit whose newest Graphify run is the placeholder, Z no more than the distinct findings Graphify posted on the PR's earlier commits or in an earlier review of the head, and every finding on the PR resolved in the ledger); anything unreadable or any new finding keeps the refusal (PR #2's head a46cac6), on the user's instruction to do what the agent recommended |
+| Amended   | 2026-12-22 — §2.3/§8a: PR scope widened, on the user's explicit instruction (given in Polish: change it permanently so that the agent may join topics into larger PR bundles, because the serial review and merge waits make the work artificially slow). A PR carries one concrete topic or a bundle of topics that do not depend on each other; dependent and risky changes keep their own PR; the new-topic sentence says which PR or bundle the topic joins |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -74,9 +75,12 @@ agent merges every ready PR it opened itself, through the gate, with no go-ahead
 Authorized without approval: create, publish, describe, update PRs; push corrective commits; reply to and
 resolve review comments; re-run validation; update verification reports.
 
-**One concrete topic per PR** (user decision, 2026-12-20). The topic itself is the limit of a PR: there is no fixed
-size limit (no line count). Work that spans several topics is split into separate PRs; a fix found during review of
-a PR stays in that PR only when it belongs to its topic.
+**PR scope: one topic, or a bundle of independent topics** (user decisions, 2026-12-20 and 2026-12-22). There is no
+fixed size limit (no line count). A PR carries one concrete topic, or several topics that do not depend on each other,
+bundled to save the serial waits of a Graphify review of each head and a gated merge of each PR. Topics that depend on
+each other's result, and risky changes (the guard hook, the gate files, one phase of a phased change), keep their own
+PR. A bundled PR's description names every topic it carries, and the review before pushing covers each of them. A fix
+found during review of a PR stays in that PR only when it belongs to one of its topics.
 
 **A review of the whole diff before pushing** (user decision, 2026-12-20). Before every push, the changes since the
 last reviewed state are reviewed independently, and before the push meant to be a PR's final head, the whole diff
@@ -360,8 +364,8 @@ why · the next stage. It always **ends with two closing sections**, in this ord
 2. **Proposals** (in Polish: *Propozycje*) — what the agent proposes to do about each item above and what it
    recommends next, with the recommended option first; items that need a §4 decision are marked as such.
 
-When work on a new topic starts, the report says in one sentence whether that topic gets its own PR (§2.3), so the
-user sees the split at once and can correct it (user decision, 2026-12-20).
+When work on a new topic starts, the report says in one sentence whether that topic gets its own PR or which bundle
+it joins (§2.3), so the user sees the split at once and can correct it (user decisions, 2026-12-20 and 2026-12-22).
 A stage that ends in a push or a PR also gives the §8 fields and one §7 status, in the report's body before the two
 closing sections. A merge needs no request to the user (§2.5). Stage reports do not pause the
 work: autonomous work continues (§1) unless a §4 decision is needed. The final report of a task summarises every
