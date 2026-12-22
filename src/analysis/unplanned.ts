@@ -11,6 +11,7 @@ import type {
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
 import { containsTerm, excludedCapabilities, NEGATORS, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+import { LANGUAGE_NAMES } from "./languages.js";
 
 /**
  * Gaps for what the brief says and the plan leaves out: wording in the purpose, the goal, the notes, a part
@@ -53,7 +54,45 @@ const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
   [["user-accounts"], /(?<![a-z])(?:sie (?:za)?logowac|(?:za)?logowac sie|loguja sie)(?![a-z])/],
 ];
 
-function capabilitiesIn(text: string): Capability[] {
+const CLAUSE_SEPARATOR = /[,;:()\n]|\s[-–—]\s|(?<=\s)(?:but|ale)(?=\s)/u;
+/** "... and we need", "... and can book", "... i chcemy": a new statement, which a refusal before it does not cover. */
+const NEW_STATEMENT =
+  /\s(?=(?:and|so)\s+(?:(?:we|i|the client)['’\s]|(?:can|want|need|would)\s)|(?:i|a|oraz|więc)\s+(?:chc|potrzeb|klient|musi(?!e|a)|prosi|mogą|trzeba)\p{L}*)/iu;
+/** A refusal after what it refuses ("Blog isn't needed", "Sklep nie jest planowany"): the clause wishes for nothing. */
+const REFUSED_BEFORE =
+  /(?<!\p{L})(?:(?:isn['’]?t|aren['’]?t|won['’]?t\s+be|(?:is|are|will)\s+not(?:\s+be)?)\s+(?:\p{L}+\s+)?(?:needed|required|necessary|wanted|planned)|nie\s+(?:jest|są|będzie|będą)\s+(?:\p{L}+\s+){0,2}(?:potrzebn|planowan|wymagan|konieczn|przewidzian)\p{L}*)(?!\p{L})/iu;
+/** "Bloga na razie nie potrzebujemy": the refused thing stands first and the verb ends the clause. */
+const REFUSED_FIRST =
+  /(?<!\p{L})nie\s+(?:chce(?:my)?|potrzebuje(?:my)?|planuje(?:my)?)(?:\s+(?:teraz|obecnie|na\s+razie|na\s+tym\s+etapie))?\s*[.!]?\s*$/iu;
+/**
+ * From a negated verb to the end of the clause ("We don't want to sell online"). A doubt, a reminder or the
+ * present state ("not sure if", "don't forget", "nie mamy jeszcze") refuses nothing. Of "no" only "no need" and
+ * "no plans" are read here; the rest, "bez" and "without" are left to the feature rules.
+ */
+const REFUSED_AFTER =
+  /(?<!\p{L})(?:(?:(?!(?:ca|is|are|was|have|has)n['’])\p{L}+n['’]t|dont|not|nie)(?!\p{L})(?!\s+(?:(?:only|just|sure|certain|know|forget|hesitate|work|have(?!\s+to(?!\p{L})))(?!\p{L})|tylko|zapom|wie|mam|działa))|no\s+(?:need|plans?)(?!\p{L})).*$/iu;
+/** A condition ("If it is not too expensive we would like ...") or a kind of customer ("those who don't live nearby"), no refusal. */
+const NO_REFUSAL =
+  /^\s*(?:if|jeśli|jeżeli)\s|(?<!\p{L})who\s+(?:(?:do|does|are|is)\s+not|\p{L}+n['’]t)\s+(?!(?:want|need|wish)(?!\p{L}))/iu;
+/** "Nie chcemy, by ..." refuses what follows its comma. */
+const REFUSED_CONTENT = /,\s+(?=(?:żeby|aby|by)\s)/giu;
+
+/** The text without what its clauses refuse; the text itself when they refuse nothing. */
+function withoutRefusals(text: string): string {
+  const clauses = text.replace(REFUSED_CONTENT, " ").split(CLAUSE_SEPARATOR).flatMap((clause) => clause.split(NEW_STATEMENT));
+  const kept = clauses.map((clause) => {
+    if (NO_REFUSAL.test(clause)) return clause;
+    return REFUSED_BEFORE.test(clause) || REFUSED_FIRST.test(clause) ? "" : clause.replace(REFUSED_AFTER, "");
+  });
+  if (kept.every((clause, index) => clause === clauses[index])) return text;
+  return kept.map((clause) => clause.trim()).filter((clause) => clause !== "").join(", ");
+}
+
+/** The capabilities a sentence wishes for, read without the `ignored` terms (removing them folds the text, so refusals go first). */
+function capabilitiesIn(sentence: string, ignored: readonly string[] = []): Capability[] {
+  const wished = withoutRefusals(sentence);
+  const text = ignored.length === 0 || wished === "" ? wished : removeTerms(wished, ignored);
+  if (text === "") return [];
   const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(text))).flatMap(([capabilities]) => capabilities);
   return [...new Set([...normalizeFeatures([text]).flatMap((feature) => feature.capabilities), ...prose])];
 }
@@ -107,10 +146,12 @@ const OWN_SHOP = /(?<![a-z])(?:(?:our|the|my) (?:[a-z]+ )?(?:shop|store)|nasz[a-
 const TRADE = [
   /(?<![a-z])(?:shop|store|commerce|payment|booking|reservation)s? (?:(?!(?:for|of|with|and|by|from|in|at|to|on|a|an|the|our)(?![a-z]))[a-z]+ ){0,2}(?:agency|agencies|software|suppliers?|providers?|consultants?|consultancy|consulting|develop[a-z]*|design(?:ers?)?|studio|compan(?:y|ies))(?![a-z])/,
   /(?<![a-z])(?:software|provider|consultancy|consulting) for (?:[a-z]+ ){0,3}(?:shops?|stores?|commerce|payments?|bookings?|reservations?)(?![a-z])/,
-  /(?<![a-z])(?:agency|studio|suppliers?|developers?|consultants?|company|services?|solutions?|marketing|accounting) for (?:[a-z]+ ){0,2}(?:shops|stores|commerce)(?![a-z])/,
+  /(?<![a-z])(?:agency|studio|suppliers?|developers?|consultants?|company|services?|solutions?|marketing|accounting|bookkeeping|manufacturers?|producers?|photograph(?:ers?|y)|warehouses?|couriers?|logistics) for (?:[a-z]+ ){0,2}(?:shops|stores|commerce)(?![a-z])/,
   /(?<![a-z])(?:we (?:build|design|create|develop|make|help)|building|designing|developing) (?:[a-z]+ ){0,3}(?:shops|stores|commerce (?:sites|websites|platforms))(?![a-z])/,
   /(?<![a-z])(?:booking|reservation) agency|(?<![a-z])payment (?:terminal|disputes?|apps?)(?![a-z])|(?<![a-z])card terminal|(?<![a-z])spor[a-z]* o platnosci/,
   /(?<![a-z])(?:agencj|oprogramowani|producen|dostawc|wdraza)[a-z]* (?:(?!(?:z|ze|i|oraz|w|na|przez)(?![a-z]))[a-z]+ ){0,4}(?:sklep(?:y|ow|om|ami|ach)(?![a-z])|platnos|rezerwac|e commerce)/,
+  // Trades that also take bookings of their own ("Strona fotografa - rezerwacja sesji"), so only shops count.
+  /(?<![a-z])(?:ksiegowo|rachunkow|kurier|magazyn|fotograf)[a-z]* (?:(?!(?:z|ze|i|oraz|w|na|przez)(?![a-z]))[a-z]+ ){0,4}(?:sklep(?:y|ow|om|ami|ach)(?![a-z])|e commerce)/,
   /(?<![a-z])(?:tworz|projektuj|buduj)[a-z]* (?:[a-z]+ ){0,2}sklepy(?![a-z])|(?<![a-z])(?:sklepom|dla (?:[a-z]+ )?sklepow)(?![a-z])/,
   /(?<![a-z])(?:how to|jak) (?:sell|sprzedawac)(?![a-z])|(?<![a-z])(?:szkole[a-z]*|kurs[a-z]*) ze? sprzedazy/,
 ];
@@ -129,8 +170,11 @@ const DECISIVE: readonly Capability[] = ["e-commerce", "payments", "user-account
 /** A goal that only wants more of something ("More bookings", "Więcej rezerwacji") names no function. */
 const GROWTH_TERMS = ["more", "increase*", "grow*", "boost*", "higher", "wiecej", "zwieksz*", "wzrost*", "fewer", "mniej"] as const;
 
-/** "Members renew their membership" and "Clients sign up for a consultation" name no login, "w rezerwacie" is a nature reserve. */
-const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie"] as const;
+/**
+ * "Members renew their membership" and "Clients sign up for a consultation" name no login, "w rezerwacie" is a nature
+ * reserve, and payment terminals are goods.
+ */
+const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie", "payment terminal*", "card terminal*", "terminal* platnicz*"] as const;
 
 /** The accounts an accounting office keeps are no accounts on the website. */
 const ACCOUNTING_TERMS = ["rachunkow*", "ksiegow*", "accounting", "bookkeeping"] as const;
@@ -152,7 +196,7 @@ export function unlistedCapabilitiesGap(
       if (isAboutElsewhere(sentence)) return false;
       if (goal && containsTerm(sentence, GROWTH_TERMS) && !containsTerm(sentence, ONLINE_TERMS)) return false;
       const accounting = containsTerm(sentence, ACCOUNTING_TERMS) ? ACCOUNTS : [];
-      const named = capabilitiesIn(removeTerms(sentence, [...NO_FUNCTION, ...accounting]));
+      const named = capabilitiesIn(sentence, [...NO_FUNCTION, ...accounting]);
       // Payments that only come with the shop follow the answer about the shop.
       if (named.includes("e-commerce") && refused.includes("e-commerce")) return false;
       const missing = DECISIVE.filter(
@@ -220,7 +264,6 @@ const COMPLEMENT = /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|abou
 
 const LIST_SEPARATOR = /[,;&+\n]|(?<=\s)(?:and|i|oraz|plus)(?=\s)/u;
 const PART_SEPARATOR = /[,;:&+()\n]|\s[-–—]\s|(?<=\s)(?:and|i|oraz|plus|with|z|ze|incl\.|including|but|ale)(?=\s)/u;
-const CLAUSE_SEPARATOR = /[,;:()\n]|\s[-–—]\s|(?<=\s)(?:but|ale)(?=\s)/u;
 
 /** True when a clause holds a negation: what it names may be what the client does not want. */
 const isNegated = (clause: string): boolean => {
@@ -376,12 +419,12 @@ const LATER_TERMS = [
 const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
   payments: ["invoice*", "instalment*", "installment*", "faktur*", "rata", "raty", "ratach", "zaliczk*", "first payment", "final payment", "upfront", "payment terms", "transz*", "warunki platnosci", "warunkow platnosci", "budget*", "budzet*"],
   booking: ["call", "meeting*", "spotkani*", "rozmow*", "zoom", "photographer*", "fotograf*"],
-  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", ...ACCOUNTING_TERMS],
+  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", "email account*", "e mail account*", "konta e mail", "konta email", "kont e mail", "kont email", "google ads", "wplac* na konto", "wplac* na nasze konto", "przelew* na konto", "przela* na konto", ...ACCOUNTING_TERMS],
   "file-downloads": ["dropbox", "drive", "zip", "logo", "wetransfer", "photo*", "zdjec*", "brief"],
   gallery: ["dropbox", "drive", "wetransfer"],
   maps: ["find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
   cms: ["login detail*", "password*", "hasl*", "credential*"],
-  search: ["google", "seo", "rank*", "found", "pozycj*"],
+  search: ["google", "seo", "rank*", "found", "find us", "pozycj*", "in search result*", "in the search result*", "of search result*", "of the search result*", "search engines", "wysoko", "wyszukiwarkach", "widoczn* w wyszukiwarce", "stronie wyszukiwarki"],
 };
 const FORM_TERMS = ["form", "formularz*"] as const;
 
@@ -399,32 +442,73 @@ function wishedCapabilities(sentence: string): Capability[] {
   );
 }
 
+const LANGUAGE = `(?:${LANGUAGE_NAMES.flatMap(([, names]) => names).join("|").replaceAll("*", "[a-z]*")})`;
+const NEXT_LANGUAGE = `(?:, |,? (?:and|or|i|oraz) )(?:(?:in|po|w jezyku) )?${LANGUAGE}`;
+/** The site and then its language, with nothing but the wish between them ("The site should also be available in German"). */
+const SITE_LANGUAGE = new RegExp(
+  // "The brief for the site in German", "Teksty na stronę po niemiecku": something else is in that language.
+  "(?<![a-z]|(?<![a-z])(?:about|for|of|on|na|o|dla|do) (?:(?:the|our|this|your|new|nasz[a-z]*|nowa|te) )*)" +
+    "(?:(?:web ?)?site(?: (?:is|be|will|should|must|needs?|has|have|to|also|available|published|written))* in(?: both)?|" +
+    "(?:strona|strone|witryna|witryne|serwis)(?: (?:internetow[ae]|www|ma|musi|powinna|powinien|bedzie|jest|byc|takze|rowniez|tez|dostepn[aey]|byla|byl))* (?:po|w jezyku)) " +
+    `(${LANGUAGE}(?:${NEXT_LANGUAGE})*)(?!${NEXT_LANGUAGE})` +
+    "(?= ?(?:$|[^a-z ]|(?:language|too|also|as|and|but|for|because|by|tez|takze|rowniez|i|a|ale|oraz|dla|bo)(?![a-z])))",
+);
+
+/** The languages a sentence of the notes asks the site for and the plan does not have, as tags. */
+function wishedLanguages(sentence: string, locales: readonly string[]): string[] {
+  if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS) || isNegated(sentence)) return [];
+  const named = SITE_LANGUAGE.exec(normalizeText(sentence))?.[1];
+  if (named === undefined) return [];
+  return LANGUAGE_NAMES.filter(([, names]) => containsTerm(named, names))
+    .map(([tag]) => tag)
+    .filter((tag) => !locales.some((locale) => locale.split("-")[0] === tag));
+}
+
+/** What may follow "not needed" when the whole thing is refused: nothing, a time or a reason, but no place or use ("on the home page"). */
+const WHOLLY_REFUSED =
+  /^(?:\s+(?:now|right now|for now|at this stage|at the moment|yet|please|teraz|obecnie|na razie|na tym etapie))?\s*(?:$|[.,;:!)]|\s(?:[-–—]|but|and|because|as|since|ale|bo|i|a)\s)/iu;
+
+/** True when a trailing refusal is limited to a place, a use or a group ("The map isn't needed on the contact page"). */
+function limitsOnly(sentence: string): boolean {
+  const match = REFUSED_BEFORE.exec(sentence);
+  return match !== null && !WHOLLY_REFUSED.test(sentence.slice(match.index + match[0].length).replace(/\s+/g, " "));
+}
+
 /** "We do not want ..." as the negation the feature rules read, without the site it is about, a courtesy or "at this stage". */
 function asRefusal(sentence: string): string {
   return sentence
     .replace(/\s+/g, " ")
-    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require)\s+(?:(?:any|an?)\s+)?/i, "No ")
+    .replace(REFUSED_BEFORE, (words) => (/^nie/i.test(words) ? "nie jest potrzebne" : "not needed"))
+    .replace(/^\s*(?:(?:we|the client|i)\s+)?(?:do not|don['’]t|does not|doesn['’]t)\s+(?:want|need|require|plan|intend|take|accept)\s+(?!.*\b(?:without|unless)\b)(?:(?:any|an?)\s+)?/i, "No ")
+    .replace(/^No to sell (?:anything )?online(?=\s*(?:[.,!]|$))/i, "No online shop")
+    .replace(/^No (?:customers|clients|patients|guests|users|people) to book online(?=\s*(?:[.,!]|$))/i, "No online booking")
     .replace(/^\s*(?:klient(?:ka)?\s+)?(?:nie\s+(?:chce|potrzebuje)|rezygnuje(?:my)?\s+z)(?=\s)/i, (words) => (/z$/i.test(words) ? "Bez" : "Nie chcemy"))
     .replace(/[\s,]+(?:please|at this stage|prosz[eę]|na tym etapie)(?=\s*[.!]?\s*$)/i, "")
     .replace(/\s+(?:on|in)\s+(?:the|this|our)\s+(?:web)?site(?=\s*[.!]?\s*$)|\s+na\s+(?:naszej\s+|tej\s+)?stronie(?=\s*[.!]?\s*$)/i, "");
 }
 
 /**
- * Gap for sentences of the notes that name a capability the plan lacks, or refuse one it has (NX-AUD-091).
+ * Gap for sentences of the notes that name a capability or a language of the site the plan lacks, or refuse a
+ * capability it has (NX-AUD-091).
  * No other rule reads requirements there. `asked`: capabilities another gap already asks about.
  */
 export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: readonly Capability[]): RequirementGap | undefined {
   const missing: string[] = [];
   const contradicted: string[] = [];
   for (const sentence of new Set(sentences(brief.notes ?? ""))) {
-    const refused = containsTerm(sentence, OTHER_SITE_TERMS)
+    const refused = containsTerm(sentence, OTHER_SITE_TERMS) || limitsOnly(sentence)
       ? []
       : excludedCapabilities(normalizeFeatures([asRefusal(sentence)])).filter((capability) => profile.capabilities.includes(capability));
     if (refused.length > 0) contradicted.push(`${quote(sentence)} (${refused.join(", ")})`);
     const wished = wishedCapabilities(sentence).filter(
       (capability) => !profile.capabilities.includes(capability) && !asked.includes(capability),
     );
-    if (wished.length > 0) missing.push(`${quote(sentence)} (${wished.join(", ")})`);
+    const languages = wishedLanguages(sentence, profile.locales);
+    const named = [
+      ...wished.filter((capability) => capability !== "multilingual" || languages.length === 0),
+      ...(languages.length > 0 ? [`language: ${languages.join(", ")}`] : []),
+    ];
+    if (named.length > 0) missing.push(`${quote(sentence)} (${named.join(", ")})`);
   }
   if (missing.length + contradicted.length === 0) return undefined;
   const readings = [
@@ -442,7 +526,7 @@ export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: re
 }
 
 /** Words of a constraints.mustUse entry that do not name the thing required. */
-const MUST_USE_FILLER = /^(?:cms|hosting|platform|platforma|framework|account|konto|the|a|an|our|nasz[ae]?)$/;
+const MUST_USE_FILLER = /^(?:cms|hosting|platform|platforma|framework|account|konto|the|a|an|our|nasz[ae]?|compliance|compliant|zgodnosc|z)$/;
 
 const wordsOf = (text: string): string[] =>
   (normalizeText(text).match(/[\p{L}\p{N}.+#]+/gu) ?? []).map((word) => word.replace(/^\.+|\.+$/g, "")).filter((word) => word !== "");
@@ -453,10 +537,33 @@ const BUILT_ON: readonly (readonly [RegExp, RegExp])[] = [
   [/^(?:php|mysql)$/, /wordpress|woocommerce|prestashop|drupal|joomla|magento/i],
 ];
 
+/** Other names of what the plan names differently; WCAG 2.2 AA includes the earlier versions and level A. */
+const SAME_AS: readonly (readonly [RegExp, string])[] = [
+  [/^(?:dostepnosc )?wcag(?: ?2(?:\.[012])?)?(?: (?:level |poziom )?aa?)?(?: accessibility)?$/, "wcag 2.2 aa"],
+  [/^cookies? (?:consent )?(?:banner|notice)$|^baner cookies?$/, "cookie consent"],
+  [/^rwd$|^responsive (?:web ?)?design$|^(?:strona )?responsywn[a-z]*(?: strona)?$|^mobile first(?: design)?$/, "responsive"],
+];
+
+/** What a text only offers: "e.g." lists, "A / B" and the two ways to sign in. */
+const OFFERED = [
+  /(?<![a-z])e\.g\.(?:(?![.?!](?:\s|$))[^);:])*/gi,
+  /\([^()]* \/ [^()]*\)/g,
+  /(?<![\p{L}\p{N}.])[\p{L}\p{N}.]+(?: \p{Lu}[\p{L}\p{N}.]*)*(?: \/ [\p{L}\p{N}.]+(?: \p{Lu}[\p{L}\p{N}.]*)*)+/gu,
+  /Auth\.js(?= with OAuth apps, or )|, or Supabase Auth/g,
+] as const;
+
+/** A text of the plan without what it only offers; what it quotes is the client's and stays. */
+const withoutOffers = (text: string): string =>
+  text
+    .split(/("[^"]*")/)
+    .map((part) => (part.startsWith('"') ? part : OFFERED.reduce((left, pattern) => left.replace(pattern, " "), part)))
+    .join("");
+
 /**
- * Gap for the constraints.mustUse entries reflected nowhere in the plan (NX-AUD-090): no gap, stack choice,
- * dependency or workflow names them. A known platform counts by its name ("Next.js 15"), unless the entry
- * names another product with it ("WordPress with Elementor").
+ * Gap for the constraints.mustUse entries the plan does not settle on (NX-AUD-090): no gap, stack choice,
+ * dependency or workflow names them, or only as one of several options ("e.g. Resend / Formspree"). A known
+ * platform counts by its name ("Next.js 15"), unless the entry names another product with it ("WordPress with
+ * Elementor").
  */
 export function mustUseGap(
   brief: ProjectBrief,
@@ -471,18 +578,29 @@ export function mustUseGap(
   if (entries.length === 0) return undefined;
   const { gaps, stack, dependencies, workflows } = plan;
   const base = `${stack.framework} ${stack.cms ?? ""}`;
-  const planned = ` ${wordsOf(
-    [
-      ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
-      ...Object.values(stack).flat().map(String),
-      ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
-      ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
-    ].join("\n"),
-  ).join(" ")} `;
+  const { alternatives: _alternatives, rationale: _rationale, hosting, ...chosen } = stack;
+  const asText = (texts: readonly string[]): string => ` ${wordsOf(texts.join("\n")).join(" ")} `;
+  const hostedByClient = brief.constraints?.hosting !== undefined;
+  const settled = [
+    ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
+    ...(hostedByClient ? [hosting] : []),
+  ];
+  const mayOffer = [
+    ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
+    ...Object.values(chosen).flat().map(String),
+    ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
+    ...(hostedByClient ? [] : [hosting]),
+  ];
+  const planned = asText([...settled, ...mayOffer.map(withoutOffers)]);
+  const withOffers = asText([...settled, ...mayOffer]);
   const names = (words: readonly string[]): boolean => planned.includes(` ${words.join(" ")} `);
   const missing = entries.filter((entry) => {
     const words = wordsOf(entry);
+    // An entry that offers a choice itself ("Stripe / PayU") is met by the same choice in the plan.
+    if (entry.includes("/") && withOffers.includes(` ${words.join(" ")} `)) return false;
     if (names(words) || BUILT_ON.some(([entry, on]) => entry.test(words.join(" ")) && on.test(base))) return false;
+    const core = words.filter((word) => !MUST_USE_FILLER.test(word));
+    if (SAME_AS.some(([name, planned]) => name.test(core.join(" ")) && names([planned]))) return false;
     const platforms = platformsIn([entry]);
     if (platforms.length > 0) {
       const products = (removeTerms(entry, platforms.map((platform) => platform.term)).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
@@ -490,7 +608,6 @@ export function mustUseGap(
       );
       return !platforms.every((platform) => names(wordsOf(platform.name))) || !products.every((word) => names([word]));
     }
-    const core = words.filter((word) => !MUST_USE_FILLER.test(word));
     return core.length === 0 || !names(core);
   });
   if (missing.length === 0) return undefined;
@@ -499,8 +616,8 @@ export function mustUseGap(
     id: "must-use-unplanned",
     field: "constraints.mustUse",
     severity: "important",
-    question: `${quoted}: required by constraints.mustUse, but no part of the plan mentions it. How should the website use or meet it?`,
-    assumption: `Required by the client and not planned yet: ${quoted}. The role of each is confirmed with the client in the architecture workflow.`,
+    question: `${quoted}: required by constraints.mustUse, but the plan does not settle on it. How should the website use or meet it?`,
+    assumption: `Required by the client and not settled in the plan yet: ${quoted}. The role of each is confirmed with the client in the architecture workflow.`,
   };
 }
 

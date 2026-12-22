@@ -247,7 +247,7 @@
 - id: 26-pl-uwagi-przecza
   kind: requirement outside the features
   code: 0
-  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [notes-requirements]}
+  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [notes-requirements], named: [po niemiecku]}
   brief:
     project: {name: Agroturystyka Modrzew, purpose: Strona gospodarstwa agroturystycznego.}
     goals: {primaryOutcome: Więcej rezerwacji noclegów}

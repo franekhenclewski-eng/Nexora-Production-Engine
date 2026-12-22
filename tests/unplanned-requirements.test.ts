@@ -64,6 +64,17 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["visits booked online", { purpose: "Let patients book visits online" }, ["booking"]],
     ["logowanie klientów", { purpose: "Strona, na której klienci mogą się zalogować" }, ["user-accounts"]],
     ["more bookings on the website", { goal: "More table reservations through the website" }, ["booking"]],
+    ["e-commerce as such", { purpose: "Website for e-commerce" }, ["e-commerce"]],
+    ["platforma dla e-commerce", { purpose: "Platforma dla e-commerce" }, ["e-commerce"]],
+    ["an e-commerce site for shops", { purpose: "E-commerce website for stores in Europe" }, ["e-commerce"]],
+    ["a manufacturer's shop", { purpose: "Online shop of a furniture manufacturer" }, ["e-commerce"]],
+    ["fotograf ze sklepem", { purpose: "Fotograf ze sklepem internetowym" }, ["e-commerce"]],
+    ["fotograf z rezerwacją po myślniku", { purpose: "Strona fotografa - rezerwacja sesji online" }, ["booking"]],
+    ["a shop that sells terminals", { purpose: "Online shop selling payment terminals" }, ["e-commerce"]],
+    ["sklep z terminalami", { purpose: "Sklep internetowy z terminalami płatniczymi" }, ["e-commerce"]],
+    ["a call that is not needed any more", { purpose: "Patients do not have to call and can book appointments online" }, ["booking"]],
+    ["telefon, który nie jest potrzebny", { purpose: "Klienci nie muszą dzwonić i mogą rezerwować wizyty online" }, ["booking"]],
+    ["customers who live elsewhere", { goal: "Customers who do not live nearby can buy our cheese online" }, ["e-commerce"]],
   ])("%s gives one important gap that quotes it", (_name, parts, capabilities) => {
     const plan = buildPlan(brief({ ...parts, features: PAGES }));
     const found = gap(plan, "unlisted-capabilities");
@@ -116,6 +127,20 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["a timetable", { purpose: "Schedule of classes on the website" }],
     ["a negated sale", { purpose: "Company website, we do not sell furniture online" }],
     ["a negated purpose", { purpose: "Company website without an online shop" }],
+    ["a seller of terminals", { purpose: "Website for a company that sells payment terminals." }],
+    ["producent terminali", { purpose: "Strona producenta kas fiskalnych i terminali płatniczych." }],
+    ["a manufacturer for shops", { purpose: "Packaging manufacturer for online stores." }],
+    ["a photographer for shops", { purpose: "Photographer for online shops and brands." }],
+    ["a warehouse for shops", { purpose: "Fulfilment warehouse for online stores." }],
+    ["księgowość dla sklepów", { purpose: "Księgowość dla e-commerce." }],
+    ["kurier dla sklepów", { purpose: "Firma kurierska dla e-commerce." }],
+    ["biuro rachunkowe dla sklepów", { purpose: "Biuro rachunkowe obsługujące e-commerce." }],
+    ["a refused sale in its own sentence", { purpose: "Website for our farm. We do not want to sell online." }],
+    ["sklep, który nie jest planowany", { purpose: "Strona pracowni, sklep internetowy nie jest planowany." }],
+    ["sklep, który nie będzie potrzebny", { purpose: "Strona pracowni, sklep internetowy nie będzie potrzebny." }],
+    ["płatności, które nie są potrzebne", { purpose: "Strona szkoły, płatności online nie są na razie planowane." }],
+    ["sklep odrzucony na końcu", { purpose: "Strona firmy, sklepu internetowego nie planujemy" }],
+    ["accounts some clients do not want", { purpose: "Website for clients who don't want to create an account" }],
   ])("%s gives none", (_name, parts) => {
     expect(ask(parts)).toBeUndefined();
   });
@@ -189,6 +214,21 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     expect(ask(feature)).toBeUndefined();
   });
 
+  // A documented limit (PART-II.md, NX-AUD-083): a rule that changes it changes the documents too.
+  it.each([
+    "Online shop with an AI assistant",
+    "Customer accounts with a dashboard",
+    "Booking integrated with our ERP system",
+    "Blog and loyalty programme",
+    "Newsletter and job board",
+  ])("known limitation: %s gives none", (feature) => {
+    expect(ask(feature)).toBeUndefined();
+    expect(buildPlan(brief({ features: [feature] })).features[0]).toMatchObject({ custom: false, standardPage: false });
+  });
+  it.each(["AI assistant", "Dashboard", "ERP integration", "Job board"])("%s as a feature of its own is planned", (feature) => {
+    expect(buildPlan(brief({ features: ["Online shop", feature] })).features[1]).toMatchObject({ custom: true, capabilities: [] });
+  });
+
   it("a part that another feature asks for is planned", () => {
     expect(ask("Contact form and mortgage calculator", "Mortgage calculator")).toBeUndefined();
     expect(ask("Pricing and gallery", "Pricing page")).toBeUndefined();
@@ -219,6 +259,16 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Google Calendar"], ["Contact form"]],
     [["WordPress with Elementor"], ["Contact form"]],
     [["React"], ["Contact form"]],
+    // The plan only offers these, as one of several.
+    [["Netlify", "Resend"], ["Contact form"]],
+    [["Vercel"], ["Contact form"]],
+    [["Cloudflare Pages"], ["Contact form"]],
+    [["Supabase", "Auth.js", "Netlify"], ["Member login area"]],
+    [["Decap CMS"], ["Blog"]],
+    [["Sanity"], ["Online shop", "Blog"]],
+    [["Payload"], ["Online shop", "Blog"]],
+    [["Mapbox"], ["Location map"]],
+    [["No cookies", "Storybook", "Material Design", "SOC 2 compliance"], ["Contact form", "Newsletter"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
     const found = result.gaps.filter((entry) => entry.id === "must-use-unplanned");
@@ -228,7 +278,7 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     const { brief: _brief, ...rest } = result;
     for (const entry of mustUse) expect(JSON.stringify(rest)).toContain(entry);
     expect(renderPlanMarkdown(result)).toContain(mustUse[0]);
-    expect(result.stack.constraintNotes.join()).not.toContain("no part of the plan");
+    expect(result.stack.constraintNotes.join()).not.toContain("does not settle on it");
     const rank = { blocking: 0, important: 1, optional: 2 };
     const ranks = result.gaps.map((entry) => rank[entry.severity]);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
@@ -256,8 +306,33 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     ["Acme Pay", ["Online payments"]],
     ["React", ["Online shop"]],
     ["Node.js", ["Online shop"]],
+    ["WCAG 2.1 AA", ["Contact form", "Newsletter"]],
+    ["WCAG 2.1", ["Contact form", "Newsletter"]],
+    ["WCAG 2.0 AA", ["Contact form", "Newsletter"]],
+    ["Zgodność z WCAG 2.1 AA", ["Contact form"]],
+    ["Dostępność WCAG 2.1", ["Contact form"]],
+    ["WCAG 2.1 AA accessibility", ["Contact form"]],
+    ["Mobile-first design", ["Contact form"]],
+    ["Strona responsywna", ["Contact form"]],
+    ["Cookie consent banner", ["Contact form"]],
+    ["WCAG 2.1 level AA compliance", ["Contact form"]],
+    ["Responsive design", ["Contact form", "Newsletter"]],
+    ["RWD", ["Contact form", "Newsletter"]],
+    ["GDPR compliance", ["Contact form", "Newsletter"]],
+    ["Zgodność z RODO", ["Contact form", "Newsletter"]],
+    ["Cookie banner", ["Contact form", "Newsletter"]],
+    ["PostgreSQL", ["Member login area"]],
+    ["Drizzle ORM", ["Member login area"]],
+    ["Stripe / PayU", ["Online shop"]],
+    ["Sitemap", ["Contact form"]],
+    ["HubSpot", ["Integration with HubSpot / Salesforce"]],
   ])("%s is planned and gives none", (entry, features) => {
     expect(gap(plan([entry], features), "must-use-unplanned")).toBeUndefined();
+  });
+
+  it.each(["Netlify", "Netlify / Vercel"])("a host that constraints.hosting sets (%s) gives none", (hosting) => {
+    const result = buildPlan(brief({ constraints: { mustUse: ["Netlify"], hosting } }));
+    expect(gap(result, "must-use-unplanned")).toBeUndefined();
   });
 });
 
@@ -278,6 +353,13 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Rezygnujemy z bloga.", "Rezygnujemy z bloga.", "blog", ["Blog"]],
     ["Dodatkowo: newsletter i blog", "Dodatkowo: newsletter i blog", "blog", ["Contact form"]],
     ["Klienci powinni mieć konta klienta.", "Klienci powinni mieć konta klienta.", "user-accounts", ["Contact form"]],
+    ["We need customer accounts with e-mail login.", "We need customer accounts with e-mail login.", "user-accounts", ["Contact form"]],
+    ["Clients must log in with Google.", "Clients must log in with Google.", "user-accounts", ["Contact form"]],
+    ["Potrzebne logowanie na konto klienta.", "Potrzebne logowanie na konto klienta.", "user-accounts", ["Contact form"]],
+    ["Potrzebna wyszukiwarka produktów.", "Potrzebna wyszukiwarka produktów.", "search", ["Contact form"]],
+    ["The site search should show up on every page.", "The site search should show up on every page.", "search", ["Contact form"]],
+    ["Wyszukiwarka ma być na pierwszej stronie.", "Wyszukiwarka ma być na pierwszej stronie.", "search", ["Contact form"]],
+    ["We need a good search engine on the site.", "We need a good search engine on the site.", "search", ["Contact form"]],
   ])("%s gives a gap that quotes the sentence", (notes, sentence, capability, features) => {
     const found = ask(notes, ...features);
     expect(found?.severity).toBe("important");
@@ -320,8 +402,166 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Please review the document and download the brief.", ["Contact form"]],
     ["Nie chcemy sklepu w kolorze czerwonym.", ["Sklep internetowy"]],
     ["No newsletter popups on mobile.", ["Newsletter"]],
+    ["Klient chce być wysoko w wyszukiwarce.", ["Contact form"]],
+    ["Strona musi się dobrze wyświetlać w wyszukiwarkach.", ["Contact form"]],
+    ["We want to show up in search results.", ["Contact form"]],
+    ["The site must do well in search engines.", ["Contact form"]],
+    ["We need to be on the first page of search results.", ["Contact form"]],
+    ["Strona musi być dobrze widoczna w wyszukiwarce.", ["Contact form"]],
+    ["Chcemy być na pierwszej stronie wyszukiwarki.", ["Contact form"]],
+    ["We want people to find us when they search online.", ["Contact form"]],
+    ["We also need five email accounts.", ["Contact form"]],
+    ["Potrzebne będą konta e-mail dla pracowników.", ["Contact form"]],
+    ["Google Ads account also needs setting up.", ["Contact form"]],
+    ["Zaliczka musi być wpłacona na konto.", ["Contact form"]],
   ])("%s gives none", (notes, features) => {
     expect(ask(notes, ...features)).toBeUndefined();
+  });
+
+  // The third entry is null where the sentence may say how the planned thing works, not whether it is wanted.
+  it.each<[string, string, string | null]>([
+    ["We don't want to sell anything online, only take orders by e-mail.", "Online shop", "e-commerce"],
+    ["I do not want to sell online.", "Online shop", "e-commerce"],
+    ["We do not plan to sell online.", "Online shop", "e-commerce"],
+    ["We don't take online bookings.", "Online booking", "booking"],
+    ["We don\u2019t want customers to book online.", "Online booking", "booking"],
+    ["Blog isn't needed.", "Blog", "blog"],
+    ["Online payments aren't needed.", "Online payments", "payments"],
+    ["Users should not have to log in.", "Customer accounts", null],
+    ["Sprzedajemy na miejscu i na targu, sklep internetowy nie jest planowany.", "Sklep internetowy", "e-commerce"],
+    ["Rezerwacja online nie będzie potrzebna.", "Rezerwacja online", "booking"],
+    ["Newsletter nie jest teraz potrzebny.", "Newsletter", "newsletter"],
+    ["Blog nie będzie potrzebny.", "Blog", "blog"],
+    ["Sklep internetowy nie będzie na razie potrzebny.", "Sklep internetowy", "e-commerce"],
+    ["Nie chcemy też, by klienci zakładali konta.", "Konta klientów", null],
+    ["Klient nie chce, aby strona miała sklep internetowy.", "Sklep internetowy", null],
+    ["Bloga na razie nie potrzebujemy.", "Blog", null],
+    ["Newslettera nie potrzebujemy na razie.", "Newsletter", "newsletter"],
+    ["Kont klientów nie chcemy.", "Konta klientów", null],
+    ["Sklepu internetowego nie planujemy.", "Sklep internetowy", "e-commerce"],
+    ["Nie chcemy, by klienci zakładali konta i musieli się logować.", "Konta klientów", null],
+    ["There is no need for a blog.", "Blog", null],
+    ["We have no plans to sell online.", "Online shop", null],
+  ])("the refusal %s is no wish and contradicts the planned %s", (notes, feature, capability) => {
+    expect(ask(notes, "Contact form")).toBeUndefined();
+    const found = ask(notes, "Contact form", feature);
+    if (capability === null) {
+      expect(found).toBeUndefined();
+      return;
+    }
+    expect(found?.question).toContain(`refuse something the plan builds: "${notes}" (${capability}`);
+    expect(found?.question).not.toContain("no feature asks for");
+  });
+
+  it.each<[string, string]>([
+    ["We want an online shop without registration.", "e-commerce"],
+    ["No blog, but we need a newsletter.", "newsletter"],
+    ["We need an online shop; we don't need a blog.", "e-commerce"],
+    ["A blog isn't needed and we want an online shop.", "e-commerce"],
+    ["The site does not work on phones and we need an online shop.", "e-commerce"],
+    ["Strona nie działa na telefonach i potrzebujemy sklepu internetowego.", "e-commerce"],
+    ["Chcemy nie tylko katalog, ale i sklep internetowy.", "e-commerce"],
+    ["Nie mamy jeszcze sklepu internetowego, a chcemy sprzedawać online.", "e-commerce"],
+    ["Don't forget the online shop.", "e-commerce"],
+    ["We don't have an online shop yet and need one.", "e-commerce"],
+    ["There isn't an online shop yet, we need one.", "e-commerce"],
+    ["We're not sure if we need an online shop.", "e-commerce"],
+    ["Nie wiemy, czy potrzebujemy sklepu internetowego.", "e-commerce"],
+    ["We don't want a blog and would like a newsletter.", "newsletter"],
+    ["We don't need a blog and we'd like a newsletter.", "newsletter"],
+    ["We don't sell online today and want to start with a small online shop.", "e-commerce"],
+    ["Pacjenci nie muszą dzwonić i mogą rezerwować wizyty online.", "booking"],
+    ["Strona nie ma dziś bloga i trzeba dodać newsletter.", "newsletter"],
+    ["If it is not too expensive we would also like an online shop.", "e-commerce"],
+    ["Please do not hesitate to add an online shop.", "e-commerce"],
+    ["People who don't speak English need a German version.", "multilingual"],
+    ["Kont klientów nie chcemy, ale potrzebny jest newsletter.", "newsletter"],
+  ])("the negation in %s refuses no %s", (notes, capability) => {
+    const found = ask(notes);
+    expect(found?.question).toContain(`name something no feature asks for: "${notes}" (${capability}`);
+    expect(found?.question).not.toContain("blog)");
+  });
+
+  it.each([
+    "We don't want the shop to look cheap.",
+    "We do not want to sell wine online.",
+    "We don't plan to change the shop.",
+    "We don't take bookings on Sundays.",
+    "We don't take bookings by phone.",
+    "We don't take online bookings for large groups.",
+    "We don't want customers to book online on Sundays.",
+    "We don't accept cash payments.",
+    "We don't accept payments in euro.",
+    "We don't accept online payments from abroad.",
+    "We don't accept bookings without a deposit.",
+  ])("%s limits a planned shop or booking and refuses none", (notes) => {
+    expect(ask(notes, "Online shop", "Online booking", "Online payments")).toBeUndefined();
+  });
+
+  it.each([
+    "The map isn't needed on the contact page.",
+    "A blog isn't needed on the home page.",
+    "The newsletter sign-up is not needed on every page.",
+    "The gallery isn't planned to have more than 20 photos.",
+    "An account is not required to buy.",
+    "Accounts are not needed for guests.",
+    "Mapa nie jest potrzebna na stronie kontaktowej.",
+    "Rejestracja nie jest wymagana do zakupu.",
+    "Reklam w newsletterze nie chcemy.",
+  ])("%s says where a planned part is not needed and refuses none", (notes) => {
+    expect(ask(notes, "Location map", "Blog", "Newsletter", "Gallery", "Customer accounts", "Online shop")).toBeUndefined();
+  });
+
+  it.each([
+    "A blog isn't needed at this stage.",
+    "A blog is not needed because we use Facebook.",
+    "Blog nie jest potrzebny, wystarczy strona o nas.",
+    "Blog nie jest na razie potrzebny, bo nie mamy na niego czasu.",
+    "Blog nie jest potrzebny na tym etapie.",
+  ])("%s refuses the planned blog as a whole", (notes) => {
+    expect(ask(notes, "Contact form", "Blog")?.question).toContain(`refuse something the plan builds: "${notes}" (blog)`);
+  });
+
+  it.each<[string, string]>([
+    ["Strona ma być także po niemiecku.", "de"],
+    ["Chcemy, żeby strona była też po niemiecku.", "de"],
+    ["Klient chciałby, by strona była dostępna po polsku i po czesku.", "cs"],
+    ["The site should also be available in German.", "de"],
+    ["We want the website in English and in German.", "de"],
+    ["The site must be in English, French and German.", "de, fr"],
+    ["Strona powinna być dostępna w języku ukraińskim.", "uk"],
+    ["Chcemy stronę po polsku i niemiecku.", "de"],
+  ])("%s asks for a language the plan does not have", (notes, languages) => {
+    const polish = /strona|stronę/i.test(notes);
+    const found = gap(buildPlan(brief({ notes, ...(polish ? { purpose: "Zaprezentować pracownię" } : {}) })), "notes-requirements");
+    expect(found?.question).toContain(`"${notes}" (language: ${languages})`);
+  });
+
+  it.each([
+    "Our German clients like the site.",
+    "The site should be in English.",
+    "The site should not be in German.",
+    "The site does not have to be available in German.",
+    "The site could be in German later.",
+    "Our current site is in German.",
+    "The competitor has a site in German.",
+    "Please write to us about the site in German.",
+    "The brief for the site is in German.",
+    "We will send the texts for the site in German.",
+    "The photos on the site have captions in German.",
+    "We speak German on the phone.",
+    "The site should be in the style of our German office.",
+    "The site should be in German colours.",
+    "Strona ma być po niemiecku później.",
+    "Teksty na stronę wyślemy po angielsku.",
+    "Teksty na stronę po angielsku wyślemy w maju.",
+  ])("%s asks for no language", (notes) => {
+    expect(ask(notes)).toBeUndefined();
+  });
+
+  it("a language the site already has is not asked about", () => {
+    expect(gap(buildPlan(brief({ purpose: "Zaprezentować pracownię", notes: "Strona ma być po polsku." })), "notes-requirements")).toBeUndefined();
+    expect(ask("The site should also be available in German.", "Contact form", "German version")).toBeUndefined();
   });
 
   it("without notes the plan and the report have nothing about them", () => {
