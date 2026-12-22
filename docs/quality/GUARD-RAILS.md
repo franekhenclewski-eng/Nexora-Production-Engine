@@ -123,10 +123,10 @@ are removed.
   named shell, a backtick command). The hook knows such a call by its name (`run`, `call`, `exec`, `system` …; a
   JavaScript `exec` only in code that names `child_process` or `shelljs`); `re.compile("…")` and a pattern's
   `/…/.exec("…")` are none, and a perl or ruby backtick after a `/` or `s{` in its statement is taken for a pattern's
-  (``s/`a`/`b`/``; an `s`, `m` or `qr` that is a name, as in `$s` or `|s|`, or stands after a comma, as in `|k, s|`,
-  opens no pattern). They do not judge words the hook only guesses to be a git command (other interpreter code, script
-  arguments, text that does not parse), because `.`, `-f` and `drop` are ordinary words there; the older rules (push, reset,
-  clean, `branch -D` …) still do. A request for help (`--help`, `-h`; not as the value of an option such as
+  (``s/`a`/`b`/``; an `s`, `m` or `qr` right after `$`, `@`, `%`, `|` or `.`, or after a comma and at most one space,
+  is a name and opens no pattern: `$s`, `|s|`, `|k, s|`). They do not judge words the hook only guesses to be a git command
+  (other interpreter code, script arguments, text that does not parse), because `.`, `-f` and `drop` are ordinary words
+  there; the older rules (push, reset, clean, `branch -D` …) still do. A request for help (`--help`, `-h`; not as the value of an option such as
   `--format`) and `git config --get`, `--list` or `--unset`
   are not denied by them.
 - **GitHub API writes (`gh api`).** The method is read from `-X`/`--method` in any spelling (`-XDELETE`,
@@ -570,9 +570,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   forms found so far; it is not exhaustive. Listing them does not accept the risk: that decision is the user's
   ([PART-I.md](../roadmap/stage-1/PART-I.md), user actions).
   - Other pathspecs that match the whole tree, or nearly all of it, in `git checkout` and `git restore`: `:.`,
-    `.*` and `..*` (quoted or not; a shell that keeps `.` in the expansion of `.*` passes it to git),
-    `':(glob)**'`, `?*` (quoted or not) and exclude-only pathspecs such as `':!README.md'` (everything except that
-    file). They are further spellings of `.`. Denying every pattern would refuse `src/*` and `*.ts`.
+    `.*` and `..*` where the shell keeps `.` or `..` in their expansion (`sh`, bash before 5.2; quoted, they are also
+    allowed, but git then matches only names that start with `.` or `..`), `':(glob)**'`, `?*` (quoted or not) and
+    exclude-only pathspecs such as `':!README.md'` (everything except that file). They are further spellings of `.`. Denying every pattern would refuse `src/*` and `*.ts`.
   - The whole tree named as a directory, by its literal absolute path (`git checkout -- /path/to/repo`) or by a path
     that leads back to it (`git restore src/..`). The rules read only the path's text and do not look up where the
     work tree is; restoring a named directory (`src/`) stays allowed.
@@ -616,8 +616,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
       in a call the hook does not know (python `invoke`, a renamed `execSync`, ruby `%x(…)`, awk `| getline`), or
       after a comment whose apostrophe makes the hook misread the program's strings;
     - a perl or ruby backtick command after a `/` in the same statement (the replacement of
-      ``s/x/`git stash drop`/e``) or after a bare name `s`, `m` or `qr` that opens a list
-      (ruby ``puts(s, `git stash drop`)``), and a command in code passed as a string (`eval`, python `exec`);
+      ``s/x/`git stash drop`/e``) or after a name `s`, `m` or `qr` in a spelling other than
+      those above (a bare name that opens a list, as in ruby ``puts(s, `git stash drop`)``; `|k, *s|`, `|k, &m|`,
+      `| s|`, `:s,`, perl `->m(1)`), and a command in code passed as a string (`eval`, python `exec`);
     - the arguments of a script the hook does not see into (`node run.mjs git checkout .`,
       `node run.mjs 'git stash drop'`);
     - shell text the hook cannot parse, and a command name known only at run time (`"$GIT" checkout .`, which may as

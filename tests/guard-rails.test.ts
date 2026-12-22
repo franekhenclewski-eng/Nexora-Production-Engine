@@ -204,6 +204,8 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     // --help and -h as an option's value, and --get as one, ask for nothing
     ["git branch --format --help -f claude/x HEAD~1", /overwrites a branch/],
     ["git branch --forma --help -f claude/x HEAD~1", /overwrites a branch/],
+    ["git branch --with --help -f claude/x HEAD~1", /overwrites a branch/],
+    ["git branch --without --help -f claude/x HEAD~1", /overwrites a branch/],
     ["git restore --source --help .", /git restore of the whole directory/],
     ["git switch -f --create --help", /git switch --force/],
     ["git reflog expire --expire --help --all", /git reflog expire/],
@@ -285,8 +287,9 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     // as does the whole tree named as a directory (another one)
     "git checkout -- /repo",
     "git restore src/..",
-    // and a pattern that may match the directory itself
+    // and a pattern that a shell may expand to `.` and `..` (quoted, git matches only names that start so)
     "git checkout -- .*",
+    "git restore ..*",
     "git restore '..*'",
     "git reflog",
     "git reflog show expire",
@@ -399,6 +402,8 @@ describe("guard-git: destructive local git operations (NX-AUD-006)", () => {
     `python3 - <<'EOF'\nimport subprocess\n# don't keep local edits\nsubprocess.run('git restore .', shell=True)\nEOF`,
     `python3 -c 'import subprocess; subprocess.run(shell=True, args="git checkout .")'`,
     "ruby -e 'puts(s, `git stash drop`)'",
+    "ruby -e 'h.each { |k, *s| `git stash drop` }'",
+    "perl -e 'my $x = $o->m(1) . `git stash drop`;'",
     "ruby -e 'x = %x(git checkout .)'",
     "perl -pe 's/x/`git stash drop`/e' a.md",
     "case $x in a) git checkout . ;; esac; case",

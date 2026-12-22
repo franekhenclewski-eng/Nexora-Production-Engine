@@ -4277,7 +4277,8 @@ function checkShellOuts(lang, code, cc) {
       (q !== "'" && !["js", "py", "awk"].includes(lang) && /[$@]|#\{/.test(text));
     if (q === "`" && lang !== "js" && dynamic) throw new Deny("a shell command in interpreter code that is computed at run time cannot be checked");
     // Outside JavaScript, a backtick after a `/` or an `s{` in its statement is taken for a pattern's (s/`a`/`b`/).
-    // An s, m or qr that is a name (`$s`, `|s|`) or stands after a comma (`|k, s|`) opens no pattern.
+    // An s, m or qr right after `$ @ % | .`, or after a comma and at most one space, is a name and opens no pattern
+    // (`$s`, `|s|`, `|k, s|`); a name in another spelling (`|k, *s|`, `:s,`) is still taken for one.
     const statement = q === "`" ? stripped.slice(Math.max(stripped.lastIndexOf(";"), stripped.lastIndexOf("\n")) + 1) : "";
     const isCommand = lang === "js" ? code[k - 1] === "$" : !/\/|(?<![\w$@%|.]|, ?)(?:s|m|qr)[{|#!,(]/.test(statement);
     // A `-c` is a shell's only after a shell's name in the same argument list: grep has one too.
@@ -4580,7 +4581,7 @@ const REFLOG_EXPIRE_KEY = /^gc\.(?:.*\.)?reflogexpire(?:unreachable)?$/i;
 
 /** The long options of these commands that take the next word as their value (also those newer than git 2.43). */
 const LOCAL_VALUE_OPTIONS = {
-  branch: ["--format", "--sort", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--set-upstream-to"],
+  branch: ["--format", "--sort", "--contains", "--no-contains", "--with", "--without", "--merged", "--no-merged", "--points-at", "--set-upstream-to"],
   checkout: ["--conflict", "--orphan", "--pathspec-from-file", "--unified", "--inter-hunk-context"],
   switch: ["--create", "--force-create", "--conflict", "--orphan"],
   restore: ["--source", "--conflict", "--pathspec-from-file", "--unified", "--inter-hunk-context"],
