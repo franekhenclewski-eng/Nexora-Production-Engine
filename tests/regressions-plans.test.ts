@@ -492,6 +492,10 @@ describe("a Polish purpose that names the rebuild of the site is a modernization
     "Planujemy przebudowę strony hotelu.",
     "Celem jest przebudowa strony hotelu",
     "Przebudowa sklepu internetowego",
+    "Potrzebna jest przebudowa strony hotelu",
+    "Przeprojektowanie strony internetowej",
+    "Unowocześnienie strony hotelu",
+    "Modernizacja i rozbudowa strony internetowej",
   ])("%s", (purpose) => {
     const plan = planOf(purpose);
     expect(plan.classification).toMatchObject({ type: "modernization", hasExistingSite: true });
@@ -521,6 +525,30 @@ describe("a Polish purpose that names the rebuild of the site is a modernization
     const plan = planOf(purpose);
     expect(plan.classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
     expect(workflowIds(plan)).not.toContain("site-audit");
+  });
+
+  it.each([
+    "Migracja strony: nie dotyczy",
+    "Migracja strony - nie dotyczy",
+    "Migracja strony internetowej - nie dotyczy",
+    "Migracja strony: nie",
+    "Migracja strony: brak",
+    "Przebudowa strony nie jest konieczna.",
+    "Przebudowa strony internetowej hotelu nie jest potrzebna.",
+    "Migracja strony nie jest wymagana.",
+    "Przebudowa strony nie jest planowana.",
+    "Przeprojektowanie strony nie jest potrzebne.",
+  ])("the note %j refuses one", (notes) => {
+    expect(planOf("Strona hotelu", notes).classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
+  });
+
+  it.each([
+    "Przebudowa strony hotelu, nowe zdjęcia nie są potrzebne.",
+    "Przebudowa strony, zdjęcia nie są potrzebne.",
+    "Przebudowa strony, termin: brak",
+    "Migracja strony - sklep nie jest planowany",
+  ])("the note %j refuses something else", (notes) => {
+    expect(planOf("Strona hotelu", notes).classification.type).toBe("modernization");
   });
 
   it("the notes are read the same way", () => {
