@@ -258,6 +258,11 @@ and each has its place before the work that needs it.
 
 The reasons for the items of Part I, and its remaining known limitations, are in [PART-I](PART-I.md) §3.
 
+**Effect of the limits on wording:** a wish the rules misread gives a wrong or missing entry in the plan, not a failure.
+The report lists every feature with what was made of it, so it shows there, and the intake Skill gives the user the
+project type and the key assumptions. A brief that states `project.type` or `project.locales` leaves those two nothing to
+misread.
+
 | Kind | Dependency | Needed before |
 | --- | --- | --- |
 | Technical blocker | None is open | — |
@@ -268,21 +273,21 @@ The reasons for the items of Part I, and its remaining known limitations, are in
 | Architectural constraint | Shared constants in a leaf module and the feature rules split (031, 078) | New planning rules |
 | Architectural constraint | A supported Node version, tested in CI (007) | The start; at the latest 2027-04-30 |
 | Known limitation | The rules match keywords. Time wording ("Online shop later" plans the shop now) belongs to the split of 078 | New planning rules, Stage II |
-| Known limitation | Tentative wording ("maybe") is not read | — |
+| Known limitation | Tentative wording ("maybe") is not read | New planning rules, Stage II (with the split of 078) |
 | Known limitation | An AI assistant, a dashboard, a loyalty programme or a job board named in the same feature as a capability is neither planned nor asked about; as a feature of its own it is (rest of 083) | New planning rules, Stage II |
-| Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | — |
+| Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | The architecture workflow of the project, which confirms the plan |
 | Known limitation | Language detection of Polish without diacritics (045) | Content production, Stage II |
-| Known limitation | `readPlan` compares only what OVERVIEW lists. It does not notice, for example, an assumption or validation entry removed or edited, one of several gaps or a dependency removed, or another stack; planning the embedded brief again and comparing does (rest of 101) | — |
-| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction (rest of 091) | — |
-| Known limitation | A list of language names without a heading ("Norwegian and English") stays a custom feature, as it can name what a school or translator offers; a person or city after "integrated with" can be taken for a system, and a page that names a system without saying it is connected ("Katalog produktów z Subiekta") asks for no access (rest of 089, 092) | — |
-| Known limitation | Less usual wording of a rebuild ("Zmiana wyglądu strony") is not read, and one that is postponed counts as wanted now; `business.existingWebsite` or the type states it (rest of 088) | — |
+| Known limitation | `readPlan` compares only what OVERVIEW lists. It does not notice, for example, an assumption or validation entry removed or edited, one of several gaps or a dependency removed, or another stack; planning the embedded brief again and comparing does (rest of 101) | The first generator, Stage II: plan the embedded brief again and compare |
+| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction (rest of 091) | New planning rules, Stage II (with the split of 078) |
+| Known limitation | A list of language names without a heading ("Norwegian and English") stays a custom feature, as it can name what a school or translator offers; a person or city after "integrated with" can be taken for a system, and a page that names a system without saying it is connected ("Katalog produktów z Subiekta") asks for no access (rest of 089, 092) | New planning rules, Stage II (with the split of 078) |
+| Known limitation | Less usual wording of a rebuild ("Zmiana wyglądu strony") is not read, and one that is postponed counts as wanted now; `business.existingWebsite` or the type states it (rest of 088) | New planning rules, Stage II (with the split of 078) |
 | Known limitation | Recurrences, reopened findings and duplicates have met test data only; their metrics have no data | Stage III |
-| Known limitation | TypeScript 7 waits for typescript-eslint (080) | — |
+| Known limitation | TypeScript 7 waits for typescript-eslint (080) | The first typescript-eslint release that accepts it; tests/dependabot.test.ts then fails |
 | Deferred improvement | CLI configuration, another catalog, package exports (033, 040); the gate split (079) | When needed in Stage II |
 | Deferred improvement | Authorization markers, typed validation, the order of QA and performance, agent tools (028, 029, 032, 038, 013); proof that a test fails before the fix, replies to Graphify, importers for CodeQL, Dependabot and npm audit, a required `rootCauseCategory` (054, 055); coverage and type-checked scripts (057, 058); the first run of the agents on a client project | Stage III |
 | Deferred improvement | Actions pinned by commit (012) | Stage V |
 | User action | The ten Word templates (037), and with them the template locator (036) | Stage IV |
 | User action | Secret scanning and push protection (005) | None blocks Stage II |
 | User action | The CodeQL alerts and the Actions settings, which the agent cannot read; the destructive local git forms left allowed (006) | None blocks Stage II |
-| Optional optimization | GitHub's e-mail privacy settings (020) | — |
+| Optional optimization | GitHub's e-mail privacy settings (020) | The user's choice; blocks nothing |
 
