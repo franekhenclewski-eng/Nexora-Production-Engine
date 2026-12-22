@@ -6,7 +6,8 @@
  *   npm run check:ledger                       (= --check-evidence)
  *   npm run check:ledger -- --since <commit>   (= --check-evidence --since <commit>)
  *
- * <review.json> holds the PR's review comments (`gh api "repos/{o}/{r}/pulls/{n}/comments?per_page=100"`,
+ * <review.json> holds the PR's review comments
+ * (`gh api --paginate "repos/{o}/{r}/pulls/{n}/comments?per_page=100"`: every page is needed;
  * preferred: complete and keyed), the Graphify `review_status({ repository, pr_number })` output, or
  * `{ head_sha, findings }`. The triage is for the review of the CURRENT head (`git rev-parse HEAD`) unless
  * --head names another commit; without a review of that head it fails, because an older review proves

@@ -23,7 +23,8 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
 8. Graphify ledger (docs/quality/GRAPHIFY-LEDGER.md): save the review JSON outside the repo, run
    `npm run graphify:triage -- <file>` (current head only; none yet = pending); fix new findings and possible
    matches, re-verify recurring resolved ones with `npm run check:ledger` instead of re-working them; `--update`
-   to record; classify the pending recurrences it lists and run `npm run check:ledger -- --since origin/main`; commit ledger changes with the fixes (`fixed` needs a `test:` regression-test evidence).
+   to record (the merge gate refuses while a commit Graphify posted a finding on, new or known, is not in the finding's
+   `heads`); classify the pending recurrences it lists and run `npm run check:ledger -- --since origin/main`; commit ledger changes with the fixes (`fixed` needs a `test:` regression-test evidence).
 9. Report per NEXORA-OP-1 §8/§8a: a detailed report of every stage with the §8 fields (Graphify: new / fixed /
    known-recurring `GF-` ids) and one §7 status in its body, ending with **To fix** and **Proposals**; nothing
    follows them.

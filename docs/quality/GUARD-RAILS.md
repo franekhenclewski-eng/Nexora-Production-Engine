@@ -79,8 +79,8 @@ same-named check run from another app — reviewed the PR under the rules of NEX
 real review made for this PR (a completed run whose title carries Graphify's verdict, a score out of 5; "Not
 reviewed" and the "Review started for this commit" placeholder are not reviews), with its inline findings read when
 it reports any (or, for a head review, only findings carried from the PR's earlier reviews, all posted and resolved); an older commit's review stands in only while the head has no completed review, and a completed
-review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger
-and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued,
+review of the head is never passed over; every finding posted on the PR, on any commit, is resolved in the ledger,
+every commit Graphify posted it on is in its entry's `heads` (NEXORA-OP-1 §11.4) and no entry is open; and GitHub reports the PR `clean` (or `unstable` only because of the Graphify app's queued,
 running or neutral run). When the review that counted is not the head's, the head must count as reviewed through
 it, because Graphify does not review a merged PR (§11): the reviewed commit is an ancestor of the head and the
 ledger is the only path that differs between the two commits' trees (the gate reads both trees; any other added,

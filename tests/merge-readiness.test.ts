@@ -2,7 +2,9 @@
 // fake `gh` (no network). Since 2026-12-20 the agent merges every ready PR it opened, permission-core PRs
 // included: the protected-paths condition, --user-authorized and the go-ahead comment are gone (tests below
 // prove it), and pr-author refuses a PR opened by anyone but the account the gate runs as.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import * as cliModule from "../src/github/merge-pr-cli.js";
 import { isDefiniteRefusal, MERGE_OUTCOME_EXIT, parseArgs, repoFromRemoteUrl, runMergePr, USAGE, UsageError, type MergePrIo } from "../src/github/merge-pr-cli.js";
 import * as gateModule from "../src/github/merge-readiness.js";
@@ -32,7 +34,8 @@ import {
   type SinceReviewed,
   type TreeEntry,
 } from "../src/github/merge-readiness.js";
-import { parseLedger, type Ledger } from "../src/quality/graphify-ledger.js";
+import { parseLedger, parseReviews, recordReview, type Ledger } from "../src/quality/graphify-ledger.js";
+import { recordRegistry } from "../src/quality/ledger-registry.js";
 
 const REPO = "owner/repo";
 /** The PR under test. */
@@ -153,6 +156,12 @@ const sinceOf = (reviewed = EARLIER_SHA, changes: Record<string, TreeEntry | nul
 /** Since R, more than the ledger changed: src/x.ts was modified. */
 const CODE_CHANGED: Record<string, TreeEntry | null> = { ...LEDGER_ONLY, src: dir("82"), "src/x.ts": blob("92") };
 
+/**
+ * The commits the fixture entries record: those the tests below post a finding on, and a shortened one. The NEXORA-OP-1
+ * §11.4 tests at the end of the file post on commits of their own and set `heads` themselves.
+ */
+const TRIAGED_ON = ["abcdef1", HEAD, OLD_HEAD, EARLIER_SHA, ...["7", "9", "d", "f"].map((c) => c.repeat(64))];
+
 function ledger(withOpen = false): Ledger {
   const base = {
     title: "a finding",
@@ -160,7 +169,7 @@ function ledger(withOpen = false): Ledger {
     symbol: null,
     category: "correctness",
     severity: "medium",
-    heads: ["abcdef1"],
+    heads: TRIAGED_ON,
     firstSeenAt: "2026-12-01",
     lastSeenAt: "2026-12-01",
   };
@@ -402,16 +411,31 @@ describe("evaluateMergeReadiness (NEXORA-OP-1 §2.5)", () => {
     const triaged = result.conditions.find((c) => c.id === "graphify-triaged");
     expect(triaged?.ok).toBe(false);
     expect(triaged?.detail).toContain(KEY_UNKNOWN);
-    expect(triaged?.detail).toContain(`npm run graphify:triage -- <file> --head ${HEAD} --update`);
+    expect(triaged?.detail).toContain(`npm run graphify:triage -- <review.json> --head ${HEAD} --update`);
     expect(result.retryable).toBe(false);
     // A finding posted on an older commit (original_commit_id; commit_id may have moved to the head).
     const older: ReviewComment[] = [{ body: marker(KEY_FIXED), commit_id: HEAD }, { body: marker(KEY_UNKNOWN), commit_id: HEAD, original_commit_id: OLD_HEAD }];
     expect(failing(ready({ reviewComments: older }))).toEqual(["graphify-triaged"]);
-    expect(detail(ready({ reviewComments: older }), "graphify-triaged")).toContain(`npm run graphify:triage -- <file> --head ${OLD_HEAD} --update`);
+    expect(detail(ready({ reviewComments: older }), "graphify-triaged")).toContain(`npm run graphify:triage -- <review.json> --head ${OLD_HEAD} --update`);
   });
 
   it("refuses a Graphify marker without a valid key on the head", () => {
     expect(failing(ready({ reviewComments: [{ body: "<!-- graphify-finding:v1 key=zz -->", commit_id: HEAD }] }))).toEqual(["graphify-triaged"]);
+  });
+
+  it.each([
+    ["not hexadecimal", "<!-- graphify-finding:v1 key=ZZZZ -->"],
+    ["missing", "<!-- graphify-finding:v1 -->"],
+    ["not separated from the marker", `<!--graphify-finding:v1key=${KEY_UNKNOWN} -->`],
+  ])("refuses a marker whose key is %s next to a resolved finding in the same comment", (_what, unreadable) => {
+    const resolved = marker(KEY_FIXED);
+    for (const body of [`${resolved}\n\n${unreadable}`, `${unreadable}\n\n${resolved}`]) {
+      const input = ready({ reviewComments: [{ body, commit_id: HEAD, html_url: "https://github.com/o/r/pull/2#discussion_r9" }] });
+      expect(failing(input)).toEqual(["graphify-triaged"]);
+      expect(detail(input, "graphify-triaged")).toContain("markers without a valid key: https://github.com/o/r/pull/2#discussion_r9");
+    }
+    // Text that only names the marker is not one.
+    expect(failing(ready({ reviewComments: [{ body: `The \`graphify-finding:v1\` marker is read here.\n\n${resolved}`, commit_id: HEAD }] }))).toEqual([]);
   });
 });
 
@@ -2526,5 +2550,181 @@ describe("merge readiness: gate integrity", () => {
   it("refuses when main has only part of the gate", () => {
     const partial = sameGate().map((f, k) => (k === 0 ? { ...f, main: null } : f));
     expect(failing(ready({ gateFiles: partial }))).toEqual(["gate-integrity"]);
+  });
+});
+
+describe("merge readiness: every commit Graphify posted a finding on is in the finding's ledger entry (NEXORA-OP-1 §11.4; NX-AUD-046)", () => {
+  const POSTED = "4".repeat(64);
+  const LATER = "5".repeat(64);
+  /** A ledger whose one entry (KEY_FIXED, resolved) records exactly `heads`. */
+  const recordedOn = (...heads: string[]): Ledger => {
+    const l = ledger();
+    return { ...l, entries: l.entries.map((e) => ({ ...e, heads })) };
+  };
+  /** An inline comment of Graphify's, with every field the triage reads. */
+  const posted = (commit: string, key = KEY_FIXED, over: Record<string, unknown> = {}) => ({
+    user: { login: GRAPHIFY_BOT },
+    body: marker(key),
+    path: "src/x.ts",
+    commit_id: commit,
+    original_commit_id: commit,
+    created_at: "2026-12-20T10:00:00Z",
+    html_url: `https://github.com/${REPO}/pull/${N}#discussion_r1`,
+    ...over,
+  });
+  const triaged = (reviewComments: ReviewComment[], l: Ledger): string => {
+    const input = ready({ reviewComments, ledger: l });
+    const other = failing(input).filter((id) => id !== "graphify-triaged");
+    expect(other).toEqual([]);
+    return failing(input).length === 0 ? "ok" : detail(input, "graphify-triaged");
+  };
+  const LACKS = "not in the finding's ledger entry (heads)";
+
+  it("refuses a resolved finding re-posted on a later commit, names the key, the commit and the command, and does not call it retryable", () => {
+    const comments = [posted(POSTED), posted(LATER)];
+    const problem = triaged(comments, recordedOn(POSTED));
+    expect(problem).toContain(LACKS);
+    expect(problem).toContain(`GF-0001 lacks ${LATER.slice(0, 7)} (key ${KEY_FIXED})`);
+    expect(problem).toContain(`npm run graphify:triage -- <review.json> --head ${LATER} --update`);
+    expect(problem).not.toContain(POSTED.slice(0, 7));
+    expect(evaluateMergeReadiness(ready({ reviewComments: comments, ledger: recordedOn(POSTED) })).retryable).toBe(false);
+    expect(triaged(comments, recordedOn(POSTED, LATER))).toBe("ok");
+  });
+
+  it("is satisfied by what the named command records, for a known key, a new key and a finding on several commits", () => {
+    const comments = [posted(POSTED), posted(LATER), posted(LATER, KEY_UNKNOWN, { body: marker(KEY_UNKNOWN).replace("something", "another defect") })];
+    let recorded = recordedOn("abcdef1");
+    expect(triaged(comments, recorded)).toContain(LACKS);
+    for (const review of parseReviews(comments)) recorded = recordRegistry(recorded, recordReview(recorded, review, "2026-12-20"), review, "2026-12-20");
+    // The new finding is open until it is resolved; no commit is missing any more.
+    const open = triaged(comments, recorded);
+    expect(open).toContain("ledger entries still open: GF-0002");
+    expect(open).not.toContain(LACKS);
+    const resolved = parseLedger({
+      ...recorded,
+      entries: recorded.entries.map((e) => (e.status === "open" ? { ...e, status: "fixed", resolution: "fixed in the code", evidence: ["test:tests/x.test.ts › y"] } : e)),
+    });
+    expect(triaged(comments, resolved)).toBe("ok");
+  });
+
+  it("judges a comment at the commit it was made on: an outdated one, or one on a commit the PR no longer lists, needs that commit only", () => {
+    // GitHub moves commit_id along with later pushes, and keeps a comment whose commit was force-pushed away.
+    const outdated = [posted(POSTED, KEY_FIXED, { commit_id: HEAD })];
+    expect(triaged(outdated, recordedOn(POSTED))).toBe("ok");
+    expect(triaged(outdated, recordedOn(HEAD))).toContain(`--head ${POSTED} --update`);
+  });
+
+  it("asks nothing for a finding a review only carries in its summary, nor for a head that only records the triage", () => {
+    // The head's review reports the finding in its summary; its one comment is on the commit it was first posted on.
+    const carriedOver: Review = { user: { login: GRAPHIFY_BOT }, commit_id: HEAD, body: `Still open: ${marker(KEY_FIXED)}`, submitted_at: SETTLED };
+    const input = ready({ reviews: [inlineReview(), carriedOver], reviewComments: [posted(POSTED)], ledger: recordedOn(POSTED) });
+    expect(failing(input)).toEqual([]);
+    // The commit after POSTED changes only the ledger: the head counts as reviewed, and its own SHA is in no entry.
+    const ledgerOnly = ready({
+      checkRuns: [run(VERIFY_CHECK)],
+      prCommitRuns: [{ sha: POSTED, checkRuns: [run(GRAPHIFY_CHECK, "neutral", "completed", ofThisPr)] }],
+      reviews: [inlineReview(POSTED)],
+      reviewComments: [posted(POSTED)],
+      ledger: recordedOn(POSTED),
+      sinceReviewed: sinceOf(POSTED),
+    });
+    expect(failing(ledgerOnly)).toEqual([]);
+  });
+
+  it("checks every finding of a comment that carries several, and the triage lists the ones it cannot record", () => {
+    const l = carriedLedger();
+    const [first, second] = [KEYS[0] ?? "", KEYS[1] ?? ""];
+    const twoEntries: Ledger = parseLedger({
+      ...l,
+      entries: [
+        { ...l.entries[0], graphifyKeys: [first], heads: [POSTED] },
+        { ...l.entries[0], id: "GF-0002", title: "another finding", graphifyKeys: [second], heads: [LATER] },
+      ],
+    });
+    const both = posted(POSTED, first, { body: `${marker(first)}\n\n${marker(second)}` });
+    const problem = triaged([both], twoEntries);
+    expect(problem).toContain(`GF-0002 lacks ${POSTED.slice(0, 7)} (key ${second})`);
+    expect(problem).not.toContain("GF-0001");
+    const [review] = parseReviews([both]);
+    expect(review?.findings.map((f) => f.key)).toEqual([first]);
+    expect(review?.unparsed).toEqual([expect.stringContaining(second)]);
+    // The named command records only the first key, so the refusal also says what to do then, and doing it satisfies the gate.
+    if (!review) throw new Error("no review parsed");
+    expect(triaged([both], recordReview(twoEntries, review, "2026-12-20"))).toBe(problem);
+    expect(problem).toContain("(a comment without an author, or a further key in one comment), add it to the entry's heads by hand");
+    const byHand = twoEntries.entries.map((e) => (e.id === "GF-0002" ? { ...e, heads: [...e.heads, POSTED] } : e));
+    expect(triaged([both], { ...twoEntries, entries: byHand })).toBe("ok");
+  });
+
+  it("counts only Graphify's comments, whose commits the triage can record; a comment without an author counts too (fail closed)", () => {
+    const l = recordedOn(POSTED);
+    for (const login of [VIEWER, "someone"]) expect(triaged([posted(POSTED), posted(LATER, KEY_FIXED, { user: { login } })], l)).toBe("ok");
+    expect(triaged([posted(LATER, KEY_FIXED, { user: null })], l)).toContain(LACKS);
+    expect(triaged([posted(LATER, KEY_FIXED, { user: undefined })], l)).toContain(LACKS);
+    // The triage records nothing for it, so its commit is added to `heads` by hand (GRAPHIFY-LEDGER.md, Posted commits).
+    expect(parseReviews([posted(LATER, KEY_FIXED, { user: null })])).toEqual([]);
+    expect(triaged([posted(LATER, KEY_FIXED, { user: null })], recordedOn(POSTED, LATER))).toBe("ok");
+    // The other conditions still read every comment: an unknown key in anyone's comment refuses as before.
+    expect(triaged([posted(LATER, KEY_UNKNOWN, { user: { login: "someone" } })], l)).toContain("Graphify findings not in the ledger");
+  });
+
+  it("says what to do about a key in no ledger entry that the named command does not record, and doing it satisfies the gate", () => {
+    const l = recordedOn(POSTED);
+    const further = posted(POSTED, KEY_FIXED, { body: `${marker(KEY_FIXED)}\n\n${marker(KEY_UNKNOWN)}` });
+    const unrecordable = [further, posted(POSTED, KEY_UNKNOWN, { user: null }), posted(POSTED, KEY_UNKNOWN, { user: { login: "someone" } })];
+    for (const comment of unrecordable) {
+      const problem = triaged([comment], l);
+      expect(problem).toContain(`Graphify findings not in the ledger: ${KEY_UNKNOWN} (on ${POSTED.slice(0, 7)})`);
+      // What the named command records leaves the refusal as it was.
+      let recorded = l;
+      for (const review of parseReviews([comment])) recorded = recordReview(recorded, review, "2026-12-20");
+      expect(triaged([comment], recorded)).toBe(problem);
+      expect(problem).toContain(
+        "if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand",
+      );
+      const added = l.entries.map((e) => ({ ...e, id: "GF-0002", title: "another finding", graphifyKeys: [KEY_UNKNOWN], heads: [POSTED] }));
+      expect(triaged([comment], parseLedger({ ...l, entries: [...l.entries, ...added] }))).toBe("ok");
+    }
+  });
+
+  it("names every commit a key in no ledger entry was posted on, each with its triage command", () => {
+    const problem = triaged([posted(POSTED, KEY_UNKNOWN), posted(LATER, KEY_UNKNOWN), posted(LATER, KEY_UNKNOWN)], recordedOn(POSTED));
+    expect(problem).toContain(`${KEY_UNKNOWN} (on ${POSTED.slice(0, 7)}, ${LATER.slice(0, 7)})`);
+    for (const commit of [POSTED, LATER]) expect(problem.split(`--head ${commit} --update`)).toHaveLength(2);
+  });
+
+  it("does not take a shortened commit in the entry for the posted one: it could stand for two commits", () => {
+    const twin = `${POSTED.slice(0, 7)}${LATER.slice(7)}`;
+    const problem = triaged([posted(POSTED), posted(twin)], recordedOn(POSTED.slice(0, 7)));
+    for (const commit of [POSTED, twin]) expect(problem).toContain(`--head ${commit} --update`);
+    expect(triaged([posted(POSTED), posted(twin)], recordedOn(POSTED, twin))).toBe("ok");
+  });
+
+  it("names a pair posted twice once", () => {
+    expect(triaged([posted(LATER), posted(LATER)], recordedOn(POSTED)).split("GF-0001 lacks")).toHaveLength(2);
+  });
+
+  describe("replayed on the findings Graphify posted on this repository's merged PRs", () => {
+    const recorded = z
+      .object({ posted: z.record(z.string(), z.record(z.string(), z.array(z.string()))) })
+      .parse(JSON.parse(readFileSync(new URL("./fixtures/graphify-posted-findings.json", import.meta.url), "utf8"))).posted;
+    const repoLedger = parseLedger(JSON.parse(readFileSync(new URL(`../${LEDGER_PATH}`, import.meta.url), "utf8")));
+    const commentsOf = (number: string) => Object.entries(recorded[number] ?? {}).flatMap(([commit, keys]) => keys.map((key) => posted(commit, key)));
+    const missing = (number: string, l: Ledger) => detail(ready({ reviewComments: commentsOf(number), ledger: l }), "graphify-triaged");
+
+    it.each([
+      ["1", 46],
+      ["2", 10],
+      ["3", 9],
+    ])("accepts PR #%s: each of its %i findings is recorded on the commit it was posted on", (number, count) => {
+      expect(commentsOf(number)).toHaveLength(count);
+      expect(missing(number, repoLedger)).not.toMatch(/not in the (?:finding's )?ledger/);
+    });
+
+    it("would have refused PR #2 had the triage of one of its reviews not been recorded", () => {
+      const [lost = ""] = Object.keys(recorded["2"] ?? {});
+      const without = { ...repoLedger, entries: repoLedger.entries.map((e) => ({ ...e, heads: e.heads.filter((h) => h !== lost) })) };
+      expect(missing("2", without)).toContain(`--head ${lost} --update`);
+    });
   });
 });

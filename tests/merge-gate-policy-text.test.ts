@@ -5,6 +5,7 @@
 // user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
 // per-PR approval in the other wordings tests/merge-approval.ts covers (its APPROVAL and USER_DECIDES lists; a wording
 // outside them is not caught).
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -720,5 +721,48 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     "Ask the user only for money, credentials and irreversible operations.",
   ])("lets pass: %s", (sentence) => {
     expect(mergeApprovals(sentence)).toEqual([]);
+  });
+});
+
+describe("NEXORA-OP-1 §11.4: every commit Graphify posted a finding on is in the ledger (user decision, 2026-12-21; NX-AUD-046)", () => {
+  it("the policy states the rule the gate checks, and an Amended row names the decision that authorizes it", () => {
+    const s11 = norm(section(POLICY, "\n## 11. Mandatory compatibility verification", "\n## 12. "));
+    expect(s11).toMatch(/every commit on which Graphify posted a finding is recorded in that finding's entry \(`heads`\), a re-post of a resolved finding included/);
+    expect(s11).toMatch(/The merge gate \(§2\.5\) refuses a PR while a \(finding key, commit\) pair that Graphify posted on it as an inline comment is missing from the ledger/);
+    const rows = amendedRows(POLICY).filter((row) => /§11\.4/.test(row));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/as the user decided on 2026-12-21/);
+    expect(rows[0]).toMatch(/authorizes exactly this amendment; nothing else in the policy changes/);
+  });
+
+  it("the ledger procedure, the PR lifecycle and STATUS say so too", () => {
+    expect(norm(read("docs/quality/GRAPHIFY-LEDGER.md"))).toMatch(/requires every pair of a Graphify finding key and the commit it was posted on to be in the ledger/);
+    expect(norm(read("docs/workflows/PR-LIFECYCLE.md"))).toMatch(/the merge gate refuses while a commit on which Graphify posted a finding, new or known, is missing from the finding's entry/);
+    expect(norm(read("docs/STATUS.md"))).toMatch(/every finding posted on the PR, on any commit, resolved in the ledger, with every commit Graphify posted it on in its entry's `heads` \(NEXORA-OP-1 §11\.4\)/);
+  });
+
+  it("every documented command that fetches the PR's review comments reads all pages, as the gate does", () => {
+    // Every tracked file, whatever its type, but the tests, which quote commands of both forms.
+    const files = execFileSync("git", ["ls-files", "-z", "--", ":!tests"], { cwd: ROOT, encoding: "utf8" })
+      .split("\0")
+      .filter(Boolean);
+    expect(files).toEqual(expect.arrayContaining([".github/workflows/ci.yml", ".gitignore", "scripts/merge-pr.mjs"]));
+    const documenting = new Set<string>();
+    for (const path of files) {
+      // A reply is posted to `comments/{id}/replies`: only the list is matched.
+      for (const [command] of read(path).matchAll(/\bgh api\b[^`\n]*\/pulls\/[^\s`/]+\/comments\b(?!\/)/g)) {
+        documenting.add(path);
+        expect(command, path).toMatch(/^gh api --paginate /);
+      }
+    }
+    expect([...documenting]).toEqual(
+      expect.arrayContaining(["docs/quality/GRAPHIFY-LEDGER.md", "docs/workflows/PR-LIFECYCLE.md", "src/quality/graphify-ledger.ts", "src/quality/graphify-triage-cli.ts"]),
+    );
+  });
+
+  it("the ledger procedure says how to record a comment without an author, which the triage does not record", () => {
+    expect(norm(read("docs/quality/GRAPHIFY-LEDGER.md"))).toMatch(
+      /A comment without an author counts as Graphify's, but the triage does not record it: check the comment and add its commit to the entry's `heads` by hand/,
+    );
   });
 });

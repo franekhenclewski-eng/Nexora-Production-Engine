@@ -28,7 +28,7 @@ a new investigation — while every genuinely new finding is still surfaced.
 | `file`, `symbol`, `category`, `severity` | As Graphify reported them (`unknown` when an inline comment does not say) |
 | `blocking` | Seen in a review Graphify gated as blocking: only the user may dismiss it |
 | `status` | `open` · `fixed` · `false-positive` · `user-accepted` |
-| `heads` | Every head SHA whose review reported the finding, before or after it was resolved (`recurrences` below holds only the re-posts after) |
+| `heads` | Every head SHA whose review reported the finding, before or after it was resolved (`recurrences` below holds only the re-posts after). The merge gate needs every commit Graphify posted the finding on ([below](#posted-commits)) |
 | `firstSeenAt`, `lastSeenAt` | Real calendar dates `YYYY-MM-DD` (from the review or its comments) |
 | `resolution` | Required unless `open`: what was done, or why the finding is wrong |
 | `evidence` | Required unless `open` or a [duplicate](#optional-fields) — see below |
@@ -145,7 +145,8 @@ and `duplicateOf` valid:
    the PR is an ancestor of the head and the ledger is the only path changed since,
    [below](#a-head-graphify-has-not-reviewed) — Graphify does not review a merged PR, so nothing can be triaged after
    the merge). Get the findings as JSON in scratch space (not the repository). Preferred — complete and keyed — the PR's inline review comments:
-   `gh api "repos/{owner}/{repo}/pulls/{n}/comments?per_page=100" > /tmp/review.json`.
+   `gh api --paginate "repos/{owner}/{repo}/pulls/{n}/comments?per_page=100" > /tmp/review.json`. Every page is
+   needed (`--paginate`): one page holds at most 100 comments, replies included, and the newest come last.
    Alternative: the Graphify MCP tool `review_status` called **with** `repository` and `pr_number` (without
    `pr_number` it returns a listing the tool rejects), saved as JSON — top findings only, no keys.
 2. Triage: `npm run graphify:triage -- /tmp/review.json`. It triages the review of the **current** `git HEAD`
@@ -181,8 +182,34 @@ and `duplicateOf` valid:
 
 **Stopping rule.** A ledger change that only records heads, keys, sources or dates is committed together with the
 next substantive change (or once at the end of the PR's work), not pushed on its own. A push that changes only
-such bookkeeping needs no further `--update` for its own review unless that review reports new findings. This
-keeps "record the review → commit → new head → new review" from looping.
+such bookkeeping needs no further `--update` for its own review unless that review posts a finding, new or known, as
+an inline comment: the gate needs that commit too ([below](#posted-commits)). This keeps "record the review → commit →
+new head → new review" from looping: a commit that only records a triage may merge before Graphify reviews it
+([below](#a-head-graphify-has-not-reviewed)).
+
+## Posted commits
+
+The merge gate (condition `graphify-triaged`, NEXORA-OP-1 §11.4) requires every pair of a Graphify finding key and the
+commit it was posted on to be in the ledger: the entry that holds the key has the commit's full id in its `heads`. So a finding
+that was resolved and is then posted again on a later commit cannot be merged past without a triage. The gate
+requires what `--update` records, and also two kinds of pair that it does not record (last two points):
+
+- Graphify's own inline comments on the PR, each at the commit it was made on (`original_commit_id`), also when the
+  comment is resolved or outdated or a force-push took the commit out of the PR. A comment list fetched with every page
+  (`--paginate`) holds them all.
+- A finding that a review only carries in its summary has no comment of its own, so it adds no pair, and neither does a
+  commit that only records a triage, unless Graphify reviews it and posts a finding there.
+- A key quoted in another account's comment adds no pair. A comment without an author counts as Graphify's, but
+  the triage does not record it: check the comment and add its commit to the entry's `heads` by hand.
+- The triage records one finding per comment, as Graphify posts them. If a comment ever carries more, the gate requires
+  every key, but the report only lists the further ones as not parsed: add those keys and commits to their entries by
+  hand. A marker whose key cannot be read is listed there too, and the gate refuses a PR that has one.
+
+When a pair is missing, the gate's detail names the entry, the key and the commit and gives the command:
+`npm run graphify:triage -- <review.json> --head <sha> --update`. Classify the recurrences it lists and commit the ledger.
+A key that no entry holds is refused too, whoever's comment it is in. When the triage does not record it (the two kinds
+above, or another account's comment), check the comment and record the key and the commit by hand: in the entry of the
+same defect, or in a new one.
 
 ## Recurrences
 
@@ -298,7 +325,7 @@ false "known" could hide a real defect, a false "new" costs one investigation.
   commit is an ancestor of the head and only the ledger changed since: the gate needs a settled Graphify review made
   for this PR (of the head, or of an older commit of the PR that is an ancestor of the head with only the ledger
   changed since, the trees compared), every finding posted on the PR (on any commit) in the ledger with a status
-  other than `open`, and no open entries. Once Graphify has completed a review of the head — clean or with findings,
+  other than `open` and [every commit it was posted on](#posted-commits), and no open entries. Once Graphify has completed a review of the head — clean or with findings,
   made for this PR or for another — the gate does not fall back to an older review: it waits (retryable, exit 3) during the 5 minutes after that review completes and while a
   re-run of it is queued, running or only started (and, for the carried findings below, while a run on an earlier
   commit is queued, running or only started; an earlier verdict still settling is normally numbered after the head's,
