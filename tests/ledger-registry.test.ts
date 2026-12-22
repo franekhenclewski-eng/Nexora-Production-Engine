@@ -1,9 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Ledger, type Review, REOPEN_REASON, parseLedger, parseReview, recordReview } from "../src/quality/graphify-ledger.js";
-import { run } from "../src/quality/graphify-triage-cli.js";
+import { DEFAULT_LEDGER, run } from "../src/quality/graphify-triage-cli.js";
 import { runRegistry } from "../src/quality/ledger-registry-cli.js";
 import {
   checkTransitions,
@@ -15,6 +16,7 @@ import {
   renderPendingRecurrences,
 } from "../src/quality/ledger-registry.js";
 
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const HEAD_A = "a".repeat(40);
 const HEAD_B = "b".repeat(40);
 const HEAD_C = "c".repeat(40);
@@ -346,5 +348,57 @@ describe("Part I P25 the registry commands only read", () => {
     expect(json().results).toHaveLength(12);
     expect(json("--limit", "3")).toMatchObject({ total: 12 });
     expect(json("--limit", "3").results).toHaveLength(3);
+  });
+});
+
+describe("Part I P26 the back-fill of the repository's ledger (NX-AUD-049, NX-AUD-050)", () => {
+  const ledger = parseLedger(JSON.parse(readFileSync(join(ROOT, DEFAULT_LEDGER), "utf8")));
+  // Only the entries P26 filled: a later `--update` adds open entries that nobody has classified yet.
+  // The review's 11 entries start at its first label; every entry before them is Graphify's.
+  const first = ledger.entries.findIndex((e) => e.externalIds?.includes("R-guard-0"));
+  const fromGraphify = ledger.entries.slice(0, first);
+  const fromReview = ledger.entries.slice(first, first + 11);
+  const backfilled = [...fromGraphify, ...fromReview];
+  const LABELS = ["R-guard-0", "R-guard-1", "R-guard-2", "R-guard-3", "R-guard-4", "R-gate-0", "R-gate-1", "R-other-0", "R-other-1", "R-other-2", "R-other-3"];
+
+  it("each of the 11 independent-review defects has its own entry, found by its label", () => {
+    expect(fromReview.map((e) => e.externalIds)).toEqual(LABELS.map((label) => [label]));
+    for (const label of LABELS) expect(lookupFindings(ledger, { id: label }).map((r) => r.entry.externalIds), label).toEqual([[label]]);
+    for (const e of fromReview) {
+      expect(e.origin, e.id).toBe("agent-review");
+      // The review is not in the repository: what it said about severity and category is stated as unknown.
+      expect([e.graphifyKeys, e.sources, e.category, e.severity, e.severityLevel], e.id).toEqual([[], [], "unknown", "unknown", undefined]);
+      expect(e.notes, e.id).toContain("The repository keeps no copy of that review");
+      // The commit with the fix is cited as evidence, so check:ledger verifies that it exists.
+      const fixedIn = e.verification?.fixedIn ?? "";
+      expect(e.evidence.some((x) => x.startsWith("commit:") && fixedIn.startsWith(x.slice("commit:".length))), `${e.id}: ${fixedIn}`).toBe(true);
+    }
+    expect(fromGraphify.filter((e) => (e.origin ?? "graphify") !== "graphify")).toEqual([]);
+    // The documents name the same ids as the ledger.
+    const ids = `${fromReview[0]?.id}–${fromReview.at(-1)?.id}`;
+    for (const doc of ["docs/STATUS.md", "docs/quality/GRAPHIFY-LEDGER.md", "docs/roadmap/stage-1/PART-I.md"]) expect(readFileSync(join(ROOT, doc), "utf8"), doc).toContain(ids);
+  });
+
+  it("severityLevel follows the reported severity; a fixed entry has a root cause category, a refuted one has none", () => {
+    const LEVEL: Record<string, string | undefined> = { bug: "high", risk: "medium", nit: "low", medium: "medium", low: "low", unknown: undefined };
+    for (const e of backfilled) {
+      expect(Object.keys(LEVEL), e.id).toContain(e.severity);
+      expect(e.severityLevel, `${e.id}: ${e.severity}`).toBe(LEVEL[e.severity]);
+      if (e.status === "fixed") expect(e.rootCauseCategory, e.id).toBeDefined();
+      if (e.status === "false-positive") expect(e.rootCauseCategory, e.id).toBeUndefined();
+    }
+  });
+
+  it("relatedTo holds every entry that an entry's text names, and each root cause group has several entries", () => {
+    const byLabel = new Map(ledger.entries.flatMap((e) => (e.externalIds ?? []).map((label) => [label, e.id] as const)));
+    for (const e of backfilled) {
+      const text = [e.title, ...e.aliases, e.resolution, ...e.evidence, e.notes].join(" ");
+      const labels = (text.match(/\bR-(?:guard|gate|other)-\d\b/g) ?? []).map((label) => byLabel.get(label) ?? label);
+      const named = [...(text.match(/\bGF-\d{4}\b/g) ?? []), ...labels].filter((id) => id !== e.id);
+      expect(named.filter((id) => !e.relatedTo?.includes(id)), e.id).toEqual([]);
+    }
+    const groups = new Set(backfilled.flatMap((e) => e.rootCauseGroup ?? []));
+    expect(groups.size).toBeGreaterThan(0);
+    for (const group of groups) expect(ledgerMetrics(ledger).rootCauseGroups[group]?.length, group).toBeGreaterThan(1);
   });
 });

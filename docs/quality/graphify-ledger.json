@@ -27,7 +27,9 @@
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › accepts CRLF frontmatter and rejects a projects/ folder with client data"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0002",
@@ -54,7 +56,9 @@
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › quoted agent/Skill names in frontmatter are accepted when they match"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0003",
@@ -82,7 +86,10 @@
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › \"Store locator\" is not misread",
         "test:tests/regressions.test.ts › \"App store links\" is not misread"
-      ]
+      ],
+      "rootCauseGroup": "bare-keyword-implies-capability",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0004",
@@ -110,7 +117,10 @@
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › \"Order tracking for customers\" is not misread",
         "test:tests/regressions.test.ts › \"Package tracking\" is not misread"
-      ]
+      ],
+      "rootCauseGroup": "bare-keyword-implies-capability",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0005",
@@ -139,7 +149,10 @@
         "test:tests/regressions.test.ts › \"Location of our office in the footer\" is not misread",
         "test:tests/regressions.test.ts › \"Multiple store locations\" is not misread",
         "test:tests/regressions.test.ts › \"Store locations with opening hours\" is not misread"
-      ]
+      ],
+      "rootCauseGroup": "bare-keyword-implies-capability",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0006",
@@ -167,7 +180,9 @@
         "commit:c0d0c4a",
         "doc:src/cli.ts › by the length of the longest",
         "test:tests/cli.test.ts › lists workflows in lifecycle (phase) order"
-      ]
+      ],
+      "rootCauseCategory": "documentation",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0007",
@@ -194,7 +209,9 @@
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › the multilingual rationale names the i18n library of the final (overridden) framework"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0008",
@@ -222,7 +239,10 @@
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › a negated modernization note (\"No migration needed, we keep the current platform.\")",
         "test:tests/regressions.test.ts › a real modernization note still classifies as modernization"
-      ]
+      ],
+      "rootCauseGroup": "negation-ignored-in-classification",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0009",
@@ -249,7 +269,9 @@
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › a lone carriage return cannot split a table row"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0010",
@@ -276,7 +298,9 @@
       "evidence": [
         "commit:c0d0c4a",
         "test:tests/regressions.test.ts › buildPlan rejects unvalidated runtime input instead of returning undefined stack fields"
-      ]
+      ],
+      "rootCauseCategory": "type-or-schema",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0011",
@@ -302,7 +326,9 @@
       "resolution": "scripts/check-policy.mjs reads frontmatter values with [ \\t]* instead of \\s*, so a blank name: or description: no longer borrows the next line; a blank value is reported.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0011 a blank description followed by another key is reported"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0012",
@@ -332,7 +358,10 @@
         "test:tests/regressions-graphify.test.ts › GF-0012 a payment or shop product named after a known non-provider tool stays the payment-provider candidate",
         "test:tests/regressions-graphify.test.ts › GF-0012 must not regress: a non-payment tool keeps the blocking payment-provider gap next to booking",
         "test:tests/regressions-graphify.test.ts › GF-0012 must not regress: an unknown payment name next to Make.com keeps the important question next to booking"
-      ]
+      ],
+      "rootCauseGroup": "must-use-entry-taken-for-provider",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0013",
@@ -359,7 +388,10 @@
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0013 a payment-only mustUse entry is not assumed to be the booking system",
         "test:tests/regressions-graphify.test.ts › GF-0013 dependency reasons never name a payment-only entry as booking system or a booking-only entry as payment provider"
-      ]
+      ],
+      "rootCauseGroup": "must-use-entry-taken-for-provider",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0014",
@@ -385,7 +417,9 @@
       "resolution": "namedProviders applies the PAYMENT_METHOD_TERMS exclusion to the payments role only; a booking role phrase that mentions a payment method (\"Online booking paid by card\") names the booking provider.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0014 a booking role phrase that mentions a payment method still names the booking provider"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0015",
@@ -412,7 +446,12 @@
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0015 a negation in one sentence does not erase a redesign request in the next",
         "test:tests/regressions-graphify.test.ts › GF-0015 a comma, colon or spaced dash ends the scope of a negation before a redesign"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0008"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0016",
@@ -438,7 +477,10 @@
       "resolution": "classifyProject checks EXISTING_SITE_TERMS on stripNegatedExistingSite(purpose + notes): a negation directly before the site wording (\"no existing website\", \"don't have a current site\", \"nie mamy obecnej strony\") is removed, while \"not happy with our current site\" still counts.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0016 negated 'no existing website' wording is not an existing site"
-      ]
+      ],
+      "rootCauseGroup": "negation-ignored-in-classification",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0017",
@@ -464,7 +506,9 @@
       "resolution": "samePath in src/cli.ts also compares file identity (statSync dev + ino, bigint) when both paths exist, so a hard-linked --out is refused before anything is written.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0017 a hard-linked --out path to the input brief is refused"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0018",
@@ -490,7 +534,9 @@
       "resolution": "check-policy decodes the link path with decodeURIComponent before resolving it (falling back to the literal path, also for malformed escapes); a link is reported only when neither the decoded nor the literal path exists.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0018 a percent-encoded link to an existing file passes"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0019",
@@ -516,7 +562,9 @@
       "resolution": "resolveLocales sets assumed only when a locale is actually added for a multilingual site; English primary with no named language and nothing Polish leaves the list and the flag unchanged (the locales gap still asks).",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0019 explicit locales with nothing added are not reported as assumed"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0020",
@@ -544,7 +592,9 @@
         "test:tests/guard-rails.test.ts › guard-git: git commands inside substitutions and nested shells (GF-0020) denies echo \"$(git push --force origin x)\"",
         "test:tests/guard-rails.test.ts › guard-git: git commands inside substitutions and nested shells (GF-0020) denies echo `git push --force origin x`",
         "doc:docs/quality/GUARD-RAILS.md › not a sandbox"
-      ]
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0021",
@@ -571,7 +621,13 @@
       "evidence": [
         "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push from a feature-branch session",
         "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push -u origin HEAD from a feature-branch session"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0026"
+      ],
+      "rootCauseGroup": "push-target-not-resolved",
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0022",
@@ -600,7 +656,13 @@
         "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 Acme Hub with a payment feature is only a candidate in the question, not the assumed payment provider",
         "test:tests/regressions-graphify.test.ts › GF-0022 an unrelated tool in constraints.mustUse is never assumed to be the booking or payment provider GF-0022 must not regress: a booking product named Acme Appointments is still the assumed provider"
       ],
-      "notes": "Duplicate check against GF-0012 done by hand: different defect (see resolution)."
+      "notes": "Duplicate check against GF-0012 done by hand: different defect (see resolution).",
+      "relatedTo": [
+        "GF-0012"
+      ],
+      "rootCauseGroup": "must-use-entry-taken-for-provider",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0023",
@@ -626,7 +688,9 @@
       "resolution": "Fixed by the rewrite of src/quality/graphify-ledger.ts after 71731a9: matchFinding no longer uses a title-similarity threshold. A finding is known only by its Graphify key, or by an identical normalised title or alias in the same file with a compatible category and symbol; similar titles are reported only as possible-match and recorded as new entries.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › matching: only a Graphify key or an exact title makes a finding known two different findings with null symbols in the same file and category stay distinct (GF-0023)"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0024",
@@ -654,7 +718,9 @@
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a required hosted site builder records the CMS it replaces mustUse Wix on a content site with a Git-based CMS keeps that CMS as a rule-based alternative",
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a required hosted site builder records the CMS it replaces the builder constraint note names the replaced rule-based CMS",
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0024: a requirement that replaces an earlier required CMS or builder says so and keeps it every required CMS and builder stays visible: in the CMS layer or among the alternatives"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0025",
@@ -682,7 +748,9 @@
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan standard pages get a generated standard-pages workflow when the catalog excludes core-development",
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan the bundled catalog selects core-development for every profile (it has no appliesWhen)",
         "test:tests/regressions-graphify-71731a9.test.ts › GF-0025: standard pages always reach the plan markdown label of generated workflows (fixture catalog without core-development) the generated standard-pages workflow is labelled as generated for the standard pages"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0026",
@@ -709,7 +777,14 @@
       "evidence": [
         "test:tests/guard-rails.test.ts › guard-git: branch-dependent pushes use the repository the command targets (GF-0021, GF-0026) denies git -C {MAIN} push origin @ from a feature-branch session",
         "test:tests/guard-rails.test.ts › guard-git: function keyword and alternatives keep tracking the target repository (GF-0020, GF-0021) denies function g { cd {MAIN}; }; g; git push from a feature-branch session"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0020",
+        "GF-0021"
+      ],
+      "rootCauseGroup": "push-target-not-resolved",
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0027",
@@ -736,7 +811,9 @@
       "evidence": [
         "test:tests/guard-rails.test.ts › guard-git: wrapper options before git (GF-0027) denies env -i git push --force origin x",
         "test:tests/guard-rails.test.ts › guard-git: wrapper options before git (GF-0027) denies env -u HOME git push -f origin x"
-      ]
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0028",
@@ -764,7 +841,9 @@
         "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) an update saved by another process between read and write is not overwritten; a re-run keeps both",
         "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) a second --update waits for the lock: it fails while another triage holds it and writes nothing",
         "test:tests/graphify-ledger.test.ts › graphify-triage CLI concurrent --update (GF-0028) lock ownership and stale takeover (GF-0028 residuals) release does not delete a lock another process holds"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0029",
@@ -790,7 +869,12 @@
       "resolution": "scripts/hooks/guard-git.mjs changeDirectory: the option filter is /^-[LPe@]+$|^--$/, so a bare \"-\" (also after --, -L/-P, and pushd -) reaches the UNKNOWN branch; branch-dependent pushes after cd - fail closed. Plain cd, cd --, cd -L/-P still resolve as before.",
       "evidence": [
         "test:tests/guard-rails.test.ts › GF-0029 guard-git: `cd -` goes to the previous directory, not HOME"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0026"
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0030",
@@ -818,7 +902,9 @@
         "test:tests/guard-rails.test.ts › GF-0030 guard-git: `>&file` redirections are recorded as writes",
         "test:tests/guard-rails.test.ts › GF-0030 guard-git: subshell redirections are recorded as writes",
         "test:tests/guard-rails.test.ts › GF-0030 guard-git: writes to run-time targets fail closed for scripts run later"
-      ]
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0031",
@@ -845,7 +931,10 @@
       "evidence": [
         "test:tests/regressions-classification.test.ts › GF-0031 'Storefront' and 'Shopping guide' are not a shop head",
         "test:tests/regressions-classification.test.ts › GF-0031 must not regress"
-      ]
+      ],
+      "rootCauseGroup": "term-matches-longer-word",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0032",
@@ -871,7 +960,9 @@
       "resolution": "scripts/check-policy.mjs: the CI workflow and the lifecycle/agent/skill files that must describe the ledger triage are required unconditionally; a deleted file is an error.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0032 fails when the CI workflow that must run check:ledger is deleted"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0033",
@@ -898,7 +989,9 @@
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0033 a review read from PR comments has an unknown blocking state",
         "test:tests/graphify-ledger.test.ts › GF-0033 a review_status or plain input without blocking_count has an unknown gate, never 0"
-      ]
+      ],
+      "rootCauseCategory": "data-contract",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0034",
@@ -924,7 +1017,9 @@
       "resolution": "recordReview widens firstSeenAt/lastSeenAt whether or not the head is already listed.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0034 re-recording a known head with another date still widens firstSeenAt/lastSeenAt"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0035",
@@ -951,7 +1046,9 @@
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0035 --date must be a real YYYY-MM-DD date",
         "test:tests/graphify-ledger.test.ts › GF-0035 --date is the fallback for a review that carries no date of its own"
-      ]
+      ],
+      "rootCauseCategory": "type-or-schema",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0036",
@@ -978,7 +1075,9 @@
       "evidence": [
         "test:tests/regressions-classification.test.ts › GF-0036 'Book a table and bring a copy of your ID' keeps the table booking",
         "test:tests/regressions-classification.test.ts › GF-0036 must not regress"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0037",
@@ -1005,7 +1104,10 @@
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0037 a booking feature naming only a calendar does not name the booking system",
         "test:tests/regressions-graphify.test.ts › GF-0037 must not regress"
-      ]
+      ],
+      "rootCauseGroup": "must-use-entry-taken-for-provider",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0038",
@@ -1032,7 +1134,10 @@
       "evidence": [
         "test:tests/regressions-classification.test.ts › GF-0038 'Book as a gift card' and 'Book yours today' are not booking",
         "test:tests/regressions-classification.test.ts › GF-0038 must not regress"
-      ]
+      ],
+      "rootCauseGroup": "term-matches-longer-word",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0039",
@@ -1058,7 +1163,9 @@
       "resolution": "scripts/check-policy.mjs reads §8a only up to the next ## or ### heading, so a later subsection can no longer satisfy the detailed-report, To fix and Proposals requirements.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0039 a later subsection cannot satisfy the §8a report requirements"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0040",
@@ -1085,7 +1192,9 @@
       "evidence": [
         "test:tests/merge-readiness.test.ts › reads 5000 comments (50 full pages and an empty 51st) without refusing",
         "test:tests/merge-readiness.test.ts › still refuses (exit 2) when there are more than 5000"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0041",
@@ -1112,7 +1221,9 @@
       "evidence": [
         "test:tests/merge-readiness.test.ts › rejects \"https://proxy.example/o/r/extra\"",
         "test:tests/merge-readiness.test.ts › rejects \"git@github.com:a/o/r.git\""
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0042",
@@ -1138,7 +1249,9 @@
       "resolution": "The 'alone' case now uses the look-alike's own app (id 999) and asserts it; the Graphify-named run from GitHub Actions is kept as a separate case.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses a 'Graphify' run from another app, alone or next to the real one"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0043",
@@ -1166,7 +1279,14 @@
         "test:tests/graphify-ledger.test.ts › GF-0043 a .git entry next to tracked files does not hide them from the secret scan",
         "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory",
         "test:tests/graphify-ledger.test.ts › fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0089",
+        "GF-0092"
+      ],
+      "rootCauseGroup": "tracked-files-skipped-by-policy-walk",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0044",
@@ -1192,7 +1312,9 @@
       "resolution": "graphifyRunBelongsTo counts a check run's pull_requests entry only when it names this PR's number AND a base.repo.url of this repository (GitHub always gives it); an entry without a base repository no longer links the run to the PR.",
       "evidence": [
         "test:tests/merge-readiness.test.ts › GF-0044 does not count a run whose pull_requests entry names no base repository"
-      ]
+      ],
+      "rootCauseCategory": "integration",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0045",
@@ -1219,7 +1341,13 @@
       "evidence": [
         "test:tests/graphify-ledger.test.ts › GF-0045 a blocking re-review of a finding dismissed without user decision reopens it instead of aborting the recording",
         "test:tests/graphify-ledger.test.ts › R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0033",
+        "GF-0091"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0046",
@@ -1245,7 +1373,12 @@
       "resolution": "The booking-provider dependency reason appends the calendar/OTA channel note also when a booking system is named in the brief (an entry that is itself the named system is not repeated).",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0046 a named booking system"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0037"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0047",
@@ -1285,7 +1418,9 @@
         "test:tests/merge-readiness.test.ts › merges with only the ledger changed since the reviewed commit",
         "test:tests/graphify-ledger.test.ts › refuses a ledger that still carries independentReviews, empty or not (an unknown key)",
         "test:tests/graphify-ledger.test.ts › check:ledger refuses a ledger file that still carries independentReviews"
-      ]
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0048",
@@ -1314,7 +1449,9 @@
         "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies the trap text inherited from an enclosing subshell",
         "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a nested background subshell",
         "test:tests/guard-rails.test.ts › guard-git: GF-0048 a background trap whose text the parent already set is checked in the background process's state › GF-0048 denies a pipeline member"
-      ]
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0049",
@@ -1341,7 +1478,9 @@
       "evidence": [
         "test:tests/merge-pr-wrapper.test.ts › on Windows runs the npm-cli.js beside npm's shim with this node, never npm.cmd or the extensionless sh script",
         "test:tests/merge-pr-wrapper.test.ts › on Windows refuses an npm shim without its npm-cli.js or with one in the checkout, starts git only as a .exe, and runs an npm.exe as found"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0050",
@@ -1385,7 +1524,9 @@
         "test:tests/merge-pr-wrapper.test.ts › refuses, in both readings, a ci.yml whose setup step takes the action at a commit SHA",
         "test:tests/merge-pr-wrapper.test.ts › accepts setup steps with only the inputs they need at a version tag",
         "test:tests/merge-pr-wrapper.test.ts › refuses another workflow file with a %YAML 1.1 directive after a byte order mark"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0051",
@@ -1420,7 +1561,9 @@
         "test:tests/merge-readiness.test.ts › GF-0051: a merge request that fails without a definite answer (reset) and reads unmerged is reported as unknown (exit 2), never as 'Nothing was merged'",
         "test:tests/merge-readiness.test.ts › GF-0051: only an HTTP 4xx status is a definite refusal; a 5xx, a timeout, a reset or no status is not",
         "test:tests/merge-readiness.test.ts › documents the outcome codes within the CLI's 0-3: merged 0, not merged 1, unknown 2"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0052",
@@ -1450,7 +1593,12 @@
         "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request",
         "test:tests/merge-readiness.test.ts › --user-authorized is an unknown option: exit 2 and nothing is called",
         "test:tests/merge-readiness.test.ts › GF-0051: a merge request GitHub refused reads the PR again and reports it not merged (exit 1), with its state"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0051"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0053",
@@ -1481,7 +1629,12 @@
         "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the account the gate runs as cannot be read",
         "test:tests/merge-readiness.test.ts › reads GET user on each evaluation: once with --dry-run, twice in a merge (the first read and the pinned re-check)",
         "test:tests/merge-readiness.test.ts › stops (exit 2, no merge) when the re-check cannot read the account the gate runs as"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0052"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0054",
@@ -1509,7 +1662,9 @@
         "test:tests/merge-readiness.test.ts › the gate exports no SHADOWABLE_BINS",
         "test:tests/merge-readiness.test.ts › the gate exports no changedGateRuntimeLock",
         "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0055",
@@ -1537,7 +1692,12 @@
         "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write-all token for the workflow",
         "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with a write scope added at the workflow level",
         "test:tests/merge-pr-wrapper.test.ts › refuses, as parsed, a ci.yml that runs the policy check with contents: write for the verify job"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0050"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0056",
@@ -1563,7 +1723,8 @@
       "resolution": "In JavaScript source the regex literal /\\\\/g is one escaped backslash, so it matches a single backslash, and the replacement string \"\\\\\\\\\" is two backslashes: renderTriage's cell() turns a title's a\\|b into a\\\\\\|b (an escaped backslash, then an escaped pipe), which stays in one cell. The finding reads the source as if the regex matched two backslashes. The regression test feeds a title with a backslash before a pipe and checks the escaped cell and that no unescaped pipe splits it. Graphify's gate for this review (review_status for PR #2 at 5fa82a2): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › a finding title with a backslash or a pipe stays in its own table cell"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0057",
@@ -1599,7 +1760,12 @@
         "test:tests/merge-readiness.test.ts › waits (retryable) while a re-run of the head's posted review is queued, in progress or only started",
         "test:tests/merge-readiness.test.ts › waits (retryable) while a re-run follows a head review whose new findings were not posted (queued, in progress or only started)",
         "test:tests/merge-readiness.test.ts › waits (retryable) for an earlier commit's review still settling when Graphify numbered it before the head's (defence in depth)"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0087"
+      ],
+      "rootCauseCategory": "integration",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0058",
@@ -1635,7 +1801,11 @@
         "test:tests/merge-readiness.test.ts › reads every earlier commit for carried findings, past the newest one with a posted review (exit 1 on an older unposted one)",
         "test:tests/merge-readiness.test.ts › counts a re-review of the head that only carries what an earlier review of the head posted inline, also on a single-commit PR",
         "test:tests/merge-readiness.test.ts › counts a head re-review's findings from Graphify's marked and unmarked reviews of the head, by Graphify only, for an earlier verdict that reports findings"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0057"
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0059",
@@ -1661,7 +1831,9 @@
       "resolution": "The test no longer forbids later Amended rows from mentioning the removed rule: it checks what the comment states, that every row marked \"superseded by the full-merge-autonomy amendment of 2026-12-20 below\" comes before the autonomy row (and that at least one such row exists), and only the rows before the autonomy row must carry that mark. Graphify's gate for this review (review_status for PR #3 at 6de57ac): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0060",
@@ -1687,7 +1859,11 @@
       "resolution": "By design, fail closed: only Graphify's marked inline-findings review proves that an earlier commit's verdict posted its findings. Graphify submits its investigation review and its \"Addressed in\" reply reviews while a later run is under way, so counting unmarked reviews (Graphify's suggestion, inlineReviewOwners(..., true)) would let such a review be owned by the earlier verdict and mark findings posted that were never posted: a fail-open. The consequence Graphify describes is a refused merge, never a wrong one (its own note: \"The merge is refused, which fails closed\"); the head's own re-review keys, where unmarked reviews were observed to carry findings (4b2688a), are counted separately with the started-before rule. Pinned: with Graphify's suggestion applied the pinning test fails. Graphify's gate for this review (review_status for PR #3 at 0fc3106): advisory, blocking_count 0. Its thread, answered in r4997756761, was resolved on 2026-12-21; Graphify's review of ad47440 still counted it among \"2 open\".",
       "evidence": [
         "test:tests/merge-readiness.test.ts › refuses when the first review's findings have no Graphify inline-findings review, or the review the head compares with was not read"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0058"
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0061",
@@ -1714,7 +1890,13 @@
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › one Amended row records full merge autonomy; the older rows that describe the removed rule say they are superseded",
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0059",
+        "GF-0065"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0062",
@@ -1740,7 +1922,10 @@
       "resolution": "REMOVED_RULE now matches the wording of the route removed on 2026-12-20 as whole words only, so an ordinary Amended row about an \"independent reviewer\" is no longer taken for that route, while `independentReviews`, \"independent review(s)\", user-authorized, protected path(s) and go-ahead are still caught in any letter case or hyphen spelling. The regression test adds such an ordinary row (not reported) and an `independentReviews` row (reported); with the previous pattern it fails. Graphify's gate for this review (review_status for PR #3 at bfb5e54): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ]
+      ],
+      "rootCauseGroup": "removed-rule-pattern-too-broad",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0063",
@@ -1766,7 +1951,10 @@
       "resolution": "REMOVED_RULE now takes \"go-ahead\" only with its hyphen, as every governing document spells the route removed on 2026-12-20, so an ordinary Amended row such as \"we go ahead with the release checklist\" is not reported. The regression test adds that row (not reported); with the previous `go[- ]ahead` pattern it fails. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ]
+      ],
+      "rootCauseGroup": "removed-rule-pattern-too-broad",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0064",
@@ -1792,7 +1980,13 @@
       "resolution": "A later Amended row that carries the history marker but restores the route or denies the marker (restored, reinstated, re-enabled, re-introduced, brought back, applies or is required again, revived, \"is false\", \"no longer applies\") is now reported by unmarkedRemovedRouteRows (REVIVED). The regression test adds three such rows, Graphify's example included; without the REVIVED check it fails. The policy's own rows still pass. Graphify's gate for this review (review_status for PR #3 at 9459d57): advisory, blocking_count 0. Superseded on 2026-12-21 by GF-0065: a later row is no longer judged by its wording but must be listed verbatim as reviewed.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0065"
+      ],
+      "rootCauseGroup": "later-row-judged-by-marker-wording",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0065",
@@ -1819,7 +2013,13 @@
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › a later Amended row that mentions the removed route is caught unless a reviewer listed its exact text",
         "test:tests/merge-gate-policy-text.test.ts › the frozen history catches a row put in above the autonomy row and an edit of the autonomy row"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0064"
+      ],
+      "rootCauseGroup": "later-row-judged-by-marker-wording",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0066",
@@ -1843,7 +2043,9 @@
       "resolution": "Fixed: the Amended-row test, the revived-row marker and the superseded-row check reuse SUPERSEDED (the revived-row marker builds on SUPERSEDED.source) instead of writing the marker regex out again, so the helper and the assertions cannot classify rows differently. Graphify reported it only in its check and review summary for 59f7492 (investigation, cleanup), with no inline comment and so no finding key. The regression test fails when a second regex literal of the marker is put back. Graphify's gate for this review (review_status for PR #3 at 59f7492): advisory, blocking_count 0. Graphify's review of ad47440 reported no new finding (bugs 0, cleanups 0) and no longer listed this one.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › the superseded marker is written once, as SUPERSEDED, and every check reuses it"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0067",
@@ -1865,7 +2067,9 @@
       "resolution": "The per-file and policy checks now test the ledger-only phrase on the whitespace-normalised text (statesLedgerOnly), as the sentence check does, so a document that wraps the phrase across lines still counts as stating it.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › GF-0067 a document that wraps the ledger-only phrase across lines still states it"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0068",
@@ -1888,7 +2092,9 @@
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged",
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a sentence that states the ancestor condition is not flagged"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0069",
@@ -1911,7 +2117,13 @@
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › GF-0067 a document that wraps the ledger-only phrase across lines still states it",
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0067",
+        "GF-0068"
+      ],
+      "rootCauseCategory": "documentation",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0070",
@@ -1938,7 +2150,12 @@
       "evidence": [
         "test:tests/agent-instructions.test.ts › the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\"",
         "test:tests/workflows.test.ts › derives the known agents and Skills from .claude/, each named as its file"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0001"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0071",
@@ -1964,7 +2181,9 @@
       "resolution": "Fixed in 4536a1e: the test takes the agents from the files in .claude/agents (agentNames in tests/agent-tools.ts) instead of a list of four names, so a new agent with a Microsoft 365 tool fails it. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/m365-client-data.test.ts › writes only from the main session; the only agent with Microsoft 365 tools reads"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0072",
@@ -1990,7 +2209,9 @@
       "resolution": "Fixed in 4536a1e: toolsOf refuses a list item that is not text, an empty one included, instead of turning it into a tool called \"null\". Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/agent-instructions.test.ts › the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\""
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0073",
@@ -2016,7 +2237,9 @@
       "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts reads the Progress section up to the next level-2 heading or the end of the file; both Progress tests use it. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0074",
@@ -2042,7 +2265,9 @@
       "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts finds the PR and State cells by the header's column names, so a further column changes nothing, and a table without them is an error. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
-      ]
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0075",
@@ -2068,7 +2293,9 @@
       "resolution": "Fixed in fcc932f: every brief text reads a Windows line end (CRLF) as a newline before the character check, as YAML already does, so notes written on Windows pass from a JSON brief too; a carriage return alone is still refused. Graphify's gate for this review (review_status for PR #7 at bacc5dc): advisory, blocking_count 0; the review said its investigation did not finish.",
       "evidence": [
         "test:tests/brief-input.test.ts › reads a Windows line end as a newline in every text, and refuses a carriage return alone (GF-0075)"
-      ]
+      ],
+      "rootCauseCategory": "type-or-schema",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0076",
@@ -2093,7 +2320,9 @@
       "evidence": [
         "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its lint step (Part I finding 004)",
         "test:tests/merge-pr-wrapper.test.ts › refuses a ci.yml without its build step (Part I finding 004)"
-      ]
+      ],
+      "rootCauseCategory": "tooling-or-ci",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0077",
@@ -2119,7 +2348,9 @@
       "resolution": "Fixed in 75e947e: check:policy requires persist-credentials: false on the actions/checkout step of the verify job and of the dependency audit job, in both readings; a test had accepted the input left out, which actions/checkout reads as true. ci.yml already set it on every checkout, so no run left the token behind. Graphify's gate for this review (review_status for PR #7 at d924707): advisory, blocking_count 0; its investigation did not finish.",
       "evidence": [
         "test:tests/merge-pr-wrapper.test.ts › refuses the verify job's checkout with persist-credentials left out, in both readings (GF-0077)"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0078",
@@ -2145,7 +2376,9 @@
       "resolution": "Fixed in 9643c35: reopening an entry, its duplicates or a detached duplicate removes the resolvedAt date, so an open entry no longer reads as resolved. No entry used the field yet. Graphify's gate for this review (review_status for PR #8 at 1597974): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › a reopened entry loses its resolvedAt, and so do its duplicates and a detached one (GF-0078)"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0079",
@@ -2171,7 +2404,12 @@
       "resolution": "Fixed in 8370eb3: the comparison with resolvedAt uses the review's own date where the input carries one, and the recording date (--date or today) only without it. A later --date no longer turns a review from before the resolution into a recurrence either. Graphify's gate for this review (review_status for PR #9 at d7a45a2): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/ledger-registry.test.ts › the review's own date decides whether it is older than the resolution, not an earlier --date (GF-0079)"
-      ]
+      ],
+      "relatedTo": [
+        "GF-0035"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0080",
@@ -2197,7 +2435,9 @@
       "resolution": "Fixed in 8370eb3: replay is a loop over the readings that still stand, not a recursion, so a history of 10,000 items is checked instead of ending in a RangeError. The old and the new version gave the same result for 255,721 random changes. Graphify's gate for this review (review_status for PR #9 at d7a45a2): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/ledger-transitions.test.ts › follows a history of any length, to an accepted end and to a refused one (GF-0080)"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0081",
@@ -2221,7 +2461,406 @@
       "resolution": "Fixed in 8370eb3: the value is computed once per entry; the counts are unchanged. Graphify reported it only in its review summary (cleanup), with no inline comment and so no finding key. Graphify's gate for this review (review_status for PR #9 at d7a45a2): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/ledger-registry.test.ts › counts statuses, states, recurrences, reopens, groups and the days to a resolution"
-      ]
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0082",
+      "title": "A quoted run-time command name (\"$X\" args) is not checked as eval, a shell, cd or a builtin that assigns variables",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "guard-git also reads a quoted run-time command name as eval, source, trap, alias, command/builtin, cd/pushd/popd, the builtins that assign or unset the variables their arguments name, set/shift, a shell and the interpreters, and checks every argument as a script. A denial in any reading is final, and the state after the command is the union of the readings; \"$X\" with an unquoted run-time argument is denied. The verification of that fix added xargs, find, parallel, env and su (9d15d28) and hash, shopt, typeset and local (8af6419).",
+      "evidence": [
+        "commit:5b5c1a7",
+        "commit:9d15d28",
+        "commit:8af6419",
+        "test:tests/guard-rails.test.ts › a quoted run-time command name may be eval, a shell, cd or a builtin that assigns (round 2, R-guard-0)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-guard-0"
+      ],
+      "rootCauseGroup": "run-time-value-taken-literally",
+      "rootCauseCategory": "permission-guard-bypass",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "5b5c1a7d699e2f932ab9f4be9dcfdb8c16aa0b34a70020aa606c31c0b3dd8dbd"
+      }
+    },
+    {
+      "id": "GF-0083",
+      "title": "`time` run as a program and eval under a program are taken to change this shell's variables",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "guard-git lets `time` run a builtin in this shell only as the keyword: the unquoted first word, without prefix assignments and with at most -p. \\time, \"time\", X=1 time, command time and time -f run the program, so `\\time unset B` leaves B as it was. eval under a program (nohup eval, timeout 5 eval) is checked in a copy of the state. The verification of that fix narrowed the keyword further (no redirection before it, at most one unquoted -p; 9d15d28), applied `time B=main` in this shell (e08659a) and read a nested `time` or `!` (8af6419).",
+      "evidence": [
+        "commit:5b5c1a7",
+        "commit:9d15d28",
+        "commit:e08659a",
+        "commit:8af6419",
+        "test:tests/guard-rails.test.ts › `time` runs a builtin in this shell only as the keyword; eval under a program changes nothing here (round 2, R-guard-1)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-guard-1"
+      ],
+      "relatedTo": [
+        "GF-0027"
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "5b5c1a7d699e2f932ab9f4be9dcfdb8c16aa0b34a70020aa606c31c0b3dd8dbd"
+      }
+    },
+    {
+      "id": "GF-0084",
+      "title": "${X:=word} and ${X=word} are not tracked as assignments to X",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "guard-git assigns word to X for ${X:=word} and ${X=word}: the known value when X was known to be unset or empty, a run-time value when X was unknown, and readonly is respected, so `B=; : ${B:=main}; git push origin \"$B\"` is denied. The verification of that fix added ${!N:=word}, ${!N=word} and ${A[i]:=word} (9d15d28).",
+      "evidence": [
+        "commit:5b5c1a7",
+        "commit:9d15d28",
+        "test:tests/guard-rails.test.ts › ${VAR:=word} / ${VAR=word} assign VAR (round 2, R-guard-2)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-guard-2"
+      ],
+      "rootCauseCategory": "permission-guard-bypass",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "5b5c1a7d699e2f932ab9f4be9dcfdb8c16aa0b34a70020aa606c31c0b3dd8dbd"
+      }
+    },
+    {
+      "id": "GF-0085",
+      "title": "An env or sudo operand with a run-time part can pass a shell function (BASH_FUNC_…) that is not checked",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "guard-git denies env and sudo operands BASH_FUNC_…= also when they hold a run-time part. A run-time operand without a literal \"=\" may be an assignment, so the command after it must be one that runs nothing else, or it is denied.",
+      "evidence": [
+        "commit:5b5c1a7",
+        "test:tests/guard-rails.test.ts › env / sudo operands with a run-time part may pass a shell function (round 2, R-guard-3)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-guard-3"
+      ],
+      "rootCauseGroup": "run-time-value-taken-literally",
+      "rootCauseCategory": "permission-guard-bypass",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "5b5c1a7d699e2f932ab9f4be9dcfdb8c16aa0b34a70020aa606c31c0b3dd8dbd"
+      }
+    },
+    {
+      "id": "GF-0086",
+      "title": "An unquoted wildcard that may expand to a file called main (ma[i]n, ma?n) is checked as written",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "guard-git counts an unquoted wildcard whose last path component may match main as a run-time value, and denies a push refspec or a command name with any wildcard. The verification of that fix added bracket classes such as [[:alpha:]] (9d15d28), wildcards in git subcommands, global options and gh command words (e08659a) and case-insensitive matching (8af6419).",
+      "evidence": [
+        "commit:5b5c1a7",
+        "commit:9d15d28",
+        "commit:e08659a",
+        "commit:8af6419",
+        "test:tests/guard-rails.test.ts › an unquoted wildcard may expand to a file called main (round 2, R-guard-4)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-guard-4"
+      ],
+      "rootCauseGroup": "run-time-value-taken-literally",
+      "rootCauseCategory": "permission-guard-bypass",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "5b5c1a7d699e2f932ab9f4be9dcfdb8c16aa0b34a70020aa606c31c0b3dd8dbd"
+      }
+    },
+    {
+      "id": "GF-0087",
+      "title": "Graphify's completed \"Review started for this commit\" placeholder counts as a finished review",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": "graphifyReviewOf",
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "A completed Graphify run counts as a review only when its title carries Graphify's verdict, a score out of 5. The placeholder \"Review started for this commit\" (completed neutral when the 30-minute wait ends, while the review runs in a newer run) and \"Not reviewed: …\" are never reviews, of the head or of any other commit; while the real review runs, the gate waits (exit 3).",
+      "evidence": [
+        "commit:dc0dfff",
+        "test:tests/merge-readiness.test.ts › Graphify's \"Review started for this commit\" placeholder is never a review (R-gate-0)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded. The fix commit marks this defect \"blocking\".",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-gate-0"
+      ],
+      "rootCauseCategory": "integration",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "dc0dffff017c09bd32c3ce5fe5418ca491f841e8b27f2a036bc7c3d107f6cefe"
+      }
+    },
+    {
+      "id": "GF-0088",
+      "title": "The permission-key check of .claude/ files reads prose, and a first line such as `----`, as configuration",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "src/github/merge-readiness.ts",
+      "symbol": "claudeFilePermissionKeys",
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "Fixed in dc0dfff: claudeFilePermissionKeys checked only the keys of a JSON file and of a YAML frontmatter, not a Markdown body, a file without frontmatter or a JSON string value, and only a first line that is `---` alone opened a frontmatter. The whole check was removed on 2026-12-20 with the permission-core condition it served (e3e6bd7; NEXORA-OP-1 §2.5), so the regression tests show that the gate no longer has it and reads no .claude file.",
+      "evidence": [
+        "commit:dc0dfff",
+        "commit:e3e6bd7",
+        "test:tests/merge-readiness.test.ts › the gate exports no claudeFilePermissionKeys",
+        "test:tests/merge-readiness.test.ts › reads neither the PR's changed files, nor package files, nor .claude files, and writes nothing but the merge request"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-gate-1"
+      ],
+      "rootCauseCategory": "functional",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "dc0dffff017c09bd32c3ce5fe5418ca491f841e8b27f2a036bc7c3d107f6cefe"
+      }
+    },
+    {
+      "id": "GF-0089",
+      "title": "Tracked files under node_modules/, .git/, dist/, coverage/, out/ or .claude/worktrees/ escape the secret scan and the link checks",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "walk",
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The policy walk reads the repository's index once (git ls-files -z --cached) and skips such a directory, or one with its own .git entry, only when it holds no tracked file; one that does is read in tracked-only mode. A follow-up (ff4484b) makes the check fail when git cannot list the tracked files of a checkout, instead of skipping those directories again. GF-0043's resolution describes the same walk.",
+      "evidence": [
+        "commit:285123d",
+        "commit:ff4484b",
+        "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory",
+        "test:tests/graphify-ledger.test.ts › fails closed when git cannot list the tracked files of a checkout (git refused, missing or broken)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-other-0"
+      ],
+      "relatedTo": [
+        "GF-0043"
+      ],
+      "rootCauseGroup": "tracked-files-skipped-by-policy-walk",
+      "rootCauseCategory": "security",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "285123d1f75010744d6cff97128ee0be8762f698ce8e5dd67b8cc011c3556e31"
+      }
+    },
+    {
+      "id": "GF-0090",
+      "title": "STATUS is out of date: its ledger count is lower than the ledger's, and the merge of PR #1 is not recorded",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "docs/STATUS.md",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "At the reviewed commit 6e147ee STATUS gave 42 findings while the ledger held 46. 43aae80 recorded the merge of PR #1 (merge commit 89e2e3b) and b222da7 corrected the count to 46, both before the round-2 fixes, whose commit 285123d calls this defect \"already fixed in the base\". Tests compare every ledger count in STATUS with the ledger; no test covers the record of the merge.",
+      "evidence": [
+        "commit:43aae80",
+        "commit:b222da7",
+        "commit:285123d",
+        "test:tests/graphify-ledger.test.ts › docs/STATUS.md gives the ledger's real number of findings",
+        "test:tests/graphify-ledger.test.ts › docs/STATUS.md gives the ledger's count for every status and names its non-fixed entries (NX-AUD-051)"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-other-1"
+      ],
+      "rootCauseCategory": "documentation",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "b222da78fc61ee6ab2ed1e28fe3449542afaeda90baac1e91fc6e5de7c072af7"
+      }
+    },
+    {
+      "id": "GF-0091",
+      "title": "graphify:triage --update reports an entry it reopens as a resolved recurrence to leave alone",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": "renderTriage",
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The triage report shows an entry reopened by --update (GF-0045) as open and blocking, with the reason in a \"Reopened by this update\" section, instead of \"do not rework\"; without --update it says that the update reopens it. The reopen note is appended, so an earlier note is kept. A follow-up (f68574b) also counts the entry as known open in the summary.",
+      "evidence": [
+        "commit:285123d",
+        "commit:f68574b",
+        "test:tests/graphify-ledger.test.ts › R-other-2 a reopen by --update is reported as open and blocking with its reason, and keeps an earlier note"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-other-2"
+      ],
+      "relatedTo": [
+        "GF-0045"
+      ],
+      "rootCauseCategory": "functional",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "285123d1f75010744d6cff97128ee0be8762f698ce8e5dd67b8cc011c3556e31"
+      }
+    },
+    {
+      "id": "GF-0092",
+      "title": "A directory whose name starts with ':' is read as pathspec magic, so its .git entry hides its tracked files from the policy check",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "scripts/check-policy.mjs",
+      "symbol": "tracksFilesUnder",
+      "category": "unknown",
+      "severity": "unknown",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "6e147ee495e93f62d3d10f0079beb655e67cb1934d7d7ae7393ba9c994856fb6"
+      ],
+      "firstSeenAt": "2026-12-20",
+      "lastSeenAt": "2026-12-20",
+      "resolution": "The policy check passes no pathspec to git any more: it lists the whole index once and compares names, so a directory named \":foo\" with a .git entry cannot hide its tracked files from the secret scan and the link checks. The helper that passed the pathspec (tracksFilesUnder, GF-0043's first fix) is gone.",
+      "evidence": [
+        "commit:285123d",
+        "test:tests/graphify-ledger.test.ts › scans every tracked file, also under out/, dist/, coverage/, node_modules/, .claude/worktrees/ or a ':'-named directory"
+      ],
+      "notes": "Found by the independent review of PR #1's d06c5ce..6e147ee (round 2 of PR #2). The repository keeps no copy of that review: this entry was written later (Part I P26) from the fix commits and the tests, the title is this ledger's wording, and the category, severity and gate the review gave are not recorded.",
+      "origin": "agent-review",
+      "externalIds": [
+        "R-other-3"
+      ],
+      "relatedTo": [
+        "GF-0043"
+      ],
+      "rootCauseGroup": "tracked-files-skipped-by-policy-walk",
+      "rootCauseCategory": "security",
+      "resolvedAt": "2026-12-20",
+      "verification": {
+        "fixedIn": "285123d1f75010744d6cff97128ee0be8762f698ce8e5dd67b8cc011c3556e31"
+      }
     }
   ]
 }
