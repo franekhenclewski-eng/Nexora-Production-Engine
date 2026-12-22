@@ -722,3 +722,20 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     expect(mergeApprovals(sentence)).toEqual([]);
   });
 });
+
+describe("NEXORA-OP-1 §11.4: every commit Graphify posted a finding on is in the ledger (user decision, 2026-12-21; NX-AUD-046)", () => {
+  it("the policy states the rule the gate checks, and an Amended row names the decision that authorizes it", () => {
+    const s11 = norm(section(POLICY, "\n## 11. Mandatory compatibility verification", "\n## 12. "));
+    expect(s11).toMatch(/every commit on which Graphify posted a finding is recorded in that finding's entry \(`heads`\), a re-post of a resolved finding included/);
+    expect(s11).toMatch(/The merge gate \(§2\.5\) refuses a PR while a \(finding key, commit\) pair that Graphify posted on it as an inline comment is missing from the ledger/);
+    const rows = amendedRows(POLICY).filter((row) => /§11\.4/.test(row));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/as the user decided on 2026-12-21/);
+    expect(rows[0]).toMatch(/authorizes exactly this amendment; nothing else in the policy changes/);
+  });
+
+  it("the ledger procedure and the PR lifecycle say so too", () => {
+    expect(norm(read("docs/quality/GRAPHIFY-LEDGER.md"))).toMatch(/requires every pair of a Graphify finding key and the commit it was posted on to be in the ledger/);
+    expect(norm(read("docs/workflows/PR-LIFECYCLE.md"))).toMatch(/the merge gate refuses while a commit on which Graphify posted a finding, new or known, is missing from the finding's entry/);
+  });
+});

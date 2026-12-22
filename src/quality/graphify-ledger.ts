@@ -378,22 +378,27 @@ const PrCommentInput = z.object({
   created_at: z.string(),
 });
 
-const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/;
+const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
 
 function stripMarkdown(line: string): string {
   return line.replace(/<[^>]+>/g, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** Findings Graphify posted as inline PR comments, one review per reviewed commit, oldest first. */
+/**
+ * Findings Graphify posted as inline PR comments, one review per reviewed commit, oldest first. Graphify posts one
+ * finding per comment. If a comment ever carries more markers, nothing says which text describes which finding: the
+ * first is read as always, and each further key is listed as unparsed, because the merge gate needs every key.
+ */
 function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Review[] {
   const byHead = new Map<string, { first: string; findings: ReviewFinding[]; keys: Set<string>; unparsed: string[] }>();
   for (const c of comments) {
     if (c.user?.login !== GRAPHIFY_BOT) continue;
-    const rawKey = FINDING_MARKER.exec(c.body)?.[1];
+    const [rawKey, ...furtherKeys] = new Set([...c.body.matchAll(FINDING_MARKER)].map((m) => m[1] ?? ""));
     if (!rawKey) continue;
     const group = byHead.get(c.original_commit_id) ?? { first: c.created_at, findings: [], keys: new Set<string>(), unparsed: [] };
     if (c.created_at < group.first) group.first = c.created_at;
     byHead.set(c.original_commit_id, group);
+    group.unparsed.push(...furtherKeys.map((k) => `${k} (a further finding in one comment) ${c.html_url ?? c.path}`));
     const key = graphifyKey.safeParse(rawKey);
     const header = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/m.exec(c.body);
     const firstLine = c.body.split("\n").map(stripMarkdown).find((l) => l.length > 0);

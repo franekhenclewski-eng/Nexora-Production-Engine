@@ -14,8 +14,8 @@
  * server rules are in place; every check completed, Verify green, nothing failed; Graphify reviewed the head (or
  * only the ledger changed since its last review of the PR; a head review that reports only findings carried from
  * earlier reviews, each of them posted on an earlier commit, needs no inline-findings review of the head,
- * carriedFindingsOfHead) with every finding resolved in the ledger; GitHub
- * reports the PR mergeable; and the gate that runs is main's (gate-integrity).
+ * carriedFindingsOfHead) with every finding resolved in the ledger and every commit Graphify posted it on in its
+ * entry's `heads` (NEXORA-OP-1 §11.4); GitHub reports the PR mergeable; and the gate that runs is main's (gate-integrity).
  *
  * The gate never proceeds on mergeable state "blocked": that is exactly the state in which only an
  * administrator's bypass of the ruleset could merge.
@@ -629,7 +629,7 @@ export function parseGraphifyCounts(summary: string): { ok: true; counts: Graphi
  *     of findings fixed since make up the difference, is not caught here: a known limitation, GRAPHIFY-LEDGER.md). (That some earlier verdict was posted inline follows from 3 and 4: the first verdict of the chain has
  *     nothing to carry, so its findings were posted; it is checked again below only as a backstop.)
  *  6. graphify-triaged holds (`triaged`, that condition's result): every finding posted on the PR is resolved in the
- *     ledger and the ledger has no open entries. Conditions 3 to 5 make "posted" cover every carried finding, so
+ *     ledger, with every commit it was posted on, and the ledger has no open entries. Conditions 3 to 5 make "posted" cover every carried finding, so
  *     "resolved in the ledger" does too;
  *  7. no Graphify run on any commit of the PR, the head included, is queued or running, no earlier commit's newest
  *     verdict is settling, and no commit's newest completed Graphify run is the "Review started for this commit"
@@ -1017,9 +1017,16 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   );
 
   // graphify-triaged: every Graphify finding posted on the PR, on ANY of its commits, is in the ledger and
-  // not open, and the ledger has no open entries.
+  // not open, every (finding key, commit) pair Graphify posted is in the finding's entry (`heads`, NEXORA-OP-1 §11.4:
+  // a re-post on a later commit must have been triaged too), and the ledger has no open entries.
+  // The pairs are the ones `graphify:triage --update` records (reviewsFromPrComments in graphify-ledger.ts): Graphify's
+  // inline comments, each at the commit it was made on, also when the comment is resolved or outdated or the PR no
+  // longer lists the commit. A finding that a review only carries in its summary has no comment, so it makes no pair.
+  // Nor does a marker quoted in another account's comment, which the triage never records; a comment without an
+  // author counts as Graphify's (fail closed).
   const unknownKeys = new Map<string, string>();
   const openKeys = new Set<string>();
+  const unrecorded = new Map<string, { id: string; key: string; commit: string }>();
   const malformed: string[] = [];
   const findingCommits = new Set<string>();
   const earlierFindingKeys = new Set<string>();
@@ -1044,18 +1051,30 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
         headKeysByReview.set(c.pull_request_review_id, byReview);
       }
       const entry = ledger.entries.find((e) => e.graphifyKeys.includes(key));
-      if (!entry) unknownKeys.set(key, commit);
-      else if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
+      if (!entry) {
+        unknownKeys.set(key, commit);
+        continue;
+      }
+      if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
+      const byGraphify = (c.user?.login ?? GRAPHIFY_BOT) === GRAPHIFY_BOT;
+      // The ledger accepts a commit shortened to 7 or more characters.
+      if (byGraphify && !entry.heads.some((h) => commit.startsWith(h))) unrecorded.set(`${key} ${commit}`, { id: entry.id, key, commit });
     }
   }
-  const unknownCommits = [...new Set(unknownKeys.values())];
+  const triageCommands = (commits: Iterable<string>): string =>
+    [...new Set(commits)].map((c) => `\`npm run graphify:triage -- <review.json> --head ${c} --update\``).join(", ");
   const openEntries = ledger.entries.filter((e) => e.status === "open");
   const triageProblems = [
     ...(unknownKeys.size
       ? [
-          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${unknownCommits
-            .map((c) => `\`npm run graphify:triage -- <file> --head ${c} --update\``)
-            .join(", ")} and resolve them`,
+          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${triageCommands(unknownKeys.values())} and resolve them`,
+        ]
+      : []),
+    ...(unrecorded.size
+      ? [
+          `commits Graphify posted a finding on that are not in the finding's ledger entry (heads): ${[...unrecorded.values()]
+            .map((u) => `${u.id} lacks ${u.commit.slice(0, 7)} (key ${u.key})`)
+            .join(", ")} — run ${triageCommands([...unrecorded.values()].map((u) => u.commit))}, classify the recurrences it lists and commit the ledger (NEXORA-OP-1 §11.4)`,
         ]
       : []),
     ...(openKeys.size ? [`findings still open in the ledger: ${[...openKeys].join(", ")}`] : []),
@@ -1233,7 +1252,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     "graphify-triaged",
     triageProblems.length === 0,
     triageProblems.length === 0
-      ? `every Graphify finding on the PR's commits (${findingCount} on ${findingCommits.size} commit(s)) is resolved in the ledger; no open entries`
+      ? `every Graphify finding on the PR's commits (${findingCount} on ${findingCommits.size} commit(s)) is resolved in the ledger, with every commit it was posted on; no open entries`
       : triageProblems.join("; "),
   );
 

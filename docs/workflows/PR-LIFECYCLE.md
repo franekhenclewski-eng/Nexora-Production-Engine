@@ -44,7 +44,9 @@ every error found on GitHub or in Graphify is fixed (§5 below) or, if it cannot
 Every Graphify finding goes into [`docs/quality/graphify-ledger.json`](../quality/graphify-ledger.json). After each
 review of the current head: `npm run graphify:triage -- <review.json>` → fix **new** findings (or record them as false
 positives with justification) and **possible matches** (treat as new), re-verify **recurring-resolved** ones with
-`npm run check:ledger` instead of re-working them, then `--update` to record the review. Classify the recurrences the report lists as pending, and
+`npm run check:ledger` instead of re-working them, then `--update` to record the review: the merge gate refuses while a
+commit on which Graphify posted a finding, new or known, is missing from the finding's entry (NEXORA-OP-1 §11.4).
+Classify the recurrences the report lists as pending, and
 check the ledger's changes with `npm run check:ledger -- --since origin/main` (a step of its own in CI). Before you
 investigate a defect, `npm run ledger:lookup` finds earlier findings like it. Full procedure: [`docs/quality/GRAPHIFY-LEDGER.md`](../quality/GRAPHIFY-LEDGER.md).
 
@@ -85,7 +87,8 @@ changes (NEXORA-OP-1 §4); the agent does not change it.
 
 After the final validation of the current head on GitHub (§4, §7: `READY TO MERGE`) a merge needs a settled Graphify
 review made for this PR (on the head as on an older commit, a commit shared with another PR, reviewed only for that
-PR, does not count) whose findings — on every commit of the PR — are resolved in the ledger (§4a). Once Graphify has
+PR, does not count) whose findings — on every commit of the PR — are resolved in the ledger, with each commit Graphify
+posted them on (§4a). Once Graphify has
 completed a review of the head — clean or with findings, made for this PR or for another — an older review never
 stands in for it: its findings are triaged and resolved before the merge. When the review that counts is of an older
 commit R and the head H has none of its own yet, H counts as reviewed only when R is an ancestor of H and the ledger
