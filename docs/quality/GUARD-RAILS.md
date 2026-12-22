@@ -620,9 +620,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
   check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
   `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
-  `shell`, `working-directory`, no `|| true`), and requires lint, typecheck, test, `run: npm run check:ledger` and
-  build as one block right after the second policy check, in that order, with no other step before or between
-  them: a step allowed there, which could itself carry `if: always()` and `continue-on-error`, could undo them
+  `shell`, `working-directory`, no `|| true`), and requires lint, typecheck, test, `run: npm run check:ledger`,
+  build and `run: npm run check:ledger -- --since origin/main` (the ledger compared with main's, Part I P25) as one
+  block right after the second policy check, in that order, with no other step before or between them: a step allowed there, which could itself carry `if: always()` and `continue-on-error`, could undo them
   after the policy check had passed (`npm pkg set scripts.test='echo ok'`, `rm -rf tests`, or
   `npm_config_script_shell=/bin/true` written to `$GITHUB_ENV`, which makes every later `npm run` exit 0). Other
   steps (the CLI smoke test, the audit) may follow the block: a later step cannot turn a failed one green. And

@@ -1442,7 +1442,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["build", "      - name: Build\n        run: npm run build\n", 5],
   ];
   const runOf = (step: string): string => /run: (.*)\n$/.exec(step)![1]!;
-  const BLOCK = `.github/workflows/ci.yml must run "run: npm run lint", "run: npm run typecheck", "run: npm test", "run: npm run check:ledger", "run: npm run build" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them`;
+  const BLOCK = `.github/workflows/ci.yml must run "run: npm run lint", "run: npm run typecheck", "run: npm test", "run: npm run check:ledger", "run: npm run build", "run: npm run check:ledger -- --since origin/main" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them`;
   const blockAt = (n: number, run: string): string => `${AS_PARSED}step ${n} of the block after the second policy check is not run: ${run} with only a name: found`;
   const withKey = (step: string, key: string) => (t: string) => t.replace(step, step.replace("        run:", `${key}        run:`));
   it.each(VERIFY_STEPS.flatMap(([label, step, n]): Array<[string, (text: string) => string, string, number]> => [
@@ -1464,16 +1464,18 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   // Review of P19: with the steps only required somewhere in the job, a step before Lint (which may itself carry
   // if or continue-on-error) could undo them after the policy check had passed: `npm pkg set scripts.test=...`,
   // `rm -rf tests`, or npm_config_script_shell=/bin/true written to $GITHUB_ENV. Now lint, typecheck, test,
-  // check:ledger and build must follow the second policy check as one block, in that order.
+  // check:ledger, build and the ledger transition check (P25) must follow the second policy check as one block, in
+  // that order.
   const LEDGER_STEP = "      - name: Graphify ledger evidence (NEXORA-OP-1 §11)\n        run: npm run check:ledger\n";
+  const SINCE = "npm run check:ledger -- --since origin/main";
+  const SINCE_STEP = `      - name: Graphify ledger transitions (NEXORA-OP-1 §11)\n        run: ${SINCE}\n`;
 
   it("accepts the Verify steps with another name or a skipped copy after the block, and refuses only the one step changed", () => {
     const [, lint] = VERIFY_STEPS[0]!;
-    const [, build] = VERIFY_STEPS[3]!;
     const renamed = editCi((t) => t.replace("name: Lint\n", "name: Lint again\n"));
     expect(renamed, renamed.output).toMatchObject({ status: 0 });
     // A second, skipped copy of a step after the block does not hide that the first one runs.
-    const doubled = editCi((t) => t.replace(build, `${build}${lint.replace("        run:", "        if: false\n        run:")}`));
+    const doubled = editCi((t) => t.replace(SINCE_STEP, `${SINCE_STEP}${lint.replace("        run:", "        if: false\n        run:")}`));
     expect(doubled, doubled.output).toMatchObject({ status: 0 });
     const one = editCi((t) => t.replace(lint, ""));
     expect(one.status).toBe(1);
@@ -1490,6 +1492,9 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["a step before lint that sets npm's script-shell through $GITHUB_ENV", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: echo npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
     ["a step before lint that deletes the tests and may fail", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        if: always()\n        continue-on-error: true\n        run: rm -rf tests\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
     ["a step between typecheck and the tests that rewrites the test script", (t) => t.replace(VERIFY_STEPS[2]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok'\n${VERIFY_STEPS[2]![1]}`), 3, "npm test"],
+    ["no ledger transition step", (t) => t.replace(SINCE_STEP, ""), 6, SINCE],
+    ["the ledger transition step skipped", (t) => t.replace(SINCE_STEP, SINCE_STEP.replace("        run:", "        if: false\n        run:")), 6, SINCE],
+    ["the ledger transition step comparing with the head itself", (t) => t.replace(SINCE_STEP, SINCE_STEP.replace("origin/main", "HEAD")), 6, SINCE],
   ])("refuses a ci.yml with %s (Part I finding 004, review of P19)", (_label, edit, n, run) => {
     const result = editCi(edit);
     expect(result.status).toBe(1);
