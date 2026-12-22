@@ -2883,8 +2883,8 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "medium",
       "resolution": "By design, fail closed, and unchanged by this PR: a finding key that no ledger entry holds is refused whoever's comment it is in, because the gate cannot tell a quoted key from a finding nobody recorded. The ledger procedure (GRAPHIFY-LEDGER.md, Posted commits) and the refusal itself say so and give the way out. Graphify's suggestion would skip such a comment and so loosen the gate; the consequence it describes is a refused merge, never a wrong one. The code comment it quotes speaks of (finding key, commit) pairs; eeb31a8 adds there that the key itself must still be in the ledger. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
+      "severityLevel": "medium",
       "evidence": [
         "test:tests/merge-readiness.test.ts › counts only Graphify's comments, whose commits the triage can record; a comment without an author counts too (fail closed)"
       ]
@@ -2910,9 +2910,9 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "medium",
-      "rootCauseCategory": "functional",
       "resolution": "Fixed in eeb31a8: only the full commit id in the entry's heads counts, as the triage records it. Every commit in the ledger was already stored in full. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
       "evidence": [
         "test:tests/merge-readiness.test.ts › does not take a shortened commit in the entry for the posted one: it could stand for two commits"
       ]
@@ -2938,9 +2938,9 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "low",
-      "rootCauseCategory": "functional",
       "resolution": "Fixed in eeb31a8: the refusal names every commit an unrecorded key was posted on, each with its triage command. The gate refused before as well; only the hint was incomplete. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
       "evidence": [
         "test:tests/merge-readiness.test.ts › names every commit a key in no ledger entry was posted on, each with its triage command"
       ]
@@ -2966,9 +2966,40 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in eeb31a8: the check reads every tracked text file outside tests, workflow YAML and shell scripts included, and fails if the workflow file leaves its list. No such command was undetected. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/merge-gate-policy-text.test.ts › every documented command that fetches the PR's review comments reads all pages, as the gate does"
+      ]
+    },
+    {
+      "id": "GF-0097",
+      "title": "Files with .tsx, .txt or .toml extensions are skipped, so their documented comment fetches are never checked",
+      "aliases": [],
+      "graphifyKeys": [
+        "0607abafda5920604e03f7fa94583baa7a341031b368fde1107bbdf3ba8454ba"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/13#discussion_r5016983650"
+      ],
+      "file": "tests/merge-gate-policy-text.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "6a6cb609576864e5d0d34f9b0542510a312081c173459cc9efdc8fc8bb399290"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
       "severityLevel": "low",
       "rootCauseCategory": "test-infrastructure",
-      "resolution": "Fixed in eeb31a8: the check reads every tracked text file outside tests, workflow YAML and shell scripts included, and fails if the workflow file leaves its list. No such command was undetected. Graphify's gate for this review (review_status for PR #13 at 2049889): advisory, blocking_count 0.",
+      "relatedTo": [
+        "GF-0096"
+      ],
+      "resolution": "Fixed in f5ed9c7 at the cause: the check has no list of extensions any more and reads every tracked file outside tests. No such command was undetected. Graphify's gate for this review (review_status for PR #13 at 6a6cb60): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › every documented command that fetches the PR's review comments reads all pages, as the gate does"
       ]
