@@ -156,7 +156,10 @@ const sinceOf = (reviewed = EARLIER_SHA, changes: Record<string, TreeEntry | nul
 /** Since R, more than the ledger changed: src/x.ts was modified. */
 const CODE_CHANGED: Record<string, TreeEntry | null> = { ...LEDGER_ONLY, src: dir("82"), "src/x.ts": blob("92") };
 
-/** The commits the fixture entries record: every commit a test posts a finding on (NEXORA-OP-1 §11.4), and a shortened one. */
+/**
+ * The commits the fixture entries record: those the tests below post a finding on, and a shortened one. The NEXORA-OP-1
+ * §11.4 tests at the end of the file post on commits of their own and set `heads` themselves.
+ */
 const TRIAGED_ON = ["abcdef1", HEAD, OLD_HEAD, EARLIER_SHA, ...["7", "9", "d", "f"].map((c) => c.repeat(64))];
 
 function ledger(withOpen = false): Ledger {
@@ -418,6 +421,21 @@ describe("evaluateMergeReadiness (NEXORA-OP-1 §2.5)", () => {
 
   it("refuses a Graphify marker without a valid key on the head", () => {
     expect(failing(ready({ reviewComments: [{ body: "<!-- graphify-finding:v1 key=zz -->", commit_id: HEAD }] }))).toEqual(["graphify-triaged"]);
+  });
+
+  it.each([
+    ["not hexadecimal", "<!-- graphify-finding:v1 key=ZZZZ -->"],
+    ["missing", "<!-- graphify-finding:v1 -->"],
+    ["not separated from the marker", `<!--graphify-finding:v1key=${KEY_UNKNOWN} -->`],
+  ])("refuses a marker whose key is %s next to a resolved finding in the same comment", (_what, unreadable) => {
+    const resolved = marker(KEY_FIXED);
+    for (const body of [`${resolved}\n\n${unreadable}`, `${unreadable}\n\n${resolved}`]) {
+      const input = ready({ reviewComments: [{ body, commit_id: HEAD, html_url: "https://github.com/o/r/pull/2#discussion_r9" }] });
+      expect(failing(input)).toEqual(["graphify-triaged"]);
+      expect(detail(input, "graphify-triaged")).toContain("markers without a valid key: https://github.com/o/r/pull/2#discussion_r9");
+    }
+    // Text that only names the marker is not one.
+    expect(failing(ready({ reviewComments: [{ body: `The \`graphify-finding:v1\` marker is read here.\n\n${resolved}`, commit_id: HEAD }] }))).toEqual([]);
   });
 });
 
@@ -2630,6 +2648,12 @@ describe("merge readiness: every commit Graphify posted a finding on is in the f
     const [review] = parseReviews([both]);
     expect(review?.findings.map((f) => f.key)).toEqual([first]);
     expect(review?.unparsed).toEqual([expect.stringContaining(second)]);
+    // The named command records only the first key, so the refusal also says what to do then, and doing it satisfies the gate.
+    if (!review) throw new Error("no review parsed");
+    expect(triaged([both], recordReview(twoEntries, review, "2026-12-20"))).toBe(problem);
+    expect(problem).toContain("(a comment without an author, or a further key in one comment), add it to the entry's heads by hand");
+    const byHand = twoEntries.entries.map((e) => (e.id === "GF-0002" ? { ...e, heads: [...e.heads, POSTED] } : e));
+    expect(triaged([both], { ...twoEntries, entries: byHand })).toBe("ok");
   });
 
   it("counts only Graphify's comments, whose commits the triage can record; a comment without an author counts too (fail closed)", () => {

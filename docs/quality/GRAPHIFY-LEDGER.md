@@ -191,8 +191,8 @@ new head → new review" from looping: a commit that only records a triage may m
 
 The merge gate (condition `graphify-triaged`, NEXORA-OP-1 §11.4) requires every pair of a Graphify finding key and the
 commit it was posted on to be in the ledger: the entry that holds the key has the commit in its `heads`. So a finding
-that was resolved and is then posted again on a later commit cannot be merged past without a triage. The gate reads
-what `--update` records, and also a comment without an author (last point):
+that was resolved and is then posted again on a later commit cannot be merged past without a triage. The gate
+requires what `--update` records, and also two kinds of pair that it does not record (last two points):
 
 - Graphify's own inline comments on the PR, each at the commit it was made on (`original_commit_id`), also when the
   comment is resolved or outdated or a force-push took the commit out of the PR. A comment list fetched with every page
@@ -201,11 +201,12 @@ what `--update` records, and also a comment without an author (last point):
   commit that only records a triage, unless Graphify reviews it and posts a finding there.
 - A key quoted in another account's comment adds no pair. A comment without an author counts as Graphify's, but
   the triage does not record it: check the comment and add its commit to the entry's `heads` by hand.
+- The triage records one finding per comment, as Graphify posts them. If a comment ever carries more, the gate requires
+  every key, but the report only lists the further ones as not parsed: add those keys and commits to their entries by
+  hand. A marker whose key cannot be read is listed there too, and the gate refuses a PR that has one.
 
 When a pair is missing, the gate's detail names the entry, the key and the commit and gives the command:
 `npm run graphify:triage -- <review.json> --head <sha> --update`. Classify the recurrences it lists and commit the ledger.
-The triage reads one finding per comment, as Graphify posts them. If a comment ever carries more, the report lists the
-further keys as not parsed: add those keys and commits to their entries by hand.
 
 ## Recurrences
 

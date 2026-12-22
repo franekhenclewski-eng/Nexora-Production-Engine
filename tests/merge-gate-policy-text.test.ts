@@ -5,6 +5,7 @@
 // user. These tests check the policy and its restatements say exactly that, and fail on the old wording and on a
 // per-PR approval in the other wordings tests/merge-approval.ts covers (its APPROVAL and USER_DECIDES lists; a wording
 // outside them is not caught).
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -740,11 +741,20 @@ describe("NEXORA-OP-1 §11.4: every commit Graphify posted a finding on is in th
   });
 
   it("every documented command that fetches the PR's review comments reads all pages, as the gate does", () => {
-    for (const path of ["docs/quality/GRAPHIFY-LEDGER.md", "docs/workflows/PR-LIFECYCLE.md", "src/quality/graphify-triage-cli.ts"]) {
-      const commands = [...read(path).matchAll(/`(gh api [^`]*\/pulls\/\{n\}\/comments[^`]*)`/g)].map((m) => m[1] ?? "");
-      expect(commands, path).not.toEqual([]);
-      for (const command of commands) expect(command, path).toMatch(/^gh api --paginate /);
+    const files = execFileSync("git", ["ls-files", "-z", "--", "docs", ".claude", "src", "scripts", "*.md"], { cwd: ROOT, encoding: "utf8" })
+      .split("\0")
+      .filter((path) => /\.(?:md|ts|mjs)$/.test(path));
+    const documenting = new Set<string>();
+    for (const path of files) {
+      // A reply is posted to `comments/{id}/replies`: only the list is matched.
+      for (const [command] of read(path).matchAll(/\bgh api\b[^`\n]*\/pulls\/[^\s`/]+\/comments\b(?!\/)/g)) {
+        documenting.add(path);
+        expect(command, path).toMatch(/^gh api --paginate /);
+      }
     }
+    expect([...documenting]).toEqual(
+      expect.arrayContaining(["docs/quality/GRAPHIFY-LEDGER.md", "docs/workflows/PR-LIFECYCLE.md", "src/quality/graphify-ledger.ts", "src/quality/graphify-triage-cli.ts"]),
+    );
   });
 
   it("the ledger procedure says how to record a comment without an author, which the triage does not record", () => {

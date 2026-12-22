@@ -762,6 +762,18 @@ describe("Graphify inline PR comments", () => {
     expect(report).toContain("partial");
   });
 
+  it("a marker whose key cannot be read is reported, alone or next to a readable one", () => {
+    const unreadable = "<!-- graphify-finding:v1 key=ZZZZ -->";
+    const listed = [expect.stringMatching(/^a marker without a readable key https:/)];
+    const [beside] = parseReviews([comment({ body: `${body("x")}\n\n${unreadable}` })]);
+    expect(beside!.findings.map((f) => f.key)).toEqual([KEY1]);
+    expect(beside!.unparsed).toEqual(listed);
+    const [alone] = parseReviews([comment({ body: unreadable })]);
+    expect(alone).toMatchObject({ headSha: HEAD_A, findings: [], findingsTotal: 1 });
+    expect(alone!.unparsed).toEqual(listed);
+    expect(renderTriage(triage(emptyLedger(), alone!))).toContain("could not be parsed");
+  });
+
   it("the same key posted twice for one commit is one finding; recording stays idempotent", () => {
     const [r] = parseReviews([comment(), comment({ html_url: "https://github.com/o/r/pull/1#discussion_r2" })]);
     expect(r!.findings).toHaveLength(1);

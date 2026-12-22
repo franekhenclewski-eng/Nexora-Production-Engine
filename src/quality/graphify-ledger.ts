@@ -366,7 +366,7 @@ export function parseReview(input: unknown): Review {
   throw new Error(`unrecognised Graphify review input: ${plain.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
 }
 
-/** One GitHub pull-request review comment (`gh api repos/{o}/{r}/pulls/{n}/comments`); extra keys ignored. */
+/** One GitHub pull-request review comment (`gh api --paginate repos/{o}/{r}/pulls/{n}/comments`); extra keys ignored. */
 const PrCommentInput = z.object({
   user: z.object({ login: z.string() }).nullable(),
   body: z.string(),
@@ -379,6 +379,8 @@ const PrCommentInput = z.object({
 });
 
 const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
+/** The start of a finding marker, whether or not its key can be read. */
+const MARKER_START = /<!--\s*graphify-finding:v1/g;
 
 function stripMarkdown(line: string): string {
   return line.replace(/<[^>]+>/g, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
@@ -387,18 +389,23 @@ function stripMarkdown(line: string): string {
 /**
  * Findings Graphify posted as inline PR comments, one review per reviewed commit, oldest first. Graphify posts one
  * finding per comment. If a comment ever carries more markers, nothing says which text describes which finding: the
- * first is read as always, and each further key is listed as unparsed, because the merge gate needs every key.
+ * first is read as always, and each further key is listed as unparsed, because the merge gate needs every key. So is
+ * each marker whose key cannot be read, which the gate refuses.
  */
 function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Review[] {
   const byHead = new Map<string, { first: string; findings: ReviewFinding[]; keys: Set<string>; unparsed: string[] }>();
   for (const c of comments) {
     if (c.user?.login !== GRAPHIFY_BOT) continue;
-    const [rawKey, ...furtherKeys] = new Set([...c.body.matchAll(FINDING_MARKER)].map((m) => m[1] ?? ""));
-    if (!rawKey) continue;
+    const markers = c.body.match(MARKER_START)?.length ?? 0;
+    if (markers === 0) continue;
+    const readable = [...c.body.matchAll(FINDING_MARKER)].map((m) => m[1] ?? "");
+    const [rawKey, ...furtherKeys] = new Set(readable);
     const group = byHead.get(c.original_commit_id) ?? { first: c.created_at, findings: [], keys: new Set<string>(), unparsed: [] };
     if (c.created_at < group.first) group.first = c.created_at;
     byHead.set(c.original_commit_id, group);
     group.unparsed.push(...furtherKeys.map((k) => `${k} (a further finding in one comment) ${c.html_url ?? c.path}`));
+    for (let k = readable.length; k < markers; k++) group.unparsed.push(`a marker without a readable key ${c.html_url ?? c.path}`);
+    if (!rawKey) continue;
     const key = graphifyKey.safeParse(rawKey);
     const header = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/m.exec(c.body);
     const firstLine = c.body.split("\n").map(stripMarkdown).find((l) => l.length > 0);

@@ -1,5 +1,5 @@
 {
-  "about": "Every finding Graphify posted inline on this repository's merged PRs up to PR #6: PR number, commit (original_commit_id), Graphify finding keys. Read with GET pulls/<n>/comments on 2026-12-22. PRs #5 and #6 have no comments.",
+  "about": "Every finding Graphify posted inline on this repository's merged PRs up to PR #6: PR number, commit (original_commit_id), Graphify finding keys. Read with GET pulls/<n>/comments on 2026-12-22. PRs #4, #5 and #6 have no comments.",
   "posted": {
     "1": {
       "0bd76464ad2620f0631e46d208a0b8e814a7f7084ecd5310ff48de294b40e343": [

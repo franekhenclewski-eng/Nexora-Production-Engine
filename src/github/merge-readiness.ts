@@ -887,6 +887,8 @@ export const CONDITION_IDS = [
 
 const FINDING_MARKER = "graphify-finding:v1";
 const FINDING_KEY = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
+/** The start of a finding marker, whether or not its key can be read. */
+const MARKER_START = /<!--\s*graphify-finding:v1/g;
 const GRAPHIFY_KEY = /^[0-9a-f]{16,128}$/;
 
 export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadiness {
@@ -1019,12 +1021,13 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // graphify-triaged: every Graphify finding posted on the PR, on ANY of its commits, is in the ledger and
   // not open, every (finding key, commit) pair Graphify posted is in the finding's entry (`heads`, NEXORA-OP-1 §11.4:
   // a re-post on a later commit must have been triaged too), and the ledger has no open entries.
-  // The pairs are the ones `graphify:triage --update` records (reviewsFromPrComments in graphify-ledger.ts): Graphify's
+  // The pairs are the ones of the comments `graphify:triage` reads (reviewsFromPrComments in graphify-ledger.ts): Graphify's
   // inline comments, each at the commit it was made on, also when the comment is resolved or outdated or the PR no
   // longer lists the commit. A finding that a review only carries in its summary has no comment, so it makes no pair.
   // Nor does a marker quoted in another account's comment, which the triage never records; a comment without an
-  // author counts as Graphify's (fail closed), although the triage does not record it: its commit is added to
-  // `heads` by hand.
+  // author counts as Graphify's (fail closed). Two of the pairs required here are not recorded by the triage, so their
+  // commit is added to `heads` by hand: those of a comment without an author, and those of the further keys of a
+  // comment that carries several (the triage lists them as unparsed).
   const unknownKeys = new Map<string, string>();
   const openKeys = new Set<string>();
   const unrecorded = new Map<string, { id: string; key: string; commit: string }>();
@@ -1038,7 +1041,9 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
     if (!c.body.includes(FINDING_MARKER)) continue;
     const commit = c.original_commit_id ?? c.commit_id;
     const keys = [...c.body.matchAll(FINDING_KEY)].map((m) => m[1] ?? "");
-    if (keys.length === 0 || keys.some((k) => !GRAPHIFY_KEY.test(k))) {
+    // A marker whose key cannot be read is a finding nobody can look up, also next to readable ones (fail closed).
+    const markers = c.body.match(MARKER_START)?.length ?? 0;
+    if (keys.length === 0 || keys.length !== markers || keys.some((k) => !GRAPHIFY_KEY.test(k))) {
       malformed.push(c.html_url ?? c.body.slice(0, 60));
       continue;
     }
@@ -1075,7 +1080,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       ? [
           `commits Graphify posted a finding on that are not in the finding's ledger entry (heads): ${[...unrecorded.values()]
             .map((u) => `${u.id} lacks ${u.commit.slice(0, 7)} (key ${u.key})`)
-            .join(", ")} — run ${triageCommands([...unrecorded.values()].map((u) => u.commit))}, classify the recurrences it lists and commit the ledger (NEXORA-OP-1 §11.4)`,
+            .join(", ")} — run ${triageCommands([...unrecorded.values()].map((u) => u.commit))}, classify the recurrences it lists and commit the ledger (NEXORA-OP-1 §11.4); if the triage does not record a commit (a comment without an author, or a further key in one comment), add it to the entry's heads by hand`,
         ]
       : []),
     ...(openKeys.size ? [`findings still open in the ledger: ${[...openKeys].join(", ")}`] : []),
