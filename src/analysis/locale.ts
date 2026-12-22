@@ -104,6 +104,20 @@ function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   return tags;
 }
 
+const languageOf = (tag: string): string => tag.split("-")[0] ?? tag;
+
+/**
+ * The features that plainly state a further language of the site ("Website in English" in a Polish brief). Only
+ * the locales tell it from a statement of the site's own language, so the feature has no multilingual capability.
+ */
+export function furtherLanguageFeatures(
+  features: readonly NormalizedFeature[],
+  locales: readonly string[],
+): NormalizedFeature[] {
+  const further = locales.slice(1).map(languageOf);
+  return features.filter((feature) => siteLanguages([feature]).some(({ tag, only }) => !only && further.includes(tag)));
+}
+
 /**
  * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given
  * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale); otherwise
@@ -138,9 +152,8 @@ export function resolveLocales(
   const multilingual = capabilities.includes("multilingual");
   if ((multilingual || own.length > 0) && locales.length === 1) {
     const primary = locales[0] ?? "en";
-    const language = (tag: string): string => tag.split("-")[0] ?? tag;
-    const named = [...new Set([...namedLanguages(features), ...own])].filter((tag) => tag !== language(primary));
-    const guess = language(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
+    const named = [...new Set([...namedLanguages(features), ...own])].filter((tag) => tag !== languageOf(primary));
+    const guess = languageOf(primary) !== "en" ? ["en"] : polish ? ["pl"] : [];
     const added = named.length > 0 ? named : multilingual ? guess : [];
     // English primary, no other language named and nothing Polish: nothing is added — the second
     // language stays an open question (locales gap) rather than a guess, so nothing is assumed here.

@@ -3163,9 +3163,10 @@ function dedupeKey(feature: string): string {
  * Normalize the brief's free-text features. A feature may map to several capabilities; a feature
  * without capabilities is either a standard content page (`standardPage: true`, built by
  * core-development) or kept with `custom: true` so a bespoke workflow can be generated for it.
- * A plain statement of the site's one language ("English only", "Wersja polska") builds nothing of its own:
- * it is marked as a standard page, so nothing bespoke is planned, but the plan does not list it among the pages
- * to build; resolveLocales reads the language (see siteLanguages).
+ * A plain statement of the site's one language ("English only", "Wersja polska") builds nothing of its own, only
+ * the shop it may name ("Online shop, English only"): without one it is marked as a standard page, so nothing
+ * bespoke is planned, but the plan does not list it among the pages to build; resolveLocales reads the language
+ * (see siteLanguages).
  * A feature whose capability wording is all negated ("No user accounts", "Bez newslettera") is
  * marked `excluded: true`: no capabilities and neither a standard page nor custom (unless what
  * remains is one). So is a feature without capabilities or a standard page whose every clause is
@@ -3183,7 +3184,7 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     seen.add(key);
     const prepared = prepareFeature(source);
     const language = statedLanguage(prepared);
-    const capabilities = language ? [] : matchCapabilities(prepared.text);
+    const capabilities = matchCapabilities(prepared.text).filter((capability) => !language || capability !== "multilingual");
     const standardPage =
       capabilities.length === 0 &&
       (prepared.onSitePayment ||

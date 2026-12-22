@@ -34,6 +34,8 @@ const ENGLISH_NAMES = NAMES.filter((name) => !name.endsWith("*"));
 /** Polish adjective stems without the "*" ("angielsk"). */
 const POLISH_STEMS = NAMES.filter((name) => name.endsWith("*")).map((name) => name.slice(0, -1));
 const OTHER_POLISH_STEMS = POLISH_STEMS.filter((stem) => stem !== "polsk");
+/** English and Polish, the languages a brief is written in: "Website in English" may name its own one. */
+const BRIEF_LANGUAGES = ["english", "polish"];
 
 /**
  * Keywords for one language version of the site ("Ukrainian version", "Wersja ukraińska", "Ukraińska wersja
@@ -61,11 +63,13 @@ export const POLISH_AND_OTHER_VERSION = new RegExp(
 
 const EN_LANGUAGE = `(${ENGLISH_NAMES.join("|")})(?: language)?`;
 const PL_LANGUAGE = `(${POLISH_STEMS.join("|")})`;
-/** The whole site as the subject; one page, a form or a service ("Workshops in English only") is none. */
+const EN_SHOP = "(?:(?:online|web|internet) )?shop|(?:online|web|internet) store|webshop|e ?shop";
+const PL_SHOP = "sklep(?: (?:internetowy|online))?|e ?sklep";
+/** The whole site, or the shop it is, as the subject; one page, a form or a service ("Workshops in English only") is none. */
 const EN_SITE =
-  "(?:(?:the|our|this|a|new|simple|company|whole|entire|full) )*(?:web ?sites?|sites?|page|content|texts?|copy)";
+  `(?:(?:the|our|this|an?|new|simple|company|whole|entire|full) )*(?:web ?sites?|sites?|page|content|texts?|copy|${EN_SHOP})`;
 const PL_SITE =
-  "(?:(?:cala|nasza|nowa|prosta|cale|wszystkie) )*(?:(?:strona|witryna)(?: (?:internetowa|www|firmowa))?|serwis|tresci|tresc|teksty)";
+  `(?:(?:cala|nasza|nowa|prosta|cale|wszystkie|caly|nasz|nowy|prosty) )*(?:(?:strona|witryna)(?: (?:internetowa|www|firmowa))?|serwis|tresci|tresc|teksty|${PL_SHOP})`;
 const EN_IS = "(?: (?:is|are|be|will be|should be|must be|to be|available|written|published))*";
 const PL_IS = "(?: (?:jest|sa|bedzie|beda|ma byc|maja byc|powinna byc|dostepn[aey]))*";
 const EN_ONLY = "(?:only|just|exclusively|solely)";
@@ -85,8 +89,13 @@ const anyOf = (patterns: readonly string[]): RegExp => new RegExp(`^(?:${pattern
 
 const EN_NEXT = `(?: and | \\| (?:and )?)${EN_LANGUAGE}`;
 const PL_NEXT = `(?: i | oraz | \\| )(?:po )?${PL_LANGUAGE}u`;
-/** A whole feature that names further languages of the site ("Strona po polsku i angielsku", "Ukraińska wersja"). */
+/**
+ * A whole feature that names further languages of the site ("Strona po polsku i angielsku", "Strona po angielsku",
+ * "Ukraińska wersja"). In English one language counts unless the brief may be written in it (see OWN_LANGUAGE).
+ */
 export const FURTHER_LANGUAGES = anyOf([
+  `${EN_SUBJECT}in (?:${ENGLISH_NAMES.filter((name) => !BRIEF_LANGUAGES.includes(name)).join("|")})(?: language)?`,
+  `${PL_SUBJECT}(?:po (?:${OTHER_POLISH_STEMS.join("|")})u|w jezyku (?:${OTHER_POLISH_STEMS.join("|")})im)`,
   `${EN_SUBJECT}(?:available )?in ${EN_LANGUAGE}(?:${EN_NEXT})+`,
   `${PL_SUBJECT}po ${PL_LANGUAGE}u(?:${PL_NEXT})+`,
   `(?:${OTHER_POLISH_STEMS.join("|")})a wersja`,
@@ -106,15 +115,19 @@ const ONLY_LANGUAGE = anyOf([
   `${PL_SUBJECT}${PL_ONLY} (?:jezyk )?${PL_LANGUAGE}i`,
   `${PL_ONLY} (?:wersja ${PL_LANGUAGE}a|${PL_LANGUAGE}a wersja)${PL_VERSION_OF}`,
 ]);
-/** A clause of a Polish text that names the site's own language ("Wersja polska", "Strona po polsku"). */
+/**
+ * A clause that names what may be the site's own language: Polish in a Polish text ("Wersja polska", "Strona po
+ * polsku"), either language of a brief in an English one ("Website in English").
+ */
 const OWN_LANGUAGE = anyOf([
+  `${EN_SUBJECT}in (${BRIEF_LANGUAGES.join("|")})(?: language)?`,
   ...plIn("polsk").map((where) => `${PL_SUBJECT}${where}`),
   `(?:wersja polska|polska wersja|wersja w jezyku polskim)${PL_VERSION_OF}`,
 ]);
 /** A refused version that the keywords do not take away ("Bez wersji polskiej", "Bez angielskiej wersji"). */
 const NO_VERSION = `(?:bez|brak) (?:wersji polskiej|(?:${POLISH_STEMS.join("|")})iej wersji)${PL_VERSION_OF}`;
 export const REFUSED_VERSION = anyOf([NO_VERSION]);
-/** What may stand beside the statement: the site, or a refusal of translations the keywords do not take away. */
+/** What may stand beside the statement: the site or shop, or a refusal of translations the keywords do not take away. */
 const BESIDE_LANGUAGE = anyOf([EN_SITE, PL_SITE, "bez tlumaczen", NO_VERSION]);
 /** "For now" beside the statement: the site starts in that one language ("Na razie tylko po polsku"). */
 const FOR_NOW = /^(?:na razie|na poczatek|na start) | (?:for now|at first|at launch|initially|na razie|na poczatek|na start)$/;
@@ -125,6 +138,9 @@ export interface SiteLanguage {
   only: boolean;
 }
 
+const tagOf = (name: string): string | undefined =>
+  LANGUAGE_NAMES.find(([, names]) => names.includes(name) || names.includes(`${name}*`))?.[0];
+
 /**
  * The language that the clauses of a feature plainly state for the whole site ("Strona tylko w języku
  * angielskim", "Simple website, English only", "Wersja polska"); undefined when they say anything else.
@@ -134,8 +150,9 @@ export function siteLanguage(clauses: readonly string[]): SiteLanguage | undefin
   if (statement === undefined || others.length > 0) return undefined;
   const name = ONLY_LANGUAGE.exec(statement.replace(FOR_NOW, ""))?.slice(1).find((group) => group !== undefined);
   if (name !== undefined) {
-    const tag = LANGUAGE_NAMES.find(([, names]) => names.includes(name) || names.includes(`${name}*`))?.[0];
+    const tag = tagOf(name);
     return tag === undefined ? undefined : { tag, only: true };
   }
-  return OWN_LANGUAGE.test(statement) ? { tag: "pl", only: false } : undefined;
+  const own = OWN_LANGUAGE.exec(statement);
+  return own === null ? undefined : { tag: tagOf(own[1] ?? "polish") ?? "pl", only: false };
 }

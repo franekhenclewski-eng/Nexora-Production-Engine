@@ -17,6 +17,7 @@ import {
   requiredPlatforms,
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
+import { furtherLanguageFeatures } from "./locale.js";
 import { isDynamicProfile } from "./profile.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
@@ -948,8 +949,11 @@ function conflictGaps(
   const quote = (text: string): string => `"${text}"`;
 
   const required = mustUseCapabilities(brief);
+  const stating = furtherLanguageFeatures(features, profile.locales);
   const requiring = (capability: Capability): NormalizedFeature[] =>
-    features.filter((feature) => feature.capabilities.includes(capability));
+    features.filter(
+      (feature) => feature.capabilities.includes(capability) || (capability === "multilingual" && stating.includes(feature)),
+    );
   const excluded = new Map(features.map((feature) => [feature, excludedCapabilities([feature])]));
   const rulingOut = (capability: Capability): NormalizedFeature[] =>
     features.filter((feature) => excluded.get(feature)?.includes(capability));

@@ -2705,6 +2705,83 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     expect(planOf([feature]).profile.locales).toEqual(["pl"]);
   });
 
+  it.each<[string, string[]]>([
+    ["Strona po angielsku", ["pl", "en"]],
+    ["Strona internetowa po niemiecku", ["pl", "de"]],
+    ["Po angielsku", ["pl", "en"]],
+    ["Website in English", ["pl", "en"]],
+    ["Our website is available in English", ["pl", "en"]],
+    ["Website in German", ["pl", "de"]],
+  ])("%s is read like \"Strona w języku ...\": the locales are %j", (feature, locales) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual(locales);
+    expect(plan.profile.capabilities).toEqual(["multilingual"]);
+    expect(customIds(plan)).toEqual([]);
+    const conflict = planOf([feature, "Bez tłumaczeń"]).gaps.find((gap) => gap.id === "capability-conflict");
+    expect(conflict?.question).toContain(`multilingual (required by "${feature}"; ruled out by "Bez tłumaczeń")`);
+  });
+
+  it("a statement of the language the brief is written in adds none", () => {
+    const english: Partial<ProjectBrief> = { project: { name: "Test", purpose: "Company website" } };
+    for (const [feature, overrides, locale] of [
+      ["Website in English", english, "en"],
+      ["Online shop in English", english, "en"],
+      ["Website in Polish", POLISH, "pl"],
+      ["Sklep internetowy po polsku", POLISH, "pl"],
+    ] as const) {
+      const plan = planOf([feature], overrides);
+      expect(plan.profile.locales).toEqual([locale]);
+      expect(plan.profile.capabilities).not.toContain("multilingual");
+      expect(customIds(plan)).toEqual([]);
+    }
+    expect(planOf(["Website in Polish"], english).profile).toMatchObject({ locales: ["en", "pl"], capabilities: ["multilingual"] });
+  });
+
+  it.each<[string, string]>([
+    ["Sklep internetowy, English only", "en"],
+    ["Online shop, only in English", "en"],
+    ["Online shop in English only", "en"],
+    ["Sklep internetowy tylko po angielsku", "en"],
+    ["Sklep internetowy (tylko po angielsku)", "en"],
+    ["Nasz sklep online, tylko po niemiecku", "de"],
+    ["E-shop, English only", "en"],
+  ])("%s keeps the shop and has the only locale %s", (feature, locale) => {
+    const plan = planOf([feature]);
+    expect(kindOf(classify(feature))).toEqual(kindOf(classify("Sklep internetowy")));
+    expect(plan.profile.locales).toEqual([locale]);
+    expect(plan.profile.capabilities).toEqual(["e-commerce", "payments"]);
+    expect(customIds(plan)).toEqual([]);
+  });
+
+  it.each<[string, string[]]>([
+    ["Sklep internetowy po angielsku", ["pl", "en"]],
+    ["Online shop in English", ["pl", "en"]],
+    ["Online shop in English and German", ["pl", "en", "de"]],
+  ])("%s: a shop with the locales %j", (feature, locales) => {
+    const plan = planOf([feature]);
+    expect(plan.profile.locales).toEqual(locales);
+    expect(plan.profile.capabilities).toEqual(["e-commerce", "payments", "multilingual"]);
+  });
+
+  it.each<[string, Kind | Capability[]]>([
+    ["Kursy po angielsku", "custom"],
+    ["Obsługa klienta po angielsku", "custom"],
+    ["Workshops in English", "custom"],
+    ["Workshops, English only", "custom"],
+    ["Support in English", "custom"],
+    ["Strona nie po angielsku", "custom"],
+    ["Contact form in English", ["contact-form"]],
+    ["Contact form, English only", ["contact-form"]],
+    ["Blog po angielsku", ["blog"]],
+    ["Online shop, no English version", ["e-commerce", "payments"]],
+    ["Online shop, workshops in English only", ["e-commerce", "payments"]],
+    ["Online shop with books in English only", ["e-commerce", "payments"]],
+    ["Sklep internetowy z książkami tylko po angielsku", ["e-commerce", "payments"]],
+  ])("%s names the language of something else than the site", (feature, kind) => {
+    expect(kindOf(classify(feature))).toEqual(kind);
+    expect(planOf([feature]).profile.locales).toEqual(["pl"]);
+  });
+
   it("review: the plan does not list a language statement among the pages to build", () => {
     const plan = planOf(["Strona tylko w języku angielskim", "Cennik"]);
     const notes = plan.workflows.flatMap((workflow) => workflow.notes).join("\n");
