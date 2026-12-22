@@ -672,7 +672,8 @@ export function recordReview(ledger: Ledger, review: Review, seenAt: string): Le
  *  - a `state` becomes `reopened`; an entry without one gets none;
  *  - a duplicate whose canonical entry stays dismissed is detached from it, since the two now differ in status;
  *  - the duplicates of a reopened entry follow its status and stay its duplicates, whether or not the review
- *    reported them too. That is why this runs after every finding is recorded: their order must not matter.
+ *    reported them too. That is why this runs after every finding is recorded: their order must not matter;
+ *  - every entry it opens loses its `resolvedAt`.
  * The history items of these changes are not written here.
  */
 function reopen(entries: readonly LedgerEntry[], toReopen: ReadonlySet<LedgerEntry>, seenAt: string): void {
@@ -684,9 +685,11 @@ function reopen(entries: readonly LedgerEntry[], toReopen: ReadonlySet<LedgerEnt
   for (const entry of entries) {
     if (entry.duplicateOf !== undefined && reopenedIds.has(entry.duplicateOf)) {
       entry.status = "open";
+      delete entry.resolvedAt;
       addNote(entry, `Reopened ${seenAt} with ${entry.duplicateOf}, its canonical entry.`);
     } else if (toReopen.has(entry)) {
       entry.status = "open";
+      delete entry.resolvedAt;
       addNote(entry, `Reopened ${seenAt}: ${REOPEN_REASON} (${entry.resolution ?? "no resolution"}).`);
       if (entry.duplicateOf !== undefined) {
         addNote(entry, `No longer recorded as a duplicate of ${entry.duplicateOf}.`);
