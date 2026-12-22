@@ -735,9 +735,10 @@ describe("NEXORA-OP-1 §11.4: every commit Graphify posted a finding on is in th
     expect(rows[0]).toMatch(/authorizes exactly this amendment; nothing else in the policy changes/);
   });
 
-  it("the ledger procedure and the PR lifecycle say so too", () => {
+  it("the ledger procedure, the PR lifecycle and STATUS say so too", () => {
     expect(norm(read("docs/quality/GRAPHIFY-LEDGER.md"))).toMatch(/requires every pair of a Graphify finding key and the commit it was posted on to be in the ledger/);
     expect(norm(read("docs/workflows/PR-LIFECYCLE.md"))).toMatch(/the merge gate refuses while a commit on which Graphify posted a finding, new or known, is missing from the finding's entry/);
+    expect(norm(read("docs/STATUS.md"))).toMatch(/every finding posted on the PR, on any commit, resolved in the ledger, with every commit Graphify posted it on in its entry's `heads` \(NEXORA-OP-1 §11\.4\)/);
   });
 
   it("every documented command that fetches the PR's review comments reads all pages, as the gate does", () => {
