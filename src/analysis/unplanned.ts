@@ -475,7 +475,7 @@ export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: re
 }
 
 /** Words of a constraints.mustUse entry that do not name the thing required. */
-const MUST_USE_FILLER = /^(?:cms|hosting|platform|platforma|framework|account|konto|the|a|an|our|nasz[ae]?)$/;
+const MUST_USE_FILLER = /^(?:cms|hosting|platform|platforma|framework|account|konto|the|a|an|our|nasz[ae]?|compliance|compliant|zgodnosc|z)$/;
 
 const wordsOf = (text: string): string[] =>
   (normalizeText(text).match(/[\p{L}\p{N}.+#]+/gu) ?? []).map((word) => word.replace(/^\.+|\.+$/g, "")).filter((word) => word !== "");
@@ -484,6 +484,13 @@ const wordsOf = (text: string): string[] =>
 const BUILT_ON: readonly (readonly [RegExp, RegExp])[] = [
   [/^(?:react(?:\.?js)?|node(?:\.?js)?)$/, /next\.js/i],
   [/^(?:php|mysql)$/, /wordpress|woocommerce|prestashop|drupal|joomla|magento/i],
+];
+
+/** Other names of what the plan names differently; WCAG 2.2 AA includes the earlier versions and level A. */
+const SAME_AS: readonly (readonly [RegExp, string])[] = [
+  [/^wcag(?: ?2(?:\.[012])?)?(?: (?:level |poziom )?aa?)?$/, "wcag 2.2 aa"],
+  [/^cookies? (?:banner|notice)$|^baner cookies?$/, "cookie consent"],
+  [/^rwd$|^responsive (?:web ?)?design$|^responsywn[a-z]*(?: strona)?$|^mobile first$/, "responsive"],
 ];
 
 /**
@@ -516,6 +523,8 @@ export function mustUseGap(
   const missing = entries.filter((entry) => {
     const words = wordsOf(entry);
     if (names(words) || BUILT_ON.some(([entry, on]) => entry.test(words.join(" ")) && on.test(base))) return false;
+    const core = words.filter((word) => !MUST_USE_FILLER.test(word));
+    if (SAME_AS.some(([name, planned]) => name.test(core.join(" ")) && names([planned]))) return false;
     const platforms = platformsIn([entry]);
     if (platforms.length > 0) {
       const products = (removeTerms(entry, platforms.map((platform) => platform.term)).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
@@ -523,7 +532,6 @@ export function mustUseGap(
       );
       return !platforms.every((platform) => names(wordsOf(platform.name))) || !products.every((word) => names([word]));
     }
-    const core = words.filter((word) => !MUST_USE_FILLER.test(word));
     return core.length === 0 || !names(core);
   });
   if (missing.length === 0) return undefined;

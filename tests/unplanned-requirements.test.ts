@@ -252,6 +252,7 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Google Calendar"], ["Contact form"]],
     [["WordPress with Elementor"], ["Contact form"]],
     [["React"], ["Contact form"]],
+    [["No cookies", "Storybook", "Material Design", "SOC 2 compliance"], ["Contact form", "Newsletter"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
     const found = result.gaps.filter((entry) => entry.id === "must-use-unplanned");
@@ -289,6 +290,16 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     ["Acme Pay", ["Online payments"]],
     ["React", ["Online shop"]],
     ["Node.js", ["Online shop"]],
+    ["WCAG 2.1 AA", ["Contact form", "Newsletter"]],
+    ["WCAG 2.1", ["Contact form", "Newsletter"]],
+    ["WCAG 2.0 AA", ["Contact form", "Newsletter"]],
+    ["Zgodność z WCAG 2.1 AA", ["Contact form"]],
+    ["WCAG 2.1 level AA compliance", ["Contact form"]],
+    ["Responsive design", ["Contact form", "Newsletter"]],
+    ["RWD", ["Contact form", "Newsletter"]],
+    ["GDPR compliance", ["Contact form", "Newsletter"]],
+    ["Zgodność z RODO", ["Contact form", "Newsletter"]],
+    ["Cookie banner", ["Contact form", "Newsletter"]],
   ])("%s is planned and gives none", (entry, features) => {
     expect(gap(plan([entry], features), "must-use-unplanned")).toBeUndefined();
   });
