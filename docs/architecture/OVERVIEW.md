@@ -103,11 +103,21 @@ to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking
 The plan, as `buildPlan` returns it and `nexora plan --format json` writes it, is the interface to whatever executes it.
 Its type is `ProjectPlan` (`src/types.ts`) and its runtime schema is `ProjectPlanSchema` (`src/plan/schema.ts`, exported
 from `src/index.ts`); the typecheck fails when the two differ. CI's smoke step parses every example plan of the built CLI
-with it. The schema checks the structure of the plan, not the agreement between its parts, which `buildPlan` guarantees.
-A program that acts on a plan therefore reads it with `readPlan` (`src/plan/read.ts`, exported from `src/index.ts`): it
-checks the schema, the agreement (readiness against the gaps, unique ids, every reference to a planned workflow, the
-workflow order) and `briefDigest` against the embedded brief, and lists what is wrong. A refused plan is not repaired;
-plan the brief again. Such a program also builds nothing from a plan whose `readiness` is `blocked`.
+with it. The schema checks the structure of the plan, not the agreement between its parts, which `buildPlan` guarantees
+with the bundled catalog (with an injected one that lacks a bundled workflow, a dependency can be needed by a workflow
+that is not planned; `readPlan` refuses that plan). A program that acts on a plan therefore reads it with `readPlan`
+(`src/plan/read.ts`, exported from `src/index.ts`): it checks the schema, `briefDigest` against the embedded brief and
+the agreement below, and lists what is wrong:
+
+- readiness and the blocking questions against the gaps;
+- the project (name, purpose, slug) against the brief;
+- unique ids, every reference to a planned workflow or a listed client document, and the workflow order;
+- each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
+- the project type and the existing site, which the classification and the profile both give.
+
+It does not notice a gap, assumption, feature, validation entry or catalog workflow removed together with every
+reference to it. A refused plan is not repaired; plan the brief again. Such a program also builds nothing from a plan
+whose `readiness` is `blocked`.
 
 Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
