@@ -79,7 +79,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P22 | guard: destructive local git operations | In progress |
 | P23 | ledger: unambiguous test evidence | Merged on 2026-12-22 as PR #7 (179986f) |
 | P24 | ledger: schema Phase A | Merged on 2026-12-22 as PR #8 (1a0fc71) |
-| P25 | ledger: registry tooling | In progress |
+| P25 | ledger: registry tooling | Merged on 2026-12-22 as PR #9 (ce11366) |
 | P26 | ledger: back-fill | In progress |
 | P10–P14, P16–P18, P27 | As planned in §3 | Planned |
 
