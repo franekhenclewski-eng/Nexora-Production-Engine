@@ -9,6 +9,15 @@ export const CORE_DEVELOPMENT_ID = "core-development";
 
 const CUSTOM_FEATURE_PREFIX = "custom-feature-";
 
+/** Name of the workflow generated for a custom feature; unique, as normalizeFeatures drops duplicates. */
+export const customFeatureName = (source: string): string => `Custom feature: ${source}`;
+
+/**
+ * Workflows a custom feature may extend, so it waits for those that are planned (NX-AUD-094): an order
+ * integration or a course sold on the site cannot be tested before the shop or the payment exists.
+ */
+const CUSTOM_FEATURE_FOUNDATIONS = [CORE_DEVELOPMENT_ID, "commerce-integration", "payments-integration"];
+
 const CUSTOM_FEATURE_STEPS = [
   "Clarify acceptance criteria and document assumptions",
   "Evaluate existing libraries/services before building",
@@ -67,8 +76,9 @@ export const GENERATED_WORKFLOW_DEFAULTS = {
  *    responsive-implementation), so every later workflow waits for them, directly or transitively.
  * 5. Order the result with lifecycleOrder (topologically by `dependsOn`; ties are broken by phase,
  *    WORKFLOW_PHASES order, and then by catalog order), with generated workflows placed right after
- *    core-development (before the same-phase integrations such as cms-, commerce- or
- *    forms-and-integrations); without core-development they follow the catalog workflows.
+ *    core-development (before the same-phase cms- and forms-and-integrations) or, for custom features,
+ *    right after the commerce- or payments-integration they also depend on; without core-development
+ *    they follow the catalog workflows.
  *
  * A dependency on a workflow that was not selected is replaced by that workflow's nearest selected
  * dependencies (through any chain of unselected ones), so the plan keeps every ordering the catalog
@@ -95,8 +105,8 @@ export function planWorkflows(
 
   // Sequence used for tie-breaking. With core-development selected, generated workflows go first:
   // they depend on core-development, so they still follow it, but now precede the same-phase
-  // integrations (cms-/commerce-integration sort before core-development by file name, so a
-  // position right after core in catalog order would not keep them behind). Without it they go last.
+  // integrations they do not depend on (cms-integration sorts before core-development by file name, so
+  // a position right after core in catalog order would not keep it behind). Without it they go last.
   const sequence = selectedIds.has(CORE_DEVELOPMENT_ID) ? [...generated, ...planned] : [...planned, ...generated];
 
   return lifecycleOrder(sequence);
@@ -262,7 +272,7 @@ function generateCustomFeatureWorkflows(
   selectedIds: Set<string>,
   usedIds: Set<string>,
 ): PlannedWorkflow[] {
-  const dependsOn = selectedIds.has(CORE_DEVELOPMENT_ID) ? [CORE_DEVELOPMENT_ID] : [];
+  const dependsOn = CUSTOM_FEATURE_FOUNDATIONS.filter((id) => selectedIds.has(id));
   const result: PlannedWorkflow[] = [];
 
   for (const feature of features) {
@@ -271,7 +281,7 @@ function generateCustomFeatureWorkflows(
     usedIds.add(id);
     result.push({
       id,
-      name: `Custom feature: ${feature.source}`,
+      name: customFeatureName(feature.source),
       phase: "development",
       mode: "custom",
       notes: [CUSTOM_FEATURE_NOTE],

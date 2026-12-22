@@ -381,15 +381,24 @@ describe("plans#12: generated workflows come right after core-development", () =
     contentReadiness: "ready",
   });
 
-  it("precede the cms, commerce and forms integrations that sort before core-development", () => {
-    const order = planWorkflows(catalog, profile(["blog", "e-commerce", "payments", "contact-form"]), [
+  it("precede the cms and forms integrations that sort before core-development", () => {
+    const order = planWorkflows(catalog, profile(["blog", "contact-form"]), [
       feature("Loyalty points"),
     ]).map((entry) => entry.id);
     const core = order.indexOf("core-development");
     expect(order[core + 1]).toBe("custom-feature-loyalty-points");
-    for (const id of ["cms-integration", "commerce-integration", "forms-and-integrations"]) {
+    for (const id of ["cms-integration", "forms-and-integrations"]) {
       expect(order.indexOf(id), id).toBeGreaterThan(core + 1);
     }
+  });
+
+  it("NX-AUD-094: but come right after the shop they may extend, before the forms", () => {
+    const order = planWorkflows(catalog, profile(["blog", "e-commerce", "payments", "contact-form"]), [
+      feature("Loyalty points"),
+    ]).map((entry) => entry.id);
+    const shop = order.indexOf("commerce-integration");
+    expect(shop).toBeGreaterThan(order.indexOf("core-development"));
+    expect(order.slice(shop, shop + 3)).toEqual(["commerce-integration", "custom-feature-loyalty-points", "forms-and-integrations"]);
   });
 
   it("must not regress: without core-development they follow the catalog workflows", () => {

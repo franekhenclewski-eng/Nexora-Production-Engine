@@ -20,6 +20,7 @@ validation:
   - "structured data validation"
   - "Lighthouse: accessibility >= 95, SEO >= 95"
 agents:
+  - nexora-implementer
   - nexora-qa-validator
 skills:
   - nexora-pr-lifecycle

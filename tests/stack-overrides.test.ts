@@ -1052,3 +1052,33 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     });
   });
 });
+
+describe("NX-AUD-093: of alternatives in preferredStack one framework is planned", () => {
+  it.each([
+    ["Next.js or Astro", "Next.js"],
+    ["Next.js albo Nuxt", "Next.js"],
+    ["Astro lub Next.js", "Astro"],
+    ["React or Vue", "React"],
+    ["WordPress or Astro", "WordPress"],
+    ["Next.js, Nuxt or Astro", "Next.js"],
+    ["Django or Laravel", "Django"],
+    ["React (Next.js or Remix) + PostgreSQL", "React (Next.js)"],
+    ["Next.js (or Astro)", "Next.js"],
+  ])("%s is planned as %s", (preferred, framework) => {
+    const built = planOf({ preferredStack: preferred }, ["Contact form"]);
+    expect(built.stack.framework).toBe(framework);
+    expect(built.assumptions.join("\n")).toContain(`(${preferred}, planned as ${framework})`);
+  });
+
+  it("the alternative constraints.mustUse requires is planned", () => {
+    expect(planOf({ preferredStack: "WordPress or Astro", mustUse: ["Astro"] }, ["Contact form"]).stack.framework).toBe("Astro");
+    expect(planOf({ preferredStack: "WordPress (or Astro)", mustUse: ["Astro"] }, ["Contact form"]).stack.framework).toBe("Astro");
+  });
+
+  it.each(["Next.js, not WordPress", "Next.js", "Nuxt with Laravel API", "Next.js + TypeScript and Tailwind CSS", "Our in-house framework"])(
+    "must not regress: %s, without alternatives, stays as written",
+    (preferred) => {
+      expect(planOf({ preferredStack: preferred }, ["Contact form"]).stack.framework).toBe(preferred);
+    },
+  );
+});

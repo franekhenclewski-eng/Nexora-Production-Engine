@@ -1404,10 +1404,17 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
   }
 }
 
+/** An alternative cut out of a bracket ("React (Next.js", "Astro)" of "React (Next.js or Remix)") with its brackets paired. */
+function pairBrackets(option: string): string {
+  const opened = option.split("(").length - option.split(")").length;
+  if (opened > 0) return `${option}${")".repeat(opened)}`;
+  return opened < 0 && !option.includes("(") ? option.replaceAll(")", "") : option;
+}
+
 /**
- * Framework of a preferred stack: the client's text, or the alternative that fits when it is not the
- * first one naming a framework. A framework of the other kind that constraints.mustUse requires is
- * combined with it ("Next.js front end with Django") and noted in constraintNotes. A stack naming no
+ * Framework of a preferred stack: the client's text, or the chosen one of its alternatives. A framework
+ * of the other kind that constraints.mustUse requires is combined with it ("Next.js front end with
+ * Django") and noted in constraintNotes. A stack naming no
  * framework is used with the required one ("Next.js + TypeScript and Tailwind CSS"), or with a required
  * CMS in whose language it is ("WordPress + PHP and MySQL"; see requiredWithPreferred). A text that is
  * not plain stands alone.
@@ -1418,7 +1425,8 @@ function preferredFramework(draft: Draft, brief: ProjectBrief, preferred: Prefer
   const together = requiredWithPreferred(brief, preferred);
   if (together.length > 0) return `${together.map((platform) => platform.name).join(" with ")} + ${option}`;
   const named = frameworksBeside(option, requiredPlatforms(brief));
-  const literal = named.length === 0 || option === firstNamingFramework(preferred.text) ? preferred.text : option;
+  // Of alternatives ("Next.js or Astro") one is built, so only it is the framework (NX-AUD-093).
+  const literal = named.length === 0 || preferred.alternatives.length === 1 ? preferred.text : pairBrackets(option);
   const site = named.find((profile) => !profile.server);
   const server = named.find((profile) => profile.server);
   if ((site === undefined) === (server === undefined)) return literal;

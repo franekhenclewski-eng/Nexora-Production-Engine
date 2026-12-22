@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeFeatures } from "../src/analysis/features.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
+import { buildPlan } from "../src/plan/build.js";
 import type { Capability, ProjectProfile, ProjectType } from "../src/types.js";
 import { DEFAULT_TESTING, selectStack } from "../src/stack/select.js";
 import {
@@ -413,5 +414,148 @@ describe("detectDependencies", () => {
     for (const d of deps(brief(), p)) {
       if (d.policyRef === "NEXORA-OP-1 §4.1") expect(d.requiresUser).toBe(true);
     }
+  });
+});
+
+describe("NX-AUD-092: the services the brief names appear in the dependencies", () => {
+  const planned = (features: string[], constraints: ProjectBrief["constraints"] = {}) =>
+    buildPlan(brief({ features, constraints }));
+  const reason = (id: string, features: string[], constraints: ProjectBrief["constraints"] = {}): string =>
+    planned(features, constraints).dependencies.find((entry) => entry.id === id)?.reason ?? "";
+  const access = (features: string[]) =>
+    planned(features).dependencies.filter((entry) => entry.id.startsWith("external-system-"));
+
+  it.each([
+    ["newsletter-provider", "Newsletter via Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter przez MailerLite", /Buttondown/],
+    ["newsletter-provider", "Newsletter w GetResponse", /Buttondown/],
+    ["live-chat-provider", "Live chat with Intercom", /Tawk\.to/],
+    ["live-chat-provider", "Czat na żywo przez Tidio", /Tawk\.to/],
+    ["live-chat-provider", "Czat Crisp", /Tawk\.to/],
+    ["analytics-account", "Google Analytics 4", /Plausible/],
+    ["analytics-account", "Analityka w Matomo", /Plausible/],
+    ["form-email-delivery", "Contact form that sends leads to HubSpot", /Formspree/],
+    ["form-email-delivery", "Formularz kontaktowy z wysyłką do Pipedrive", /Formspree/],
+  ])("%s names the service of %j instead of suggestions", (id, feature, suggestions) => {
+    expect(reason(id, [feature])).toContain(`named in the brief (${feature})`);
+    expect(reason(id, [feature])).not.toMatch(suggestions);
+  });
+
+  it("analytics keep the consent sentence, and the title no longer claims a privacy-friendly tool", () => {
+    const entry = planned(["Google Analytics 4"]).dependencies.find((dep) => dep.id === "analytics-account");
+    expect(entry?.reason).toMatch(/cookie-based analytics requires a consent banner/);
+    expect(entry?.title).toBe("Analytics account");
+  });
+
+  it("a service required in constraints.mustUse is named too", () => {
+    expect(reason("newsletter-provider", ["Newsletter"], { mustUse: ["Mailchimp"] })).toContain("(Mailchimp)");
+    // A suite may be meant for the form, the chat or the CRM: it is not presented as one of them.
+    expect(reason("newsletter-provider", ["Newsletter"], { mustUse: ["HubSpot"] })).toMatch(/Buttondown/);
+    expect(reason("newsletter-provider", ["Newsletter", "Contact form"], { mustUse: ["SendGrid"] })).toMatch(/Buttondown/);
+    expect(reason("form-email-delivery", ["Newsletter", "Contact form"], { mustUse: ["SendGrid"] })).toContain("(SendGrid)");
+  });
+
+  it("a service named in a feature of its own is not contradicted by suggestions", () => {
+    for (const own of ["Integracja z Mailchimp", "Mailchimp", "Mailchimp integration"])
+      expect(reason("newsletter-provider", ["Newsletter", own]), own).toContain(`(${own})`);
+    for (const other of ["Mailchimp training calculator", "Integracja z BaseLinker"])
+      expect(reason("newsletter-provider", ["Newsletter", other]), other).toMatch(/Buttondown/);
+  });
+
+  it.each([
+    ["newsletter-provider", "Newsletter", /Buttondown/],
+    ["newsletter-provider", "Newsletter, no Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter instead of Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter (nie Mailchimp)", /Buttondown/],
+    ["newsletter-provider", "Newsletter zamiast Mailchimpa", /Buttondown/],
+    ["newsletter-provider", "Newsletter, moving away from MailerLite", /Buttondown/],
+    ["newsletter-provider", "Newsletter; Mailchimp is no longer used", /Buttondown/],
+    ["live-chat-provider", "Live chat with crisp design", /Tawk\.to/],
+    ["live-chat-provider", "Czat na żywo", /Tawk\.to/],
+    ["analytics-account", "Privacy-friendly analytics without Google Analytics", /Plausible/],
+    ["analytics-account", "Analityka odwiedzin bez Google Analytics", /Plausible/],
+    ["form-email-delivery", "Contact form", /Formspree/],
+    ["form-email-delivery", "Formularz kontaktowy dla klientów", /Formspree/],
+  ])("%s keeps its suggestions for %j", (id, feature, suggestions) => {
+    expect(reason(id, [feature])).toMatch(suggestions);
+  });
+
+  it.each([
+    "Integracja z BaseLinker",
+    "Integracja BaseLinker",
+    "BaseLinker integration",
+    "Integration with Salesforce",
+    "Synchronizacja stanów z systemem ERP",
+    "Quote calculator integrated with our CRM",
+    "Podgląd salda czynszu z systemu księgowego",
+    "Paczkomaty InPost",
+    "Faktury z Fakturowni",
+    "Konfigurator zsynchronizowany z Subiektem",
+    "Order tracking from our ERP",
+    "Quote calculator that sends leads to HubSpot",
+    "Integracja Allegro",
+    "Slack integration",
+    "Orders exported to our ERP",
+    "Zamówienia trafiają do naszego ERP",
+    "Eksport zamówień do systemu ERP",
+    "Połączenie z systemem CRM",
+  ])("%j needs access to the system, before its own workflow", (feature) => {
+    const plan = planned([feature]);
+    const [entry, ...others] = plan.dependencies.filter((dep) => dep.id.startsWith("external-system-"));
+    expect(others).toEqual([]);
+    expect(entry).toMatchObject({ kind: "access", requiresUser: true, policyRef: "NEXORA-OP-1 §6" });
+    expect(entry?.reason).toContain(feature);
+    expect(plan.workflows.find((wf) => wf.id === entry?.neededBy)?.name).toBe(`Custom feature: ${feature}`);
+  });
+
+  it.each([
+    "AI-generated training plans",
+    "AI integration",
+    "Quiz o integracji społecznej",
+    "Integracja z naturą, plan warsztatów w aplikacji",
+    "Integration with the local community, interactive guide",
+    "Interactive calculator integrated with the shop",
+    "Kalkulator zintegrowany z koszykiem",
+    "Price calculator without CRM integration",
+    "Konfigurator mebli, bez integracji z ERP",
+    "Heat pump calculator for homes integrated with a solar system",
+    "Kalkulator pompy zintegrowanej z magazynem energii",
+    "Loyalty points",
+    "Konfigurator mebli 3D",
+    "Quiz: which CRM fits your company?",
+    "Integrations page",
+    "Salesforce training quiz",
+    "Test wiedzy z HubSpot",
+    "Quiz about migration from Salesforce",
+    "Kalkulator kosztów migracji do HubSpot",
+    "Kalkulator oszczędności po migracji do systemu ERP",
+    "ERP implementation cost calculator",
+    "Sales quiz with our ERP experts",
+    "Kalkulator oszczędności z naszym systemem ERP",
+    "Interactive wizard to choose our CRM package",
+    "Program integracji z Ukraińcami, aplikacja",
+    "Interactive timeline of European integration with Poland",
+    "Integracja sensoryczna z Anną Nowak, quiz",
+    "Sensory integration quiz",
+    "Kalkulator wysyłki kurierskiej",
+    "SaaS integration dashboard",
+    "Fully Integrated Calculator",
+    "Wyjazdy integracyjne - konfigurator",
+    "Integracja z mediami społecznościowymi",
+    "Product configurator",
+    "Contact form",
+  ])("%j needs no such access", (feature) => {
+    expect(access([feature])).toEqual([]);
+  });
+
+  it("each feature has an entry of its own, and the dependencies follow the plan's workflow order", () => {
+    const plan = planned(["Integracja z BaseLinker", "Paczkomaty InPost", "Contact form"]);
+    expect(plan.dependencies.filter((dep) => dep.id.startsWith("external-system-")).map((dep) => dep.id)).toEqual([
+      "external-system-integracja-z-baselinker",
+      "external-system-paczkomaty-inpost",
+    ]);
+    const positions = plan.dependencies.map((dep) => plan.workflows.findIndex((wf) => wf.id === dep.neededBy));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 });

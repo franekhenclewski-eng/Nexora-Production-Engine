@@ -21,8 +21,10 @@ configured per project, some redesigned, and bespoke features need workflows tha
   `reuse | configure | custom` and records the matched notes.
 - Free-text features with no canonical capability are either **standard pages** (pricing, about us, FAQ, team,
   careers, legal pages, contact details, ... — listed in a configure note of `core-development`, which builds them)
-  or **custom features**, which produce generated `custom-feature-*` workflows. They are placed right after
-  `core-development`, before the same-phase integrations.
+  or **custom features**, which produce generated `custom-feature-*` workflows. They depend on
+  `core-development` and on the shop or payments workflow (`commerce-integration`, `payments-integration`) the plan
+  has, because a feature may extend it and its e2e test then needs it (changed 2026-12-22, NX-AUD-094). They are placed
+  right after the last of these, before the same-phase integrations not yet placed.
 - `validateCatalog` enforces unique ids, known dependencies, no cycles and no dependency on a later phase.
 
 ## Consequences

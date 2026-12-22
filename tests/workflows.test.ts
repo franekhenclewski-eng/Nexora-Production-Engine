@@ -4,14 +4,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import documentsRegistry from "../integrations/microsoft365/nexora-documents.json" with { type: "json" };
-import { WORKFLOW_PHASES } from "../src/types.js";
-import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../src/types.js";
+import { CAPABILITIES, WORKFLOW_PHASES } from "../src/types.js";
+import type { Capability, NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../src/types.js";
 import { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "../src/workflows/catalog.js";
 import { matchesCondition } from "../src/workflows/conditions.js";
 import { lifecycleOrder, WORKFLOW_LIFECYCLE_ORDER } from "../src/workflows/lifecycle.js";
 import { GENERATED_WORKFLOW_DEFAULTS, planWorkflows, slugify } from "../src/workflows/planner.js";
 import { WorkflowConditionSchema, WorkflowDefinitionSchema } from "../src/workflows/schema.js";
-import { frontMatterOf } from "./agent-tools.js";
+import { agentTools, frontMatterOf } from "./agent-tools.js";
 
 const EXPECTED_IDS = [
   "project-intake",
@@ -903,5 +903,82 @@ describe("dynamic condition and standard pages", () => {
     const rule = { when: { budgetTiers: ["medium" as const] }, note: "Same note" };
     const plan = planWorkflows([def("x", { adaptation: { configure: [rule, { ...rule, when: {} }], redesign: [] } })], profile(), []);
     expect(plan[0]?.notes).toEqual(["Same note"]);
+  });
+});
+
+describe("NX-AUD-081: every capability has a workflow that builds it", () => {
+  /** Capabilities no condition names, and what covers them in the catalog instead. */
+  const COVERED_OTHERWISE: ReadonlyMap<Capability, () => boolean> = new Map([
+    // A step of every plan: consent and the account are in the analytics-account dependency.
+    ["analytics", () => byId.get("deployment-preparation")?.steps.some((step) => /analytics/.test(step)) === true],
+    // The languages themselves are the condition.
+    ["multilingual", () => catalog.some((wf) => wf.adaptation.configure.some((rule) => rule.when.multiLocale === true))],
+  ]);
+  const named = new Set(
+    catalog.flatMap((wf) =>
+      [wf.appliesWhen, ...[...wf.adaptation.configure, ...wf.adaptation.redesign].map((rule) => rule.when)]
+        // A generic rule (budget, `dynamic`) builds nothing: only a condition that names the capability counts.
+        .flatMap((when) => [...(when?.anyCapability ?? []), ...(when?.allCapabilities ?? [])]),
+    ),
+  );
+
+  it.each([...CAPABILITIES])("%s", (capability) => {
+    const otherwise = COVERED_OTHERWISE.get(capability);
+    if (otherwise === undefined) expect(named).toContain(capability);
+    else expect([named.has(capability), otherwise()]).toEqual([false, true]);
+  });
+
+  const BUILT_BY_CORE: Array<[Capability, RegExp]> = [
+    ["user-accounts", /sign-in.*password reset.*protected pages/],
+    ["search", /search/],
+    ["gallery", /galler/],
+    ["file-downloads", /download/],
+  ];
+
+  it.each(BUILT_BY_CORE)("%s is built by core-development, in a note of its own", (capability, note) => {
+    const core = planWorkflows(catalog, profile({ capabilities: [capability] }), []).find((wf) => wf.id === "core-development");
+    expect(core?.mode).toBe("configure");
+    expect(core?.notes).toHaveLength(1);
+    expect(core?.notes[0]).toMatch(note);
+  });
+
+  it("the other capabilities leave core-development as it is", () => {
+    const others = CAPABILITIES.filter((capability) => !BUILT_BY_CORE.some(([built]) => built === capability));
+    const core = planWorkflows(catalog, profile({ capabilities: others }), []).find((wf) => wf.id === "core-development");
+    expect([core?.mode, core?.notes]).toEqual(["reuse", []]);
+  });
+});
+
+describe("NX-AUD-095: a workflow that changes files names an agent that can write", () => {
+  it.each(catalog.filter((wf) => wf.id !== "quality-assurance").map((wf) => wf.id))("%s", (id) => {
+    const agents = byId.get(id)?.agents ?? [];
+    expect(agents.filter((agent) => agentTools(agent).some((tool) => tool === "Write" || tool === "Edit"))).not.toEqual([]);
+  });
+});
+
+describe("NX-AUD-094: custom features wait for the planned shop and payments", () => {
+  const plan = (capabilities: Capability[]): PlannedWorkflow[] =>
+    planWorkflows(catalog, profile({ capabilities, hasCustomFeatures: true }), [feature("Loyalty points"), feature("Widget")]);
+  const at = (workflows: PlannedWorkflow[], id: string): number => workflows.findIndex((wf) => wf.id === id);
+
+  it.each<[Capability[], string]>([
+    [["e-commerce", "payments"], "commerce-integration"],
+    [["payments"], "payments-integration"],
+  ])("%j: they depend on %s and follow it", (capabilities, integration) => {
+    const workflows = plan(capabilities);
+    const custom = workflows.filter((wf) => wf.generated);
+    expect(custom).toHaveLength(2);
+    for (const wf of custom) {
+      expect(wf.dependsOn).toEqual(["core-development", integration]);
+      expect(at(workflows, wf.id)).toBeGreaterThan(at(workflows, integration));
+    }
+    const later = workflows.find((wf) => wf.id === "responsive-implementation");
+    expect(later?.dependsOn).toEqual(expect.arrayContaining(custom.map((wf) => wf.id)));
+  });
+
+  it("without either they depend on core-development only and follow it directly", () => {
+    const workflows = plan(["cms", "contact-form"]);
+    expect(workflows.filter((wf) => wf.generated).map((wf) => wf.dependsOn)).toEqual([["core-development"], ["core-development"]]);
+    expect(at(workflows, "custom-feature-loyalty-points")).toBe(at(workflows, "core-development") + 1);
   });
 });
