@@ -146,7 +146,7 @@ describe("plan --out", () => {
   const plan = async (brief: string, out: string, ...more: string[]): Promise<{ code: number; output: string }> => {
     let output = "";
     const io = { stdout: (text: string) => void (output += text), stderr: (text: string) => void (output += text) };
-    return { code: await main(["plan", brief, "--out", out, ...more], io), output };
+    return { code: await main(["plan", brief, "--out", out, "--today", "2026-12-01", ...more], io), output };
   };
 
   it.each([["--format", "json"], ["--format", "md"]])("a plan is replaced by a later one of the same project (%s %s), readable by its owner only", async (...format) => {
@@ -258,7 +258,10 @@ describe("plan --out", () => {
     await plan(save("a.json", "Studio Anna"), out);
     const { code, output } = await plan(save("a.json", ""), out);
     expect(code).toBe(EXIT_ERROR);
-    expect(output).toContain(`${out} was not changed: it is still from an earlier brief`);
+    expect(output).toContain(`${out} was not changed: it is still from an earlier brief and may hold what was refused now.`);
+    const missing = await plan(join(folder, "missing.json"), out);
+    expect(missing.code).toBe(EXIT_ERROR);
+    expect(missing.output).toContain(`${out} was not changed: it is still from an earlier brief.`);
   });
 });
 

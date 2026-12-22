@@ -3813,14 +3813,73 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced on abe975a, where OVERVIEW named it as a limit. An empty file counted as free, so a second run could replace the file that held the name for the first, and the first then renamed its plan over that of the second. An empty file is no plan any more and is not replaced, and without hard links the plan is written straight to the file that only this run can have made, its first byte last, so that it is no plan in either format until it is whole. A second run that meets it before that is refused. A run that is killed there leaves a part of a plan, which OVERVIEW says. Graphify's gate for this review (review_status for PR #22 at abe975a): advisory, blocking_count 0.",
       "rootCauseCategory": "reliability",
       "severityLevel": "low",
-      "resolution": "Reproduced on abe975a, where OVERVIEW named it as a limit. An empty file counted as free, so a second run could replace the file that held the name for the first, and the first then renamed its plan over that of the second. An empty file is no plan any more and is not replaced, and without hard links the plan is written straight to the file that only this run can have made, its first byte last, so that it is no plan in either format until it is whole. A second run that meets it before that is refused. A run that is killed there leaves a part of a plan, which OVERVIEW says. Graphify's gate for this review (review_status for PR #22 at abe975a): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/plan-file-race.test.ts › a run of another project that meets the file still empty is refused, and the plan is kept whole",
         "test:tests/plan-file-race.test.ts › a run of the same project that meets the file whole but for its first byte is refused, and the plan is kept whole",
         "test:tests/plan-file-race.test.ts › a write that fails when the text is stored removes only its own file, which no other run has replaced",
         "test:tests/plan-file-race.test.ts › an empty file is not replaced, as another run may be writing it"
+      ]
+    },
+    {
+      "id": "GF-0127",
+      "title": "A failed fallback write can delete another process’s replacement",
+      "aliases": [],
+      "graphifyKeys": [
+        "edf024a86b2b6761e820e6d5a9c21986ab0ea91df08340e883e4f39154565ecc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5025003900"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "8e03dcb02e31fd9371aaa6e97b6073d1beaca5d35ea8493fc5b16c67f4e13a6f"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Reproduced on 8e03dcb: a write that failed removed whatever stood at the path by its name. It takes someone who removes the unfinished file and puts another there while the run is still writing, on a file system without hard links, and then an error of that run. The file is now removed only when it is still the one this run holds open (same device and file number, which cannot be given to another file while it is open). No system call removes a file by its open handle, so the instant between that look and the removal stays. Graphify's gate for this review (review_status for PR #22 at 8e03dcb): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › a write that fails does not remove a file that someone has put in the place of its own"
+      ]
+    },
+    {
+      "id": "GF-0128",
+      "title": "Any write failure reports a missing or unwritable folder, even when the cause is different, such as a full disk",
+      "aliases": [],
+      "graphifyKeys": [
+        "9451c1ed3dd068bc14961f7920f434a6dfd66f3d0da93b310333586d826b7b90"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5025003907"
+      ],
+      "file": "src/plan/file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "8e03dcb02e31fd9371aaa6e97b6073d1beaca5d35ea8493fc5b16c67f4e13a6f"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "Correct: every error of the file system ended in the advice to look at the folder. The advice now follows the code: no room left (ENOSPC, and a used-up quota, which Node gives only as the number of the system), a folder that is missing or not writable, a path that names a folder, or, for any other code, that the file system refused to write. An error of the clean-up no longer takes the place of the first one. Graphify's gate for this review (review_status for PR #22 at 8e03dcb): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/plan-file-race.test.ts › the message of a write that fails with ENOSPC says what to look at, and nothing is left behind",
+        "test:tests/plan-file-race.test.ts › a temporary file that cannot be removed changes neither a success nor the reason of a failure",
+        "test:tests/plan-file-race.test.ts › an unfinished plan that cannot be removed does not change the reason of the failure",
+        "test:tests/plan-file-race.test.ts › a path that names a folder is refused with that reason, and nothing is left behind"
       ]
     }
   ]

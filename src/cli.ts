@@ -83,7 +83,7 @@ function samePath(a: string, b: string): boolean {
   if (resolve(a) === resolve(b)) return true;
   if (!existsSync(a) || !existsSync(b)) return false;
   try {
-    if (realpathSync(a) === realpathSync(b)) return true;
+    if (realpathSync.native(a) === realpathSync.native(b)) return true;
     const statA = statSync(a, { bigint: true });
     const statB = statSync(b, { bigint: true });
     // Inode 0 means the platform reports no file identity: fall back to the path comparison above.
@@ -116,7 +116,7 @@ function runPlan(args: string[], io: CliIo): number {
   if (!loaded.ok) {
     io.stderr(`${briefFailureHeading(loaded)}:\n${withNewline(loaded.pretty)}`);
     if (values.out !== undefined && isPlanFile(values.out)) {
-      io.stderr(`${values.out} was not changed: it is still from an earlier brief and may hold what was refused now.\n`);
+      io.stderr(`${values.out} was not changed: it is still from an earlier brief${loaded.reason === "invalid" ? " and may hold what was refused now" : ""}.\n`);
     }
     return EXIT_ERROR;
   }
