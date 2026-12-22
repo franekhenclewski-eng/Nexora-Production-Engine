@@ -8,6 +8,7 @@ import { WORKFLOW_PHASES } from "../src/types.js";
 import type { NormalizedFeature, ProjectProfile, WorkflowDefinition } from "../src/types.js";
 import { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "../src/workflows/catalog.js";
 import { matchesCondition } from "../src/workflows/conditions.js";
+import { lifecycleOrder, WORKFLOW_LIFECYCLE_ORDER } from "../src/workflows/lifecycle.js";
 import { planWorkflows, slugify } from "../src/workflows/planner.js";
 import { WorkflowConditionSchema, WorkflowDefinitionSchema } from "../src/workflows/schema.js";
 
@@ -421,7 +422,11 @@ describe("planWorkflows with the bundled catalog", () => {
       expect(wf.generated, wf.id).toBe(false);
     }
     expect(plan.find((wf) => wf.id === "architecture-and-stack")?.dependsOn).toEqual(["project-intake"]);
-    expect(plan.find((wf) => wf.id === "responsive-implementation")?.dependsOn).toEqual(["core-development"]);
+    // cms-integration (unselected) is replaced by its selected dependency content-production (finding 025).
+    expect(plan.find((wf) => wf.id === "responsive-implementation")?.dependsOn).toEqual([
+      "core-development",
+      "content-production",
+    ]);
   });
 
   it("includes site-audit only when an existing site is present", () => {
@@ -479,7 +484,11 @@ describe("planWorkflows with the bundled catalog", () => {
     expect(get("site-audit")?.notes[0]).toMatch(/migration/);
     expect(get("commerce-integration")?.mode).toBe("configure");
     expect(get("performance-optimization")?.mode).toBe("configure");
-    expect(get("responsive-implementation")?.dependsOn).toEqual(["core-development", "commerce-integration"]);
+    expect(get("responsive-implementation")?.dependsOn).toEqual([
+      "core-development",
+      "commerce-integration",
+      "content-production",
+    ]);
     const order = plan.map((wf) => wf.id);
     expect(order.indexOf("commerce-integration")).toBeLessThan(order.indexOf("responsive-implementation"));
   });
@@ -594,6 +603,7 @@ describe("planWorkflows ordering and edge cases", () => {
     ]);
     expect(plan.map((wf) => wf.id)).toEqual(["intake", "custom-feature-widget", "ship"]);
     expect(plan[1]?.dependsOn).toEqual([]);
+    expect(plan[2]?.dependsOn).toEqual(["custom-feature-widget"]);
   });
 
   it("avoids clashing with catalog ids", () => {
@@ -609,6 +619,177 @@ describe("planWorkflows ordering and edge cases", () => {
     expect(() => planWorkflows([def("a", { dependsOn: ["b"] }), def("b", { dependsOn: ["a"] })], profile(), [])).toThrow(
       /cycle/,
     );
+  });
+});
+
+describe("lifecycle order and dependency closure (findings 025, 026)", () => {
+  /** Every workflow reachable through dependsOn, in a list of workflows (unknown ids are ignored). */
+  function closure(workflows: { id: string; dependsOn: readonly string[] }[]): Map<string, Set<string>> {
+    const byId = new Map(workflows.map((wf) => [wf.id, wf]));
+    const result = new Map<string, Set<string>>();
+    for (const wf of workflows) {
+      const seen = new Set<string>();
+      const stack = [...wf.dependsOn];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        if (seen.has(id) || !byId.has(id)) continue;
+        seen.add(id);
+        stack.push(...byId.get(id)!.dependsOn);
+      }
+      result.set(wf.id, seen);
+    }
+    return result;
+  }
+
+  it("the lifecycle constant names every catalog workflow once, in the catalog's lifecycle order", () => {
+    expect([...WORKFLOW_LIFECYCLE_ORDER]).toEqual(lifecycleOrder(catalog).map((wf) => wf.id));
+    expect([...WORKFLOW_LIFECYCLE_ORDER].sort()).toEqual([...EXPECTED_IDS].sort());
+    expect(WORKFLOW_LIFECYCLE_ORDER).toContain("responsive-implementation");
+    const order: readonly string[] = WORKFLOW_LIFECYCLE_ORDER;
+    for (const wf of catalog) {
+      for (const dep of wf.dependsOn) expect(order.indexOf(dep), `${dep} before ${wf.id}`).toBeLessThan(order.indexOf(wf.id));
+    }
+    const phases = WORKFLOW_LIFECYCLE_ORDER.map((id) => WORKFLOW_PHASES.indexOf(byId.get(id)!.phase));
+    expect(phases).toEqual([...phases].sort((a, b) => a - b));
+  });
+
+  it("a full plan follows the lifecycle constant", () => {
+    const p = profile({ hasExistingSite: true, capabilities: ["cms", "e-commerce", "contact-form"] });
+    const order: readonly string[] = WORKFLOW_LIFECYCLE_ORDER;
+    const planned = planWorkflows(catalog, p, []).map((wf) => wf.id);
+    expect(planned).toEqual(order.filter((id) => planned.includes(id)));
+  });
+
+  it("same-phase A -> B -> C without B keeps A before C, and C depends on A", () => {
+    const defs = [
+      def("c", { dependsOn: ["b"] }),
+      def("b", { dependsOn: ["a"], appliesWhen: { existingSite: true } }),
+      def("a"),
+    ];
+    const plan = planWorkflows(defs, profile(), []);
+    expect(plan.map((wf) => wf.id)).toEqual(["a", "c"]);
+    expect(plan[1]?.dependsOn).toEqual(["a"]);
+    // With B selected nothing changes: C depends on B only.
+    const withB = planWorkflows(defs, profile({ hasExistingSite: true }), []);
+    expect(withB.map((wf) => [wf.id, wf.dependsOn])).toEqual([
+      ["a", []],
+      ["b", ["a"]],
+      ["c", ["b"]],
+    ]);
+  });
+
+  it("replaces a chain of unselected dependencies by the nearest selected ones, once each", () => {
+    const unselected = { existingSite: true } as const;
+    const defs = [
+      def("d", { dependsOn: ["c1", "c2", "unknown"] }),
+      def("c1", { dependsOn: ["b"], appliesWhen: unselected }),
+      def("c2", { dependsOn: ["a2", "b"], appliesWhen: unselected }),
+      def("b", { dependsOn: ["a1"], appliesWhen: unselected }),
+      def("a1"),
+      def("a2"),
+    ];
+    const plan = planWorkflows(defs, profile(), []);
+    expect(plan.find((wf) => wf.id === "d")?.dependsOn).toEqual(["a1", "a2"]);
+    expect(plan.map((wf) => wf.id)).toEqual(["a1", "a2", "d"]);
+  });
+
+  it("leaves out a replacement another dependency already implies, but keeps declared dependencies", () => {
+    const defs = [
+      def("a"),
+      def("b", { dependsOn: ["a"] }),
+      def("skipped", { dependsOn: ["a"], appliesWhen: { existingSite: true } }),
+      def("c", { dependsOn: ["a", "b", "skipped"] }),
+      def("e", { dependsOn: ["b", "skipped"] }),
+    ];
+    const plan = planWorkflows(defs, profile(), []);
+    expect(plan.find((wf) => wf.id === "c")?.dependsOn).toEqual(["a", "b"]);
+    expect(plan.find((wf) => wf.id === "e")?.dependsOn).toEqual(["b"]);
+    // The bundled catalog: content-production's site-audit becomes project-intake, which
+    // architecture-and-stack already implies.
+    expect(planWorkflows(catalog, profile(), []).find((wf) => wf.id === "content-production")?.dependsOn).toEqual([
+      "architecture-and-stack",
+    ]);
+  });
+
+  it.each([
+    ["no CMS (marketing site)", profile()],
+    ["no CMS, shop and forms", profile({ capabilities: ["e-commerce", "contact-form"] })],
+    ["no CMS, existing site and payments", profile({ hasExistingSite: true, capabilities: ["payments"] })],
+    ["CMS and everything else", profile({ hasExistingSite: true, capabilities: ["blog", "e-commerce", "maps"] })],
+  ])("the plan's dependency closure matches the catalog's (%s)", (_label, p) => {
+    const plan = planWorkflows(catalog, p, []);
+    const planned = new Set(plan.map((wf) => wf.id));
+    const fromCatalog = closure(catalog);
+    const fromPlan = closure(plan);
+    for (const wf of plan) {
+      const expected = [...fromCatalog.get(wf.id)!].filter((id) => planned.has(id)).sort();
+      expect([...fromPlan.get(wf.id)!].sort(), wf.id).toEqual(expected);
+    }
+  });
+
+  it("responsive-implementation waits for the custom-feature workflows; the later phases wait through it", () => {
+    const features = [feature("3D furniture configurator"), feature("Loyalty points")];
+    const plan = planWorkflows(catalog, profile({ hasCustomFeatures: true }), features);
+    const get = (id: string) => plan.find((wf) => wf.id === id);
+    expect(get("responsive-implementation")?.dependsOn).toEqual([
+      "core-development",
+      "content-production",
+      "custom-feature-3d-furniture-configurator",
+      "custom-feature-loyalty-points",
+    ]);
+    // Only the entry point of the later phases gets them; the rest wait transitively.
+    expect(get("seo-accessibility")?.dependsOn).toEqual(["responsive-implementation", "content-production"]);
+    expect(get("quality-assurance")?.dependsOn).toEqual(["responsive-implementation", "seo-accessibility"]);
+    const reach = closure(plan);
+    for (const wf of plan) {
+      if (WORKFLOW_PHASES.indexOf(wf.phase) <= WORKFLOW_PHASES.indexOf("development")) continue;
+      expect(reach.get(wf.id), wf.id).toContain("custom-feature-loyalty-points");
+    }
+    // No generated workflow: the dependsOn stays as the catalog resolves it.
+    expect(planWorkflows(catalog, profile(), []).find((wf) => wf.id === "responsive-implementation")?.dependsOn).toEqual([
+      "core-development",
+      "content-production",
+    ]);
+  });
+
+  it("without core-development the later phases wait for standard-pages and custom features", () => {
+    const defs = [
+      def("intake", { phase: "intake" }),
+      def("polish", { phase: "responsive" }),
+      def("check", { phase: "testing", dependsOn: ["polish"] }),
+      def("ship", { phase: "deployment" }),
+    ];
+    const plan = planWorkflows(defs, profile(), [feature("About us", false, true), feature("Widget")]);
+    expect(plan.map((wf) => wf.id)).toEqual(["intake", "standard-pages", "custom-feature-widget", "polish", "check", "ship"]);
+    const get = (id: string) => plan.find((wf) => wf.id === id);
+    expect(get("polish")?.dependsOn).toEqual(["standard-pages", "custom-feature-widget"]);
+    expect(get("check")?.dependsOn).toEqual(["polish"]);
+    expect(get("ship")?.dependsOn).toEqual(["standard-pages", "custom-feature-widget"]);
+    expect(get("intake")?.dependsOn).toEqual([]);
+  });
+
+  it("never makes a later-phase core-development wait for its own custom features (unvalidated catalog)", () => {
+    const defs = [def("core-development", { phase: "deployment" }), def("after", { phase: "maintenance", dependsOn: ["core-development"] })];
+    const plan = planWorkflows(defs, profile(), [feature("Widget")]);
+    expect(plan.map((wf) => wf.id)).toEqual(["core-development", "custom-feature-widget", "after"]);
+    expect(plan.find((wf) => wf.id === "core-development")?.dependsOn).toEqual([]);
+  });
+
+  it("makes a workflow downstream of a later-phase core-development wait for the custom features (unvalidated catalog)", () => {
+    const defs = [
+      def("intake", { phase: "intake" }),
+      def("core-development", { phase: "responsive", dependsOn: ["intake"] }),
+      def("seo", { phase: "seo-accessibility", dependsOn: ["core-development"] }),
+      def("deploy", { phase: "deployment", dependsOn: ["seo"] }),
+    ];
+    const plan = planWorkflows(defs, profile(), [feature("Widget")]);
+    const deps = (id: string) => plan.find((wf) => wf.id === id)?.dependsOn;
+    expect(deps("custom-feature-widget")).toEqual(["core-development"]);
+    expect(deps("core-development")).toEqual(["intake"]);
+    expect(deps("seo")).toEqual(["core-development", "custom-feature-widget"]);
+    expect(deps("deploy")).toEqual(["seo"]);
+    const order = plan.map((wf) => wf.id);
+    expect(order.indexOf("custom-feature-widget")).toBeLessThan(order.indexOf("seo"));
   });
 });
 

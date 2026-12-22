@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EXIT_BLOCKED, EXIT_ERROR, EXIT_OK, main, summarizeCondition } from "../src/cli.js";
 import type { CliIo } from "../src/cli.js";
 import type { DocumentsRegistry, ProjectPlan, WorkflowDefinition } from "../src/types.js";
+import { WORKFLOW_LIFECYCLE_ORDER } from "../src/workflows/lifecycle.js";
 
 const EXAMPLES_DIR = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
 const example = (file: string): string => join(EXAMPLES_DIR, file);
@@ -144,6 +145,12 @@ describe("nexora workflows", () => {
     const positions = order.map((id) => result.stdout.indexOf(`  ${id} `));
     for (const position of positions) expect(position).toBeGreaterThan(-1);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it("lists exactly the one lifecycle order (WORKFLOW_LIFECYCLE_ORDER, finding 026)", async () => {
+    const result = await run("workflows");
+    const listed = [...result.stdout.matchAll(/^ {2}([a-z0-9-]+) /gm)].map((match) => match[1]);
+    expect(listed).toEqual([...WORKFLOW_LIFECYCLE_ORDER]);
   });
 
   it("--json prints the catalog as JSON", async () => {

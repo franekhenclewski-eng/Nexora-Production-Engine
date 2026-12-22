@@ -52,7 +52,7 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
-| `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner |
+| `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict |
 | `src/report/` | Markdown rendering |
@@ -99,6 +99,11 @@ AI, dashboard, ...) stay custom.
   as `stack:` assumptions.
 - `bookingContext` (`src/analysis/gaps.ts`) — rooms, tables or appointments, so the booking gap and dependency name
   the same class of provider (hotel booking engines, table reservation systems or schedulers).
+- `lifecycleOrder` / `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) — the one workflow lifecycle order: a
+  stable topological sort by `dependsOn`, ties broken by phase and then catalog (file-name) order. The planner orders
+  the plan with it and `nexora workflows` lists the catalog with it; the constant is its result for the bundled
+  catalog (a test keeps them equal) and types the `neededBy` of external dependencies. `buildPlan` orders the
+  dependencies by their `neededBy` workflow's position in the plan, so the two orders never disagree.
 
 ## 3. Key design decisions
 
@@ -120,7 +125,12 @@ AI, dashboard, ...) stay custom.
 ## 5. Extension points
 
 - New capability → add to `CAPABILITIES`, keyword dictionary, stack/dependency rules, workflow conditions, tests.
-- New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order).
+- New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order);
+  add its id to `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) where `lifecycleOrder` places it (a test
+  compares the two). The planner replaces a dependency on a workflow a project does not select by that workflow's
+  nearest selected dependencies, so the plan keeps every ordering the catalog implies, and makes the first workflows
+  after the development phase (`responsive-implementation` in the bundled catalog) wait for the generated
+  `custom-feature-*` and `standard-pages` workflows.
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 
 ## 6. Glossary: "stage" and "phase"

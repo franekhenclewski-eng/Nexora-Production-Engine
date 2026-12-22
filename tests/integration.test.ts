@@ -48,6 +48,9 @@ function expectConsistentPlan(plan: ProjectPlan): void {
   const planned = workflowIds(plan);
   // Every external dependency is first needed by a workflow that is actually in the plan.
   for (const dep of plan.dependencies) expect(planned, `${dep.id} → ${dep.neededBy}`).toContain(dep.neededBy);
+  // The dependencies follow the workflow order: their neededBy positions never decrease (finding 026).
+  const neededAt = plan.dependencies.map((dep) => planned.indexOf(dep.neededBy));
+  expect(neededAt, "dependency order follows the workflow order").toEqual([...neededAt].sort((a, b) => a - b));
   // Workflows only depend on workflows planned before them.
   plan.workflows.forEach((workflow, index) => {
     for (const dependency of workflow.dependsOn) {
@@ -86,6 +89,21 @@ describe("example briefs", () => {
 
   it.each(EXAMPLE_FILES)("%s produces a structurally consistent plan", (file) => {
     expectConsistentPlan(buildPlan(example(file)));
+  });
+
+  it("eshop plus CMS: the dependencies' neededBy order is a subsequence of the workflow order (finding 026)", () => {
+    const plan = buildPlan(
+      brief(["Online shop with cart", "Blog managed in a CMS", "Contact form", "Newsletter sign-up"], {
+        project: { name: "Fictional Shop", purpose: "Online shop with a blog", type: "e-commerce" },
+      }),
+    );
+    const planned = workflowIds(plan);
+    expect(planned).toEqual(expect.arrayContaining(["cms-integration", "commerce-integration", "forms-and-integrations"]));
+    const needed = plan.dependencies.map((dep) => dep.neededBy).filter((id, i, all) => all.indexOf(id) === i);
+    expect(needed).toEqual(planned.filter((id) => needed.includes(id)));
+    // The catalog places cms-integration before commerce-integration; so do the dependencies now.
+    expect(depIds(plan).indexOf("cms-access")).toBeLessThan(depIds(plan).indexOf("commerce-platform-account"));
+    expectConsistentPlan(plan);
   });
 
   it("saas-landing-minimal: a waitlist sign-up form is a mailing list, not user accounts", () => {

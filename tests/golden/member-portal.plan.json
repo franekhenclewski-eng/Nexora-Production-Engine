@@ -340,7 +340,9 @@
         "touch targets at least 24x24 CSS px"
       ],
       "dependsOn": [
-        "core-development"
+        "core-development",
+        "content-production",
+        "custom-feature-ai-generated-training-plans"
       ],
       "clientDocuments": [],
       "generated": false

@@ -7,6 +7,7 @@ import type {
   ProjectProfile,
   StackRecommendation,
 } from "../types.js";
+import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
 
 /**
  * External dependency detection.
@@ -17,25 +18,14 @@ import type {
  * `requiresUser` and, where it falls under the operating policy, carries a `policyRef`.
  */
 
-/** Workflow ids in lifecycle order; `neededBy` must be one of these and drives output ordering. */
-export const DEPENDENCY_WORKFLOW_ORDER = [
-  "project-intake",
-  "site-audit",
-  "architecture-and-stack",
-  "design-system",
-  "content-production",
-  "core-development",
-  "commerce-integration",
-  "payments-integration",
-  "cms-integration",
-  "forms-and-integrations",
-  "seo-accessibility",
-  "quality-assurance",
-  "performance-optimization",
-  "deployment-preparation",
-  "maintenance-plan",
-] as const;
-export type DependencyWorkflowId = (typeof DEPENDENCY_WORKFLOW_ORDER)[number];
+/**
+ * Workflow ids `neededBy` may name, in lifecycle order: the bundled catalog's one lifecycle order
+ * (WORKFLOW_LIFECYCLE_ORDER in workflows/lifecycle), not a copy of it. detectDependencies sorts by
+ * it; buildPlan then orders the dependencies by their workflow's position in the plan
+ * ({@link orderByPlannedWorkflows}).
+ */
+export const DEPENDENCY_WORKFLOW_ORDER = WORKFLOW_LIFECYCLE_ORDER;
+export type DependencyWorkflowId = LifecycleWorkflowId;
 
 /**
  * Capabilities that collect or process personal data and therefore need a privacy policy and,
@@ -381,4 +371,26 @@ export function detectDependencies(
   }
 
   return [...found.values()].sort(compareDependencies);
+}
+
+/**
+ * Order dependencies by the position of their `neededBy` workflow in the plan (stable: dependencies
+ * of the same workflow keep their order, by id). A dependency whose workflow is not planned (never
+ * the case for the bundled catalog) goes last, in lifecycle order, and one naming an unknown
+ * workflow after those. The plan's dependency order then always follows its workflow order,
+ * whatever order the planner chose.
+ */
+export function orderByPlannedWorkflows(
+  dependencies: readonly ExternalDependency[],
+  workflows: readonly { id: string }[],
+): ExternalDependency[] {
+  const position = new Map(workflows.map((wf, index) => [wf.id, index]));
+  const lifecycle: readonly string[] = WORKFLOW_LIFECYCLE_ORDER;
+  const key = (dep: ExternalDependency): number => {
+    const planned = position.get(dep.neededBy);
+    if (planned !== undefined) return planned;
+    const index = lifecycle.indexOf(dep.neededBy);
+    return workflows.length + (index === -1 ? lifecycle.length : index);
+  };
+  return [...dependencies].sort((a, b) => key(a) - key(b));
 }

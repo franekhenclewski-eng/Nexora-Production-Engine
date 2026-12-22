@@ -7,9 +7,9 @@ import { loadBriefFile } from "./brief/load.js";
 import { loadDocumentsRegistry } from "./integrations/documents.js";
 import { buildPlan } from "./plan/build.js";
 import { renderPlanMarkdown } from "./report/markdown.js";
-import { WORKFLOW_PHASES } from "./types.js";
-import type { WorkflowCondition, WorkflowDefinition } from "./types.js";
+import type { WorkflowCondition } from "./types.js";
 import { loadCatalog } from "./workflows/catalog.js";
+import { lifecycleOrder } from "./workflows/lifecycle.js";
 
 export interface CliIo {
   stdout(text: string): void;
@@ -145,30 +145,6 @@ function runValidate(args: string[], io: CliIo): number {
   }
   io.stdout(`Brief is valid: ${loaded.brief.project.name}\n`);
   return EXIT_OK;
-}
-
-/**
- * Order a (validated, acyclic) catalog for humans: by phase, then by the length of the longest
- * chain of same-phase dependencies (so a workflow always follows the same-phase workflows it
- * depends on, e.g. core-development before the integrations built on it), then by id.
- */
-function lifecycleOrder(catalog: WorkflowDefinition[]): WorkflowDefinition[] {
-  const byId = new Map(catalog.map((def) => [def.id, def]));
-  const depth = (def: WorkflowDefinition, seen: ReadonlySet<string> = new Set()): number => {
-    let max = 0;
-    for (const id of def.dependsOn) {
-      const dependency = byId.get(id);
-      if (!dependency || dependency.phase !== def.phase || seen.has(id)) continue;
-      max = Math.max(max, 1 + depth(dependency, new Set([...seen, def.id])));
-    }
-    return max;
-  };
-  return [...catalog].sort(
-    (a, b) =>
-      WORKFLOW_PHASES.indexOf(a.phase) - WORKFLOW_PHASES.indexOf(b.phase) ||
-      depth(a) - depth(b) ||
-      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
 }
 
 function runWorkflows(args: string[], io: CliIo): number {

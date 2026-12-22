@@ -441,6 +441,7 @@
       ],
       "dependsOn": [
         "core-development",
+        "content-production",
         "forms-and-integrations"
       ],
       "clientDocuments": [],

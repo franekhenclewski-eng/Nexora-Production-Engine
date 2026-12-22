@@ -167,16 +167,6 @@
       "neededBy": "content-production"
     },
     {
-      "id": "payment-provider-account",
-      "kind": "account",
-      "title": "Payment provider account",
-      "reason": "Online payments via the provider named in the brief (PayU) need a merchant account verified in the client's legal name; transaction fees apply.",
-      "cost": "paid",
-      "requiresUser": true,
-      "neededBy": "payments-integration",
-      "policyRef": "NEXORA-OP-1 §4.1"
-    },
-    {
       "id": "cms-access",
       "kind": "account",
       "title": "CMS editor access",
@@ -193,6 +183,16 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "forms-and-integrations",
+      "policyRef": "NEXORA-OP-1 §4.1"
+    },
+    {
+      "id": "payment-provider-account",
+      "kind": "account",
+      "title": "Payment provider account",
+      "reason": "Online payments via the provider named in the brief (PayU) need a merchant account verified in the client's legal name; transaction fees apply.",
+      "cost": "paid",
+      "requiresUser": true,
+      "neededBy": "payments-integration",
       "policyRef": "NEXORA-OP-1 §4.1"
     },
     {

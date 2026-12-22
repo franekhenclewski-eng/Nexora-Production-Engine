@@ -162,11 +162,12 @@
       ],
       "firstSeenAt": "2026-12-20",
       "lastSeenAt": "2026-12-20",
-      "resolution": "The ordering (phase, then longest same-phase dependency chain) is intended: it guarantees each workflow follows the workflows it depends on. The doc comment that said otherwise was corrected in c0d0c4a; the ordering itself is covered by the CLI test.",
+      "resolution": "The ordering (phase, then longest same-phase dependency chain) is intended: it guarantees each workflow follows the workflows it depends on. The doc comment that said otherwise was corrected in c0d0c4a; the ordering itself is covered by the CLI test. Part I P13 (finding NX-AUD-026) replaced that sort with the one lifecycle order of src/workflows/lifecycle.ts (a stable topological sort, ties by phase then catalog order), which keeps the same guarantee and yields the same listing for the bundled catalog.",
       "evidence": [
         "commit:c0d0c4a",
-        "doc:src/cli.ts › by the length of the longest",
-        "test:tests/cli.test.ts › lists workflows in lifecycle (phase) order"
+        "doc:src/workflows/lifecycle.ts › Stable Kahn topological sort: the lifecycle order",
+        "test:tests/cli.test.ts › lists workflows in lifecycle (phase) order",
+        "test:tests/cli.test.ts › lists exactly the one lifecycle order"
       ]
     },
     {

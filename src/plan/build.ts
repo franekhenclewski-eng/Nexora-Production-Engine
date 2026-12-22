@@ -4,7 +4,7 @@ import { analyzeGaps, mustUseCapabilities, PERSONAL_DATA_CAPABILITIES } from "..
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
-import { detectDependencies } from "../dependencies/detect.js";
+import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
 import { selectStack, stackToolchain } from "../stack/select.js";
 import type {
@@ -67,11 +67,11 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const profile = buildProfile(brief, classification, features, locales, mustUseCapabilities(brief));
   const gaps = analyzeGaps(brief, profile, classification, { today: options.today });
   const stack = selectStack(brief, profile);
-  const dependencies = detectDependencies(brief, profile, stack);
   const workflows = adaptWorkflowsToStack(
     filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
     stack,
   );
+  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack), workflows);
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,

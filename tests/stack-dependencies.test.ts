@@ -5,6 +5,7 @@ import { DEFAULT_TESTING, selectStack } from "../src/stack/select.js";
 import {
   DEPENDENCY_WORKFLOW_ORDER,
   detectDependencies,
+  orderByPlannedWorkflows,
 } from "../src/dependencies/detect.js";
 
 function brief(overrides: Partial<ProjectBrief> = {}): ProjectBrief {
@@ -369,9 +370,9 @@ describe("detectDependencies", () => {
       "existing-content-export",
       "auth-provider",
       "database",
+      "cms-access",
       "commerce-platform-account",
       "payment-provider-account",
-      "cms-access",
       "booking-provider",
       "form-email-delivery",
       "maps-api-key",
@@ -381,6 +382,24 @@ describe("detectDependencies", () => {
       "hosting-account",
       "legal-documents",
     ]);
+  });
+
+  it("orderByPlannedWorkflows follows the plan, keeps ties stable, and puts unplanned workflows last (finding 026)", () => {
+    const dep = (id: string, neededBy: string) =>
+      ({ id, kind: "account", title: id, reason: id, cost: "free", requiresUser: false, neededBy }) as const;
+    const deps = [
+      dep("a", "project-intake"),
+      dep("b", "cms-integration"),
+      dep("c", "forms-and-integrations"),
+      dep("d", "payments-integration"),
+      dep("e", "no-such-workflow"),
+      dep("f", "site-audit"),
+      dep("g", "forms-and-integrations"),
+    ];
+    const plan = ["project-intake", "payments-integration", "forms-and-integrations", "cms-integration"].map((id) => ({ id }));
+    expect(orderByPlannedWorkflows(deps, plan).map((d) => d.id)).toEqual(["a", "d", "c", "g", "b", "f", "e"]);
+    expect(orderByPlannedWorkflows([], plan)).toEqual([]);
+    expect(deps.map((d) => d.id)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
   });
 
   it("is deterministic", () => {

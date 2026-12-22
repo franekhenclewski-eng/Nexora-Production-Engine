@@ -403,7 +403,8 @@
       ],
       "dependsOn": [
         "core-development",
-        "commerce-integration"
+        "commerce-integration",
+        "content-production"
       ],
       "clientDocuments": [],
       "generated": false

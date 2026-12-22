@@ -428,6 +428,7 @@
       "dependsOn": [
         "core-development",
         "commerce-integration",
+        "content-production",
         "forms-and-integrations"
       ],
       "clientDocuments": [],
