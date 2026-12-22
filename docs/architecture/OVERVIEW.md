@@ -23,7 +23,7 @@ steps run between them in call order:
 brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
      validateBrief (zod) ──► normalizeFeatures ──► collectCapabilities ──► classifyProject ──► resolveLocales
                                                                                                       │
-     buildProfile (classification, features, locales, mustUseCapabilities) ◄──────────────────────────┘
+     buildProfile (classification, features, locales, constraintCapabilities) ◄───────────────────────┘
           │
           ├──► analyzeGaps ───────────────────────────────────────────────────────────┐
           ├──► selectStack ──► detectDependencies (reads the profile and the stack) ──┤
@@ -38,7 +38,7 @@ The arrows are data flow, not imports. The module imports do not run one way: `s
 `mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
 `isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
 shared domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts`
-imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and five,
+imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and six,
 among them `mustUsePlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
 module-ownership review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II: move
 the shared tables into a `src/knowledge/` leaf module so imports run one way.
@@ -92,14 +92,16 @@ AI, dashboard, ...) stay custom.
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
 - `mustUseCapabilities` (`src/analysis/gaps.ts`) — capabilities required by `constraints.mustUse` alone (a payment
-  provider → payments, a booking engine → booking, a CMS or site builder → cms); `buildPlan` adds them to the profile
-  so a required provider or platform is never dropped. `mustUsePlatforms` / `migrationSourcePlatforms`
+  provider → payments, a booking engine → booking, a CMS or site builder → cms); `buildPlan` adds them to the profile,
+  with cms for a CMS or site builder named in `constraints.preferredStack` (`constraintCapabilities`), so a required
+  or preferred provider or platform is never dropped. `mustUsePlatforms` / `migrationSourcePlatforms`
   (`src/stack/select.ts`) — required platforms set the stack's CMS, commerce platform or framework, and the platform
   a migration leaves is not recommended again; both are recorded in `StackRecommendation.constraintNotes` and listed
   as `stack:` assumptions.
 - `preferredStack` / `missingFrameworks` (`src/stack/select.ts`) — how `constraints.preferredStack` is read: the wanted
   alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they leave out. Used by
-  stack selection and the `preferred-stack-conflict` gap, so they never disagree.
+  stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
+  platform a migration leaves to what is ruled out: neither the stack nor the dependencies recommend one of them.
 - `bookingContext` (`src/analysis/gaps.ts`) — rooms, tables or appointments, so the booking gap and dependency name
   the same class of provider (hotel booking engines, table reservation systems or schedulers).
 - `lifecycleOrder` / `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) — the one workflow lifecycle order: a

@@ -7,6 +7,7 @@ import {
   missingFrameworks,
   mustUsePlatforms,
   platformsIn,
+  preferredCms,
   preferredStack,
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
@@ -141,6 +142,17 @@ export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
   if (mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
     capabilities.push("cms");
   }
+  return capabilities;
+}
+
+/**
+ * Capabilities the constraints add to the profile: those of constraints.mustUse, and cms for a CMS or
+ * site builder named in constraints.preferredStack ("Next.js + Sanity"), which the stack then sets up
+ * (preferredCms), so its cms-integration workflow is planned as well.
+ */
+export function constraintCapabilities(brief: ProjectBrief): Capability[] {
+  const capabilities = mustUseCapabilities(brief);
+  if (preferredCms(brief) !== undefined && !capabilities.includes("cms")) capabilities.push("cms");
   return capabilities;
 }
 
@@ -759,8 +771,32 @@ function namesInLayer(platforms: readonly KnownPlatform[], layer: ConflictLayer)
   return platforms.filter((platform) => conflictLayer(platform) === layer).map((platform) => platform.name);
 }
 
-/** Accounts of the client's own staff ("Staff login to the admin panel", "Logowanie dla pracowników"). */
-const STAFF_ACCOUNT_TERMS = ["staff", "employee*", "admin*", "pracownik*", "personel*"] as const;
+/**
+ * Accounts of the client's own side, not of the site's visitors: staff, team, editors, owners and
+ * partners, and the systems only they log in to ("Staff login to the admin panel", "Logowanie dla
+ * zespołu", "Logowanie do panelu CMS").
+ */
+const STAFF_ACCOUNT_TERMS = [
+  "staff",
+  "employee*",
+  "admin*",
+  "team",
+  "editor*",
+  "owner*",
+  "partner*",
+  "doctor*",
+  "back office",
+  "intranet*",
+  "cms",
+  "pracownik*",
+  "personel*",
+  "zespol*",
+  "redakc*",
+  "redaktor*",
+  "wlasciciel*",
+  "lekarz*",
+  "edycji tresci",
+] as const;
 /** Accounts of the site's visitors ("No customer accounts", "Bez kont klientów"). */
 const VISITOR_ACCOUNT_TERMS = [
   "customer*",
@@ -772,17 +808,46 @@ const VISITOR_ACCOUNT_TERMS = [
   "uzytkownik*",
   "pacjent*",
 ] as const;
-/** A link, e.g. to a login in another system ("Login link to the app", "Link do logowania"). */
-const LINK_TERMS = ["link", "linki", "odnosnik*"] as const;
+/**
+ * Visitor accounts named as a phrase in normalized text, which a feature may hold next to staff ones
+ * ("Customer accounts and admin panel", "Konta klientów i panel administratora"). A visitor word on its
+ * own is not enough ("Staff login to manage customer orders"), nor are the staff's "user accounts".
+ */
+const VISITOR_ACCOUNTS = [
+  /(?<![a-z0-9])(?:(?:customer|client|visitor|patient|member)s?|(?<!(?:staff|employee|admin|team|editor) )users?)(?: (?:and|or) [a-z]+)? (?:accounts?|log ?ins?|portals?|zones?|areas?|registrations?)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:accounts?|log ?ins?|portals?|registrations?) for (?:[a-z]+ (?:and|or) )?(?:customers|clients|visitors|patients|users|members)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:kont[a-z]*|stref[a-z]*|portal[a-z]*|logowan[a-z]*|rejestracj[a-z]*) (?:dla (?:[a-z]+ (?:i|oraz|lub) )?)?(?:klient|uzytkownik|pacjent)[a-z]*/,
+  /(?<![a-z0-9])panel[a-z]* (?:(?:klienta|uzytkownika|pacjenta)(?![a-z0-9])|dla (?:[a-z]+ (?:i|oraz|lub) )?(?:klient|uzytkownik|pacjent)[a-z]*)/,
+] as const;
+
+/** A link to a login in another system ("Login link to the app", "Link do logowania"), not any link. */
+const LOGIN_LINK_TERMS = ["login link", "link to", "link do", "linki do", "odnosnik* do"] as const;
+/** Links that belong to accounts built here: a magic link, a password reset or a confirmation. */
+const ACCOUNT_LINK_TERMS = [
+  "magic",
+  "reset*",
+  "password*",
+  "confirm*",
+  "verif*",
+  "activat*",
+  "hasl*",
+  "potwierdz*",
+  "weryfik*",
+  "aktyw*",
+] as const;
 
 /**
  * True when the accounts required and those ruled out are different people's: every feature that
- * requires them names the staff and every feature that rules them out names the visitors.
+ * requires them names the staff and no visitor accounts, and every feature that rules them out names
+ * the visitors.
  */
 function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], rulingOut: readonly NormalizedFeature[]): boolean {
   return (
     requiring.length > 0 &&
-    requiring.every((feature) => containsTerm(feature.source, STAFF_ACCOUNT_TERMS)) &&
+    requiring.every((feature) => {
+      const text = normalizeText(feature.source);
+      return containsTerm(text, STAFF_ACCOUNT_TERMS) && !VISITOR_ACCOUNTS.some((pattern) => pattern.test(text));
+    }) &&
     rulingOut.every((feature) => containsTerm(feature.source, VISITOR_ACCOUNT_TERMS))
   );
 }
@@ -830,6 +895,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     const details = conflicting.map((capability) => {
       const requiredBy = requiring(capability).map((feature) => quote(feature.source));
       if (required.includes(capability)) requiredBy.push("constraints.mustUse");
+      if (capability === "cms" && preferredCms(brief) !== undefined) requiredBy.push("constraints.preferredStack");
       if (requiredBy.length === 0) requiredBy.push(`project.type "${profile.type}"`);
       const ruledOutBy = rulingOut(capability).map((feature) => quote(feature.source));
       return `${capability} (required by ${requiredBy.join(", ")}; ruled out by ${ruledOutBy.join(", ")})`;
@@ -844,12 +910,15 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
 
   const type = brief.project.type;
   if (type !== undefined && CONTENT_PROJECT_TYPES.includes(type)) {
-    // A link to a login in another system builds no accounts here; a magic link is a login.
+    // A link to a login in another system builds no accounts here; a magic or reset link does.
     const accounts = requiring("user-accounts");
     const loginLinkOnly =
       !required.includes("user-accounts") &&
       accounts.length > 0 &&
-      accounts.every((feature) => containsTerm(feature.source, LINK_TERMS) && !containsTerm(feature.source, ["magic"]));
+      accounts.every(
+        (feature) =>
+          containsTerm(feature.source, LOGIN_LINK_TERMS) && !containsTerm(feature.source, ACCOUNT_LINK_TERMS),
+      );
     const signals = TYPE_DECIDING_CAPABILITIES.filter(
       ([capability]) => profile.capabilities.includes(capability) && !(capability === "user-accounts" && loginLinkOnly),
     );

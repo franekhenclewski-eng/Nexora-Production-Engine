@@ -1,6 +1,6 @@
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, mustUseCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
@@ -64,7 +64,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities);
-  const profile = buildProfile(brief, classification, features, locales, mustUseCapabilities(brief));
+  const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
   const gaps = analyzeGaps(brief, profile, classification, { today: options.today });
   const stack = selectStack(brief, profile);
   const workflows = adaptWorkflowsToStack(

@@ -1647,9 +1647,10 @@ const NEGATABLE_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
     "user-accounts",
     [...SIGN_UP_TERMS, ...MEMBERSHIP_TERMS, ...GENITIVE_ACCOUNT_TERMS],
   ],
-  ["multilingual", GENITIVE_TRANSLATION_TERMS],
+  ["multilingual", [...GENITIVE_TRANSLATION_TERMS, "multilingual support"]],
   ["contact-form", [...FORM_TERMS, ...QUOTE_TERMS]],
-  ["file-downloads", DOWNLOAD_VERBS],
+  ["file-downloads", [...DOWNLOAD_VERBS, "file download*"]],
+  ["gallery", ["galerii zdjec", "gallery of photo"]],
 ];
 
 function termGroups(text: string): Set<string> {
@@ -2103,8 +2104,9 @@ const NEGATED_QUALIFIER =
   /^(?:fuss|frills|nonsense|hassle|obligations?|strings|commitments?|stress|risk|worry|worries|zobowiaz[a-z]*|ryzyka|stresu)$/;
 /** Ends a negated noun phrase ("No tools required kitchen configurator": what follows is wanted). */
 const NEEDED_WORD = /^(?:needed|required|necessary)$/;
-/** Time words after NEEDED_WORD ("No calculator needed yet") that name nothing wanted. */
-const NEEDED_WHEN = /^(?:yet|now|right|at|in|initially)$/;
+/** Time, place and courtesy words after NEEDED_WORD ("No calculator needed yet") that name nothing wanted. */
+const NEEDED_WHEN =
+  /^(?:yet|now|right|at|in|initially|anymore|here|currently|this|either|please|thanks|thank)$/;
 
 /**
  * True when a whole normalized clause is the scope of a leading negation of wording that names no
@@ -3053,10 +3055,22 @@ export function collectCapabilities(
  * Words that may stand next to capability wording in a negation without narrowing it: "No online
  * shop", "Bez sklepu internetowego", "No customer login", "Nie potrzebujemy newslettera". Any other
  * word names a part or a qualifier of the capability ("No newsletter pop-ups", "No social login",
- * "No live chat bots", "No shop discounts"), which rules out only that part.
+ * "No live chat bots", "No shop discounts"), which rules out only that part. A word that is generic
+ * next to one capability only ("photos" with a gallery, not with downloads) belongs in that
+ * capability's NEGATABLE_GROUPS entry instead.
  */
 const GENERIC_NEGATED_WORD =
-  /^(?:a|an|the|any|our|your|online|internet|web|site|websites?|pages?|sections?|areas?|zones?|support|files?|photos?|features?|functions?|functionality|options?|modules?|systems?|tools?|platforms?|integrations?|integrated|needed|required|necessary|wanted|planned|yet|at|all|customers?|clients?|users?|members?|internetow[a-z]*|stron[a-z]*|sekcj[a-z]*|funkcj[a-z]*|opcj[a-z]*|modul[a-z]*|system[a-z]*|narzedz[a-z]*|platform[a-z]*|integracj[a-z]*|klient[a-z]*|uzytkownik[a-z]*|potrzebujemy|planujemy|chcemy|przewidujemy|potrzebn[a-z]*|wymagan[a-z]*|zdjec|zywo)$/;
+  /^(?:a|an|the|any|our|your|online|internet|web|site|websites?|pages?|sections?|areas?|zones?|features?|functions?|functionality|options?|modules?|systems?|tools?|platforms?|integrations?|integrated|needed|required|necessary|wanted|planned|yet|at|all|customers?|clients?|users?|members?|internetow[a-z]*|stron[a-z]*|sekcj[a-z]*|funkcj[a-z]*|opcj[a-z]*|modul[a-z]*|system[a-z]*|narzedz[a-z]*|platform[a-z]*|integracj[a-z]*|klient[a-z]*|uzytkownik[a-z]*|potrzebujemy|planujemy|chcemy|przewidujemy|potrzebn[a-z]*|wymagan[a-z]*|zywo)$/;
+/**
+ * Words of a complement that do not narrow the negation before it: a time ("No online shop for
+ * now", "Bez sklepu na tym etapie"), an emphasis ("No contact form of any kind"), the whole site
+ * ("on this website") or its audience ("No accounts for patients"). A place, a day or another
+ * audience does narrow it.
+ */
+const NON_NARROWING_WORD =
+  /^(?:now|moment|time|being|present|launch|start|stage|phase|this|kinds?|types?|sorts?|patients?|razie|chwil[ei]|tym|ten|etapie|etap|poczatek|poczatku|pacjent[a-z]*)$/;
+/** One page or section after such a word ("No live chat on this page", "on the start page"): that place only. */
+const ONE_PLACE = /^(?:pages?|sections?|areas?|zones?)$/;
 /**
  * Provider names among the capability keywords ("No Google Maps", "No Stripe"): the negation rules
  * out that provider, not the capability, which another provider may serve.
@@ -3069,7 +3083,8 @@ const PROVIDER_WORD =
  * connector, a need word or a generic word (GENERIC_NEGATED_WORD), and no complement after it
  * narrows it: the negation covers the capability itself, not a part or qualifier of it, a provider
  * (PROVIDER_WORD), or one place, day or audience ("No contact form on the home page", "No bookings on
- * Sundays", "No login for the public pages").
+ * Sundays", "No login for the public pages"). A time or an emphasis (NON_NARROWING_WORD) is no
+ * narrowing.
  */
 function negatesWholeCapability(span: NegatedSpan): boolean {
   const context = span.context.join(" ");
@@ -3089,9 +3104,16 @@ function negatesWholeCapability(span: NegatedSpan): boolean {
   while (covered.has(next)) next++;
   const complement = span.context[next] ?? "";
   if (COMPLEMENT_PREPOSITIONS.has(complement) || PURPOSE_MARKERS.has(complement)) {
-    for (const word of span.context.slice(next + 1)) {
+    const rest = span.context.slice(next + 1);
+    for (const [at, word] of rest.entries()) {
       if (NEGATION_BREAKS.has(word)) break;
-      if (!GENERIC_NEGATED_WORD.test(word) && !COMPLEMENT_PREPOSITIONS.has(word))
+      if (NON_NARROWING_WORD.test(word) && ONE_PLACE.test(rest[at + 1] ?? ""))
+        return false;
+      if (
+        !GENERIC_NEGATED_WORD.test(word) &&
+        !NON_NARROWING_WORD.test(word) &&
+        !COMPLEMENT_PREPOSITIONS.has(word)
+      )
         return false;
     }
   }
@@ -3111,6 +3133,29 @@ const WHOLE_MULTILINGUAL_TERMS = [
   ...CAPABILITY_KEYWORDS.multilingual.filter((term) => !ONE_LANGUAGE.test(term)),
   ...GENITIVE_TRANSLATION_TERMS,
 ];
+/**
+ * The whole site as the subject of "without" ("Simple company website without user accounts",
+ * "Prosta strona firmowa bez logowania"). Polish "strona" is also a single page, so it counts only
+ * on its own, with an adjective other than "główna"/"startowa" or with "dla"/"www", not with a noun
+ * ("Strona produktu bez logowania").
+ */
+const WHOLE_SITE =
+  /(?<![a-z0-9])(?:websites?|sites?|landing|witryn[a-z]*|stron[ay](?= (?:www|bez|dla|wizytowka|(?!glown|startow)[a-z]+(?:ow|n|sk|ck)[ay])(?![a-z0-9])))(?![a-z0-9])/;
+/**
+ * A part of the site, or access to it, as the subject ("Public section of the website without login",
+ * "Browse the site without login", "Dostęp do strony bez logowania"): other parts may need a login.
+ */
+const SITE_PART =
+  /(?<![a-z0-9])(?:sections?|parts?|areas?|zones?|subpages?|content|brows[a-z]*|visit[a-z]*|view[a-z]*|read[a-z]*|using|access[a-z]*|available|open|the (?:web)?site|sekcj[a-z]*|czesc[a-z]*|podstron[a-z]*|zakladk[a-z]*|tresc[a-z]*|dostep[a-z]*|przeglad[a-z]*|korzystan[a-z]*)(?![a-z0-9])/;
+
+/** True when a feature that builds nothing is about the whole site: "without" says what the site lacks. */
+function describesWholeSite(feature: NormalizedFeature): boolean {
+  const text = normalizeText(feature.source);
+  return (
+    feature.excluded === true && WHOLE_SITE.test(text) && !SITE_PART.test(text)
+  );
+}
+
 /** Capabilities a negation in a booking or shop feature waives as a manner ("Online booking, no payments"). */
 const MANNER_CAPABILITIES: ReadonlySet<Capability> = new Set([
   "payments",
@@ -3130,8 +3175,10 @@ const MANNER_CAPABILITIES: ReadonlySet<Capability> = new Set([
  * - a capability the same feature keeps, and a waived requirement or payment of a booking or shop
  *   feature ("Book without registration", "Rezerwacja online bez logowania", "Online booking, no
  *   payments"), and accounts any feature does without ("Contact form without login"; a separate
- *   clause, "Contact form, no user accounts", still rules them out): the negation says how, not
- *   whether.
+ *   clause, "Contact form, no user accounts", still rules them out, and so does a description of the
+ *   whole site, "Simple website without user accounts"): the negation says how, not whether;
+ * - translations of what the feature builds or describes ("Blog without translations", "Bez tłumaczeń
+ *   bloga"): the rest of the site may still be multilingual.
  * In CAPABILITIES order, without duplicates.
  */
 export function excludedCapabilities(
@@ -3155,7 +3202,9 @@ export function excludedCapabilities(
             named.delete("multilingual");
           if (containsTerm(span, GENITIVE_ACCOUNT_TERMS))
             named.add("user-accounts");
-          if (manner) named.delete("user-accounts");
+          const howOnly = manner && !describesWholeSite(feature);
+          if (howOnly) named.delete("user-accounts");
+          if (howOnly || !feature.excluded) named.delete("multilingual");
           return [...named];
         })
         .filter(

@@ -1,7 +1,8 @@
 import { bookingChannels, bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import {
-  managedCommerceExample,
+  commerceExample,
+  excludedPlatforms,
   migrationSourcePlatforms,
   mustUsePlatforms,
   nonJavaScriptOwner,
@@ -313,11 +314,12 @@ export function detectDependencies(
   if (commerce) {
     // Low/medium budgets use a managed subscription platform (paid); high budgets go headless with
     // open-source Medusa (licence-free, infrastructure on freemium tiers). A platform required by
-    // constraints.mustUse or named in constraints.preferredStack is named instead, and the platform the client migrates away from never is.
+    // constraints.mustUse or named in constraints.preferredStack is named instead; one the client
+    // migrates away from or rules out (excludedPlatforms) never is.
     const paid = profile.budgetTier !== "high";
     const required = mustUsePlatforms(brief).find((platform) => platform.layer === "commerce");
     const preferred = preferredCommerce(brief);
-    const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
+    const example = commerceExample(paid ? "managed" : "self-hosted", excludedPlatforms(brief, profile));
     add({
       id: "commerce-platform-account",
       kind: "account",
@@ -327,8 +329,8 @@ export function detectDependencies(
         : preferred
           ? `${preferred.name} account (named in constraints.preferredStack) in the client's name.`
           : paid
-            ? `Managed commerce platform subscription (e.g. ${managedCommerceExample(excluded)}) in the client's name.`
-            : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
+            ? `Managed commerce platform subscription${example === undefined ? "" : ` (e.g. ${example})`} in the client's name.`
+            : `Headless commerce backend (${example === undefined ? "" : `e.g. ${example}, `}open-source) — infrastructure accounts in the client's name.`,
       cost: paid ? "paid" : "freemium",
       requiresUser: true,
       neededBy: "commerce-integration",

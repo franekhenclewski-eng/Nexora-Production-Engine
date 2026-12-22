@@ -471,6 +471,12 @@ describe("001: what depends on the overridden stack follows it", () => {
     expect(hosting({ mustUse: ["Medusa", "Laravel"] })).toMatch(/\(plus Node hosting for Medusa\)$/);
     expect(hosting({ preferredStack: "Laravel with Medusa" })).toMatch(/\(plus Node hosting for Medusa\)$/);
     expect(hosting({ mustUse: ["Laravel"] })).toMatch(/\(plus Node hosting for Medusa if it is chosen\)$/);
+    // Also without a server framework, where the front end keeps the rule-based hosting.
+    const serverless = "Vercel / Netlify (serverless)";
+    expect(hosting({ mustUse: ["Shopify"] })).toBe(serverless);
+    expect(hosting({ preferredStack: "Next.js + Shopify" })).toBe(serverless);
+    expect(hosting({ preferredStack: "WooCommerce" })).toBe(serverless);
+    expect(hosting({ mustUse: ["Medusa"] })).toBe(`${serverless} or Node hosting for Medusa`);
   });
 
   it.each<[string, Constraints, ProjectProfile]>([
@@ -513,5 +519,195 @@ describe("001: two required frameworks of one kind are described truthfully", ()
     expect(stack.constraintNotes[2]).toBe(
       "Django is required by constraints.mustUse and replaces the required Laravel as the back end of Nuxt.",
     );
+  });
+});
+
+const planOf = (constraints: Constraints, features: string[]) => buildPlan(brief(constraints, features));
+const reasonOf = (plan: ReturnType<typeof planOf>, id: string) => plan.dependencies.find((entry) => entry.id === id)?.reason;
+/** The recommendation itself: everything but the client's own text and the superseded lines. */
+const recommended = (plan: ReturnType<typeof planOf>): string =>
+  JSON.stringify({ ...plan.stack, framework: undefined, constraintNotes: undefined, rationale: undefined, dependencies: plan.dependencies });
+
+describe("001: a platform preferredStack rules out is not recommended", () => {
+  it.each(["Next.js, not Shopify", "No Shopify"])('"%s" plans a shop without Shopify', (preferredStack) => {
+    const plan = planOf({ preferredStack }, ["Online shop"]);
+    expect(recommended(plan)).not.toMatch(/Shopify/);
+    expect(plan.stack.data).toMatch(/^Commerce platform: BigCommerce/);
+    expect(reasonOf(plan, "commerce-platform-account")).toBe(
+      "Managed commerce platform subscription (e.g. BigCommerce) in the client's name.",
+    );
+  });
+
+  it("with every managed option ruled out, none is named", () => {
+    const plan = planOf({ preferredStack: "Next.js, not Shopify or BigCommerce" }, ["Online shop"]);
+    expect(recommended(plan)).not.toMatch(/Shopify|BigCommerce/);
+    expect(reasonOf(plan, "commerce-platform-account")).toBe("Managed commerce platform subscription in the client's name.");
+  });
+
+  it('"Next.js, not Medusa" offers Saleor, also as the hosting and the high-budget example', () => {
+    const plan = planOf({ preferredStack: "Next.js, not Medusa", budgetTier: "high" }, ["Online shop"]);
+    expect(recommended(plan)).not.toMatch(/Medusa/);
+    expect(plan.stack.hosting).toBe("Vercel / Netlify (serverless) or container hosting for Saleor");
+    expect(reasonOf(plan, "commerce-platform-account")).toMatch(/e\.g\. Saleor, open-source/);
+  });
+
+  it('"Not Astro" builds a blog with the next rule option and says why', () => {
+    const plan = planOf({ preferredStack: "Not Astro" }, ["Blog"]);
+    expect(plan.stack).toMatchObject({ framework: "Next.js (App Router)", overridden: false });
+    expect(activeLines(plan.stack.rationale).some((line) => ASTRO_LINE.test(line))).toBe(false);
+    expect(plan.stack.alternatives.some((line) => /^Next\.js|Astro/.test(line))).toBe(false);
+    expect(plan.stack.constraintNotes).toEqual([
+      "Astro, the rule-based framework, is ruled out by constraints.preferredStack: Next.js, the next option, is recommended instead.",
+    ]);
+  });
+
+  it('"No Next.js" builds an application with SvelteKit; a required framework is never replaced', () => {
+    expect(selectStack(brief({ preferredStack: "No Next.js" }), profile("web-application")).framework).toBe("SvelteKit");
+    expect(selectStack(brief({ preferredStack: "Not Astro", mustUse: ["Astro"] }), profile()).framework).toBe("Astro");
+  });
+
+  it.each([
+    ["Next.js, not Sanity", ["Online shop", "Blog"], "Headless CMS for editorial content (Payload, open-source)"],
+    ["Next.js, not Sanity or Payload", ["Online shop", "Blog"], "Headless CMS for editorial content (chosen in the architecture workflow)"],
+    ["Astro, not Decap", ["Blog"], "Git-based CMS (Keystatic) — free"],
+  ])('"%s" leaves the CMS out of the rule-based one', (preferredStack, features, cms) => {
+    expect(planOf({ preferredStack }, features).stack.cms).toBe(cms);
+  });
+
+  it.each(["No preference between Shopify and BigCommerce", "Not sure whether Astro"])("\"%s\" rules nothing out", (preferredStack) => {
+    const plain = planOf({}, ["Online shop"]).stack;
+    expect(planOf({ preferredStack }, ["Online shop"]).stack).toMatchObject({ framework: plain.framework, data: plain.data, overridden: false });
+    expect(planOf({ preferredStack }, ["Blog"]).stack.framework).toBe("Astro");
+  });
+
+  it("a ruled-out framework is no alternative either", () => {
+    const stack = selectStack(brief({ preferredStack: "Next.js, not Astro" }), profile("blog-content", ["blog"]));
+    expect(stack.alternatives.some((line) => line.includes("Astro"))).toBe(false);
+  });
+});
+
+describe("001: where a negation in preferredStack ends", () => {
+  it.each([
+    ["Instead of WordPress use Next.js", "next-intl"],
+    ["Nie WordPress tylko Next.js", "next-intl"],
+    ["Nie WordPress, tylko Next.js", "next-intl"],
+    ["Zamiast WordPressa Next.js", "next-intl"],
+    ["Instead of WordPress and Joomla Next.js", "next-intl"],
+    ["Next.js, never WordPress", "next-intl"],
+    ["Next.js, don't use WordPress", "next-intl"],
+    ["Next.js, we don’t want to use WordPress", "next-intl"],
+    ["Instead of WordPress use Nuxt", "Nuxt i18n"],
+  ])('"%s" builds the wanted framework only', (preferredStack, library) => {
+    const stack = selectStack(brief({ preferredStack }), profile("blog-content", ["blog"], ["pl", "en"]));
+    expect(stack).toMatchObject({ framework: preferredStack, language: "TypeScript", cms: GIT_CMS, overridden: true });
+    expect(i18nLine(stack.rationale)).toContain(`i18n routing with ${library}`);
+    expect(stack.testing).not.toContain("PHPUnit");
+  });
+
+  it.each(["Anything but WordPress", "Never WordPress", "We don't use WordPress", "Nigdy WordPress", "No WordPress and Next.js"])(
+    '"%s" names nothing wanted',
+    (preferredStack) => {
+      const stack = selectStack(brief({ preferredStack }), profile("blog-content", ["blog"]));
+      expect(stack).toMatchObject({ framework: "Astro", language: "TypeScript", cms: GIT_CMS, overridden: false });
+    },
+  );
+
+  it.each(["Next.js, not WordPress with WooCommerce", "Next.js, not WordPress + WooCommerce", "Next.js instead of WordPress WooCommerce"])(
+    '"%s" does not sell with WooCommerce',
+    (preferredStack) => {
+      const plan = planOf({ preferredStack }, ["Online shop"]);
+      expect(recommended(plan)).not.toMatch(/WooCommerce|WordPress/);
+      expect(plan.stack.data).toMatch(/^Commerce platform: Shopify Storefront API/);
+    },
+  );
+
+  it('must not regress: "with" still ends a negation', () => {
+    const stack = selectStack(brief({ preferredStack: "Astro instead of WordPress with Sanity" }), profile("blog-content", ["blog"]));
+    expect(stack).toMatchObject({ language: "TypeScript", cms: "Sanity (constraints.preferredStack)" });
+  });
+});
+
+describe("001: only the chosen alternative of preferredStack is built", () => {
+  it('"WordPress, Astro or Next.js" is WordPress alone', () => {
+    const stack = selectStack(brief({ preferredStack: "WordPress, Astro or Next.js" }), profile("blog-content", ["blog"]));
+    expect(stack).toMatchObject({ language: "PHP", cms: "WordPress (the framework is the CMS)" });
+    expect(stack.hosting).not.toMatch(/front end/);
+    expect(stack.testing).not.toContain("Vitest");
+  });
+
+  it('"Next.js, Laravel or Django" is Next.js alone', () => {
+    const plan = planOf({ preferredStack: "Next.js, Laravel or Django" }, ["User accounts"]);
+    expect(plan.stack.data).toMatch(/Drizzle ORM/);
+    expect(plan.stack.hosting).toBe("Vercel / Netlify or container hosting");
+    expect(reasonOf(plan, "auth-provider")).toMatch(/Auth\.js/);
+  });
+
+  it('"Next.js, Nuxt or Astro" is the Nuxt constraints.mustUse requires', () => {
+    const stack = selectStack(
+      brief({ preferredStack: "Next.js, Nuxt or Astro", mustUse: ["Nuxt"] }),
+      profile("marketing-site", ["multilingual"], ["pl", "en"]),
+    );
+    expect(stack.framework).toBe("Nuxt");
+    expect(i18nLine(stack.rationale)).toMatch(/i18n routing with Nuxt i18n/);
+  });
+
+  it("commas that list no alternative frameworks keep the parts together", () => {
+    const cms = selectStack(brief({ preferredStack: "Next.js, Sanity or Strapi" }), profile("blog-content", ["blog"]));
+    expect(cms.cms).toBe("Sanity (constraints.preferredStack)");
+    const pair = selectStack(brief({ preferredStack: "Next.js front end, Laravel API or Django" }), profile());
+    expect(pair.hosting).toMatch(/^Application hosting for Laravel \(PHP\).*Next\.js front end/);
+  });
+
+  it.each<[Constraints, RegExp]>([
+    [{ preferredStack: "WordPress + WooCommerce or Next.js", mustUse: ["Next.js"] }, /^Vercel \/ Netlify/],
+    [{ preferredStack: "Astro or WordPress + WooCommerce" }, /^Vercel \/ Netlify/],
+  ])("%j does not take the shop of the other alternative", (constraints, hosting) => {
+    const plan = planOf(constraints, ["Online shop"]);
+    expect(plan.stack.language).toBe("TypeScript");
+    expect(plan.stack.data).toMatch(/^Commerce platform: Shopify Storefront API/);
+    expect(plan.stack.hosting).toMatch(hosting);
+    expect(reasonOf(plan, "commerce-platform-account")).not.toMatch(/WooCommerce/);
+  });
+
+  it('"Next.js + Shopify or Medusa" still takes the shop of the chosen one', () => {
+    const stack = selectStack(brief({ preferredStack: "Next.js + Shopify or Medusa" }), profile("e-commerce", ["e-commerce"]));
+    expect(stack.data).toBe("Commerce platform: Shopify (constraints.preferredStack)");
+  });
+});
+
+describe("001: the CMS layer keeps the CMS the client names", () => {
+  it("mustUse [Decap CMS, Django] keeps Decap", () => {
+    const stack = selectStack(brief({ mustUse: ["Decap CMS", "Django"] }), profile("blog-content", ["blog"]));
+    expect(stack.cms).toBe(GIT_CMS);
+    expect(stack.alternatives.some((line) => line.includes("Decap"))).toBe(false);
+  });
+
+  it('"Django + Decap CMS" keeps Decap, edited through the Git provider', () => {
+    const plan = planOf({ preferredStack: "Django + Decap CMS" }, ["Blog"]);
+    expect(plan.stack.cms).toBe("Decap CMS (Git-based CMS, constraints.preferredStack)");
+    expect(reasonOf(plan, "cms-access")).toMatch(/through the Git provider/);
+  });
+
+  it('"Next.js + Sanity" without a blog plans Sanity, its access and its workflow', () => {
+    const plan = planOf({ preferredStack: "Next.js + Sanity" }, ["Contact form"]);
+    expect(plan.stack.cms).toBe("Sanity (constraints.preferredStack)");
+    expect(reasonOf(plan, "cms-access")).toMatch(/^Content editing via Sanity/);
+    expect(plan.workflows.map((workflow) => workflow.id)).toContain("cms-integration");
+    // Also for a caller whose profile lacks the cms capability.
+    const stack = selectStack(brief({ preferredStack: "Next.js + Sanity" }), profile());
+    expect(stack.cms).toBe("Sanity (constraints.preferredStack)");
+    expect(stack.alternatives.join(" ")).not.toMatch(/null|CMS/);
+  });
+
+  it('"Next.js + Payload" names Payload alone', () => {
+    const plan = planOf({ preferredStack: "Next.js + Payload" }, ["User accounts", "Blog"]);
+    expect(plan.stack.cms).toBe("Payload CMS (constraints.preferredStack)");
+  });
+
+  it('"Webflow" is the site builder, not a Git-based CMS beside it', () => {
+    const plan = planOf({ preferredStack: "Webflow" }, ["Blog"]);
+    expect(plan.stack.cms).toBe("Webflow (hosted site builder, constraints.preferredStack)");
+    expect(reasonOf(plan, "cms-access")).not.toMatch(/Git provider/);
+    expect(plan.stack.rationale.join(" ")).toMatch(/Webflow \(a hosted site builder\) .* decided in the architecture workflow/);
   });
 });

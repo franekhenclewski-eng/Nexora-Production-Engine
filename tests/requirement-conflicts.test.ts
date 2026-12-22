@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { classifyProject } from "../src/analysis/classify.js";
 import { collectCapabilities, excludedCapabilities, normalizeFeatures } from "../src/analysis/features.js";
-import { analyzeGaps, mustUseCapabilities } from "../src/analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities } from "../src/analysis/gaps.js";
 import { resolveLocales } from "../src/analysis/locale.js";
 import { buildProfile } from "../src/analysis/profile.js";
 import { loadBriefFile } from "../src/brief/load.js";
@@ -48,7 +48,7 @@ function brief(features: string[], extra: Partial<ProjectBrief> & { type?: Proje
 const conflicts = (plan: ProjectPlan): string[] => plan.gaps.filter((gap) => CONFLICT_IDS.includes(gap.id)).map((gap) => gap.id);
 /**
  * Conflict gap ids of a brief through the analysis steps of buildPlan alone (validated brief,
- * features, classification, locales, profile with the mustUse capabilities, gaps): the property
+ * features, classification, locales, profile with the capabilities of the constraints, gaps): the property
  * tests plan hundreds of briefs and need no workflows or documents.
  */
 function conflictsOf(input: ProjectBrief): string[] {
@@ -59,7 +59,7 @@ function conflictsOf(input: ProjectBrief): string[] {
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(planBrief, capabilities);
   const { locales } = resolveLocales(planBrief, capabilities);
-  const profile = buildProfile(planBrief, classification, features, locales, mustUseCapabilities(planBrief));
+  const profile = buildProfile(planBrief, classification, features, locales, constraintCapabilities(planBrief));
   return analyzeGaps(planBrief, profile, classification)
     .filter((gap) => CONFLICT_IDS.includes(gap.id))
     .map((gap) => gap.id);
@@ -178,6 +178,38 @@ describe("excludedCapabilities", () => {
     ["No Google Maps", []],
     ["No Stripe", []],
     ["No Shopify", []],
+    // Translations ruled out for what the feature builds or describes, not for the site.
+    ["Blog bez tłumaczeń", []],
+    ["Bez tłumaczeń bloga", []],
+    ["Blog without translations", []],
+    ["Oferta bez tłumaczeń", []],
+    ["Strona bez tłumaczeń", ["multilingual"]],
+    ["Website without translations", ["multilingual"]],
+    // A noun that names what is not downloaded or which form it is narrows the negation.
+    ["Bez pobierania zdjęć", []],
+    ["No photo downloads", []],
+    ["No support chat", []],
+    ["No support forms", []],
+    ["No gallery of photos", ["gallery"]],
+    // A description of the whole site rules accounts out; one page or part of it does not.
+    ["Simple company website without user accounts", ["user-accounts"]],
+    ["Prosta strona firmowa bez logowania", ["user-accounts"]],
+    ["Landing page without registration", ["user-accounts"]],
+    ["Strona produktu bez logowania", []],
+    ["Strona główna bez logowania", []],
+    ["Public section of the website without login", []],
+    ["Browse the site without login", []],
+    ["Website content available without login", []],
+    ["Dostęp do strony bez logowania", []],
+    ["Price calculator without login", []],
+    // A time, an emphasis or the whole site after the negation does not narrow it.
+    ["No online shop for now", ["e-commerce"]],
+    ["Bez sklepu na tym etapie", ["e-commerce"]],
+    ["No contact form of any kind", ["contact-form"]],
+    ["No customer accounts on this website", ["user-accounts"]],
+    ["No live chat on this page", []],
+    ["No contact form on the start page", []],
+    ["No login for visitors", []],
   ])("%s rules out %j", (feature, expected) => {
     expect(excludedCapabilities(normalizeFeatures([feature]))).toEqual(expected);
   });
@@ -197,6 +229,32 @@ describe("capability-conflict", () => {
     ["a Polish client zone", ["Client zone with login", "Bez strefy klienta"], {}],
     ["Polish translations", ["Bez tłumaczeń", "Strona w dwóch językach"], {}],
     ["a customer login next to a staff login", ["Staff login", "Customer login", "No customer accounts"], {}],
+    // The whole site without accounts, however it is described.
+    ["a simple website", ["Simple company website without user accounts", "Customer accounts"], {}],
+    ["a modern website", ["Modern website without login", "Client portal with login"], {}],
+    ["a Polish company website", ["Prosta strona firmowa bez logowania", "Panel klienta z logowaniem"], {}],
+    ["a landing page", ["Landing page without registration", "Customer login"], {}],
+    ["a clinic website", ["Website for our clinic without user accounts", "Patient portal with login"], {}],
+    // A time or an emphasis does not narrow the negation.
+    ["for now", ["Online shop", "No online shop for now"], {}],
+    ["na razie", ["Sklep internetowy", "Bez sklepu na razie"], {}],
+    ["na start", ["Sklep internetowy", "Bez sklepu na start"], {}],
+    ["na tym etapie", ["Sklep internetowy", "Bez sklepu na tym etapie"], {}],
+    ["na razie (payments)", ["Płatności online kartą", "Bez płatności online na razie"], {}],
+    ["na początek", ["Zapis na newsletter", "Bez newslettera na początek"], {}],
+    ["for the moment", ["Live chat", "No live chat for the moment"], {}],
+    ["of any kind", ["Contact form", "No contact form of any kind"], {}],
+    ["on this website", ["Customer accounts", "No customer accounts on this website"], {}],
+    ["for patients", ["Patient portal with login", "No accounts for patients"], {}],
+    // Staff wording next to the visitors' accounts in one feature.
+    ["customer accounts and an admin panel", ["Customer accounts and admin panel", "No customer accounts"], {}],
+    ["a customer login with an admin panel", ["Customer login with an admin panel", "No customer accounts"], {}],
+    ["customer accounts managed by staff", ["Customer accounts managed by our staff", "No customer accounts"], {}],
+    ["Polish customer accounts and an admin panel", ["Konta klientów i panel administratora", "Bez kont klientów"], {}],
+    ["a login for staff and customers", ["Login for staff and customers", "No customer accounts"], {}],
+    ["a Polish login for staff and customers", ["Logowanie dla zespołu i klientów", "Bez kont klientów"], {}],
+    ["user accounts and an admin panel", ["User accounts and admin panel", "No user accounts"], {}],
+    ["a preferred CMS", ["Contact form", "No CMS"], { constraints: { preferredStack: "Next.js + Sanity" } }],
   ])("is raised when %s requires what a feature rules out", (_, features, extra) => {
     expect(conflicts(buildPlan(brief(features, extra)))).toContain("capability-conflict");
   });
@@ -240,6 +298,36 @@ describe("capability-conflict", () => {
     ["another map provider", ["Mapa dojazdu OpenStreetMap", "Bez Google Maps"]],
     ["another payment provider", ["Online donations", "No Stripe", "Payments via PayU"]],
     ["another shop platform", ["Online shop", "No Shopify"]],
+    // One untranslated section of a multilingual site.
+    ["an untranslated blog in a brief", ["Wersja angielska strony", "Blog firmowy bez tłumaczeń", "Formularz kontaktowy"]],
+    ["an untranslated blog", ["Strona wielojęzyczna", "Blog bez tłumaczeń"]],
+    ["a Polish-only blog", ["Strona wielojęzyczna", "Blog tylko po polsku, bez tłumaczeń"]],
+    ["untranslated news", ["Strona wielojęzyczna", "Aktualności bez tłumaczeń"]],
+    ["untranslated reviews", ["Strona wielojęzyczna", "Opinie klientów bez tłumaczeń"]],
+    ["no blog translations", ["Strona wielojęzyczna", "Bez tłumaczeń bloga"]],
+    ["no news translations", ["Strona wielojęzyczna", "Bez tłumaczeń aktualności"]],
+    ["no gallery translations", ["Strona wielojęzyczna", "Bez tłumaczeń galerii"]],
+    ["an untranslated English blog", ["Multilingual site", "Blog without translations"]],
+    // Logins of the client's own side next to ruled-out customer accounts.
+    ["an editors' login", ["Logowanie dla redakcji", "Bez kont klientów"]],
+    ["a team login", ["Logowanie dla zespołu", "Bez kont użytkowników"]],
+    ["a content editing panel", ["Panel do edycji treści z logowaniem", "Bez kont klientów"]],
+    ["a CMS login", ["Logowanie do panelu CMS", "Bez kont użytkowników"]],
+    ["the owner's login", ["Logowanie właściciela", "Bez kont użytkowników"]],
+    ["an intranet", ["Intranet z logowaniem dla zespołu", "Bez kont klientów"]],
+    ["a partner login", ["Logowanie dla partnerów", "Bez kont klientów"]],
+    ["an English team login", ["Team login", "No customer accounts"]],
+    ["an English editor login", ["Editor login", "No user registration"]],
+    ["a staff login for customer orders", ["Staff login to manage customer orders", "No customer accounts"]],
+    ["staff user accounts", ["Staff user accounts", "No customer accounts"]],
+    // Photos that may not be downloaded next to another download.
+    ["no photo downloads next to a price list", ["Portfolio z galerią zdjęć", "Cennik do pobrania w PDF", "Bez pobierania zdjęć"]],
+    ["a gallery without photo downloads", ["Cennik do pobrania w PDF", "Galeria realizacji, bez pobierania zdjęć"]],
+    ["no English photo downloads", ["Price list download (PDF)", "No photo downloads"]],
+    ["no support chat next to a live chat", ["Live chat", "No support chat"]],
+    ["no support forms next to a contact form", ["Contact form", "No support forms"]],
+    ["a calculator without login", ["Customer accounts", "Price calculator without login"]],
+    ["a public login exemption", ["Client portal with login", "No login for visitors"]],
   ])("is not raised for %s", (_, features) => {
     expect(conflicts(buildPlan(brief(features)))).toEqual([]);
   });
@@ -256,6 +344,12 @@ describe("project-type-conflict", () => {
     ["portfolio", "Client login"],
     ["blog-content", "Member accounts"],
     ["landing-page", "Magic link login"],
+    // A link that belongs to accounts built here.
+    ["landing-page", "Customer login with password reset link"],
+    ["marketing-site", "Member registration with e-mail confirmation link"],
+    ["portfolio", "Client login (link in the main menu)"],
+    ["landing-page", "Strefa klienta z logowaniem, link w menu"],
+    ["landing-page", "Login with a link to reset the password"],
   ])("is raised for an explicit %s with %s", (type, feature) => {
     expect(conflicts(buildPlan(brief([feature], { type })))).toEqual(["project-type-conflict"]);
   });
@@ -271,6 +365,7 @@ describe("project-type-conflict", () => {
     // A link to a login in another system builds no accounts.
     ["landing-page", "Login link to the app"],
     ["marketing-site", "Link do logowania do systemu zamówień"],
+    ["marketing-site", "Link to customer login in our CRM"],
   ])("is not raised for %s with %s", (type, feature) => {
     expect(conflicts(buildPlan(brief([feature], type ? { type } : {})))).toEqual([]);
   });
@@ -314,6 +409,8 @@ describe("preferred-stack-conflict", () => {
     // The required platform is the one it rules out.
     ["Next.js, not WordPress", ["WordPress"]],
     ["Astro instead of WordPress", ["WordPress"]],
+    ["Next.js zamiast WordPressa", ["WordPress"]],
+    ["Next.js, never WordPress", ["WordPress"]],
   ])("is raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([
       "preferred-stack-conflict",
@@ -341,6 +438,9 @@ describe("preferred-stack-conflict", () => {
     // A platform it rules out fills no layer; one fitting alternative is enough.
     ["Next.js, not WordPress", ["Sanity"]],
     ["No WordPress", ["Next.js"]],
+    ["Instead of WordPress use Nuxt", ["Nuxt"]],
+    ["Zamiast WordPressa Next.js", ["Next.js"]],
+    ["Next.js, Nuxt or Astro", ["Nuxt"]],
     ["WordPress or Astro", ["Astro"]],
   ])("is not raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([]);

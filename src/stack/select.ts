@@ -22,8 +22,34 @@ export const DEFAULT_TESTING: readonly string[] = [
 
 const STATIC_HOSTING =
   "Static hosting with free tier (Cloudflare Pages / Netlify / Vercel) — final choice and account owned by client";
-const GIT_CMS = "Git-based CMS (Decap CMS / Keystatic) — free";
-const HEADLESS_CMS = "Headless CMS for editorial content (Sanity free tier / Payload, open-source)";
+/** Options of the rule-based CMSs: `name` is the KNOWN_PLATFORMS name, `label` the stack.cms wording. */
+const GIT_CMS_OPTIONS = [
+  { name: "Decap CMS", label: "Decap CMS" },
+  { name: "Keystatic", label: "Keystatic" },
+] as const;
+const HEADLESS_CMS_OPTIONS = [
+  { name: "Sanity", label: "Sanity free tier" },
+  { name: "Payload CMS", label: "Payload, open-source" },
+] as const;
+
+function cmsOptions(
+  options: readonly { name: string; label: string }[],
+  excluded: ReadonlySet<string>,
+): string {
+  const allowed = options.filter((option) => !excluded.has(option.name)).map((option) => option.label);
+  return allowed.length > 0 ? allowed.join(" / ") : "chosen in the architecture workflow";
+}
+
+/** Rule-based CMS of a content site, without the options the client rules out. */
+function gitCms(excluded: ReadonlySet<string>): string {
+  return `Git-based CMS (${cmsOptions(GIT_CMS_OPTIONS, excluded)}) — free`;
+}
+
+/** Rule-based CMS of a shop or application, without the options the client rules out. */
+function headlessCms(excluded: ReadonlySet<string>): string {
+  return `Headless CMS for editorial content (${cmsOptions(HEADLESS_CMS_OPTIONS, excluded)})`;
+}
+
 const SERVERLESS_HOSTING =
   "Serverless hosting with free tier (Cloudflare Pages / Netlify / Vercel functions) — final choice and account owned by client";
 const NEXT = "Next.js (App Router)";
@@ -105,21 +131,77 @@ export function mustUsePlatforms(brief: ProjectBrief): KnownPlatform[] {
 }
 
 /**
- * What constraints.preferredStack rules out ("Next.js, not WordPress", "Astro instead of
- * WordPress"): the negating words and what follows them, up to punctuation, a "+" or a joining word.
+ * What constraints.preferredStack rules out ("Next.js, not WordPress", "Astro instead of WordPress",
+ * "Next.js, don't use WordPress"): the negating words with the verbs after them and what follows, up
+ * to punctuation, a "+", a joining word or a word that introduces the wanted stack ("Instead of
+ * WordPress use Next.js", "Nie WordPress tylko Next.js"). WooCommerce is a WordPress plugin, so
+ * "not WordPress with WooCommerce" rules out both.
  */
 const RULED_OUT =
-  /(?<![\p{L}\p{N}])(?:not(?!\s+only)|no|without|instead of|rather than|nie(?!\s+tylko)|bez|zamiast)(?![\p{L}\p{N}-])[^,;()+]*?(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|with|ale|lecz|z)\s|$)/giu;
+  /(?<![\p{L}\p{N}])(?:(?:we|please|proszę)\s+)*(?:not(?!\s+only)|do\s+not|don['’]?t|never|avoid|anything\s+but|no|without|instead\s+of|rather\s+than|nie(?!\s+tylko)|nigdy(?:\s+nie)?|bez|zamiast)(?![\p{L}\p{N}-])(?:\s+(?:want|need|to|use|using|chcemy|używa\p{L}*|uzywa\p{L}*)(?![\p{L}\p{N}-]))*[^,;()+]*?(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|with|ale|lecz|z|use|tylko|użyj|uzyj)\s|$)(?:(?<=wordpress\p{L}*\s*)\s*(?:with|z|\+)\s*woocommerce(?![\p{L}\p{N}]))?/giu;
+/** Openers of RULED_OUT that name a replaced platform, which the wanted one may follow directly. */
+const REPLACED = /^(?:(?:we|please|proszę)\s+)*(?:instead|rather|zamiast)/iu;
+/** A negated decision, which rules out none of the platforms after it ("No preference between Shopify and Medusa"). */
+const UNDECIDED = /(?:preferen|sure|know|decided|opinion|necessarily|wiem|pewn|koniecznie)/i;
+/** Joins several replaced platforms ("Instead of WordPress and Joomla ..."). */
+const REPLACED_LIST = /(?:^|\s)(?:and|or|nor|i|oraz|lub|albo|ani)\s|[/&]/i;
 /** Separates alternatives ("WordPress or Astro"): one of them is built, not both. */
 const ALTERNATIVE = /[\s(](?:or|lub|albo)\s/i;
+/** Says which side of a pair a framework is ("Next.js front end, Django API"): not an alternative to the other. */
+const STACK_SIDE = /(?<![a-z])(?:front|back|api)/i;
+
+/**
+ * End of the part of a RULED_OUT match that is ruled out. After "instead of" the wanted stack may
+ * follow without any separator ("Zamiast WordPressa Next.js"): when no platform is named before the
+ * match, only the first one in it (and those listed with it) is replaced.
+ */
+function ruledOutEnd(match: string, before: string): number {
+  if (!REPLACED.test(match) || before.search(PLATFORM_NAME) >= 0) return match.length;
+  const [first, ...others] = [...match.matchAll(PLATFORM_NAME)];
+  if (first === undefined) return match.length;
+  let last = first;
+  for (const next of others) {
+    const end = last.index + last[0].length;
+    const plugin = /^wordpress/i.test(last[0]) && /^woocommerce/i.test(next[0]);
+    if (!plugin && !REPLACED_LIST.test(match.slice(end, next.index))) return end;
+    last = next;
+  }
+  return match.length;
+}
+
+/** A stack text without what it rules out, and the ruled-out parts. */
+function splitRuledOut(text: string): { affirmed: string; ruledOut: string[] } {
+  const ruledOut: string[] = [];
+  const affirmed = text.replace(RULED_OUT, (match: string, offset: number) => {
+    const end = ruledOutEnd(match, text.slice(0, offset));
+    // The base form of a declined name ("WordPressa") is the one KNOWN_PLATFORMS lists.
+    ruledOut.push(UNDECIDED.test(match) ? "" : match.slice(0, end).replace(PLATFORM_NAME, "$1"));
+    return ` ${match.slice(end)}`;
+  });
+  return { affirmed, ruledOut };
+}
+
+/**
+ * Split a stack text at its alternatives. In "Next.js, Nuxt or Astro" the commas before the "or"
+ * separate alternatives too, when each part names a framework and none says which side of a pair it
+ * is: "Next.js, Sanity or Strapi" and "Next.js front end, Laravel API or Django" stay together.
+ */
+function splitAlternatives(text: string): string[] {
+  const [first = "", ...others] = text.split(ALTERNATIVE);
+  const listed = first.split(",").filter((part) => part.trim() !== "");
+  const isList =
+    others.length > 0 && listed.every((part) => knownFrameworks(part).length > 0 && !STACK_SIDE.test(part));
+  return [...(isList ? listed : [first]), ...others].map((part) => part.trim());
+}
 
 /** The wanted alternatives of a stack text, without what it rules out; empty when it names nothing wanted. */
 function wantedAlternatives(text: string): string[] {
-  const affirmed = text.replace(RULED_OUT, " ");
-  if (affirmed === text) return text.split(ALTERNATIVE).map((part) => part.trim());
-  return affirmed
-    .split(ALTERNATIVE)
-    .map((part) => part.replace(/^(?:[\s,;.()+–—-]|(?:but|ale|lecz)\s)+|[\s,;()+–—-]+$/gi, ""))
+  const { affirmed, ruledOut } = splitRuledOut(text);
+  if (ruledOut.length === 0) return splitAlternatives(text);
+  return splitAlternatives(affirmed)
+    .map((part) =>
+      part.replace(/^(?:[\s,;.()+–—-]|(?:but|ale|lecz|use|tylko|użyj|uzyj)\s)+|[\s,;.()+–—-]+$/gi, ""),
+    )
     .filter((part) => part !== "");
 }
 
@@ -148,7 +230,7 @@ export function preferredStack(brief: ProjectBrief): PreferredStack | undefined 
     text,
     alternatives:
       fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)],
-    ruledOut: platformsIn(text.match(RULED_OUT) ?? [])
+    ruledOut: platformsIn(splitRuledOut(text).ruledOut)
       .map((platform) => platform.name)
       .filter((name) => !wanted.has(name)),
   };
@@ -179,9 +261,39 @@ export function preferredCommerce(brief: ProjectBrief): KnownPlatform | undefine
   return firstPreferred(brief, (platform) => platform.layer === "commerce");
 }
 
-/** The first platform the preferred alternatives name that passes `test`. */
+/**
+ * The CMS or hosted site builder constraints.preferredStack names, unless constraints.mustUse
+ * requires one. A CMS that is itself a framework (WordPress) is applied by reconcileFramework, and a
+ * site builder replaces the framework, so it counts only in the chosen alternative.
+ */
+export function preferredCms(brief: ProjectBrief): KnownPlatform | undefined {
+  if (mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
+    return undefined;
+  }
+  return (
+    firstPreferred(brief, (platform) => platform.layer === "cms" && knownFrameworks(platform.name).length === 0) ??
+    platformsIn([chosenAlternative(brief) ?? ""]).find((platform) => platform.layer === "builder")
+  );
+}
+
+/** The preferred alternative that is built: the first one naming a framework, else the first. */
+function chosenAlternative(brief: ProjectBrief): string | undefined {
+  const alternatives = preferredStack(brief)?.alternatives ?? [];
+  return alternatives.find((option) => knownFrameworks(option).length > 0) ?? alternatives[0];
+}
+
+/**
+ * The first platform that passes `test` in the chosen preferred alternative, then in those that name
+ * no framework ("Next.js, Sanity or Strapi"). An alternative naming another framework is not built,
+ * and neither are its platforms ("WordPress + WooCommerce or Next.js" with Next.js required).
+ */
 function firstPreferred(brief: ProjectBrief, test: (platform: KnownPlatform) => boolean): KnownPlatform | undefined {
-  for (const option of preferredStack(brief)?.alternatives ?? []) {
+  const chosen = chosenAlternative(brief);
+  if (chosen === undefined) return undefined;
+  const others = (preferredStack(brief)?.alternatives ?? []).filter(
+    (option) => option !== chosen && knownFrameworks(option).length === 0,
+  );
+  for (const option of [chosen, ...others]) {
     const found = platformsIn([option]).find(test);
     if (found !== undefined) return found;
   }
@@ -204,6 +316,29 @@ export function migrationSourcePlatforms(
   return platformsIn(texts).filter((platform) => platform.layer !== "framework" && !required.has(platform.name));
 }
 
+/**
+ * Names of the known platforms the rules must not recommend: the commerce platforms the client
+ * migrates away from and what constraints.preferredStack rules out ("Next.js, not Shopify"; with
+ * WordPress also its plugin WooCommerce, unless that is wanted), except those constraints.mustUse
+ * requires. Used by the stack and the dependencies alike.
+ */
+export function excludedPlatforms(
+  brief: ProjectBrief,
+  profile: Pick<ProjectProfile, "type" | "hasExistingSite">,
+): ReadonlySet<string> {
+  const sources = migrationSourcePlatforms(brief, profile).filter((platform) => platform.layer === "commerce");
+  const preferred = preferredStack(brief);
+  const excluded = new Set([...sources.map((platform) => platform.name), ...(preferred?.ruledOut ?? [])]);
+  if (
+    preferred?.ruledOut.includes("WordPress") === true &&
+    !platformsIn(preferred.alternatives).some((platform) => platform.name === "WooCommerce")
+  ) {
+    excluded.add("WooCommerce");
+  }
+  for (const platform of mustUsePlatforms(brief)) excluded.delete(platform.name);
+  return excluded;
+}
+
 /** A commerce option: `name` is its KNOWN_PLATFORMS name, `label` the stack.data wording. */
 interface CommerceOption {
   name: string;
@@ -211,28 +346,42 @@ interface CommerceOption {
 }
 
 /** Managed and self-hosted commerce options, in preference order (first is the default). */
-const MANAGED_COMMERCE: readonly [CommerceOption, ...CommerceOption[]] = [
+const MANAGED_COMMERCE: readonly CommerceOption[] = [
   { name: "Shopify", label: "Shopify Storefront API (managed)" },
   { name: "BigCommerce", label: "BigCommerce (managed, headless API)" },
 ];
-const SELF_HOSTED_COMMERCE: readonly [CommerceOption, ...CommerceOption[]] = [
+const SELF_HOSTED_COMMERCE: readonly CommerceOption[] = [
   { name: "Medusa", label: "Medusa (open-source, self-hosted)" },
   { name: "Saleor", label: "Saleor (open-source, self-hosted)" },
 ];
 
-function firstAllowed(
-  options: readonly [CommerceOption, ...CommerceOption[]],
-  excluded: ReadonlySet<string>,
-): CommerceOption {
-  return options.find((option) => !excluded.has(option.name)) ?? options[0];
+/** The first option that is not excluded; undefined when every one is. */
+function firstAllowed(options: readonly CommerceOption[], excluded: ReadonlySet<string>): CommerceOption | undefined {
+  return options.find((option) => !excluded.has(option.name));
 }
 
 /**
- * Example managed commerce platform for the commerce-platform account: Shopify, or BigCommerce when
- * the client is migrating away from Shopify.
+ * Example commerce platform for the commerce-platform account: the first managed or self-hosted
+ * option that is not excluded (see excludedPlatforms), undefined when every one is.
  */
-export function managedCommerceExample(excluded: ReadonlySet<string> = new Set()): string {
-  return firstAllowed(MANAGED_COMMERCE, excluded).name;
+export function commerceExample(kind: "managed" | "self-hosted", excluded: ReadonlySet<string>): string | undefined {
+  return firstAllowed(kind === "managed" ? MANAGED_COMMERCE : SELF_HOSTED_COMMERCE, excluded)?.name;
+}
+
+/** The self-hosted commerce platform a data layer names, if any. */
+function selfHostedIn(data: string | null): string | undefined {
+  return SELF_HOSTED_COMMERCE.find((option) => data?.includes(option.name))?.name;
+}
+
+/** Hosting a self-hosted commerce platform needs: Medusa is a Node application, Saleor is not. */
+function selfHostedHosting(name: string): string {
+  return `${name === "Medusa" ? "Node" : "container"} hosting for ${name}`;
+}
+
+/** Hosting of the rule-based shop front end, plus that of a self-hosted platform its data layer names. */
+function commerceHosting(data: string | null): string {
+  const selfHosted = selfHostedIn(data);
+  return `Vercel / Netlify (serverless)${selfHosted === undefined ? "" : ` or ${selfHostedHosting(selfHosted)}`}`;
 }
 
 function has(profile: ProjectProfile, capability: Capability): boolean {
@@ -244,8 +393,8 @@ function needsCms(profile: ProjectProfile): boolean {
   return has(profile, "cms") || has(profile, "blog");
 }
 
-function contentSiteStack(profile: ProjectProfile): Draft {
-  const cms = needsCms(profile) ? GIT_CMS : null;
+function contentSiteStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
+  const cms = needsCms(profile) ? gitCms(excluded) : null;
   const rationale = [
     "Astro: content-focused, ships zero JavaScript by default — best Core Web Vitals and SEO for content sites.",
     "Static output keeps hosting free and operations minimal.",
@@ -272,11 +421,13 @@ function contentSiteStack(profile: ProjectProfile): Draft {
 /**
  * Commerce data layer phrasing depends on budget: low budgets get a managed hosted platform to
  * minimise operations, high budgets get a headless setup for flexibility. Platforms the client is
- * migrating away from (`excluded`) are replaced by the next option.
+ * migrating away from or rules out (`excluded`) are replaced by the next option.
  */
 function commerceData(budgetTier: ProjectProfile["budgetTier"], excluded: ReadonlySet<string>): string {
-  const managed = firstAllowed(MANAGED_COMMERCE, excluded).label;
-  const selfHosted = firstAllowed(SELF_HOSTED_COMMERCE, excluded).label;
+  const undecided = "chosen in the architecture workflow";
+  const managed = firstAllowed(MANAGED_COMMERCE, excluded)?.label ?? `a managed commerce platform ${undecided}`;
+  const selfHosted =
+    firstAllowed(SELF_HOSTED_COMMERCE, excluded)?.label ?? `an open-source, self-hosted platform ${undecided}`;
   switch (budgetTier) {
     case "low":
       return `Commerce platform: ${managed} — managed hosted platform recommended to minimise ops; ${selfHosted} as alternative`;
@@ -296,15 +447,16 @@ function commerceStack(profile: ProjectProfile, excluded: ReadonlySet<string>): 
         ? "High budget: headless commerce gives full control over UX, integrations and data model."
         : "Medium budget: managed platform by default, headless open-source option if custom logic grows.",
   ];
-  const cms = needsCms(profile) ? HEADLESS_CMS : null;
+  const cms = needsCms(profile) ? headlessCms(excluded) : null;
   if (cms) rationale.push("Headless CMS separates editorial content from the commerce catalogue.");
+  const data = commerceData(profile.budgetTier, excluded);
   return {
     framework: NEXT,
     language: "TypeScript",
     styling: "Tailwind CSS",
     cms,
-    hosting: "Vercel / Netlify (serverless) or Node hosting for Medusa",
-    data: commerceData(profile.budgetTier, excluded),
+    hosting: commerceHosting(data),
+    data,
     testing: [...DEFAULT_TESTING],
     rationale,
     alternatives: [
@@ -316,13 +468,13 @@ function commerceStack(profile: ProjectProfile, excluded: ReadonlySet<string>): 
   };
 }
 
-function webAppStack(profile: ProjectProfile): Draft {
+function webAppStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
   const rationale = [
     "Next.js (App Router): full-stack React with server components, route handlers and server actions.",
     "PostgreSQL with Drizzle ORM: type-safe schema and migrations; free managed tiers (Supabase / Neon) for start.",
     "Authentication: Auth.js or Supabase Auth (open-source, no per-user licence cost).",
   ];
-  const cms = needsCms(profile) ? HEADLESS_CMS : null;
+  const cms = needsCms(profile) ? headlessCms(excluded) : null;
   if (cms) rationale.push("Headless CMS for marketing/editorial pages alongside the application.");
   return {
     framework: NEXT,
@@ -347,8 +499,8 @@ function webAppStack(profile: ProjectProfile): Draft {
  * Astro stays, but checkout-session and webhook endpoints need on-demand (server) routes, so the
  * site is deployed with a serverless adapter instead of as purely static output.
  */
-function serverContentStack(profile: ProjectProfile): Draft {
-  const draft = contentSiteStack(profile);
+function serverContentStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
+  const draft = contentSiteStack(profile, excluded);
   draft.hosting = SERVERLESS_HOSTING;
   draft.rationale[1] =
     "Payments need server endpoints (checkout session, provider webhooks, refunds): Astro with a serverless adapter renders those routes on demand while content pages stay prerendered.";
@@ -363,9 +515,9 @@ function serverContentStack(profile: ProjectProfile): Draft {
 function baseStack(profile: ProjectProfile, excluded: ReadonlySet<string>): Draft {
   let draft: Draft;
   if (profile.type === "e-commerce" || has(profile, "e-commerce")) draft = commerceStack(profile, excluded);
-  else if (profile.type === "web-application" || has(profile, "user-accounts")) draft = webAppStack(profile);
-  else if (isDynamicProfile(profile)) draft = serverContentStack(profile);
-  else draft = contentSiteStack(profile);
+  else if (profile.type === "web-application" || has(profile, "user-accounts")) draft = webAppStack(profile, excluded);
+  else if (isDynamicProfile(profile)) draft = serverContentStack(profile, excluded);
+  else draft = contentSiteStack(profile, excluded);
 
   if (profile.type === "modernization") {
     draft.rationale.push("Final stack confirmed after the audit workflow; content migration from existing site.");
@@ -431,6 +583,18 @@ const FRAMEWORK_PROFILES: readonly FrameworkProfile[] = [
   { terms: ["spring boot", "spring framework"], name: "Spring", language: "Java", server: true },
   { terms: ["phoenix"], name: "Phoenix", language: "Elixir", server: true },
 ];
+
+/**
+ * A known platform or framework in raw text, also declined in Polish ("WordPressa", "Drupalem"):
+ * group 1 is the name without the ending. Longest terms first, so "Next.js" is not cut short.
+ */
+const PLATFORM_NAME = new RegExp(
+  `(?<![\\p{L}\\p{N}])(${[...KNOWN_PLATFORMS.map((platform) => platform.term), ...FRAMEWORK_PROFILES.flatMap((profile) => profile.terms)]
+    .sort((a, b) => b.length - a.length)
+    .map((term) => term.replace(/\./g, "\\."))
+    .join("|")})(?:['’]?(?:a|em|ie|u|owi))?(?![\\p{L}\\p{N}])`,
+  "giu",
+);
 
 /**
  * A value that is only "Next", optionally with a version or "App Router" ("Next", "next 14",
@@ -565,8 +729,8 @@ const VITEST = "Vitest";
  *
  * - The language follows the site framework; the unit-test runner follows each language.
  * - A server framework replaces the rule-based static or serverless hosting, and a CMS framework or
- *   a server framework replaces the rule-based CMS as before (a CMS required by constraints.mustUse
- *   is never changed here).
+ *   a server framework replaces the rule-based CMS (`ruleCms`, null when the layer holds none or one
+ *   that constraints.mustUse requires or constraints.preferredStack names: those never change here).
  * - The data layer and auth belong to the server back end, or to the site framework without one:
  *   when that is not TypeScript, Drizzle ORM is replaced by its ORM, or, for a static site
  *   generator (Hugo, Jekyll) with no back end, by an ORM chosen with a separate back end, which a
@@ -580,6 +744,7 @@ function reconcileFramework(
   ruleFramework: string,
   ruleLines: ReadonlySet<string>,
   dynamic: boolean,
+  ruleCms: string | null,
 ): string[] {
   const rule = frameworkProfiles(ruleFramework)[0];
   const named = frameworkProfiles(draft.framework);
@@ -631,14 +796,13 @@ function reconcileFramework(
   }
 
   if (server !== undefined) {
-    // Decided by the data layer: a commerce platform fixed by the brief replaced the Medusa option.
-    const medusa = !draft.data?.includes("Medusa")
-      ? ""
-      : /Medusa \((?:required by )?constraints\./.test(draft.data)
-        ? " (plus Node hosting for Medusa)"
-        : " (plus Node hosting for Medusa if it is chosen)";
+    // Decided by the data layer: a commerce platform fixed by the brief replaced the self-hosted option.
+    const selfHosted = selfHostedIn(draft.data);
+    const fixed = /\((?:required by )?constraints\./.test(draft.data ?? "");
+    const shopHosting =
+      selfHosted === undefined ? "" : ` (plus ${selfHostedHosting(selfHosted)}${fixed ? "" : " if it is chosen"})`;
     const front = frontEnd !== undefined ? `, with the ${frontEnd.name} front end on static or serverless hosting or served by it` : "";
-    draft.hosting = `Application hosting for ${server.name} (${server.language}): PaaS or VPS${front} — final choice and account owned by client${medusa}`;
+    draft.hosting = `Application hosting for ${server.name} (${server.language}): PaaS or VPS${front} — final choice and account owned by client${shopHosting}`;
     obsolete.push((line) => line.startsWith("Static output") || line.startsWith("Payments need server endpoints"));
     notes.push(
       `${server.name} needs an application server (${server.language}), so it replaces the rule-based static or serverless hosting.`,
@@ -646,8 +810,7 @@ function reconcileFramework(
   }
 
   const cmsOwner = named.find((profile) => profile.cms === true) ?? server;
-  const ruleCms = draft.cms === GIT_CMS || draft.cms === HEADLESS_CMS ? draft.cms : null;
-  if (cmsOwner !== undefined && ruleCms !== null && (cmsOwner.cms === true || ruleCms === GIT_CMS)) {
+  if (cmsOwner !== undefined && ruleCms !== null && (cmsOwner.cms === true || ruleCms.startsWith("Git-based CMS"))) {
     draft.alternatives.unshift(`${ruleCms} (rule-based recommendation)`);
     draft.cms =
       cmsOwner.cms === true
@@ -846,9 +1009,9 @@ function preferredFramework(draft: Draft, brief: ProjectBrief, preferred: Prefer
 }
 
 /**
- * Apply the commerce platform and CMS that constraints.preferredStack names to layers that hold a
- * rule-based choice and no platform required by constraints.mustUse. A CMS that is itself a
- * framework (WordPress) is applied by reconcileFramework.
+ * Apply the commerce platform and the CMS or site builder that constraints.preferredStack names,
+ * unless constraints.mustUse requires one for that layer (preferredCommerce, preferredCms). The CMS
+ * is set also when the rules chose none, or named it as one option of several.
  */
 function applyPreferredPlatforms(draft: Draft, brief: ProjectBrief): void {
   const commerce = preferredCommerce(brief);
@@ -857,22 +1020,55 @@ function applyPreferredPlatforms(draft: Draft, brief: ProjectBrief): void {
     draft.data = `Commerce platform: ${commerce.name} (constraints.preferredStack)`;
     draft.rationale.push(`${commerce.name} is named in constraints.preferredStack and replaces the rule-based commerce platform.`);
   }
-  const cmsRequired = mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder");
-  const cms = firstPreferred(brief, (platform) => platform.layer === "cms" && knownFrameworks(platform.name).length === 0);
-  if (cms !== undefined && !cmsRequired && draft.cms !== null && !names(draft.cms, cms)) {
-    draft.alternatives.unshift(`${draft.cms} (rule-based recommendation)`);
-    draft.rationale.push(`${cms.name} is named in constraints.preferredStack and replaces the rule-based CMS (${draft.cms}).`);
-    draft.cms = `${cms.name} (constraints.preferredStack)`;
+  const cms = preferredCms(brief);
+  if (cms === undefined) return;
+  const replaced = draft.cms === null ? "is the CMS" : `replaces the rule-based CMS (${draft.cms})`;
+  if (draft.cms !== null) draft.alternatives.unshift(`${draft.cms} (rule-based recommendation)`);
+  if (cms.layer === "builder") {
+    draft.cms = `${cms.name} (hosted site builder, constraints.preferredStack)`;
+    draft.rationale.push(
+      `${cms.name} (a hosted site builder) is named in constraints.preferredStack and ${replaced}; whether its own hosting also replaces the recommended one is decided in the architecture workflow.`,
+    );
+    return;
   }
+  // Decap and Keystatic edit the site's repository, so they need no workspace of their own.
+  const kind = GIT_CMS_OPTIONS.some((option) => option.name === cms.name) ? "Git-based CMS, " : "";
+  draft.cms = `${cms.name} (${kind}constraints.preferredStack)`;
+  draft.rationale.push(`${cms.name} is named in constraints.preferredStack and ${replaced}.`);
+}
+
+/** Site frameworks the rules fall back to when the client rules out the rule-based one, in order. */
+const FALLBACK_FRAMEWORKS = [
+  { name: "Next.js", label: NEXT },
+  { name: "SvelteKit", label: "SvelteKit" },
+  { name: "Nuxt", label: "Nuxt" },
+] as const;
+
+/**
+ * Replace a rule-based framework that constraints.preferredStack rules out ("Not Astro") when nothing
+ * the client names replaces it. It is still a rule-based choice, so the stack is not `overridden`; the
+ * constraint note says why it differs. Returns whether it was replaced.
+ */
+function replaceRuledOutFramework(draft: Draft, excluded: ReadonlySet<string>): boolean {
+  const current = frameworkProfiles(draft.framework)[0];
+  if (current === undefined || !excluded.has(current.name)) return false;
+  const next = FALLBACK_FRAMEWORKS.find((option) => !excluded.has(option.name));
+  draft.framework = next?.label ?? "Site framework chosen in the architecture workflow";
+  if (next !== undefined) draft.alternatives = draft.alternatives.filter((line) => !line.startsWith(next.name));
+  draft.constraintNotes.push(
+    `${current.name}, the rule-based framework, is ruled out by constraints.preferredStack: ${next === undefined ? "a site framework is chosen in the architecture workflow" : `${next.name}, the next option, is recommended instead`}.`,
+  );
+  return true;
 }
 
 /** Select the recommended stack for a project. Pure and deterministic. */
 export function selectStack(brief: ProjectBrief, profile: ProjectProfile): StackRecommendation {
   const sources = migrationSourcePlatforms(brief, profile);
-  const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
+  const excluded = excludedPlatforms(brief, profile);
   const draft = baseStack(profile, excluded);
   const ruleFramework = draft.framework;
   const ruleCms = draft.cms;
+  const ruleHosting = draft.hosting;
   const ruleLines = new Set(draft.rationale);
   const commerce = draft.data !== null && draft.data.startsWith("Commerce platform:");
   for (const platform of sources) {
@@ -887,6 +1083,7 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
   const preferred = preferredStack(brief);
   const overriding = preferred !== undefined && preferred.alternatives.length > 0;
   if (overriding) draft.framework = preferredFramework(draft, brief, preferred);
+  const replaced = !overriding && replaceRuledOutFramework(draft, excluded);
   draft.rationale.push(...draft.constraintNotes);
 
   if (overriding) {
@@ -901,13 +1098,24 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     applyPreferredPlatforms(draft, brief);
   } else if (preferred !== undefined) {
     draft.rationale.push(
-      `constraints.preferredStack ("${preferred.text}") names no wanted stack, only what to avoid: the framework is not overridden by it.`,
+      `constraints.preferredStack ("${preferred.text}") names no wanted stack, only what to avoid${replaced ? "" : ": the framework is not overridden by it"}.`,
     );
   }
 
   // The rules' framework lines are superseded, not listed first, and the language, hosting and
-  // CMS follow the final framework.
-  const superseded = reconcileFramework(draft, ruleFramework, ruleLines, isDynamicProfile(profile));
+  // CMS follow the final framework. The rule-based CMS value may name a required one ("Decap CMS").
+  const cmsRequired = mustUsePlatforms(brief).some((platform) => platform.layer === "cms" && names(draft.cms, platform));
+  const superseded = reconcileFramework(
+    draft,
+    ruleFramework,
+    ruleLines,
+    isDynamicProfile(profile),
+    draft.cms === ruleCms && !cmsRequired ? ruleCms : null,
+  );
+  // The self-hosted platform's hosting follows the final data layer: a fixed Shopify needs no Medusa hosting.
+  if (commerce && draft.hosting === ruleHosting) draft.hosting = commerceHosting(draft.data);
+  // What the client rules out is no alternative either.
+  draft.alternatives = draft.alternatives.filter((line) => !platformsIn([line]).some((platform) => excluded.has(platform.name)));
 
   // A rule-based CMS line is obsolete whatever replaced that CMS (constraints.mustUse, the preferred
   // stack), not only when the framework did.

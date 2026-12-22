@@ -2201,6 +2201,11 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     // "needed" at the end of the negation, or before a time word only, names nothing wanted.
     ["No AI configurator needed", "excluded"],
     ["No AI configurator needed yet", "excluded"],
+    ["No configurator needed anymore", "excluded"],
+    ["No calculator required here", "excluded"],
+    ["No configurator needed currently", "excluded"],
+    ["No configurator needed please", "excluded"],
+    ["No mobile app needed thanks", "excluded"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });
