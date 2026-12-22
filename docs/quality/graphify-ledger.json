@@ -1912,6 +1912,137 @@
         "test:tests/merge-gate-policy-text.test.ts › GF-0067 a document that wraps the ledger-only phrase across lines still states it",
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged"
       ]
+    },
+    {
+      "id": "GF-0070",
+      "title": "The front-matter name check fails on CRLF files, so the agent and Skill name test breaks on Windows checkouts with CRLF line endings",
+      "aliases": [],
+      "graphifyKeys": [
+        "e25d9a059e527a780e234dc7c1f520e767b60006129036d26ceda1725618963d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344060"
+      ],
+      "file": "tests/workflows.test.ts",
+      "symbol": "frontMatterName",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: the front matter is read by one helper, frontMatterOf in tests/agent-tools.ts, which accepts LF and CRLF line ends and parses the YAML; tests/workflows.test.ts uses it for the agent and Skill names. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/agent-instructions.test.ts › the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\"",
+        "test:tests/workflows.test.ts › derives the known agents and Skills from .claude/, each named as its file"
+      ]
+    },
+    {
+      "id": "GF-0071",
+      "title": "The claim that no other agent has Microsoft 365 tools is checked only for four hardcoded agent names",
+      "aliases": [],
+      "graphifyKeys": [
+        "8817491d33bfd741a364720a98c5e74aa55b03b0a764a31077d24d0b7324e57a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344130"
+      ],
+      "file": "tests/m365-client-data.test.ts",
+      "symbol": "agentTools",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: the test takes the agents from the files in .claude/agents (agentNames in tests/agent-tools.ts) instead of a list of four names, so a new agent with a Microsoft 365 tool fails it. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/m365-client-data.test.ts › writes only from the main session; the only agent with Microsoft 365 tools reads"
+      ]
+    },
+    {
+      "id": "GF-0072",
+      "title": "An empty `- ` item in a YAML tools list becomes a tool named \"null\" instead of being rejected or dropped",
+      "aliases": [],
+      "graphifyKeys": [
+        "d02bb9b9f85c9d6a7d85b5dc090faedbb18d0b8ad1546adbd89b3217ab8ae080"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344144"
+      ],
+      "file": "tests/agent-tools.ts",
+      "symbol": "toolsOf",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: toolsOf refuses a list item that is not text, an empty one included, instead of turning it into a tool called \"null\". Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/agent-instructions.test.ts › the tool lists are read in both YAML forms, and a missing list is an error, not \"no tools\""
+      ]
+    },
+    {
+      "id": "GF-0073",
+      "title": "Progress-row check can silently drop the last row when the Progress section is the file's final section",
+      "aliases": [],
+      "graphifyKeys": [
+        "1823318751cdab471c97d8ca2ff0d83220c244ca928008a8e7d10016dcf1a076"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344175"
+      ],
+      "file": "tests/roadmap.test.ts",
+      "symbol": "progress",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts reads the Progress section up to the next level-2 heading or the end of the file; both Progress tests use it. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
+      ]
+    },
+    {
+      "id": "GF-0074",
+      "title": "Progress-row regex requires exactly three cells, so a Progress table with more columns makes every PR look missing",
+      "aliases": [],
+      "graphifyKeys": [
+        "4ba521d9b1b970be4a0188e41cdd2d9a4919411bf37699dea70e3d2a5550282d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/7#discussion_r5015344207"
+      ],
+      "file": "tests/roadmap.test.ts",
+      "symbol": "rows",
+      "category": "bug",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "69e466b2ddcc9c0e78e4d4c83c10e73066c22f635be3ac0bb82a1ad41c1cdfc1"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 4536a1e: progressRows in tests/roadmap.test.ts finds the PR and State cells by the header's column names, so a further column changes nothing, and a table without them is an error. Graphify's gate for this review (review_status for PR #7 at 69e466b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/roadmap.test.ts › reads the Progress table up to the end of the file, by its column names"
+      ]
     }
   ]
 }
