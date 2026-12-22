@@ -54,10 +54,10 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`, see Plan contract below) |
 | `src/report/` | Markdown rendering |
 | `src/cli.ts` | `nexora plan | validate | workflows | documents` |
-| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
+| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `ProjectPlanSchema`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`); registry tooling (`ledger-registry.ts`: recurrences, transition check `check:ledger -- --since`, `npm run ledger:lookup`, `npm run ledger:metrics`), which the merge gate does not import — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
@@ -82,6 +82,33 @@ and whitespace included, is collapsed: "Online shop", "Online shop." and "online
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.
+
+### Plan contract (`ProjectPlan`)
+
+The plan, as `buildPlan` returns it and `nexora plan --format json` writes it, is the interface to whatever executes it.
+Its type is `ProjectPlan` (`src/types.ts`) and its runtime schema is `ProjectPlanSchema` (`src/plan/schema.ts`, exported
+from `src/index.ts`); the typecheck fails when the two differ. A program that reads a plan validates it with the schema
+before use. The schema checks the structure of the plan, not the agreement between its parts (readiness against the
+gaps, for example), which `buildPlan` guarantees and its tests check. CI's smoke step parses every example plan of the
+built CLI with it.
+
+`schemaVersion` is the version of this contract. It rises only when an existing reader would refuse the plan or
+misread it:
+
+| Change to the plan | `schemaVersion` |
+| --- | --- |
+| A new field, at any level, that existing readers can ignore | Stays the same (additive) |
+| Other text, order or number of entries, as from a changed planning rule or catalog | Stays the same; the golden plans show it |
+| A field removed, renamed, given another type or meaning, or no longer always present | Rises by 1 |
+| A new value of a closed list (project type, capability, phase, readiness, severity, mode, kind, cost, ...) | Rises by 1: the previous schema refuses it |
+
+- **Newer plan, older reader:** the schema drops fields it does not know instead of refusing them, so a plan that only
+  gained fields still parses. A plan with another `schemaVersion` is refused.
+- **Older plan, newer reader:** a field added within a version is required by the schema when the engine always writes
+  it, so an older plan can be refused, with the path of the missing field. Plan the brief again instead of editing the
+  plan.
+- A change that raises the version updates the type, `buildPlan`, the schema, the golden plans and this section in one
+  PR. The engine writes one version only.
 
 ### Shared predicates
 
@@ -141,7 +168,9 @@ AI, dashboard, ...) stay custom.
 
 ## 5. Extension points
 
-- New capability → add to `CAPABILITIES`, keyword dictionary, stack/dependency rules, workflow conditions, tests.
+- New capability → add to `CAPABILITIES`, keyword dictionary, stack/dependency rules, workflow conditions, tests; raise
+  the plan's `schemaVersion` (§2, Plan contract).
+- New plan field → `ProjectPlan` (`src/types.ts`), `ProjectPlanSchema` (`src/plan/schema.ts`), `buildPlan`, golden plans.
 - New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order);
   add its id to `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) where `lifecycleOrder` places it (a test
   compares the two). The planner replaces a dependency on a workflow a project does not select by that workflow's

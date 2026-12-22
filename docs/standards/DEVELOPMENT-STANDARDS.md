@@ -17,6 +17,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 - **Contract:** the planning engine's shared domain types live in `src/types.ts`; the brief type is inferred from its
   zod schema in `src/brief/schema.ts`, and option and helper-result types are declared in the modules that own them
   (see the `src/types.ts` header); changing them requires updating `docs/architecture/OVERVIEW.md`.
+- **Plan contract:** a change to `ProjectPlan` changes `ProjectPlanSchema` in the same PR and follows the `schemaVersion`
+  policy ([OVERVIEW](../architecture/OVERVIEW.md) §2, "Plan contract").
 - **No duplicate abstractions:** extend existing modules/workflows instead of adding parallel ones.
 - **Tests:** vitest; every rule in analysis/stack/dependencies/planner has a test; bugs get regression tests.
 - **Golden plans:** every brief in `examples/briefs/` (YAML or JSON) has a golden JSON plan in
