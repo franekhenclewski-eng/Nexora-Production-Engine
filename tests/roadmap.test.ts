@@ -172,7 +172,9 @@ function partClaims(text: string): { part: string; negated: boolean; word: strin
   const word = "(complete|completed|finished|closed|in progress|started|begun)\\b";
   // "Part I complete", "Part I (audit), now in progress": the state follows the name without a verb.
   const bare = new RegExp(`^(?: \\([^)]*\\))?,? (?:(not|never) )?(?:(?:now|already) )?${word}`);
-  const verb = new RegExp(`\\b(?:is|was|has|has been)( not| never)?(?: now| already| yet| fully)? ${word}`);
+  const verb = new RegExp(
+    `\\b(?:is|was|has|has been|remains)(?: still)?(n't| not| never| almost| nearly)?(?: now| already| yet| fully)? ${word}`,
+  );
   return [...plain.matchAll(/\bPart ([IVX]+)\b((?:(?!\b(?:Part|Stage) [0IVX]+\b|[.;:] ).)*)/g)].flatMap((m) => {
     const clause = m[2] ?? "";
     const state = bare.exec(clause) ?? verb.exec(clause);
@@ -185,6 +187,14 @@ function claimHolds({ negated, word }: { negated: boolean; word: string }, state
   if (word === "in progress") return (state === "in progress") !== negated;
   if (word === "started" || word === "begun") return (state !== undefined) !== negated;
   return (state === "complete") !== negated;
+}
+
+/** Whether a criterion's state is unmet. An exception must name the Part that settles it, which is not complete yet. */
+function criterionUnmet(state: string, complete: ReadonlySet<string>): boolean {
+  if (!/^(?:Met\b|@@AFTER-MERGE:)/.test(state)) return true;
+  if (!/\b(?:except|open until)\b/.test(state)) return false;
+  const settledBy = /\bopen until Part ([IVX]+)\b/.exec(state)?.[1];
+  return settledBy === undefined || complete.has(settledBy);
 }
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
 /** The stages before the current one, which must be complete. */
@@ -468,11 +478,16 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
       "its Part II, which the user has defined, is next and has started.",
       "Part II is complete",
       "Part II in progress",
+      "Part I is still in progress.",
+      "Part I remains in progress.",
+      "Part I is almost complete.",
+      "Part I isn't complete",
+      "Part I is still not complete.",
     ])
       expect(wrong(text), text).toBe(1);
   });
 
-  it("STATUS checks every exit criterion of the current stage in the roadmap's words; none is unmet once its latest Part is complete", () => {
+  it("STATUS checks every exit criterion of the current stage in the roadmap's words; once its latest Part is complete, none is unmet unless it names a later Part that settles it", () => {
     const numeral = position?.[1] ?? "";
     const body = stageBody(ROADMAP, numeral).split("**Exit criteria:**")[1]?.split(/\n\*\*/)[0] ?? "";
     const criteria = body.split(/\n(?=\d+\. )/).map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -484,7 +499,17 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     if (position?.[4] !== "complete") return;
     // A value still to be filled in after the last merge is reported by the test of the completed Part.
     const states = rows.map((cells) => cells.at(-1) ?? "");
-    expect(states.filter((state) => !/^(?:Met\b|@@AFTER-MERGE:)/.test(state))).toEqual([]);
+    const complete = new Set(partsOf(numeral).filter((p) => partState(read(p.path)) === "complete").map((p) => p.part));
+    expect(states.filter((state) => criterionUnmet(state, complete))).toEqual([]);
+  });
+
+  it("an exception to a met criterion must name a Part that is not complete yet", () => {
+    const open = 'Met, except "that Stage II can consume": open until Part II\'s verdict on the contract';
+    expect(criterionUnmet("Met", new Set(["I"]))).toBe(false);
+    expect(criterionUnmet(open, new Set(["I"]))).toBe(false);
+    expect(criterionUnmet(open, new Set(["I", "II"]))).toBe(true);
+    expect(criterionUnmet("Met, except the report", new Set(["I"]))).toBe(true);
+    expect(criterionUnmet("Not met", new Set(["I"]))).toBe(true);
   });
 
   it("a Part that calls itself complete has its report, only merged packages and no value left to fill in", () => {

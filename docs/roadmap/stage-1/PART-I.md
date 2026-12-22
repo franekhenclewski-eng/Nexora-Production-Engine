@@ -214,8 +214,8 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 | 016 | Inline Markdown links and images from the brief render live in the plan | low | P | src/report/markdown.ts:35-53 | Escape `[ ] ( ) ! \` * _` in inline() and cell(). Applied in P9 (inline() and plain table cells backslash-escape `\ [ ] ( ) ! \` * _ ~` in brief-derived text, `~` for GFM strikethrough, encode entity-shaped `&`, and escape the `:` of `://` and the dot of `www.`, so an address shows as typed instead of as a broken GitHub autolink; the cells and headers the engine composes on purpose keep their Markdown; tests/markdown-escaping.test.ts covers the injection brief, boundaries, a preferred framework and unchanged normal text, and three report assertions now expect inline()-escaped bullets). | The injection brief produces no unescaped `](`; normal text is unchanged. |
 | 017 | Feature and string fields with no letter or digit, zero-width characters, bidi controls or NUL are accepted | low | P | src/brief/schema.ts:87; planner.ts:183-195 | Require a `\p{L}` or `\p{N}`. Reject C0 controls (except tab and newline) and bidi characters. Applied in P8 (schema.ts: every brief string rejects C0 controls except tab and newline, DEL, C1 controls, zero-width characters (U+200B, U+200C and U+2060 anywhere, U+FEFF inside the text: only a leading or trailing BOM is trimmed; U+200D outside emoji sequences) and every bidi control (U+061C included), naming the code point; free-text fields also need a letter or digit; tests/brief-input.test.ts covers each character with its path, every free-text field, and Polish diacritics, emoji and ZWJ emoji passing; the GF-0009 regression test now injects the CR into a built plan). | Each bad input is rejected with its path; PL diacritics and emoji still pass. |
 | 018 | No size limits on brief input (5000 features give a 5 MB plan) | low | P | schema.ts:54-110; load.ts:50 | Caps (e.g. 200 features, 2000 characters each, 20000 for notes) and a file-size check. Applied in P8 (exported `MAX_LIST_ITEMS` 200 for every list, `MAX_STRING_LENGTH` 2000 code points per string, `MAX_NOTES_LENGTH` 20000, `MAX_BRIEF_FILE_BYTES` 1 MiB enforced by a bounded read before parsing, with pipes and devices refused; since P18 the limit also covers the value the plan embeds, so that it is valid again: the address with `https://`, a domain in punycode and a canonical locale; documented in README; tests/brief-input.test.ts checks each limit at the limit and one over, with its path). | Over the limit rejected with its path; at the limit passes. |
-| 019 | Connector scopes are account-wide (Files.ReadWrite.All) | info | D | nexora-documents.json:18; MICROSOFT-365.md:31 | Record as a known limitation: confinement is procedural. Rename or annotate `requiredScopes`. Applied in P4 (MICROSOFT-365.md §2 and STATUS record the known limitation; the registry's `$comment` annotates `requiredScopes`). | — |
-| 020 | Personal Gmail in 5 commit authors (the OneDrive-id part is already documented in MICROSOFT-365.md §2, the paragraph on identifiers) | info | D | git history | The user enables GitHub email privacy for future commits. No history rewrite. Applied in P4 (STATUS records it, with the two GitHub settings for the user). | — |
+| 019 | Connector scopes are account-wide (Files.ReadWrite.All) | info | D | nexora-documents.json:18; MICROSOFT-365.md:31 | Record as a known limitation: confinement is procedural. Rename or annotate `requiredScopes`. Applied in P4 (MICROSOFT-365.md §2 and STATUS record the known limitation; the registry's `$comment` annotates `requiredScopes`). | tests/m365-client-data.test.ts ("NX-AUD-019") |
+| 020 | Personal Gmail in 5 commit authors (the OneDrive-id part is already documented in MICROSOFT-365.md §2, the paragraph on identifiers) | info | D | git history | The user enables GitHub email privacy for future commits. No history rewrite. Applied in P4 (STATUS records it, with the two GitHub settings for the user). | tests/m365-client-data.test.ts ("NX-AUD-020") |
 
 ### 2.3 Architectural inconsistencies
 | ID | Title | Sev | Scope | Files | Solution | Tests |
@@ -359,7 +359,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 - 037: supply the templates.
 - 046 gate side: decided by the user on 2026-12-21 (see "Decisions" above); implemented in P27.
 - 020: optionally turn on GitHub's two e-mail privacy settings (STATUS, "Known limitations").
-- Check the CodeQL alerts in the repository's Security tab, and whether Dependabot alerts are on (the agent's token gets 403).
+- Check the CodeQL alerts in the repository's Security tab, and whether Dependabot alerts are on (the agent's session gets 403).
 - Check the Actions settings: default token permissions, allowed actions and the approval of fork PRs (403 as well).
 - 006 residue: decide whether to accept the destructive forms P22 leaves allowed. GUARD-RAILS.md lists the known ones under "Known limitations that remain at the freeze"; the list is not exhaustive (`NEXORA-OP-1` §4: only the user accepts a risk).
 - PR #11 (Dependabot, TypeScript 7.1.2): close it; typescript-eslint does not support that version yet (080).
@@ -493,7 +493,8 @@ A fingerprint (sha256 of normalized path, symbol and title, first 16 hex charact
 ## 6. Final engineering report
 
 Written on 2026-12-22 on the code of all packages, with P12 up to its commit bbaf2f5, and re-checked the same day on
-ec99792, which holds the final code of every package (P12 up to 02fc793): the examples quoted in §2, rows 001 to 003, and
+ec99792, which holds the final code of every package (P12 up to 02fc793) except a later change to one comment in
+`src/plan/schema.ts` (P17, 4a1797e): the examples quoted in §2, rows 001 to 003, and
 in STATUS's known limitations, the probes of the planning rows in §6.3, the CLI runs, the line counts and the ledger
 counts. Each example gives the stated result; the ledger counts and the row on stack selection were updated.
 Sections 1 to 5 stay as the record of the audit and the plan; this section says what came out of it.
@@ -567,7 +568,7 @@ reconciliation (055, Stage III). The five not implemented are the areas Stages I
 |---|---|---|---|---|
 | Brief schema and validation (src/brief/schema.ts) | RWDL | PRODUCTION-READY | Read: strict zod objects, size limits on every list and string, control, zero-width and bidi characters refused by code point, free text needs a letter or digit, and website address, domain, locale and slug are checked in their canonical form. Probed: a `__proto__` key is refused. tests/brief-input.test.ts ("brief text content (finding 017)", "brief size limits (finding 018)"), tests/plan-provenance.test.ts (slug, domain and locale limits). | — (017, 018 and 072 applied). |
 | Brief loading (src/brief/load.ts) | RWDL | PRODUCTION-READY | Read: bounded read of at most 1 MiB from a regular file only, strict UTF-8, UTF-16 and UTF-32 refused by name, load failures told apart from invalid briefs, never throws. Probed through the CLI: alias bomb, duplicate key, two YAML documents and a missing file each give a clear message and exit 1. tests/brief-input.test.ts ("brief file encoding (finding 041)"). | — (041 applied) |
-| Feature normalization (features.ts) | RWDL | RWDL | Plainly refused bespoke features are excluded, and punctuation variants are one feature (both probed). tests/regressions-classification.test.ts, tests/analysis.test.ts. Still keyword rules with known misreadings: "Buy tickets online with a free brochure" gets no capability, and "Online shop later" plans the shop now and blocks on the payment provider (both probed). The file grew from 2,873 to 3,359 lines. | 078 and phase wording ("later"; §3 remainders) (Stage II). Keyword misreadings: known limitation, listed in STATUS. 002 and 044 applied. |
+| Feature normalization (features.ts) | RWDL | RWDL | Plainly refused bespoke features are excluded, and punctuation variants are one feature (both probed). tests/regressions-classification.test.ts, tests/analysis.test.ts. Still keyword rules with known misreadings: "Buy tickets online with a free brochure" gets no capability, and "Online shop later" plans the shop now and blocks on the payment provider (both probed). The file grew from 2,873 to 3,360 lines. | 078 and phase wording ("later"; §3 remainders) (Stage II). Keyword misreadings: known limitation, listed in STATUS. 002 and 044 applied. |
 | Classification (classify.ts) | RWDL | RWDL | An explicit type wins; otherwise ordered keyword rules decide, down to a 50% default that the plan reports as the `project-type` gap. An explicit content type next to a shop or accounts is now reported by the `project-type-conflict` gap. tests/analysis.test.ts ("classifyProject"), tests/requirement-conflicts.test.ts ("project-type-conflict"), golden plans of nine briefs, which cover six of the seven types (no portfolio). | — (003 applied); limited by the keyword rules of feature normalization (078, Stage II). |
 | Locale (locale.ts) | RWDL | RWDL | Explicit locales are canonicalized and deduplicated; an inferred one is stated as an assumption. The function now receives the normalized features. Probed: a Polish brief without diacritics is still planned as English. tests/analysis.test.ts ("resolveLocales"); STATUS "Known limitations". | 045 (Stage II) |
 | Project profile (profile.ts) | PRODUCTION-READY | PRODUCTION-READY | Only a comment changed since the baseline. Pure, with one shared `isDynamicProfile` predicate. tests/analysis.test.ts ("buildProfile"), tests/workflows.test.ts ("matches `dynamic` against the shared isDynamicProfile predicate"). | — |
@@ -621,7 +622,7 @@ reconciliation (055, Stage III). The five not implemented are the areas Stages I
 | Historical lookup | NOT IMPLEMENTED | RWDL | 052 is applied: `npm run ledger:lookup` finds entries by id, external id, key, fingerprint, title, similar title, words, symbol or file, with resolution, evidence and related entries (`lookupFindings`; `tests/ledger-registry.test.ts`, "ledger:lookup"). Run on the real ledger during this assessment. Its results are candidates that someone has to read. | Known limitation by design: the results are advisory. 052 applied. |
 | Metrics | NOT IMPLEMENTED | RWDL | 052 is applied: `npm run ledger:metrics` (`ledgerMetrics`; `tests/ledger-registry.test.ts`, "ledger:metrics"). Run on the real ledger: 99 entries, 94 fixed, 5 false-positive, 0 open. The time to resolution covers only the 11 entries with `resolvedAt`, and no recurrence is recorded yet, so those two figures say little so far. | Real data on recurrences: Stage III (§3 remainders). 052 applied. |
 | Graphify reconciliation | NEEDS IMPROVEMENT | NEEDS IMPROVEMENT | Still one-way: nothing in `src/quality/` or `src/github/` answers Graphify, and STATUS records that its summary of a46cac6 counted 8 resolved findings as open. The gate handles that case (carried findings, PR #3; `tests/merge-readiness.test.ts`). | 055 (Stage III) |
-| Stage II–IV area: Scaffolding | NOT IMPLEMENTED | NOT IMPLEMENTED | No scaffolding code in `src/`. Its input is ready: a plan contract with a runtime schema (`src/plan/schema.ts`). Stack values are still free text there (framework, cms, hosting). | 030; Stage II |
+| Stage II–IV area: Scaffolding | NOT IMPLEMENTED | NOT IMPLEMENTED | No scaffolding code in `src/`. Its input exists, not yet qualified by Part II: a plan contract with a runtime schema (`src/plan/schema.ts`). Stack values are still free text there (framework, cms, hosting). | 030; Stage II |
 | Stage II–IV area: Agent execution | NOT IMPLEMENTED | NOT IMPLEMENTED | No orchestrator; the main session starts the agents by hand (OVERVIEW §7). 022 is fixed: each planned workflow names its agents, skills and outputs (`src/workflows/planner.ts`; `tests/workflows.test.ts`). | 028, 038; Stage III |
 | Stage II–IV area: Project isolation | NOT IMPLEMENTED | NOT IMPLEMENTED | Only the naming is settled: `<slug>` is the plan's `project.slug` (035), `/out/` is git-ignored, and the agents are told to keep client work there (014; `tests/agent-instructions.test.ts`, `tests/plan-provenance.test.ts`). A project has no repository or guard rails of its own. | 008, 039; Stage II |
 | Stage II–IV area: Quality infrastructure | NOT IMPLEMENTED | NOT IMPLEMENTED | Playwright, axe and Lighthouse appear only as text in the plan's stack (`src/stack/select.ts`); no such package is in package.json. The Lighthouse accessibility budget is now in the standards (029, doc part). | 029, 032, 057 (Stage III); the minimal harness is Stage II |
@@ -653,7 +654,8 @@ whether the business names of the older example briefs are fictional, and the se
 
 ### 6.5 Known limitations and risks
 
-STATUS keeps the list of [known limitations](../../STATUS.md#known-limitations). The risks that matter for the next step:
+STATUS keeps the main [known limitations](../../STATUS.md#known-limitations); the others are in §3 (deferred items and
+remainders) and in the "Remaining" column of §6.3. The risks that matter for the next step:
 
 | Risk | Effect | What holds it |
 |---|---|---|
@@ -667,14 +669,15 @@ STATUS keeps the list of [known limitations](../../STATUS.md#known-limitations).
 
 Listed in §3 ("User actions") and tracked in [STATUS](../../STATUS.md#user-actions-outstanding). None blocks Part II.
 
-Not verified, because the API answers 403 to the agent's token: the CodeQL alerts, whether Dependabot alerts are on, the
+Not verified, because the agent's session gets 403 (from GitHub for the CodeQL alerts, from the session's proxy for the
+rest): the CodeQL alerts, whether Dependabot alerts are on, the
 default token permissions, the allowed actions and the approval of fork PRs. Only the user can check them.
 
 ### 6.7 Inputs and minimum requirements for Stage II
 
 This is an input to Stage II's own assessment (`NEXORA-RM-1` §4), not its plan. Part II qualifies these inputs first.
 
-**Inputs that are ready:** the plan contract (`ProjectPlanSchema`, version policy), the plan's identity
+**Inputs that exist:** the plan contract (`ProjectPlanSchema`, version policy), the plan's identity
 (`project.slug`, `brief`, `briefDigest`, `engineVersion`), the agents, Skills and outputs per workflow, the golden plans
 as fixtures, and the findings registry.
 
