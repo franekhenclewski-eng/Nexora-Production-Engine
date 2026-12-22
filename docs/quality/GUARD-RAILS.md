@@ -862,11 +862,12 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
     of `!@#$%^&*?`. Without quotes such a value counts on a line of its own (`.env`, YAML); elsewhere, and before a
     `,` or `;`, it is read as code and must begin with 16 characters of `A-Z a-z 0-9 _ - + / = . ~`.
 
-  Both need a digit in the value and skip placeholders (`your-…`, `change-me…`, `my-smtp-password-1`,
-  `TwojeHaslo123`), masks (`***`, `xxxxxx`), templates (`$NAME`, `${NAME}`, `<name>`), paths, links and, without
-  quotes, references (`config.mail.password`, `env.SMTP_PASSWORD`). `Password123!` counts as a password. Under a name
-  without a prefix or suffix (`password`, `apiKey`), any value of 16 or more key characters is reported, an
-  environment reference (`password: process.env.X`) included, so such code needs another name or spelling.
+  Both need a digit in the value (or 400 characters without a space) and skip placeholders (`your-…`, `change-me…`,
+  `my-smtp-password-1`, `TwojeHaslo123`), masks (`***`, `xxxxxx`), templates (`$NAME`, `${NAME}`, `<name>`), paths,
+  links and, without quotes, references (`config.mail.password`, `env.SMTP_PASSWORD`). `Password123!` counts as a
+  password. Under a name without a prefix or suffix (`password`, `apiKey`), any value of 16 or more key characters is
+  reported, an environment reference (`password: process.env.X`) included, so such code needs another name or
+  spelling.
 
   Not found: a secret under another name; a value without a digit (a Gmail app password), a shorter one, one with
   spaces, or one the rules take for a placeholder (`your-winter-2026`); one after a space alone (`ENV NAME value`,

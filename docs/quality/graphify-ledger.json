@@ -3304,9 +3304,9 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "A value under a secret-looking name was read only while its characters were those of a key (A-Z a-z 0-9 _ - + / = . ~), a limit GUARD-RAILS.md listed. A quoted value, or one on a line of its own under an upper-case name, may hold any character now, and counts from 8 characters when it holds a letter and one of !@#$%^&*?. The two long patterns became patterns that find the place and named rules that judge the value; nothing that was found before is lost. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
       "rootCauseCategory": "security",
       "severityLevel": "medium",
-      "resolution": "A value under a secret-looking name was read only while its characters were those of a key (A-Z a-z 0-9 _ - + / = . ~), a limit GUARD-RAILS.md listed. A quoted value, or one on a line of its own under an upper-case name, may hold any character now, and counts from 8 characters when it holds a letter and one of !@#$%^&*?. The two long patterns became patterns that find the place and named rules that judge the value; nothing that was found before is lost. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
       ]
@@ -3332,11 +3332,40 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "An unquoted value of dotted words was always taken for a reference such as config.mail.password. On a line of its own under an upper-case name (.env, YAML) it is a literal and is reported now; only env references are skipped there. In code (smtpPassword: config.mail.password,) it stays a reference. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
       "rootCauseCategory": "security",
       "severityLevel": "medium",
-      "resolution": "An unquoted value of dotted words was always taken for a reference such as config.mail.password. On a line of its own under an upper-case name (.env, YAML) it is a literal and is reported now; only env references are skipped there. In code (smtpPassword: config.mail.password,) it stays a reference. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
+      ]
+    },
+    {
+      "id": "GF-0110",
+      "title": "Long passwords can evade the new secret check",
+      "aliases": [],
+      "graphifyKeys": [
+        "c60b976f5563918a6d139526375fd3d742f4b086b8e53e979470195bafe11b92"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020830592"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "b5c317f72c8b7cb3c4e8b8fab726b6fb8ba9e106e95c0f4e444be1f401352e99"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "low",
+      "resolution": "The search reads 400 characters of a value, so a value whose first digit comes later was taken for one without a digit. An unbroken value of 400 characters counts without a digit now. The finding's own example (400 times x, then 1) stays unreported on purpose: six equal characters in a row are a mask, whatever the length, and the suggested change does not alter that. Reading the whole value, as suggested, was tried and takes quadratic time on a long line (12.8 s instead of 0.1 s for 40,000 names). Graphify's gate for this review (review_status for PR #21 at b5c317f): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
       ]
     }
   ]

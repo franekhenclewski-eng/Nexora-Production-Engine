@@ -1269,7 +1269,7 @@ for (const file of [...(tracked?.files ?? [])].filter(underNodeModules).sort()) 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
 // Two kinds of secret need more than one pattern (NX-AUD-099): a password in a URL and a value under a secret-looking
 // name. A pattern finds the place, and the rules below decide on the value. Both are common in code, templates and
-// documentation too, so a value counts only when it holds a digit and is no placeholder, mask or reference.
+// documentation too, so a value counts only when it holds a digit (or is very long) and is no placeholder, mask or reference.
 // Accepted misses, listed in GUARD-RAILS.md: a value without a digit, a short one, one with spaces, a value the rules
 // take for a placeholder (your-winter-2026), and names or notations not named here. This search is a second line.
 /** Words that open a placeholder: your-…, wpisz-…, changeme2026. A longer word (Yourkshire, Replaced) does not. */
@@ -1291,7 +1291,9 @@ const isMasked = (value) => /\*{3}|(\w)\1{5}/.test(value) || /^[a-z_-]*123456789
 /** $NAME, ${NAME}, {{ name }}, %NAME%, $(command), <name>, [name], a path (/run/secrets/x_1), ^a pattern$ or a link. */
 const isTemplate = (value) =>
   /^\$\w+$|\$\{|\{\{|^%\w+%$|^\$\(|^<.*>$|^\[.*\]$|^\(.*\)$|^\^.*\$$|^[a-z]+:\/\/[^@]*$/.test(value) || /^\/[a-z\d_./-]*$/.test(value);
-const mayBeSecret = (value) => /\d/.test(value) && !isMasked(value) && !isTemplate(value) && !isPlaceholder(value);
+/** How much of a value is read. One that goes on so far without a space is no word: its first digit may come later. */
+const READ_LENGTH = 400;
+const mayBeSecret = (value) => (/\d/.test(value) || value.length >= READ_LENGTH) && !isMasked(value) && !isTemplate(value) && !isPlaceholder(value);
 
 /** scheme://user:password@host. The password may hold an @: the host starts after the last one. */
 const URL_WITH_PASSWORD =
@@ -1341,7 +1343,7 @@ const hasNamedSecret = (text) =>
     const lead = LEADS_TO_VALUE.exec(text);
     if (!lead) return false;
     const quote = lead[1] ?? lead[2] ?? lead[3];
-    const rest = text.slice(LEADS_TO_VALUE.lastIndex, LEADS_TO_VALUE.lastIndex + 400);
+    const rest = text.slice(LEADS_TO_VALUE.lastIndex, LEADS_TO_VALUE.lastIndex + READ_LENGTH);
     if (quote) {
       const value = rest.split(quote, 1)[0].replace(/\\$/, "");
       return !/\s/.test(value) && isLongEnough(value) && mayBeSecret(value);

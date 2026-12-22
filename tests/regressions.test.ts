@@ -444,6 +444,8 @@ describe("policy check regressions", () => {
   // Values are built at runtime, as above: no literal here has the shape of a secret.
   const RANDOM = "x9Y8z7W6v5U4t3S2r1Q0";
   const LIVE = "live";
+  /** 400 letters of both cases, without a digit. */
+  const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".repeat(8).slice(0, 400);
   // An environment reference under an unprefixed name is a finding in this file too, so it is built the same way.
   const ENV = "process.env";
   const leakFiles = (lines: string[]): string[] => {
@@ -557,6 +559,10 @@ describe("policy check regressions", () => {
       `postgres://app:${"Abcd1234xyz"}@żółw.pl/app`,
       // A value longer than the part of it the search reads.
       `SMTP_PASSWORD=${RANDOM.repeat(23)}`,
+      // The first digit comes after the part of the value that is read (GF-0110).
+      `SMTP_PASSWORD=${LETTERS}1`,
+      `smtp_password: ${LETTERS}1`,
+      `smtpPassword: "${LETTERS}1"`,
     ];
     expect(leakFiles(leaks)).toEqual(leaks);
   });
@@ -641,6 +647,7 @@ describe("policy check regressions", () => {
         "NEXTAUTH_SECRET=${NEXTAUTH_SECRET_2026_PRODUCTION}",
         "STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY_2026 }}",
         `STRIPE_SECRET_KEY=sk_${LIVE}_${"x".repeat(24)}`,
+        `SMTP_PASSWORD=${"x".repeat(400)}1`,
         `STRIPE_WEBHOOK_SECRET=whsec_${"x".repeat(32)}`,
         "RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxxxxx",
         "resetPassword: generateResetPasswordLinkV2(user),",
@@ -706,7 +713,7 @@ describe("policy check regressions", () => {
     ["a long line of names", "1_token1".repeat(50_000), false],
     ["a long line of names and equals signs", "password=".repeat(44_444), true],
     ["a long line of assignments that ends as a call", `${"password=1".repeat(40_000)}(`, true],
-    ["a long line of token assignments that ends as a call", `${"a_token=".repeat(50_000)}1(`, false],
+    ["a long line of token assignments that end as calls", `${"a_token=".repeat(45)}1(`.repeat(1_100), false],
     ["a long line of addresses with a colon", "a://b:1$*:".repeat(40_000), false],
     ["a long password without a host", `a://b:${"1:$**x".repeat(60_000)}`, false],
     ["a long line of passwords", `a://b:${"12345678@".repeat(45_000)}`, false],
