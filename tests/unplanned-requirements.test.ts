@@ -72,6 +72,9 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["fotograf z rezerwacją po myślniku", { purpose: "Strona fotografa - rezerwacja sesji online" }, ["booking"]],
     ["a shop that sells terminals", { purpose: "Online shop selling payment terminals" }, ["e-commerce"]],
     ["sklep z terminalami", { purpose: "Sklep internetowy z terminalami płatniczymi" }, ["e-commerce"]],
+    ["a call that is not needed any more", { purpose: "Patients do not have to call and can book appointments online" }, ["booking"]],
+    ["telefon, który nie jest potrzebny", { purpose: "Klienci nie muszą dzwonić i mogą rezerwować wizyty online" }, ["booking"]],
+    ["customers who live elsewhere", { goal: "Customers who do not live nearby can buy our cheese online" }, ["e-commerce"]],
   ])("%s gives one important gap that quotes it", (_name, parts, capabilities) => {
     const plan = buildPlan(brief({ ...parts, features: PAGES }));
     const found = gap(plan, "unlisted-capabilities");
@@ -134,6 +137,10 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["biuro rachunkowe dla sklepów", { purpose: "Biuro rachunkowe obsługujące e-commerce." }],
     ["a refused sale in its own sentence", { purpose: "Website for our farm. We do not want to sell online." }],
     ["sklep, który nie jest planowany", { purpose: "Strona pracowni, sklep internetowy nie jest planowany." }],
+    ["sklep, który nie będzie potrzebny", { purpose: "Strona pracowni, sklep internetowy nie będzie potrzebny." }],
+    ["płatności, które nie są potrzebne", { purpose: "Strona szkoły, płatności online nie są na razie planowane." }],
+    ["sklep odrzucony na końcu", { purpose: "Strona firmy, sklepu internetowego nie planujemy" }],
+    ["accounts some clients do not want", { purpose: "Website for clients who don't want to create an account" }],
   ])("%s gives none", (_name, parts) => {
     expect(ask(parts)).toBeUndefined();
   });
@@ -303,6 +310,11 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     ["WCAG 2.1", ["Contact form", "Newsletter"]],
     ["WCAG 2.0 AA", ["Contact form", "Newsletter"]],
     ["Zgodność z WCAG 2.1 AA", ["Contact form"]],
+    ["Dostępność WCAG 2.1", ["Contact form"]],
+    ["WCAG 2.1 AA accessibility", ["Contact form"]],
+    ["Mobile-first design", ["Contact form"]],
+    ["Strona responsywna", ["Contact form"]],
+    ["Cookie consent banner", ["Contact form"]],
     ["WCAG 2.1 level AA compliance", ["Contact form"]],
     ["Responsive design", ["Contact form", "Newsletter"]],
     ["RWD", ["Contact form", "Newsletter"]],
@@ -346,6 +358,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Potrzebne logowanie na konto klienta.", "Potrzebne logowanie na konto klienta.", "user-accounts", ["Contact form"]],
     ["Potrzebna wyszukiwarka produktów.", "Potrzebna wyszukiwarka produktów.", "search", ["Contact form"]],
     ["The site search should show up on every page.", "The site search should show up on every page.", "search", ["Contact form"]],
+    ["Wyszukiwarka ma być na pierwszej stronie.", "Wyszukiwarka ma być na pierwszej stronie.", "search", ["Contact form"]],
     ["We need a good search engine on the site.", "We need a good search engine on the site.", "search", ["Contact form"]],
   ])("%s gives a gap that quotes the sentence", (notes, sentence, capability, features) => {
     const found = ask(notes, ...features);
@@ -393,6 +406,9 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Strona musi się dobrze wyświetlać w wyszukiwarkach.", ["Contact form"]],
     ["We want to show up in search results.", ["Contact form"]],
     ["The site must do well in search engines.", ["Contact form"]],
+    ["We need to be on the first page of search results.", ["Contact form"]],
+    ["Strona musi być dobrze widoczna w wyszukiwarce.", ["Contact form"]],
+    ["Chcemy być na pierwszej stronie wyszukiwarki.", ["Contact form"]],
     ["We want people to find us when they search online.", ["Contact form"]],
     ["We also need five email accounts.", ["Contact form"]],
     ["Potrzebne będą konta e-mail dla pracowników.", ["Contact form"]],
@@ -419,6 +435,13 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Sklep internetowy nie będzie na razie potrzebny.", "Sklep internetowy", "e-commerce"],
     ["Nie chcemy też, by klienci zakładali konta.", "Konta klientów", null],
     ["Klient nie chce, aby strona miała sklep internetowy.", "Sklep internetowy", null],
+    ["Bloga na razie nie potrzebujemy.", "Blog", null],
+    ["Newslettera nie potrzebujemy na razie.", "Newsletter", "newsletter"],
+    ["Kont klientów nie chcemy.", "Konta klientów", null],
+    ["Sklepu internetowego nie planujemy.", "Sklep internetowy", "e-commerce"],
+    ["Nie chcemy, by klienci zakładali konta i musieli się logować.", "Konta klientów", null],
+    ["There is no need for a blog.", "Blog", null],
+    ["We have no plans to sell online.", "Online shop", null],
   ])("the refusal %s is no wish and contradicts the planned %s", (notes, feature, capability) => {
     expect(ask(notes, "Contact form")).toBeUndefined();
     const found = ask(notes, "Contact form", feature);
@@ -444,6 +467,15 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["There isn't an online shop yet, we need one.", "e-commerce"],
     ["We're not sure if we need an online shop.", "e-commerce"],
     ["Nie wiemy, czy potrzebujemy sklepu internetowego.", "e-commerce"],
+    ["We don't want a blog and would like a newsletter.", "newsletter"],
+    ["We don't need a blog and we'd like a newsletter.", "newsletter"],
+    ["We don't sell online today and want to start with a small online shop.", "e-commerce"],
+    ["Pacjenci nie muszą dzwonić i mogą rezerwować wizyty online.", "booking"],
+    ["Strona nie ma dziś bloga i trzeba dodać newsletter.", "newsletter"],
+    ["If it is not too expensive we would also like an online shop.", "e-commerce"],
+    ["Please do not hesitate to add an online shop.", "e-commerce"],
+    ["People who don't speak English need a German version.", "multilingual"],
+    ["Kont klientów nie chcemy, ale potrzebny jest newsletter.", "newsletter"],
   ])("the negation in %s refuses no %s", (notes, capability) => {
     const found = ask(notes);
     expect(found?.question).toContain(`name something no feature asks for: "${notes}" (${capability}`);
@@ -466,8 +498,34 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     expect(ask(notes, "Online shop", "Online booking", "Online payments")).toBeUndefined();
   });
 
+  it.each([
+    "The map isn't needed on the contact page.",
+    "A blog isn't needed on the home page.",
+    "The newsletter sign-up is not needed on every page.",
+    "The gallery isn't planned to have more than 20 photos.",
+    "An account is not required to buy.",
+    "Accounts are not needed for guests.",
+    "Mapa nie jest potrzebna na stronie kontaktowej.",
+    "Rejestracja nie jest wymagana do zakupu.",
+    "Reklam w newsletterze nie chcemy.",
+  ])("%s says where a planned part is not needed and refuses none", (notes) => {
+    expect(ask(notes, "Location map", "Blog", "Newsletter", "Gallery", "Customer accounts", "Online shop")).toBeUndefined();
+  });
+
+  it.each([
+    "A blog isn't needed at this stage.",
+    "A blog is not needed because we use Facebook.",
+    "Blog nie jest potrzebny, wystarczy strona o nas.",
+    "Blog nie jest na razie potrzebny, bo nie mamy na niego czasu.",
+    "Blog nie jest potrzebny na tym etapie.",
+  ])("%s refuses the planned blog as a whole", (notes) => {
+    expect(ask(notes, "Contact form", "Blog")?.question).toContain(`refuse something the plan builds: "${notes}" (blog)`);
+  });
+
   it.each<[string, string]>([
     ["Strona ma być także po niemiecku.", "de"],
+    ["Chcemy, żeby strona była też po niemiecku.", "de"],
+    ["Klient chciałby, by strona była dostępna po polsku i po czesku.", "cs"],
     ["The site should also be available in German.", "de"],
     ["We want the website in English and in German.", "de"],
     ["The site must be in English, French and German.", "de, fr"],
