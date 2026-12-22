@@ -305,10 +305,12 @@ const TRANSLITERATIONS: Record<string, string> = {
 /**
  * ASCII kebab-case slug of at most MAX_SLUG_LENGTH (40) characters (e.g. "Konfigurator mebli 3D" ->
  * "konfigurator-mebli-3d"). Diacritics are stripped; `fallback` is returned when nothing remains.
- * Lower-cased after NFKD, which can give capitals ("№" is "No").
+ * Lower-cased after NFKD, which can give capitals ("№" is "No"). The signs ™ and ℠, which NFKD would spell as
+ * letters, are dropped like ® and ©.
  */
 export function slugify(text: string, fallback = "feature"): string {
   const ascii = text
+    .replace(/[\u2120\u2122]/g, " ")
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[łđøæœßþðħı]/g, (ch) => TRANSLITERATIONS[ch] ?? ch)
