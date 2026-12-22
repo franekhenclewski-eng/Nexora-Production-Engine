@@ -290,7 +290,8 @@ describe("analyzeGaps", () => {
       "brand-assets",
       "content-readiness",
       "privacy-compliance",
-      "domain-hosting",
+      "domain",
+      "hosting",
       "locales",
       "budget",
       "deadline",
@@ -305,6 +306,7 @@ describe("analyzeGaps", () => {
     const gaps = run(
       makeBrief({
         project: { type: "marketing-site", locales: ["en"] },
+        business: { domain: "acme.example" },
         audience: { primary: "US clinics", regions: ["United States"] },
         goals: { primaryOutcome: "Leads", kpis: ["20 leads/month"] },
         constraints: { budgetTier: "low", deadline: "2027-03-01", hosting: "Netlify" },
@@ -328,7 +330,10 @@ describe("analyzeGaps", () => {
     expect(ids(gaps)).not.toContain("brand-assets");
     const projectType = gaps.find((gap) => gap.id === "project-type");
     expect(projectType?.severity).toBe("optional");
-    expect(gaps.find((gap) => gap.id === "domain-hosting")?.assumption).toMatch(/existing domain/);
+    expect(gaps.find((gap) => gap.id === "domain")).toMatchObject({
+      severity: "optional",
+      assumption: "The existing domain kancelaria.example.pl is reused.",
+    });
   });
 
   it("skips privacy compliance for non-EU audiences and when no personal data is processed", () => {

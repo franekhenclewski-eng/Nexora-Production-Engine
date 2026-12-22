@@ -2183,3 +2183,330 @@ describe("GF-0038 a booking imperative ending in an article or pronoun takes no 
     expect(kindOf(classify("Free brochures - order ours online today"))).toBe("custom");
   });
 });
+
+describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", () => {
+  it.each<[string, Kind | Capability[]]>([
+    ["No AI configurator", "excluded"],
+    ["Bez kalkulatora", "excluded"],
+    ["Without a dashboard", "excluded"],
+    ["Nie potrzebujemy konfiguratora", "excluded"],
+    ["Brak konfiguratora 3D", "excluded"],
+    ["No need for an AI configurator", "excluded"],
+    // A Polish transaction verb as the first negated word is what the negation names.
+    ["Nie zapłać kaucji", "excluded"],
+    // A negated fee with nothing after it is a negation too.
+    ["No hidden fees", "excluded"],
+    // Every clause negated: the bespoke one and the capability one.
+    ["No AI configurator, no newsletter", "excluded"],
+    // "needed" at the end of the negation, or before a time or place only, names nothing wanted.
+    ["No AI configurator needed", "excluded"],
+    ["No AI configurator needed yet", "excluded"],
+    ["No configurator needed anymore", "excluded"],
+    ["No calculator required here", "excluded"],
+    ["No configurator needed currently", "excluded"],
+    ["No configurator needed please", "excluded"],
+    ["No mobile app needed thanks", "excluded"],
+    // A refusal in a sentence negates like its bare negator, whatever stands between them.
+    ["We don't want an AI configurator", "excluded"],
+    ["We don't want an online shop", "excluded"],
+    ["We don’t want a blog", "excluded"],
+    ["We do not want an online shop", "excluded"],
+    ["We don't need a blog", "excluded"],
+    ["We don't want to have a company blog", "excluded"],
+    ["We don't want user accounts", "excluded"],
+    ["The website won't have a newsletter", "excluded"],
+    ["Don't add live chat", "excluded"],
+    ["We don't want a blog and we don't need an online shop", "excluded"],
+    ["Nie chcę bloga", "excluded"],
+    ["Nie chcemy mieć sklepu internetowego", "excluded"],
+    ["Nie chcemy mieć bloga firmowego", "excluded"],
+    // A time, a filler or a polite word leaves the refusal whole.
+    ["We don't want a blog for now", "excluded"],
+    ["We don't want a blog at this stage", "excluded"],
+    ["At this stage we don't want a newsletter", "excluded"],
+    ["We really don't want a newsletter", "excluded"],
+    ["Please don't add live chat", "excluded"],
+    ["No claims form", "excluded"],
+    ["No configurator needed before launch", "excluded"],
+    ["No configurator needed today", "excluded"],
+    ["No configurator required any longer", "excluded"],
+    ["No configurator needed this year", "excluded"],
+    ["No configurator needed after the launch", "excluded"],
+    ["No configurator needed during the pilot", "excluded"],
+    ["No configurator needed until spring 2027", "excluded"],
+  ])("%s -> %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it.each<[string, Kind | Capability[]]>([
+    // Must not regress: the negation covers only the login, the calculator stays custom.
+    ["Price calculator, no login required", "custom"],
+    ["Kalkulator bez rejestracji", "custom"],
+    // A clause that is not negated keeps the feature custom.
+    ["Bez kalkulatora, kalkulator wyceny", "custom"],
+    ["No paper forms - online product configurator", "custom"],
+    ["No more paper - online configurator", "custom"],
+    // The negation ends at a complement preposition: what follows is wanted.
+    ["No queues with the online configurator", "custom"],
+    ["Without a custom 3D product configurator for bikes", "custom"],
+    // Each of these is decided by one scope rule alone: a break word without punctuation, a
+    // purpose marker, and a scope longer than NEGATION_SCOPE words with no complement.
+    ["No calculator but an AI configurator", "custom"],
+    ["No paperwork to configure bikes", "custom"],
+    ["No custom 3D product configurator bike builder", "custom"],
+    // A hyphenated "no-" compound and a marketing qualifier qualify the wanted feature.
+    ["No-reply email notifications", "custom"],
+    ["No-obligation quote calculator", "custom"],
+    ["No-frills AI configurator", "custom"],
+    ["No fuss quote calculator", "custom"],
+    ["No obligation quote calculator", "custom"],
+    ["No commitment price calculator", "custom"],
+    ["No stress mortgage calculator", "custom"],
+    ["No risk savings calculator", "custom"],
+    ["Bez ryzyka kalkulator zwrotów", "custom"],
+    ["Bez zobowiązań kalkulator ceny", "custom"],
+    // "required" closes the negated phrase: what follows it is wanted.
+    ["No tools required kitchen configurator", "custom"],
+    // So does a preposition of time that names the feature itself, not a time.
+    ["No email required after the quiz", "custom"],
+    ["No paperwork required during the configurator", "custom"],
+    ["No paperwork needed before the quiz", "custom"],
+    ["No tools required by the configurator", "custom"],
+    ["No email required after launch quiz", "custom"],
+    // A negated fee followed by more wording negates the fee only (as "No booking fees" keeps booking).
+    ["No hidden fees price calculator", "custom"],
+    ["Bez prowizji kalkulator wyceny", "custom"],
+    // "No-show" and "No-code" are compound nouns, not negations.
+    ["No-show deposits", ["payments"]],
+    ["No-code page builder", "custom"],
+    // Not a refusal of the capability: it is what the client wants to keep or make easier.
+    ["We don't want to lose bookings", ["booking"]],
+    ["Online booking so that patients don't miss an appointment", ["booking"]],
+    ["We do not want customers missing bookings", ["booking"]],
+    ["You don't need an account to book online", ["booking"]],
+    ["Nie chcemy już tracić rezerwacji", ["booking"]],
+    ["Rezerwacje online, nie potrzebujemy ich", "excluded"],
+    ["No-code booking widget", ["booking"]],
+    // A refusal of one kind of a capability: the adjective before it is what is refused.
+    ["We don't need a big shop, about 20 products", ["e-commerce", "payments"]],
+    ["We don't need a custom booking system, Calendly is fine", ["booking"]],
+    ["We don't want a separate booking system but one integrated with our site", ["booking"]],
+    ["We do not want a complicated CMS, our staff must be able to edit pages themselves", ["cms"]],
+    ["We don't need a fancy booking tool, just a calendar", ["booking"]],
+    ["We don't want a generic blog but a knowledge base", ["blog"]],
+    // The same with the limit after it.
+    ["We don't need a payment gateway other than Stripe", ["payments"]],
+    ["We don't need a live chat 24/7, only in office hours", ["live-chat"]],
+    ["We don't want a contact form with ten fields", ["contact-form"]],
+    ["We don't want a gallery that loads slowly on phones", ["gallery"]],
+    // One audience does not need it, another one does.
+    ["Tenants don't need an account, landlords do", ["user-accounts"]],
+    // "No claims" and "no fault" are terms, not negations.
+    ["No claims bonus calculator", "custom"],
+    ["No fault accident claim checker", "custom"],
+    // Manual work the client does not want asks for its automation.
+    ["Nie chcemy ręcznie aktualizować stanów magazynowych", "custom"],
+    ["Nie chcemy ręcznie wystawiać faktur", "custom"],
+    ["Nie chcemy mieć ręcznego wystawiania faktur", "custom"],
+    ["We don't want manual invoicing", "custom"],
+    // A negated standard page stays a standard page (only custom features are affected).
+    ["Without an FAQ page", "page"],
+  ])("%s keeps %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it("a negated bespoke feature adds no custom-features gap and no custom workflow, and the report shows it excluded", () => {
+    const plan = buildPlan(
+      brief(["Galeria", "No AI configurator", "Bez kalkulatora", "Without a dashboard"]),
+    );
+    expect(plan.profile.capabilities).toEqual(["gallery"]);
+    expect(gapIds(plan)).not.toContain("custom-features");
+    expect(
+      workflowIds(plan).some((id) => id.startsWith("custom-feature-")),
+    ).toBe(false);
+    const markdown = renderPlanMarkdown(plan);
+    for (const source of ["No AI configurator", "Bez kalkulatora", "Without a dashboard"]) {
+      expect(markdown).toMatch(
+        new RegExp(`\\| ${source} \\|[^\\n]*excluded \\(negated in the brief\\)`),
+      );
+    }
+  });
+
+  it("a refusal of one kind of a capability keeps its plan", () => {
+    const shop = buildPlan(brief(["We don't need a big shop, about 20 products", "About us", "Contact form"]));
+    expect(shop.profile.type).toBe("e-commerce");
+    expect(workflowIds(shop)).toContain("commerce-integration");
+    // Stripe is named, so the payment provider is not asked for.
+    const donations = buildPlan(brief(["We don't need a payment gateway other than Stripe", "Donations"]));
+    expect(gapIds(donations)).not.toContain("payment-provider");
+    expect(donations.readiness).toBe("ready-with-assumptions");
+  });
+
+  it("a bespoke feature next to the negation still gets its custom gap and workflow", () => {
+    const plan = buildPlan(brief(["Galeria", "Price calculator, no login required"]));
+    expect(gapIds(plan)).toContain("custom-features");
+    expect(
+      workflowIds(plan).some((id) => id.startsWith("custom-feature-")),
+    ).toBe(true);
+  });
+});
+
+describe("Part I 002 (P10) a refusal is read only when it is plain", () => {
+  // The expected values are those of the rules without the reading of refusals in sentences.
+  it.each<[string, Kind | Capability[]]>([
+    // How the wanted capability should behave.
+    ["We don't want the booking system to double-book rooms", ["booking"]],
+    ["We don't want the online shop to be slow on mobile", ["e-commerce", "payments"]],
+    ["We don't want our newsletter to end up in spam", ["newsletter"]],
+    ["We don't want the contact form to be spammed", ["contact-form"]],
+    ["We don't want the search to be slow", ["search"]],
+    ["We don't want the blog to look abandoned", ["blog"]],
+    ["We don't want the user accounts to be visible to others", ["user-accounts"]],
+    ["We do not want to lose the gallery", ["gallery"]],
+    ["We don't want a newsletter that needs daily work", ["newsletter"]],
+    // One audience or one kind of it, or what is wanted instead.
+    ["We don't want accounts for patients, only for doctors", ["user-accounts"]],
+    ["We don't need user accounts for shoppers, only for our staff", ["user-accounts"]],
+    ["Nie chcemy kont dla klientów, tylko dla pracowników", "custom"],
+    ["Bez kont dla klientów, tylko dla pracowników", "custom"],
+    ["Bez tłumaczeń maszynowych", "custom"],
+    ["We don't want an online shop, just a catalogue", ["e-commerce", "payments"]],
+    ["We don't want a complicated price calculator", "custom"],
+    ["No external forum", "custom"],
+    ["No calculator that rounds up", "custom"],
+    // Rules for the site and the work.
+    ["Nie zmieniać adresów URL", "custom"],
+    ["Nie pokazuj cen niezalogowanym", "custom"],
+    ["Nie wysyłaj przypomnień w nocy", "custom"],
+    ["Nie usuwać starych ogłoszeń", "custom"],
+    ["Nie pokazujemy cen klientom detalicznym", "custom"],
+    ["Do not change URLs", "custom"],
+    ["Bez zmiany adresów URL", "custom"],
+    ["Bez utraty pozycji w Google", "custom"],
+    ["Without changing the URLs", "custom"],
+    ["No downtime during the migration", "custom"],
+    // Someone does need the account the text waives for others.
+    ["Guests don't need an account to book, members do", ["booking", "user-accounts"]],
+    ["Patients don't need an account to book, only to see their results", ["booking", "user-accounts"]],
+    ["Guests don't need an account to book unless they are new", ["user-accounts"]],
+    // An exception after the refusal, not one more thing refused.
+    ["We don't want user accounts, not counting staff", ["user-accounts"]],
+    ["We don't want user accounts, no one except our staff logs in", ["user-accounts"]],
+    ["We don't need online booking, not for small groups anyway", ["booking"]],
+    ["Nie chcemy kont klientów, nie licząc hurtowni", "custom"],
+    // What the accounts are for, or a part of another function.
+    ["We don't want booking payments", ["payments", "booking"]],
+    ["We don't want a blog search", ["blog", "search"]],
+    // A quality of the site or the work, and "no cost", which is a price.
+    ["No downtime", "custom"],
+    ["Bez przestojów", "custom"],
+    ["No errors", "custom"],
+    ["Without JavaScript", "custom"],
+    ["No cost mortgage calculator", "custom"],
+    ["Bez kosztów kalkulator wyceny", "custom"],
+    // A wanted thing next to the refusal, also a staff login or a second language.
+    ["Loyalty cards, we don't want an app", "custom"],
+    ["Repair status check - we don't need a mobile app", "custom"],
+    ["Photo proofing for clients. We don't need an app", "custom"],
+    ["Panel dla pracowników, bez kont klientów", "custom"],
+    ["Status naprawy, nie chcemy kont klientów", "custom"],
+    ["Chcemy sklep i nie chcemy kont klientów", "custom"],
+    ["Potrzebujemy sklepu, bez kont klientów", "custom"],
+    ["Nie chcemy kont klientów i chcemy sklep", "custom"],
+    ["Bez kont klientów i sklep internetowy", ["e-commerce", "payments"]],
+    ["Panel for our team, we don't want customer accounts", ["user-accounts"]],
+    ["Staff area - we don't want accounts", ["user-accounts"]],
+    ["Blog, staff panel, we don't want customer accounts", ["blog", "user-accounts"]],
+    ["Website in English and German, we don't need translations", ["multilingual"]],
+    ["Strona po polsku i angielsku, bez tłumaczeń", "custom"],
+    // The client may deliver the translations.
+    ["We don't need translations", ["multilingual"]],
+    // More than ten clauses.
+    ["We don't want accounts. ".repeat(11), ["user-accounts"]],
+  ])("%s -> %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it.each(["We don't need accounts to book", "You don't need an account to book online", "Guests don't need an account to book a table"])(
+    "%s waives the account and keeps the booking",
+    (source) => {
+      expect(kindOf(classify(source))).toEqual(["booking"]);
+    },
+  );
+
+  it("keeps the workflow and the gap of a wanted feature next to a refusal", () => {
+    const plan = buildPlan(brief(["Menu", "Loyalty cards, we don't want an app", "Contact form"]));
+    expect(gapIds(plan)).toContain("custom-features");
+    expect(workflowIds(plan).some((id) => id.startsWith("custom-feature-loyalty-cards"))).toBe(true);
+  });
+
+  it("reads 200 long refusals in about the time of 200 long features", { timeout: 120_000 }, () => {
+    const time = (lead: string): number => {
+      const features = Array.from({ length: 200 }, (_, index) => `${lead} ${"a blog and ".repeat(178)}a newsletter ${index}`);
+      const start = performance.now();
+      normalizeFeatures(features);
+      return performance.now() - start;
+    };
+    time("We want");
+    // It was more than 20 times as long when every word was looked up from the start of the text.
+    expect(time("We don't want")).toBeLessThan(8 * time("We want") + 1000);
+  });
+
+  it.each([
+    "We don't want a blog",
+    "We don't want a blog and a newsletter",
+    "Please don't add live chat",
+    "We don't need a price calculator for now",
+    "Nie chcemy konfiguratora",
+    "Nie potrzebujemy kont klientów",
+    "Bez kont klientów",
+    "Bez tłumaczeń",
+    "Nie potrzebujemy tłumaczeń",
+    "Without a forum",
+  ])("%s is excluded", (source) => {
+    expect(kindOf(classify(source))).toBe("excluded");
+  });
+});
+
+describe("Part I 044 (P10) feature deduplication ignores punctuation", () => {
+  const sources = (features: string[]): string[] =>
+    normalizeFeatures(features).map((feature) => feature.source);
+
+  it("'Online shop', 'Online shop.' and 'online-shop!' are one feature, keeping the first", () => {
+    expect(sources(["Online shop", "Online shop.", "online-shop!"])).toEqual(["Online shop"]);
+    expect(sources(["online-shop!", "Online shop"])).toEqual(["online-shop!"]);
+    expect(sources(["Kalkulator wyceny", "Kalkulator  wyceny…", "kalkulator: wyceny"])).toEqual([
+      "Kalkulator wyceny",
+    ]);
+  });
+
+  it("'Blog' and 'Blog 2' stay two; letters and digits in any script still count", () => {
+    expect(sources(["Blog", "Blog 2"])).toEqual(["Blog", "Blog 2"]);
+    expect(sources(["Galeria 3D", "Galeria 3"])).toEqual(["Galeria 3D", "Galeria 3"]);
+    expect(sources(["Каталог", "Каталог товаров"])).toEqual(["Каталог", "Каталог товаров"]);
+  });
+
+  it("a '+' or '#' that ends a word is part of the name", () => {
+    expect(sources(["Course: C++", "Course: C#", "Course: C", "Course - C."])).toEqual(["Course: C++", "Course: C#", "Course: C"]);
+    expect(sources(["Sala A", "Sala A+", "+ Sala A", "# Sala A"])).toEqual(["Sala A", "Sala A+"]);
+  });
+
+  it("a currency sign, '<' or '>' keeps two features apart", () => {
+    for (const pair of [
+      ["Price calculator in €", "Price calculator in $"],
+      ["Price list (€)", "Price list (£)"],
+      ["Discount calculator < 100 items", "Discount calculator > 100 items"],
+    ]) {
+      expect(sources(pair)).toEqual(pair);
+    }
+  });
+
+  it("duplicates differing only in punctuation give one custom workflow", () => {
+    const plan = buildPlan(
+      brief(["Price calculator", "Price calculator.", "price-calculator!"]),
+    );
+    expect(
+      workflowIds(plan).filter((id) => id.startsWith("custom-feature-")),
+    ).toHaveLength(1);
+  });
+});

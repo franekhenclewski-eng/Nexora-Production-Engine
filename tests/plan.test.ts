@@ -190,7 +190,7 @@ describe("buildPlan", () => {
   it("is ready-to-start when the catalog-independent analysis finds no gaps", () => {
     const fullBrief: ProjectBrief = {
       project: { name: "Studio", purpose: "Portfolio of an architecture studio", type: "portfolio", locales: ["en"] },
-      business: { name: "Studio", brandContext: "Minimal" },
+      business: { name: "Studio", brandContext: "Minimal", domain: "studio.example" },
       goals: { primaryOutcome: "Win new commissions", kpis: ["Enquiries per month"] },
       audience: { primary: "Property developers", regions: ["United States"] },
       features: ["Project gallery"],

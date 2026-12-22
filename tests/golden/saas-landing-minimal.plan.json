@@ -58,11 +58,18 @@
       "assumption": "GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review."
     },
     {
-      "id": "domain-hosting",
+      "id": "domain",
+      "field": "business.domain",
+      "severity": "important",
+      "question": "Do you own a domain for the website, or should one be registered?",
+      "assumption": "The client owns or will purchase the domain; any purchase remains the client's decision."
+    },
+    {
+      "id": "hosting",
       "field": "constraints.hosting",
       "severity": "important",
-      "question": "Do you own a domain, and is there a preferred or existing hosting provider?",
-      "assumption": "The client owns or will purchase the domain; free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision."
+      "question": "Is there a preferred or existing hosting provider?",
+      "assumption": "Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision."
     },
     {
       "id": "project-type",
@@ -104,7 +111,8 @@
     "brand-assets: No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval.",
     "content-readiness: Content is not ready: a content workstream runs with structured placeholders and NEXORA-drafted copy submitted for client approval.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
-    "domain-hosting: The client owns or will purchase the domain; free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
+    "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
+    "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a landing-page (inferred: Purpose describes a single-page landing, campaign or launch.)",
     "locales: Website language(s): en (first is primary), inferred from the brief.",
     "budget: Medium budget tier: proven open-source tooling, free or freemium services where adequate.",
@@ -382,6 +390,7 @@
       ],
       "dependsOn": [
         "core-development",
+        "content-production",
         "forms-and-integrations"
       ],
       "clientDocuments": [],

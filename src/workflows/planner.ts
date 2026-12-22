@@ -1,6 +1,7 @@
 import { WORKFLOW_PHASES } from "../types.js";
 import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../types.js";
 import { matchesCondition } from "./conditions.js";
+import { lifecycleOrder } from "./lifecycle.js";
 
 /** Catalog workflow that generated custom-feature workflows attach to. */
 export const CORE_DEVELOPMENT_ID = "core-development";
@@ -40,13 +41,19 @@ const STANDARD_PAGES_VALIDATION = ["every listed page is reachable from the navi
  *    core-development for the profile (the bundled one always does: it has no `appliesWhen`) never
  *    drops them: one generated "standard-pages" workflow builds them instead, placed like the
  *    custom-feature workflows that also lose their core-development home there.
- * 4. Order the result topologically by `dependsOn`; ties are broken by phase (WORKFLOW_PHASES order)
- *    and then by catalog order, with generated workflows placed right after core-development (before
- *    the same-phase integrations such as cms-, commerce- or forms-and-integrations); without
- *    core-development they follow the catalog workflows.
+ * 4. Make the later lifecycle wait for the generated workflows: their ids are added to the
+ *    dependsOn of every planned catalog workflow in a phase after "development" that depends on no
+ *    other such workflow (the entry points of the later phases; in the bundled catalog,
+ *    responsive-implementation), so every later workflow waits for them, directly or transitively.
+ * 5. Order the result with lifecycleOrder (topologically by `dependsOn`; ties are broken by phase,
+ *    WORKFLOW_PHASES order, and then by catalog order), with generated workflows placed right after
+ *    core-development (before the same-phase integrations such as cms-, commerce- or
+ *    forms-and-integrations); without core-development they follow the catalog workflows.
  *
- * Dependencies on workflows that were not selected are dropped. Throws on a dependency cycle
- * (a catalog that passed validateCatalog never has one).
+ * A dependency on a workflow that was not selected is replaced by that workflow's nearest selected
+ * dependencies (through any chain of unselected ones), so the plan keeps every ordering the catalog
+ * implies; a replacement that another dependency of the workflow already implies is left out.
+ * Throws on a dependency cycle (a catalog that passed validateCatalog never has one).
  */
 export function planWorkflows(
   catalog: WorkflowDefinition[],
@@ -56,13 +63,15 @@ export function planWorkflows(
   const selected = catalog.filter((def) => matchesCondition(def.appliesWhen, profile));
   const selectedIds = new Set(selected.map((def) => def.id));
 
-  const planned = selected.map((def) => adaptWorkflow(def, profile, selectedIds));
+  const resolve = dependencyResolver(catalog, selectedIds);
+  const planned = selected.map((def) => adaptWorkflow(def, profile, resolve(def)));
   const core = planned.find((wf) => wf.id === CORE_DEVELOPMENT_ID);
   const usedIds = new Set(selectedIds);
   const generated: PlannedWorkflow[] = [];
   if (core) addStandardPages(core, features);
   else generated.push(...generateStandardPagesWorkflow(features, usedIds));
   generated.push(...generateCustomFeatureWorkflows(features, selectedIds, usedIds));
+  waitForGenerated(planned, generated);
 
   // Sequence used for tie-breaking. With core-development selected, generated workflows go first:
   // they depend on core-development, so they still follow it, but now precede the same-phase
@@ -70,10 +79,95 @@ export function planWorkflows(
   // position right after core in catalog order would not keep them behind). Without it they go last.
   const sequence = selectedIds.has(CORE_DEVELOPMENT_ID) ? [...generated, ...planned] : [...planned, ...generated];
 
-  return topologicalOrder(sequence);
+  return lifecycleOrder(sequence);
 }
 
-function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, selectedIds: Set<string>): PlannedWorkflow {
+/**
+ * The dependsOn of a selected workflow in the plan: its selected dependencies in catalog order,
+ * each unselected one replaced in place by its nearest selected dependencies (recursively). A
+ * replacement already listed, or reachable in the catalog from another entry of the list, is left
+ * out: it adds no ordering. Dependencies on ids unknown to the catalog are dropped as before.
+ */
+function dependencyResolver(
+  catalog: WorkflowDefinition[],
+  selectedIds: ReadonlySet<string>,
+): (def: WorkflowDefinition) => string[] {
+  const byId = new Map(catalog.map((def) => [def.id, def]));
+
+  const nearestSelected = (id: string, seen: Set<string>): string[] => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    if (selectedIds.has(id)) return [id];
+    return (byId.get(id)?.dependsOn ?? []).flatMap((dep) => nearestSelected(dep, seen));
+  };
+
+  const reachable = (from: string, target: string): boolean => {
+    const stack = [...(byId.get(from)?.dependsOn ?? [])];
+    const seen = new Set<string>();
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (id === target) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      stack.push(...(byId.get(id)?.dependsOn ?? []));
+    }
+    return false;
+  };
+
+  return (def) => {
+    const result: string[] = [];
+    const substitutes = new Set<string>();
+    for (const dep of def.dependsOn) {
+      if (selectedIds.has(dep)) {
+        result.push(dep);
+        continue;
+      }
+      for (const substitute of nearestSelected(dep, new Set([def.id]))) {
+        if (def.dependsOn.includes(substitute) || substitutes.has(substitute)) continue;
+        substitutes.add(substitute);
+        result.push(substitute);
+      }
+    }
+    // Leave out a replacement that another entry already implies (a declared dependency stays).
+    return result.filter(
+      (id) => !substitutes.has(id) || !result.some((other) => other !== id && reachable(other, id)),
+    );
+  };
+}
+
+/**
+ * Add the generated workflows' ids to the dependsOn of every planned catalog workflow in a phase
+ * after "development" that depends on no other such workflow outside the generated ones' own
+ * dependencies, so the later phases wait for them. A workflow the generated ones already wait for
+ * (core-development and what it depends on) is skipped, so an unvalidated catalog never gets a
+ * cycle it does not have.
+ */
+function waitForGenerated(planned: PlannedWorkflow[], generated: PlannedWorkflow[]): void {
+  if (generated.length === 0) return;
+  const development = WORKFLOW_PHASES.indexOf("development");
+  const later = new Set(
+    planned.filter((wf) => WORKFLOW_PHASES.indexOf(wf.phase) > development).map((wf) => wf.id),
+  );
+  const byId = new Map(planned.map((wf) => [wf.id, wf]));
+  const upstream = new Set<string>();
+  const stack = generated.flatMap((gen) => gen.dependsOn);
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (upstream.has(id)) continue;
+    upstream.add(id);
+    stack.push(...(byId.get(id)?.dependsOn ?? []));
+  }
+  for (const wf of planned) {
+    // A later dependency passes the wait on only when it is not upstream: upstream workflows are
+    // skipped here and never wait for the generated ones.
+    if (!later.has(wf.id) || upstream.has(wf.id) || wf.dependsOn.some((dep) => later.has(dep) && !upstream.has(dep))) {
+      continue;
+    }
+    for (const gen of generated) if (!wf.dependsOn.includes(gen.id)) wf.dependsOn.push(gen.id);
+  }
+}
+
+function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, dependsOn: string[]): PlannedWorkflow {
   const redesign = def.adaptation.redesign.filter((rule) => matchesCondition(rule.when, profile));
   const configure = def.adaptation.configure.filter((rule) => matchesCondition(rule.when, profile));
   const mode = redesign.length > 0 ? "custom" : configure.length > 0 ? "configure" : "reuse";
@@ -86,7 +180,7 @@ function adaptWorkflow(def: WorkflowDefinition, profile: ProjectProfile, selecte
     notes: [...new Set([...redesign, ...configure].map((rule) => rule.note))],
     steps: [...def.steps],
     validation: [...def.validation],
-    dependsOn: def.dependsOn.filter((dep) => selectedIds.has(dep)),
+    dependsOn,
     clientDocuments: [...def.clientDocuments],
     generated: false,
   };
@@ -200,33 +294,4 @@ function uniqueId(base: string, used: Set<string>): string {
   let n = 2;
   while (used.has(`${base}-${n}`)) n += 1;
   return `${base}-${n}`;
-}
-
-/**
- * Stable Kahn topological sort. Among workflows whose dependencies are all placed, the one with
- * the earliest phase wins, then the earliest position in `sequence`.
- */
-function topologicalOrder(sequence: PlannedWorkflow[]): PlannedWorkflow[] {
-  const rank = new Map(sequence.map((wf, index) => [wf.id, index]));
-  const remaining = new Set(sequence.map((wf) => wf.id));
-  const ordered: PlannedWorkflow[] = [];
-
-  const compare = (a: PlannedWorkflow, b: PlannedWorkflow): number =>
-    WORKFLOW_PHASES.indexOf(a.phase) - WORKFLOW_PHASES.indexOf(b.phase) ||
-    (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0);
-
-  while (remaining.size > 0) {
-    let next: PlannedWorkflow | undefined;
-    for (const wf of sequence) {
-      if (!remaining.has(wf.id)) continue;
-      if (wf.dependsOn.some((dep) => dep !== wf.id && remaining.has(dep))) continue;
-      if (next === undefined || compare(wf, next) < 0) next = wf;
-    }
-    if (next === undefined) {
-      throw new Error(`Workflow dependency cycle among: ${[...remaining].join(", ")}`);
-    }
-    remaining.delete(next.id);
-    ordered.push(next);
-  }
-  return ordered;
 }

@@ -23,7 +23,7 @@ steps run between them in call order:
 brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
      validateBrief (zod) ──► normalizeFeatures ──► collectCapabilities ──► classifyProject ──► resolveLocales
                                                                                                       │
-     buildProfile (classification, features, locales, mustUseCapabilities) ◄──────────────────────────┘
+     buildProfile (classification, features, locales, constraintCapabilities) ◄───────────────────────┘
           │
           ├──► analyzeGaps ───────────────────────────────────────────────────────────┐
           ├──► selectStack ──► detectDependencies (reads the profile and the stack) ──┤
@@ -35,11 +35,11 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
 ```
 
 The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
-`mustUsePlatforms` and `migrationSourcePlatforms` from `src/stack/select.ts`, which imports `containsTerm` and
+`mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
 `isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
 shared domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts`
-imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and three,
-among them `mustUsePlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
+imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and six,
+among them `requiredPlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
 module-ownership review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II: move
 the shared tables into a `src/knowledge/` leaf module so imports run one way.
 
@@ -52,7 +52,7 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
-| `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner |
+| `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict |
 | `src/report/` | Markdown rendering |
@@ -69,14 +69,16 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 ### Feature contract (`NormalizedFeature`)
 
 Every free-text feature from the brief is normalized (EN + PL keywords; duplicates are dropped when their text is the
-same after case, diacritics, `-` `_` `/` separators and whitespace are normalized) into exactly one of four classes:
+same after case and diacritics are normalized and every run of characters other than letters and digits, punctuation
+and whitespace included, is collapsed: "Online shop", "Online shop." and "online-shop!" are one feature, "Blog" and
+"Blog 2" are two; currency signs, "<", ">" and a "+" or "#" that ends a word count as text) into exactly one of four classes:
 
 | Class | Fields | Delivered by |
 | --- | --- | --- |
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
 | Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
-| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"); the report lists it as "excluded (negated in the brief)" |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause plainly refuses bespoke wording: a negator, the plain name of a function and at most a time or a courtesy ("No AI configurator", "Bez kalkulatora", "We don't want a price calculator for now"). A refusal that says more or names no function ("We don't want the shop to be slow", "We don't want accounts, not counting staff", "No downtime", "Nie zmieniać adresów URL"), or a refusal in a sentence next to something wanted ("Loyalty cards, we don't want an app"), excludes nothing; the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.
@@ -90,13 +92,35 @@ AI, dashboard, ...) stay custom.
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
 - `mustUseCapabilities` (`src/analysis/gaps.ts`) — capabilities required by `constraints.mustUse` alone (a payment
-  provider → payments, a booking engine → booking, a CMS or site builder → cms); `buildPlan` adds them to the profile
-  so a required provider or platform is never dropped. `mustUsePlatforms` / `migrationSourcePlatforms`
+  provider → payments, a booking engine → booking, a CMS or site builder → cms); `buildPlan` adds them to the profile,
+  with cms for a CMS or site builder named in `constraints.preferredStack`, also one that is itself the framework
+  ("WordPress"; `prefersCms`, read by `constraintCapabilities`), so a required
+  or preferred provider or platform is never dropped. `mustUsePlatforms` / `migrationSourcePlatforms`
   (`src/stack/select.ts`) — required platforms set the stack's CMS, commerce platform or framework, and the platform
   a migration leaves is not recommended again; both are recorded in `StackRecommendation.constraintNotes` and listed
   as `stack:` assumptions.
+- `preferredStack` / `missingFrameworks` (`src/stack/select.ts`) — how `constraints.preferredStack` is read: the wanted
+  alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they replace. Only a
+  plain text is read so: platform names, tools, separators and neutral words, with refusals and moves of bare names
+  (`readStack`). Any other text ("Currently on Wix", "no paid WordPress plugins", "WordPress only for the blog") stays
+  the framework's wording, chooses, rules out and contradicts nothing, and gives the `important` gap `preferred-stack-unclear` when
+  it names a platform. A refused tool, language or host ("No Vercel") gives that gap too, next to any conflict.
+  `frameworksUsedWithPreferred` — the required frameworks a preferred stack without one of its own ("TypeScript and
+  Tailwind CSS") is used with. Read by stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
+  platform a migration leaves to what is ruled out: neither the stack nor the dependencies recommend one of them.
+- `contradictsPlainly` / `requiresPlainly` (`src/analysis/certainty.ts`) — the one certainty test of the two conflict
+  gaps that read free text (`capability-conflict`, `project-type-conflict`). They block only when both sides are plain
+  statements: a capability's own name with neutral words ("Online shop", "No online shop"), `constraints.mustUse` or
+  `project.type`. Any other wording that may contradict (a part, audience, place, time, manner or link, or a word the
+  test does not know) gives an `important` gap whose assumption says what the plan builds, so a misread phrase costs a
+  question and never blocks the plan.
 - `bookingContext` (`src/analysis/gaps.ts`) — rooms, tables or appointments, so the booking gap and dependency name
   the same class of provider (hotel booking engines, table reservation systems or schedulers).
+- `lifecycleOrder` / `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) — the one workflow lifecycle order: a
+  stable topological sort by `dependsOn`, ties broken by phase and then catalog (file-name) order. The planner orders
+  the plan with it and `nexora workflows` lists the catalog with it; the constant is its result for the bundled
+  catalog (a test keeps them equal) and types the `neededBy` of external dependencies. `buildPlan` orders the
+  dependencies by their `neededBy` workflow's position in the plan, so the two orders never disagree.
 
 ## 3. Key design decisions
 
@@ -113,12 +137,17 @@ AI, dashboard, ...) stay custom.
 | --- | --- | --- |
 | `ready-to-start` | No gaps | Execute workflows |
 | `ready-with-assumptions` | Only non-blocking gaps, each with a documented assumption | Execute workflows; assumptions visible in plan |
-| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction) | Ask only the blocking questions (CLI exit code 2) |
+| `blocked` | ≥ 1 blocking gap (money, legal, credentials, product direction, requirements that certainly contradict each other) | Ask only the blocking questions (CLI exit code 2) |
 
 ## 5. Extension points
 
 - New capability → add to `CAPABILITIES`, keyword dictionary, stack/dependency rules, workflow conditions, tests.
-- New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order).
+- New workflow → `workflows/catalog/<id>.yaml`; validated by `validateCatalog` (ids, dependencies, cycles, phase order);
+  add its id to `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) where `lifecycleOrder` places it (a test
+  compares the two). The planner replaces a dependency on a workflow a project does not select by that workflow's
+  nearest selected dependencies, so the plan keeps every ordering the catalog implies, and makes the first workflows
+  after the development phase (`responsive-implementation` in the bundled catalog) wait for the generated
+  `custom-feature-*` and `standard-pages` workflows.
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 
 ## 6. Glossary: "stage" and "phase"

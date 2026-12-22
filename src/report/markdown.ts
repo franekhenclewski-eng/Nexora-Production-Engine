@@ -5,6 +5,7 @@ import type {
   PlannedWorkflow,
   ProjectPlan,
   Readiness,
+  StackRecommendation,
 } from "../types.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
@@ -108,6 +109,14 @@ function table(headers: string[], rows: Cell[][]): string[] {
 
 function bullets(items: string[], empty: string): string[] {
   return items.length > 0 ? items.map((item) => `- ${inline(item)}`) : [`_${empty}_`];
+}
+
+/** Framework cell: the framework, with the brief field that chose it when it overrode the rules. */
+function frameworkLabel(stack: StackRecommendation): Cell {
+  if (!stack.overridden) return stack.framework;
+  return stack.frameworkSource === "mustUse"
+    ? markdown(`${text(stack.framework)} (required by constraints.mustUse)`)
+    : markdown(`${text(stack.framework)} (client preference)`);
 }
 
 /** How a feature is delivered: catalog workflows (capabilities), a standard page, custom, or not at all. */
@@ -277,7 +286,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
     ...table(
       ["Layer", "Choice"],
       [
-        ["Framework", stack.overridden ? markdown(`${text(stack.framework)} (client preference)`) : stack.framework],
+        ["Framework", frameworkLabel(stack)],
         ["Language", stack.language],
         ["Styling", stack.styling],
         ["CMS", stack.cms ?? "none"],

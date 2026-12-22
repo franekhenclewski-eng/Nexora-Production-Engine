@@ -101,6 +101,28 @@ const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
     }
   }, "must be a website address (http or https), e.g. https://example.com or www.example.com");
 
+/**
+ * A host name made of labels that start and end with a letter or digit, under an alphabetic (or
+ * punycode) top-level domain: no IP address ("192.168.0.1", or "1.2", which URL reads as 1.0.0.2).
+ */
+export const DOMAIN_NAME =
+  /^(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/;
+
+/**
+ * Domain name the new website uses ("example.com", "www.example.pl"), without scheme, path or port.
+ * Canonicalized to lowercase (internationalized names in punycode, as browsers resolve them).
+ */
+const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform((value, ctx) => {
+  try {
+    const url = new URL(`https://${value}`);
+    if (/^[^/:?#@\s]+$/.test(value) && url.pathname === "/" && DOMAIN_NAME.test(url.hostname)) return url.hostname;
+  } catch {
+    // reported below
+  }
+  ctx.addIssue({ code: "custom", message: `"${value}" is not a domain name (e.g. "example.com")` });
+  return z.NEVER;
+});
+
 /** BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. */
 const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).transform((tag, ctx) => {
   try {
@@ -137,6 +159,8 @@ export const ProjectBriefSchema = z
         industry: briefText().optional(),
         brandContext: briefText().optional(),
         existingWebsite: WebsiteUrlSchema.optional(),
+        /** Domain the new website uses, when already decided; settles the domain gap. */
+        domain: DomainSchema.optional(),
         /** Informational only: validated, but no planning rule reads it, so it does not change the plan. */
         competitors: briefList(briefText()).optional(),
       })

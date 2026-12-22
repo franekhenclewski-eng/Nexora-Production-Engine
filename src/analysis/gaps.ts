@@ -1,7 +1,22 @@
-import type { ProjectBrief } from "../brief/schema.js";
-import type { Capability, Classification, GapSeverity, ProjectProfile, RequirementGap } from "../types.js";
-import { containsTerm, normalizeFeatures, normalizeText } from "./features.js";
-import { migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
+import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
+import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
+import { CAPABILITIES } from "../types.js";
+import { contradictsPlainly, requiresPlainly } from "./certainty.js";
+import { containsTerm, escapeRegExp, excludedCapabilities, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+import {
+  frameworksUsedWithPreferred,
+  isServerFramework,
+  KNOWN_PLATFORMS,
+  migrationSourcePlatforms,
+  missingFrameworks,
+  mustUsePlatforms,
+  plainMustUsePlatforms,
+  platformsIn,
+  prefersCms,
+  preferredStack,
+  requiredPlatforms,
+} from "../stack/select.js";
+import type { KnownPlatform } from "../stack/select.js";
 import { isDynamicProfile } from "./profile.js";
 
 /**
@@ -106,7 +121,7 @@ const BOOKING_CHANNEL_TERMS = [
 function withoutBookingChannels(entry: string): string {
   return BOOKING_CHANNEL_TERMS.reduce((text, term) => {
     const stem = term.endsWith("*");
-    const body = (stem ? term.slice(0, -1) : term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const body = escapeRegExp(stem ? term.slice(0, -1) : term);
     return text.replace(new RegExp(`(?<![a-z0-9])${body}${stem ? "[a-z0-9]*" : "(?:s|es)?(?![a-z0-9])"}`, "g"), " ");
   }, normalizeText(entry));
 }
@@ -130,9 +145,38 @@ export function mustUseCapabilities(brief: ProjectBrief): Capability[] {
   const capabilities: Capability[] = [];
   if (mustUse.some((entry) => containsTerm(entry, PAYMENT_PROVIDER_TERMS))) capabilities.push("payments");
   if (mustUse.some((entry) => containsTerm(entry, BOOKING_PROVIDERS_IMPLYING_BOOKING))) capabilities.push("booking");
-  if (mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
+  if (requiredPlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder")) {
     capabilities.push("cms");
   }
+  return capabilities;
+}
+
+/** Payment brands known for card terminals: alone in constraints.mustUse they may mean payment at the counter. */
+const POINT_OF_SALE_TERMS: readonly string[] = ["square", "sumup", "zettle"];
+
+/** Products an entry of constraints.mustUse may name alone ("Stripe"); a site builder is no plain CMS, so none is listed. */
+const REQUIRED_PRODUCT_TERMS = [
+  ...PAYMENT_PROVIDER_TERMS.filter((term) => !POINT_OF_SALE_TERMS.includes(term)),
+  ...BOOKING_PROVIDER_TERMS,
+  ...KNOWN_PLATFORMS.filter((platform) => platform.layer !== "builder").map((platform) => platform.term),
+];
+
+/** mustUseCapabilities of the entries that name only products ("Stripe", not "Stripe Terminal in the shop" or "SumUp"). */
+function plainMustUseCapabilities(brief: ProjectBrief): Capability[] {
+  const mustUse = (brief.constraints?.mustUse ?? []).filter(
+    (entry) => !/\p{L}/u.test(removeTerms(entry, REQUIRED_PRODUCT_TERMS)),
+  );
+  return mustUseCapabilities({ ...brief, constraints: { ...brief.constraints, mustUse } });
+}
+
+/**
+ * Capabilities the constraints add to the profile: those of constraints.mustUse, and cms for a CMS or
+ * site builder named in constraints.preferredStack ("Next.js + Sanity", "WordPress"), which the stack then
+ * sets up (prefersCms), so its cms-integration workflow is planned as well.
+ */
+export function constraintCapabilities(brief: ProjectBrief): Capability[] {
+  const capabilities = mustUseCapabilities(brief);
+  if (prefersCms(brief) && !capabilities.includes("cms")) capabilities.push("cms");
   return capabilities;
 }
 
@@ -712,9 +756,441 @@ function productCatalogAssumption(brief: ProjectBrief, classification: Classific
 }
 
 /**
+ * Project types whose archetype has neither a shop nor user accounts. Given explicitly next to a
+ * requirement for one of them, the brief contradicts itself: inferred, the type would follow the
+ * capability (see TYPE_DECIDING_CAPABILITIES).
+ */
+const CONTENT_PROJECT_TYPES: readonly ProjectType[] = ["marketing-site", "landing-page", "portfolio", "blog-content"];
+
+/** Capabilities that decide an inferred project type, with that type, in classifyProject's order. */
+const TYPE_DECIDING_CAPABILITIES: ReadonlyArray<readonly [Capability, ProjectType]> = [
+  ["e-commerce", "e-commerce"],
+  ["user-accounts", "web-application"],
+];
+
+/**
+ * Stack layer a required platform fills. A CMS and a hosted site builder fill the same one (the
+ * stack's CMS layer, see applyMustUsePlatforms in stack/select.ts); a server framework (Django) can
+ * be the back end of a site framework (Astro), so the two are separate layers.
+ */
+type ConflictLayer = "framework" | "server" | "content" | "commerce";
+
+const CONFLICT_LAYERS: readonly ConflictLayer[] = ["framework", "server", "content", "commerce"];
+
+const CONFLICT_LAYER_LABELS: Readonly<Record<ConflictLayer, string>> = {
+  framework: "site framework",
+  server: "server framework",
+  content: "CMS or site builder",
+  commerce: "commerce platform",
+};
+
+function conflictLayer(platform: KnownPlatform): ConflictLayer {
+  if (platform.layer === "cms" || platform.layer === "builder") return "content";
+  if (platform.layer === "framework") return isServerFramework(platform) ? "server" : "framework";
+  return platform.layer;
+}
+
+/** Names of the platforms in one layer, in the given (KNOWN_PLATFORMS) order. */
+function namesInLayer(platforms: readonly KnownPlatform[], layer: ConflictLayer): string[] {
+  return platforms.filter((platform) => conflictLayer(platform) === layer).map((platform) => platform.name);
+}
+
+/**
+ * Accounts of the client's own side, not of the site's visitors: staff, team, editors, owners and
+ * partners, and the systems only they log in to ("Staff login to the admin panel", "Logowanie dla
+ * zespołu", "Logowanie do panelu CMS").
+ */
+const STAFF_ACCOUNT_TERMS = [
+  "staff",
+  "employee*",
+  "admin*",
+  "team",
+  "editor*",
+  "owner*",
+  "partner*",
+  "doctor*",
+  "back office",
+  "intranet*",
+  "cms",
+  "pracownik*",
+  "personel*",
+  "zespol*",
+  "redakc*",
+  "redaktor*",
+  "wlasciciel*",
+  "lekarz*",
+  "edycji tresci",
+] as const;
+/** Accounts of the site's visitors ("No customer accounts", "Bez kont klientów"). */
+const VISITOR_ACCOUNT_TERMS = [
+  "customer*",
+  "client*",
+  "user",
+  "visitor*",
+  "patient*",
+  "klient*",
+  "uzytkownik*",
+  "pacjent*",
+] as const;
+/**
+ * Visitor accounts named as a phrase in normalized text, which a feature may hold next to staff ones
+ * ("Customer accounts and admin panel", "Konta klientów i panel administratora"). A visitor word on its
+ * own is not enough ("Staff login to manage customer orders"), nor are the staff's "user accounts".
+ */
+const VISITOR_ACCOUNTS = [
+  /(?<![a-z0-9])(?:(?:customer|client|visitor|patient|member)s?|(?<!(?:staff|employee|admin|team|editor) )users?)(?: (?:and|or) [a-z]+)? (?:accounts?|log ?ins?|portals?|zones?|areas?|registrations?)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:accounts?|log ?ins?|portals?|registrations?) for (?:[a-z]+ (?:and|or) )?(?:customers|clients|visitors|patients|users|members)(?![a-z0-9])/,
+  /(?<![a-z0-9])(?:kont[a-z]*|stref[a-z]*|portal[a-z]*|logowan[a-z]*|rejestracj[a-z]*) (?:dla (?:[a-z]+ (?:i|oraz|lub) )?)?(?:klient|uzytkownik|pacjent)[a-z]*/,
+  /(?<![a-z0-9])panel[a-z]* (?:(?:klienta|uzytkownika|pacjenta)(?![a-z0-9])|dla (?:[a-z]+ (?:i|oraz|lub) )?(?:klient|uzytkownik|pacjent)[a-z]*)/,
+] as const;
+
+/**
+ * Wording of a link to a login in another system, up to the end of its phrase: "Login link", "Login
+ * link to the app", "Link do logowania do systemu zamówień". Accounts named outside it are built here
+ * ("User accounts, link to the terms", "Link to the terms and customer login").
+ */
+const LOGIN_LINK =
+  /(?<![\p{L}\p{N}])(?:(?:login|log[\s-]in|sign[\s-]in)\s+links?(?:\s+to(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)?|(?:links?|linki|odno[sś]nik\p{L}*)(?:\s+logowania)?\s+(?:to|do)(?=\s)(?:(?!\s(?:and|i|oraz|[-–—+&])\s)[^,;()])*)(?![\p{L}\p{N}])/giu;
+/** Links that belong to accounts built here: a password reset, a confirmation or a magic link. */
+const ACCOUNT_LINK_TERMS = [
+  "magic",
+  "reset*",
+  "password*",
+  "confirm*",
+  "verif*",
+  "activat*",
+  "hasl*",
+  "potwierdz*",
+  "weryfik*",
+  "aktyw*",
+] as const;
+/**
+ * A link sent to the user, in a normalized clause: "Login link sent by email" (or the sending in a
+ * clause of its own, "..., sent by e-mail"), "Login link by e-mail", "SMS login link". E-mail named
+ * for anything else ("Login link to the app, e-mail contact") does not make the login one built here.
+ */
+const LINK_BY_MESSAGE = [
+  /(?:^|(?<![a-z0-9])link[a-z]* (?:.* )?)(?:(?:sent|send) (?:[a-z]+ )?(?:by|via|in|over|to) (?:[a-z]+ )?|(?:(?:wysyl|przesyl)[a-z]*|(?:wysl|przesl)an[a-z]*) (?:[a-z]+ ){0,3})(?:e ?mail|mail|sms)/,
+  /(?<![a-z0-9])links? (?:by|via|in|over) (?:an? )?(?:e ?mail|sms)/,
+  /(?<![a-z0-9])(?:e ?mail(?:ed)?|sms) (?:with an? )?(?:login|log in|sign in) links?(?![a-z0-9])/,
+  /(?<![a-z0-9])logowania (?:przez |w |na )?(?:e ?mail|mail|sms)/,
+] as const;
+
+/** True when the feature names accounts only as the target of a link to a login in another system. */
+function isLoginLinkOnly(feature: NormalizedFeature): boolean {
+  if (containsTerm(feature.source, ACCOUNT_LINK_TERMS)) return false;
+  const clauses = feature.source.split(/[,;()]/).map(normalizeText);
+  if (clauses.some((clause) => LINK_BY_MESSAGE.some((pattern) => pattern.test(clause)))) return false;
+  const source = feature.source.normalize("NFC");
+  const rest = source.replace(LOGIN_LINK, " ");
+  if (rest === source) return false;
+  return !/[\p{L}\p{N}]/u.test(rest) || !normalizeFeatures([rest]).some((part) => part.capabilities.includes("user-accounts"));
+}
+
+/**
+ * True when the accounts required and those ruled out are different people's: every feature that
+ * requires them names the staff and no visitor accounts, and every feature that rules them out names
+ * the visitors.
+ */
+function accountsOfDifferentPeople(requiring: readonly NormalizedFeature[], rulingOut: readonly NormalizedFeature[]): boolean {
+  return (
+    requiring.length > 0 &&
+    requiring.every((feature) => {
+      const text = normalizeText(feature.source);
+      return containsTerm(text, STAFF_ACCOUNT_TERMS) && !VISITOR_ACCOUNTS.some((pattern) => pattern.test(text));
+    }) &&
+    rulingOut.every((feature) => containsTerm(feature.source, VISITOR_ACCOUNT_TERMS))
+  );
+}
+
+/**
+ * Gaps for requirements that contradict each other (NX-AUD-003). A certain contradiction is never
+ * resolved by an assumption: only the client knows which requirement applies, so the plan is blocked
+ * on the question. The first two kinds read free text, so they block only when both sides are plain
+ * statements (certainty.ts), and the last two only when the required platforms are named plainly
+ * (plainMustUsePlatforms in stack/select.ts: not "Product import from WooCommerce" or "Next.js or
+ * Astro") and the preferred stack is plain (readStack there); any other wording that may contradict is
+ * an "important" gap with the same question, whose assumption says what the plan builds. One gap per kind,
+ * blocking when any contradiction in it is certain. Detected deterministically:
+ * - capability-conflict: a capability the plan builds (from a feature, constraints.mustUse or
+ *   project.type) that a feature explicitly rules out ("No online shop", see excludedCapabilities),
+ *   except staff accounts next to ruled-out visitor accounts (accountsOfDifferentPeople);
+ * - project-type-conflict: an explicit content type (marketing site, landing page, portfolio, blog)
+ *   next to a shop or user accounts, which make it an e-commerce or web-application project (a link
+ *   to a login elsewhere, "Login link to the app", does not, and a bare "Login" or "Accounts" is only asked about);
+ * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
+ *   two commerce platforms, two site or two server frameworks; a site framework with a server
+ *   framework as its back end is no conflict); an important gap when a preferredStack that is not plain
+ *   names all of them, as it may say what each is for ("Astro for the site, Next.js for the app");
+ * - preferred-stack-conflict: constraints.preferredStack naming a different platform for a layer that
+ *   constraints.mustUse fills (a required back end next to a preferred front end, or the reverse, is
+ *   combined with it: missingFrameworks in stack/select.ts), or ruling out a required platform
+ *   ("Next.js, not WordPress"). Of alternatives ("WordPress or Astro") one that fits is enough. One
+ *   that names no framework ("TypeScript and Tailwind CSS") is used with the required one: an
+ *   important gap (frameworksUsedWithPreferred in stack/select.ts, which the stack follows);
+ * - preferred-stack-unclear, never blocking and instead of the one before: a preferredStack that names a
+ *   platform in a text that is not plain ("Currently on Wix", "We prefer WordPress over Wix"), that
+ *   leaves the choice open ("No preference between Shopify and Medusa", "Next.js (currently Shopify)"), or,
+ *   next to the one before if there is one, that refuses a tool, a host or a language which the plan may still
+ *   name ("No Vercel", "No PHP" with a required Laravel).
+ */
+function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): RequirementGap[] {
+  const gaps: RequirementGap[] = [];
+  const features = normalizeFeatures(brief.features);
+  const quote = (text: string): string => `"${text}"`;
+
+  const required = mustUseCapabilities(brief);
+  const requiring = (capability: Capability): NormalizedFeature[] =>
+    features.filter((feature) => feature.capabilities.includes(capability));
+  const excluded = new Map(features.map((feature) => [feature, excludedCapabilities([feature])]));
+  const rulingOut = (capability: Capability): NormalizedFeature[] =>
+    features.filter((feature) => excluded.get(feature)?.includes(capability));
+
+  const conflicting = CAPABILITIES.filter(
+    (capability) =>
+      rulingOut(capability).length > 0 &&
+      profile.capabilities.includes(capability) &&
+      !(
+        capability === "user-accounts" &&
+        !required.includes(capability) &&
+        accountsOfDifferentPeople(requiring(capability), rulingOut(capability))
+      ),
+  );
+  if (conflicting.length > 0) {
+    const details = conflicting.map((capability) => {
+      const requiredBy = requiring(capability).map((feature) => quote(feature.source));
+      if (required.includes(capability)) requiredBy.push("constraints.mustUse");
+      if (capability === "cms" && prefersCms(brief)) requiredBy.push("constraints.preferredStack");
+      if (requiredBy.length === 0) requiredBy.push(`project.type "${profile.type}"`);
+      const ruledOutBy = rulingOut(capability).map((feature) => quote(feature.source));
+      return `${capability} (required by ${requiredBy.join(", ")}; ruled out by ${ruledOutBy.join(", ")})`;
+    });
+    const plainMustUse = plainMustUseCapabilities(brief);
+    const certain = conflicting.some((capability) =>
+      contradictsPlainly(
+        capability,
+        requiring(capability).map((feature) => feature.source),
+        rulingOut(capability).map((feature) => feature.source),
+        plainMustUse.includes(capability) || (capability === "e-commerce" && brief.project.type === "e-commerce"),
+      ),
+    );
+    const gap = { id: "capability-conflict", field: "features" };
+    gaps.push(
+      certain
+        ? {
+            ...gap,
+            severity: "blocking",
+            question: `The brief both requires and rules out ${details.join("; ")}: which applies?`,
+          }
+        : {
+            ...gap,
+            severity: "important",
+            question: `The brief may both require and rule out ${details.join("; ")}: which applies?`,
+            assumption: `The plan builds ${conflicting.join(", ")}, as required: the other wording is not read as ruling it out altogether. The client can correct this.`,
+          },
+    );
+  }
+
+  const type = brief.project.type;
+  if (type !== undefined && CONTENT_PROJECT_TYPES.includes(type)) {
+    // A link to a login in another system builds no accounts here; a magic or reset link does.
+    const accounts = requiring("user-accounts");
+    const loginLinkOnly =
+      !required.includes("user-accounts") &&
+      accounts.length > 0 &&
+      accounts.every(isLoginLinkOnly);
+    const signals = TYPE_DECIDING_CAPABILITIES.filter(
+      ([capability]) => profile.capabilities.includes(capability) && !(capability === "user-accounts" && loginLinkOnly),
+    );
+    const [first] = signals;
+    if (first !== undefined) {
+      const signalled = signals.map(([capability]) => capability).join(" and ");
+      const gap = {
+        id: "project-type-conflict",
+        field: "project.type",
+        question: `The project type is given as "${type}", but the brief requires ${signalled}, which point to the "${first[1]}" type: which type applies?`,
+      };
+      const certain = signals.some(([capability]) =>
+        requiring(capability).some((feature) => requiresPlainly(feature.source, capability)),
+      );
+      gaps.push(
+        certain
+          ? { ...gap, severity: "blocking" }
+          : {
+              ...gap,
+              severity: "important",
+              assumption: `The project stays a ${type}, as given, and the plan also builds ${signalled}, as the features are read. The client can correct either.`,
+            },
+      );
+    }
+  }
+
+  const mustUse = mustUsePlatforms(brief);
+  const plainlyRequired = plainMustUsePlatforms(brief);
+  const crowded = CONFLICT_LAYERS.map((layer) => [layer, namesInLayer(mustUse, layer)] as const).filter(
+    ([, names]) => names.length > 1,
+  );
+  const preferred = preferredStack(brief);
+  if (crowded.length > 0) {
+    // "Astro for the site, Next.js for the app" may already say what each of them is for.
+    const explained = new Set(preferred?.plain === false ? platformsIn([preferred.text]).map((platform) => platform.name) : []);
+    const certain = crowded.some(
+      ([, names]) => names.filter((name) => plainlyRequired.has(name)).length > 1 && !names.every((name) => explained.has(name)),
+    );
+    gaps.push({
+      id: "must-use-conflict",
+      field: "constraints.mustUse",
+      ...(certain
+        ? { severity: "blocking" }
+        : {
+            severity: "important",
+            assumption:
+              "The plan uses the platforms its stack names: another one named in constraints.mustUse may only be an alternative or be imported from, linked to or replaced. The client can correct this.",
+          }),
+      question: `constraints.mustUse requires several platforms for one stack layer (${crowded
+        .map(([layer, names]) => `${CONFLICT_LAYER_LABELS[layer]}: ${names.join(", ")}`)
+        .join("; ")}): which one is used${crowded.length > 1 ? " in each layer" : ""}?`,
+    });
+  }
+
+  if (preferred?.asks === true || preferred?.refusesTool === true) {
+    gaps.push({
+      id: "preferred-stack-unclear",
+      field: "constraints.preferredStack",
+      severity: "important",
+      question: `The preferred stack ("${preferred.text}") does not say plainly which platforms are wanted and which are not: which ones should be used?`,
+      assumption: preferred.plain
+        ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently or rule out a tool, a language or a host it names. The client can correct this.`
+        : `The plan keeps "${preferred.text}" as the client's words and takes the rest of the stack from the rules and constraints.mustUse: no platform in it is read as a firm choice or refusal. The client can correct this.`,
+    });
+  }
+  if (preferred?.asks === false) {
+    const { alternatives, ruledOut } = preferred;
+    const plain = mustUse.filter((platform) => plainlyRequired.has(platform.name));
+    const together = frameworksUsedWithPreferred(preferred, plain).map((platform) => platform.name);
+    // "Integration with Nuxt" next to "Tailwind CSS": not used, but asked about.
+    const named = new Set(platformsIn(alternatives).map((platform) => platform.name));
+    const aside = mustUse.filter((platform) => platform.layer === "framework" && !plain.includes(platform) && !named.has(platform.name));
+    const beside = alternatives.length === 0 ? [] : [...together, ...aside.map((platform) => platform.name)];
+    const leftOut = alternatives.map((alternative) => {
+      const named = platformsIn([alternative]);
+      const missing = new Set(missingFrameworks(alternative, mustUse, alternatives));
+      // The preferred stack always replaces the frameworks; other layers only when it names one.
+      return CONFLICT_LAYERS.flatMap((layer) => {
+        if (layer === "framework" || layer === "server") {
+          return namesInLayer(mustUse.filter((platform) => missing.has(platform)), layer);
+        }
+        const inPreferred = namesInLayer(named, layer);
+        return inPreferred.length === 0 ? [] : namesInLayer(mustUse, layer).filter((name) => !inPreferred.includes(name));
+      });
+    });
+    const excluded = mustUse.filter((platform) => ruledOut.includes(platform.name)).map((platform) => platform.name);
+    const overridden = [
+      ...new Set([...excluded, ...(leftOut.some((names) => names.length === 0) ? [] : (leftOut[0] ?? []))]),
+    ];
+    if (overridden.length > 0) {
+      gaps.push({
+        id: "preferred-stack-conflict",
+        field: "constraints.preferredStack",
+        ...(overridden.some((name) => plainlyRequired.has(name))
+          ? { severity: "blocking" }
+          : {
+              severity: "important",
+              assumption: `The plan is built as the recommended stack says: constraints.mustUse may name ${overridden.join(", ")} for something else, such as an import or an integration. The client can correct this.`,
+            }),
+        question: `The preferred stack ("${preferred.text}") leaves out ${overridden.join(", ")}, required by constraints.mustUse: which applies?`,
+      });
+    } else if (beside.length > 0) {
+      gaps.push({
+        id: "preferred-stack-conflict",
+        field: "constraints.preferredStack",
+        severity: "important",
+        question: `The preferred stack ("${preferred.text}") does not name ${beside.join(" or ")}, required by constraints.mustUse: are they used together?`,
+        assumption: `The plan uses ${
+          together.length > 0 ? `${together.join(" with ")}, required by constraints.mustUse, together with ` : ""
+        }the preferred stack ("${preferred.text}")${
+          together.length < beside.length ? ": constraints.mustUse may name a platform for something else" : ""
+        }. The client can correct this.`,
+      });
+    }
+  }
+  return gaps;
+}
+
+/**
+ * Hosts shared by many sites (social networks, site builders' free subdomains, page hosts): a
+ * website address under one of them is a page on someone else's domain, not the client's own.
+ */
+const SHARED_HOSTS = [
+  "facebook.com",
+  "fb.com",
+  "instagram.com",
+  "linkedin.com",
+  "twitter.com",
+  "x.com",
+  "tiktok.com",
+  "youtube.com",
+  "pinterest.com",
+  "google.com",
+  "goo.gl",
+  "business.site",
+  "linktr.ee",
+  "wixsite.com",
+  "wix.com",
+  "webflow.io",
+  "squarespace.com",
+  "wordpress.com",
+  "blogspot.com",
+  "weebly.com",
+  "jimdosite.com",
+  "jimdofree.com",
+  "webnode.page",
+  "webnode.com",
+  "strikingly.com",
+  "carrd.co",
+  "godaddysites.com",
+  "myshopify.com",
+  "etsy.com",
+  "allegro.pl",
+  "booksy.com",
+  "znanylekarz.pl",
+  "github.io",
+  "gitlab.io",
+  "netlify.app",
+  "vercel.app",
+  "pages.dev",
+  "web.app",
+  "firebaseapp.com",
+  "herokuapp.com",
+];
+
+/** Path of a start page: the root, a language root ("/pl/") or an index page ("/index.html"). */
+const START_PAGE_PATH = /^\/(?:[a-z]{2}(?:-[a-z]{2})?(?:\/|$))?(?:(?:index|default|home)\.[a-z]+)?$/i;
+
+/**
+ * The client's own domain from a website address validated by the brief schema, or undefined
+ * when the address is not plausibly one: no domain name ("http://localhost", "http://192.168.0.1"), a page
+ * below the start page ("https://www.facebook.com/fabrikam") or a host under a shared platform (SHARED_HOSTS:
+ * "fabrikam.wixsite.com").
+ */
+function ownDomain(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  const host = parsed.hostname;
+  if (!DOMAIN_NAME.test(host) || !START_PAGE_PATH.test(parsed.pathname)) return undefined;
+  if (SHARED_HOSTS.some((shared) => host === shared || host.endsWith(`.${shared}`))) return undefined;
+  return host;
+}
+
+/**
  * Identify missing but necessary requirements. Every non-blocking gap carries an explicit
  * assumption NEXORA proceeds with; blocking gaps (decisions only the client can make, e.g.
- * financial/legal) carry none. Result order: blocking, important, optional — stable within each.
+ * financial/legal, or requirements that certainly contradict each other, see conflictGaps) carry none. Result order: blocking, important, optional — stable within each.
  */
 export function analyzeGaps(
   brief: ProjectBrief,
@@ -722,7 +1198,7 @@ export function analyzeGaps(
   classification: Classification,
   options: AnalyzeGapsOptions = {},
 ): RequirementGap[] {
-  const gaps: RequirementGap[] = [];
+  const gaps: RequirementGap[] = conflictGaps(brief, profile);
   const has = (capability: Capability): boolean => profile.capabilities.includes(capability);
 
   // Project type inferred rather than given.
@@ -969,19 +1445,54 @@ export function analyzeGaps(
     });
   }
 
-  if (!brief.constraints?.hosting) {
-    const domain = classification.hasExistingSite
-      ? "The existing domain is reused"
-      : "The client owns or will purchase the domain";
-    const hosting = isDynamicProfile(profile)
-      ? "managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
-      : "free-tier static hosting is used where the stack allows it";
+  // The domain and the hosting are separate decisions (NX-AUD-043): naming a hosting provider does
+  // not say which domain the site uses. A domain given in the brief (business.domain) settles it, unless
+  // it is under a shared platform; a known current address on the client's own domain
+  // (business.existingWebsite) leaves only its reuse to confirm; one on a shared platform or below the
+  // start page tells nothing certain about the client's domain, so the question stays.
+  const domainGiven = ownDomain(brief.business?.domain && `https://${brief.business.domain}`) !== undefined;
+  const existingWebsite = brief.business?.existingWebsite;
+  const currentDomain = ownDomain(existingWebsite);
+  if (!domainGiven && currentDomain !== undefined) {
     gaps.push({
-      id: "domain-hosting",
+      id: "domain",
+      field: "business.domain",
+      severity: "optional",
+      question: `Is the current domain (${currentDomain}) kept for the new website?`,
+      assumption: `The existing domain ${currentDomain} is reused.`,
+    });
+  } else if (!domainGiven && existingWebsite !== undefined) {
+    gaps.push({
+      id: "domain",
+      field: "business.domain",
+      severity: "important",
+      question: `The current website (${existingWebsite}) may not be on a domain of its own: do you own a domain for the new website, or should one be registered?`,
+      assumption: "The client owns or will purchase the domain; any purchase remains the client's decision.",
+    });
+  } else if (!domainGiven) {
+    gaps.push({
+      id: "domain",
+      field: "business.domain",
+      severity: "important",
+      question: classification.hasExistingSite
+        ? "Which domain does the current website use, and is it kept for the new website?"
+        : "Do you own a domain for the website, or should one be registered?",
+      assumption: classification.hasExistingSite
+        ? "The existing domain is reused."
+        : "The client owns or will purchase the domain; any purchase remains the client's decision.",
+    });
+  }
+
+  if (!brief.constraints?.hosting) {
+    const hosting = isDynamicProfile(profile)
+      ? "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
+      : "Free-tier static hosting is used where the stack allows it";
+    gaps.push({
+      id: "hosting",
       field: "constraints.hosting",
       severity: "important",
-      question: "Do you own a domain, and is there a preferred or existing hosting provider?",
-      assumption: `${domain}; ${hosting}. Any purchase remains the client's decision.`,
+      question: "Is there a preferred or existing hosting provider?",
+      assumption: `${hosting}. Any purchase remains the client's decision.`,
     });
   }
 

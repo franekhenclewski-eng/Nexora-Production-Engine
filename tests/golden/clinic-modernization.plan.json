@@ -74,11 +74,11 @@
       "assumption": "A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step."
     },
     {
-      "id": "domain-hosting",
+      "id": "hosting",
       "field": "constraints.hosting",
       "severity": "important",
-      "question": "Do you own a domain, and is there a preferred or existing hosting provider?",
-      "assumption": "The existing domain is reused; free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision."
+      "question": "Is there a preferred or existing hosting provider?",
+      "assumption": "Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision."
     },
     {
       "id": "project-type",
@@ -107,17 +107,25 @@
       "severity": "optional",
       "question": "How will you measure the website's success?",
       "assumption": "KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
+    },
+    {
+      "id": "domain",
+      "field": "business.domain",
+      "severity": "optional",
+      "question": "Is the current domain (example.com) kept for the new website?",
+      "assumption": "The existing domain example.com is reused."
     }
   ],
   "assumptions": [
     "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review. Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA.",
     "existing-site-access: A public audit of the existing site runs first; CMS/hosting/analytics access is requested before any migration step.",
-    "domain-hosting: The existing domain is reused; free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
+    "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a modernization (inferred: Existing website referenced and the purpose/notes describe a redesign or migration.)",
     "locales: Website language(s): pl, en (first is primary), inferred from the brief.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
-    "kpis: KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
+    "kpis: KPIs are derived from the primary outcome (\"More appointments booked online and fewer phone calls to reception.\"): completed bookings, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline.",
+    "domain: The existing domain example.com is reused."
   ],
   "stack": {
     "framework": "Astro",
@@ -433,6 +441,7 @@
       ],
       "dependsOn": [
         "core-development",
+        "content-production",
         "forms-and-integrations"
       ],
       "clientDocuments": [],

@@ -1,12 +1,21 @@
 import { bookingChannels, bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
-import { managedCommerceExample, migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
+import {
+  commerceExample,
+  excludedPlatforms,
+  migrationSourcePlatforms,
+  requiredPlatforms,
+  nonJavaScriptOwner,
+  preferredCommerce,
+} from "../stack/select.js";
 import type {
   Capability,
+  CostClass,
   ExternalDependency,
   ProjectProfile,
   StackRecommendation,
 } from "../types.js";
+import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
 
 /**
  * External dependency detection.
@@ -17,25 +26,23 @@ import type {
  * `requiresUser` and, where it falls under the operating policy, carries a `policyRef`.
  */
 
-/** Workflow ids in lifecycle order; `neededBy` must be one of these and drives output ordering. */
-export const DEPENDENCY_WORKFLOW_ORDER = [
-  "project-intake",
-  "site-audit",
-  "architecture-and-stack",
-  "design-system",
-  "content-production",
-  "core-development",
-  "commerce-integration",
-  "payments-integration",
-  "cms-integration",
-  "forms-and-integrations",
-  "seo-accessibility",
-  "quality-assurance",
-  "performance-optimization",
-  "deployment-preparation",
-  "maintenance-plan",
-] as const;
-export type DependencyWorkflowId = (typeof DEPENDENCY_WORKFLOW_ORDER)[number];
+/** Open-source commerce platforms (KNOWN_PLATFORMS names) the client hosts: no licence or subscription. */
+const SELF_HOSTED_COMMERCE_PLATFORMS: ReadonlySet<string> = new Set(["Medusa", "Saleor", "WooCommerce", "PrestaShop"]);
+
+/** Cost of a commerce platform the brief names. Magento is open source, or paid as Adobe Commerce. */
+function commercePlatformCost(name: string): CostClass {
+  if (name === "Magento") return "varies";
+  return SELF_HOSTED_COMMERCE_PLATFORMS.has(name) ? "freemium" : "paid";
+}
+
+/**
+ * Workflow ids `neededBy` may name, in lifecycle order: the bundled catalog's one lifecycle order
+ * (WORKFLOW_LIFECYCLE_ORDER in workflows/lifecycle), not a copy of it. detectDependencies sorts by
+ * it; buildPlan then orders the dependencies by their workflow's position in the plan
+ * ({@link orderByPlannedWorkflows}).
+ */
+export const DEPENDENCY_WORKFLOW_ORDER = WORKFLOW_LIFECYCLE_ORDER;
+export type DependencyWorkflowId = LifecycleWorkflowId;
 
 /**
  * Capabilities that collect or process personal data and therefore need a privacy policy and,
@@ -255,13 +262,21 @@ export function detectDependencies(
   if (has(profile, "user-accounts")) {
     // In a shop, stack.data is the commerce platform (which provides customer accounts), not a
     // database: the auth provider and database cover only accounts beyond it (e.g. a member area).
+    // Auth.js is a JavaScript library: with a back end in another language its own auth is used.
+    const owner = nonJavaScriptOwner(stack);
+    const provider =
+      owner === undefined
+        ? "Auth.js with OAuth apps, or Supabase Auth"
+        : owner.server
+          ? `the authentication of ${owner.name} with OAuth apps, or Supabase Auth`
+          : "the authentication of the separate back end, or Supabase Auth";
     add({
       id: "auth-provider",
       kind: "account",
       title: "Authentication provider",
       reason: commerce
-        ? "Customer accounts come with the commerce platform; accounts beyond them (e.g. a member area) need an auth provider (Auth.js with OAuth apps, or Supabase Auth)."
-        : "User accounts need an auth provider (Auth.js with OAuth apps, or Supabase Auth).",
+        ? `Customer accounts come with the commerce platform; accounts beyond them (e.g. a member area) need an auth provider (${provider}).`
+        : `User accounts need an auth provider (${provider}).`,
       cost: "freemium",
       requiresUser: true,
       neededBy: "core-development",
@@ -309,20 +324,25 @@ export function detectDependencies(
   if (commerce) {
     // Low/medium budgets use a managed subscription platform (paid); high budgets go headless with
     // open-source Medusa (licence-free, infrastructure on freemium tiers). A platform required by
-    // constraints.mustUse is named instead, and the platform the client migrates away from never is.
+    // constraints.mustUse or named in constraints.preferredStack is named instead, with its own cost;
+    // one the client migrates away from or rules out (excludedPlatforms) never is.
     const paid = profile.budgetTier !== "high";
-    const required = mustUsePlatforms(brief).find((platform) => platform.layer === "commerce");
-    const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
+    const required = requiredPlatforms(brief).find((platform) => platform.layer === "commerce");
+    const preferred = preferredCommerce(brief);
+    const named = required ?? preferred;
+    const example = commerceExample(paid ? "managed" : "self-hosted", excludedPlatforms(brief, profile));
     add({
       id: "commerce-platform-account",
       kind: "account",
       title: "Commerce platform account",
       reason: required
         ? `${required.name} account (required by constraints.mustUse) in the client's name.`
-        : paid
-          ? `Managed commerce platform subscription (e.g. ${managedCommerceExample(excluded)}) in the client's name.`
-          : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
-      cost: paid ? "paid" : "freemium",
+        : preferred
+          ? `${preferred.name} account (named in constraints.preferredStack) in the client's name.`
+          : paid
+            ? `Managed commerce platform subscription${example === undefined ? "" : ` (e.g. ${example})`} in the client's name.`
+            : `Headless commerce backend (${example === undefined ? "" : `e.g. ${example}, `}open-source) — infrastructure accounts in the client's name.`,
+      cost: named ? commercePlatformCost(named.name) : paid ? "paid" : "freemium",
       requiresUser: true,
       neededBy: "commerce-integration",
       policyRef: POLICY_FINANCIAL,
@@ -381,4 +401,26 @@ export function detectDependencies(
   }
 
   return [...found.values()].sort(compareDependencies);
+}
+
+/**
+ * Order dependencies by the position of their `neededBy` workflow in the plan (stable: dependencies
+ * of the same workflow keep their order, by id). A dependency whose workflow is not planned (never
+ * the case for the bundled catalog) goes last, in lifecycle order, and one naming an unknown
+ * workflow after those. The plan's dependency order then always follows its workflow order,
+ * whatever order the planner chose.
+ */
+export function orderByPlannedWorkflows(
+  dependencies: readonly ExternalDependency[],
+  workflows: readonly { id: string }[],
+): ExternalDependency[] {
+  const position = new Map(workflows.map((wf, index) => [wf.id, index]));
+  const lifecycle: readonly string[] = WORKFLOW_LIFECYCLE_ORDER;
+  const key = (dep: ExternalDependency): number => {
+    const planned = position.get(dep.neededBy);
+    if (planned !== undefined) return planned;
+    const index = lifecycle.indexOf(dep.neededBy);
+    return workflows.length + (index === -1 ? lifecycle.length : index);
+  };
+  return [...dependencies].sort((a, b) => key(a) - key(b));
 }

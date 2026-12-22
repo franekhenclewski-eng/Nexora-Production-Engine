@@ -13,8 +13,8 @@ import { collectCapabilities } from "./features.js";
  * the commerce workflow, payment-provider decision and commerce accounts depend on them.
  *
  * `required` adds capabilities the brief requires outside its features — buildPlan passes those of
- * constraints.mustUse (a payment provider such as Stripe means payments, a booking engine means
- * booking, a required CMS means cms; see mustUseCapabilities), so a required provider or platform is
+ * the constraints (a payment provider such as Stripe means payments, a booking engine means
+ * booking, a named CMS means cms; see constraintCapabilities), so a required provider or platform is
  * never dropped from the plan.
  */
 export function buildProfile(

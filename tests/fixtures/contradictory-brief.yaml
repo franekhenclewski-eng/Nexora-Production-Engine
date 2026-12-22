@@ -1,0 +1,26 @@
+# Test fixture (fictional data): a brief whose requirements contradict each other (NX-AUD-003).
+# Every contradiction must surface as a blocking conflict gap instead of a silent assumption:
+# - capability-conflict: the shop and the newsletter are both required and ruled out;
+# - project-type-conflict: an explicit landing page next to a shop and customer accounts;
+# - must-use-conflict: two CMSs (WordPress, Drupal) and two commerce platforms (Shopify, WooCommerce);
+# - preferred-stack-conflict: the preferred Astro leaves out the required Next.js.
+project:
+  name: Contoso Ceramics
+  purpose: Landing page for a fictional ceramics studio.
+  type: landing-page
+  locales: [en]
+goals:
+  primaryOutcome: More orders of ceramic sets.
+audience:
+  primary: Ceramics collectors
+  regions: [United States]
+features:
+  - Online shop with checkout
+  - Customer accounts
+  - Newsletter sign-up
+  - No online shop
+  - No newsletter
+constraints:
+  hosting: Netlify
+  preferredStack: Astro
+  mustUse: [WordPress, Drupal, Shopify, WooCommerce, Next.js]

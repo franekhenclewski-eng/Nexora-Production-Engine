@@ -1,12 +1,12 @@
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, mustUseCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
-import { detectDependencies } from "../dependencies/detect.js";
+import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
-import { selectStack } from "../stack/select.js";
+import { selectStack, stackToolchain, TYPESCRIPT_TOOLCHAIN } from "../stack/select.js";
 import type {
   ClientDocumentTemplate,
   DocumentsRegistry,
@@ -64,11 +64,14 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
   const { locales } = resolveLocales(brief, capabilities);
-  const profile = buildProfile(brief, classification, features, locales, mustUseCapabilities(brief));
+  const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
   const gaps = analyzeGaps(brief, profile, classification, { today: options.today });
   const stack = selectStack(brief, profile);
-  const dependencies = detectDependencies(brief, profile, stack);
-  const workflows = filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile);
+  const workflows = adaptWorkflowsToStack(
+    filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
+    stack,
+  );
+  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack), workflows);
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,
@@ -81,7 +84,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     features,
     profile,
     gaps,
-    assumptions: collectAssumptions(gaps, stack),
+    assumptions: collectAssumptions(gaps, stack, brief.constraints?.preferredStack),
     stack,
     dependencies,
     workflows,
@@ -119,17 +122,47 @@ function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectP
   }));
 }
 
+/** The catalog's scaffold phrase for TypeScript. */
+const TYPESCRIPT_SCAFFOLD = "TypeScript strict mode";
+
+/**
+ * Word the catalog's TypeScript toolchain for the stack's languages: a framework override in
+ * another language (mustUse Django, preferredStack "Nuxt with Laravel API") scaffolds and validates
+ * the repository with that language's tooling instead of TypeScript strict mode, eslint + tsc and
+ * vitest. A TypeScript-only stack keeps the catalog wording unchanged.
+ */
+function adaptWorkflowsToStack(workflows: PlannedWorkflow[], stack: StackRecommendation): PlannedWorkflow[] {
+  const toolchain = stackToolchain(stack);
+  const replace = (entry: string): string[] =>
+    entry === TYPESCRIPT_TOOLCHAIN.lint ? toolchain.lint : entry === TYPESCRIPT_TOOLCHAIN.unit ? toolchain.unit : [entry];
+  return workflows.map((workflow) => ({
+    ...workflow,
+    steps: workflow.steps.map((step) => step.replaceAll(TYPESCRIPT_SCAFFOLD, () => toolchain.scaffold)),
+    validation: [...new Set(workflow.validation.flatMap(replace))],
+  }));
+}
+
 /**
  * Gap assumptions as "<gap id>: <assumption>", plus a note when the stack was user-overridden and
- * one per stack choice fixed by the brief (constraints.mustUse, migration source platform).
+ * one per stack choice fixed by the brief (constraints.mustUse, migration source platform). The
+ * preferred stack is quoted as the brief gives it; a framework planned from it in other words (one of
+ * its alternatives, or combined with a required one) is named next to it.
  */
-function collectAssumptions(gaps: RequirementGap[], stack: StackRecommendation): string[] {
+function collectAssumptions(
+  gaps: RequirementGap[],
+  stack: StackRecommendation,
+  preferred: string = stack.framework,
+): string[] {
   const assumptions = gaps
     .filter((gap): gap is RequirementGap & { assumption: string } => gap.assumption !== undefined)
     .map((gap) => `${gap.id}: ${gap.assumption}`);
-  if (stack.overridden) {
+  // A framework required by constraints.mustUse already has its own constraint note, and a preferred stack
+  // the client is asked about (preferred-stack-unclear) is no firm requirement.
+  const asked = gaps.some((gap) => gap.id === "preferred-stack-unclear");
+  if (stack.overridden && stack.frameworkSource !== "mustUse" && !asked) {
+    const planned = preferred === stack.framework ? "" : `, planned as ${stack.framework}`;
     assumptions.push(
-      `stack: the preferred stack from the brief (${stack.framework}) overrides the rule-based recommendation; ` +
+      `stack: the preferred stack from the brief (${preferred}${planned}) overrides the rule-based recommendation; ` +
         "NEXORA assumes it is a firm client requirement.",
     );
   }

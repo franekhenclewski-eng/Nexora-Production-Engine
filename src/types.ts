@@ -61,8 +61,9 @@ export interface NormalizedFeature {
   custom: boolean;
   /**
    * Present (and true) only when all of the feature's capability wording is negated ("No user
-   * accounts", "Bez newslettera") and nothing else remains: no capabilities, `standardPage` and
-   * `custom` false, so no workflow builds it.
+   * accounts", "Bez newslettera") and nothing else remains, or when every clause of a feature with
+   * neither capabilities nor a standard page negates bespoke wording ("No AI configurator", "Bez
+   * kalkulatora"): no capabilities, `standardPage` and `custom` false, so no workflow builds it.
    */
   excluded?: true;
 }
@@ -109,8 +110,13 @@ export interface StackRecommendation {
   testing: string[];
   rationale: string[];
   alternatives: string[];
-  /** True when constraints.preferredStack overrode the rule-based choice. */
+  /**
+   * True when the brief overrode the rule-based framework: constraints.preferredStack, or a
+   * framework required by constraints.mustUse.
+   */
   overridden: boolean;
+  /** Which brief field overrode the framework; present only when `overridden` is true. */
+  frameworkSource?: "preferredStack" | "mustUse";
   /**
    * Choices fixed by the brief rather than by the rules: platforms required by constraints.mustUse
    * and current platforms of a migration that are not recommended again. Each note is also a
