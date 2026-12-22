@@ -278,7 +278,16 @@ export interface DocumentsRegistry {
   templates: ClientDocumentTemplate[];
 }
 
+/**
+ * The project plan: the output of buildPlan and the JSON of `nexora plan --format json`. Its runtime
+ * schema is ProjectPlanSchema (src/plan/schema.ts); a change here changes the schema too (typecheck
+ * fails otherwise).
+ */
 export interface ProjectPlan {
+  /**
+   * Version of the plan contract. It stays 1 while changes only add fields; the policy is in
+   * docs/architecture/OVERVIEW.md ("Plan contract").
+   */
   schemaVersion: 1;
   project: { name: string; purpose: string };
   classification: Classification;

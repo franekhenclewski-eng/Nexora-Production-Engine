@@ -77,6 +77,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P12 | stack: override consistency | In progress |
 | P13 | planner: dependency closure and single lifecycle order | In progress |
 | P15 | triage-cli: error context and BOM | Merged on 2026-12-22 as PR #7 (179986f) |
+| P16 | plan: ProjectPlanSchema and version policy | In progress |
 | P19 | check-policy: require Verify steps and pin scripts | Merged on 2026-12-22 as PR #7 (179986f) |
 | P20 | ci: checkout persist-credentials false and dev-inclusive audit | Merged on 2026-12-22 as PR #7 (179986f) |
 | P21 | ci: dependabot configuration | Merged on 2026-12-22 as PR #7 (179986f) |
@@ -86,7 +87,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P25 | ledger: registry tooling | Merged on 2026-12-22 as PR #9 (ce11366) |
 | P26 | ledger: back-fill | Merged on 2026-12-22 as PR #12 (12c5473) |
 | P27 | gate: posted commits in heads | In progress |
-| P14, P16–P18 | As planned in §3 | Planned |
+| P14, P17, P18 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the
 baseline snapshot; the final engineering report re-assesses every component against it.
@@ -217,7 +218,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 ### 2.3 Architectural inconsistencies
 | ID | Title | Sev | Scope | Files | Solution | Tests |
 |---|---|---|---|---|---|---|
-| 021 | ProjectPlan has no runtime schema and no version-bump policy; CI checks only `schemaVersion===1` | medium | P | src/types.ts:270-286; build.ts:78; ci.yml:86; OVERVIEW | Add ProjectPlanSchema (zod) with a two-way AssertAssignable, export it from index.ts, use it in the CI smoke step, and document the schemaVersion policy (additive keeps 1). Optionally emit a JSON Schema. | Every example and fuzz plan parses. A missing field or bad readiness is rejected. Type-level equality check. |
+| 021 | ProjectPlan has no runtime schema and no version-bump policy; CI checks only `schemaVersion===1` | medium | P | src/types.ts:270-286; build.ts:78; ci.yml:86; OVERVIEW | Add ProjectPlanSchema (zod) with a two-way AssertAssignable, export it from index.ts, use it in the CI smoke step, and document the schemaVersion policy (additive keeps 1). Optionally emit a JSON Schema. Applied in P16 (`ProjectPlanSchema` in `src/plan/schema.ts`, exported from `src/index.ts`, with the two-way AssertAssignable; it drops unknown fields instead of refusing them, so a plan that only gained fields still parses; the CI smoke step parses every example plan of the built CLI with it and compares the result with the original, so an undeclared field fails; the `schemaVersion` policy is in OVERVIEW §2, "Plan contract"; no JSON Schema is emitted, as nothing reads one; golden plans unchanged; `tests/plan-schema.test.ts`: every example and golden plan and the plans of 200 seeded generated briefs parse unchanged, each missing top-level field, a missing workflow field, a bad readiness, another version and a gap with the wrong assumption are refused by path, exact type equality). | Every example and fuzz plan parses. A missing field or bad readiness is rejected. Type-level equality check. |
 | 022 | Planned workflows drop agents, skills, outputs and description; generated workflows have no executor; NEXORA-PR-1 §3:44 overstates this | medium | P | planner.ts:76-93,117-181; types.ts:217-234; markdown.ts | Copy agents, skills and outputs into PlannedWorkflow. Generated workflows get defaults from one constant. Render them in the report. Correct NEXORA-PR-1 §3. | Catalog-derived values match the catalog. Generated workflows carry the defaults. The report lists them. |
 | 023 | The plan does not record its planning date or provenance, although gaps depend on `--today` | medium | P | build.ts:56-93; cli.ts:114 | Add `planningDate` (null when absent) and `engineVersion`. Show the date in the Markdown header. | The date round-trips; null without `today`; determinism unchanged. |
 | 024 | Brief context (audience, deadline, business, existingWebsite, notes) is not in the plan, and nothing links plan to brief | medium | P (first scoped L; embedded now, as it is additive) | build.ts:79; types.ts | Embed the validated brief (`plan.brief`) plus a `briefDigest` (sha256 of canonical JSON). Do not copy fields ad hoc. | `plan.brief` deep-equals `validateBrief(...)`; digest round-trip; edited brief detected. |

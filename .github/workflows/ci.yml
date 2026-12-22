@@ -91,7 +91,14 @@ jobs:
             set -e
             # 0 = ready, 2 = blocked (expected for briefs that need a user decision); anything else fails
             if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then echo "plan failed for $brief ($code)"; exit 1; fi
-            node -e 'const p=JSON.parse(require("fs").readFileSync("/tmp/plan.json","utf8")); if(p.schemaVersion!==1) process.exit(1)'
+            # The plan must match the exported ProjectPlanSchema (schemaVersion included), with no undeclared field
+            node --input-type=module -e '
+              import { deepStrictEqual } from "node:assert";
+              import { readFileSync } from "node:fs";
+              import { ProjectPlanSchema } from "./dist/index.js";
+              const plan = JSON.parse(readFileSync("/tmp/plan.json", "utf8"));
+              deepStrictEqual(ProjectPlanSchema.parse(plan), plan);
+            '
             echo "✓ $brief → exit $code"
           done
 

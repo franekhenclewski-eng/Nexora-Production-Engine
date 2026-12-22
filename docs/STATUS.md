@@ -84,7 +84,8 @@ criteria are in the roadmap (§3).
 ### Stage II assessment — after Stage I
 
 The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the plan schema (`ProjectPlan` in
-`src/types.ts`, produced by `buildPlan`, versioned by Stage I), the workflow catalog (`workflows/catalog/`, 16
+`src/types.ts`, runtime schema `ProjectPlanSchema`, produced by `buildPlan`; version policy in
+[OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract"), the workflow catalog (`workflows/catalog/`, 16
 workflows) and the agents and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once
 the assessment is done.
 

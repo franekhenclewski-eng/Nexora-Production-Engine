@@ -1,0 +1,123 @@
+import { z } from "zod";
+import { ClientDocumentTemplateSchema } from "../integrations/documents.js";
+import { CAPABILITIES, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
+import type { ProjectPlan } from "../types.js";
+import { BUDGET_TIERS, CONTENT_READINESS, KEBAB_CASE_ID } from "../workflows/schema.js";
+
+/** Plan text: never empty, and never changed by parsing (no trimming, unlike the brief and catalog schemas). */
+const text = z.string().min(1);
+const id = z.string().regex(KEBAB_CASE_ID, "id must be kebab-case");
+const capabilities = z.array(z.enum(CAPABILITIES));
+const phase = z.enum(WORKFLOW_PHASES);
+
+const NormalizedFeatureSchema = z.object({
+  source: text,
+  capabilities,
+  standardPage: z.boolean(),
+  custom: z.boolean(),
+  excluded: z.literal(true).optional(),
+});
+
+const ClassificationSchema = z.object({
+  type: z.enum(PROJECT_TYPES),
+  confidence: z.number().min(0).max(1),
+  reasons: z.array(text),
+  hasExistingSite: z.boolean(),
+});
+
+const ProjectProfileSchema = z.object({
+  type: z.enum(PROJECT_TYPES),
+  capabilities,
+  hasExistingSite: z.boolean(),
+  hasCustomFeatures: z.boolean(),
+  locales: z.array(text),
+  budgetTier: z.enum(BUDGET_TIERS),
+  contentReadiness: z.enum(CONTENT_READINESS),
+});
+
+const gapBase = { id, field: text, question: text };
+
+/** A blocking gap carries no assumption; every other gap must carry one (NEXORA-OP-1 §4.5). */
+const RequirementGapSchema = z.discriminatedUnion("severity", [
+  z.object({ ...gapBase, severity: z.literal("blocking"), assumption: z.never().optional() }),
+  z.object({ ...gapBase, severity: z.enum(["important", "optional"]), assumption: text }),
+]);
+
+const StackRecommendationSchema = z.object({
+  framework: text,
+  language: text,
+  styling: text,
+  cms: text.nullable(),
+  hosting: text,
+  data: text.nullable(),
+  testing: z.array(text),
+  rationale: z.array(text),
+  alternatives: z.array(text),
+  overridden: z.boolean(),
+  frameworkSource: z.enum(["preferredStack", "mustUse"]).optional(),
+  constraintNotes: z.array(text),
+});
+
+const ExternalDependencySchema = z.object({
+  id,
+  kind: z.enum(["account", "access", "credential", "decision", "content"]),
+  title: text,
+  reason: text,
+  cost: z.enum(["free", "freemium", "paid", "varies"]),
+  requiresUser: z.boolean(),
+  neededBy: id,
+  policyRef: text.optional(),
+});
+
+const PlannedWorkflowSchema = z.object({
+  id,
+  name: text,
+  phase,
+  mode: z.enum(["reuse", "configure", "custom"]),
+  notes: z.array(text),
+  steps: z.array(text),
+  validation: z.array(text),
+  dependsOn: z.array(id),
+  clientDocuments: z.array(id),
+  generated: z.boolean(),
+});
+
+/** The registry's template fields, without its trimming and without refusing unknown fields. */
+const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, title: text, purpose: text });
+
+/**
+ * Runtime schema of the project plan, i.e. of the JSON that `nexora plan --format json` writes: a
+ * program that reads a plan validates it with this schema before use. It checks the structure of the
+ * plan, not the agreement between its parts (e.g. readiness against the gaps), which buildPlan
+ * guarantees.
+ *
+ * Unknown fields are dropped, not refused, so a reader accepts a plan from a newer engine that only
+ * added fields: the schemaVersion policy keeps version 1 for such changes (docs/architecture/OVERVIEW.md,
+ * "Plan contract"). A field the engine writes and this schema does not declare is caught by the tests
+ * and by CI's smoke step, which compare the parsed plan with the original.
+ */
+export const ProjectPlanSchema = z.object({
+  schemaVersion: z.literal(1),
+  project: z.object({ name: text, purpose: text }),
+  classification: ClassificationSchema,
+  features: z.array(NormalizedFeatureSchema),
+  profile: ProjectProfileSchema,
+  gaps: z.array(RequirementGapSchema),
+  assumptions: z.array(text),
+  stack: StackRecommendationSchema,
+  dependencies: z.array(ExternalDependencySchema),
+  workflows: z.array(PlannedWorkflowSchema),
+  validationPlan: z.array(text),
+  clientDocuments: z.array(PlannedDocumentSchema),
+  readiness: z.enum(["ready-to-start", "ready-with-assumptions", "blocked"]),
+  blockingQuestions: z.array(text),
+});
+
+/**
+ * Compile-time guarantee, in both directions, that the schema and the ProjectPlan type describe the
+ * same plan. Assignability does not see an optional field that only one side has; the exact type
+ * equality check in tests/plan-schema.test.ts does.
+ */
+type AssertAssignable<Actual extends Expected, Expected> = Actual;
+export type _PlanSchemaOutputContractCheck = AssertAssignable<z.output<typeof ProjectPlanSchema>, ProjectPlan>;
+export type _PlanTypeContractCheck = AssertAssignable<ProjectPlan, z.output<typeof ProjectPlanSchema>>;

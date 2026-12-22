@@ -2,8 +2,8 @@ import { z } from "zod";
 import { CAPABILITIES, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
 import type { WorkflowCondition, WorkflowDefinition } from "../types.js";
 
-const BUDGET_TIERS = ["low", "medium", "high"] as const;
-const CONTENT_READINESS = ["ready", "partial", "none"] as const;
+export const BUDGET_TIERS = ["low", "medium", "high"] as const;
+export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
 
 const nonEmptyString = z.string().trim().min(1);
 

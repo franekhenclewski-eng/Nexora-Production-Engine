@@ -14,6 +14,7 @@ export { loadBriefFile, MAX_BRIEF_FILE_BYTES, parseBrief } from "./brief/load.js
 export type { BriefFormat, BriefLoadResult } from "./brief/load.js";
 export { buildPlan } from "./plan/build.js";
 export type { BuildPlanOptions } from "./plan/build.js";
+export { ProjectPlanSchema } from "./plan/schema.js";
 export { renderPlanMarkdown } from "./report/markdown.js";
 export { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "./workflows/catalog.js";
 export { planWorkflows } from "./workflows/planner.js";
