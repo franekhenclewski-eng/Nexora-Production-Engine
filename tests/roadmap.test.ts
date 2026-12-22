@@ -177,8 +177,10 @@ function partClaims(text: string): { part: string; negated: boolean; word: strin
   const word = "(complete|completed|finished|closed|done|in progress|started|begun)\\b";
   // "Part I complete", "Part I (audit), now in progress": the state follows the name without a verb.
   const bare = new RegExp(`^(?: \\([^)]*\\))?,? (?:(not|never) )?(?:(?:now|already) )?${word}`);
+  // The negation may stand before "been" ("has not yet been completed") or after it ("has been almost completed").
+  const adverb = "(?: now| already| yet| fully)?";
   const verb = new RegExp(
-    `\\b(?:is|was|has|has been|remains)(?: still)?(n't| not| never| almost| nearly)?(?: now| already| yet| fully)? ${word}`,
+    `\\b(?:is|was|has|has been|remains)(?: still)?(n't| not| never| almost| nearly)?${adverb}(?: been)?${adverb} ${word}`,
   );
   const condition = "(?<!\\b(?:[Uu]ntil|[Oo]nce|[Ww]hen|[Aa]fter|[Bb]efore|[Ii]f|[Uu]nless|[Ww]hether) (?:its |the )?)";
   const statement = new RegExp(`${condition}\\bPart ([IVX]+)\\b((?:(?!\\b(?:Part|Stage) [0IVX]+\\b|[.;:] ).)*)`, "g");
@@ -514,6 +516,11 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
       "Part I is almost complete.",
       "Part I isn't complete",
       "Part I is still not complete.",
+      "Part I has not been completed.",
+      "Part I has not yet been fully completed.",
+      "Part I hasn't been finished",
+      "Part I has never been closed.",
+      "Part II has already been started.",
     ])
       expect(wrong(text), text).toBe(1);
   });
