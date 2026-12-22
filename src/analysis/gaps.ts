@@ -1306,20 +1306,19 @@ export function analyzeGaps(
 
   // A payment provider required by constraints.mustUse adds the payments capability even when no
   // feature takes payments (mustUseCapabilities); whether the website itself takes them is confirmed.
-  const mustUseProviders = namedProviders(brief, features, "payments");
-  if (has("payments") && mustUseProviders.length > 0 && !featureCapabilities(features, profile).includes("payments")) {
-    const providers = mustUseProviders;
-    const list = providers.map((entry) => `"${entry}"`).join(", ");
+  const paymentProviders = namedProviders(brief, features, "payments");
+  if (has("payments") && paymentProviders.length > 0 && !featureCapabilities(features, profile).includes("payments")) {
+    const list = paymentProviders.map((entry) => `"${entry}"`).join(", ");
     gaps.push({
       id: "payments-scope",
       field: "constraints.mustUse",
       severity: "important",
       question: `${list} is required (constraints.mustUse) but no feature takes payments: does the website itself take payments (e.g. plan checkout), or does billing happen elsewhere (e.g. inside the product)?`,
-      assumption: `The website takes payments through ${providers.join("; ")} (e.g. a checkout for plans or orders); if billing happens elsewhere, the payments integration is dropped at intake.`,
+      assumption: `The website takes payments through ${paymentProviders.join("; ")} (e.g. a checkout for plans or orders); if billing happens elsewhere, the payments integration is dropped at intake.`,
     });
   }
 
-  if (has("payments") && namedProviders(brief, features, "payments").length === 0) {
+  if (has("payments") && paymentProviders.length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "payments");
     const question =
       "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
