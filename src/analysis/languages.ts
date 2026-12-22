@@ -132,7 +132,8 @@ const CODES_HEADING = new RegExp(
 );
 /** Country codes that clients write for the language. */
 const COUNTRY_CODES: Readonly<Record<string, string>> = { ua: "uk", cz: "cs" };
-const CODE_SEPARATOR = /\s*[/,;|+&]\s*(?:(?:and|i|oraz)\s+)?|\s+(?:and|i|oraz)\s+/;
+/** Between two codes, in a text whose runs of white space are single spaces. */
+const CODE_SEPARATOR = / ?[/,;|+&] ?(?:(?:and|i|oraz) )?| (?:and|i|oraz) /;
 
 /**
  * The languages of a feature that is nothing but a list of at least two language codes ("PL / EN / DE", "Languages:
@@ -140,14 +141,14 @@ const CODE_SEPARATOR = /\s*[/,;|+&]\s*(?:(?:and|i|oraz)\s+)?|\s+(?:and|i|oraz)\s
  * "CZ" next to no "EN" may be the country.
  */
 export function languageCodes(source: string): string[] | undefined {
-  const text = source.trim().replace(/[.!]$/, "").replace(/^\((.*)\)$/, "$1");
+  const text = source.replace(/\s+/g, " ").trim().replace(/[.!]$/, "").replace(/^\((.*)\)$/, "$1");
   const list = text.replace(CODES_HEADING, "");
   const headed = list !== text;
   const codes = (headed ? list.replace(/\)$/, "") : list).split(CODE_SEPARATOR);
   const written = codes.map((code) => code.toLowerCase());
   const tags = [...new Set(written.map((code) => COUNTRY_CODES[code] ?? code))];
   if (tags.length < 2 || !tags.every((tag) => LANGUAGE_NAMES.some(([known]) => known === tag))) return undefined;
-  const bareSite = /^(?:strona|witryna|(?:web ?)?site)(?: internetowa| in)?\s*[:(–—-]?\s*$/iu.test(text.slice(0, text.length - list.length));
+  const bareSite = /^(?:strona|witryna|(?:web ?)?site)(?: internetowa| in)? ?[:(–—-]? ?$/iu.test(text.slice(0, text.length - list.length));
   const maybeCountries = !tags.includes("en") && written.some((code) => code === "uk" || code in COUNTRY_CODES);
   if ((!headed || bareSite) && (maybeCountries || codes.some((code) => code !== code.toUpperCase()))) return undefined;
   return tags;

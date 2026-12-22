@@ -600,6 +600,7 @@ const PRESENT_STATE = /^\s*(?:(?:we|i|the client)\s+(?:have|has|had)|there\s+(?:
 
 /** "We do not want ..." as the negation the feature rules read, without the site it is about, a courtesy or "at this stage". */
 function asRefusal(sentence: string): string {
+  // From here on every run of white space is one space, so the patterns below need no repetition of it.
   return sentence
     .replace(/\s+/g, " ")
     .replace(REFUSED_BEFORE, (words) => (/^nie/i.test(words) ? "nie jest potrzebne" : "not needed"))
@@ -607,8 +608,8 @@ function asRefusal(sentence: string): string {
     .replace(/^No to sell (?:anything )?online(?=\s*(?:[.,!]|$))/i, "No online shop")
     .replace(/^No (?:customers|clients|patients|guests|users|people) to book online(?=\s*(?:[.,!]|$))/i, "No online booking")
     .replace(/^\s*(?:klient(?:ka)?\s+)?(?:nie\s+(?:chce|potrzebuje)|rezygnuje(?:my)?\s+z)(?=\s)/i, (words) => (/z$/i.test(words) ? "Bez" : "Nie chcemy"))
-    .replace(/[\s,]+(?:please|at this stage|prosz[eę]|na tym etapie)(?=\s*[.!]?\s*$)/i, "")
-    .replace(/\s+(?:on|in)\s+(?:the|this|our)\s+(?:web)?site(?=\s*[.!]?\s*$)|\s+na\s+(?:naszej\s+|tej\s+)?stronie(?=\s*[.!]?\s*$)/i, "");
+    .replace(/[ ,]{1,3}(?:please|at this stage|prosz[eę]|na tym etapie)(?= ?[.!]? ?$)/i, "")
+    .replace(/ (?:on|in) (?:the|this|our) (?:web)?site(?= ?[.!]? ?$)| na (?:naszej |tej )?stronie(?= ?[.!]? ?$)/i, "");
 }
 
 /**

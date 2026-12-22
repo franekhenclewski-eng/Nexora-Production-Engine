@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { normalizeFeatures } from "../src/analysis/features.js";
+import { languageCodes } from "../src/analysis/languages.js";
 import { buildPlan } from "../src/plan/build.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
 import type {
@@ -2978,6 +2979,12 @@ describe("a loyalty programme is bespoke work, a page about it is not", () => {
 });
 
 describe("a feature that is a list of language codes sets the locales", () => {
+  it("reads a code list with a long run of spaces in linear time", () => {
+    const started = performance.now();
+    expect(languageCodes(`PL${" ".repeat(200_000)}x`)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   const planOf = (features: string[], overrides: Partial<ProjectBrief> = {}): ProjectPlan => buildPlan(brief(features, overrides));
   const POLISH: Partial<ProjectBrief> = { project: { name: "Test", purpose: "Strona dla firmy budowlanej" } };
 
@@ -2991,6 +2998,8 @@ describe("a feature that is a list of language codes sets the locales", () => {
     ["PL i EN", ["pl", "en"]],
     ["EN, FR and DE", ["en", "fr", "de"]],
     ["(PL/EN)", ["pl", "en"]],
+    ["PL  /\tEN ,  and  DE", ["pl", "en", "de"]],
+    ["Languages :  EN  ,  PL", ["en", "pl"]],
     ["Wersje językowe: PL, EN", ["pl", "en"]],
     ["Wersje językowe: PL, DE", ["pl", "de"]],
     ["Wersje językowe (PL/EN/CS)", ["pl", "en", "cs"]],

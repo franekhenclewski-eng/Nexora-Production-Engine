@@ -69,7 +69,7 @@ export function namedServices(
 }
 
 const isServiceName = (source: string, capability: ServiceCapability): boolean =>
-  SERVICES[capability].some((term) => term.replace("*", "") === normalizeText(source).trim());
+  SERVICES[capability].some((term) => term.replaceAll("*", "") === normalizeText(source).trim());
 
 /** Business systems a custom feature can only mean as an integration ("Paczkomaty InPost", "Faktury z Fakturowni"). */
 const BUSINESS_SYSTEMS = [

@@ -719,6 +719,16 @@ describe("sweep: what the notes, the purpose and a feature name", () => {
     expect(gapOf("feature-parts-unplanned", { features })).toBeUndefined();
   });
 
+  it.each([
+    "We don't need a blog, please.",
+    "We don't  need a blog ,  please .",
+    "We don't need a blog\ton  the  site .",
+    "Nie chcemy bloga na  naszej\tstronie.",
+  ])("a courtesy or the site after a refusal is dropped, whatever the white space: %j", (notes) => {
+    const plan = buildPlan(brief({ features: ["Blog", "Contact form"], notes }));
+    expect(gap(plan, "notes-requirements")?.question).toContain("blog");
+  });
+
   it("a long list is read in linear time", () => {
     const started = performance.now();
     buildPlan(brief({ notes: `We don't want ${"a blog, ".repeat(2400)}x.` }));
