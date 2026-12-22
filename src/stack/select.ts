@@ -1,4 +1,4 @@
-import { containsTerm } from "../analysis/features.js";
+import { containsTerm, escapeRegExp } from "../analysis/features.js";
 import { isDynamicProfile } from "../analysis/profile.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, ProjectProfile, StackRecommendation } from "../types.js";
@@ -695,7 +695,7 @@ const NAMES_BY_TERM = [
 
 /** A known platform or framework in raw text, also declined in Polish ("WordPressa", "Drupalem", "Medusą"). */
 const PLATFORM_NAME = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:${NAMES_BY_TERM.map(([term]) => term.replace(/\./g, "\\.").replace(/a$/, "(?:a|ą|ę|y|ie)")).join("|")})(?:['’]?(?:a|em|ie|u|owi))?(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}])(?:${NAMES_BY_TERM.map(([term]) => escapeRegExp(term).replace(/a$/, "(?:a|ą|ę|y|ie)")).join("|")})(?:['’]?(?:a|em|ie|u|owi))?(?![\\p{L}\\p{N}])`,
   "giu",
 );
 
