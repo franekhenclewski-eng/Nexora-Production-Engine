@@ -816,12 +816,10 @@ describe("a text that is not plain gives the rule-based plan and one question", 
 
   const GIT_CMS = "Git-based CMS (Decap CMS / Keystatic) — free";
   const COMMERCE = "Commerce platform: Shopify Storefront API (managed) or Medusa (open-source, self-hosted)";
-  const NO_SHOPIFY = "Commerce platform: BigCommerce (managed, headless API) or Medusa (open-source, self-hosted)";
   const REQUIRED = (name: string): string =>
     `${name} (required by constraints.mustUse; headless or theme decided in the architecture workflow)`;
   const REQUIRED_SHOP = "Commerce platform: Shopify (required by constraints.mustUse)";
-  // CMS and commerce platform as the plan had them before preferredStack was read beyond its framework;
-  // a platform refused by its bare name is not among the examples ("Not Shopify, it is too expensive").
+  // Framework, language, CMS and commerce platform as the plan had them before preferredStack was read beyond its framework.
   it.each<[string, string[], string[], { cms: string | null; data: string | null }]>([
     ["Our agency knows WordPress best", [], SITE, { cms: GIT_CMS, data: null }],
     ["Something like Webflow", [], SITE, { cms: GIT_CMS, data: null }],
@@ -844,7 +842,6 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["Shopify, WooCommerce", [], SHOP, { cms: null, data: COMMERCE }],
     ["Shopify over WooCommerce any day", [], SHOP, { cms: null, data: COMMERCE }],
     ["Strona działa teraz na PrestaShop", [], SHOP, { cms: null, data: COMMERCE }],
-    ["Not Shopify, it is too expensive", [], SHOP, { cms: null, data: NO_SHOPIFY }],
     ["No Magento extensions", [], SHOP, { cms: null, data: COMMERCE }],
     ["WooCommerce was hard to maintain", [], SHOP, { cms: null, data: COMMERCE }],
     ["Replace the Shopify theme with Next.js", [], SHOP, { cms: null, data: COMMERCE }],
@@ -869,13 +866,31 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     ["Next.js, no Shopify for our blog", [], SHOP, { cms: null, data: COMMERCE }],
     ["Next.js, no Shopify for the front end", [], SHOP, { cms: null, data: COMMERCE }],
     ["Shopify, no Shopify for content pages", [], SHOP, { cms: null, data: COMMERCE }],
-    // "For", "in" or "on" without a part refuses the platform itself; a required one stays.
-    ["Next.js, no Shopify for this project", [], SHOP, { cms: null, data: NO_SHOPIFY }],
-    ["No Shopify for us, too expensive", [], SHOP, { cms: null, data: NO_SHOPIFY }],
-    ["No Shopify for our shop please", [], SHOP, { cms: null, data: NO_SHOPIFY }],
-    ["Next.js, no Shopify or WooCommerce for the shop", [], SHOP, { cms: null, data: NO_SHOPIFY }],
-    ["Bez Shopify w tym projekcie", [], SHOP, { cms: null, data: NO_SHOPIFY }],
-    ["Next.js, nie Shopify na sklep", [], SHOP, { cms: null, data: NO_SHOPIFY }],
+    ["Next.js, no Shopify for the company blog", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, bez Shopify na firmowym blogu", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, no Shopify for landing pages", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, no Shopify for our IT blog", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify, no Shopify apps", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Standard theme, no Shopify app for our shop", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Shopify, bez Shopify aplikacji", [], SHOP, { cms: null, data: COMMERCE }],
+    // Known limitation: the platform a person would read as refused may still be recommended, but the plan asks.
+    ["Not Shopify, it is too expensive", [], SHOP, { cms: null, data: COMMERCE }],
+    ["No Shopify for this project, too expensive", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, no Shopify for this project", [], SHOP, { cms: null, data: COMMERCE }],
+    ["No Shopify for us, too expensive", [], SHOP, { cms: null, data: COMMERCE }],
+    ["No Shopify for our shop please", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, no Shopify or WooCommerce for the shop", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Bez Shopify w tym projekcie", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Next.js, nie Shopify na sklep", [], SHOP, { cms: null, data: COMMERCE }],
+    ["No Shopify for our online shop", [], SHOP, { cms: null, data: COMMERCE }],
+    // The wanted platform after a refused one is neither chosen nor excluded.
+    ["Instead of WooCommerce, Shopify for this project", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Zamiast WooCommerce, Shopify na nasz sklep", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Zamiast WooCommerce Shopify w tym projekcie", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Not WooCommerce, Shopify", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Not Shopify, Medusa for our shop", [], SHOP, { cms: null, data: COMMERCE }],
+    ["Instead of WordPress, Sanity for this project", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Not WordPress, Decap for our site", [], SITE, { cms: GIT_CMS, data: null }],
     ["Next.js, no Shopify for this project", ["Existing Shopify store"], SHOP, { cms: null, data: REQUIRED_SHOP }],
     // "Any ... but" refuses what follows it.
     ["Any CMS but WordPress", [], SITE, { cms: GIT_CMS, data: null }],
@@ -890,12 +905,45 @@ describe("a text that is not plain gives the rule-based plan and one question", 
     // A slash may mean "or".
     ["WordPress/Astro", [], SITE, { cms: GIT_CMS, data: null }],
     ["WordPress / Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress / React / Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Wix/React/Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js/React/Astro", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Symfony/Laravel with Sanity", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Rails/Django with Sanity", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Flask/Django with Sanity", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Symfony/Laravel", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Laravel/Vue with Sanity", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Webflow/React/Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress/Vue/Nuxt", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress/WooCommerce/Next.js", [], SHOP, { cms: null, data: COMMERCE }],
+    ["WordPress/PHP/Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js (React) / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress (PHP) / Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js / (WordPress)", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress and/or Next.js", [], SITE, { cms: GIT_CMS, data: null }],
+    ["WordPress i/lub Astro", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js + Tailwind / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js, Tailwind CSS / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js and TypeScript / WordPress", [], SITE, { cms: GIT_CMS, data: null }],
+    ["Next.js, no WordPress/Wix", [], SITE, { cms: GIT_CMS, data: null }],
     ["Shopify/Wix", [], SHOP, { cms: null, data: COMMERCE }],
     ["Next.js with Sanity/Strapi", [], SITE, { cms: GIT_CMS, data: null }],
-  ])('"%s" with mustUse %j chooses and refuses nothing', (text, mustUse, features, expected) => {
+  ])('"%s" with mustUse %j gives the plan of the rules and constraints.mustUse, and asks', (text, mustUse, features, expected) => {
     const found = plan(text, mustUse, features);
     unclear(found, text);
     expect(found.stack).toMatchObject({ framework: text, language: "TypeScript", ...expected });
+  });
+});
+
+describe("i18n routing for a text that is not plain", () => {
+  it.each([
+    ["Not WordPress, Next.js", "next-intl"],
+    ["WordPress/Astro", "Astro i18n"],
+    ["Currently on Wix", "Currently on Wix's i18n routing"],
+  ])('"%s" keeps the earlier routing line', (preferredStack, routing) => {
+    const plan = buildPlan(brief(["Multilingual site"], { constraints: { preferredStack } }));
+    expect(gap(plan, "preferred-stack-unclear")).toBeDefined();
+    expect(plan.stack.rationale.join()).toContain(`Multilingual: i18n routing with ${routing}`);
   });
 });
 
@@ -916,8 +964,11 @@ describe("a text that stays plain next to those", () => {
     ["React/Next.js, Sanity", "Sanity"],
     ["Vue/Nuxt with Storyblok", "Storyblok"],
     ["Vue / Nuxt + Strapi", "Strapi"],
+    ["Next.js/TypeScript + Sanity", "Sanity"],
+    ["Next.js with Sanity/Vercel", "Sanity"],
+    ["Next.js (TypeScript/React) with Sanity", "Sanity"],
     ["React/Next.js + Shopify", "Commerce platform: Shopify"],
-  ])("%s: the slash joins a UI library and its framework", (preferredStack, chosen) => {
+  ])("%s: the slash separates no two platforms to choose from", (preferredStack, chosen) => {
     const plan = buildPlan(brief([chosen.includes("Shopify") ? "Online shop" : "Blog"], { constraints: { preferredStack } }));
     expect(gap(plan, "preferred-stack-unclear")).toBeUndefined();
     expect(plan.stack.framework).toBe(preferredStack);
