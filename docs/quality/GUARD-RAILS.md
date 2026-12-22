@@ -856,27 +856,32 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
     count (`localhost`, `127.*`, `0.0.0.0`, `[::1]`, `host.docker.internal`, and names that end in `.test`,
     `.invalid`, `.example` or `example.<tld>`).
   - A value under a secret-looking name: `password`, `secret`, `api key`, also with a prefix (`SMTP_PASSWORD`), a few
-    usual endings (`STRIPE_SECRET_KEY`) or an upper-case suffix (`API_KEY_PAYU`), `DB_PASS`, `_token` and `authToken`.
-    It is read after `=`, `:`, `=>` and the like, as the quoted fallback right after such a name, quoted on the next
-    line, in a YAML block, or as the `value` beside such a `name`. It needs 16 characters, or 8 with a letter and one
-    of `!@#$%^&*?`. Without quotes such a value counts on a line of its own (`.env`, YAML); elsewhere, and before a
-    `,` or `;`, it is read as code and must begin with 16 characters of `A-Z a-z 0-9 _ - + / = . ~`.
+    usual endings (`STRIPE_SECRET_KEY`) or an upper-case suffix (`API_KEY_PAYU`), `pass`, `pwd`, `passphrase`,
+    `hasło`, `_token`, `authToken` and a private or encryption key. It is read after `=`, `:`, `=>` and the like, as
+    the quoted fallback right after such a name or the default in `${NAME:-…}`, quoted on the next line, in a YAML
+    block, as the `value` beside such a `name`, or as the quoted argument after an upper-case name
+    (`getenv("SMTP_PASSWORD", …)`). It needs 16 characters, or 8 with a letter and one of `!@#$%^&*?`. Without quotes
+    such a value counts on a line of its own (`.env`, YAML); elsewhere, and before a `,` or `;`, it is read as code
+    and must begin with 16 characters of `A-Z a-z 0-9 _ - + / = . ~`, or have 8 with both letter cases, a digit and
+    one of `!@#$%^*`.
 
   Both need a digit in the value (or 400 characters without a space) and skip placeholders (`your-…`, `change-me…`,
-  `my-smtp-password-1`, `TwojeHaslo123`), masks (`***`, `xxxxxx`), templates (`$NAME`, `${NAME}`, `<name>`), paths,
-  links and, without quotes, references (`config.mail.password`, `env.SMTP_PASSWORD`). `Password123!` counts as a
-  password. Under a name without a prefix or suffix (`password`, `apiKey`), any value of 16 or more key characters is
-  reported, an environment reference (`password: process.env.X`) included, so such code needs another name or
-  spelling.
+  `my-smtp-password-1`, `TwojeHaslo123`), masks (`***`, `xxxxxx`, unless enough other characters remain), templates
+  (`$NAME`, `${NAME}`, `<name>`), paths, links and, without quotes, references (`config.mail.password`,
+  `env.SMTP_PASSWORD`). `Password123!` counts as a password. Under a name without a prefix or suffix (`password`,
+  `apiKey`), any value of 16 or more key characters is reported, an environment reference (`password: process.env.X`)
+  included, so such code needs another name or spelling.
 
   Not found: a secret under another name; a value without a digit (a Gmail app password), a shorter one, one with
   spaces, or one the rules take for a placeholder (`your-winter-2026`); one after a space alone (`ENV NAME value`,
-  `--smtp-password value`), in a Markdown table or an XML element, or passed to a call (`define('DB_PASSWORD', …)`); a
+  `--smtp-password value`), in a Markdown table or an XML element, as the only argument of a call (`setPassword(…)`)
+  or put together from parts (`"…" + "…"`); without quotes under a lower-case name, one with brackets or a quote; a
   fallback, unless it directly follows a reference whose own name looks secret; a URL password that holds `/`, a
   quote, `<` or `>`, that is one variable name after `$`, or that begins like a port (2 to 5 digits and one of `, ; |
   ) & ? #`); and a token as the only credential of a URL (`https://token@host`). The search reads at most 64
-  characters before the keyword and 400 of the value, so that a long line stays fast. In CI it runs after the push, so
-  it does not replace GitHub's push protection (NX-AUD-005).
+  characters before the keyword and 400 of the value, so that a long line stays fast. The search promises the forms
+  named as found and no others, and this list of the rest is not complete. In CI it runs after the push, so it does
+  not replace GitHub's push protection (NX-AUD-005).
 - **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…` or
   `repositories/{id}/…`, with or without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
   those spellings. A write to an endpoint the list above does not name (for example changing the default branch

@@ -1286,14 +1286,19 @@ const isPlaceholder = (value) => {
   const oneCase = value === value.toLowerCase() || value === value.toUpperCase();
   return PLACEHOLDER_START.test(value) || (oneCase && PLACEHOLDER_WORD.test(value));
 };
-/** ***, xxxxxx, 1234567890. */
-const isMasked = (value) => /\*{3}|(\w)\1{5}/.test(value) || /^[a-z_-]*1234567890\d*$/i.test(value);
+/** A value of key characters must be long; one with a letter and one of !@#$%^&*? is a password from 8 on. */
+const isLongEnough = (value) => value.length >= 16 || (value.length >= 8 && /[A-Za-z]/.test(value) && /[!@#$%^&*?]/.test(value));
+/** ***, xxxxxx, sk_live_xxxxxx1, 1234567890. Not a password that holds such a run among enough other characters. */
+const isMasked = (value) => {
+  const rest = value.replace(/\*{3,}|(\w)\1{5,}/g, "");
+  return (rest !== value && !(isLongEnough(rest) && /\d/.test(rest))) || /^[a-z_-]*1234567890\d*$/i.test(value);
+};
 /** $NAME, ${NAME}, {{ name }}, %NAME%, $(command), <name>, [name], a path (/run/secrets/x_1), ^a pattern$ or a link. */
 const isTemplate = (value) =>
   /^\$\w+$|\$\{|\{\{|^%\w+%$|^\$\(|^<.*>$|^\[.*\]$|^\(.*\)$|^\^.*\$$|^[a-z]+:\/\/[^@]*$/.test(value) || /^\/[a-z\d_./-]*$/.test(value);
 /** How much of a value is read. One that goes on so far without a space is no word: its first digit may come later. */
 const READ_LENGTH = 400;
-const mayBeSecret = (value) => (/\d/.test(value) || value.length >= READ_LENGTH) && !isMasked(value) && !isTemplate(value) && !isPlaceholder(value);
+const mayBeSecret = (value) => (/\d/.test(value) || (value.length >= READ_LENGTH && /[A-Za-z]/.test(value))) && !isMasked(value) && !isTemplate(value) && !isPlaceholder(value);
 
 /** scheme://user:password@host. The password may hold an @: the host starts after the last one. */
 const URL_WITH_PASSWORD =
@@ -1313,16 +1318,18 @@ const hasUrlPassword = (text) =>
  * bounded, and the suffix takes one digit at a time, so that a long line takes linear time.
  */
 const SECRET_NAME =
-  /(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{0,64}(?:secret|passwords?|passwd|_pass|_pwd|api[_-]?key|[A-Za-z0-9]_token|(?:auth|access|api|bot)token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(_[A-Z\d_]{1,30})?)(?![A-Za-z0-9_-])/gi;
+  /(?<![\p{L}\d_-])([A-Za-z0-9_-]{0,64}(?:secret|passwords?|passwd|passphrase|pass|pwd|has[lł]o|(?:api|private|encryption)[_-]?key|[A-Za-z0-9]_token|(?:auth|access|api|bot)token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(_[A-Z\d_]{1,30})?)(?![\p{L}\d_-])/giu;
+/** DB_PASS, dbPass and bypass_password name a secret, bypass and COMPASS do not. */
+const OTHER_WORD = /(?:[a-z]p(?:ass|wd)|[A-Z]P(?:ASS|WD))(?![A-Za-z])(?!.*(?:secret|SECRET|passw|PASSW|api|API))/;
 /** API_KEY_PAYU and API_KEY_GOOGLE_MAPS name a secret, PASSWORD_MIN_LENGTH does not. */
 const OTHER_THING = /_(?:URL|URI|PATH|FILE|NAME|ID|FIELD|LABEL|HINT|TEXT|ERROR|MIN|MAX|LENGTH|LEN|TTL|EXPIRY|EXPIRES|POLICY|REGEX|PATTERN|RESET)$/i;
 /**
  * What leads from the name to its value: "=", ":", ":=", "?=", "=>" or "?:", with the type string or a YAML block sign after it,
- * and a quoted value also on the next line; "||" or "??" before a quoted fallback; or a "value" beside the name
- * (- name: SMTP_PASSWORD, value: "..."). The groups hold the opening quote.
+ * and a quoted value also on the next line, or with a prefix (r"..."); "||" or "??" before a quoted fallback; or a
+ * "value" beside the name (- name: SMTP_PASSWORD, value: "..."). The groups hold the opening quote.
  */
 const LEADS_TO_VALUE =
-  /\\?["'`]?\]?(?:[ \t]*(?:[:?]?=>?|\??:)(?:[ \t]*(?:str|[Ss]tring)(?:[ \t]*\|[ \t]*\w+)?[ \t]*=)?(?:[ \t]*[|>][-+]?[ \t]*\r?\n[ \t]*|\s*\(?\\?(["'`])|[ \t]*)|\s*(?:\|\||\?\?)\s*(["'`])|,?\s*["']?value["']?[ \t]*[:=][ \t]*(["'`]?))/y;
+  /\\?["'`]?\]?(?:[ \t]*(?:[:?]?=>?|\??:)(?:[ \t]*&?(?:str|[Ss]tring)(?:[ \t]*\|[ \t]*\w+)?[ \t]*=)?(?:[ \t]*[|>][-+]?[ \t]*\r?\n[ \t]*|\s*\(?(?:[bfru]{1,2}|@)?\\?(["'`])|[ \t]*)|!?\s*(?:\|\||\?\?)\s*(["'`])|,?\s*["']?value["']?[ \t]*[:=][ \t]*(["'`]?))/y;
 /**
  * A reference written without quotes: config.mail.password, settings?.smtp.password!, PRZELEWY24_API_KEY. Three
  * digits with letters between them belong to a token (a chat bot's has two dots).
@@ -1333,22 +1340,40 @@ const ENV_REFERENCE = /^(?:(?:process|import\.meta)\.)?env\.\w+!?$/;
 const CALL = /^[A-Za-z_$][\w$.]*[([].*[)\]]$/;
 /** A value without the punctuation of code, short enough to have been read whole. */
 const PLAIN_VALUE = /^[\w!@#$%^&*?.+/=~-]{1,399}$/;
-/** A value of key characters must be long; one with a letter and one of !@#$%^&*? is a password from 8 on. */
-const isLongEnough = (value) => value.length >= 16 || (value.length >= 8 && /[A-Za-z]/.test(value) && /[!@#$%^&*?]/.test(value));
+/** The rest of a quoted value: a quote after a backslash, or a doubled one, belongs to it. */
+const TO_CLOSING_QUOTE = { '"': /^(?:\\.|""|[^"\\])*/s, "'": /^(?:\\.|''|[^'\\])*/s, "`": /^(?:\\.|[^`\\])*/s };
+/** Where the value may end: at the first quote ("{\"password\":\"...\"}") or at the closing one ("abc\"def"). */
+const quotedValues = (rest, quote) => [
+  rest.split(quote, 1)[0].replace(/\\$/, ""),
+  TO_CLOSING_QUOTE[quote].exec(rest)[0].replace(/\\(["'`])/g, "$1"),
+];
+const isSecretLiteral = (value) => !/\s/.test(value) && isLongEnough(value) && mayBeSecret(value);
+/** os.getenv("SMTP_PASSWORD", "..."), define('DB_PASSWORD', '...'): the argument after an upper-case name. */
+const NEXT_ARGUMENT = /["'`]\s*,\s*(["'`])/y;
+/**
+ * A value that looks like a password wherever it stands (SMTP_PASSWORD=... node app.js): both letter cases, a
+ * digit and a symbol, no sign of an expression, and no e-mail address.
+ */
+const isStrongPassword = (value) =>
+  /^[\w@#%^*$][\w!@#%^*$+~.-]{7,}$/.test(value) && [/[a-z]/, /[A-Z]/, /\d/, /[!@#%^*$]/].every((kind) => kind.test(value)) &&
+  !REFERENCE.test(value) && !/^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(value) && mayBeSecret(value);
 const hasNamedSecret = (text) =>
   [...text.matchAll(SECRET_NAME)].some((match) => {
     const [name, , suffix] = match;
+    if (OTHER_WORD.test(name)) return false;
     if (suffix && (name !== name.toUpperCase() || OTHER_THING.test(suffix))) return false;
-    LEADS_TO_VALUE.lastIndex = match.index + name.length;
-    const lead = LEADS_TO_VALUE.exec(text);
+    const end = match.index + name.length;
+    LEADS_TO_VALUE.lastIndex = NEXT_ARGUMENT.lastIndex = end;
+    const lead = LEADS_TO_VALUE.exec(text) ?? (name === name.toUpperCase() ? NEXT_ARGUMENT.exec(text) : null);
     if (!lead) return false;
     const quote = lead[1] ?? lead[2] ?? lead[3];
-    const rest = text.slice(LEADS_TO_VALUE.lastIndex, LEADS_TO_VALUE.lastIndex + READ_LENGTH);
-    if (quote) {
-      const value = rest.split(quote, 1)[0].replace(/\\$/, "");
-      return !/\s/.test(value) && isLongEnough(value) && mayBeSecret(value);
-    }
+    const rest = text.slice(end + lead[0].length, end + lead[0].length + READ_LENGTH);
+    if (quote) return quotedValues(rest, quote).some(isSecretLiteral);
+    // ${SMTP_PASSWORD:-value}, the default of a shell or Compose variable.
+    const fallback = text.startsWith("${", match.index - 2) && /^[-=]?([^}]*)\}/.exec(rest);
+    if (fallback) return isSecretLiteral(fallback[1]);
     const word = /^\S*/.exec(rest)[0];
+    if (isStrongPassword(/^[^\s,;"'`<>|)}\\]*/.exec(word)[0])) return true;
     // A line of its own without "," or ";" (.env, YAML) holds a literal; elsewhere the value is code and ends at the punctuation.
     const before = text.slice(Math.max(0, match.index - 20), match.index);
     const ownLine = /(?:^|\n)[ \t\ufeff]*(?:#[ \t]*)?(?:(?:export|ENV|ARG|set)[ \t]+|-[ \t]+)?$/.test(before) && /^[ \t\r]*(?:\n|$|#)/.test(rest.slice(word.length)) && !/[,;]$/.test(word);

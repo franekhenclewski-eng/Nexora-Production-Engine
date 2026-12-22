@@ -3360,9 +3360,38 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "The search reads 400 characters of a value, so a value whose first digit comes later was taken for one without a digit. An unbroken value of 400 characters counts without a digit now. The finding's own example (400 times x, then 1) stays unreported on purpose: six equal characters in a row are a mask, whatever the length, and the suggested change does not alter that. Reading the whole value, as suggested, was tried and takes quadratic time on a long line (12.8 s instead of 0.1 s for 40,000 names). Graphify's gate for this review (review_status for PR #21 at b5c317f): advisory, blocking_count 0.",
       "rootCauseCategory": "security",
       "severityLevel": "low",
-      "resolution": "The search reads 400 characters of a value, so a value whose first digit comes later was taken for one without a digit. An unbroken value of 400 characters counts without a digit now. The finding's own example (400 times x, then 1) stays unreported on purpose: six equal characters in a row are a mask, whatever the length, and the suggested change does not alter that. Reading the whole value, as suggested, was tried and takes quadratic time on a long line (12.8 s instead of 0.1 s for 40,000 names). Graphify's gate for this review (review_status for PR #21 at b5c317f): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0111",
+      "title": "Escaped quotes can hide a password from the secret scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "49873b70e00a2dd31e0a87b9a86a4d2b70956b2afa19bff3e496239a20eb6730"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5021013423"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a55551aca41588b947d6bb94939e62e32a8b99623dc7470b8ff9f14eb33e06e3"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "A quoted value ended at its first quote, also at one after a backslash, so \"abc\\\"defghijklmnop9\" was read as abc. A quote after a backslash and a doubled one belong to the value now. A probe of 118 ordinary notations then found the neighbours, and those of one group each are closed too: the default in ${NAME:-...}, a password that holds a run of equal characters, an unquoted password before more text, a quote with a prefix, the argument after an upper-case name, and the names pass, pwd, passphrase, haslo and encryption key. 19 of the 118 stay unseen (56 before); GUARD-RAILS.md says that the search promises only the forms it names. No new report on 4,513 files of the installed packages. Graphify's gate for this review (review_status for PR #21 at a55551a): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
         "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
