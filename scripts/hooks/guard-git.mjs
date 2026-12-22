@@ -5482,13 +5482,14 @@ const API_CANDIDATES = [
  * Why a gh api request maps to an operation NEXORA-OP-1 §3 prohibits, else null: deleting the
  * repository or a ref, force-updating a ref or updating main, merging into main (merges, pulls/N/merge),
  * changing a PR's auto-merge (pulls/N/ccr/auto_merge, a route of the session's GitHub proxy: NX-AUD-087),
- * changing main's branch settings (protection, rename) and changing rulesets.
+ * changing main's branch settings (protection, rename) and changing rulesets. The repository is named as
+ * repos/{owner}/{repo} or by its number, repositories/{id}.
  */
 function apiDanger(method, path, fields, unknownFields) {
   const field = (key) => (unknownFields && !fields.has(key) ? UNK : fields.get(key));
   const mayBe = (value, re) => value === undefined || value.includes(UNK) || re.test(value);
   if (/^orgs\/[^/]+\/rulesets(\/|$)/.test(path)) return "changing or deleting rulesets needs the user's explicit authorization";
-  const m = /^repos\/[^/]+\/[^/]+(?:\/(.*))?$/.exec(path);
+  const m = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)(?:\/(.*))?$/.exec(path);
   if (!m) return null;
   const rest = m[1] ?? "";
   if (rest === "") return method === "DELETE" ? "deleting a repository needs the user's explicit authorization" : null;

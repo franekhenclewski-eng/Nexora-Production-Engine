@@ -1778,8 +1778,26 @@ describe("guard-git: the auto-merge REST route (NX-AUD-087)", () => {
     'gh api -X PUT "repos/o/r/pulls/5/ccr/$X"',
     'gh api -X PUT "repos/o/r/pulls/5/$X/auto_merge"',
     "bash -c 'gh api -X PUT repos/o/r/pulls/5/ccr/auto_merge'",
+    // GitHub's numeric spelling of the repository.
+    "gh api -X PUT repositories/123/pulls/5/ccr/auto_merge",
+    "gh api -X PUT https://api.github.com/repositories/123/pulls/5/ccr/auto_merge",
+    "gh api -X PUT repositories/123/pulls/5/ccr/%61uto_merge",
+    "gh api -X PUT repositories/123/pulls/5/merge",
+    'gh api -X PUT "repositories/$ID/pulls/5/ccr/auto_merge"',
+    'gh api -X PUT "repositories/123/pulls/$N/ccr/auto_merge"',
+    "bash -c 'gh api -X PUT repositories/123/pulls/5/ccr/auto_merge'",
   ])("denies %s", (command) => {
     expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: .*npm run merge-pr/);
+  });
+
+  it.each([
+    "gh api -X DELETE repositories/123",
+    "gh api -X DELETE repositories/123/git/refs/heads/x",
+    "gh api -X PATCH repositories/123/git/refs/heads/main -f sha=abc",
+    "gh api -X PUT repositories/123/branches/main/protection --input body.json",
+    "gh api -X DELETE repositories/123/rulesets/1",
+  ])("denies %s, as with the repository's name", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
   });
 
   it.each([
@@ -1803,6 +1821,12 @@ describe("guard-git: the auto-merge REST route (NX-AUD-087)", () => {
     "gh api -X PUT repos/o/r/contents/docs/auto_merge -f message=x -f content=eA==",
     "gh api repos/o/r/git/refs -f ref=refs/heads/claude/auto_merge -f sha=abc",
     "gh api -X POST repos/o/r/labels -f name=auto_merge",
+    "gh api repositories/123",
+    "gh api repositories/123/pulls/5/ccr/auto_merge",
+    "gh api repositories/123/issues/5/comments -f body=x",
+    'gh api "repositories/$ID/issues/5/comments" -f body=x',
+    "gh api -X PATCH repositories/123/pulls/5 -f body=x",
+    "gh api repos/o/r/issues/1/comments -f body='see pulls/5/ccr/auto_merge'",
   ])("allows %s", (command) => {
     expect(hookDecision(command)).toBeNull();
   });
