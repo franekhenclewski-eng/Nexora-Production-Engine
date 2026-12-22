@@ -1267,52 +1267,43 @@ for (const file of [...(tracked?.files ?? [])].filter(underNodeModules).sort()) 
 }
 
 // 10. Secret patterns, in every text file whatever its extension (binary files are skipped).
-const { raw } = String;
-// How a placeholder starts, whatever follows (changeme2026, replace_with_password_1). "change" or "twoj" alone would
-// also pass a real password (Change-Winter-1, TwojDom77kq).
-const PLACEHOLDER_VERB = raw`change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with)`;
+/** Joins the parts of a long pattern, each a pattern of its own, into one that ignores case. */
+const pattern = (...parts) => new RegExp(parts.map((part) => part.source).join(""), "i");
+/** The alternatives of a pattern as one group. */
+const anyOf = (...parts) => new RegExp(`(?:${parts.map((part) => part.source).join("|")})`);
 // A password in a URL (postgres://user:password@host): at least 8 characters with a digit.
-const URL_PASSWORD = new RegExp(
-  [
-    raw`(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/?#"'\x60<>]*:`,
-    // Not a placeholder (password123, example-password1, TwojeHaslo123, your-…), a variable ($DB_PASSWORD), a port
-    // before other text (https://klient.pl:8443,biuro@klient.pl) or masked (***).
-    raw`(?!(?:(?:example|your|twoj[ae]?)?[-_]?(?:pass(?:word|wd)?|secret|haslo)|example)[-_]?\d{0,4}@|(?:your|twoj[ae]?)[-_]|${PLACEHOLDER_VERB}|\$\w+@|\d{2,5}[,;|)&])`,
-    raw`(?=[^\s/]*\d)(?![^\s/@]*\*{3})`,
-    // The password may hold an @: the host starts after the last one.
-    raw`[^\s/?#"'\x60<>{}]{8,}@(?![^\s/@]*@)`,
-    // Not a local or example host. A variable (${DB_HOST}) or no host (a socket path) counts as a real one.
-    raw`(?!(?:localhost|(?:[\w-]+\.)*example(?:\.(?:com|org|net|pl))?|host\.docker\.internal)(?!\.?[\w-])|127\.|0\.0\.0\.0|\[::1\])[\w[$\{/]`,
-  ].join(""),
-  "i",
+const URL_PASSWORD = pattern(
+  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/?#"'`<>]*:/,
+  // Not a placeholder (password123, example-password1, TwojeHaslo123, your-…, changeme2026, replace_with_…), a variable
+  // ($DB_PASSWORD), a port before other text (https://klient.pl:8443,biuro@klient.pl) or masked (***). "change" or
+  // "twoj" alone would also pass a real password (Change-Winter-1, TwojDom77kq).
+  /(?!(?:(?:example|your|twoj[ae]?)?[-_]?(?:pass(?:word|wd)?|secret|haslo)|example)[-_]?\d{0,4}@|(?:your|twoj[ae]?)[-_]|change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with)|\$\w+@|\d{2,5}[,;|)&])/,
+  /(?=[^\s/]*\d)(?![^\s/@]*\*{3})/,
+  // The password may hold an @: the host starts after the last one.
+  /[^\s/?#"'`<>{}]{8,}@(?![^\s/@]*@)/,
+  // Not a local or example host. A variable (${DB_HOST}) or no host (a socket path) counts as a real one.
+  /(?!(?:localhost|(?:[\w-]+\.)*example(?:\.(?:com|org|net|pl))?|host\.docker\.internal)(?!\.?[\w-])|127\.|0\.0\.0\.0|\[::1\])[\w[${/]/,
 );
-// A dotted or env.X reference written without quotes (config.mail.password, process.env.SMTP_PASSWORD).
-const MEMBER = raw`[A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~])`;
-const ENV_REFERENCE = raw`(?:(?:process|import\.meta)\.)?env\.\w+(?![\w\-+/=.~])`;
 // A long value under a name with something around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN
 // only after an underscore). Such names are common in code and templates, so the value must hold a digit and not be a
 // placeholder, a reference or a call. The suffix takes one digit at a time: \d+ inside the repeated group is
 // exponential. The {0,64}, {0,12} and {0,200} bounds keep a long unbroken line from taking quadratic time.
-const NAMED_SECRET = new RegExp(
-  [
-    raw`(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)`,
-    raw`(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(?:["'\x60]\]?)?`,
-    "(?:",
-    [
-      // NAME=value, "name": "value", process.env["NAME"] = "value".
-      raw`[ \t]*[:=][ \t]*(?:["'\x60]|(?!${MEMBER})(?!${ENV_REFERENCE}))`,
-      // The quoted value on the next line.
-      raw`[ \t]*[:=]\s*["'\x60]`,
-      // The literal fallback of such a name (SMTP_PASSWORD || "...").
-      raw`\s*(?:\|\||\?\?)\s*["'\x60]`,
-      // A name and a value side by side (- name: SMTP_PASSWORD, value: "..."; key="SmtpPassword" value="...").
-      raw`,?\s*["']?value["']?[ \t]*[:=][ \t]*["'\x60]?`,
-    ].join("|"),
-    ")",
-    raw`(?!-?(?:(?:your|twoj[ae]?|example|placeholder|insert|enter|generate|wygeneruj|wstaw|wpisz|zmien|tutaj|podaj|uzupelnij|super-secret|at-least)[-_]|${PLACEHOLDER_VERB}))`,
-    raw`(?=[A-Za-z_\-+/=.~]{0,200}\d)[A-Za-z0-9_\-+/=.~]{16}(?![A-Za-z0-9_\-+/=.~]{0,200}[([])`,
-  ].join(""),
-  "i",
+const NAMED_SECRET = pattern(
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)/,
+  /(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}(?:["'`]\]?)?/,
+  anyOf(
+    // NAME=value, "name": "value", process.env["NAME"] = "value". Without a quote, the value is not a dotted or env.X
+    // reference (config.mail.password, process.env.SMTP_PASSWORD1).
+    /[ \t]*[:=][ \t]*(?:["'`]|(?![A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~]))(?!(?:(?:process|import\.meta)\.)?env\.\w+(?![\w\-+/=.~])))/,
+    // The quoted value on the next line.
+    /[ \t]*[:=]\s*["'`]/,
+    // The literal fallback of such a name (SMTP_PASSWORD || "...").
+    /\s*(?:\|\||\?\?)\s*["'`]/,
+    // A name and a value side by side (- name: SMTP_PASSWORD, value: "..."; key="SmtpPassword" value="...").
+    /,?\s*["']?value["']?[ \t]*[:=][ \t]*["'`]?/,
+  ),
+  /(?!-?(?:(?:your|twoj[ae]?|example|placeholder|insert|enter|generate|wygeneruj|wstaw|wpisz|zmien|tutaj|podaj|uzupelnij|super-secret|at-least)[-_]|change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with)))/,
+  /(?=[A-Za-z_\-+/=.~]{0,200}\d)[A-Za-z0-9_\-+/=.~]{16}(?![A-Za-z0-9_\-+/=.~]{0,200}[([])/,
 );
 const secretRes = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,

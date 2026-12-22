@@ -492,6 +492,9 @@ describe("policy check regressions", () => {
       `DATABASE_URL=postgres://app:${"Example-prod-77Kq"}@db.klient.pl:5432/app`,
       `DATABASE_URL=postgres://app:${"Replaced-9xKq2w"}@db.klient.pl:5432/app`,
       `DATABASE_URL=postgres://app:${"TwojDom77kq"}@db.klient.pl:5432/app`,
+      // The examples of GF-0106, which the search already found.
+      `DATABASE_URL=postgres://app:${"Xk29dLq71"}@db.internal`,
+      `postgres://user:${"Xk29dLq7"}@host`,
       // A literal fallback after an environment reference.
       `password: ${ENV}.SMTP_PASSWORD || "${RANDOM}"`,
       `secret: ${ENV}.AUTH_SALT ?? '${RANDOM}',`,
@@ -556,6 +559,10 @@ describe("policy check regressions", () => {
         "STRIPE_SECRET_KEY=process.env.STRIPE_SECRET_KEY",
         "const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);",
         "SMTP_PASSWORD=your-smtp-password-from-2026",
+        // The example of GF-0107, which the search already passed, and its neighbours.
+        "const SMTP_PASSWORD = process.env.SMTP_PASSWORD1;",
+        "SMTP_PASSWORD=import.meta.env.SMTP_PASSWORD_2026_PRODUCTION",
+        "smtpPassword: config.mail2.smtp.password2,",
         "NEXTAUTH_SECRET=change-me-in-production-1",
         "NEXTAUTH_SECRET=${NEXTAUTH_SECRET_2026_PRODUCTION}",
         "STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY_2026 }}",
