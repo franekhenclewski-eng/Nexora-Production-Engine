@@ -233,8 +233,8 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
 
 /**
  * Render a project plan as a Markdown document for the user and the delivery team.
- * Output is a pure function of the plan (its only date is the plan's own planning date), so it can be
- * compared between runs. The embedded brief is not rendered.
+ * Output is a pure function of the plan (it never reads the clock: every date in it comes from the plan),
+ * so it can be compared between runs. The embedded brief is not rendered.
  */
 export function renderPlanMarkdown(plan: ProjectPlan): string {
   const { classification, profile, stack } = plan;

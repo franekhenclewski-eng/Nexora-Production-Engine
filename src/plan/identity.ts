@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { RESERVED_FOLDER_NAME } from "../brief/schema.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { slugify } from "../workflows/planner.js";
 
@@ -13,12 +14,15 @@ const FALLBACK_PROJECT_SLUG = "project";
 
 /**
  * The project's slug: `project.slug` when the brief sets it, otherwise derived from the project name
- * ("Piekarnia Złoty Kłos" -> "piekarnia-zloty-klos"). It names the project's working folder
- * (out/projects/<slug>/) and its Microsoft 365 subfolder (Clients/<slug>/). It is not checked for
- * uniqueness: when another project already uses the slug, the brief sets `project.slug`.
+ * ("Piekarnia Złoty Kłos" -> "piekarnia-zloty-klos"), with "-project" added to a name that no folder can have
+ * ("Con" -> "con-project"). It names the project's working folder (out/projects/<slug>/) and its Microsoft
+ * 365 subfolder (Clients/<slug>/). It is not checked for uniqueness: when another project already uses the
+ * slug, the brief sets `project.slug`.
  */
 export function projectSlug(brief: ProjectBrief): string {
-  return brief.project.slug ?? slugify(brief.project.name, FALLBACK_PROJECT_SLUG);
+  if (brief.project.slug !== undefined) return brief.project.slug;
+  const slug = slugify(brief.project.name, FALLBACK_PROJECT_SLUG);
+  return RESERVED_FOLDER_NAME.test(slug) ? `${slug}-project` : slug;
 }
 
 /** The value with the keys of every object sorted, so that key order does not change its JSON text. */

@@ -79,15 +79,24 @@ function briefList<T extends z.ZodType>(item: T) {
   return z.array(item).max(MAX_LIST_ITEMS, `must have at most ${MAX_LIST_ITEMS} items`);
 }
 
+/** Slugs that cannot name a folder: device names that OneDrive and Windows reserve. */
+export const RESERVED_FOLDER_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
+
 /**
  * Project slug: a folder name, so only lower-case ASCII letters and digits in words joined by single
- * hyphens. Another form is refused, not converted, so the folder is always named as the brief says.
+ * hyphens, and no name that OneDrive and Windows reserve. Apart from surrounding whitespace, which is
+ * trimmed as in every brief text, another form is refused, not converted, so the folder is always named
+ * as the brief says.
  */
 const SlugSchema = z
   .string()
   .trim()
   .max(MAX_SLUG_LENGTH, `must be at most ${MAX_SLUG_LENGTH} characters`)
-  .regex(KEBAB_CASE_ID, 'must be lower-case ASCII letters and digits joined by single hyphens, e.g. "piekarnia-zloty-klos"');
+  .regex(KEBAB_CASE_ID, 'must be lower-case ASCII letters and digits joined by single hyphens, e.g. "piekarnia-zloty-klos"')
+  .refine((slug) => !RESERVED_FOLDER_NAME.test(slug), {
+    error: (issue) =>
+      `must be another name: OneDrive and Windows reserve "${String(issue.input)}", so no folder can have it (e.g. "${String(issue.input)}-project")`,
+  });
 
 /**
  * Website address of the client's current site. People usually write it without a scheme
@@ -127,12 +136,17 @@ export const DOMAIN_NAME =
 
 /**
  * Domain name the new website uses ("example.com", "www.example.pl"), without scheme, path or port.
- * Canonicalized to lowercase (internationalized names in punycode, as browsers resolve them).
+ * Canonicalized to lowercase (internationalized names in punycode, as browsers resolve them). Punycode is
+ * longer than the name given, so the length limit applies to it too: the value kept is itself valid.
  */
 const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform((value, ctx) => {
   try {
     const url = new URL(`https://${value}`);
-    if (/^[^/:?#@\s]+$/.test(value) && url.pathname === "/" && DOMAIN_NAME.test(url.hostname)) return url.hostname;
+    if (/^[^/:?#@\s]+$/.test(value) && url.pathname === "/" && DOMAIN_NAME.test(url.hostname)) {
+      if (codePointLength(url.hostname) <= MAX_STRING_LENGTH) return url.hostname;
+      ctx.addIssue({ code: "custom", message: `must be at most ${MAX_STRING_LENGTH} characters in its canonical form` });
+      return z.NEVER;
+    }
   } catch {
     // reported below
   }
@@ -140,11 +154,19 @@ const DomainSchema = safeString(z.string().trim(), MAX_STRING_LENGTH).transform(
   return z.NEVER;
 });
 
-/** BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. */
+/**
+ * BCP 47 language tag, canonicalized ("EN" -> "en", "en-gb" -> "en-GB"); invalid tags are rejected. The
+ * canonical tag can be longer ("sh" -> "sr-Latn"), so the length limit applies to it too: the value kept is
+ * itself valid.
+ */
 const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).transform((tag, ctx) => {
   try {
     const [canonical] = Intl.getCanonicalLocales(tag);
-    if (canonical !== undefined) return canonical;
+    if (canonical !== undefined) {
+      if (codePointLength(canonical) <= MAX_STRING_LENGTH) return canonical;
+      ctx.addIssue({ code: "custom", message: `must be at most ${MAX_STRING_LENGTH} characters in its canonical form` });
+      return z.NEVER;
+    }
   } catch {
     // reported below
   }

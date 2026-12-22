@@ -32,8 +32,15 @@ const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 const norm = (text: string): string => text.replace(/\s+/g, " ");
 const asJson = (plan: ProjectPlan): ProjectPlan => JSON.parse(JSON.stringify(plan)) as ProjectPlan;
 
-/** A brief that sets every field. */
-const fullBrief: ProjectBrief = {
+/** The type with every optional field, at any level, required. */
+type AllFields<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? { [K in keyof T]-?: AllFields<NonNullable<T[K]>> }
+    : T;
+
+/** A brief that sets every field (npm run typecheck fails when one is missing). */
+const fullBrief: AllFields<ProjectBrief> = {
   project: {
     name: "Piekarnia Złoty Kłos",
     slug: "zloty-klos",
@@ -130,6 +137,32 @@ describe("finding 024: the embedded brief and its digest", () => {
     expect(validateBrief(withAddress(`${address}a`)).ok).toBe(false);
   });
 
+  it("a locale whose canonical form is longer is kept only when it can be planned again", () => {
+    // "sh" becomes "sr-Latn", five characters more.
+    const tag = (length: number): string => `sh-x${"-aaaaaaaa".repeat(300)}`.slice(0, length);
+    const withLocale = (locale: string): ProjectBrief => ({ ...minimal, project: { ...minimal.project, locales: [locale] } });
+    const plan = buildPlan(withLocale(tag(MAX_STRING_LENGTH - 5)));
+    expect(plan.brief.project.locales?.[0]).toHaveLength(MAX_STRING_LENGTH);
+    expect(buildPlan(asJson(plan).brief)).toEqual(plan);
+    const tooLong = validateBrief(withLocale(tag(MAX_STRING_LENGTH - 4)));
+    expect(tooLong.ok ? [] : tooLong.errors).toEqual([
+      `project.locales.0: must be at most ${MAX_STRING_LENGTH} characters in its canonical form`,
+    ]);
+  });
+
+  it("a domain whose punycode is longer is kept only when it can be planned again", () => {
+    // Each label "ż" becomes "xn--uda", six characters more.
+    const domain = (labels: number): string => `${"ż.".repeat(labels)}pl`;
+    const withDomain = (name: string): ProjectBrief => ({ ...minimal, business: { domain: name } });
+    const plan = buildPlan(withDomain(domain(249)));
+    expect(plan.brief.business?.domain).toHaveLength(249 * "xn--uda.".length + "pl".length);
+    expect(buildPlan(asJson(plan).brief)).toEqual(plan);
+    const tooLong = validateBrief(withDomain(domain(250)));
+    expect(tooLong.ok ? [] : tooLong.errors).toEqual([
+      `business.domain: must be at most ${MAX_STRING_LENGTH} characters in its canonical form`,
+    ]);
+  });
+
   it("the digest is the SHA-256 of the canonical JSON", () => {
     const canonical =
       '{"audience":{"primary":"Developers"},"features":["Contact form"],"goals":{"primaryOutcome":"Collect leads"},' +
@@ -160,6 +193,9 @@ describe("finding 024: the embedded brief and its digest", () => {
   it("the report shows no brief text it did not show before: the embedded brief is not rendered", () => {
     const md = renderPlanMarkdown(buildPlan({ ...minimal, notes: "UNRENDERED-NOTE", business: { competitors: ["UNRENDERED-RIVAL"] } }));
     expect(md).not.toContain("UNRENDERED");
+    // Whatever the embedded brief says, the report is the same.
+    const plan = buildPlan(minimal);
+    expect(renderPlanMarkdown({ ...plan, brief: fullBrief })).toBe(renderPlanMarkdown(plan));
   });
 });
 
@@ -206,6 +242,28 @@ describe("finding 035: the project slug", () => {
       if (!result.ok) expect(result.errors[0]).toMatch(/^project\.slug: must be /);
     },
   );
+});
+
+/** The names OneDrive and Windows reserve that a slug could otherwise be. */
+const RESERVED = ["con", "prn", "aux", "nul", ...[..."0123456789"].flatMap((digit) => [`com${digit}`, `lpt${digit}`])];
+
+describe("finding 035: a slug can name a folder in OneDrive and Windows", () => {
+  it.each(RESERVED)("refuses the explicit slug %j and never derives it", (reserved) => {
+    const result = validateBrief(named("Test", reserved));
+    expect(result.ok ? [] : result.errors).toEqual([
+      `project.slug: must be another name: OneDrive and Windows reserve "${reserved}", so no folder can have it (e.g. "${reserved}-project")`,
+    ]);
+    for (const name of [reserved, reserved.toUpperCase(), ` ${reserved}! `]) {
+      const slug = projectSlug(named(name));
+      expect(slug).toBe(`${reserved}-project`);
+      expect(validateBrief(named(name, slug)).ok).toBe(true);
+    }
+  });
+
+  it.each(["con-project", "contact", "com10", "auxiliary", "my-con", "com"])("still accepts %j", (slug) => {
+    expect(validateBrief(named("Test", slug)).ok).toBe(true);
+    expect(projectSlug(named(slug))).toBe(slug);
+  });
 });
 
 describe("the documents define the slug and keep plans out of Git", () => {
