@@ -27,8 +27,8 @@ Required (and nothing else):
 | `audience.primary` | Who the site is for |
 | `features[]` | Essential functionality, in free text (Polish or English) |
 
-Optional context (business, brand, existing website, locales, budget tier, deadline, preferred stack, hosting,
-assets) improves the plan but is never mandatory. Schema: [`src/brief/schema.ts`](../../src/brief/schema.ts).
+Optional context (business, brand, existing website, locales, budget tier, deadline, preferred stack, domain,
+hosting, assets) improves the plan but is never mandatory. Schema: [`src/brief/schema.ts`](../../src/brief/schema.ts).
 Examples: [`examples/briefs/`](../../examples/briefs/).
 
 ## 3. What NEXORA does independently from the brief

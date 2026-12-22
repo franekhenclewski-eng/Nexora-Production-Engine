@@ -3108,11 +3108,39 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "resolution": "Fixed in df961b1 and acb943d: the policy check, which runs in npm run verify before a push and in CI, refuses a plan the engine wrote, recognized by its content under any file name, other than tests/golden/*.plan.json and the git-ignored out/. The CLI still writes where --out says: a plan outside the repository is legitimate, and only storing it in the repository breaks ADR-0003. The same review names, without an inline comment, TypeScript callers that build a ProjectPlan themselves: only the planner builds one, and a plan from an older engine is refused on purpose (GF-0100). Graphify's gate for this review (review_status for PR #17 at d50bb10): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions.test.ts › rejects a generated plan in the repository, under any file name; golden plans, out/ and texts about plans pass"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0102",
+      "title": "STATUS can deny completion without the new check noticing",
+      "aliases": [],
+      "graphifyKeys": [
+        "a0bb583f1da299c820ef6393487a804ea1d9c162afd035943b2410f14fc3d39f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/19#discussion_r5018695955"
+      ],
+      "file": "tests/roadmap.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "ee4ae8dab0140992db6a13be343fc1c8f29b4c3f4ea2f207c45c3e5c3978370d"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low",
+      "resolution": "The parser of STATUS's statements about a Part expected the state word right after the negation, so \"has not been completed\" gave no claim. It now accepts \"been\" after the negation, with or without an adverb (\"has not yet been completed\", \"has never been closed\"); the test holds five such sentences and fails without the change. Graphify's gate for this review (review_status for PR #19 at ee4ae8d): pass, blocking_count 0.",
+      "evidence": [
+        "test:tests/roadmap.test.ts › reads negated and distant statements about a Part, too"
       ]
     }
   ]

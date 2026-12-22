@@ -111,8 +111,118 @@ function partsOf(numeral: string): { part: string; title: string; path: string }
   });
 }
 
-/** STATUS's roadmap position: the current stage, its name and its Part in progress. */
-const POSITION = STATUS.match(/^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) in progress)? \(/m);
+/** STATUS's roadmap position: the current stage, its name, its latest Part and whether that is in progress or complete. */
+const POSITION = STATUS.match(
+  /^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) (in progress|complete))? \(/m,
+);
+
+/** The state a Part document's own Status field gives; undefined when it gives neither. */
+const partState = (part: string): string | undefined => part.match(/^\| Status \| (In progress|Complete)\b/m)?.[1]?.toLowerCase();
+
+/** The text after the heading a pattern matches (whole line), up to the next heading of level 1 to 3; "" without one. */
+function sectionOf(text: string, heading: RegExp): string {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => heading.test(line));
+  if (start < 0) return "";
+  const end = lines.findIndex((line, k) => k > start && /^#{1,3} /.test(line));
+  return lines.slice(start + 1, end < 0 ? undefined : end).join("\n");
+}
+
+/** The body rows of the first Markdown table of a text, each a list of trimmed cells. */
+function tableRows(text: string): string[][] {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("|"));
+  if (start < 0) return [];
+  const end = lines.findIndex((line, k) => k > start && !line.startsWith("|"));
+  return lines
+    .slice(start + 2, end < 0 ? undefined : end)
+    .map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim()));
+}
+
+/**
+ * What contradicts a completed Part in its own document: no final engineering report, no phases or completion criteria
+ * under the expected headings, a phase that is not done, a completion criterion without a "Yes" in the report, a Progress row that is not merged, or a value still to be filled
+ * in after the last merge.
+ */
+function openPoints(part: string): string[] {
+  const rows = progressRows(part).filter(([, state]) => !state.startsWith("Merged on "));
+  const allPhases = tableRows(sectionOf(part, /^## Phases$/));
+  const phases = allPhases.filter((cells) => !/^Done\b/.test(cells.at(-1) ?? ""));
+  const criteria = [...sectionOf(part, /^## Completion criteria$/).matchAll(/^(\d+)\. /gm)].map((m) => m[1] ?? "");
+  const report = tableRows(sectionOf(part, /^### \d+\.\d+ Result against the completion criteria$/));
+  const met = new Map(report.map((cells) => [cells[0] ?? "", cells.at(-1) ?? ""]));
+  return [
+    ...(/^## \d+\. Final engineering report$/m.test(part) ? [] : ["no final engineering report"]),
+    ...(allPhases.length > 0 ? [] : ["no phases"]),
+    ...(criteria.length > 0 ? [] : ["no completion criteria"]),
+    ...phases.map((cells) => `phase ${cells[0]}: ${cells.at(-1)}`),
+    ...criteria.filter((n) => !/^Yes\b/.test(met.get(n) ?? "")).map((n) => `criterion ${n}: ${met.get(n) ?? "no result"}`),
+    ...rows.map(([key, state]) => `${key}: ${state}`),
+    ...[...part.matchAll(/@@AFTER-MERGE:[^@]*@@/g)].map((m) => m[0]),
+  ];
+}
+
+/**
+ * What a text says of the state of its Parts ("Part I is not complete", "its Part II, which …, has started"): the Part,
+ * whether the statement is negated, and the state word. A statement ends with its sentence or at the next Part or Stage.
+ * Only these plain forms with the state words below are read; other wordings (plural Parts, "no longer", a condition
+ * such as "until Part II is complete") are not interpreted.
+ */
+function partClaims(text: string): { part: string; negated: boolean; word: string; said: string }[] {
+  const plain = text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*`]/g, "")
+    .replace(/\n(?=\s*\n|#|\s*[-|] |\s*\d+\. )/g, ". ")
+    .replace(/\s+/g, " ");
+  const word = "(complete|completed|finished|closed|done|in progress|started|begun)\\b";
+  // "Part I complete", "Part I (audit), now in progress": the state follows the name without a verb.
+  const bare = new RegExp(`^(?: \\([^)]*\\))?,? (?:(not|never) )?(?:(?:now|already) )?${word}`);
+  // The negation may stand before "been" ("has not yet been completed") or after it ("has been almost completed").
+  const adverb = "(?: now| already| yet| fully)?";
+  const verb = new RegExp(
+    `\\b(?:is|was|has|has been|remains)(?: still)?(n't| not| never| almost| nearly)?${adverb}(?: been)?${adverb} ${word}`,
+  );
+  const condition = "(?<!\\b(?:[Uu]ntil|[Oo]nce|[Ww]hen|[Aa]fter|[Bb]efore|[Ii]f|[Uu]nless|[Ww]hether) (?:its |the )?)";
+  const statement = new RegExp(`${condition}\\bPart ([IVX]+)\\b((?:(?!\\b(?:Part|Stage) [0IVX]+\\b|[.;:] ).)*)`, "g");
+  return [...plain.matchAll(statement)].flatMap((m) => {
+    const clause = m[2] ?? "";
+    const state = bare.exec(clause) ?? verb.exec(clause);
+    return state ? [{ part: m[1] ?? "", negated: state[1] !== undefined, word: state[2] ?? "", said: `Part ${m[1]}${clause}` }] : [];
+  });
+}
+
+/** STATUS without the sections of the other stages, whose Parts have the same numerals as the given stage's. */
+function ownSections(status: string, numeral: string): string {
+  const stageOf = (section: string): string | undefined => /^### Stage (0|[IVX]+)\b/.exec(section)?.[1];
+  return status
+    .split(/\n(?=#{2,3} )/)
+    .filter((section) => [undefined, numeral].includes(stageOf(section)))
+    .join("\n");
+}
+
+/** Whether such a statement fits the state of the Part's document; a Part without a document has not started. */
+function claimHolds({ negated, word }: { negated: boolean; word: string }, state: string | undefined): boolean {
+  if (word === "in progress") return (state === "in progress") !== negated;
+  if (word === "started" || word === "begun") return (state !== undefined) !== negated;
+  return (state === "complete") !== negated;
+}
+
+/** The Parts a stage names in the roadmap, linked or not yet, whose document is missing or not complete. */
+function openPartsOf(numeral: string): Set<string> {
+  const field = (stageBody(ROADMAP, numeral).split("**Parts:**")[1] ?? "").split(/\n\n|\n\*\*/)[0] ?? "";
+  const complete = new Set(partsOf(numeral).filter((p) => partState(read(p.path)) === "complete").map((p) => p.part));
+  return new Set([...field.matchAll(/\bPart ([IVX]+) — /g)].map((m) => m[1] ?? "").filter((part) => !complete.has(part)));
+}
+
+/**
+ * Whether a criterion's state is unmet. Met is only: "Met"; "Met, counting <how it was read>"; "Met, except <one thing>:
+ * open until Part <n>…" with a Part that is still open; or a value to be filled in after the last merge.
+ */
+function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean {
+  if (/^@@AFTER-MERGE:|^Met(?:, counting [^;]+)?$/.test(state)) return false;
+  const settledBy = /^Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*$/.exec(state)?.[1];
+  return settledBy === undefined || !openParts.has(settledBy);
+}
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
 /** The stages before the current one, which must be complete. */
 const DONE = STAGES.filter((s) => (ROMAN[s] ?? 0) < CURRENT);
@@ -279,6 +389,67 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
       expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)|Known limitation)$/);
   });
 
+  it("each remainder without an NX-AUD ID names one later stage or is a known limitation, too", () => {
+    const rows = plan
+      .slice(plan.indexOf("**Remainders without"))
+      .split("\n")
+      .filter((line) => line.startsWith("|"))
+      .slice(2);
+    expect(plan).toContain("**Remainders without");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)|Known limitation)$/);
+  });
+
+  it("each finding of Part I's scope (P or D) says which package applied it, or is a user action", () => {
+    const own = register.split("\n").filter((line) => /^\| \d{3} \|[^|]*\|[^|]*\| [PD]\b/.test(line));
+    expect(own.length).toBeGreaterThan(50);
+    const unmarked = own.filter((line) => !/\bApplied in P\d+\b/.test(line) && !/^(?:\|[^|]*){3}\| P \(user action\) \|/.test(line));
+    expect(unmarked.map((line) => line.slice(0, 80))).toEqual([]);
+  });
+
+  // The readiness tables: §1 is the baseline; §6.3 repeats its components in the same order and adds the new ones.
+  const STATUSES = ["PRODUCTION-READY", "RWDL", "NEEDS IMPROVEMENT", "NOT IMPLEMENTED", "BLOCKED"] as const;
+  const level = (status: string): string => status.replace(/ \(first assessed .*\)$/, "");
+  const baseline = tableRows(sectionOf(PART, /^## 1\. Readiness matrix/)).map(([name = "", status = ""]) => ({ name, status: level(status) }));
+  const readiness = sectionOf(PART, /^### 6\.3 Component readiness now$/);
+  const now = tableRows(readiness.slice(readiness.indexOf("\n| Component |") + 1)).map(
+    ([name = "", was = "", status = "", , remaining = ""]) => ({ name, was, status, remaining }),
+  );
+  const [same, added] = [now.slice(0, baseline.length), now.slice(baseline.length)];
+  const count = (rows: { status: string }[], status: string): number => rows.filter((row) => row.status === status).length;
+
+  it("the report re-assesses every baseline component, and its summary counts the rows", () => {
+    expect(baseline.length).toBeGreaterThan(0);
+    expect(same.map(({ name, was }) => ({ name, status: was }))).toEqual(baseline);
+    expect(added.filter((row) => row.was !== "— (new)")).toEqual([]);
+    for (const row of now) expect(STATUSES as readonly string[], row.name).toContain(row.status);
+    expect(tableRows(readiness)).toEqual(STATUSES.map((s) => [s, count(baseline, s), count(same, s), count(added, s)].map(String)));
+  });
+
+  it("each component that is not production-ready names a stage, a user action or a known limitation (exit criterion 3)", () => {
+    const names = /\bStage (?:I|II|III|IV|V)\b|known limitation|user action/i;
+    const silent = now.filter((row) => row.status !== "PRODUCTION-READY" && !names.test(row.remaining));
+    expect(silent.map((row) => `${row.name}: ${row.remaining}`)).toEqual([]);
+  });
+
+  it("the report and STATUS give the real counts of findings and components", () => {
+    const scopes = [...register.matchAll(/^\| \d{3} \|(?:[^|\n]|\\\|)*\|[^|\n]*\| ([PDL])\b( \(user action\))?/gm)];
+    const own = scopes.filter((m) => m[1] !== "L" && m[2] === undefined).length;
+    const later = scopes.filter((m) => m[1] === "L").length;
+    expect([scopes.length, own + later + 1]).toEqual([ids.length, ids.length]);
+    expect(PART.replace(/\s+/g, " ")).toContain(`${own} are applied, 1 is a user action (005) and ${later} are deferred`);
+    const status = STATUS.replace(/\s+/g, " ");
+    expect(status).toContain(`applied ${own} of them; 005 is a user action, and ${later} are deferred`);
+    const n = (s: (typeof STATUSES)[number]): string => String(count(same, s));
+    const before = (s: (typeof STATUSES)[number]): string => String(count(baseline, s));
+    expect(status).toContain(
+      `Of the ${baseline.length} components ${n("PRODUCTION-READY")} are now production-ready (${before("PRODUCTION-READY")} before), ` +
+        `${n("RWDL")} ready with documented limitations (${before("RWDL")}), ${n("NEEDS IMPROVEMENT")} need improvement (${before("NEEDS IMPROVEMENT")}), ` +
+        `${n("NOT IMPLEMENTED")} are not implemented (${before("NOT IMPLEMENTED")};`,
+    );
+    expect(status).toContain(`and ${n("BLOCKED")} is blocked`);
+  });
+
   it("no finding or matrix row is assigned to a range of stages", () => {
     expect(PART).not.toMatch(/Stages? (?:I|II|III|IV|V)\s*(?:\/|–|-)\s*(?:I|II|III|IV|V)\b(?! area)/);
   });
@@ -302,15 +473,120 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(position?.[2]?.trim()).toBe(roadmapTitle(position?.[1] ?? ""));
   });
 
-  it("a stage with Part documents is reported with its Part in progress, and STATUS links to that Part", () => {
+  it("a stage with Part documents is reported with its latest Part, in the state that Part gives itself, and a link", () => {
     const numeral = position?.[1] ?? "";
     const parts = partsOf(numeral);
     if (parts.length === 0) {
       expect(position?.[3]).toBeUndefined();
       return;
     }
-    expect(parts.map((p) => p.part)).toContain(position?.[3]);
+    expect(position?.[3]).toBe(parts.at(-1)?.part);
     expect(STATUS).toContain(`](roadmap/stage-${ROMAN[numeral]}/PART-${position?.[3]}.md)`);
+    // Parts follow each other: every Part before the latest is complete.
+    expect(parts.map((p) => partState(read(p.path)))).toEqual(parts.map((_, k) => (k < parts.length - 1 ? "complete" : position?.[4])));
+  });
+
+  it("STATUS's plain statements about a Part of the current stage agree with that Part's document; a Part without one has not started", () => {
+    const states = new Map(partsOf(position?.[1] ?? "").map((p) => [p.part, partState(read(p.path))]));
+    const claims = partClaims(ownSections(STATUS, position?.[1] ?? ""));
+    // The position heading states the latest Part's state, so a stage with Part documents has at least one statement.
+    if (states.size > 0) expect(claims.length).toBeGreaterThan(0);
+    expect(claims.filter((claim) => !claimHolds(claim, states.get(claim.part))).map((claim) => claim.said)).toEqual([]);
+  });
+
+  it("reads negated and distant statements about a Part, too", () => {
+    const wrong = (text: string): number =>
+      partClaims(text).filter((claim) => !claimHolds(claim, claim.part === "I" ? "complete" : undefined)).length;
+    expect(wrong("Its Part I ([`PART-I.md`](x/PART-I.md)) is complete, and its Part II, which the user\nhas defined, is next and has not started.")).toBe(0);
+    expect(wrong("### Stage I: in progress (Part I complete, Part II next)")).toBe(0);
+    expect(wrong("Stage I stays open until Part II is complete. Once Part II is complete, it closes.")).toBe(0);
+    const later = "Opening text.\n\n### Stage I: complete (Part I complete, Part II complete)\n\n### Stage II: in progress (Part II has started)";
+    expect(wrong(later)).toBe(2);
+    expect(ownSections(later, "II")).not.toContain("Stage I:");
+    expect(wrong(ownSections(later, "I"))).toBe(1);
+    for (const text of [
+      "Part I is not complete.",
+      "**Part I** (audit) is in progress",
+      "Part I has not started",
+      "its Part II, which the user has defined, is next and has started.",
+      "Part II is complete",
+      "Part II in progress",
+      "Part I is still in progress.",
+      "Part I remains in progress.",
+      "Part I is almost complete.",
+      "Part I isn't complete",
+      "Part I is still not complete.",
+      "Part I has not been completed.",
+      "Part I has not yet been fully completed.",
+      "Part I hasn't been finished",
+      "Part I has never been closed.",
+      "Part II has already been started.",
+    ])
+      expect(wrong(text), text).toBe(1);
+  });
+
+  it("STATUS checks every exit criterion of the current stage in the roadmap's words; once its latest Part is complete, none is unmet unless it names a later Part that settles it", () => {
+    const numeral = position?.[1] ?? "";
+    const body = stageBody(ROADMAP, numeral).split("**Exit criteria:**")[1]?.split(/\n\*\*/)[0] ?? "";
+    const criteria = body.split(/\n(?=\d+\. )/).map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const start = STATUS.indexOf(`**Check of the Stage ${numeral} exit criteria**`);
+    if (position?.[4] !== "complete" && start < 0) return;
+    expect(start).toBeGreaterThan(0);
+    const rows = tableRows(STATUS.slice(start));
+    expect(rows.map((cells) => cells[0])).toEqual(criteria);
+    if (position?.[4] !== "complete") return;
+    // A value still to be filled in after the last merge is reported by the test of the completed Part.
+    const states = rows.map((cells) => cells.at(-1) ?? "");
+    const openParts = openPartsOf(numeral);
+    expect(states.filter((state) => criterionUnmet(state, openParts))).toEqual([]);
+  });
+
+  it("a criterion is met without a qualification, or with one exception that a Part still open settles", () => {
+    const open = 'Met, except "that Stage II can consume": open until Part II\'s verdict on the contract';
+    for (const state of ["Met", "Met, counting a known limitation as a remaining finding", open])
+      expect(criterionUnmet(state, new Set(["II"])), state).toBe(false);
+    expect(criterionUnmet(open, new Set())).toBe(true);
+    for (const state of [
+      "Not met",
+      "Met in part",
+      "Met, but the ledger has two open entries",
+      "Met, with the exception of the plan contract",
+      "Met, except the report",
+      "Met, except the golden plans, which fail; the contract is open until Part II",
+      "Met, except the contract: open until Part IX",
+    ])
+      expect(criterionUnmet(state, new Set(["II"])), state).toBe(true);
+  });
+
+  it("a Part that calls itself complete has its report, only merged packages and no value left to fill in", () => {
+    for (const path of PART_DOCS) {
+      const part = read(path);
+      expect(partState(part), `${path}: Status is neither "In progress" nor "Complete"`).toBeDefined();
+      if (partState(part) !== "complete") continue;
+      expect(openPoints(part), path).toEqual([]);
+      if (path.startsWith(`docs/roadmap/stage-${CURRENT}/`)) expect(STATUS.match(/@@AFTER-MERGE:[^@]*@@/g) ?? [], STATUS_PATH).toEqual([]);
+    }
+  });
+
+  it("a complete Part is refused without its report, with an unmerged package or with a value left to fill in", () => {
+    const done = [
+      "| Status | Complete. |\n\n## Progress\n\n| PR | State |\n| --- | --- |\n| #1 | Merged on 2026-01-01 (abcdef0) |\n",
+      "## Phases\n\n| Phase | State |\n|---|---|\n| A | Done: all |\n",
+      "## Completion criteria\n\n1. Verified.\n",
+      "## 6. Final engineering report\n",
+      "### 6.1 Result against the completion criteria\n\n| # | Met |\n|---|---|\n| 1 | Yes, with a limit |\n",
+    ].join("\n");
+    expect(partState(done)).toBe("complete");
+    expect(openPoints(done)).toEqual([]);
+    expect(openPoints(done.replace("## 6. Final engineering report", ""))).toEqual(["no final engineering report"]);
+    expect(openPoints(done.replace("Merged on 2026-01-01 (abcdef0)", "In progress"))).toEqual(["#1: In progress"]);
+    expect(openPoints(`${done}\n@@AFTER-MERGE:commit@@`)).toEqual(["@@AFTER-MERGE:commit@@"]);
+    expect(partState(done.replace("Complete.", "Nearly complete"))).toBeUndefined();
+    expect(openPoints(done.replace("Done: all", "In progress"))).toEqual(["phase A: In progress"]);
+    expect(openPoints(done.replace("Yes, with a limit", "No"))).toEqual(["criterion 1: No"]);
+    expect(openPoints(done.replace("| 1 | Yes, with a limit |\n", ""))).toEqual(["criterion 1: no result"]);
+    expect(openPoints(done.replace("## Phases", "## Stages"))).toEqual(["no phases"]);
+    expect(openPoints(done.replace("## Completion criteria", "## Completion criteria of Part I"))).toEqual(["no completion criteria"]);
   });
 
   it("each stage heading of STATUS uses the roadmap's name; complete exactly when the roadmap says so; only the current stage in progress", () => {
