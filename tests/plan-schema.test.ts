@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { loadBriefFile } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
-import { buildPlan, ProjectPlanSchema } from "../src/index.js";
+import { buildPlan, ProjectPlanSchema, readPlan } from "../src/index.js";
 import { loadDocumentsRegistry } from "../src/integrations/documents.js";
 import { PROJECT_TYPES } from "../src/types.js";
 import type { ProjectPlan } from "../src/types.js";
@@ -26,11 +26,15 @@ const options = { catalog: loadCatalog(), registry: loadDocumentsRegistry(), tod
 /** The plan as a reader of the CLI's JSON sees it. */
 const asJson = (plan: ProjectPlan): unknown => JSON.parse(JSON.stringify(plan));
 
+const golden = (name = "eshop-missing-payment"): Record<string, unknown> =>
+  JSON.parse(readFileSync(join(GOLDEN_DIR, `${name}.plan.json`), "utf8")) as Record<string, unknown>;
+
 /** The schema accepts the plan and declares every field of it (parsing drops undeclared ones). */
 function expectOnContract(plan: unknown, label: string): void {
   const result = ProjectPlanSchema.safeParse(plan);
   expect(result.error?.issues ?? [], label).toEqual([]);
   expect(result.data, label).toStrictEqual(plan);
+  expect(readPlan(plan), label).toStrictEqual({ ok: true, plan });
 }
 
 /** Exact type equality: unlike assignability, it sees an optional field that only one side has. */
@@ -75,8 +79,6 @@ describe("ProjectPlanSchema accepts the engine's plans unchanged", () => {
 });
 
 describe("ProjectPlanSchema refuses a plan that breaks the contract", () => {
-  const golden = (): Record<string, unknown> =>
-    JSON.parse(readFileSync(join(GOLDEN_DIR, "eshop-missing-payment.plan.json"), "utf8")) as Record<string, unknown>;
   const issuePaths = (plan: unknown): string[] =>
     (ProjectPlanSchema.safeParse(plan).error?.issues ?? []).map((issue) => issue.path.join("."));
 
@@ -111,6 +113,43 @@ describe("ProjectPlanSchema refuses a plan that breaks the contract", () => {
     expect(issuePaths(withGap({ severity: "blocking", assumption: "Stripe" }))).toEqual(["gaps.0.assumption"]);
     expect(issuePaths(withGap({ severity: "important", assumption: "Astro" }))).toEqual([]);
     expect(issuePaths(withGap({ severity: "important" }))).toEqual(["gaps.0.assumption"]);
+  });
+});
+
+describe("readPlan refuses a plan whose parts disagree (NX-AUD-101)", () => {
+  /** An edit of a golden plan that keeps its structure, and the start of the problem it gives. */
+  const edited: [string, string, (plan: ProjectPlan) => void, string][] = [
+    ["a blocked plan declared ready", "eshop-missing-payment", (p) => (p.readiness = "ready-to-start"), 'readiness is "ready-to-start"'],
+    ["a blocked plan without its question", "eshop-missing-payment", (p) => (p.blockingQuestions = []), "blockingQuestions are not"],
+    ["a ready plan declared blocked", "pl-bakery-website", (p) => (p.readiness = "blocked"), 'readiness is "blocked"'],
+    ["assumptions declared settled", "pl-bakery-website", (p) => (p.readiness = "ready-to-start"), 'readiness is "ready-to-start"'],
+    ["a removed workflow", "member-portal", (p) => p.workflows.splice(1, 1), "workflow "],
+    ["a reversed order", "member-portal", (p) => p.workflows.reverse(), "workflow "],
+    ["a workflow that depends on itself", "member-portal", (p) => p.workflows[2]?.dependsOn.push(p.workflows[2].id), "workflow "],
+    ["a workflow planned twice", "member-portal", (p) => p.workflows.push(...p.workflows.slice(-1)), "workflow "],
+    ["an unknown neededBy", "member-portal", (p) => Object.assign(p.dependencies[0] ?? {}, { neededBy: "nothing" }), "dependency "],
+    ["an unlisted client document", "member-portal", (p) => (p.clientDocuments = []), "workflow "],
+    ["a repeated gap", "member-portal", (p) => p.gaps.push(...p.gaps.slice(0, 1)), "gap "],
+    ["a capability only a feature has", "member-portal", (p) => (p.profile.capabilities = []), "a feature has the capability"],
+    ["a custom feature the profile denies", "member-portal", (p) => (p.profile.hasCustomFeatures = false), "profile.hasCustomFeatures"],
+    ["two project types", "member-portal", (p) => (p.profile.type = "portfolio"), "the classification says"],
+    ["an edited brief", "member-portal", (p) => (p.brief.project.purpose = "Something else"), "briefDigest is not"],
+  ];
+  it.each(edited)("%s", (_, file, edit, problem) => {
+    const plan = golden(file);
+    expect(readPlan(plan).ok).toBe(true);
+    edit(plan as unknown as ProjectPlan);
+    expect(ProjectPlanSchema.safeParse(plan).success).toBe(true);
+    const result = readPlan(plan);
+    expect(result.ok ? [] : result.problems.filter((text) => text.startsWith(problem))).not.toEqual([]);
+  });
+
+  it("names the field of a structural problem, and accepts fields of a newer engine", () => {
+    const { stack: _stack, ...broken } = golden();
+    const result = readPlan(broken);
+    expect(result.ok ? [] : result.problems.join("\n")).toContain("at stack");
+    expect(readPlan(null).ok).toBe(false);
+    expect(readPlan({ ...golden(), pages: [] }).ok).toBe(true);
   });
 });
 

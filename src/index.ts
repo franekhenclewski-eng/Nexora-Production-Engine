@@ -16,6 +16,8 @@ export type { BriefFormat, BriefLoadResult } from "./brief/load.js";
 export { buildPlan } from "./plan/build.js";
 export type { BuildPlanOptions } from "./plan/build.js";
 export { digestBrief, ENGINE_VERSION, projectSlug } from "./plan/identity.js";
+export { readPlan } from "./plan/read.js";
+export type { PlanReadResult } from "./plan/read.js";
 export { ProjectPlanSchema } from "./plan/schema.js";
 export { renderPlanMarkdown } from "./report/markdown.js";
 export { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "./workflows/catalog.js";

@@ -60,10 +60,10 @@ shared tables and constants into a `src/knowledge/` leaf module so imports run o
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`, see Plan contract below); project slug, brief digest and engine version (`identity.ts`) |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its reader `readPlan` (`read.ts`, both under Plan contract below); project slug, brief digest and engine version (`identity.ts`) |
 | `src/report/` | Markdown rendering |
 | `src/cli.ts` | `nexora plan | validate | workflows | documents` |
-| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `ENGINE_VERSION`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
+| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `readPlan`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `ENGINE_VERSION`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`); registry tooling (`ledger-registry.ts`: recurrences, transition check `check:ledger -- --since`, `npm run ledger:lookup`, `npm run ledger:metrics`), which the merge gate does not import — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
@@ -93,10 +93,12 @@ AI, dashboard, ...) stay custom.
 
 The plan, as `buildPlan` returns it and `nexora plan --format json` writes it, is the interface to whatever executes it.
 Its type is `ProjectPlan` (`src/types.ts`) and its runtime schema is `ProjectPlanSchema` (`src/plan/schema.ts`, exported
-from `src/index.ts`); the typecheck fails when the two differ. A program that reads a plan validates it with the schema
-before use. The schema checks the structure of the plan, not the agreement between its parts (readiness against the
-gaps, for example), which `buildPlan` guarantees and its tests check. CI's smoke step parses every example plan of the
-built CLI with it.
+from `src/index.ts`); the typecheck fails when the two differ. CI's smoke step parses every example plan of the built CLI
+with it. The schema checks the structure of the plan, not the agreement between its parts, which `buildPlan` guarantees.
+A program that acts on a plan therefore reads it with `readPlan` (`src/plan/read.ts`, exported from `src/index.ts`): it
+checks the schema, the agreement (readiness against the gaps, unique ids, every reference to a planned workflow, the
+workflow order) and `briefDigest` against the embedded brief, and lists what is wrong. A refused plan is not repaired;
+plan the brief again. Such a program also builds nothing from a plan whose `readiness` is `blocked`.
 
 Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
@@ -111,7 +113,7 @@ The plan records what it was made from and which project it belongs to:
 | `planningDate` | The date the deadline was checked against (`today`, `--today`); `null` when the caller gave none |
 | `project.slug` | The project's stable id: the brief's optional `project.slug`, otherwise derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`; `project` when no letter or digit of the name can be kept; `con-project` for "Con", as OneDrive and Windows reserve `con`, `prn`, `aux`, `nul`, `com0`-`com9` and `lpt0`-`lpt9`, which the brief's own slug may not be). It names `out/projects/<slug>/` and `Clients/<project>/` in Microsoft 365. The engine does not check that it is unique: when two projects would share it, one brief sets `project.slug` |
 | `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
-| `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know |
+| `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
 
 The Markdown report shows the slug, the planning date and the engine version, but not the embedded brief. As the JSON
 plan contains the whole brief and the report quotes parts of it, the plan of a real client is client data in either

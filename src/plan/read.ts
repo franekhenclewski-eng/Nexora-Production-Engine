@@ -1,0 +1,88 @@
+import { z } from "zod";
+import type { ProjectBrief } from "../brief/schema.js";
+import type { ProjectPlan } from "../types.js";
+import { digestBrief } from "./identity.js";
+import { ProjectPlanSchema } from "./schema.js";
+
+export type PlanReadResult =
+  | { ok: true; plan: ProjectPlan }
+  /** What is wrong with the plan, one sentence per problem. */
+  | { ok: false; problems: string[] };
+
+function repeated(what: string, values: readonly string[]): string[] {
+  const twice = values.filter((value, index) => values.indexOf(value) !== index);
+  return [...new Set(twice)].map((value) => `${what} "${value}" occurs more than once`);
+}
+
+/** Where the parts of a plan contradict each other. buildPlan never writes such a plan; an edited one can be. */
+function disagreements(plan: ProjectPlan): string[] {
+  const problems: string[] = [];
+  const order = plan.workflows.map((workflow) => workflow.id);
+  const documents = plan.clientDocuments.map((document) => document.id);
+
+  const blocking = plan.gaps.filter((gap) => gap.severity === "blocking");
+  if ((plan.readiness === "blocked") !== blocking.length > 0) {
+    problems.push(`readiness is "${plan.readiness}", but the plan has ${blocking.length} blocking gap(s)`);
+  }
+  if (plan.readiness === "ready-to-start" && plan.gaps.length > blocking.length) {
+    problems.push('readiness is "ready-to-start", but the plan has gaps with assumptions');
+  }
+  if (JSON.stringify(plan.blockingQuestions) !== JSON.stringify(blocking.map((gap) => gap.question))) {
+    problems.push("blockingQuestions are not the questions of the blocking gaps");
+  }
+
+  problems.push(
+    ...repeated("workflow", order),
+    ...repeated("gap", plan.gaps.map((gap) => gap.id)),
+    ...repeated("dependency", plan.dependencies.map((dependency) => dependency.id)),
+    ...repeated("client document", documents),
+    ...repeated("capability", plan.profile.capabilities),
+  );
+
+  plan.workflows.forEach((workflow, position) => {
+    for (const id of workflow.dependsOn) {
+      const at = order.indexOf(id);
+      if (at === -1) problems.push(`workflow "${workflow.id}" depends on "${id}", which is not planned`);
+      else if (at >= position) problems.push(`workflow "${workflow.id}" depends on "${id}", which does not come before it`);
+    }
+    for (const id of workflow.clientDocuments) {
+      if (!documents.includes(id)) problems.push(`workflow "${workflow.id}" needs client document "${id}", which the plan does not list`);
+    }
+  });
+  for (const dependency of plan.dependencies) {
+    if (!order.includes(dependency.neededBy)) {
+      problems.push(`dependency "${dependency.id}" is needed by "${dependency.neededBy}", which is not planned`);
+    }
+  }
+
+  for (const capability of new Set(plan.features.flatMap((feature) => feature.capabilities))) {
+    if (!plan.profile.capabilities.includes(capability)) {
+      problems.push(`a feature has the capability "${capability}", which the profile does not`);
+    }
+  }
+  if (plan.profile.hasCustomFeatures !== plan.features.some((feature) => feature.custom)) {
+    problems.push("profile.hasCustomFeatures does not agree with the features");
+  }
+  if (plan.classification.type !== plan.profile.type) {
+    problems.push(`the classification says "${plan.classification.type}", the profile "${plan.profile.type}"`);
+  }
+  return problems;
+}
+
+/**
+ * Reads a plan, i.e. the parsed JSON that `nexora plan --format json` writes, for a program that acts on
+ * it: the structure (ProjectPlanSchema), the agreement between its parts, and the digest of the brief it
+ * was made from. A refused plan is not repaired: plan the brief again. A blocked plan is read like any
+ * other; whoever builds from a plan checks `readiness` first (docs/architecture/OVERVIEW.md, "Plan
+ * contract").
+ */
+export function readPlan(value: unknown): PlanReadResult {
+  const parsed = ProjectPlanSchema.safeParse(value);
+  if (!parsed.success) return { ok: false, problems: z.prettifyError(parsed.error).split("\n✖ ").map((issue) => issue.replace(/^✖ /, "")) };
+  const plan: ProjectPlan = parsed.data;
+  const problems = disagreements(plan);
+  // The brief as it stands in the file: the schema drops brief fields that only a newer engine knows.
+  const { brief } = value as { brief: ProjectBrief };
+  if (digestBrief(brief) !== plan.briefDigest) problems.push("briefDigest is not the digest of the brief: the brief was edited");
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, plan };
+}
