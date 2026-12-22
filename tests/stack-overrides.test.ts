@@ -14,6 +14,7 @@ import { buildPlan } from "../src/plan/build.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
 import { selectStack } from "../src/stack/select.js";
 import type { Capability, ProjectProfile, ProjectType } from "../src/types.js";
+import { loadCatalog } from "../src/workflows/catalog.js";
 
 type Constraints = NonNullable<ProjectBrief["constraints"]>;
 
@@ -245,6 +246,18 @@ describe("001: the plan follows the override's language (not only the stack)", (
     expect(renderPlanMarkdown(built)).toContain(
       "Scaffold the repository with TypeScript strict mode and Python \\(strict type checking where available\\), linting and formatting",
     );
+  });
+
+  it("a catalog step that names TypeScript strict mode twice is reworded in both places", () => {
+    const catalog = loadCatalog().map((workflow) =>
+      workflow.id === "architecture-and-stack"
+        ? { ...workflow, steps: ["Set up TypeScript strict mode; CI checks TypeScript strict mode"] }
+        : workflow,
+    );
+    const { workflows } = buildPlan(brief({ mustUse: ["Django"] }), { catalog });
+    expect(workflows.find(({ id }) => id === "architecture-and-stack")?.steps).toEqual([
+      "Set up Python (strict type checking where available); CI checks Python (strict type checking where available)",
+    ]);
   });
 
   it("must not regress: a plan without an override keeps the catalog's TypeScript toolchain", () => {
