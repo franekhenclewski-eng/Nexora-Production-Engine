@@ -16,6 +16,8 @@ const norm = (text: string): string => text.replace(/\s+/g, " ").trim();
 const REQUIRED_ECOSYSTEMS = ["npm", "github-actions"] as const;
 /** The most open version-update PRs one ecosystem may have at a time ("a small open-PR limit"). */
 const MAX_OPEN_PRS = 10;
+/** Dependabot's update types; an ignore entry that lists all of them covers every update. */
+const SEMVER_TYPES = ["major", "minor", "patch"].map((level) => `version-update:semver-${level}`);
 
 const Update = z
   .object({
@@ -52,9 +54,15 @@ function dependabotProblems(text: string): string[] {
     const limit = update["open-pull-requests-limit"];
     if (limit === undefined) problems.push(`${ecosystem}: no open-pull-requests-limit`);
     else if (limit < 1 || limit > MAX_OPEN_PRS) problems.push(`${ecosystem}: open-pull-requests-limit ${limit} not in 1..${MAX_OPEN_PRS}`);
-    // Either would switch version updates off for some or every dependency while the entry still looks active.
-    if ("allow" in update) problems.push(`${ecosystem}: allow limits the updated dependencies`);
-    if ((update.ignore ?? []).some((i) => i["dependency-name"] === "*")) problems.push(`${ecosystem}: ignore covers every dependency`);
+    // Both can switch the version updates off while the entry still looks active. An allow list is not used here at
+    // all; a wildcard ignore has to name the versions or the update types it covers, and not all of the latter.
+    if ("allow" in update) problems.push(`${ecosystem}: allow is not used here, since it can limit the updated dependencies`);
+    for (const entry of update.ignore ?? []) {
+      const types = entry["update-types"];
+      const everyUpdate = types === undefined ? !("versions" in entry) : SEMVER_TYPES.every((type) => types.includes(type));
+      if (entry["dependency-name"].includes("*") && everyUpdate)
+        problems.push(`${ecosystem}: ignore switches off every update of ${entry["dependency-name"]}`);
+    }
     // @types/node follows the minimum supported Node version (finding 007), and CI would pass a newer major.
     // An ignore entry with neither update-types nor versions covers every update, majors included.
     const held = (update.ignore ?? []).some(
@@ -102,8 +110,10 @@ describe(".github/dependabot.yml (finding 011)", () => {
     ["no ignore for @types/node majors", VALID.replace(/ {4}ignore:\n.*\n.*\n/, ""), /npm: major updates of @types\/node are not ignored/],
     ["only @types/node minors ignored", VALID.replace("semver-major", "semver-minor"), /npm: major updates of @types\/node are not ignored/],
     ["only some @types/node versions ignored", VALID.replace('update-types: ["version-update:semver-major"]', 'versions: ["23.x"]'), /npm: major updates of @types\/node are not ignored/],
-    ["every dependency ignored", VALID.replace("    ignore:\n", '    ignore:\n      - dependency-name: "*"\n'), /npm: ignore covers every dependency/],
-    ["an allow list", VALID.replace("    ignore:\n", "    allow:\n      - dependency-name: nothing\n    ignore:\n"), /npm: allow limits/],
+    ["every dependency ignored", VALID.replace("    ignore:\n", '    ignore:\n      - dependency-name: "*"\n'), /npm: ignore switches off every update of \*/],
+    ["every update type of every dependency ignored", VALID.replace("    ignore:\n", `    ignore:\n      - dependency-name: "*"\n        update-types: ${JSON.stringify(SEMVER_TYPES)}\n`), /npm: ignore switches off every update of \*/],
+    ["every action of one owner ignored", `${VALID}    ignore:\n      - dependency-name: "actions/*"\n`, /github-actions: ignore switches off every update of actions\/\*/],
+    ["an allow list", VALID.replace("    ignore:\n", "    allow:\n      - dependency-name: nothing\n    ignore:\n"), /npm: allow is not used here/],
     ["version 1", VALID.replace("version: 2", "version: 1"), /version:/],
     ["duplicate key", VALID.replace("version: 2", "version: 2\nversion: 2"), /YAML:/],
     ["not YAML", "updates: [", /YAML:/],
@@ -115,6 +125,12 @@ describe(".github/dependabot.yml (finding 011)", () => {
 
   it("an @types/node ignore without update-types covers majors too", () => {
     expect(dependabotProblems(VALID.replace(/ {8}update-types:.*\n/, ""))).toEqual([]);
+  });
+
+  it("a wildcard ignore that names only some update types is accepted", () => {
+    const majors = '    ignore:\n      - dependency-name: "*"\n        update-types: ["version-update:semver-major"]\n';
+    expect(dependabotProblems(VALID.replace("    ignore:\n", majors))).toEqual([]);
+    expect(dependabotProblems(`${VALID}${majors}`)).toEqual([]);
   });
 
   it("the limit boundaries 1 and the cap are accepted", () => {

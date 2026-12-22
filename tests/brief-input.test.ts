@@ -147,7 +147,7 @@ describe("brief text content (finding 017)", () => {
     expect(errorsOf(withValue("business.existingWebsite", "https://example.com/a///b"))).toEqual([]);
   });
 
-  it("trims every field but notes, with the forbidden characters that count as whitespace", () => {
+  it("trims free text but not notes, with the forbidden characters that count as whitespace", () => {
     const trimmed = validateBrief(withValue("project.name", "\u000B\uFEFFNazwa\u000C\r"));
     expect(trimmed.ok && trimmed.brief.project.name).toBe("Nazwa");
     expect(errorsOf(withValue("notes", "tekst\uFEFF"))[0]).toMatch(/^notes: must not contain .*U\+FEFF/);

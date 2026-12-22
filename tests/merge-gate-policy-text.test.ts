@@ -599,7 +599,10 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
     ].join("|"),
     "g",
   );
-  /** The accepted forms are taken out first, so a sentence that states the rule and then relaxes it is flagged too. */
+  /**
+   * The accepted forms are taken out first, so a sentence that states the rule and then repeats the ledger-only
+   * condition without the ancestor is flagged too. A relaxation in other words is not detected.
+   */
   const withoutAncestor = (text: string, pattern: RegExp = LEDGER_ONLY): string[] =>
     norm(text)
       .split(/(?<=[.;])\s+(?=[A-Z(*[`|-])/)
