@@ -1907,7 +1907,7 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "resolution": "The behaviour changes the finding names are the two test defects GF-0067 and GF-0068, now fixed with regression tests. PR #7 changes no engine source (src/, scripts/, CI and package.json are untouched); it was retitled \"docs, tests, catalog: …\" and its body lists the test files and the one catalog step-text change (architecture-and-stack.yaml).",
+      "resolution": "The behaviour changes the finding names are the two test defects GF-0067 and GF-0068, now fixed with regression tests. At 9231d0e the PR changed no engine source (src/, scripts/, CI and package.json were untouched); it was retitled and its body listed the test files and the one catalog step-text change (architecture-and-stack.yaml). It became a bundle later (NEXORA-OP-1 §2.3) that also changes src/, scripts/check-policy.mjs and ci.yml; its title and body name every topic it carries.",
       "evidence": [
         "test:tests/merge-gate-policy-text.test.ts › GF-0067 a document that wraps the ledger-only phrase across lines still states it",
         "test:tests/merge-gate-policy-text.test.ts › GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged"

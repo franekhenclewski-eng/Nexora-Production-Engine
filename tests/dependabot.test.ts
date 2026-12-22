@@ -52,8 +52,16 @@ function dependabotProblems(text: string): string[] {
     const limit = update["open-pull-requests-limit"];
     if (limit === undefined) problems.push(`${ecosystem}: no open-pull-requests-limit`);
     else if (limit < 1 || limit > MAX_OPEN_PRS) problems.push(`${ecosystem}: open-pull-requests-limit ${limit} not in 1..${MAX_OPEN_PRS}`);
+    // Either would switch version updates off for some or every dependency while the entry still looks active.
+    if ("allow" in update) problems.push(`${ecosystem}: allow limits the updated dependencies`);
+    if ((update.ignore ?? []).some((i) => i["dependency-name"] === "*")) problems.push(`${ecosystem}: ignore covers every dependency`);
     // @types/node follows the minimum supported Node version (finding 007), and CI would pass a newer major.
-    const held = (update.ignore ?? []).some((i) => i["dependency-name"] === "@types/node" && i["update-types"]?.includes("version-update:semver-major"));
+    // An ignore entry with neither update-types nor versions covers every update, majors included.
+    const held = (update.ignore ?? []).some(
+      (i) =>
+        i["dependency-name"] === "@types/node" &&
+        (i["update-types"]?.includes("version-update:semver-major") ?? !("versions" in i)),
+    );
     if (ecosystem === "npm" && !held) problems.push("npm: major updates of @types/node are not ignored");
   }
   return problems;
@@ -93,6 +101,9 @@ describe(".github/dependabot.yml (finding 011)", () => {
     ["limit above the cap", VALID.replace("open-pull-requests-limit: 3", `open-pull-requests-limit: ${MAX_OPEN_PRS + 1}`), /github-actions: open-pull-requests-limit 11/],
     ["no ignore for @types/node majors", VALID.replace(/ {4}ignore:\n.*\n.*\n/, ""), /npm: major updates of @types\/node are not ignored/],
     ["only @types/node minors ignored", VALID.replace("semver-major", "semver-minor"), /npm: major updates of @types\/node are not ignored/],
+    ["only some @types/node versions ignored", VALID.replace('update-types: ["version-update:semver-major"]', 'versions: ["23.x"]'), /npm: major updates of @types\/node are not ignored/],
+    ["every dependency ignored", VALID.replace("    ignore:\n", '    ignore:\n      - dependency-name: "*"\n'), /npm: ignore covers every dependency/],
+    ["an allow list", VALID.replace("    ignore:\n", "    allow:\n      - dependency-name: nothing\n    ignore:\n"), /npm: allow limits/],
     ["version 1", VALID.replace("version: 2", "version: 1"), /version:/],
     ["duplicate key", VALID.replace("version: 2", "version: 2\nversion: 2"), /YAML:/],
     ["not YAML", "updates: [", /YAML:/],
@@ -100,6 +111,10 @@ describe(".github/dependabot.yml (finding 011)", () => {
   ])("the checker refuses a fictional configuration with %s", (_name, text, problem) => {
     const problems = dependabotProblems(text);
     expect(problems.some((p) => problem.test(p)), problems.join("\n")).toBe(true);
+  });
+
+  it("an @types/node ignore without update-types covers majors too", () => {
+    expect(dependabotProblems(VALID.replace(/ {8}update-types:.*\n/, ""))).toEqual([]);
   });
 
   it("the limit boundaries 1 and the cap are accepted", () => {

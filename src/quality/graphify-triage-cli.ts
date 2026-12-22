@@ -220,6 +220,8 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
  */
 export function parseJsonBytes(bytes: Buffer, path: string, what: string): unknown {
   const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  const utf32le = utf16 && bytes[0] === 0xff && bytes[2] === 0 && bytes[3] === 0;
+  if (utf32le) throw new Error(`the ${what} ${path} is encoded as UTF-32: save it as UTF-8`);
   if (utf16) throw new Error(`the ${what} ${path} is encoded as UTF-16: save it as UTF-8`);
   let text: string;
   try {

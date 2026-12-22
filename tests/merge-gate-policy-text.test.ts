@@ -597,11 +597,13 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
       "only the ledger changed since the last reviewed commit and that commit is an ancestor of the head",
       "the ledger is the only path that differs between that commit's tree and the head's \\(that commit an ancestor of the head\\)",
     ].join("|"),
+    "g",
   );
+  /** The accepted forms are taken out first, so a sentence that states the rule and then relaxes it is flagged too. */
   const withoutAncestor = (text: string, pattern: RegExp = LEDGER_ONLY): string[] =>
     norm(text)
       .split(/(?<=[.;])\s+(?=[A-Z(*[`|-])/)
-      .filter((sentence) => pattern.test(sentence) && !BOTH_CONDITIONS.test(sentence));
+      .filter((sentence) => pattern.test(sentence.replace(BOTH_CONDITIONS, " ")));
   /** Whether a document states the condition at all, read across line breaks as the sentence check reads it. */
   const statesLedgerOnly = (text: string, pattern: RegExp = LEDGER_ONLY): boolean => pattern.test(norm(text));
 
@@ -640,6 +642,8 @@ describe("NEXORA-OP-1 §2.5/§11: the ancestor condition for a head Graphify has
     "The head counts as reviewed when R is an ancestor of H or the ledger is the only path changed since R.",
     "The head counts as reviewed when R is not an ancestor of H and the ledger is the only path changed since R.",
     "The head counts as reviewed when the ledger is the only path changed since R (R isn't required to be an ancestor of H).",
+    "The head counts as reviewed when R is its ancestor and the ledger is the only path changed since; after a rebase it is enough that the ledger is the only path changed since.",
+    "The head counts as reviewed when R is its ancestor and the ledger is the only path changed since, or simply when only the ledger changed.",
   ])("GF-0068 a ledger-only sentence that rejects the ancestor condition is flagged: %s", (sentence) => {
     expect(withoutAncestor(sentence)).toHaveLength(1);
   });

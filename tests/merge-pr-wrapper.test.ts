@@ -1237,7 +1237,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   // The setup actions at the versions ci.yml takes them, read from it: Dependabot raises them in ci.yml alone, so a
   // version written in this file would fail the required check on its PR.
   const ciAction = (action: string): string => {
-    const uses = new RegExp(`uses: (${action}@v\\d+(?:\\.\\d+){0,2})\\n`).exec(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"))?.[1];
+    const uses = new RegExp(`uses: (${action}@v\\d+(?:\\.\\d+){0,2})[ \\t]*\\r?\\n`).exec(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"))?.[1];
     if (uses === undefined) throw new Error(`ci.yml does not take ${action} at a version tag`);
     return uses;
   };

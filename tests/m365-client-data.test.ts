@@ -1,7 +1,7 @@
 // Stage I Part I, P4 (NX-AUD-015, 019, 020): the Microsoft 365 integration documents where client data lives,
 // who writes and reads it and how long it is kept; the connector's account-wide scopes are a recorded known
 // limitation; the public commit metadata is recorded in STATUS. The Skills that write client data point to it.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -119,14 +119,13 @@ describe("NX-AUD-020: public commit metadata is recorded without a history rewri
   it("no document names an e-mail address outside the no-reply and placeholder forms", () => {
     expect("123+user@users.noreply.github.com").toMatch(ALLOWED_ADDRESS);
     expect("user@users.noreply.github.com.example.net").not.toMatch(ALLOWED_ADDRESS);
-    for (const file of [
-      DOC,
-      "docs/STATUS.md",
-      "docs/roadmap/stage-1/PART-I.md",
-      ".claude/skills/nexora-client-documents/SKILL.md",
-      ".claude/skills/nexora-intake/SKILL.md",
-      "integrations/microsoft365/nexora-documents.json",
-    ]) {
+    const markdown = [".", "docs", ".claude/agents", ".claude/skills", ".github"].flatMap((dir) =>
+      readdirSync(join(ROOT, dir), { recursive: dir !== ".", encoding: "utf8" })
+        .filter((file) => file.endsWith(".md"))
+        .map((file) => join(dir, file)),
+    );
+    expect(markdown).toEqual(expect.arrayContaining(["CLAUDE.md", join(DOC), join("docs/policy/OPERATING-POLICY.md")]));
+    for (const file of [...markdown, "integrations/microsoft365/nexora-documents.json"]) {
       const addresses = read(file).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? [];
       expect(addresses.filter((a) => !ALLOWED_ADDRESS.test(a)), file).toEqual([]);
     }

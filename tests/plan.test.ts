@@ -63,7 +63,7 @@ describe("example briefs", () => {
   it("CI's CLI smoke test plans every example extension through the built CLI", () => {
     const ci = readFileSync(fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)), "utf8");
     const loop = /^\s*for brief in (.+); do$/m.exec(ci)?.[1] ?? "";
-    expect(ci).toContain("shopt -s nullglob");
+    expect(ci).toMatch(/^\s*shopt -s nullglob$/m);
     const globs = loop.split(/\s+/);
     for (const ext of new Set(EXAMPLE_FILES.map((f) => f.slice(f.lastIndexOf("."))))) {
       expect(globs, ext).toContain(`examples/briefs/*${ext}`);

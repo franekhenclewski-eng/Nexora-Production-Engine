@@ -815,6 +815,7 @@ describe("graphify-triage CLI", () => {
       [Buffer.from('{ "version": 1, "repository": "caf\u00e9", "entries": [] }', "latin1"), "is not valid UTF-8: save it as UTF-8"],
       [Buffer.from(`${BOM}${json}`, "utf16le"), "is encoded as UTF-16: save it as UTF-8"],
       [Buffer.from(`${BOM}${json}`, "utf16le").swap16(), "is encoded as UTF-16: save it as UTF-8"],
+      [Buffer.from([0xff, 0xfe, 0, 0, 0x7b, 0, 0, 0]), "is encoded as UTF-32: save it as UTF-8"],
     ];
     for (const [bytes, problem] of cases) {
       writeFileSync(ledgerPath, bytes);

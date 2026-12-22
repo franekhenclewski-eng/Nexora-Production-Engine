@@ -35,6 +35,9 @@
  *    order, no other step before or between them;
  *  - a package.json script that the Verify check or `npm run verify` runs (lint, typecheck, test, check:policy,
  *    check:ledger, build, verify) is not its exact pinned body, or has a pre<name> or post<name> script;
+ *  - package.json's name is not the pinned one (a package named after a tool is what the pinned configs import);
+ *  - ci.yml has no job other than verify that audits the dev dependencies too, as its last step after only
+ *    checkout and setup-node (Part I finding 010);
  *  - the root holds a project .npmrc (its script-shell or node-options would change how npm runs every pinned
  *    script), the configuration those tools read (vitest.config.ts, eslint.config.js, tsconfig.json,
  *    tsconfig.build.json) is not its exact pinned text, or another config file they would read instead or as
@@ -391,10 +394,10 @@ try {
   const scripts = pkg.scripts ?? {};
   for (const [name, body] of PINNED_SCRIPTS) {
     if (scripts[name] !== body) {
-      errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check runs it; NEXORA-OP-1 §2.5)`);
+      errors.push(`package.json: "${name}" must be exactly ${JSON.stringify(body)}, found ${JSON.stringify(scripts[name] ?? null)} (the required Verify check or \`npm run verify\` runs it; NEXORA-OP-1 §2.5)`);
     }
     for (const hook of [`pre${name}`, `post${name}`]) {
-      if (Object.hasOwn(scripts, hook)) errors.push(`package.json: "${hook}" must not exist: npm runs it around "${name}", which the required Verify check runs (NEXORA-OP-1 §2.5)`);
+      if (Object.hasOwn(scripts, hook)) errors.push(`package.json: "${hook}" must not exist: npm runs it around "${name}", which the required Verify check or \`npm run verify\` runs (NEXORA-OP-1 §2.5)`);
     }
   }
 } catch (e) {
