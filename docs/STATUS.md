@@ -86,13 +86,14 @@ user's templates. The evidence, the readiness table and the requirements for Sta
 
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
-| 1. `npm run verify` and CI on `main` pass; no open ledger entry | @@AFTER-MERGE:final main commit, verify and CI result, open ledger entries@@ | @@AFTER-MERGE:met or not met@@ |
-| 2. Every audit finding is fixed, or recorded as a limitation, a later stage's item or a user action | `PART-I.md` §2 and §3; `tests/roadmap.test.ts` | Met |
-| 3. A readiness matrix covers every component, and each one that is not ready names what remains | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now) | Met |
-| 4. Golden plans, a versioned plan contract, and findings with identities, states and recurrence records | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts` | Met |
+| 1. `npm run verify` and CI on `main` pass, and the Graphify findings ledger has no open entry. | @@AFTER-MERGE:final main commit, verify and CI result, open ledger entries@@ | @@AFTER-MERGE:met or not met@@ |
+| 2. Every audit finding of Part I is fixed with a regression test or a documentation change, or recorded as a known limitation, as a dependency of a named later stage or as a user action under `NEXORA-OP-1` §4; none is left unclassified. | `PART-I.md` §2 and §3; `tests/roadmap.test.ts` | Met |
+| 3. A component-level production-readiness matrix covers every component, and each component not production-ready names its remaining findings or the stage that resolves it. | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now). Each such row names a finding, a stage, a user action or a known limitation | Met, counting a known limitation or a user action as a remaining finding |
+| 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. They show that the contract and its version exist, not that Stage II can consume it | Met, except "that Stage II can consume": open until Part II's verdict on the contract |
 
-**Still open for Stage I:** Part II. It verifies the parts together and qualifies the plan contract, so Stage I stays open
-until its verdict; the exit conditions its assignment adds are recorded when it starts.
+**Still open for Stage I:** Part II. It verifies the parts together and gives the verdict on the plan contract that
+criterion 4 still needs, so Stage I stays open until then; the exit conditions its assignment adds are recorded when it
+starts.
 
 ### User actions outstanding
 
@@ -149,7 +150,8 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, re-checked on 2026-12-22 on the code of all Part I packages by normalizing each quoted phrase:
+  misreadings, re-checked by normalizing each quoted phrase on 2026-12-22 on all Part I packages, with P12 up to its
+  commit bbaf2f5, and @@AFTER-MERGE:commit and result of the same re-check with P12's last commits, the preferredStack and hosting examples below included@@:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
   - a booking followed by "order … online" for something not sold also becomes e-commerce ("Book an appointment and order
@@ -172,8 +174,8 @@ the assessment is done.
 - The engine does not check that `project.slug` is unique, and `engineVersion` does not change with each rule change, so
   it does not identify the commit that made a plan ([OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract").
 - Recurrences, reopened findings and duplicates are recorded and checked by tested code, but no real case has occurred
-  yet: no ledger entry has a state, a history or a recurrence. Findings of sources other than Graphify are entered by
-  hand.
+  yet (Stage III): no ledger entry has a state, a history or a recurrence. Findings of sources other than Graphify are
+  entered by hand.
 - Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
   audience region names Poland, or at least two words of a short list of Polish function and business words appear
   in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example
