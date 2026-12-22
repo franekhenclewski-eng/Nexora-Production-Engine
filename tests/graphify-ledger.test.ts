@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkEvidence, citedTestFiles, splitEvidence } from "../src/quality/graphify-evidence.js";
+import { MIN_TEST_NEEDLE, checkEvidence, citedTestFiles, runCitedTests, splitEvidence } from "../src/quality/graphify-evidence.js";
 import {
   LEDGER_STATUSES,
   type Ledger,
@@ -532,9 +532,15 @@ describe("evidence check", () => {
         { id: "GF-0001", title: "t", file: "f", symbol: null, category: "bug", severity: "m", status: "fixed", resolution: "r", evidence, heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-20" },
       ],
     });
-  const ctx = (passed: Record<string, string[]>, commits: Record<string, boolean | undefined> = {}) => ({
+  /** Tests given as a name (passed) or as [name, status]. */
+  const ctx = (tests: Record<string, (string | [string, string])[]>, commits: Record<string, boolean | undefined> = {}) => ({
     root: ROOT,
-    passedTests: new Map(Object.entries(passed)),
+    testResults: new Map(
+      Object.entries(tests).map(([file, list]) => [
+        file,
+        list.map((t) => (typeof t === "string" ? { fullName: t, status: "passed" } : { fullName: t[0], status: t[1] })),
+      ]),
+    ),
     commitExists: (sha: string) => commits[sha],
   });
 
@@ -561,7 +567,7 @@ describe("evidence check", () => {
     ]);
     const passed = { "tests/regressions.test.ts": ['feature "App store links" is not misread (capabilities [])'] };
     expect(checkEvidence(l, ctx(passed, { "0000000": false })).map((p) => p.problem)).toEqual([
-      "matches no passing test in that file (skipped, renamed, deleted or failing?)",
+      "matches no test in that file (renamed, deleted, or the file did not run?)",
       "test file does not exist",
       "file does not contain the cited text",
       "commit does not exist in this repository",
@@ -569,8 +575,62 @@ describe("evidence check", () => {
   });
 
   it("an unknown commit (shallow clone) is not reported as missing", () => {
-    const l = ledger(["test:tests/regressions.test.ts › y", "commit:abcdef1"]);
-    expect(checkEvidence(l, ctx({ "tests/regressions.test.ts": ["y"] }, {}))).toEqual([]);
+    const l = ledger(["test:tests/regressions.test.ts › the cited test", "commit:abcdef1"]);
+    expect(checkEvidence(l, ctx({ "tests/regressions.test.ts": ["the cited test"] }, {}))).toEqual([]);
+  });
+
+  const FILE = "tests/regressions.test.ts";
+  const cite = (needle: string) => ledger([`test:${FILE} › ${needle}`]);
+
+  it("an ambiguous cited name fails when one match passed and another was skipped, listing both (finding 048)", () => {
+    const tests = { [FILE]: [["suite A rejects an empty brief", "passed"], ["suite B rejects an empty brief", "skipped"], "suite C unrelated test"] as [string, string][] };
+    const problems = checkEvidence(cite("rejects an empty brief"), ctx(tests));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]!.problem).toBe(
+      'ambiguous: matches 2 tests and 1 did not pass: "suite A rejects an empty brief" (passed), "suite B rejects an empty brief" (skipped)',
+    );
+    expect(problems[0]!.matches).toEqual([
+      { fullName: "suite A rejects an empty brief", status: "passed" },
+      { fullName: "suite B rejects an empty brief", status: "skipped" },
+    ]);
+  });
+
+  it("an ambiguous cited name fails when a second match failed or is todo", () => {
+    for (const status of ["failed", "todo", "pending"]) {
+      const tests = { [FILE]: [["suite A rejects an empty brief", "passed"], ["suite B rejects an empty brief", status]] as [string, string][] };
+      expect(checkEvidence(cite("rejects an empty brief"), ctx(tests)).map((p) => p.matches?.map((m) => m.status))).toEqual([["passed", status]]);
+    }
+  });
+
+  it("an ambiguous cited name holds when every match passed", () => {
+    const tests = { [FILE]: ["suite A rejects an empty brief", "suite B rejects an empty brief"] };
+    expect(checkEvidence(cite("rejects an empty brief"), ctx(tests))).toEqual([]);
+  });
+
+  it("a single skipped match fails and is listed with its status", () => {
+    const problems = checkEvidence(cite("rejects an empty brief"), ctx({ [FILE]: [["suite rejects an empty brief", "skipped"]] }));
+    expect(problems.map((p) => [p.problem, p.matches])).toEqual([
+      ['matches a test that did not pass: "suite rejects an empty brief" (skipped)', [{ fullName: "suite rejects an empty brief", status: "skipped" }]],
+    ]);
+  });
+
+  it("a cited name that matches nothing is reported with no matches", () => {
+    const problems = checkEvidence(cite("rejects an empty brief"), ctx({ [FILE]: ["suite accepts a full brief"] }));
+    expect(problems.map((p) => [p.problem, p.matches])).toEqual([["matches no test in that file (renamed, deleted, or the file did not run?)", []]]);
+    expect(checkEvidence(cite("rejects an empty brief"), ctx({})).map((p) => p.problem)).toEqual([
+      "matches no test in that file (renamed, deleted, or the file did not run?)",
+    ]);
+  });
+
+  it(`a cited name shorter than MIN_TEST_NEEDLE (${MIN_TEST_NEEDLE}) characters is rejected even when it matches a passing test`, () => {
+    const tests = { [FILE]: ["x marks the spot here"] };
+    const short = "x".padEnd(MIN_TEST_NEEDLE - 1, "x");
+    expect(checkEvidence(cite("x"), ctx(tests)).map((p) => p.problem)).toEqual([`cited test name is shorter than ${MIN_TEST_NEEDLE} characters (ambiguous)`]);
+    expect(checkEvidence(cite(short), ctx({ [FILE]: [short] })).map((p) => p.problem)).toEqual([
+      `cited test name is shorter than ${MIN_TEST_NEEDLE} characters (ambiguous)`,
+    ]);
+    const exact = "y".padEnd(MIN_TEST_NEEDLE, "y");
+    expect(checkEvidence(cite(exact), ctx({ [FILE]: [exact] }))).toEqual([]);
   });
 });
 
@@ -1039,6 +1099,44 @@ describe("graphify-triage CLI", () => {
     const result = run(["--check-evidence", "--ledger", "ledger.json"], cwd);
     expect(result.ok).toBe(false);
     expect(result.output).toContain("GF-0001: test:tests/gone.test.ts › x — test file does not exist");
+  });
+
+  // End to end (finding 048): a real Vitest run must hand skipped tests to the check, not only passing ones.
+  // Without this, filtering runCitedTests' results to "passed" would let an ambiguous citation pass again.
+  it("--check-evidence runs the cited file with Vitest and fails an ambiguous name whose second match was skipped", { timeout: 60_000 }, () => {
+    const cwd = realpathSync(setup({}));
+    symlinkSync(realpathSync(join(ROOT, "node_modules")), join(cwd, "node_modules"), "dir");
+    mkdirSync(join(cwd, "tests"));
+    const file = "tests/cited.test.ts";
+    writeFileSync(
+      join(cwd, file),
+      [
+        'import { it } from "vitest";',
+        'it("suite A rejects an empty brief", () => {});',
+        'it.skip("suite B rejects an empty brief", () => {});',
+        'it("suite C accepts a full brief", () => {});',
+        "",
+      ].join("\n"),
+    );
+    expect(runCitedTests(cwd, [file]).get(file)).toEqual([
+      { fullName: "suite A rejects an empty brief", status: "passed" },
+      { fullName: "suite B rejects an empty brief", status: "skipped" },
+      { fullName: "suite C accepts a full brief", status: "passed" },
+    ]);
+    const entry = (id: string, needle: string) => ({
+      id, title: "t", file: "f", symbol: null, category: "bug", severity: "m", status: "fixed", resolution: "r",
+      evidence: [`test:${file} › ${needle}`], heads: [HEAD_A], firstSeenAt: "2026-12-20", lastSeenAt: "2026-12-20",
+    });
+    writeFileSync(
+      join(cwd, "ledger.json"),
+      JSON.stringify({ version: 1, repository: "r", entries: [entry("GF-0001", "rejects an empty brief"), entry("GF-0002", "suite C accepts a full brief")] }),
+    );
+    const result = run(["--check-evidence", "--ledger", "ledger.json"], cwd);
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain(
+      `GF-0001: test:${file} › rejects an empty brief — ambiguous: matches 2 tests and 1 did not pass: "suite A rejects an empty brief" (passed), "suite B rejects an empty brief" (skipped)`,
+    );
+    expect(result.output).not.toContain("GF-0002");
   });
 });
 

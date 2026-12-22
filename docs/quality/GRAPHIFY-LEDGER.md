@@ -43,8 +43,10 @@ Evidence kinds: `test:tests/<file> › <test name>` · `doc:<path> › <text>` �
 - `user-accepted`, and `false-positive` on a `blocking` entry, need `user-decision:` — only the user accepts a
   risk (NEXORA-OP-1 §4).
 - `npm run check:ledger` (part of `npm run verify` and CI) runs every cited test file and fails unless each
-  `test:` evidence matches a test that **passed**, each `doc:` file contains its text, and each `commit:` exists
-  (CI fetches full history; a shallow clone skips the commit check with a note).
+  `test:` evidence matches at least one test and **every** test whose full name contains its `<test name>`
+  **passed** (an ambiguous name that also matches a skipped, todo or failing test fails, and the problem lists
+  every match with its status), each `doc:` file contains its text, and each `commit:` exists (CI fetches full
+  history; a shallow clone skips the commit check with a note). A `<test name>` must be at least 12 characters.
 
 ## Procedure after every push
 

@@ -278,7 +278,7 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     let commitsUnchecked = 0;
     const problems = checkEvidence(ledger, {
       root: cwd,
-      passedTests: runCitedTests(cwd, citedTestFiles(ledger)),
+      testResults: runCitedTests(cwd, citedTestFiles(ledger)),
       commitExists: (sha) => {
         const exists = lookup(sha);
         if (exists === undefined) commitsUnchecked++;
