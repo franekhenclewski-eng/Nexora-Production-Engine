@@ -401,12 +401,12 @@ const LATER_TERMS = [
 const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
   payments: ["invoice*", "instalment*", "installment*", "faktur*", "rata", "raty", "ratach", "zaliczk*", "first payment", "final payment", "upfront", "payment terms", "transz*", "warunki platnosci", "warunkow platnosci", "budget*", "budzet*"],
   booking: ["call", "meeting*", "spotkani*", "rozmow*", "zoom", "photographer*", "fotograf*"],
-  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", ...ACCOUNTING_TERMS],
+  "user-accounts": ["login detail*", "password*", "hasl*", "credential*", "hosting*", "dostep*", "access", "bank*", "dane do logowania", "instagram*", "facebook page", "facebook account", "linkedin", "youtube", "tiktok", "domain", "domena", "domeny", "domene", "email account*", "e mail account*", "konta e mail", "konta email", "kont e mail", "kont email", "google ads", "wplac* na konto", "wplac* na nasze konto", "przelew* na konto", "przela* na konto", ...ACCOUNTING_TERMS],
   "file-downloads": ["dropbox", "drive", "zip", "logo", "wetransfer", "photo*", "zdjec*", "brief"],
   gallery: ["dropbox", "drive", "wetransfer"],
   maps: ["find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
   cms: ["login detail*", "password*", "hasl*", "credential*"],
-  search: ["google", "seo", "rank*", "found", "pozycj*"],
+  search: ["google", "seo", "rank*", "found", "find us", "pozycj*", "in search result*", "in the search result*", "search engine*", "wysoko", "wyszukiwarkach"],
 };
 const FORM_TERMS = ["form", "formularz*"] as const;
 

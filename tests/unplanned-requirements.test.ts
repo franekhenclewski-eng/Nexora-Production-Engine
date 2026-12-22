@@ -295,6 +295,11 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Rezygnujemy z bloga.", "Rezygnujemy z bloga.", "blog", ["Blog"]],
     ["Dodatkowo: newsletter i blog", "Dodatkowo: newsletter i blog", "blog", ["Contact form"]],
     ["Klienci powinni mieć konta klienta.", "Klienci powinni mieć konta klienta.", "user-accounts", ["Contact form"]],
+    ["We need customer accounts with e-mail login.", "We need customer accounts with e-mail login.", "user-accounts", ["Contact form"]],
+    ["Clients must log in with Google.", "Clients must log in with Google.", "user-accounts", ["Contact form"]],
+    ["Potrzebne logowanie na konto klienta.", "Potrzebne logowanie na konto klienta.", "user-accounts", ["Contact form"]],
+    ["Potrzebna wyszukiwarka produktów.", "Potrzebna wyszukiwarka produktów.", "search", ["Contact form"]],
+    ["The site search should show up on every page.", "The site search should show up on every page.", "search", ["Contact form"]],
   ])("%s gives a gap that quotes the sentence", (notes, sentence, capability, features) => {
     const found = ask(notes, ...features);
     expect(found?.severity).toBe("important");
@@ -337,6 +342,14 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Please review the document and download the brief.", ["Contact form"]],
     ["Nie chcemy sklepu w kolorze czerwonym.", ["Sklep internetowy"]],
     ["No newsletter popups on mobile.", ["Newsletter"]],
+    ["Klient chce być wysoko w wyszukiwarce.", ["Contact form"]],
+    ["Strona musi się dobrze wyświetlać w wyszukiwarkach.", ["Contact form"]],
+    ["We want to show up in search results.", ["Contact form"]],
+    ["We want people to find us when they search online.", ["Contact form"]],
+    ["We also need five email accounts.", ["Contact form"]],
+    ["Potrzebne będą konta e-mail dla pracowników.", ["Contact form"]],
+    ["Google Ads account also needs setting up.", ["Contact form"]],
+    ["Zaliczka musi być wpłacona na konto.", ["Contact form"]],
   ])("%s gives none", (notes, features) => {
     expect(ask(notes, ...features)).toBeUndefined();
   });
