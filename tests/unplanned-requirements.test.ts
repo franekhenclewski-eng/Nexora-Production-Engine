@@ -64,6 +64,14 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["visits booked online", { purpose: "Let patients book visits online" }, ["booking"]],
     ["logowanie klientów", { purpose: "Strona, na której klienci mogą się zalogować" }, ["user-accounts"]],
     ["more bookings on the website", { goal: "More table reservations through the website" }, ["booking"]],
+    ["e-commerce as such", { purpose: "Website for e-commerce" }, ["e-commerce"]],
+    ["platforma dla e-commerce", { purpose: "Platforma dla e-commerce" }, ["e-commerce"]],
+    ["an e-commerce site for shops", { purpose: "E-commerce website for stores in Europe" }, ["e-commerce"]],
+    ["a manufacturer's shop", { purpose: "Online shop of a furniture manufacturer" }, ["e-commerce"]],
+    ["fotograf ze sklepem", { purpose: "Fotograf ze sklepem internetowym" }, ["e-commerce"]],
+    ["fotograf z rezerwacją po myślniku", { purpose: "Strona fotografa - rezerwacja sesji online" }, ["booking"]],
+    ["a shop that sells terminals", { purpose: "Online shop selling payment terminals" }, ["e-commerce"]],
+    ["sklep z terminalami", { purpose: "Sklep internetowy z terminalami płatniczymi" }, ["e-commerce"]],
   ])("%s gives one important gap that quotes it", (_name, parts, capabilities) => {
     const plan = buildPlan(brief({ ...parts, features: PAGES }));
     const found = gap(plan, "unlisted-capabilities");
@@ -116,6 +124,14 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["a timetable", { purpose: "Schedule of classes on the website" }],
     ["a negated sale", { purpose: "Company website, we do not sell furniture online" }],
     ["a negated purpose", { purpose: "Company website without an online shop" }],
+    ["a seller of terminals", { purpose: "Website for a company that sells payment terminals." }],
+    ["producent terminali", { purpose: "Strona producenta kas fiskalnych i terminali płatniczych." }],
+    ["a manufacturer for shops", { purpose: "Packaging manufacturer for online stores." }],
+    ["a photographer for shops", { purpose: "Photographer for online shops and brands." }],
+    ["a warehouse for shops", { purpose: "Fulfilment warehouse for online stores." }],
+    ["księgowość dla sklepów", { purpose: "Księgowość dla e-commerce." }],
+    ["kurier dla sklepów", { purpose: "Firma kurierska dla e-commerce." }],
+    ["biuro rachunkowe dla sklepów", { purpose: "Biuro rachunkowe obsługujące e-commerce." }],
     ["a refused sale in its own sentence", { purpose: "Website for our farm. We do not want to sell online." }],
     ["sklep, który nie jest planowany", { purpose: "Strona pracowni, sklep internetowy nie jest planowany." }],
   ])("%s gives none", (_name, parts) => {

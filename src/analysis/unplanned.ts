@@ -133,10 +133,12 @@ const OWN_SHOP = /(?<![a-z])(?:(?:our|the|my) (?:[a-z]+ )?(?:shop|store)|nasz[a-
 const TRADE = [
   /(?<![a-z])(?:shop|store|commerce|payment|booking|reservation)s? (?:(?!(?:for|of|with|and|by|from|in|at|to|on|a|an|the|our)(?![a-z]))[a-z]+ ){0,2}(?:agency|agencies|software|suppliers?|providers?|consultants?|consultancy|consulting|develop[a-z]*|design(?:ers?)?|studio|compan(?:y|ies))(?![a-z])/,
   /(?<![a-z])(?:software|provider|consultancy|consulting) for (?:[a-z]+ ){0,3}(?:shops?|stores?|commerce|payments?|bookings?|reservations?)(?![a-z])/,
-  /(?<![a-z])(?:agency|studio|suppliers?|developers?|consultants?|company|services?|solutions?|marketing|accounting) for (?:[a-z]+ ){0,2}(?:shops|stores|commerce)(?![a-z])/,
+  /(?<![a-z])(?:agency|studio|suppliers?|developers?|consultants?|company|services?|solutions?|marketing|accounting|bookkeeping|manufacturers?|producers?|photograph(?:ers?|y)|warehouses?|couriers?|logistics) for (?:[a-z]+ ){0,2}(?:shops|stores|commerce)(?![a-z])/,
   /(?<![a-z])(?:we (?:build|design|create|develop|make|help)|building|designing|developing) (?:[a-z]+ ){0,3}(?:shops|stores|commerce (?:sites|websites|platforms))(?![a-z])/,
   /(?<![a-z])(?:booking|reservation) agency|(?<![a-z])payment (?:terminal|disputes?|apps?)(?![a-z])|(?<![a-z])card terminal|(?<![a-z])spor[a-z]* o platnosci/,
   /(?<![a-z])(?:agencj|oprogramowani|producen|dostawc|wdraza)[a-z]* (?:(?!(?:z|ze|i|oraz|w|na|przez)(?![a-z]))[a-z]+ ){0,4}(?:sklep(?:y|ow|om|ami|ach)(?![a-z])|platnos|rezerwac|e commerce)/,
+  // Trades that also take bookings of their own ("Strona fotografa - rezerwacja sesji"), so only shops count.
+  /(?<![a-z])(?:ksiegowo|rachunkow|kurier|magazyn|fotograf)[a-z]* (?:(?!(?:z|ze|i|oraz|w|na|przez)(?![a-z]))[a-z]+ ){0,4}(?:sklep(?:y|ow|om|ami|ach)(?![a-z])|e commerce)/,
   /(?<![a-z])(?:tworz|projektuj|buduj)[a-z]* (?:[a-z]+ ){0,2}sklepy(?![a-z])|(?<![a-z])(?:sklepom|dla (?:[a-z]+ )?sklepow)(?![a-z])/,
   /(?<![a-z])(?:how to|jak) (?:sell|sprzedawac)(?![a-z])|(?<![a-z])(?:szkole[a-z]*|kurs[a-z]*) ze? sprzedazy/,
 ];
@@ -155,8 +157,11 @@ const DECISIVE: readonly Capability[] = ["e-commerce", "payments", "user-account
 /** A goal that only wants more of something ("More bookings", "Więcej rezerwacji") names no function. */
 const GROWTH_TERMS = ["more", "increase*", "grow*", "boost*", "higher", "wiecej", "zwieksz*", "wzrost*", "fewer", "mniej"] as const;
 
-/** "Members renew their membership" and "Clients sign up for a consultation" name no login, "w rezerwacie" is a nature reserve. */
-const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie"] as const;
+/**
+ * "Members renew their membership" and "Clients sign up for a consultation" name no login, "w rezerwacie" is a nature
+ * reserve, and payment terminals are goods.
+ */
+const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie", "payment terminal*", "card terminal*", "terminal* platnicz*"] as const;
 
 /** The accounts an accounting office keeps are no accounts on the website. */
 const ACCOUNTING_TERMS = ["rachunkow*", "ksiegow*", "accounting", "bookkeeping"] as const;
