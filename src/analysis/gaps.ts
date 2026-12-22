@@ -854,7 +854,7 @@ const LOGIN_LINK =
  * elsewhere, so it does not make the project type certain to be wrong. "Client login" does.
  */
 const BARE_LOGIN = /^(?:log ?in|logowanie)[.!]?$/;
-/** Links that belong to accounts built here: a password reset, a confirmation or a login link sent to the user. */
+/** Links that belong to accounts built here: a password reset, a confirmation or a magic link. */
 const ACCOUNT_LINK_TERMS = [
   "magic",
   "reset*",
@@ -866,15 +866,24 @@ const ACCOUNT_LINK_TERMS = [
   "potwierdz*",
   "weryfik*",
   "aktyw*",
-  "email",
-  "e mail",
-  "mail*",
-  "sms*",
+] as const;
+/**
+ * A link sent to the user, in a normalized clause: "Login link sent by email" (or the sending in a
+ * clause of its own, "..., sent by e-mail"), "Login link by e-mail", "SMS login link". E-mail named
+ * for anything else ("Login link to the app, e-mail contact") does not make the login one built here.
+ */
+const LINK_BY_MESSAGE = [
+  /(?:^|(?<![a-z0-9])link[a-z]* (?:.* )?)(?:(?:sent|send) (?:[a-z]+ )?(?:by|via|in|over|to) (?:[a-z]+ )?|(?:(?:wysyl|przesyl)[a-z]*|(?:wysl|przesl)an[a-z]*) (?:[a-z]+ ){0,3})(?:e ?mail|mail|sms)/,
+  /(?<![a-z0-9])links? (?:by|via|in|over) (?:an? )?(?:e ?mail|sms)/,
+  /(?<![a-z0-9])(?:e ?mail(?:ed)?|sms) (?:with an? )?(?:login|log in|sign in) links?(?![a-z0-9])/,
+  /(?<![a-z0-9])logowania (?:przez |w |na )?(?:e ?mail|mail|sms)/,
 ] as const;
 
 /** True when the feature names accounts only as the target of a link to a login in another system. */
 function isLoginLinkOnly(feature: NormalizedFeature): boolean {
   if (containsTerm(feature.source, ACCOUNT_LINK_TERMS)) return false;
+  const clauses = feature.source.split(/[,;()]/).map(normalizeText);
+  if (clauses.some((clause) => LINK_BY_MESSAGE.some((pattern) => pattern.test(clause)))) return false;
   const source = feature.source.normalize("NFC");
   const rest = source.replace(LOGIN_LINK, " ");
   if (rest === source) return false;

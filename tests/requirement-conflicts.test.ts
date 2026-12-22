@@ -451,6 +451,12 @@ describe("project-type-conflict", () => {
     ["landing-page", "Customer accounts with a link to order history", "important"],
     ["marketing-site", "Login link sent by email", "important"],
     ["marketing-site", "Link do logowania wysyłany mailem", "important"],
+    ["marketing-site", "Login link by e-mail", "important"],
+    ["marketing-site", "Email login link", "important"],
+    ["marketing-site", "SMS login link", "important"],
+    ["marketing-site", "Login link to the app, sent by e-mail", "important"],
+    ["marketing-site", "Login link we send to your e-mail", "important"],
+    ["marketing-site", "Link do logowania przesyłany na adres e-mail", "important"],
     // Another audience or a narrower thing than a shop or accounts.
     ["marketing-site", "Staff login", "important"],
     ["marketing-site", "Logowanie dla pracowników", "important"],
@@ -490,6 +496,12 @@ describe("project-type-conflict", () => {
     ["marketing-site", "Odnośnik do panelu klienta"],
     ["portfolio", "Link to the customer portal"],
     ["portfolio", "Contact form, sign-in link"],
+    // E-mail named next to the link, or as its target: the link is not sent by e-mail.
+    ["marketing-site", "Login link to the client panel, e-mail contact"],
+    ["marketing-site", "Contact by e-mail, login link to the app"],
+    ["marketing-site", "Login link to the app, offers sent by e-mail"],
+    ["marketing-site", "Link do logowania do poczty e-mail"],
+    ["marketing-site", "Link to the e-mail login"],
   ])("is not raised for %s with %s", (type, feature) => {
     expect(conflicts(buildPlan(brief([feature], type ? { type } : {})))).toEqual([]);
   });
