@@ -316,6 +316,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Potrzebne logowanie na konto klienta.", "Potrzebne logowanie na konto klienta.", "user-accounts", ["Contact form"]],
     ["Potrzebna wyszukiwarka produktów.", "Potrzebna wyszukiwarka produktów.", "search", ["Contact form"]],
     ["The site search should show up on every page.", "The site search should show up on every page.", "search", ["Contact form"]],
+    ["We need a good search engine on the site.", "We need a good search engine on the site.", "search", ["Contact form"]],
   ])("%s gives a gap that quotes the sentence", (notes, sentence, capability, features) => {
     const found = ask(notes, ...features);
     expect(found?.severity).toBe("important");
@@ -361,6 +362,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Klient chce być wysoko w wyszukiwarce.", ["Contact form"]],
     ["Strona musi się dobrze wyświetlać w wyszukiwarkach.", ["Contact form"]],
     ["We want to show up in search results.", ["Contact form"]],
+    ["The site must do well in search engines.", ["Contact form"]],
     ["We want people to find us when they search online.", ["Contact form"]],
     ["We also need five email accounts.", ["Contact form"]],
     ["Potrzebne będą konta e-mail dla pracowników.", ["Contact form"]],

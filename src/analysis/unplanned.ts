@@ -411,7 +411,7 @@ const COLLABORATION_TERMS: Partial<Record<Capability, readonly string[]>> = {
   gallery: ["dropbox", "drive", "wetransfer"],
   maps: ["find", "found", "znalez*", "profile", "wizytowk*", "sitemap"],
   cms: ["login detail*", "password*", "hasl*", "credential*"],
-  search: ["google", "seo", "rank*", "found", "find us", "pozycj*", "in search result*", "in the search result*", "search engine*", "wysoko", "wyszukiwarkach"],
+  search: ["google", "seo", "rank*", "found", "find us", "pozycj*", "in search result*", "in the search result*", "search engines", "wysoko", "wyszukiwarkach"],
 };
 const FORM_TERMS = ["form", "formularz*"] as const;
 
