@@ -33,8 +33,8 @@ function unescaped(text: string): string {
 
 describe("inline Markdown escaping of brief text (finding 016)", () => {
   it("inline() escapes links, images, emphasis and code spans", () => {
-    expect(inline("[click](https://evil.example)")).toBe("\\[click\\]\\(https://evil.example\\)");
-    expect(inline("see ![x](https://evil.example/a.png)")).toBe("see \\!\\[x\\]\\(https://evil.example/a.png\\)");
+    expect(inline("[click](https://evil.example)")).toBe("\\[click\\]\\(https\\://evil.example\\)");
+    expect(inline("see ![x](https://evil.example/a.png)")).toBe("see \\!\\[x\\]\\(https\\://evil.example/a.png\\)");
     expect(inline("a **bold** `code` _em_ *it*")).toBe("a \\*\\*bold\\*\\* \\`code\\` \\_em\\_ \\*it\\*");
     expect(unescaped(inline(INJECTION))).not.toMatch(/[[\]()!`*_~]/);
   });
@@ -46,8 +46,8 @@ describe("inline Markdown escaping of brief text (finding 016)", () => {
   });
 
   it("inline() escapes a backslash so it cannot cancel the escape of the next character", () => {
-    expect(inline("\\[x](https://evil.example)")).toBe("\\\\\\[x\\]\\(https://evil.example\\)");
-    expect(unescaped(inline("\\[x](https://evil.example)"))).toBe("xhttps://evil.example");
+    expect(inline("\\[x](https://evil.example)")).toBe("\\\\\\[x\\]\\(https\\://evil.example\\)");
+    expect(unescaped(inline("\\[x](https://evil.example)"))).toBe("xhttps//evil.example");
   });
 
   it("inline() escapes active characters at the start and the end of the text exactly once", () => {
@@ -73,6 +73,30 @@ describe("inline Markdown escaping of brief text (finding 016)", () => {
     }
   });
 
+  it("inline() shows a web address as typed and never as a GitHub autolink that would swallow the escapes", () => {
+    expect(inline("https://example.com/foo_bar")).toBe("https\\://example.com/foo\\_bar");
+    expect(inline("see www.example.com, WWW.Example.com")).toBe("see www\\.example.com, WWW\\.Example.com");
+    expect(inline("9:00-17:00, 24/7, a: b")).toBe("9:00-17:00, 24/7, a: b");
+    const plan = buildPlan(brief(["Contact form"], { business: { existingWebsite: "https://example.com/foo_bar" } }));
+    const md = renderPlanMarkdown(plan);
+    expect(md).toContain("current site \\(https\\://example.com/foo\\_bar\\)");
+    expect(unescaped(md)).not.toContain("://");
+  });
+
+  it("inline() shows HTML entities as typed, so they cannot bring back a character the brief schema refuses", () => {
+    expect(inline("&copy; &#x202E;abc&#8203; &lt;b&gt;")).toBe("&amp;copy; &amp;#x202E;abc&amp;#8203; &amp;lt;b&amp;gt;");
+    expect(inline("FAQ & kontakt; R&D, a &b c;")).toBe("FAQ & kontakt; R&D, a &b c;");
+  });
+
+  it("inline() keeps a final run of # that would close the heading", () => {
+    expect(inline("Kurs C #")).toBe("Kurs C \\#");
+    expect(inline("Kurs ## ")).toBe("Kurs \\##");
+    expect(inline("#")).toBe("\\#");
+    expect(inline("Kurs C#")).toBe("Kurs C#");
+    const plan = buildPlan(brief(["Contact form"], { project: { name: "Kurs C #", purpose: "Company website" } }));
+    expect(renderPlanMarkdown(plan)).toContain("# NEXORA project plan: Kurs C \\#\n");
+  });
+
   it("an injection brief renders no live link, image, emphasis or code span", () => {
     const plan = buildPlan(
       brief([INJECTION, "Contact form"], { project: { name: `Shop ${INJECTION}`, purpose: `Sell ${INJECTION}` } }),
@@ -82,11 +106,13 @@ describe("inline Markdown escaping of brief text (finding 016)", () => {
     expect(md).toContain("evil.example");
     expect(live).not.toContain("](");
     expect(live).not.toContain("![");
+    // No bare address GitHub would autolink either.
+    expect(live).not.toMatch(/:\/\/|www\./i);
     expect(live).not.toContain("**bold**");
     expect(live).not.toContain("`code`");
     expect(live).not.toContain("_em_");
     expect(live).not.toContain("~~x~~");
-    const escaped = "\\[click\\]\\(https://evil.example\\) \\!\\[x\\]\\(https://evil.example/a.png\\) " +
+    const escaped = "\\[click\\]\\(https\\://evil.example\\) \\!\\[x\\]\\(https\\://evil.example/a.png\\) " +
       "\\*\\*bold\\*\\* \\`code\\` \\_em\\_ \\~\\~x\\~\\~";
     expect(md).toContain(`# NEXORA project plan: Shop ${escaped}`);
     expect(md).toContain(`**Purpose:** Sell ${escaped}`);
@@ -110,7 +136,7 @@ describe("inline Markdown escaping of brief text (finding 016)", () => {
   it("escapes a preferred framework from the brief but keeps the engine's '(client preference)' text", () => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { preferredStack: "[Next](https://evil.example) *v15*" } }));
     const md = renderPlanMarkdown(plan);
-    expect(md).toContain("| Framework | \\[Next\\]\\(https://evil.example\\) \\*v15\\* (client preference) |");
+    expect(md).toContain("| Framework | \\[Next\\]\\(https\\://evil.example\\) \\*v15\\* (client preference) |");
   });
 
   it("keeps the markup the engine writes on purpose unchanged", () => {

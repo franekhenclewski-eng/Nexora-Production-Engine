@@ -10,7 +10,7 @@ export const MAX_NOTES_LENGTH = 20000;
 
 /**
  * Characters a brief string must not contain: C0 controls other than tab and newline (so also NUL
- * and carriage return), DEL, the zero-width characters U+200B, U+200C, U+2060 and U+FEFF, and the
+ * and carriage return), DEL, the C1 controls U+0080-U+009F, the zero-width characters U+200B, U+200C, U+2060 and U+FEFF, and the
  * bidirectional formatting characters (Bidi_Control) U+061C, U+200E, U+200F, U+202A-U+202E and
  * U+2066-U+2069. Trimming (String.prototype.trim) runs first and removes only a leading or trailing
  * U+FEFF (a BOM) of these; U+200B, U+200C and U+2060 are not whitespace, so they are rejected anywhere
@@ -20,7 +20,7 @@ export const MAX_NOTES_LENGTH = 20000;
  */
 const FORBIDDEN_CHARACTER =
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  /[\u0000-\u0008\u000B-\u001F\u007F\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D|\u200D(?!\p{Extended_Pictographic})/u;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D|\u200D(?!\p{Extended_Pictographic})/u;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
@@ -73,12 +73,14 @@ function briefList<T extends z.ZodType>(item: T) {
  * Website address of the client's current site. People usually write it without a scheme
  * ("www.example.com"), so "https://" is added when no "scheme://" is present; the length limit applies
  * to the address as written, before the scheme is added. Afterwards only http(s) URLs with a dotted
- * host name (or localhost) and no credentials are accepted — never javascript:, mailto:, file: or
+ * host name (or localhost), no credentials and no whitespace inside (the URL parser drops line breaks
+ * and tabs, so it would check another address than the one kept) are accepted — never javascript:, mailto:, file: or
  * similar values.
  */
 const WebsiteUrlSchema = safeString(z.string().trim(), MAX_STRING_LENGTH)
   .transform((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`))
   .refine((value) => {
+    if (/\s/.test(value)) return false;
     try {
       const url = new URL(value);
       return (

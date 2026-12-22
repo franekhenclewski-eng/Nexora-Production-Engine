@@ -72,6 +72,10 @@ describe("brief text content (finding 017)", () => {
     "\u001B",
     "\u001F",
     "\u007F",
+    "\u0080",
+    "\u0085",
+    "\u009B",
+    "\u009F",
     "\u061C",
     "\u200B",
     "\u200C",
@@ -123,6 +127,15 @@ describe("brief text content (finding 017)", () => {
       ]);
     }
   });
+
+  it.each([["https://exa\nmple.com"], ["https://example.com/a\tb"], ["https://a.example.com\nhttps://b.example.com"], ["example.com/a b"]])(
+    "rejects whitespace inside the website address, which the URL parser would drop or encode (%j)",
+    (address) => {
+      expect(errorsOf(withValue("business.existingWebsite", address))).toEqual([
+        "business.existingWebsite: must be a website address (http or https), e.g. https://example.com or www.example.com",
+      ]);
+    },
+  );
 
   it("rejects forbidden characters in the website address and the locales", () => {
     expect(errorsOf(withValue("business.existingWebsite", "https://exa\u200Bmple.com"))).toEqual([

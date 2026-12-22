@@ -807,6 +807,43 @@ describe("graphify-triage CLI", () => {
     }
   });
 
+  it("Part I 042 a ledger or review that is not UTF-8 is refused by name, and --update leaves its bytes alone", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    const ledgerPath = join(cwd, "ledger.json");
+    const json = JSON.stringify({ version: 1, repository: "zażółć", entries: [] });
+    const cases: [Buffer, string][] = [
+      [Buffer.from('{ "version": 1, "repository": "caf\u00e9", "entries": [] }', "latin1"), "is not valid UTF-8: save it as UTF-8"],
+      [Buffer.from(`${BOM}${json}`, "utf16le"), "is encoded as UTF-16: save it as UTF-8"],
+      [Buffer.from(`${BOM}${json}`, "utf16le").swap16(), "is encoded as UTF-16: save it as UTF-8"],
+    ];
+    for (const [bytes, problem] of cases) {
+      writeFileSync(ledgerPath, bytes);
+      const error = thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A, "--update"], cwd));
+      expect(error.message).toBe(`the ledger ${ledgerPath} ${problem}`);
+      expect(readFileSync(ledgerPath).equals(bytes)).toBe(true);
+      expect(existsSync(lockFileFor(ledgerPath))).toBe(false);
+    }
+    writeFileSync(join(cwd, "review.json"), cases[0]![0]);
+    expect(thrown(() => run(["review.json", "--ledger", "ledger.json", "--head", HEAD_A], cwd)).message).toBe(
+      `the review ${join(cwd, "review.json")} is not valid UTF-8: save it as UTF-8`,
+    );
+  });
+
+  it("Part I 042 a missing ledger is reported as the ledger in every mode, not as its lock file", () => {
+    const cwd = setup({ head_sha: HEAD_A, findings: [finding()] });
+    for (const name of ["absent.json", "absent-dir/ledger.json"]) {
+      for (const args of [
+        ["review.json", "--ledger", name, "--head", HEAD_A],
+        ["review.json", "--ledger", name, "--head", HEAD_A, "--update"],
+        ["--check-evidence", "--ledger", name],
+      ]) {
+        const error = thrown(() => run(args, cwd));
+        expect(error.message, args.join(" ")).toMatch(new RegExp(`^cannot read the ledger .*${name.replace("/", ".")}: ENOENT`));
+        expect(existsSync(lockFileFor(join(cwd, name)))).toBe(false);
+      }
+    }
+  });
+
   it("GF-0035 --date must be a real YYYY-MM-DD date (usage error, also without --update) and never overrides a review's own date", () => {
     const comment = (head: string, createdAt: string, key: string) => ({
       user: { login: "graphify-labs[bot]" },

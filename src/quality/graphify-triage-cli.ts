@@ -213,12 +213,20 @@ function writeIfUnchanged(ledgerPath: string, expectedHash: string, content: str
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * Parse the bytes of a JSON input file. A leading UTF-8 BOM (as some Windows editors and PowerShell
- * redirects write) is dropped; a parse error names what the file is and its path, with the original
- * error as `cause`.
+ * Parse the bytes of a JSON input file. A leading UTF-8 BOM (as some Windows editors write) is
+ * dropped. Bytes that are not valid UTF-8 are refused: decoding them to U+FFFD would let --update
+ * write the damage over the original. Every error names what the file is and its path, with the
+ * original error, where there is one, as `cause`.
  */
 export function parseJsonBytes(bytes: Buffer, path: string, what: string): unknown {
-  const text = bytes.toString("utf8");
+  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  if (utf16) throw new Error(`the ${what} ${path} is encoded as UTF-16: save it as UTF-8`);
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch (error) {
+    throw new Error(`the ${what} ${path} is not valid UTF-8: save it as UTF-8`, { cause: error });
+  }
   try {
     return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   } catch (error) {
@@ -314,6 +322,9 @@ export function run(argv: string[], cwd = process.cwd(), options: RunOptions = {
     const ledger = validated(ledgerPath, "ledger", readJson(ledgerPath, "ledger"), parseLedger);
     return { output: renderTriage(triage(ledger, review)), updated: false, ok: true };
   }
+  // A missing ledger is reported as such, not as a lock file that cannot be created; the read that
+  // counts is the one under the lock.
+  readInput(ledgerPath, "ledger");
   const release = acquireLedgerLock(lockFileFor(ledgerPath), options.lock);
   try {
     const original = readInput(ledgerPath, "ledger");

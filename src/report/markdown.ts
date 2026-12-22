@@ -33,27 +33,41 @@ const LEADING_BLOCK_MARKER = /^(\s*)([#>+*=~`-]|\d+[.)])/;
  */
 const INLINE_ACTIVE = /[\\[\]()!`*_~]/g;
 
+/** An "&" that starts an HTML entity ("&copy;", "&#x202E;"), which Markdown would decode; a lone "&" stays as typed. */
+const ENTITY_AMPERSAND = /&(?=(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]*);)/gi;
+
 /**
  * Escape brief-derived text so it renders literally within a line: line breaks are flattened so the
  * text cannot start new blocks, the INLINE_ACTIVE characters are backslash-escaped so links, images,
- * emphasis, strikethrough and code spans show as typed, and "<" is HTML-encoded so raw HTML and
- * <autolinks> are shown, not rendered. Letters (diacritics included), digits, hyphens and dots are
- * left unchanged.
+ * emphasis, strikethrough and code spans show as typed, and "<" and entity-shaped "&" are
+ * HTML-encoded so raw HTML, <autolinks> and entities are shown, not rendered. Web addresses are shown
+ * as typed but are not links: GitHub autolinks a bare "https://" or "www." and would take the
+ * backslashes of the other escapes into the link's text and target, so the ":" before "//" and the dot
+ * after "www" are escaped. Letters (diacritics included), digits, hyphens and other dots are left
+ * unchanged.
  */
 function text(value: string): string {
-  return value.replace(LINE_BREAKS, " ").replace(INLINE_ACTIVE, "\\$&").replace(/</g, "&lt;");
+  return value
+    .replace(LINE_BREAKS, " ")
+    .replace(ENTITY_AMPERSAND, "&amp;")
+    .replace(INLINE_ACTIVE, "\\$&")
+    .replace(/:(?=\/\/)/g, "\\:")
+    .replace(/(www)\./gi, "$1\\.")
+    .replace(/</g, "&lt;");
 }
 
 /**
  * Escape brief-derived text for inline use outside tables (headings, bullets, the title and the
- * purpose line): text() escaping, then a leading block marker (#, >, -, +, 1.) is backslash-escaped.
+ * purpose line): text() escaping, then a leading block marker (#, >, -, +, 1.) is backslash-escaped,
+ * and so is a final run of "#" after a space, which would close a heading and disappear.
  */
 export function inline(value: string): string {
   return text(value)
     .trim()
     .replace(LEADING_BLOCK_MARKER, (_match, space: string, marker: string) =>
       /^\d/.test(marker) ? `${space}${marker.slice(0, -1)}\\${marker.slice(-1)}` : `${space}\\${marker}`,
-    );
+    )
+    .replace(/(\s)(#+)$/, "$1\\$2");
 }
 
 /**
