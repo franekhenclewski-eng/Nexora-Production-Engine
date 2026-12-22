@@ -1790,6 +1790,37 @@ describe("guard-git: the auto-merge REST route (NX-AUD-087)", () => {
     expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: .*npm run merge-pr/);
   });
 
+  // A run-time part that can hold the rest of the route can hold other prohibited ones too, whose reason comes first.
+  it.each([
+    'gh api -X PUT "repos/o/r/$X"',
+    'gh api -X PUT "repos/o/r/$X/ccr/auto_merge"',
+    'gh api -X PUT "repositories/123/$X"',
+    // A variable after pulls/ or in place of the repository can hold 5/merge or 123/pulls/5/merge (GF-0104).
+    'gh api -X PUT "repos/o/r/pulls/$X"',
+    'gh api -X PUT "repos/o/r/pulls/$X/"',
+    'gh api -X PUT "repos/o/r/pulls/$X" -f merge_method=squash',
+    'gh api -X "$M" "repos/o/r/pulls/$X"',
+    'gh api -X PUT "repositories/123/pulls/$X"',
+    'gh api -X PUT "repositories/$R"',
+    'gh api -X PUT "repos/o/$R"',
+    // Two variables side by side are one unknown part.
+    'gh api -X PUT "repos/o/r/pulls/$A$B"',
+    'gh api -X PUT "repos/o/r/pulls/$N$(printf /merge)"',
+    'gh api -X PUT "repositories/123/pulls/$A$B/"',
+    'gh api -X PUT "repos/o/$R$S"',
+    'gh api -X PUT "repositories/$R$S"',
+    'gh api -X PUT "repos/$R$S"',
+    // A variable over the repository and part of the route, with the ending written out.
+    'gh api -X PUT "repos/o/$R/merge"',
+    'gh api -X PUT "repositories/$R/merge"',
+    'gh api -X PUT "repos/o/$R/5/merge"',
+    'gh api -X PUT "repositories/$R/5/merge"',
+    'gh api -X PUT "repos/o/$R/ccr/auto_merge"',
+    'gh api -X PUT "repositories/$R/5/ccr/auto_merge"',
+  ])("denies %s, whatever the reason given", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
   it.each([
     "gh api -X DELETE repositories/123",
     "gh api -X DELETE repositories/123/git/refs/heads/x",
@@ -1803,6 +1834,15 @@ describe("guard-git: the auto-merge REST route (NX-AUD-087)", () => {
   it.each([
     "gh api repos/o/r/pulls/5",
     "gh api repos/o/r/pulls/5 --jq .auto_merge",
+    'gh api -X PATCH "repositories/123/pulls/$N" -f body=x',
+    'gh api -X POST "repos/o/$REPO/issues" -f title=x',
+    'gh api -X POST "repos/o/$REPO/pulls" -F body=@body.md',
+    'gh api -X POST "repositories/$ID/issues/5/comments" -f body=x',
+    'gh api -X PUT "repos/o/$REPO/contents/a.md" -f message=x -f content=eA==',
+    // An edit of the repository's settings, not a merge.
+    'gh api -X PATCH "repos/o/$REPO" -f description=x',
+    'gh api -X PATCH "repos/{owner}/$REPO" -F has_wiki=false',
+    'gh api -X PATCH "repositories/$ID" -f description=x',
     "gh api repos/o/r/pulls/5/ccr/auto_merge",
     "gh api repos/o/r/pulls/5/ccr/review_threads",
     'gh api "repos/o/r/pulls/$N/ccr/review_threads"',

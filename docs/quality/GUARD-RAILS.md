@@ -151,6 +151,10 @@ are removed.
   segments are resolved (`x/../graphql` is the GraphQL endpoint); a write whose endpoint has a malformed escape
   (`%6`, `%zz`), nests escapes more than 64 levels deep or has `.`/`..` segments is denied. A run-time part of an endpoint (`"repos/o/r/git/refs/heads/$B"`,
   `"$ENDPOINT"`, gh's `{branch}` placeholder) is tried with values that would complete a prohibited endpoint.
+  A write to `pulls/$X`, or with a variable that can stand for the repository and more (`repos/o/$R`,
+  `repositories/$R/merge`), is denied unless its method is `PATCH`, which edits a pull request or the repository's
+  settings: the variable can hold `5/merge`. Not seen: a variable that ends the route itself before literal text
+  (`pulls/$X/comments` with `5/merge?a=`), and `PATCH pulls/$X` with `5/ccr/auto_merge`.
   Allowed: every GET, creating and updating pull requests, issue and review comments and replies, review-thread
   resolution, GraphQL queries, fast-forward updates and creation of non-`main` branches.
 - **`gh repo sync --force`** (also `--force=true`, or a run-time argument that could be `--force`) is denied: it
@@ -560,7 +564,8 @@ read of the route, and a pull-request comment whose inline text names it (pass s
 the route works was not tried; it is known only from the proxy's own message. The same change makes every REST rule
 apply to the repository's numeric form (`repositories/{id}/…`): until then only `…/pulls/N/merge` was denied in it,
 so a wrapped auto-merge, a `DELETE` of the repository or of a ref, and a ruleset change were allowed. Whether the
-proxy serves that form was not tried either.
+proxy serves that form was not tried either. A second change of that day closes writes whose variable can hold the
+pull request's number and `/merge` together, or the repository and the rest of the route (GF-0104).
 
 Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
 does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
@@ -849,8 +854,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   in a URL, and a value of 16 or more characters assigned to a secret-looking name (NX-AUD-099: also with a prefix or
   suffix, such as `SMTP_PASSWORD` or `STRIPE_SECRET_KEY`). To keep code and templates out, a prefixed name counts
   only with a value that holds a digit and is not a placeholder (`your-…`, `change…`, `twoj…`), a call or a member
-  (`config.mail.password`); a URL password only with 8 or more characters and a digit, and not for `localhost` or an
-  `example` host. Under a name without a prefix or suffix (`password`, `apiKey`), any value of 16 or more characters
+  (`config.mail.password`); a URL password only with 8 or more characters and a digit, not when it
+  is a placeholder (`password123`, `your-…`, `twoje_…`, `changeme…`, `replace_with_…`, `example-password1`), and not
+  for `localhost` or an `example` host. Under a name without a prefix or suffix (`password`, `apiKey`), any value of 16 or more characters
   is reported, an environment reference (`password: process.env.X`) included, so such code needs another name or
   spelling. Not found: a secret under another name (`DB_PASS`), with a suffix outside a short fixed list
   (`SMTP_PASSWORD_PL`, `API_KEY_PAYU`), or under a prefixed token name without `_token` (`githubAuthToken`); one

@@ -1283,9 +1283,10 @@ const secretRes = [
   /\bwhsec_(?=[A-Za-z+/]*\d)[A-Za-z0-9+/]{24,}/,
   /\bre_(?=[A-Za-z_]*\d)[A-Za-z0-9]{6,12}_[A-Za-z0-9]{20,}/,
   /\bAIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/,
-  // A password in a URL (postgres://user:password@host): at least 8 characters with a digit, not a placeholder,
+  // A password in a URL (postgres://user:password@host): at least 8 characters with a digit, not a placeholder
+  // (password123, your-…, changeme, replace_with_…: a prefix alone would also pass Passw0rd-… or change-Winter-1),
   // and not for a local or example host.
-  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/@?#"'`<>{}]*:(?!pass|your|change|replace|example|secret|haslo|twoj)(?=[^\s:/@]*\d)[^\s:/@?#"'`<>{}$*]{8,}@(?!localhost\b|127\.|(?:[\w-]+\.)*example\b)[\w[]/i,
+  /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/@?#"'`<>{}]*:(?!(?:(?:example[-_]?)?(?:pass(?:word|wd)?|secret|haslo)|example)[-_]?\d{0,4}@|(?:your|twoj[ae]?)[-_]|change[-_]?(?:me|it|this)|replace[-_]?(?:me|this|with))(?=[^\s:/@]*\d)[^\s:/@?#"'`<>{}$*]{8,}@(?!localhost\b|127\.|(?:[\w-]+\.)*example\b)[\w[]/i,
   // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A reference to an
   // environment variable under such a name (password: process.env.X) is reported too: telling it from one with a
   // literal fallback takes a parser.

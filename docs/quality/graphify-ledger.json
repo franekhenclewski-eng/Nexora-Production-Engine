@@ -3136,11 +3136,68 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "rootCauseCategory": "test-infrastructure",
-      "severityLevel": "low",
       "resolution": "The parser of STATUS's statements about a Part expected the state word right after the negation, so \"has not been completed\" gave no claim. It now accepts \"been\" after the negation, with or without an adverb (\"has not yet been completed\", \"has never been closed\"); the test holds five such sentences and fails without the change. Graphify's gate for this review (review_status for PR #19 at ee4ae8d): pass, blocking_count 0.",
       "evidence": [
         "test:tests/roadmap.test.ts › reads negated and distant statements about a Part, too"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0103",
+      "title": "URL password check skips real passwords that start with \"pass\", so a leaked database password in a URL is not reported",
+      "aliases": [],
+      "graphifyKeys": [
+        "802eb91c5a73bf823008a350c4a0d9b814954529812f7daccc11f55a39133b57"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5019930287"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "e53ae37d3c7a025bcefa8130834a56a36dc8389099f48b89d7447f65d6684c57"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "The placeholder exclusion of the URL pattern was a prefix, so a password that began with \"pass\", \"secret\" or \"haslo\" was not reported. Only whole placeholders are exempt now: such a word with up to four digits (\"password123\", \"secret2026\"), \"your-...\", \"changeme...\", \"replace_with_...\", \"example-password1\". The pattern was new in this PR; the generic pattern is main's and has no such exemption. Graphify's gate for this review (review_status for PR #21 at e53ae37): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0104",
+      "title": "A run-time part under repos/o/r can name the PR auto-merge route and skip the new auto-merge check",
+      "aliases": [],
+      "graphifyKeys": [
+        "5e1d2ac646554b4b0849345553c497eb1d6863176dbc214057d3d8e15aa4c353"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5019930330"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "e53ae37d3c7a025bcefa8130834a56a36dc8389099f48b89d7447f65d6684c57"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium",
+      "resolution": "The command the finding names (gh api -X PUT repos/o/r/$X) was already denied at e53ae37, for another reason: the variable can also name main's ref. Checking it showed forms next to it that did pass, on main too: a variable right after pulls/ (5/merge, 5/ccr/auto_merge) or in place of the repository (repositories/$R, repos/o/$R). They are denied now, with two variables side by side and with the ending written out (repos/o/$R/merge), too; PATCH, which edits a PR or the repository's settings, stays allowed. GUARD-RAILS.md names the two forms that are still not seen. The ruleset does not stop such a merge once the required check has passed, so the hook's freeze allows the change. Graphify's gate for this review: advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › denies gh api -X PUT \"repos/o/r/pulls/$X\", whatever the reason given"
       ]
     }
   ]
