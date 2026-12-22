@@ -5,7 +5,7 @@ _Last updated: 2026-12-22_
 ## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part I complete (v0.1.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20, version 1.1 since 2026-12-21). Under its execution rules (§4), every stage starts with an assessment of
+2026-12-20, version 1.2 since 2026-12-22). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
@@ -135,15 +135,12 @@ the assessment is done.
 
 1. **Stage I Part II** (Foundation Integration, End-to-End Verification & Stage II Readiness): a preflight that checks
    Part I's completion on `main`, then its Part document and the verification itself.
-2. **Stage II:** start with the Stage II assessment (inputs above), then project scaffolding, i.e. a starter
-   repository per plan (Astro / Next.js templates) generated from `nexora plan`, together with design-system
-   generation.
-3. **Stage III:** execution automation, i.e. per-workflow runbooks that agents execute (audit, design system, QA with
-   Playwright, axe and Lighthouse).
-4. **Stage IV:** upload the Word templates to "Nexora documents" and sync the registry statuses
-   (`nexora-client-documents` Skill); add deployment and handover workflows.
-5. **Stage V:** a feedback loop that records what was learned on delivered projects into catalog rules and
-   regression briefs.
+2. **Stage II**, in four Parts: the Stage II assessment (inputs above) opens Part I, project scaffolding (today the
+   example plans select Astro and Next.js); then the design system, the pages, and the qualification of the generated
+   projects.
+3. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
+   Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
+   (`nexora-client-documents` Skill).
 
 ## Known limitations
 
