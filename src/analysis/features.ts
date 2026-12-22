@@ -1744,10 +1744,11 @@ const GENITIVE_NEGATORS = new Set(["bez", "brak"]);
 const NOMINATIVE_CJA = /cj[ae]$/;
 /**
  * Negator + next word pairs that are not negations of what follows: "No more queues with online
- * booking", "Nie przegap nowości z bloga" (do not miss), "No-show deposits" (a noun).
+ * booking", "Nie przegap nowości z bloga" (do not miss), "No-show deposits" and "No-code page
+ * builder" (compound nouns).
  */
 function isFalseNegation(word: string, next: string): boolean {
-  if (word === "no") return /^(?:shows?|more)$/.test(next);
+  if (word === "no") return /^(?:shows?|more|code)$/.test(next);
   if (word === "nie") return next.startsWith("przegap");
   return false;
 }
@@ -2023,11 +2024,74 @@ function stripLeadingNegations(clause: string): {
   return { text: kept.join(" "), negated };
 }
 
+/**
+ * "No" joined to the next word by a hyphen in the raw text ("No-reply email notifications",
+ * "No-obligation quote calculator", "No-frills price calculator"): a compound qualifier of the
+ * wanted feature, not a negation of it. normalizeText turns the hyphen into a space, so this is
+ * checked on the raw clause.
+ */
+const HYPHENATED_NEGATOR = /(?<![\p{L}\p{N}])no-\p{L}/iu;
+/**
+ * Marketing qualifiers a leading "no" forms a set phrase with ("No fuss quote calculator", "No
+ * obligation quote calculator", "No frills price calculator"): the phrase qualifies the wanted
+ * feature after it, it does not negate it.
+ */
+const NEGATED_QUALIFIER = /^(?:fuss|frills|nonsense|hassle|obligations?|strings)$/;
+
+/**
+ * True when a whole normalized clause is the scope of a leading negation of wording that names no
+ * capability ("no ai configurator", "bez kalkulatora", "without a dashboard"): stripLeadingNegations
+ * and negatedSpanEnd only remove capability wording, so this applies their scope rules to bespoke
+ * wording. The clause starts with a negator (not a false negation such as "No-show" or a marketing
+ * qualifier such as "No fuss", and the raw clause holds no hyphenated "no-" compound such as
+ * "No-reply": `hyphenated`) and the scope runs to its end within NEGATION_SCOPE words, with no
+ * break word ("No calculator but a configurator"), complement preposition ("No queues with the
+ * online configurator"), purpose marker ("No paperwork to configure bikes") or Polish transaction
+ * verb after the first negated word ("Bez kolejki kupisz bilet") that would end it; a complement
+ * right after a need word ("No need for a configurator") does not end it. A negated fee followed by
+ * more wording ("No hidden fees price calculator") negates the fee, not that wording (as negatesFee
+ * does for capabilities).
+ */
+function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
+  const words = clause.split(" ").filter(Boolean);
+  const [negator = "", next = ""] = words;
+  if (
+    !NEGATORS.has(negator) ||
+    hyphenated ||
+    isFalseNegation(negator, next) ||
+    NEGATED_QUALIFIER.test(next)
+  ) {
+    return false;
+  }
+  const scope = words.slice(1);
+  const lastFee = scope.findLastIndex((word) => containsTerm(word, FEE_TERMS));
+  if (lastFee >= 0 && lastFee < scope.length - 1 && negatesFee(scope)) {
+    return false;
+  }
+  return (
+    scope.length > 0 &&
+    scope.length <= NEGATION_SCOPE &&
+    scope.every(
+      (word, index) =>
+        !NEGATION_BREAKS.has(word) &&
+        !PURPOSE_MARKERS.has(word) &&
+        !(index > 0 && POLISH_TRANSACTION_VERBS.has(word)) &&
+        (!COMPLEMENT_PREPOSITIONS.has(word) ||
+          NEED_WORDS.has(scope[index - 1] ?? "")),
+    )
+  );
+}
+
 interface PreparedFeature {
   /** Normalized text without negated and on-site payment wording; clauses joined by " | ". */
   text: string;
   /** True when negated capability wording was removed ("No user accounts", "Bez newslettera"). */
   negated: boolean;
+  /**
+   * True when every clause left is a negation of bespoke wording ("No AI configurator", "Bez
+   * kalkulatora"; see negatesWholeClause): the feature is excluded, not custom.
+   */
+  negatedOnly: boolean;
   /** True when the feature describes payment on site or in cash (a standard page). */
   onSitePayment: boolean;
 }
@@ -2043,7 +2107,10 @@ function prepareFeature(feature: string): PreparedFeature {
   let negated = false;
   let onSitePayment = false;
   const clauses: string[] = [];
+  // Per clause: does the raw clause hold a hyphenated "no-" compound (see negatesWholeClause)?
+  const hyphenated: boolean[] = [];
   for (const raw of feature.split(CLAUSE_BREAK)) {
+    let compound = HYPHENATED_NEGATOR.test(raw);
     let clause = normalizeText(raw)
       .replace(/(?<![a-z0-9])e book/g, "ebook")
       .replace(ON_SITE_PAYMENT, (span) => {
@@ -2056,15 +2123,23 @@ function prepareFeature(feature: string): PreparedFeature {
     // A clause that is only "not needed" ("Rezerwacje online - niepotrzebne") negates the previous one.
     if (clauses.length > 0 && TRAILING_NEGATION.exec(clause)?.index === 0) {
       clause = `${clauses.pop() ?? ""} ${clause}`;
+      compound = hyphenated.pop() ?? false;
     }
     const trailing = stripTrailingNegation(clause);
     const leading = stripLeadingNegations(trailing.text);
     negated ||= trailing.negated || leading.negated;
     clauses.push(leading.text);
+    hyphenated.push(compound);
   }
+  const kept = clauses
+    .map((text, index) => ({ text, hyphenated: hyphenated[index] ?? false }))
+    .filter((clause) => clause.text !== "");
   return {
-    text: clauses.filter((clause) => clause !== "").join(" | "),
+    text: kept.map((clause) => clause.text).join(" | "),
     negated,
+    negatedOnly:
+      kept.length > 0 &&
+      kept.every((clause) => negatesWholeClause(clause.text, clause.hyphenated)),
     onSitePayment,
   };
 }
@@ -2828,21 +2903,33 @@ function isStandardPage(feature: string): boolean {
 }
 
 /**
+ * Deduplication key of a feature: its normalized text with every run of characters other than
+ * Unicode letters and digits collapsed to one space, so "Online shop", "Online shop." and
+ * "online-shop!" are one feature while "Blog" and "Blog 2" stay two.
+ */
+function dedupeKey(feature: string): string {
+  return normalizeText(feature)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
  * Normalize the brief's free-text features. A feature may map to several capabilities; a feature
  * without capabilities is either a standard content page (`standardPage: true`, built by
  * core-development) or kept with `custom: true` so a bespoke workflow can be generated for it.
  * A feature whose capability wording is all negated ("No user accounts", "Bez newslettera") is
  * marked `excluded: true`: no capabilities and neither a standard page nor custom (unless what
- * remains is one).
- * Duplicates (same text after normalization: case, diacritics, whitespace) are dropped, keeping
- * the first occurrence.
+ * remains is one). So is a feature without capabilities or a standard page whose every clause is
+ * negated ("No AI configurator", "Bez kalkulatora", "Without a dashboard"; see negatesWholeClause).
+ * Duplicates (same text after normalization: case, diacritics, whitespace and punctuation, see
+ * dedupeKey) are dropped, keeping the first occurrence.
  */
 export function normalizeFeatures(features: string[]): NormalizedFeature[] {
   const seen = new Set<string>();
   const result: NormalizedFeature[] = [];
   for (const raw of features) {
     const source = raw.trim();
-    const key = normalizeText(source);
+    const key = dedupeKey(source);
     if (seen.has(key)) continue;
     seen.add(key);
     const prepared = prepareFeature(source);
@@ -2853,6 +2940,7 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     const custom =
       capabilities.length === 0 &&
       !standardPage &&
+      !prepared.negatedOnly &&
       (!prepared.negated ||
         containsTerm(prepared.text, CUSTOM_FUNCTIONALITY_TERMS));
     const excluded = capabilities.length === 0 && !standardPage && !custom;

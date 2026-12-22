@@ -69,14 +69,16 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 ### Feature contract (`NormalizedFeature`)
 
 Every free-text feature from the brief is normalized (EN + PL keywords; duplicates are dropped when their text is the
-same after case, diacritics, `-` `_` `/` separators and whitespace are normalized) into exactly one of four classes:
+same after case and diacritics are normalized and every run of characters other than letters and digits, punctuation
+and whitespace included, is collapsed: "Online shop", "Online shop." and "online-shop!" are one feature, "Blog" and
+"Blog 2" are two) into exactly one of four classes:
 
 | Class | Fields | Delivered by |
 | --- | --- | --- |
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
 | Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
-| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"); the report lists it as "excluded (negated in the brief)" |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause is a negation of bespoke wording ("No AI configurator", "Bez kalkulatora", "Without a dashboard"; not a hyphenated "no-" compound, a marketing qualifier or a negated fee that qualifies the wording after it: "No-reply email notifications", "No fuss quote calculator" and "No hidden fees price calculator" stay custom); the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.

@@ -61,8 +61,9 @@ export interface NormalizedFeature {
   custom: boolean;
   /**
    * Present (and true) only when all of the feature's capability wording is negated ("No user
-   * accounts", "Bez newslettera") and nothing else remains: no capabilities, `standardPage` and
-   * `custom` false, so no workflow builds it.
+   * accounts", "Bez newslettera") and nothing else remains, or when every clause of a feature with
+   * neither capabilities nor a standard page negates bespoke wording ("No AI configurator", "Bez
+   * kalkulatora"): no capabilities, `standardPage` and `custom` false, so no workflow builds it.
    */
   excluded?: true;
 }

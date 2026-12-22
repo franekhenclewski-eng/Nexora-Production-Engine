@@ -2183,3 +2183,110 @@ describe("GF-0038 a booking imperative ending in an article or pronoun takes no 
     expect(kindOf(classify("Free brochures - order ours online today"))).toBe("custom");
   });
 });
+
+describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", () => {
+  it.each<[string, Kind | Capability[]]>([
+    ["No AI configurator", "excluded"],
+    ["Bez kalkulatora", "excluded"],
+    ["Without a dashboard", "excluded"],
+    ["Nie potrzebujemy konfiguratora", "excluded"],
+    ["Brak konfiguratora 3D", "excluded"],
+    ["No need for an AI configurator", "excluded"],
+    // A Polish transaction verb as the first negated word is what the negation names.
+    ["Nie zapłać kaucji", "excluded"],
+    // A negated fee with nothing after it is a negation too.
+    ["No hidden fees", "excluded"],
+    // Every clause negated: the bespoke one and the capability one.
+    ["No AI configurator, no newsletter", "excluded"],
+  ])("%s -> %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it.each<[string, Kind | Capability[]]>([
+    // Must not regress: the negation covers only the login, the calculator stays custom.
+    ["Price calculator, no login required", "custom"],
+    ["Kalkulator bez rejestracji", "custom"],
+    // A clause that is not negated keeps the feature custom.
+    ["Bez kalkulatora, kalkulator wyceny", "custom"],
+    ["No paper forms - online product configurator", "custom"],
+    ["No more paper - online configurator", "custom"],
+    // The negation ends at a complement preposition: what follows is wanted.
+    ["No queues with the online configurator", "custom"],
+    ["Without a custom 3D product configurator for bikes", "custom"],
+    // Each of these is decided by one scope rule alone: a break word without punctuation, a
+    // purpose marker, and a scope longer than NEGATION_SCOPE words with no complement.
+    ["No calculator but an AI configurator", "custom"],
+    ["No paperwork to configure bikes", "custom"],
+    ["No custom 3D product configurator bike builder", "custom"],
+    // A hyphenated "no-" compound and a marketing qualifier qualify the wanted feature.
+    ["No-reply email notifications", "custom"],
+    ["No-obligation quote calculator", "custom"],
+    ["No-frills AI configurator", "custom"],
+    ["No fuss quote calculator", "custom"],
+    ["No obligation quote calculator", "custom"],
+    // A negated fee followed by more wording negates the fee only (as "No booking fees" keeps booking).
+    ["No hidden fees price calculator", "custom"],
+    ["Bez prowizji kalkulator wyceny", "custom"],
+    // "No-show" and "No-code" are compound nouns, not negations.
+    ["No-show deposits", ["payments"]],
+    ["No-code page builder", "custom"],
+    ["No-code booking widget", ["booking"]],
+    // A negated standard page stays a standard page (only custom features are affected).
+    ["Without an FAQ page", "page"],
+  ])("%s keeps %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it("a negated bespoke feature adds no custom-features gap and no custom workflow, and the report shows it excluded", () => {
+    const plan = buildPlan(
+      brief(["Galeria", "No AI configurator", "Bez kalkulatora", "Without a dashboard"]),
+    );
+    expect(plan.profile.capabilities).toEqual(["gallery"]);
+    expect(gapIds(plan)).not.toContain("custom-features");
+    expect(
+      workflowIds(plan).some((id) => id.startsWith("custom-feature-")),
+    ).toBe(false);
+    const markdown = renderPlanMarkdown(plan);
+    for (const source of ["No AI configurator", "Bez kalkulatora", "Without a dashboard"]) {
+      expect(markdown).toMatch(
+        new RegExp(`\\| ${source} \\|[^\\n]*excluded \\(negated in the brief\\)`),
+      );
+    }
+  });
+
+  it("a bespoke feature next to the negation still gets its custom gap and workflow", () => {
+    const plan = buildPlan(brief(["Galeria", "Price calculator, no login required"]));
+    expect(gapIds(plan)).toContain("custom-features");
+    expect(
+      workflowIds(plan).some((id) => id.startsWith("custom-feature-")),
+    ).toBe(true);
+  });
+});
+
+describe("Part I 044 (P10) feature deduplication ignores punctuation", () => {
+  const sources = (features: string[]): string[] =>
+    normalizeFeatures(features).map((feature) => feature.source);
+
+  it("'Online shop', 'Online shop.' and 'online-shop!' are one feature, keeping the first", () => {
+    expect(sources(["Online shop", "Online shop.", "online-shop!"])).toEqual(["Online shop"]);
+    expect(sources(["online-shop!", "Online shop"])).toEqual(["online-shop!"]);
+    expect(sources(["Kalkulator wyceny", "Kalkulator  wyceny…", "kalkulator: wyceny"])).toEqual([
+      "Kalkulator wyceny",
+    ]);
+  });
+
+  it("'Blog' and 'Blog 2' stay two; letters and digits in any script still count", () => {
+    expect(sources(["Blog", "Blog 2"])).toEqual(["Blog", "Blog 2"]);
+    expect(sources(["Galeria 3D", "Galeria 3"])).toEqual(["Galeria 3D", "Galeria 3"]);
+    expect(sources(["Каталог", "Каталог товаров"])).toEqual(["Каталог", "Каталог товаров"]);
+  });
+
+  it("duplicates differing only in punctuation give one custom workflow", () => {
+    const plan = buildPlan(
+      brief(["Price calculator", "Price calculator.", "price-calculator!"]),
+    );
+    expect(
+      workflowIds(plan).filter((id) => id.startsWith("custom-feature-")),
+    ).toHaveLength(1);
+  });
+});
