@@ -47,6 +47,11 @@ function withNewline(text: string): string {
   return text.endsWith("\n") ? text : `${text}\n`;
 }
 
+/** "Cannot load brief" when the file could not be read or decoded, "Invalid brief" when its content is wrong. */
+function briefFailureHeading(failure: { reason: "load" | "invalid" }): string {
+  return failure.reason === "load" ? "Cannot load brief" : "Invalid brief";
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -107,7 +112,7 @@ function runPlan(args: string[], io: CliIo): number {
   }
   const loaded = loadBriefFile(briefPath);
   if (!loaded.ok) {
-    io.stderr(`Invalid brief:\n${withNewline(loaded.pretty)}`);
+    io.stderr(`${briefFailureHeading(loaded)}:\n${withNewline(loaded.pretty)}`);
     return EXIT_ERROR;
   }
   // The planning date makes the deadline check reproducible: buildPlan itself never reads the clock.
@@ -135,7 +140,7 @@ function runValidate(args: string[], io: CliIo): number {
   }
   const loaded = loadBriefFile(briefPath);
   if (!loaded.ok) {
-    io.stderr(`Invalid brief:\n${withNewline(loaded.pretty)}`);
+    io.stderr(`${briefFailureHeading(loaded)}:\n${withNewline(loaded.pretty)}`);
     return EXIT_ERROR;
   }
   io.stdout(`Brief is valid: ${loaded.brief.project.name}\n`);

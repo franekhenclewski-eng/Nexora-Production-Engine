@@ -48,7 +48,7 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) |
-| `src/brief/` | Brief schema (`schema.ts`) and file loading (`load.ts`) |
+| `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: UTF-8 decoding, the 1 MiB file cap, empty-file and load-failure messages); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
@@ -57,7 +57,7 @@ the shared tables into a `src/knowledge/` leaf module so imports run one way.
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict |
 | `src/report/` | Markdown rendering |
 | `src/cli.ts` | `nexora plan | validate | workflows | documents` |
-| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, `buildPlan`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
+| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`) — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |

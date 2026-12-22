@@ -44,6 +44,17 @@ features:
   - mapa dojazdu
 ```
 
+Brief input rules (`src/brief/`): the file is `.yaml`, `.yml` or `.json`, UTF-8 (a UTF-8 BOM is allowed; UTF-16,
+UTF-32 and other encodings such as Latin-1 are rejected), a regular file (not a pipe or device) and at most
+`MAX_BRIEF_FILE_BYTES` (1 MiB). A list holds at most `MAX_LIST_ITEMS` (200) items, a string at most
+`MAX_STRING_LENGTH` (2000) characters after trimming, and `notes` at most `MAX_NOTES_LENGTH` (20000) characters;
+characters are Unicode code points, so an emoji counts as one. No string may contain control characters other than tab
+and newline, zero-width characters (U+200B, U+200C, U+2060, U+FEFF; the joiner U+200D only inside an emoji sequence;
+only a leading or trailing U+FEFF is trimmed, the others are rejected at the ends too) or bidirectional formatting
+characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `notes` needs at least
+one letter or digit. Each error names its field path; `nexora` heads errors about reading the file "Cannot load brief"
+and errors about its content "Invalid brief".
+
 ## Documentation
 
 | Document | Purpose |
