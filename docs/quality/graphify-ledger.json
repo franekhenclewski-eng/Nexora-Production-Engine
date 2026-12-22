@@ -2146,6 +2146,82 @@
       "evidence": [
         "test:tests/graphify-ledger.test.ts › a reopened entry loses its resolvedAt, and so do its duplicates and a detached one (GF-0078)"
       ]
+    },
+    {
+      "id": "GF-0079",
+      "title": "A review recorded with an earlier --date can hide a real recurrence of a resolved finding",
+      "aliases": [],
+      "graphifyKeys": [
+        "4c7222e8f0440f0def1d91d0ab7c426fa85f2dbca61848322de7dbb71b02d246"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/9#discussion_r5015989065"
+      ],
+      "file": "src/quality/ledger-registry.ts",
+      "symbol": "isRecurrence",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d7a45a2ab7e6d360e97f421d9f835cb9e6d0257f62666a9a5f20f99b6a134daa"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 8370eb3: the comparison with resolvedAt uses the review's own date where the input carries one, and the recording date (--date or today) only without it. A later --date no longer turns a review from before the resolution into a recurrence either. Graphify's gate for this review (review_status for PR #9 at d7a45a2): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/ledger-registry.test.ts › the review's own date decides whether it is older than the resolution, not an earlier --date (GF-0079)"
+      ]
+    },
+    {
+      "id": "GF-0080",
+      "title": "Large valid history chains crash transition checks",
+      "aliases": [],
+      "graphifyKeys": [
+        "95fa3f08de6191697088085c956643dadfeee93bb3edc39f46f2c4f858c7af52"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/9#discussion_r5015989096"
+      ],
+      "file": "src/quality/ledger-registry.ts",
+      "symbol": "replay",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d7a45a2ab7e6d360e97f421d9f835cb9e6d0257f62666a9a5f20f99b6a134daa"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 8370eb3: replay is a loop over the readings that still stand, not a recursion, so a history of 10,000 items is checked instead of ending in a RangeError. The old and the new version gave the same result for 255,721 random changes. Graphify's gate for this review (review_status for PR #9 at d7a45a2): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/ledger-transitions.test.ts › follows a history of any length, to an accepted end and to a refused one (GF-0080)"
+      ]
+    },
+    {
+      "id": "GF-0081",
+      "title": "Metric counting calls the value function twice for every entry",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/9#pullrequestreview-6458433799"
+      ],
+      "file": "src/quality/ledger-registry.ts",
+      "symbol": "ledgerMetrics",
+      "category": "cleanup",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d7a45a2ab7e6d360e97f421d9f835cb9e6d0257f62666a9a5f20f99b6a134daa"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "Fixed in 8370eb3: the value is computed once per entry; the counts are unchanged. Graphify reported it only in its review summary (cleanup), with no inline comment and so no finding key. Graphify's gate for this review (review_status for PR #9 at d7a45a2): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/ledger-registry.test.ts › counts statuses, states, recurrences, reopens, groups and the days to a resolution"
+      ]
     }
   ]
 }
