@@ -1,6 +1,12 @@
 import { bookingChannels, bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
-import { managedCommerceExample, migrationSourcePlatforms, mustUsePlatforms } from "../stack/select.js";
+import {
+  managedCommerceExample,
+  migrationSourcePlatforms,
+  mustUsePlatforms,
+  nonJavaScriptOwner,
+  preferredCommerce,
+} from "../stack/select.js";
 import type {
   Capability,
   ExternalDependency,
@@ -245,13 +251,21 @@ export function detectDependencies(
   if (has(profile, "user-accounts")) {
     // In a shop, stack.data is the commerce platform (which provides customer accounts), not a
     // database: the auth provider and database cover only accounts beyond it (e.g. a member area).
+    // Auth.js is a JavaScript library: with a back end in another language its own auth is used.
+    const owner = nonJavaScriptOwner(stack);
+    const provider =
+      owner === undefined
+        ? "Auth.js with OAuth apps, or Supabase Auth"
+        : owner.server
+          ? `the authentication of ${owner.name} with OAuth apps, or Supabase Auth`
+          : "the authentication of the separate back end, or Supabase Auth";
     add({
       id: "auth-provider",
       kind: "account",
       title: "Authentication provider",
       reason: commerce
-        ? "Customer accounts come with the commerce platform; accounts beyond them (e.g. a member area) need an auth provider (Auth.js with OAuth apps, or Supabase Auth)."
-        : "User accounts need an auth provider (Auth.js with OAuth apps, or Supabase Auth).",
+        ? `Customer accounts come with the commerce platform; accounts beyond them (e.g. a member area) need an auth provider (${provider}).`
+        : `User accounts need an auth provider (${provider}).`,
       cost: "freemium",
       requiresUser: true,
       neededBy: "core-development",
@@ -299,9 +313,10 @@ export function detectDependencies(
   if (commerce) {
     // Low/medium budgets use a managed subscription platform (paid); high budgets go headless with
     // open-source Medusa (licence-free, infrastructure on freemium tiers). A platform required by
-    // constraints.mustUse is named instead, and the platform the client migrates away from never is.
+    // constraints.mustUse or named in constraints.preferredStack is named instead, and the platform the client migrates away from never is.
     const paid = profile.budgetTier !== "high";
     const required = mustUsePlatforms(brief).find((platform) => platform.layer === "commerce");
+    const preferred = preferredCommerce(brief);
     const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
     add({
       id: "commerce-platform-account",
@@ -309,9 +324,11 @@ export function detectDependencies(
       title: "Commerce platform account",
       reason: required
         ? `${required.name} account (required by constraints.mustUse) in the client's name.`
-        : paid
-          ? `Managed commerce platform subscription (e.g. ${managedCommerceExample(excluded)}) in the client's name.`
-          : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
+        : preferred
+          ? `${preferred.name} account (named in constraints.preferredStack) in the client's name.`
+          : paid
+            ? `Managed commerce platform subscription (e.g. ${managedCommerceExample(excluded)}) in the client's name.`
+            : "Headless commerce backend (e.g. Medusa, open-source) — infrastructure accounts in the client's name.",
       cost: paid ? "paid" : "freemium",
       requiresUser: true,
       neededBy: "commerce-integration",

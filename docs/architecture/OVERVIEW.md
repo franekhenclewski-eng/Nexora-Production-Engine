@@ -35,10 +35,10 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
 ```
 
 The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
-`mustUsePlatforms` and `migrationSourcePlatforms` from `src/stack/select.ts`, which imports `containsTerm` and
+`mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
 `isDynamicProfile` from `src/analysis/`, so the two directories depend on each other (no file-level cycle); and
 shared domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts`
-imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and three,
+imports five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and five,
 among them `mustUsePlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the
 module-ownership review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II: move
 the shared tables into a `src/knowledge/` leaf module so imports run one way.
@@ -78,7 +78,7 @@ and whitespace included, is collapsed: "Online shop", "Online shop." and "online
 | Capability-backed | `capabilities` non-empty | Catalog workflows selected by those capabilities |
 | Standard page | `standardPage: true`, `custom: false` | `core-development` (listed in its "Standard pages" configure note) |
 | Custom | `custom: true` | A generated `custom-feature-*` workflow plus a `custom-features` gap |
-| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause is a negation of bespoke wording ("No AI configurator", "Bez kalkulatora", "Without a dashboard"; not a hyphenated "no-" compound, a marketing qualifier or a negated fee that qualifies the wording after it: "No-reply email notifications", "No fuss quote calculator" and "No hidden fees price calculator" stay custom); the report lists it as "excluded (negated in the brief)" |
+| Excluded | `excluded: true`, no capabilities, `standardPage` and `custom` false | Nothing: all of its capability wording is negated ("No user accounts", "Bez newslettera"), or it has neither capabilities nor a standard page and every clause is a negation of bespoke wording ("No AI configurator", "Bez kalkulatora", "Without a dashboard"; not a hyphenated "no-" compound, a marketing qualifier, a phrase closed by "required" or a negated fee that qualifies the wording after it: "No-reply email notifications", "No fuss quote calculator", "No tools required kitchen configurator" and "No hidden fees price calculator" stay custom); the report lists it as "excluded (negated in the brief)" |
 
 Capabilities take precedence over standard pages; features naming bespoke functionality (calculator, configurator,
 AI, dashboard, ...) stay custom.
@@ -97,6 +97,9 @@ AI, dashboard, ...) stay custom.
   (`src/stack/select.ts`) — required platforms set the stack's CMS, commerce platform or framework, and the platform
   a migration leaves is not recommended again; both are recorded in `StackRecommendation.constraintNotes` and listed
   as `stack:` assumptions.
+- `preferredStack` / `missingFrameworks` (`src/stack/select.ts`) — how `constraints.preferredStack` is read: the wanted
+  alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they leave out. Used by
+  stack selection and the `preferred-stack-conflict` gap, so they never disagree.
 - `bookingContext` (`src/analysis/gaps.ts`) — rooms, tables or appointments, so the booking gap and dependency name
   the same class of provider (hotel booking engines, table reservation systems or schedulers).
 - `lifecycleOrder` / `WORKFLOW_LIFECYCLE_ORDER` (`src/workflows/lifecycle.ts`) — the one workflow lifecycle order: a

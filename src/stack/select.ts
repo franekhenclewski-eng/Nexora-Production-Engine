@@ -77,8 +77,10 @@ export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
   { term: "nextjs", name: "Next.js", layer: "framework" },
   { term: "next js", name: "Next.js", layer: "framework" },
   { term: "nuxt", name: "Nuxt", layer: "framework" },
+  { term: "nuxtjs", name: "Nuxt", layer: "framework" },
   { term: "astro", name: "Astro", layer: "framework" },
   { term: "sveltekit", name: "SvelteKit", layer: "framework" },
+  { term: "svelte kit", name: "SvelteKit", layer: "framework" },
   { term: "gatsby", name: "Gatsby", layer: "framework" },
   { term: "eleventy", name: "Eleventy", layer: "framework" },
   { term: "11ty", name: "Eleventy", layer: "framework" },
@@ -103,16 +105,101 @@ export function mustUsePlatforms(brief: ProjectBrief): KnownPlatform[] {
 }
 
 /**
+ * What constraints.preferredStack rules out ("Next.js, not WordPress", "Astro instead of
+ * WordPress"): the negating words and what follows them, up to punctuation, a "+" or a joining word.
+ */
+const RULED_OUT =
+  /(?<![\p{L}\p{N}])(?:not(?!\s+only)|no|without|instead of|rather than|nie(?!\s+tylko)|bez|zamiast)(?![\p{L}\p{N}-])[^,;()+]*?(?=[,;()+]|[.!?](?:\s|$)|\s[-–—]\s|\s(?:but|with|ale|lecz|z)\s|$)/giu;
+/** Separates alternatives ("WordPress or Astro"): one of them is built, not both. */
+const ALTERNATIVE = /[\s(](?:or|lub|albo)\s/i;
+
+/** The wanted alternatives of a stack text, without what it rules out; empty when it names nothing wanted. */
+function wantedAlternatives(text: string): string[] {
+  const affirmed = text.replace(RULED_OUT, " ");
+  if (affirmed === text) return text.split(ALTERNATIVE).map((part) => part.trim());
+  return affirmed
+    .split(ALTERNATIVE)
+    .map((part) => part.replace(/^(?:[\s,;.()+–—-]|(?:but|ale|lecz)\s)+|[\s,;()+–—-]+$/gi, ""))
+    .filter((part) => part !== "");
+}
+
+/** constraints.preferredStack as read by the stack rules and the conflict gaps alike. */
+export interface PreferredStack {
+  /** The client's text. */
+  text: string;
+  /** Wanted alternatives, the first one that fits the required frameworks first; empty when it only rules out. */
+  alternatives: readonly string[];
+  /** Names of the known platforms it rules out. */
+  ruledOut: readonly string[];
+}
+
+export function preferredStack(brief: ProjectBrief): PreferredStack | undefined {
+  const text = brief.constraints?.preferredStack;
+  if (text === undefined) return undefined;
+  const alternatives = wantedAlternatives(text);
+  // An alternative that names a required framework fits better than one it would be combined with.
+  const required = mustUsePlatforms(brief);
+  const fits = alternatives.filter(
+    (option) => knownFrameworks(option).length > 0 && missingFrameworks(option, required).length === 0,
+  );
+  const fitting = fits.find((option) => required.some((platform) => namesFramework(option, platform))) ?? fits[0];
+  const wanted = new Set(platformsIn(alternatives).map((platform) => platform.name));
+  return {
+    text,
+    alternatives:
+      fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)],
+    ruledOut: platformsIn(text.match(RULED_OUT) ?? [])
+      .map((platform) => platform.name)
+      .filter((name) => !wanted.has(name)),
+  };
+}
+
+function namesFramework(option: string, platform: KnownPlatform): boolean {
+  return platform.layer === "framework" && knownFrameworks(option).some((profile) => profile.name === platform.name);
+}
+
+/**
+ * Required frameworks (constraints.mustUse) that a preferred stack leaves out: those it does not name
+ * although it names another framework of the same kind (site or server), or no known framework at
+ * all. One of the other kind is not left out: a front end and its back end are combined.
+ */
+export function missingFrameworks(option: string, required: readonly KnownPlatform[]): KnownPlatform[] {
+  const named = knownFrameworks(option);
+  return required.filter(
+    (platform) =>
+      platform.layer === "framework" &&
+      !namesFramework(option, platform) &&
+      (named.length === 0 || named.some((profile) => profile.server === isServerFramework(platform))),
+  );
+}
+
+/** The commerce platform constraints.preferredStack names, unless constraints.mustUse requires one. */
+export function preferredCommerce(brief: ProjectBrief): KnownPlatform | undefined {
+  if (mustUsePlatforms(brief).some((platform) => platform.layer === "commerce")) return undefined;
+  return firstPreferred(brief, (platform) => platform.layer === "commerce");
+}
+
+/** The first platform the preferred alternatives name that passes `test`. */
+function firstPreferred(brief: ProjectBrief, test: (platform: KnownPlatform) => boolean): KnownPlatform | undefined {
+  for (const option of preferredStack(brief)?.alternatives ?? []) {
+    const found = platformsIn([option]).find(test);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/**
  * Current platforms of a site being migrated or modernized: known commerce platforms, CMSs and site
  * builders named in the purpose, notes, industry or features, unless constraints.mustUse requires
- * them (then they are kept, not replaced). Empty when there is no existing site.
+ * or constraints.preferredStack names them (then they are kept, not replaced). Empty when there is no existing site.
  */
 export function migrationSourcePlatforms(
   brief: ProjectBrief,
   profile: Pick<ProjectProfile, "type" | "hasExistingSite">,
 ): KnownPlatform[] {
   if (!profile.hasExistingSite && profile.type !== "modernization") return [];
-  const required = new Set(mustUsePlatforms(brief).map((platform) => platform.name));
+  const kept = [...mustUsePlatforms(brief), ...platformsIn(preferredStack(brief)?.alternatives ?? [])];
+  const required = new Set(kept.map((platform) => platform.name));
   const texts = [brief.project.purpose, brief.notes ?? "", brief.business?.industry ?? "", ...brief.features];
   return platformsIn(texts).filter((platform) => platform.layer !== "framework" && !required.has(platform.name));
 }
@@ -324,6 +411,12 @@ const FRAMEWORK_PROFILES: readonly FrameworkProfile[] = [
   { terms: ["gatsby"], name: "Gatsby", language: "TypeScript", server: false },
   { terms: ["hugo"], name: "Hugo", language: "Go", server: false },
   { terms: ["jekyll"], name: "Jekyll", language: "Ruby", server: false },
+  // After the frameworks built on them, so "Next.js (React)" is Next.js.
+  { terms: ["eleventy", "11ty"], name: "Eleventy", language: "TypeScript", server: false },
+  { terms: ["angular"], name: "Angular", language: "TypeScript", server: false },
+  { terms: ["react", "reactjs"], name: "React", language: "TypeScript", server: false },
+  { terms: ["vue", "vuejs"], name: "Vue", language: "TypeScript", server: false },
+  { terms: ["svelte"], name: "Svelte", language: "TypeScript", server: false },
   { terms: ["wagtail"], name: "Wagtail", language: "Python", server: true, cms: true },
   { terms: ["django"], name: "Django", language: "Python", server: true },
   { terms: ["flask"], name: "Flask", language: "Python", server: true },
@@ -347,12 +440,24 @@ const FRAMEWORK_PROFILES: readonly FrameworkProfile[] = [
 const NEXT_SHORTHAND = /^next(?:\s+v?\d+(?:\.\d+)*)?(?:\s+(?:with\s+)?(?:the\s+)?app\s+router)?$/i;
 
 /**
- * Profiles of every known framework named in `framework` (whole terms only), in FRAMEWORK_PROFILES
- * order: front-end frameworks first, then server back ends.
+ * Profiles of every known framework named in one alternative (whole terms only), in
+ * FRAMEWORK_PROFILES order: front-end frameworks first, then server back ends.
+ */
+function knownFrameworks(option: string): FrameworkProfile[] {
+  if (NEXT_SHORTHAND.test(option.trim())) return [NEXT_PROFILE];
+  return FRAMEWORK_PROFILES.filter((profile) => containsTerm(option, profile.terms));
+}
+
+/**
+ * Profiles of the frameworks a framework text asks for: not one it rules out ("Next.js, not
+ * WordPress"), and of alternatives ("WordPress or Astro") only the first that names a framework.
  */
 function frameworkProfiles(framework: string): FrameworkProfile[] {
-  if (NEXT_SHORTHAND.test(framework.trim())) return [NEXT_PROFILE];
-  return FRAMEWORK_PROFILES.filter((profile) => containsTerm(framework, profile.terms));
+  return knownFrameworks(firstNamingFramework(framework) ?? "");
+}
+
+function firstNamingFramework(text: string): string | undefined {
+  return wantedAlternatives(text).find((option) => knownFrameworks(option).length > 0);
 }
 
 /** True for a server framework (Django, Laravel), which can be the back end of a front-end framework. */
@@ -361,12 +466,26 @@ export function isServerFramework(platform: KnownPlatform): boolean {
 }
 
 /**
+ * The framework the data layer and authentication belong to (the server back end, or the site
+ * framework without one) when it is not a JavaScript/TypeScript one: Drizzle ORM and Auth.js do not
+ * fit it. Undefined otherwise.
+ */
+export function nonJavaScriptOwner(
+  stack: Pick<StackRecommendation, "framework">,
+): { name: string; server: boolean } | undefined {
+  const named = frameworkProfiles(stack.framework);
+  const owner = named.find((profile) => profile.server) ?? named[0];
+  return owner !== undefined && !JS_LANGUAGES.has(owner.language) ? owner : undefined;
+}
+
+/**
  * i18n routing solution for a framework name (rule-based or client-preferred): that of the site
  * framework, the first one named. The framework is matched by whole term: "WordPress next to our
  * CRM" is not Next.js.
  */
 function i18nLibrary(framework: string): string {
-  return frameworkProfiles(framework)[0]?.i18n ?? `${framework}'s i18n routing (confirmed in the architecture workflow)`;
+  const site = frameworkProfiles(framework)[0];
+  return site?.i18n ?? `${site?.name ?? framework}'s i18n routing (confirmed in the architecture workflow)`;
 }
 
 /** Languages the rule-based TypeScript tooling (Drizzle ORM, Auth.js, ESLint, tsc, Vitest) fits. */
@@ -512,7 +631,12 @@ function reconcileFramework(
   }
 
   if (server !== undefined) {
-    const medusa = draft.hosting.includes("Medusa") ? " (plus Node hosting for Medusa if it is chosen)" : "";
+    // Decided by the data layer: a commerce platform fixed by the brief replaced the Medusa option.
+    const medusa = !draft.data?.includes("Medusa")
+      ? ""
+      : /Medusa \((?:required by )?constraints\./.test(draft.data)
+        ? " (plus Node hosting for Medusa)"
+        : " (plus Node hosting for Medusa if it is chosen)";
     const front = frontEnd !== undefined ? `, with the ${frontEnd.name} front end on static or serverless hosting or served by it` : "";
     draft.hosting = `Application hosting for ${server.name} (${server.language}): PaaS or VPS${front} — final choice and account owned by client${medusa}`;
     obsolete.push((line) => line.startsWith("Static output") || line.startsWith("Payments need server endpoints"));
@@ -567,7 +691,7 @@ function listJoin(items: readonly string[]): string {
 /**
  * Apply platforms required by constraints.mustUse. A hard requirement is never silently
  * contradicted: the CMS or commerce layer is set to the required platform, a required framework
- * replaces the rule-based one (unless constraints.preferredStack names a framework; the stack is
+ * replaces the rule-based one (unless constraints.preferredStack names a stack; the stack is
  * then `overridden` with frameworkSource "mustUse", see reconcileFramework; a required front-end
  * framework and a required server framework are combined, "Astro with Django"), and a hosted
  * site builder is recorded without switching the framework, as whether the site is built in it is
@@ -578,7 +702,8 @@ function listJoin(items: readonly string[]): string {
  * Git CMS already names both Decap and Keystatic) labelled "(required by constraints.mustUse)" in
  * the order they were applied (KNOWN_PLATFORMS order), with the note naming each of them
  * ("replacing Astro, the required Decap CMS, the required Keystatic and the hosting"). Every
- * replaced CMS is kept once.
+ * replaced CMS is kept once. A required framework replaced by another of its kind is labelled the
+ * same way (such a brief is blocked by must-use-conflict).
  */
 function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
   // What the CMS layer currently holds: the rules' choice (until a requirement replaces it or names
@@ -605,6 +730,9 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
   };
   // KNOWN_PLATFORMS lists the front-end frameworks before the server ones, so it is known by then.
   let requiredFrontEnd: string | null = null;
+  let requiredServer: string | null = null;
+  const ruleFramework = draft.framework;
+  const preferred = (preferredStack(brief)?.alternatives.length ?? 0) > 0;
   for (const platform of mustUsePlatforms(brief)) {
     switch (platform.layer) {
       case "cms": {
@@ -647,28 +775,94 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
           );
         }
         break;
-      case "framework":
-        if (brief.constraints?.preferredStack !== undefined) break;
-        if (isServerFramework(platform) && requiredFrontEnd !== null) {
-          draft.constraintNotes.push(
-            `${requiredFrontEnd} and ${platform.name} are both required by constraints.mustUse: ${requiredFrontEnd} is the front end and ${platform.name} the back end; how they are connected is decided in the architecture workflow.`,
-          );
+      case "framework": {
+        if (preferred) break;
+        const server = isServerFramework(platform);
+        if (server && requiredFrontEnd !== null) {
+          if (requiredServer === null) {
+            draft.constraintNotes.push(
+              `${requiredFrontEnd} and ${platform.name} are both required by constraints.mustUse: ${requiredFrontEnd} is the front end and ${platform.name} the back end; how they are connected is decided in the architecture workflow.`,
+            );
+          } else {
+            draft.alternatives.unshift(`${requiredServer} (required by constraints.mustUse)`);
+            draft.constraintNotes.push(
+              `${platform.name} is required by constraints.mustUse and replaces the required ${requiredServer} as the back end of ${requiredFrontEnd}.`,
+            );
+          }
+          requiredServer = platform.name;
           draft.framework = `${requiredFrontEnd} with ${platform.name}`;
           draft.overridden = true;
           draft.frameworkSource = "mustUse";
           break;
         }
-        if (!isServerFramework(platform)) requiredFrontEnd = platform.name;
+        const previous: string | null = requiredServer ?? requiredFrontEnd;
+        if (server) requiredServer = platform.name;
+        else requiredFrontEnd = platform.name;
         if (names(draft.framework, platform)) break;
-        draft.alternatives.unshift(`${draft.framework} (rule-based recommendation)`);
+        draft.alternatives.unshift(
+          previous === null ? `${draft.framework} (rule-based recommendation)` : `${previous} (required by constraints.mustUse)`,
+        );
         draft.constraintNotes.push(
-          `${platform.name} is required by constraints.mustUse and replaces the rule-based framework (${draft.framework}); compatibility with the remaining stack is validated in the architecture workflow.`,
+          `${platform.name} is required by constraints.mustUse and replaces the ${previous === null ? `rule-based framework (${draft.framework})` : `required ${previous}`}; compatibility with the remaining stack is validated in the architecture workflow.`,
         );
         draft.framework = platform.name;
         draft.overridden = true;
         draft.frameworkSource = "mustUse";
+        if (draft.framework === ruleFramework) {
+          // Back to the rules' own choice (mustUse [Nuxt, Astro]): neither an override nor an alternative to itself.
+          draft.alternatives = draft.alternatives.filter((line) => line !== `${ruleFramework} (rule-based recommendation)`);
+          draft.overridden = false;
+          delete draft.frameworkSource;
+        }
         break;
+      }
     }
+  }
+}
+
+/**
+ * Framework of a preferred stack: the client's text, or the alternative that fits when it is not the
+ * first one naming a framework. A framework of the other kind that constraints.mustUse requires is
+ * combined with it ("Next.js front end with Django") and noted in constraintNotes.
+ */
+function preferredFramework(draft: Draft, brief: ProjectBrief, preferred: PreferredStack): string {
+  const [option = preferred.text] = preferred.alternatives;
+  const named = knownFrameworks(option);
+  const literal = named.length === 0 || option === firstNamingFramework(preferred.text) ? preferred.text : option;
+  const site = named.find((profile) => !profile.server);
+  const server = named.find((profile) => profile.server);
+  if ((site === undefined) === (server === undefined)) return literal;
+  const required = mustUsePlatforms(brief).find(
+    (platform) => platform.layer === "framework" && isServerFramework(platform) === (server === undefined),
+  );
+  if (required === undefined) return literal;
+  // Beside a negation or an alternative the combined name would be misread, so the framework is named alone.
+  const plain = preferred.alternatives.length === 1 && option === preferred.text.trim();
+  const own = plain ? option : (named[0]?.name ?? option);
+  draft.constraintNotes.push(
+    `${required.name} is required by constraints.mustUse and is combined with the preferred ${named[0]?.name ?? option} as its ${server === undefined ? "back end" : "front end"}; how they are connected is decided in the architecture workflow.`,
+  );
+  return server === undefined ? `${own} with ${required.name}` : `${required.name} with ${own}`;
+}
+
+/**
+ * Apply the commerce platform and CMS that constraints.preferredStack names to layers that hold a
+ * rule-based choice and no platform required by constraints.mustUse. A CMS that is itself a
+ * framework (WordPress) is applied by reconcileFramework.
+ */
+function applyPreferredPlatforms(draft: Draft, brief: ProjectBrief): void {
+  const commerce = preferredCommerce(brief);
+  if (commerce !== undefined && draft.data !== null && draft.data.startsWith("Commerce platform:")) {
+    draft.alternatives.unshift(`${draft.data.replace(/^Commerce platform: /, "")} (rule-based recommendation)`);
+    draft.data = `Commerce platform: ${commerce.name} (constraints.preferredStack)`;
+    draft.rationale.push(`${commerce.name} is named in constraints.preferredStack and replaces the rule-based commerce platform.`);
+  }
+  const cmsRequired = mustUsePlatforms(brief).some((platform) => platform.layer === "cms" || platform.layer === "builder");
+  const cms = firstPreferred(brief, (platform) => platform.layer === "cms" && knownFrameworks(platform.name).length === 0);
+  if (cms !== undefined && !cmsRequired && draft.cms !== null && !names(draft.cms, cms)) {
+    draft.alternatives.unshift(`${draft.cms} (rule-based recommendation)`);
+    draft.rationale.push(`${cms.name} is named in constraints.preferredStack and replaces the rule-based CMS (${draft.cms}).`);
+    draft.cms = `${cms.name} (constraints.preferredStack)`;
   }
 }
 
@@ -678,6 +872,7 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
   const excluded = new Set(sources.filter((platform) => platform.layer === "commerce").map((platform) => platform.name));
   const draft = baseStack(profile, excluded);
   const ruleFramework = draft.framework;
+  const ruleCms = draft.cms;
   const ruleLines = new Set(draft.rationale);
   const commerce = draft.data !== null && draft.data.startsWith("Commerce platform:");
   for (const platform of sources) {
@@ -688,25 +883,40 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     }
   }
   applyMustUsePlatforms(draft, brief);
+  const original = draft.framework;
+  const preferred = preferredStack(brief);
+  const overriding = preferred !== undefined && preferred.alternatives.length > 0;
+  if (overriding) draft.framework = preferredFramework(draft, brief, preferred);
   draft.rationale.push(...draft.constraintNotes);
 
-  const preferred = brief.constraints?.preferredStack;
-  if (preferred !== undefined) {
-    const original = draft.framework;
-    draft.framework = preferred;
+  if (overriding) {
     draft.overridden = true;
     draft.frameworkSource = "preferredStack";
     draft.rationale.push(
-      `Framework overridden by client preference (constraints.preferredStack = "${preferred}"); rule-based choice was ${original}. Compatibility with the remaining stack is validated in the architecture workflow.`,
+      `Framework overridden by client preference (constraints.preferredStack = "${preferred.text}"); rule-based choice was ${original}. Compatibility with the remaining stack is validated in the architecture workflow.`,
     );
-    if (preferred !== original) {
+    if (draft.framework !== original) {
       draft.alternatives.unshift(`${original} (rule-based recommendation)`);
     }
+    applyPreferredPlatforms(draft, brief);
+  } else if (preferred !== undefined) {
+    draft.rationale.push(
+      `constraints.preferredStack ("${preferred.text}") names no wanted stack, only what to avoid: the framework is not overridden by it.`,
+    );
   }
 
   // The rules' framework lines are superseded, not listed first, and the language, hosting and
   // CMS follow the final framework.
   const superseded = reconcileFramework(draft, ruleFramework, ruleLines, isDynamicProfile(profile));
+
+  // A rule-based CMS line is obsolete whatever replaced that CMS (constraints.mustUse, the preferred
+  // stack), not only when the framework did.
+  if (ruleCms !== null && draft.cms !== null && draft.cms !== ruleCms) {
+    const stale = (line: string): boolean => ruleLines.has(line) && /^(?:Git-based|Headless) CMS/.test(line);
+    const cms = draft.cms.replace(/ \(.*$/, "");
+    superseded.push(...draft.rationale.filter(stale).map((line) => `Superseded by the CMS choice (${cms}): ${line}`));
+    draft.rationale = draft.rationale.filter((line) => !stale(line));
+  }
 
   // Multilingual sites need locale-aware routing; the solution depends on the FINAL framework
   // (after any client override). Several locales imply multilingual even without the capability.

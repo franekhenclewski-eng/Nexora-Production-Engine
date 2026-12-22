@@ -346,3 +346,172 @@ describe('001: "Next" alone is shorthand for Next.js', () => {
     expect(i18nLine(selectStack(brief({ preferredStack: "Next steps TBD" }), multilingual).rationale)).not.toMatch(/next-intl/);
   });
 });
+
+const activeLines = (rationale: string[]) => rationale.filter((line) => !line.startsWith("Superseded"));
+
+describe("001: a preferred stack that rules out or offers alternatives", () => {
+  it.each(["Next.js, not WordPress", "Next.js (not WordPress)", "Astro instead of WordPress", "Not WordPress but Next.js", "Next.js zamiast WordPress"])(
+    '"%s" does not build on WordPress',
+    (preferredStack) => {
+      const built = buildPlan(brief({ preferredStack }, ["Contact form", "Blog"]));
+      expect(built.stack).toMatchObject({ framework: preferredStack, language: "TypeScript", cms: GIT_CMS });
+      expect(built.stack.hosting).toMatch(/^Static hosting with free tier/);
+      expect(built.stack.testing).not.toContain("PHPUnit");
+      expect(built.validationPlan).not.toContain("PHPUnit");
+    },
+  );
+
+  it('"WordPress or Astro" is the first alternative, not a front end with a back end', () => {
+    const stack = selectStack(brief({ preferredStack: "WordPress or Astro" }), profile("blog-content", ["blog"]));
+    expect(stack.language).toBe("PHP");
+    expect(stack.hosting).not.toMatch(/front end/);
+    expect(stack.testing).not.toContain("Vitest");
+  });
+
+  it('"WordPress or Astro" is the alternative constraints.mustUse requires', () => {
+    const stack = selectStack(brief({ preferredStack: "WordPress or Astro", mustUse: ["Astro"] }), profile("blog-content", ["blog"]));
+    expect(stack).toMatchObject({ framework: "Astro", language: "TypeScript", cms: GIT_CMS, frameworkSource: "preferredStack" });
+  });
+
+  it('"No WordPress" overrides nothing', () => {
+    expect(selectStack(brief({ preferredStack: "No WordPress" }), profile())).toMatchObject({ framework: "Astro", overridden: false });
+    expect(selectStack(brief({ preferredStack: "No WordPress", mustUse: ["Django"] }), profile()).framework).toBe("Django");
+  });
+
+  it.each([
+    ["Next.js front end", "Django backend", "Next.js front end with Django"],
+    ["Django backend", "Next.js", "Next.js with Django backend"],
+    ["Next.js, not WordPress", "Django", "Next.js with Django"],
+  ])("preferredStack %s with mustUse %s keeps both frameworks", (preferredStack, required, framework) => {
+    const stack = selectStack(brief({ preferredStack, mustUse: [required] }), profile());
+    expect(stack).toMatchObject({ framework, language: "TypeScript", frameworkSource: "preferredStack" });
+    expect(stack.hosting).toMatch(/^Application hosting for Django \(Python\).*Next\.js front end/);
+    expect(stack.testing.slice(0, 2)).toEqual(["Vitest", "pytest"]);
+    expect(stack.constraintNotes.join(" ")).toMatch(/is required by constraints\.mustUse and is combined with the preferred/);
+  });
+});
+
+describe("001: platforms named in preferredStack fill their layers", () => {
+  const dependency = (constraints: Constraints, features: string[], id: string) =>
+    buildPlan(brief(constraints, features)).dependencies.find((entry) => entry.id === id)?.reason;
+
+  it('"WordPress + WooCommerce" gives a WooCommerce shop, not a Shopify subscription', () => {
+    const constraints = { preferredStack: "WordPress + WooCommerce" };
+    const stack = selectStack(brief(constraints), profile("e-commerce", ["e-commerce", "payments"]));
+    expect(stack.data).toBe("Commerce platform: WooCommerce (constraints.preferredStack)");
+    expect(stack.alternatives.some((line) => /^Shopify.*\(rule-based recommendation\)$/.test(line))).toBe(true);
+    expect(dependency(constraints, ["Online shop"], "commerce-platform-account")).toBe(
+      "WooCommerce account (named in constraints.preferredStack) in the client's name.",
+    );
+  });
+
+  it('"Next.js + Sanity" gives Sanity as the CMS', () => {
+    const constraints = { preferredStack: "Next.js + Sanity" };
+    const stack = selectStack(brief(constraints), profile("blog-content", ["blog"]));
+    expect(stack.cms).toBe("Sanity (constraints.preferredStack)");
+    expect(stack.alternatives).toContain(`${GIT_CMS} (rule-based recommendation)`);
+    expect(activeLines(stack.rationale).some((line) => line.startsWith("Git-based CMS"))).toBe(false);
+    expect(dependency(constraints, ["Blog"], "cms-access")).not.toMatch(/Git provider/);
+  });
+
+  it("a platform required by constraints.mustUse still wins", () => {
+    const shop = selectStack(
+      brief({ preferredStack: "Next.js + Sanity + WooCommerce", mustUse: ["Shopify", "Contentful"] }),
+      profile("e-commerce", ["e-commerce", "blog"]),
+    );
+    expect(shop.data).toBe("Commerce platform: Shopify (required by constraints.mustUse)");
+    expect(shop.cms).toMatch(/^Contentful \(required by constraints\.mustUse/);
+  });
+
+  it("a current platform the preferred stack names is kept, not migrated away from", () => {
+    const planBrief = brief({ preferredStack: "WordPress + WooCommerce" }, ["Online shop", "Redesign of our WooCommerce store"]);
+    const stack = selectStack(planBrief, { ...profile("e-commerce", ["e-commerce"]), hasExistingSite: true });
+    expect(stack.data).toBe("Commerce platform: WooCommerce (constraints.preferredStack)");
+    expect(stack.constraintNotes).toEqual([]);
+  });
+});
+
+describe("001: a front end the site rules do not choose keeps its toolchain next to a back end", () => {
+  it.each<[Constraints, string, string, string]>([
+    [{ mustUse: ["Eleventy", "Django"] }, "Eleventy", "pytest", "ruff + mypy"],
+    [{ preferredStack: "React with a FastAPI backend" }, "React", "pytest", "ruff + mypy"],
+    [{ preferredStack: "Vue + Laravel" }, "Vue", "PHPUnit", "PHP_CodeSniffer + PHPStan"],
+    [{ preferredStack: "Angular and Spring Boot" }, "Angular", "JUnit", "Checkstyle + javac"],
+  ])("%j", (constraints, frontEnd, unit, lint) => {
+    const built = buildPlan(brief(constraints));
+    expect(built.stack.language).toBe("TypeScript");
+    expect(built.stack.testing.slice(0, 2)).toEqual(["Vitest", unit]);
+    expect(built.validationPlan).toEqual(expect.arrayContaining(["eslint + tsc", lint]));
+    expect(built.stack.hosting).toContain(`${frontEnd} front end`);
+  });
+
+  it("the i18n line names the site framework, not the pair", () => {
+    const stack = selectStack(brief({ mustUse: ["Eleventy", "Django"] }), profile("marketing-site", [], ["pl", "en"]));
+    expect(i18nLine(stack.rationale)).toContain("i18n routing with Eleventy's i18n routing");
+  });
+});
+
+describe("001: what depends on the overridden stack follows it", () => {
+  it.each<[Constraints, string[], RegExp]>([
+    [{ mustUse: ["Django"] }, ["User accounts"], /\(the authentication of Django with OAuth apps, or Supabase Auth\)/],
+    [{ preferredStack: "Ruby on Rails" }, ["User accounts"], /the authentication of Ruby on Rails/],
+    [{ preferredStack: "Nuxt with Laravel API" }, ["Online shop", "User accounts"], /the authentication of Laravel/],
+    [{ preferredStack: "Hugo" }, ["User accounts"], /the authentication of the separate back end/],
+    [{ preferredStack: "SvelteKit" }, ["User accounts"], /\(Auth\.js with OAuth apps, or Supabase Auth\)/],
+  ])("the auth provider of %j", (constraints, features, expected) => {
+    const reason = buildPlan(brief(constraints, features)).dependencies.find((entry) => entry.id === "auth-provider")?.reason;
+    expect(reason).toMatch(expected);
+    if (!expected.source.includes("Auth\\.js")) expect(reason).not.toMatch(/Auth\.js/);
+  });
+
+  it("Node hosting for Medusa follows the chosen commerce platform", () => {
+    const hosting = (constraints: Constraints) => selectStack(brief(constraints), profile("e-commerce", ["e-commerce"])).hosting;
+    expect(hosting({ mustUse: ["WooCommerce", "Django"] })).not.toMatch(/Medusa/);
+    expect(hosting({ preferredStack: "WordPress + WooCommerce" })).not.toMatch(/Medusa/);
+    expect(hosting({ mustUse: ["Medusa", "Laravel"] })).toMatch(/\(plus Node hosting for Medusa\)$/);
+    expect(hosting({ preferredStack: "Laravel with Medusa" })).toMatch(/\(plus Node hosting for Medusa\)$/);
+    expect(hosting({ mustUse: ["Laravel"] })).toMatch(/\(plus Node hosting for Medusa if it is chosen\)$/);
+  });
+
+  it.each<[string, Constraints, ProjectProfile]>([
+    ["preferredStack and mustUse WordPress", { preferredStack: "WordPress", mustUse: ["WordPress"] }, profile("blog-content", ["blog"])],
+    ["mustUse WordPress alone", { mustUse: ["WordPress"] }, profile("blog-content", ["blog"])],
+    ["mustUse WordPress in a shop", { mustUse: ["WordPress"] }, profile("e-commerce", ["e-commerce", "blog"])],
+  ])("the rule-based CMS line is superseded with %s", (_, constraints, planProfile) => {
+    const stack = selectStack(brief(constraints), planProfile);
+    expect(activeLines(stack.rationale).some((line) => /^(?:Git-based|Headless) CMS/.test(line))).toBe(false);
+    expect(stack.rationale.filter((line) => /^Superseded.*: (?:Git-based|Headless) CMS/.test(line))).toHaveLength(1);
+  });
+
+  it("must not regress: a required CMS the rules already chose keeps its line", () => {
+    const stack = selectStack(brief({ mustUse: ["Decap CMS"] }), profile("blog-content", ["blog"]));
+    expect(activeLines(stack.rationale).some((line) => line.startsWith("Git-based CMS"))).toBe(true);
+  });
+});
+
+describe("001: two required frameworks of one kind are described truthfully", () => {
+  const stackOf = (...mustUse: string[]) => selectStack(brief({ mustUse }), profile());
+
+  it("[Django, Laravel]: the replaced one is required, not rule-based", () => {
+    const stack = stackOf("Django", "Laravel");
+    expect(stack.alternatives.slice(0, 2)).toEqual(["Laravel (required by constraints.mustUse)", "Astro (rule-based recommendation)"]);
+    expect(stack.constraintNotes[1]).toMatch(/^Django is required by constraints\.mustUse and replaces the required Laravel;/);
+  });
+
+  it("[Nuxt, Astro]: the rules' own choice is no alternative to itself", () => {
+    const stack = stackOf("Nuxt", "Astro");
+    expect(stack).toMatchObject({ framework: "Astro", overridden: false });
+    expect(stack.alternatives[0]).toBe("Nuxt (required by constraints.mustUse)");
+    expect(stack.alternatives).not.toContain("Astro (rule-based recommendation)");
+  });
+
+  it("[Nuxt, Django, Laravel]: one back end, the other an alternative", () => {
+    const stack = stackOf("Nuxt", "Django", "Laravel");
+    expect(stack.framework).toBe("Nuxt with Django");
+    expect(stack.alternatives).toContain("Laravel (required by constraints.mustUse)");
+    expect(stack.rationale.join(" ")).not.toMatch(/Django the back end/);
+    expect(stack.constraintNotes[2]).toBe(
+      "Django is required by constraints.mustUse and replaces the required Laravel as the back end of Nuxt.",
+    );
+  });
+});

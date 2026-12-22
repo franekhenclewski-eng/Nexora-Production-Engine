@@ -151,6 +151,33 @@ describe("excludedCapabilities", () => {
     ["No customer login", ["user-accounts"]],
     ["No newsletter sign-up", ["newsletter"]],
     ["No translations", ["multilingual"]],
+    ["No multilingual support", ["multilingual"]],
+    ["No login area", ["user-accounts"]],
+    ["No file downloads", ["file-downloads"]],
+    ["No live chat on the website", ["live-chat"]],
+    // Polish genitives after "bez" and "brak".
+    ["Bez kont", ["user-accounts"]],
+    ["Bez kont klientów", ["user-accounts"]],
+    ["Brak kont użytkowników", ["user-accounts"]],
+    ["Bez panelu klienta", ["user-accounts"]],
+    ["Bez strefy klienta", ["user-accounts"]],
+    ["Bez tłumaczeń", ["multilingual"]],
+    ["Bez galerii zdjęć", ["gallery"]],
+    // "Without login" after the wanted thing says how it works; a clause of its own rules accounts out.
+    ["Contact form without login", []],
+    ["Live chat without login", []],
+    ["Pobieranie cennika bez logowania", []],
+    ["Contact form, no user accounts", ["user-accounts"]],
+    ["Site without login", ["user-accounts"]],
+    // One place, day or audience, and one provider, are not the whole capability.
+    ["No contact form on the home page", []],
+    ["No newsletter sign-up on the home page", []],
+    ["No bookings on Sundays", []],
+    ["No login for the public pages", []],
+    ["No account needed to download the brochure", []],
+    ["No Google Maps", []],
+    ["No Stripe", []],
+    ["No Shopify", []],
   ])("%s rules out %j", (feature, expected) => {
     expect(excludedCapabilities(normalizeFeatures([feature]))).toEqual(expected);
   });
@@ -166,6 +193,10 @@ describe("capability-conflict", () => {
     ["a feature that keeps another capability", ["Newsletter sign-up", "Contact form, no newsletter"], {}],
     ["a shop feature that rules out the newsletter", ["Newsletter sign-up", "Online shop with product catalogue and cart, no newsletter"], {}],
     ["a feature with a break word", ["Online shop with checkout", "Blog but no online shop"], {}],
+    ["Polish genitive accounts", ["Bez kont użytkowników", "Konta użytkowników"], {}],
+    ["a Polish client zone", ["Client zone with login", "Bez strefy klienta"], {}],
+    ["Polish translations", ["Bez tłumaczeń", "Strona w dwóch językach"], {}],
+    ["a customer login next to a staff login", ["Staff login", "Customer login", "No customer accounts"], {}],
   ])("is raised when %s requires what a feature rules out", (_, features, extra) => {
     expect(conflicts(buildPlan(brief(features, extra)))).toContain("capability-conflict");
   });
@@ -196,8 +227,25 @@ describe("capability-conflict", () => {
     ["one language version ruled out next to a multilingual site", ["Multilingual site", "No English version"]],
     ["negated form spam next to a contact form", ["Blog", "Contact form", "No contact form spam"]],
     ["negated shop discounts next to a shop", ["Online shop", "No shop discounts"]],
+    ["a form without login next to accounts", ["Online shop", "Customer accounts", "Contact form without login"]],
+    ["Polish downloads without login next to a client zone", ["Pobieranie cennika bez logowania", "Strefa klienta z logowaniem"]],
+    ["downloads without registration next to a portal", ["Download price list without registration", "Client portal with login"]],
+    ["donations without an account next to accounts", ["Donate without an account", "Donor accounts with donation history"]],
+    ["a form ruled out on one page", ["Contact form on the contact page", "No contact form on the home page"]],
+    ["a Polish gallery ruled out on one page", ["Galeria realizacji", "Bez galerii na stronie głównej"]],
+    ["bookings ruled out on one day", ["Online booking", "No bookings on Sundays"]],
+    ["login ruled out for some pages", ["Client login", "No login for the public pages"]],
+    ["staff accounts next to ruled-out customer accounts", ["No customer accounts", "Staff login to the admin panel"]],
+    ["Polish staff accounts next to ruled-out customer accounts", ["Bez kont klientów", "Logowanie dla pracowników"]],
+    ["another map provider", ["Mapa dojazdu OpenStreetMap", "Bez Google Maps"]],
+    ["another payment provider", ["Online donations", "No Stripe", "Payments via PayU"]],
+    ["another shop platform", ["Online shop", "No Shopify"]],
   ])("is not raised for %s", (_, features) => {
     expect(conflicts(buildPlan(brief(features)))).toEqual([]);
+  });
+
+  it("is not raised for a ruled-out provider next to another one in constraints.mustUse", () => {
+    expect(conflicts(buildPlan(brief(["Online donations", "No Stripe"], { constraints: { mustUse: ["PayU"] } })))).toEqual([]);
   });
 });
 
@@ -207,6 +255,7 @@ describe("project-type-conflict", () => {
     ["marketing-site", "Sklep internetowy"],
     ["portfolio", "Client login"],
     ["blog-content", "Member accounts"],
+    ["landing-page", "Magic link login"],
   ])("is raised for an explicit %s with %s", (type, feature) => {
     expect(conflicts(buildPlan(brief([feature], { type })))).toEqual(["project-type-conflict"]);
   });
@@ -219,6 +268,9 @@ describe("project-type-conflict", () => {
     [undefined, "Online shop"],
     ["landing-page", "Contact form"],
     ["portfolio", "Newsletter sign-up"],
+    // A link to a login in another system builds no accounts.
+    ["landing-page", "Login link to the app"],
+    ["marketing-site", "Link do logowania do systemu zamówień"],
   ])("is not raised for %s with %s", (type, feature) => {
     expect(conflicts(buildPlan(brief([feature], type ? { type } : {})))).toEqual([]);
   });
@@ -257,6 +309,11 @@ describe("preferred-stack-conflict", () => {
     ["React", ["Next.js"]],
     ["Astro + Sanity", ["WordPress"]],
     ["Next.js with Shopify", ["Next.js", "BigCommerce"]],
+    ["Next.js with Laravel", ["Django"]],
+    ["Astro or Nuxt", ["Next.js"]],
+    // The required platform is the one it rules out.
+    ["Next.js, not WordPress", ["WordPress"]],
+    ["Astro instead of WordPress", ["WordPress"]],
   ])("is raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([
       "preferred-stack-conflict",
@@ -270,6 +327,21 @@ describe("preferred-stack-conflict", () => {
     ["Astro + WordPress", ["WordPress"]],
     ["SvelteKit", []],
     ["Next.js", ["Shopify", "Stripe"]],
+    // A front end and its back end, split across the two fields.
+    ["Next.js front end", ["Django backend"]],
+    ["Django backend", ["Next.js"]],
+    ["React", ["Django"]],
+    // Spellings the stack rules read as the required framework.
+    ["Next", ["Next.js"]],
+    ["next 14", ["Next.js"]],
+    ["Next 14 App Router", ["Next.js"]],
+    ["NuxtJS", ["Nuxt"]],
+    ["Nuxt", ["NuxtJS"]],
+    ["Svelte Kit", ["SvelteKit"]],
+    // A platform it rules out fills no layer; one fitting alternative is enough.
+    ["Next.js, not WordPress", ["Sanity"]],
+    ["No WordPress", ["Next.js"]],
+    ["WordPress or Astro", ["Astro"]],
   ])("is not raised for preferredStack %s with mustUse %j", (preferredStack, mustUse) => {
     expect(conflicts(buildPlan(brief(["Contact form"], { constraints: { preferredStack, mustUse } })))).toEqual([]);
   });
@@ -322,6 +394,23 @@ describe("domain and hosting gaps", () => {
     expect(domain?.question).toContain("do you own a domain for the new website");
     expect(domain?.question).toContain(new URL(existingWebsite).hostname);
     expect(domain?.assumption).not.toMatch(/reused/);
+  });
+
+  it.each(["https://www.fabrikam.example/pl/", "https://www.fabrikam.example/en-GB", "https://www.fabrikam.example/index.html"])(
+    "reads the start page %s as the client's own domain",
+    (existingWebsite) => {
+      expect(gap(buildPlan(brief(["Contact form"], { business: { existingWebsite } })), "domain")).toMatchObject({
+        severity: "optional",
+        question: "Is the current domain (www.fabrikam.example) kept for the new website?",
+      });
+    },
+  );
+
+  it("does not claim that a page below the start page is on someone else's domain", () => {
+    const plan = buildPlan(brief(["Contact form"], { business: { existingWebsite: "https://www.fabrikam.example/clinic" } }));
+    expect(gap(plan, "domain")?.question).toContain("may not be on a domain of its own");
+    const shared = buildPlan(brief(["Contact form"], { business: { existingWebsite: "https://fabrikam.wixsite.com/pl/" } }));
+    expect(gap(shared, "domain")?.severity).toBe("important");
   });
 
   it("assumes reuse of a described existing site's domain without a URL", () => {

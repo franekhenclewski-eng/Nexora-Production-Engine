@@ -2198,6 +2198,9 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["No hidden fees", "excluded"],
     // Every clause negated: the bespoke one and the capability one.
     ["No AI configurator, no newsletter", "excluded"],
+    // "needed" at the end of the negation, or before a time word only, names nothing wanted.
+    ["No AI configurator needed", "excluded"],
+    ["No AI configurator needed yet", "excluded"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });
@@ -2224,6 +2227,13 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["No-frills AI configurator", "custom"],
     ["No fuss quote calculator", "custom"],
     ["No obligation quote calculator", "custom"],
+    ["No commitment price calculator", "custom"],
+    ["No stress mortgage calculator", "custom"],
+    ["No risk savings calculator", "custom"],
+    ["Bez ryzyka kalkulator zwrotów", "custom"],
+    ["Bez zobowiązań kalkulator ceny", "custom"],
+    // "required" closes the negated phrase: what follows it is wanted.
+    ["No tools required kitchen configurator", "custom"],
     // A negated fee followed by more wording negates the fee only (as "No booking fees" keeps booking).
     ["No hidden fees price calculator", "custom"],
     ["Bez prowizji kalkulator wyceny", "custom"],
