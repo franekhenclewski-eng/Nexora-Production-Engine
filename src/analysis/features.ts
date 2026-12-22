@@ -2113,10 +2113,16 @@ const REFUSED_WORK =
 const NEEDED_WORD = /^(?:needed|required|necessary)$/;
 /**
  * Words after NEEDED_WORD that start a time, a place or a courtesy ("No calculator needed yet",
- * "... needed before launch", "... required any longer") and name nothing wanted.
+ * "... required any longer") and name nothing wanted.
  */
 const NEEDED_WHEN =
-  /^(?:yet|now|right|at|in|initially|before|after|until|till|by|during|today|currently|anymore|any|longer|this|here|as|either|please|thanks|thank)$/;
+  /^(?:yet|now|right|at|in|initially|today|currently|anymore|any|longer|this|here|as|either|please|thanks|thank)$/;
+/**
+ * The words after NEEDED_WORD when they are only a time ("... needed before launch", "... until
+ * spring 2027"). Any other noun may be the wanted feature ("No email required after the quiz").
+ */
+const NEEDED_UNTIL =
+  /^(?:before|after|until|till|by|during)(?: (?:the|our|a|next|first|soft|official|early|late))*(?: (?:launch|go live|start|opening|release|pilot|phase|stage|beta|mvp|then|later|today|tomorrow|day|week|month|quarter|year|season|spring|summer|autumn|winter|christmas|easter|january|february|march|april|may|june|july|august|september|october|november|december|\d+))+$/;
 
 /**
  * True when a whole normalized clause is the scope of a leading negation of wording that names no
@@ -2156,7 +2162,8 @@ function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
         index > 0 &&
         index < scope.length - 1 &&
         NEEDED_WORD.test(word) &&
-        !NEEDED_WHEN.test(scope[index + 1] ?? ""),
+        !NEEDED_WHEN.test(scope[index + 1] ?? "") &&
+        !NEEDED_UNTIL.test(scope.slice(index + 1).join(" ")),
     )
   ) {
     return false;

@@ -2231,6 +2231,9 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["No configurator needed today", "excluded"],
     ["No configurator required any longer", "excluded"],
     ["No configurator needed this year", "excluded"],
+    ["No configurator needed after the launch", "excluded"],
+    ["No configurator needed during the pilot", "excluded"],
+    ["No configurator needed until spring 2027", "excluded"],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });
@@ -2264,6 +2267,12 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["Bez zobowiązań kalkulator ceny", "custom"],
     // "required" closes the negated phrase: what follows it is wanted.
     ["No tools required kitchen configurator", "custom"],
+    // So does a preposition of time that names the feature itself, not a time.
+    ["No email required after the quiz", "custom"],
+    ["No paperwork required during the configurator", "custom"],
+    ["No paperwork needed before the quiz", "custom"],
+    ["No tools required by the configurator", "custom"],
+    ["No email required after launch quiz", "custom"],
     // A negated fee followed by more wording negates the fee only (as "No booking fees" keeps booking).
     ["No hidden fees price calculator", "custom"],
     ["Bez prowizji kalkulator wyceny", "custom"],
