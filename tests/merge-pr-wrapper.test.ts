@@ -1727,10 +1727,10 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).toMatch(new RegExp(`${escapeRe(AS_PARSED)}step \\d+ \\(uses "actions/[a-z-]+@[^"]+"\\) ${escapeRe(parsedProblem)}`));
   });
 
-  it("accepts setup steps with only the allowed inputs, or none, at a version tag", () => {
+  it("accepts setup steps with only the inputs they need at a version tag", () => {
     const result = editCi((t) =>
       t
-        .replace(CHECKOUT_WITH, "")
+        .replace(CHECKOUT_WITH, `        with:\n${PERSIST}`)
         .replace(`uses: ${SETUP_NODE}`, "uses: actions/setup-node@v99.1.0")
         .replace(NODE_VERSION, "          node-version: 22\n"),
     );
@@ -1756,15 +1756,23 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).not.toContain(`${AS_PARSED}step 1`);
   });
 
-  it("accepts persist-credentials: false alone, with trailing blanks, or left out", () => {
-    for (const edit of [
-      (t: string) => t.replace(CHECKOUT_WITH, `        with:\n${PERSIST}`),
-      (t: string) => t.replace(PERSIST, "          persist-credentials: false  \n"),
-      (t: string) => t.replace(PERSIST, ""),
-    ]) {
-      const result = editCi(edit);
+  it("accepts persist-credentials: false alone or with trailing blanks", () => {
+    for (const persist of [PERSIST, "          persist-credentials: false  \n"]) {
+      const result = editCi((t) => t.replace(CHECKOUT_WITH, `        with:\n${persist}`));
       expect(result, result.output).toMatchObject({ status: 0 });
     }
+  });
+
+  // GF-0077: with the input left out, actions/checkout keeps the job token in .git/config (its default is true).
+  it.each<[string, (text: string) => string]>([
+    ["persist-credentials left out", (t) => t.replace(PERSIST, "")],
+    ["no inputs at all", (t) => t.replace(CHECKOUT_WITH, "")],
+  ])("refuses the verify job's checkout with %s, in both readings (GF-0077)", (_label, edit) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    const problem = "does not set with: persist-credentials, which defaults to true; it must be false";
+    expect(result.output).toMatch(new RegExp(`${escapeRe(ORDER)}the step at line \\d+ \\(uses "${escapeRe(CHECKOUT)}"\\) ${escapeRe(problem)}`));
+    expect(result.output).toContain(`${AS_PARSED}step 1 (uses "${CHECKOUT}") ${problem}`);
   });
 
   it("sets persist-credentials: false on every actions/checkout step of this repository's workflows", () => {
@@ -1825,6 +1833,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["replaces the lockfile in an earlier step", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_STEP, `      - run: echo '{"lockfileVersion":3,"packages":{}}' > package-lock.json\n\n${DEV_AUDIT_STEP}`))],
     ["runs another action before the audit", beforeDevAudit("      - uses: example-org/prepare-audit@v1\n\n")],
     ["runs a step after the audit", (t) => `${t}\n      - run: echo done\n`],
+    ["leaves the job token in the audit job's checkout (GF-0077)", (t) => inDevAudit(t, (job) => job.replace("        with:\n          persist-credentials: false\n", ""))],
     ["checks out another ref for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          ref: main\n`))],
     ["checks out another repository for the audit", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, `${DEV_AUDIT_CHECKOUT}          repository: example-org/other\n`))],
     ["keeps the token in the audit job's checkout", (t) => inDevAudit(t, (job) => job.replace(DEV_AUDIT_CHECKOUT, DEV_AUDIT_CHECKOUT.replace("false", "true")))],

@@ -363,11 +363,20 @@ describe("ledger schema", () => {
       });
 
       it("a reopened entry that has a state gets state reopened and keeps its other optional fields", () => {
-        const optional = { origin: "pr-review", externalIds: ["review-1"], relatedTo: ["GF-0002"], resolvedAt: "2026-12-20" };
+        const optional = { origin: "pr-review", externalIds: ["review-1"], relatedTo: ["GF-0002"] };
         const before = parse({ ...first, ...optional, state: "not-actionable" }, { ...open, ...second });
         const after = recordReview(before, blockingReview(KEY1), DAY);
         expect(after.entries[0]).toMatchObject({ ...optional, status: "open", state: "reopened", blocking: true });
         expect(reopenedEntries(before, after).map((e) => e.id)).toEqual(["GF-0001"]);
+      });
+
+      it("a reopened entry loses its resolvedAt, and so do its duplicates and a detached one (GF-0078)", () => {
+        const resolvedAt = "2026-12-20";
+        const before = parse({ ...first, resolvedAt }, { ...duplicate, resolvedAt });
+        const both = recordReview(before, blockingReview(KEY1), DAY);
+        expect(both.entries.map((e) => [e.status, e.resolvedAt])).toEqual([["open", undefined], ["open", undefined]]);
+        const detached = recordReview(before, blockingReview(KEY2), DAY);
+        expect(detached.entries.map((e) => [e.status, e.resolvedAt])).toEqual([["false-positive", resolvedAt], ["open", undefined]]);
       });
 
       it("a reopened duplicate is detached from its canonical entry, which stays dismissed", () => {

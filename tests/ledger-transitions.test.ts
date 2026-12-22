@@ -166,6 +166,17 @@ describe("Part I P25 checkTransitions: the transitions of PART-I.md §4", () => 
     expect(change(was, { ...FIXED, history: [step(status, "reopened")] })).toEqual([]);
   });
 
+  it("follows a history of any length, to an accepted end and to a refused one (GF-0080)", () => {
+    const history = Array.from({ length: 10_000 }, (_, i) => (i % 2 === 0 ? step("fixed", "reopened") : step("reopened", "fixed")));
+    expect(change(FIXED, { ...FIXED, history })).toEqual([]);
+    expect(change(FIXED, { ...REFUTED, history })).toEqual([expect.stringContaining("fixed → false-positive")]);
+    // An open entry that became a duplicate without an item: the second reading stands to the end as well.
+    const followed = [step("open", "fixed"), ...Array.from({ length: 10_000 }, () => step("duplicate", "duplicate"))];
+    const base = ledgerOf(entry(1), entry(2));
+    const head = ledgerOf(entry(1, FIXED), entry(2, { ...FIXED, state: "duplicate", duplicateOf: "GF-0001", history: followed }));
+    expect(checkTransitions(base, head)).toEqual([]);
+  });
+
   it("one resolution does not turn into another without a reopen, and an item must start where the entry was", () => {
     expect(change(FIXED, REFUTED)).toEqual([expect.stringContaining("fixed → false-positive: a resolved entry changes only by a reopen")]);
     expect(change(FIXED, { ...REFUTED, history: [step("fixed", "false-positive")] })).toHaveLength(1);
