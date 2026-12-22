@@ -18,7 +18,7 @@ import {
 } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
 import { SERVICES, SUITES } from "./known-services.js";
-import { furtherLanguageFeatures } from "./locale.js";
+import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
 import { isDynamicProfile } from "./profile.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
@@ -1262,6 +1262,33 @@ export function analyzeGaps(
       question: "Which language versions should the website have?",
       assumption: `Website language(s): ${profile.locales.join(", ")} (first is primary), inferred from the brief.`,
     });
+  } else {
+    // One given locale is the primary, to which resolveLocales may add languages: never without saying so.
+    const given = new Set(brief.project.locales.map(canonicalLocale));
+    const added = profile.locales.filter((locale) => !given.has(locale));
+    const missing = unplannedLanguages(features, profile.locales);
+    const planned =
+      `Website language(s): ${profile.locales.join(", ")} (first is primary)` +
+      (added.length > 0
+        ? `. project.locales names only the first; ${added.join(", ")} was added because the features ask for further languages`
+        : ", as project.locales lists them");
+    if (missing.length > 0) {
+      gaps.push({
+        id: "locales",
+        field: "project.locales",
+        severity: "important",
+        question: `The features name a language that project.locales leaves out (${missing.join(", ")}). Should the website have it?`,
+        assumption: `${planned}; ${missing.join(", ")} is not planned until the client confirms it.`,
+      });
+    } else if (added.length > 0) {
+      gaps.push({
+        id: "locales",
+        field: "project.locales",
+        severity: "optional",
+        question: "Which language versions should the website have?",
+        assumption: `${planned}.`,
+      });
+    }
   }
 
   if (!brief.constraints?.budgetTier) {
@@ -1503,7 +1530,7 @@ export function analyzeGaps(
       id: "domain",
       field: "business.domain",
       severity: "important",
-      question: `The current website (${existingWebsite}) may not be on a domain of its own: do you own a domain for the new website, or should one be registered?`,
+      question: `The current website (${existingWebsite.split(/[?#]/)[0]}) may not be on a domain of its own: do you own a domain for the new website, or should one be registered?`,
       assumption: "The client owns or will purchase the domain; any purchase remains the client's decision.",
     });
   } else if (!domainGiven) {

@@ -1,0 +1,96 @@
+/**
+ * Planning time of large briefs (docs/architecture/OVERVIEW.md, "Planning time"). The time must grow with the length of
+ * the brief, not with its square: a refusal used to read the rest of its feature again. So the same amount of text is
+ * planned in short and in long features, on the machine that runs the test: a slow runner does not fail it. The bounds in
+ * seconds are far above what is measured.
+ */
+import { performance } from "node:perf_hooks";
+import { describe, expect, it } from "vitest";
+import { buildPlan } from "../src/index.js";
+import type { ProjectBrief } from "../src/index.js";
+
+const WANTED = ["blog", "shop", "chat", "newsletter", "booking", "gallery", "map", "forum", "login", "payments", "search", "reviews"];
+const REFUSED = WANTED.map((name) => `no ${name}`);
+const REFUSED_PL = ["bloga", "sklepu", "czatu", "newslettera", "rezerwacji", "galerii", "mapy", "logowania", "płatności", "wyszukiwarki"].map((name) => `bez ${name}`);
+const MIXED = REFUSED.flatMap((text, index) => [text, REFUSED_PL[index % REFUSED_PL.length] ?? "", WANTED[(index + 5) % WANTED.length] ?? ""]);
+const PLAIN = ["responsive", "layout", "for", "visitors", "with", "photos", "of", "our", "work", "and", "a", "short", "story"];
+
+const NINE = ["no blog, shop, chat, gallery, map, login, search, booking or newsletter"];
+
+/** A text of at most `length` characters that goes round the words. */
+function text(words: readonly string[], separator: string, length: number, start: number): string {
+  let result = "";
+  for (let index = start; ; index++) {
+    const next = `${result}${result === "" ? "" : separator}${words[index % words.length] ?? ""}`;
+    if (next.length > length) return result;
+    result = next;
+  }
+}
+
+const brief = (features: string[], more: Partial<ProjectBrief> = {}): ProjectBrief => ({
+  project: { name: "Studio", purpose: "Company website" },
+  goals: { primaryOutcome: "Enquiries" },
+  audience: { primary: "Clients" },
+  features,
+  ...more,
+});
+const features = (words: readonly string[], separator: string, count: number, length: number): ProjectBrief =>
+  brief(Array.from({ length: count }, (_, index) => `F${index} ${text(words, separator, length - 6, index)}`));
+
+const planningTime = (of: ProjectBrief): number => {
+  const start = performance.now();
+  buildPlan(of);
+  return performance.now() - start;
+};
+
+/** The best of three runs of each, in turns, so that neither a pause nor a load that starts in between counts for one of them. */
+function bestTimes(first: ProjectBrief, second: ProjectBrief): [number, number] {
+  const runs = [1, 2, 3].map(() => [planningTime(first), planningTime(second)] as const);
+  return [Math.min(...runs.map((run) => run[0])), Math.min(...runs.map((run) => run[1]))];
+}
+
+const CASES: readonly [string, readonly string[], string][] = [
+  ["wanted things in a list", WANTED, ", "],
+  ["the same refusal again and again", ["no blog"], " "],
+  ["refusals with commas", REFUSED, ", "],
+  ["refusals without punctuation", REFUSED, " "],
+  ["refusals in sentences of their own", REFUSED, ". "],
+  ["a long refused list", ["blog", "shop", "chat"], " or no "],
+  ["lists of nine refused things", NINE, ". "],
+  ["Polish refusals without punctuation", REFUSED_PL, " "],
+  ["Polish and English, wanted and refused", MIXED, " "],
+  ["Polish and English, wanted and refused, with dashes", MIXED, " - "],
+];
+
+describe("planning time", () => {
+  it.each(CASES)("grows with the length of a feature: %s", { timeout: 60_000 }, (_, words, separator) => {
+    const [short, long] = bestTimes(features(words, separator, 80, 250), features(words, separator, 10, 2000));
+    // The same amount of text. With one refusal reading the rest of its feature again, the long form takes twice as long and more.
+    expect(long).toBeLessThan(1.6 * short + 50);
+  });
+
+  it("grows with the number of features", { timeout: 60_000 }, () => {
+    planningTime(features(MIXED, " ", 10, 500));
+    const few = planningTime(features(MIXED, " ", 20, 500));
+    const many = planningTime(features(MIXED, " ", 80, 500));
+    expect(many).toBeLessThan(8 * few + 300);
+  });
+
+  it("grows with the length of the notes", { timeout: 60_000 }, () => {
+    const notes = (length: number): ProjectBrief => brief(WANTED, { notes: text(MIXED, ", ", length, 0) });
+    planningTime(notes(5000));
+    const short = planningTime(notes(5000));
+    expect(planningTime(notes(20_000))).toBeLessThan(8 * short + 300);
+  });
+
+  it("the largest list of ordinary features is planned within five seconds", () => {
+    expect(planningTime(features(PLAIN, " ", 200, 2000))).toBeLessThan(5000);
+  });
+
+  it.each([
+    ["Polish and English without punctuation", MIXED, " "],
+    ["lists of nine", NINE, ". "],
+  ])("the largest list full of refusals is planned within thirty seconds: %s", { timeout: 60_000 }, (_, words, separator) => {
+    expect(planningTime(features(words, separator, 200, 2000))).toBeLessThan(30_000);
+  });
+});

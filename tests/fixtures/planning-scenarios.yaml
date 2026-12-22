@@ -247,7 +247,7 @@
 - id: 26-pl-uwagi-przecza
   kind: requirement outside the features
   code: 0
-  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [notes-requirements], named: [po niemiecku]}
+  expect: {type: marketing-site, locales: [pl], capabilities: [payments, booking, gallery], gaps: [notes-requirements], named: ["language: de"]}
   brief:
     project: {name: Agroturystyka Modrzew, purpose: Strona gospodarstwa agroturystycznego.}
     goals: {primaryOutcome: Więcej rezerwacji noclegów}
@@ -293,3 +293,33 @@
     audience: {primary: Mieszkańcy osiedla, regions: [Polska]}
     features: [Logowanie mieszkańców, Zgłaszanie usterek ze zdjęciem i statusem, Podgląd salda czynszu z systemu księgowego, Płatność czynszu online, Aktualności, Dokumenty do pobrania, Wersja ukraińska]
     constraints: {budgetTier: high, hosting: serwer spółdzielni, mustUse: [Laravel, PayU]}
+- id: 31-en-repeated-requirements
+  kind: repeated requirements
+  code: 0
+  expect: {type: marketing-site, locales: [en], capabilities: [contact-form, booking, blog], excluded: 1}
+  brief:
+    project: {name: Ashdown Kennels, purpose: Website for a dog boarding house.}
+    goals: {primaryOutcome: More boarding bookings}
+    audience: {primary: Dog owners, regions: [United Kingdom]}
+    features: [Contact form, contact form., CONTACT FORM, Online booking of a stay, Booking online for a stay, Blog, A blog with news, No online shop, "no online shop!"]
+    notes: We need a contact form. Again, a contact form is a must. Please, no online shop.
+- id: 32-pl-haslo-w-uwagach
+  kind: sensitive information
+  code: 1
+  expect: {error: [line 2 looks like it holds, → at notes], hidden: [klon2019]}
+  brief:
+    project: {name: Tartak Klon, purpose: Przebudowa strony tartaku.}
+    goals: {primaryOutcome: Więcej zapytań o wycenę}
+    audience: {primary: Firmy budowlane, regions: [Polska]}
+    features: [Formularz kontaktowy, Galeria realizacji]
+    notes: "Strona ma być gotowa na wiosnę.\nHasło do obecnego panelu: klon2019\nProsimy o kontakt mailowy."
+- id: 33-pl-duzy-projekt-mieszany
+  kind: large project in two languages
+  code: 2
+  expect: {type: e-commerce, locales: [pl, en, de], capabilities: [blog, contact-form, e-commerce, file-downloads, gallery, maps, multilingual, newsletter, payments, search, user-accounts], excluded: 4, custom: [custom-feature-kalkulator-nawozow, custom-feature-product-configurator-for-greenhouses, custom-feature-order-history-export-to-our-erp], blocking: [payment-provider]}
+  brief:
+    project: {name: Hurtownia Brzoza, purpose: Sklep i serwis hurtowni ogrodniczej z blogiem i katalogiem.}
+    goals: {primaryOutcome: Sprzedaż hurtowa online, kpis: [200 zamówień miesięcznie, 30% klientów z zagranicy]}
+    audience: {primary: Sklepy ogrodnicze, regions: [Polska, Niemcy]}
+    features: [Sklep internetowy, Płatności online, Konta klientów hurtowych, Wyszukiwarka produktów, Blog ogrodniczy, Galeria realizacji, Newsletter, Mapa dojazdu, Formularz kontaktowy, Pliki do pobrania, "Wersje językowe: PL, EN, DE", O nas, FAQ, Regulamin, Polityka prywatności, Kalkulator nawozów, Product configurator for greenhouses, Order history export to our ERP, Opening hours, Team page, No live chat, Bez rezerwacji online, No forum, Bez programu lojalnościowego]
+    notes: Zależy nam na szybkiej stronie. The catalogue changes every season.

@@ -1,7 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 import { containsTerm, languageClauses, normalizeText, siteLanguages } from "./features.js";
-import { LANGUAGE_NAMES, languageCodes } from "./languages.js";
+import { COUNTRY_CODES, LANGUAGE_NAMES, languageCodes } from "./languages.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
 
@@ -107,7 +107,61 @@ function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   return tags;
 }
 
-const languageOf = (tag: string): string => tag.split("-")[0] ?? tag;
+/** Tags that name a language of LANGUAGE_NAMES in another way: the two Norwegian ones, and country codes. */
+const SAME_LANGUAGE: Readonly<Record<string, string>> = { nb: "no", nn: "no", ...COUNTRY_CODES };
+
+const languageOf = (tag: string): string => {
+  const language = tag.split("-")[0] ?? tag;
+  return SAME_LANGUAGE[language] ?? language;
+};
+
+const LANGUAGE = `(?:${LANGUAGE_NAMES.flatMap(([, names]) => names).join("|").replaceAll("*", "[a-z]*")})(?![a-z0-9])`;
+const NEXT_LANGUAGE = `(?: (?:(?:and|i|oraz|&) )?(?:(?:also|in|po|w jezyku) )?${LANGUAGE})`;
+const LANGUAGES = `${LANGUAGE}${NEXT_LANGUAGE}*`;
+/**
+ * Where a clause names languages of the site: it is a list of them, two stand together, one stands with "version", or
+ * one ends it after "in" or "with". Any other name may say what the site is about ("Multilingual blog about Italian cuisine").
+ */
+const SITE_LANGUAGES = new RegExp(
+  `^(?:(?:and|also|plus|i|oraz|takze|rowniez) )*${LANGUAGES}(?: (?:too|as well|later|tez|takze|rowniez|pozniej))?$|(?<![a-z0-9])(?:${LANGUAGE}${NEXT_LANGUAGE}+|${LANGUAGES}(?: language)? versions?(?![a-z0-9])|` +
+    `wersj[a-z]*(?: (?:jezykow[a-z]*|strony|witryny|serwisu))* ${LANGUAGES}|${LANGUAGE} wersj[a-z]*|(?:in|into|with|incl|including|po|w jezyku) ${LANGUAGES}$)`,
+  "g",
+);
+/**
+ * A clause that refuses a language ("but not in German", "without German"). The refusal stands before the language:
+ * elsewhere it is about something else ("German version without Google Translate", "not only in English but also in German").
+ */
+const REFUSES_LANGUAGE = new RegExp(
+  `(?<![a-z0-9])(?:no|not|without|except|excluding|bez|brak|nie)(?: (?:need|for|in|into|an?|the|any|po|w|jezyku|wersj[a-z]*))* ${LANGUAGE}`,
+);
+
+/** The languages that others replace ("Ukrainian version instead of a Russian version"), as far as the clause names them there. */
+const BEFORE_REPLACED =
+  "(?:(?:an?|the|our|current|existing|old|previous|(?:version|one)(?= in )|(?:nasz|obecn|dotychczasow|istniejac|poprzedni|aktualn|star)ej|wersji(?! [a-z]+a(?![a-z0-9]))|w jezyku|po|in) )*";
+const REPLACED_LANGUAGES = new RegExp(
+  `(?:^| )(?:instead of|zamiast) ${BEFORE_REPLACED}${LANGUAGE}(?: (?:(?:or|lub) ${BEFORE_REPLACED}|(?:and|i|oraz|&) (?:(?:in|po|wersji) )?)${LANGUAGE})*(?: (?:versions?|one|wersji)(?![a-z0-9]))?`,
+  "g",
+);
+
+/** The languages that the multilingual features plainly name for the site, for a question: fewer than namedLanguages reads. */
+function plainlyNamedLanguages(features: readonly NormalizedFeature[]): string[] {
+  const texts = features
+    .filter((feature) => feature.capabilities.includes("multilingual"))
+    .flatMap((feature) => languageClauses(feature.source))
+    .map((clause) => clause.replace(REPLACED_LANGUAGES, " ").replace(/ {2,}/g, " ").trim())
+    .filter((clause) => !REFUSES_LANGUAGE.test(clause))
+    .flatMap((clause) => clause.match(SITE_LANGUAGES) ?? []);
+  const words = texts.flatMap((text) => text.split(" "));
+  return words.flatMap((word) => LANGUAGE_NAMES.find(([, names]) => containsTerm(word, names))?.[0] ?? []);
+}
+
+/** Languages that the features name for the site and that are not among its locales, as when the brief lists others. */
+export function unplannedLanguages(features: readonly NormalizedFeature[], locales: readonly string[]): string[] {
+  const planned = new Set(locales.map(languageOf));
+  const listed = features.flatMap((feature) => languageCodes(feature.source) ?? []);
+  const named = [...listed, ...plainlyNamedLanguages(features), ...siteLanguages(features).map(({ tag }) => tag)];
+  return [...new Set(named)].filter((tag) => !planned.has(tag));
+}
 
 /**
  * The features that plainly state a further language of the site ("Website in English" in a Polish brief). Only

@@ -138,11 +138,11 @@ const REBUILD_LEAD =
   "(?:(?:kompleksow|calkowit|gruntown|peln|planowan|potrzebn|konieczn)[a-z]*(?: jest)?|projekt|celem jest|cel|chcemy|chce|chcielibysmy|planujemy|potrzebujemy|zlecamy|stworzenie|przygotowanie|wykonanie) ";
 const REBUILD =
   "(?:przebudow(?:a|e|y|ac)|odswiez(?:enie|enia|yc)|z?moderniz(?:acja|acje|acji|owac)|migracj[aei]|przeprojektowa(?:nie|nia|c)|unowoczesni(?:enie|enia|c)|redesign|now(?:a wersja|a wersje|ej wersji))";
-/** One site: "przebudowa stron internetowych" is what an agency sells, "serwis samochodowy" and "witryna sklepowa" are places. "Aut" also opens "autoryzowany" and "automatyki", but not "autorski". */
+/** One site: "przebudowa stron internetowych" is what an agency sells, "serwis samochodowy" and "witryna sklepowa" are places. The "aut-" words are listed whole: a site's name may begin so, too ("serwisu autohandel.pl"). */
 const ONE_SITE =
   "(?:(?:naszej|naszego|calej|calego|firmowej|firmowego|nasza|cala|firmowa|nasz|caly|firmowy) )?" +
   "(?:stron[ye]|witryn[ye](?! (?:sklepow|wystawow|chlodnicz))|portalu?|(?:sklepu?|serwisu?) (?:internetow|online|www)[a-z]*|" +
-  "serwisu?(?! (?:samochod|motoryz|motocykl|rower|komputer|narciar|opon|agd|rtv|gsm|telefon|sprzet|aut(?!or(?!yz))|napraw|techniczn|pogwarancyjn|klimatyz|grzewcz|maszyn|urzadzen)))(?![a-z])";
+  "serwisu?(?! (?:samochod|motoryz|motocykl|rower|komputer|narciar|opon|agd|rtv|gsm|telefon|sprzet|auta?(?![a-z0-9])|autoryzowan|automatyk|automatow|autobus|autokar|napraw|techniczn|pogwarancyjn|klimatyz|grzewcz|maszyn|urzadzen)))(?![a-z])";
 /**
  * The work on the client's one site as what the text is about ("Przebudowa strony hotelu"): Polish needs no word for
  * "existing" there. Only at the start of a sentence, or after a spaced dash (" , ", see stripNegatedModernization):
@@ -163,14 +163,21 @@ const SITE_NOUN = "(?:website|online (?:shop|store)|(?<!(?:camp|building|constru
 const NOT_ORDERED =
   "(?! and (?!(?:an?|the|our|new) )(?:[a-z0-9]+ ){0,3}(?:agency|company|studio|services?|support packages|packages)(?= |$))" +
   "(?!(?: (?!(?:as|because|since|which|that|who|whose|where|so|it|one|after|current|old) )[a-z0-9]+){0,8} (?:firms|businesses|industry|sector|fee|was|were|been|done|not|out of scope|every|once)(?![a-z0-9]))";
+/** From 2026, the year of this rule, on: a year before it dates a finished work ("Website redesign in 2019"). */
+const YEAR_TO_COME = "20(?:2[6-9]|[3-9]\\d)";
+/** When the work is wanted ("next year", "in spring", "by the end of March 2027"); a wish for later counts as one for now. */
+const WHEN =
+  "(?: (?:later|soon|asap|(?:next|this|in|by|before|until|during|at|within)(?: (?:the|end|of|early|late|mid|near|next|this|a|few|coming|one|two|three|four|five|six|\\d{1,2}))* " +
+  "(?:(?:future|year|years|month|months|weeks?|quarter|season|spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december|q[1-4])" +
+  `(?: \\d{1,2})?(?:,? ${YEAR_TO_COME})?|${YEAR_TO_COME})))?`;
 /** The same in English: "Redesign of the hotel website", "Redesign our website", "Hotel website redesign". */
 const SITE_REBUILD_ENGLISH = new RegExp(
   "(?:^| [.:] |(?<!(?:(?:web|digital|seo|marketing|creative|web design) (?:agency|studio|company)|web ?designer|web developer|freelancer|case study)) , )" +
     "(?:(?:we|i) (?:want|need|would like|are looking for|am looking for|plan|are planning) )?" +
     "(?:(?:a|an|the|our|full|complete|total|planned|major|visual|partial|graphic) )*(?:" +
-    `${SITE_WORK} (?:and ${SITE_WORK} )?of (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}${SITE_NOUN}(?=[,:]| (?:for|of|with|and|to|in|from|on|so|into|focused|[.,:]) |$)|` +
-    `(?:to )?(?:redesign|rebuild|refresh|revamp|moderni[sz]e|migrate) (?:the|our|my) (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}?${SITE_NOUN}(?=[,:]| (?:for|of|with|and|to|from|so|[.,:]) |$)|` +
-    `(?:(?!(?:and|for|of|in|on|about|to|with|should|website|site|blog|page|portfolio|future|previous|last|we|you|that|which|who|does|do|not|no|without|offer(?:s|ing)?|promoting|presenting|provid(?:es?|ing)|sell(?:s|ing)?|deliver(?:s|ing)?|speciali[sz](?:es|ing)|doing) )[a-z0-9]+ ){0,4}?${SITE_NOUN} ${SITE_WORK}(?= (?:(?:for|of) (?:an?|the|our|my) |(?:with|and|to|from|project|as|because|since|so) |for (?![^.,:]*(?:[a-z]s|free|less|business)(?![a-z0-9]))|[.,:] )| project$|$))` +
+    `${SITE_WORK} (?:and ${SITE_WORK} )?of (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}${SITE_NOUN}(?=${WHEN}(?:[,:]| (?:for|of|with|and|to|in|from|on|so|into|focused|[.,:]) |$))|` +
+    `(?:to )?(?:redesign|rebuild|refresh|revamp|moderni[sz]e|migrate) (?:the|our|my) (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}?${SITE_NOUN}(?=${WHEN}(?:[,:]| (?:for|of|with|and|to|from|so|[.,:]) |$))|` +
+    `(?:(?!(?:and|for|of|in|on|about|to|with|should|website|site|blog|page|portfolio|future|previous|last|we|you|that|which|who|does|do|not|no|without|offer(?:s|ing)?|promoting|presenting|provid(?:es?|ing)|sell(?:s|ing)?|deliver(?:s|ing)?|speciali[sz](?:es|ing)|doing) )[a-z0-9]+ ){0,4}?${SITE_NOUN} ${SITE_WORK}(?=${WHEN}(?: (?:(?:for|of) (?:an?|the|our|my) |(?:with|and|to|from|project|as|because|since|so) |for (?![^.,:]*(?:[a-z]s|free|less|business)(?![a-z0-9]))|[.,:] )| project$|$)))` +
     NOT_ORDERED,
 );
 

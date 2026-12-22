@@ -3447,12 +3447,13 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "A brief in which a password or a key is recognized is refused by validateBrief, in any field, before anything is planned or written, so neither the report nor the JSON plan can hold it (src/brief/credentials.ts). The first fix, a filter in the Markdown report (4a7cd3d), left the JSON plan as it was and missed forms (GF-0120 to GF-0123); it is gone. The report no longer repeats the notes either. Not every secret can be recognized; OVERVIEW, Credentials and private data, says what is and what is not. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
       "rootCauseCategory": "security",
       "severityLevel": "high",
-      "resolution": "What looks like a password or a key in any text of the brief is replaced by a placeholder in the Markdown report (src/report/credentials.ts): known key formats, a private key block, a password in a web address, and a value after a word for a credential in English or Polish. It is done where the text is escaped, so the features, the purpose and the tables are covered, not only the notes that the finding names. The JSON plan keeps the brief as given, because its digest depends on it; OVERVIEW says so. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
       "evidence": [
-        "test:tests/markdown-escaping.test.ts › removes a private key of several lines",
-        "test:tests/markdown-escaping.test.ts › Hasło: 482913"
+        "test:tests/brief-credentials.test.ts › a live key of a payment provider",
+        "test:tests/brief-credentials.test.ts › a private key",
+        "test:tests/unplanned-requirements.test.ts › the report says that there are notes and what they are read for, but does not repeat them (GF-0113)"
       ]
     },
     {
@@ -3476,9 +3477,10 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "resolution": "Intended and documented at SUITES: HubSpot, Salesforce or Zendesk in constraints.mustUse does not say what it is for, so it is not presented as the provider of the newsletter, the chat or the form. The wish is not lost: the plan asks about it in the gap must-use-unplanned. The suggested change would name one suite as the provider of up to four things. A comment at the line says so now. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "resolution": "Intended and documented at SUITES: HubSpot, Salesforce or Zendesk in constraints.mustUse does not say what it is for, so it is not presented as the provider of the newsletter, the chat or the form. The wish is not lost: the plan asks about it in the gap must-use-unplanned, also when the entry says what it is for (HubSpot newsletter). The suggested change would name one suite as the provider of up to four things. A comment at the line says so now. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
       "evidence": [
-        "test:tests/stack-dependencies.test.ts › a service required in constraints.mustUse is named too"
+        "test:tests/stack-dependencies.test.ts › a service required in constraints.mustUse is named too",
+        "test:tests/unplanned-requirements.test.ts › [\"HubSpot\",\"No cookies\",\"WCAG 2.2 AAA\"] gives one gap that quotes each"
       ]
     },
     {
@@ -3528,12 +3530,13 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
+      "resolution": "Reproduced: the rebuild of an authorized service station was planned as a modernization of a website. The exclusion names the words of cars, authorization and automation, so a site whose name begins with the same letters (autohandel.pl) is still a website; the first fix (4a7cd3d) excluded every word that begins with aut except those of an author. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
       "rootCauseCategory": "functional",
       "severityLevel": "low",
-      "resolution": "Reproduced: the rebuild of an authorized service station was planned as a modernization of a website. The exclusion covers every word that begins with aut (cars, authorized, automation), except those of an author, whose site it can be. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-plans.test.ts › Przebudowa serwisu autoryzowanego is a new site",
-        "test:tests/regressions-plans.test.ts › Przebudowa serwisu autorskiego"
+        "test:tests/regressions-plans.test.ts › Przebudowa serwisu autorskiego",
+        "test:tests/regressions-plans.test.ts › Przebudowa serwisu autohandel.pl"
       ]
     },
     {
@@ -3551,15 +3554,17 @@
       "category": "unknown",
       "severity": "risk",
       "blocking": false,
-      "status": "false-positive",
+      "status": "fixed",
       "heads": [
         "3cfac170ff1887f26a7b4b283d88b91cf26daad827d0c0369a290ec2444cfb8a"
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "resolution": "Intended, and on main before this change: a single explicit locale is the primary one, and the languages the features ask for are added to it; two or more are used as given. Not adding them would drop a language the client asked for in the features. The comment of resolveLocales, which the finding quotes in part, now says this in its first sentence. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "resolution": "Adding the languages the features ask for to a single explicit locale is intended, and is so on main: not adding them would drop a language the client asked for. The finding is right in that the plan did not say so. It says it now, in the assumption of the gap locales. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
       "evidence": [
-        "test:tests/regressions-classification.test.ts › explicit locales win, and further statements add to the list",
+        "test:tests/regressions-classification.test.ts › the plan says which languages it adds to the one locale the brief gives (GF-0117)",
         "test:tests/analysis.test.ts › adds a second locale for multilingual sites"
       ]
     },
@@ -3613,6 +3618,121 @@
       "resolution": "The order of the plan is set in buildPlan by orderByPlannedWorkflows, which places these entries by their own workflow; detectDependencies cannot, because it does not know where a generated workflow stands. The integration tests check for every plan that the dependencies follow the workflows. The comment of detectDependencies says so now. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-dependencies.test.ts › orderByPlannedWorkflows follows the plan, keeps ties stable, and puts unplanned workflows last (finding 026)"
+      ]
+    },
+    {
+      "id": "GF-0120",
+      "title": "Passwords containing a slash in a web address are not masked at all, so the whole password stays visible",
+      "aliases": [],
+      "graphifyKeys": [
+        "308653a8af82c369c5a7a4c68319c7e5524c5e193ef3a278c0134264f5057b41"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934473"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Reproduced on 4a7cd3d. The password of a web address is read up to its last @, with a slash, also URL-encoded and without the scheme. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a slash in the password of a web address",
+        "test:tests/brief-credentials.test.ts › percent-encoded password"
+      ]
+    },
+    {
+      "id": "GF-0121",
+      "title": "A key or password containing a comma or semicolon is cut short and its remainder is shown",
+      "aliases": [],
+      "graphifyKeys": [
+        "5a27be92d982766961f550a552d042289b2e81622c9ea58a97591716805aeeb7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934511"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Reproduced on 4a7cd3d. Nothing has to be cut out of a text any more, so no part of a value can be left over. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a comma in a key",
+        "test:tests/brief-credentials.test.ts › a semicolon in a password"
+      ]
+    },
+    {
+      "id": "GF-0122",
+      "title": "Plain-word passwords remain visible in the Markdown report",
+      "aliases": [],
+      "graphifyKeys": [
+        "f6a4be6a61f96431fd77160fb415365d985fe3549161b9d4b6ac15b49178dcdb"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934531"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Reproduced on 4a7cd3d. A single word after password, haslo and the like counts as one, except words that describe a requirement (required, reset). A password that nothing introduces is still not recognized; OVERVIEW says so. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a password that is a plain word",
+        "test:tests/brief-credentials.test.ts › a plain word in a sentence"
+      ]
+    },
+    {
+      "id": "GF-0123",
+      "title": "Long passwords can leave a visible suffix",
+      "aliases": [],
+      "graphifyKeys": [
+        "32766a18b4c44ca3a2852bb6eeddd54fb06a88b312bee561f76f9f245aab1bc4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/22#discussion_r5021934542"
+      ],
+      "file": "src/report/credentials.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "4a7cd3dde276cac6835a726b9f234788c6668ba999ce9234fec5d73621c0084b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Reproduced on 4a7cd3d. The length of a value no longer matters, as the text is refused whole. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/brief-credentials.test.ts › a password of 300 characters"
       ]
     }
   ]

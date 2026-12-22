@@ -18,6 +18,7 @@ export type { BuildPlanOptions } from "./plan/build.js";
 export { digestBrief, ENGINE_VERSION, projectSlug } from "./plan/identity.js";
 export { readPlan } from "./plan/read.js";
 export type { PlanReadResult } from "./plan/read.js";
+export { verifyPlan } from "./plan/verify.js";
 export { ProjectPlanSchema } from "./plan/schema.js";
 export { renderPlanMarkdown } from "./report/markdown.js";
 export { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "./workflows/catalog.js";

@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.2 — every open stage divided into Parts (2026-12-22; history in §7)                                   |
+| Version    | 1.3 — project isolation completes Stage II Part I (2026-12-22; history in §7)                           |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -171,7 +171,9 @@ handles development secrets only; production credentials are Stage IV.
 **Delivers:** Valid, structured and buildable project scaffolds.
 
 **Complete when:** For each technology stack that the example plans select, a scaffold installs, builds and passes its
-harness with no manual edits. It settles exit criterion 3.
+harness with no manual edits, and the [isolation of projects](../architecture/OVERVIEW.md#project-isolation) is enforced: two
+projects generated one after the other share no file, configuration or credential, a slug already in use is refused, and a
+test shows that a run for one project cannot write to the other or to this repository. It settles exit criterion 3.
 
 #### Part II — Design System & Component Generation
 
@@ -488,6 +490,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.0 | 2026-12-20 | Initial roadmap draft, adopted on the user's explicit instruction. |
 | 1.1 | 2026-12-21 | On the user's instruction (the Stage I Part I assignment): the closed initial foundation becomes Stage 0, so the numbering of the five stages is consistent with the work under way; a stage's detailed tasks are held in Part documents, and an item an earlier Part defers to a stage stays in that stage's scope until it is resolved or deferred again; every open stage (I–V) gains measurable exit criteria and an explicit "Depends on" line, so completion and dependencies can be verified, and Stage 0 records what it was closed against; Stage I's scope restates the areas Stage 0 validated as component-level audit and stabilization work; Stage II gains a minimal quality harness and development secret handling, which its exit criteria need before Stages III and IV; responsive validation and the deployment and maintenance workflows are placed in the stages whose tooling verifies them (III and IV). The product direction is unchanged. |
 | 1.2 | 2026-12-22 | On the user's instruction: every open stage is divided into Parts, each with its objective, scope, deliverables and completion condition, and the exit criteria it settles; an overview shows what each stage hands to the next. Objectives, exit criteria, dependencies and completion outcomes of the stages are unchanged, and so is Part I of Stage I. The former scope lists of Stages II–V are now the scopes of their Parts, or their boundaries. Four adjustments to the proposed division: the minimal quality harness and the development secret handling start in the first Part of Stage II, because an exit criterion wants them in every generated project; the modernization of existing websites is not optional, because an example brief needs it; in Stage III the criterion that all workflows run through the agents is settled with the quality workflows, not before them, so performance optimization, a step of the performance workflow, is done there too; and the final verification of security, quality and delivery stays in Stage V. |
+| 1.3 | 2026-12-22 | On the user's instruction (the update of Stage I Part II): the isolation of projects, which the scope of Stage II Part I named as a separate repository for each project, becomes part of that Part's completion condition, so that it cannot be left for later. Objectives, exit criteria, scopes and dependencies are unchanged. |
 
 ## Final Product Vision
 

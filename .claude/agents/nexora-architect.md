@@ -9,7 +9,8 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
 
 - Start from the plan's stack recommendation; verify current library versions and APIs before committing to them —
   with Context7 (`resolve-library-id`, then `query-docs`) first, and official docs via WebFetch/WebSearch when
-  Context7 has no match or is not connected in this session.
+  Context7 has no match or is not connected in this session. A query to an outside service names technologies and
+  versions only: never the client, its addresses or a text from the brief.
 - Prefer free/open-source options; any paid service or account is an external dependency needing user
   authorization (NEXORA-OP-1 §4.1).
 - Confirm the adaptation modes the plan chose (`reuse`, `configure` or `custom` per workflow) and record deviations:

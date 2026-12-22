@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { credentialIssues } from "../brief/credentials.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import type { ProjectPlan } from "../types.js";
 import { CUSTOM_FEATURE_PREFIX } from "../workflows/planner.js";
@@ -11,7 +12,8 @@ export type PlanReadResult =
   | { ok: false; problems: string[] };
 
 function repeated(what: string, values: readonly string[]): string[] {
-  const twice = values.filter((value, index) => values.indexOf(value) !== index);
+  const seen = new Set<string>();
+  const twice = values.filter((value) => seen.has(value) || !seen.add(value));
   return [...new Set(twice)].map((value) => `${what} "${value}" occurs more than once`);
 }
 
@@ -45,15 +47,17 @@ function disagreements(plan: ProjectPlan): string[] {
   const slug = projectSlug(plan.brief);
   if (plan.project.name !== name) problems.push("project.name is not the name in the brief");
   if (plan.project.purpose !== purpose) problems.push("project.purpose is not the purpose in the brief");
-  if (plan.project.slug !== slug) problems.push(`project.slug is "${plan.project.slug}", but the brief gives "${slug}"`);
+  if (plan.project.slug !== slug) problems.push("project.slug is not the slug the brief gives");
 
-  problems.push(
-    ...repeated("workflow", order),
-    ...repeated("gap", plan.gaps.map((gap) => gap.id)),
-    ...repeated("dependency", plan.dependencies.map((dependency) => dependency.id)),
-    ...repeated("client document", documents),
-    ...repeated("capability", plan.profile.capabilities),
-  );
+  const listed: [string, readonly string[]][] = [
+    ["workflow", order],
+    ["gap", plan.gaps.map((gap) => gap.id)],
+    ["dependency", plan.dependencies.map((dependency) => dependency.id)],
+    ["client document", documents],
+    ["capability", plan.profile.capabilities],
+  ];
+  // One by one: as the arguments of a single call, tens of thousands of them would exceed the call stack.
+  for (const [what, ids] of listed) for (const problem of repeated(what, ids)) problems.push(problem);
 
   plan.workflows.forEach((workflow, position) => {
     for (const id of workflow.dependsOn) {
@@ -71,10 +75,10 @@ function disagreements(plan: ProjectPlan): string[] {
     }
   }
 
-  for (const feature of plan.features) {
+  for (const [position, feature] of plan.features.entries()) {
     const classes = [feature.capabilities.length > 0, feature.standardPage, feature.custom, feature.excluded === true];
     const count = classes.filter(Boolean).length;
-    if (count !== 1) problems.push(`feature "${feature.source}" is in ${count} classes (capabilities, standardPage, custom, excluded), not in one`);
+    if (count !== 1) problems.push(`features.${position} is in ${count} classes (capabilities, standardPage, custom, excluded), not in one`);
   }
   const custom = plan.features.filter((feature) => feature.custom).length;
   const bespoke = plan.workflows.filter((workflow) => workflow.generated && workflow.id.startsWith(CUSTOM_FEATURE_PREFIX)).length;
@@ -100,11 +104,13 @@ function disagreements(plan: ProjectPlan): string[] {
 }
 
 /**
- * Reads a plan, i.e. the parsed JSON that `nexora plan --format json` writes, for a program that acts on
- * it: the structure (ProjectPlanSchema), the agreement between its parts, and the digest of the brief it
- * was made from. A refused plan is not repaired: plan the brief again. A blocked plan is read like any
- * other; whoever builds from a plan checks `readiness` first (docs/architecture/OVERVIEW.md, "Plan
- * contract").
+ * Reads a plan to show or inspect it. A program that builds from one uses verifyPlan (verify.ts), which also finds an
+ * edit that keeps the parts in agreement.
+ *
+ * It takes the parsed JSON that `nexora plan --format json` writes and checks the structure (ProjectPlanSchema), the
+ * agreement between its parts, and the digest of the brief it was made from; a brief with a credential is refused as
+ * by validateBrief. A refused plan is not repaired: plan the brief again. A blocked plan is read like any other
+ * (docs/architecture/OVERVIEW.md, "Plan contract").
  */
 export function readPlan(value: unknown): PlanReadResult {
   const parsed = ProjectPlanSchema.safeParse(value);
@@ -113,6 +119,12 @@ export function readPlan(value: unknown): PlanReadResult {
   const problems = disagreements(plan);
   // The brief as it stands in the file: the schema drops brief fields that only a newer engine knows.
   const { brief } = value as { brief: ProjectBrief };
-  if (digestBrief(brief) !== plan.briefDigest) problems.push("briefDigest is not the digest of the brief: the brief was edited");
+  try {
+    if (digestBrief(brief) !== plan.briefDigest) problems.push("briefDigest is not the digest of the brief: the brief was edited");
+    for (const { path, message } of credentialIssues(brief)) problems.push(`brief.${path.join(".")}: ${message}`);
+  } catch {
+    // An unknown field of the brief can be nested deeper than the call stack.
+    return { ok: false, problems: [...problems, "the brief is nested too deeply to be read"] };
+  }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, plan };
 }

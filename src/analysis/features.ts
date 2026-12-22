@@ -19,6 +19,7 @@ import type { SiteLanguage } from "./languages.js";
  * spaces and whitespace collapsed. "Płatności e-commerce" -> "platnosci e commerce".
  */
 export function normalizeText(text: string): string {
+  if (NORMALIZED.test(text)) return text;
   return text
     .toLowerCase()
     .normalize("NFD")
@@ -28,6 +29,9 @@ export function normalizeText(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Words with nothing for normalizeText to change: most texts it is given were normalized before. */
+const NORMALIZED = /^[a-z0-9|.,']+(?: [a-z0-9|.,']+)*$/;
 
 /** `value` as a regular expression that matches it literally. */
 export function escapeRegExp(value: string): string {
@@ -48,6 +52,8 @@ export function escapeRegExp(value: string): string {
  */
 const NO_PLURAL_LAST_WORD = /\s(?:a|an|the|your|our|my|their)$/;
 
+const WORD_START = "(?<![a-z0-9])";
+
 function compileTerm(term: string): RegExp {
   const stem = term.endsWith("*");
   const body = (stem ? term.slice(0, -1) : term)
@@ -56,7 +62,7 @@ function compileTerm(term: string): RegExp {
     .join("[a-z0-9]*");
   const plural = stem || NO_PLURAL_LAST_WORD.test(term) ? "" : "(?:s|es)?";
   const tail = stem ? "" : `${plural}(?![a-z0-9])`;
-  return new RegExp(`(?<![a-z0-9])${body}${tail}`);
+  return new RegExp(`${WORD_START}${body}${tail}`);
 }
 
 const termCache = new Map<string, RegExp>();
@@ -70,10 +76,32 @@ function cachedTerm(term: string): RegExp {
   return pattern;
 }
 
+/** One pattern that matches where any of the keywords does: trying them one by one takes most of the planning time. */
+const anyTerm = (terms: readonly string[]): RegExp =>
+  new RegExp(`${WORD_START}(?:${terms.map((term) => compileTerm(term).source.slice(WORD_START.length)).join("|")})`);
+
+/** The pattern of each keyword list that was used before; a list made for one call is not worth a pattern. */
+const listCache = new WeakMap<readonly string[], RegExp | null>();
+
 /** True when normalized `text` contains any keyword (see compileTerm for the notation). */
-export function containsTerm(text: string, terms: readonly string[]): boolean {
-  const normalized = normalizeText(text);
-  return terms.some((term) => cachedTerm(term).test(normalized));
+export const containsTerm = (text: string, terms: readonly string[]): boolean => hasTerm(normalizeText(text), terms);
+
+/** containsTerm for a text that is normalized already. */
+function hasTerm(normalized: string, terms: readonly string[]): boolean {
+  let pattern = listCache.get(terms);
+  if (pattern === null) listCache.set(terms, (pattern = anyTerm(terms)));
+  else if (pattern === undefined && terms.length > 3) listCache.set(terms, null);
+  return pattern ? pattern.test(normalized) : terms.some((term) => cachedTerm(term).test(normalized));
+}
+
+/** `compute` with its results kept as long as the caller keeps the function: a long list names the same few things again. */
+function remembered<T>(compute: (text: string) => T): (text: string) => T {
+  const known = new Map<string, { value: T }>();
+  return (text) => {
+    const entry = known.get(text) ?? { value: compute(text) };
+    known.set(text, entry);
+    return entry.value;
+  };
 }
 
 /** Normalized `text` with every occurrence of the keywords replaced by a space. */
@@ -450,6 +478,9 @@ export const CAPABILITY_KEYWORDS: Readonly<
     "sklep internetow*",
     "sklepu internetow*",
     "sklepie internetow*",
+    "internetowy sklep",
+    "internetowego sklepu",
+    "internetowym sklepie",
     "sklep online",
     "e sklep*",
     "esklep*",
@@ -1659,12 +1690,17 @@ const PLAIN_GROUPS: typeof NEGATABLE_GROUPS = [
   ["gallery", ["galerii zdjec", "gallery of photo"]],
 ];
 
-function termGroups(text: string): Set<string> {
-  return new Set(
-    NEGATABLE_GROUPS.filter(([, terms]) => containsTerm(text, terms)).map(
-      ([group]) => group,
-    ),
-  );
+/**
+ * One pattern per entry of NEGATABLE_GROUPS that matches when any of its keywords does. termGroups runs for every few
+ * words after a negator, so it must not try the keywords one by one.
+ */
+const GROUP_PATTERNS = NEGATABLE_GROUPS.map(([group, terms]) => [group, anyTerm(terms)] as const);
+/** The same for PLAIN_GROUPS, with the keywords themselves. */
+const PLAIN_PATTERNS = PLAIN_GROUPS.map(([, terms]) => [anyTerm(terms), terms] as const);
+
+function termGroups(text: string): ReadonlySet<string> {
+  const normalized = normalizeText(text);
+  return new Set(GROUP_PATTERNS.filter(([, pattern]) => pattern.test(normalized)).map(([group]) => group));
 }
 
 /** Words (normalized) that negate the capability wording after them. */
@@ -1832,7 +1868,7 @@ function negatesFee(words: readonly string[]): boolean {
 /** See negationScopeEnd (without the fee rule). */
 function negatedSpanEnd(words: readonly string[], start: number): number {
   const genitive = GENITIVE_NEGATORS.has(words[start - 1] ?? "");
-  let groups: Set<string> | undefined;
+  let groups: ReadonlySet<string> | undefined;
   let end = -1;
   // Last word of capability wording that changed the negated groups (the negated wording itself).
   let wordingEnd = -1;
@@ -2150,8 +2186,8 @@ function namesTranslationsOf(words: readonly string[]): boolean {
  * True when the words are the plain name of one capability: its vocabulary (PLAIN_GROUPS) and neutral words.
  * "Accounts to book" says what they are for, and "blog search" is a part of the blog, so both are none.
  */
-function isPlainCapability(words: readonly string[]): boolean {
-  const text = words.join(" ");
+function isPlainCapability(text: string): boolean {
+  const words = text.split(" ");
   const covered = capabilityWords(text);
   return (
     covered.size > 0 &&
@@ -2191,12 +2227,15 @@ const LOYALTY_LIST = /^(?:no|without|bez|brak) (?=.*(?:loyalty program|program(?
 /** A plain refusal has at most this many clauses and things in each, which also bounds the time a long text takes. */
 const MAX_REFUSED_ITEMS = 10;
 
+/** isPlainCapability, or the same with its results kept for the clauses of one text. */
+type IsPlain = (text: string) => boolean;
+
 /** What the words after a negator refuse: a short list of plain names, then nothing but TRAILING_WORDS. */
-function plainlyRefused(words: readonly string[]): string[][] | undefined {
+function plainlyRefused(words: readonly string[], isPlain: IsPlain): string[][] | undefined {
   const items = refusedItems(withoutTrailing(words));
   // A Polish refusal goes on with "ani"; "i" may join what is wanted ("Bez kont klientów i sklep internetowy").
   if (words.includes("i") || words.includes("oraz") || items.length > MAX_REFUSED_ITEMS) return undefined;
-  const plain = items.every((item) => isPlainCapability(item) || isPlainFunction(item));
+  const plain = items.every((item) => isPlain(item.join(" ")) || isPlainFunction(item));
   return plain ? items : undefined;
 }
 
@@ -2204,9 +2243,9 @@ function plainlyRefused(words: readonly string[]): string[][] | undefined {
  * True when a clause after a refusal only goes on refusing ("no newsletter", "not yet"). "Not counting
  * staff" and "no one except our staff" are exceptions, so the refusal before them is not plain.
  */
-function refusesFurther(clause: string): boolean {
+function refusesFurther(clause: string, isPlain: IsPlain): boolean {
   const [negator = "", ...rest] = clause.split(" ");
-  return NEGATORS.has(negator) && (TRAILING_WORDS.test(rest.join(" ")) || plainlyRefused(rest) !== undefined);
+  return NEGATORS.has(negator) && (TRAILING_WORDS.test(rest.join(" ")) || plainlyRefused(rest, isPlain) !== undefined);
 }
 
 /**
@@ -2272,7 +2311,7 @@ function waivedAccount(clause: string): PlainRefusal | undefined {
  * TRAILING_WORDS, and before it at most the whole site (SITE_WORD). "We don't want the shop to be slow", "... a
  * big shop" and "Staff panel but we don't want accounts" say more, so the clause is left as it is: undefined.
  */
-function plainRefusal(clause: string): PlainRefusal | undefined {
+function plainRefusal(clause: string, isPlain: IsPlain): PlainRefusal | undefined {
   const kept: string[] = [];
   const spans: NegatedSpan[] = [];
   for (const part of clause.split(JOINED_REFUSAL)) {
@@ -2280,7 +2319,7 @@ function plainRefusal(clause: string): PlainRefusal | undefined {
     const before = (genitive?.[1] ?? "").split(" ").filter(Boolean);
     const refused = REFUSAL.exec(part)?.[1] ?? (before.every((word) => SITE_WORD.test(word)) ? genitive?.[2] : undefined);
     const listed = refused ?? LOYALTY_LIST.exec(part)?.[1];
-    const items = listed === undefined ? undefined : plainlyRefused(listed.split(" "));
+    const items = listed === undefined ? undefined : plainlyRefused(listed.split(" "), isPlain);
     if (items === undefined) return undefined;
     kept.push(...before);
     spans.push(...items.map((words) => ({ words, context: words, manner: false })));
@@ -2321,9 +2360,9 @@ function refusedByCase(named: string, items: readonly string[]): boolean {
 }
 
 /** "no newsletter or live chat" as "no newsletter no live chat": a negator reaches a few words only. A sentence is read whole. */
-function repeatInClause(lead: string, list: string, sentence: boolean): string {
+function repeatInClause(lead: string, list: string, sentence: boolean, isPlain: IsPlain): string {
   const names = list.split(/ (?:or|nor|lub|ani) /);
-  const repeated = !sentence && names.every((name) => isPlainCapability(name.replace(/^(?:an?|the|any|our) /, "").split(" ")));
+  const repeated = !sentence && names.every((name) => isPlain(name.replace(/^(?:an?|the|any|our) /, "")));
   return repeated ? names.map((name) => `${lead}${name}`).join(" ") : `${lead}${list}`;
 }
 
@@ -2333,7 +2372,7 @@ function repeatInClause(lead: string, list: string, sentence: boolean): string {
  * "or" counts, or by "and" after a refusal in a sentence ("We don't want a blog, a newsletter and a chat"); in
  * Polish "i" also needs the genitive, which is enough for any list (refusedByCase). "No login, newsletter" and "No shop, blog and gallery" may name what is wanted.
  */
-function repeatRefusals(clauses: string[], breaks: readonly string[]): void {
+function repeatRefusals(clauses: string[], breaks: readonly string[], isPlain: IsPlain): void {
   for (let at = 0; at < clauses.length; at++) {
     const clause = clauses[at] ?? "";
     const sentence = REFUSAL.exec(clause)?.[1];
@@ -2355,20 +2394,20 @@ function repeatRefusals(clauses: string[], breaks: readonly string[]): void {
       continue;
     }
     const inside = sentence === undefined && / (?:or|nor|lub|ani) /.test(named);
-    if ((joined < 0 && !inside) || plainlyRefused((sentence ?? named).split(" ")) === undefined) continue;
-    if (sentence === undefined) clauses[at] = clause.slice(0, -named.length - lead.length) + repeatInClause(lead, named, false);
+    if ((joined < 0 && !inside) || plainlyRefused((sentence ?? named).split(" "), isPlain) === undefined) continue;
+    if (sentence === undefined) clauses[at] = clause.slice(0, -named.length - lead.length) + repeatInClause(lead, named, false, isPlain);
     const items: string[] = [];
     for (let next = at + 1; next <= joined; next++) {
       const item = clauses[next] ?? "";
       const joiner = LAST_JOINER.exec(item)?.[1];
       const plain = item.replace(/^(?:or|nor|and|lub|ani|i|oraz) /, "").replace(/ (?:i|oraz) /g, " ani ");
       const names = plain.split(/ (?:or|nor|and|lub|ani) /);
-      if (NEGATORS.has(plain.split(" ")[0] ?? "") || plainlyRefused(plain.split(" ")) === undefined) break;
+      if (NEGATORS.has(plain.split(" ")[0] ?? "") || plainlyRefused(plain.split(" "), isPlain) === undefined) break;
       if (polish && !names.every((name) => REFUSED_GENITIVE.test(name)) && joiner !== "ani") break;
       items.push(plain);
       if (joiner === undefined) continue;
       if (/^(?:or|nor|lub|ani)$/.test(joiner) || polish || sentence !== undefined) {
-        for (const [index, text] of items.entries()) clauses[at + 1 + index] = repeatInClause(lead, text, sentence !== undefined);
+        for (const [index, text] of items.entries()) clauses[at + 1 + index] = repeatInClause(lead, text, sentence !== undefined, isPlain);
         at += items.length;
       }
       break;
@@ -2422,13 +2461,14 @@ function prepareFeature(feature: string): PreparedFeature {
       .replace(/\s+/g, " ")
       .trim(),
   );
-  repeatRefusals(normalized, feature.match(new RegExp(CLAUSE_BREAK, "g")) ?? []);
+  const isPlain = remembered(isPlainCapability);
+  repeatRefusals(normalized, feature.match(new RegExp(CLAUSE_BREAK, "g")) ?? [], isPlain);
   // A refusal in a sentence is plain only when the feature does nothing but refuse: what stands beside it is
   // wanted ("Loyalty cards, we don't want an app") or limits it ("..., only for doctors", "..., members do").
   const refusals =
-    normalized.length > MAX_REFUSED_ITEMS ? [] : normalized.map((clause) => waivedAccount(clause) ?? plainRefusal(clause));
+    normalized.length > MAX_REFUSED_ITEMS ? [] : normalized.map((clause) => waivedAccount(clause) ?? plainRefusal(clause, isPlain));
   const plain = refusals.some(Boolean) && normalized.every(
-    (clause, index) => clause === "" || refusals[index] !== undefined || TRAILING_WORDS.test(clause) || refusesFurther(clause),
+    (clause, index) => clause === "" || refusals[index] !== undefined || TRAILING_WORDS.test(clause) || refusesFurther(clause, isPlain),
   );
   for (const [index, raw] of raws.entries()) {
     let compound = HYPHENATED_NEGATOR.test(raw);
@@ -2717,6 +2757,7 @@ function sellsOnline(feature: string): boolean {
 /** Word indexes (in normalized `text`) where any of the keywords starts. */
 function termWordIndexes(text: string, terms: readonly string[]): number[] {
   const indexes: number[] = [];
+  if (!hasTerm(text, terms)) return indexes;
   for (const term of terms) {
     for (const match of text.matchAll(
       new RegExp(cachedTerm(term).source, "g"),
@@ -3254,10 +3295,15 @@ const LOYALTY_PROGRAMME = new RegExp(
 const LOYALTY_PAGE =
   /^(?:o|zasady|opis|korzysci(?: z)?|informacj[ae] o|jak dziala) (?:(?:nasz[a-z]*|now[a-z]*) )?program(?:u|ie)? lojalnosciow(?:y|ego|ym)$/;
 
+/** The customer's orders sent to or read from elsewhere ("Order history export to our ERP"): "history" is no page about the firm here. */
+const ORDER_HISTORY = /(?<![a-z])(?:(?:order|purchase|transaction)s? history|histori[a-z]* (?:zamowien|zakupow|transakcji))(?![a-z])/;
+const DATA_EXCHANGE = /(?<![a-z])(?:e(?:x|ks)port|import|sync|(?:z)?synchroni[sz]|integra|zintegrowan)[a-z]*/;
+
 /** True when a feature without capabilities is an ordinary content page (see STANDARD_PAGE_TERMS). */
 function isStandardPage(feature: string): boolean {
   return (
     !LOYALTY_PROGRAMME.test(feature) &&
+    !(ORDER_HISTORY.test(feature) && DATA_EXCHANGE.test(feature)) &&
     (LOYALTY_PAGE.test(feature) || containsTerm(feature, STANDARD_PAGE_TERMS)) &&
     !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS)
   );
@@ -3389,12 +3435,13 @@ const PROVIDER_WORD =
   /^(?:google|stripe|payu|przelewy24|blik|matomo|plausible|umami|shopify|woocommerce|prestashop|magento)$/;
 
 /** Indexes of the words of a normalized text that are capability wording (PLAIN_GROUPS). */
-function capabilityWords(text: string): Set<number> {
+function capabilityWords(text: string): ReadonlySet<number> {
   const covered = new Set<number>();
   // The index of the word each character is in, counted once, so a long text takes linear time.
   const wordAt: number[] = [];
   for (let at = 0, word = 0; at < text.length; at++) wordAt.push(text[at] === " " ? word++ : word);
-  for (const [, terms] of PLAIN_GROUPS) {
+  for (const [anyOf, terms] of PLAIN_PATTERNS) {
+    if (!anyOf.test(text)) continue;
     for (const term of terms) {
       if (!cachedTerm(term).test(text)) continue;
       for (const match of text.matchAll(
@@ -3409,6 +3456,25 @@ function capabilityWords(text: string): Set<number> {
   return covered;
 }
 
+/** Most words in one keyword of PLAIN_GROUPS: whether a word is covered depends on fewer words after it than this. */
+const LONGEST_TERM = Math.max(...PLAIN_GROUPS.flatMap(([, terms]) => terms.map((term) => term.split(" ").length)));
+
+/**
+ * The covered words of a span's context (`coveredWords`: capabilityWords), right up to the first word after the span that is not covered (`next`). Only
+ * that much of the context is read: read whole for every negation, a clause full of them takes quadratic time.
+ */
+function coveredFromSpan(
+  { words, context }: NegatedSpan,
+  coveredWords: (text: string) => ReadonlySet<number>,
+): { covered: ReadonlySet<number>; next: number } {
+  for (let reach = words.length + LONGEST_TERM; ; reach *= 2) {
+    const covered = coveredWords(context.slice(0, reach).join(" "));
+    let next = words.length;
+    while (covered.has(next)) next++;
+    if (reach >= context.length || next + LONGEST_TERM <= reach) return { covered, next };
+  }
+}
+
 /**
  * True when every word of a negated span is capability wording (PLAIN_GROUPS), a list
  * connector, a need word or a generic word (GENERIC_NEGATED_WORD), and no complement after it
@@ -3417,11 +3483,9 @@ function capabilityWords(text: string): Set<number> {
  * Sundays", "No login for the public pages"). A time or an emphasis (NON_NARROWING_WORD) is no
  * narrowing.
  */
-function negatesWholeCapability(span: NegatedSpan): boolean {
-  const covered = capabilityWords(span.context.join(" "));
+function negatesWholeCapability(span: NegatedSpan, coveredWords: (text: string) => ReadonlySet<number>): boolean {
+  const { covered, next } = coveredFromSpan(span, coveredWords);
   if (namesTranslationsOf(span.words)) return false;
-  let next = span.words.length;
-  while (covered.has(next)) next++;
   const complement = span.context[next] ?? "";
   if (COMPLEMENT_PREPOSITIONS.has(complement) || PURPOSE_MARKERS.has(complement)) {
     const rest = span.context.slice(next + 1);
@@ -3447,7 +3511,7 @@ function negatesWholeCapability(span: NegatedSpan): boolean {
 }
 
 /** Capabilities negated words name: a bare shop word is the shop, whose payments count only when named. */
-function spanCapabilities(span: string): Set<Capability> {
+function spanCapabilities(span: string): ReadonlySet<Capability> {
   const groups = termGroups(span);
   const named = new Set(matchCapabilities(span));
   if (groups.has("e-commerce")) named.add("e-commerce");
@@ -3511,22 +3575,25 @@ export const MANNER_CAPABILITIES: ReadonlySet<Capability> = new Set([
 export function excludedCapabilities(
   features: readonly NormalizedFeature[],
 ): Capability[] {
+  const coveredWords = remembered(capabilityWords);
+  const capabilitiesOf = remembered(spanCapabilities);
   return canonicalOrder(
     features.flatMap((feature) => {
       const kept = new Set(feature.capabilities);
       const transaction = kept.has("booking") || kept.has("e-commerce");
-      return prepareFeature(feature.source)
-        .negatedSpans.filter(negatesWholeCapability)
+      const { negatedSpans } = prepareFeature(feature.source);
+      const wholeSite = negatedSpans.some(({ manner }) => manner) && describesWholeSite(feature);
+      return negatedSpans.filter((span) => negatesWholeCapability(span, coveredWords))
         .flatMap(({ words, manner }) => {
           const span = words.join(" ");
-          const named = spanCapabilities(span);
+          const named = new Set(capabilitiesOf(span));
           if (containsTerm(span, GENITIVE_TRANSLATION_TERMS))
             named.add("multilingual");
           if (!containsTerm(span, WHOLE_MULTILINGUAL_TERMS))
             named.delete("multilingual");
           if (containsTerm(span, GENITIVE_ACCOUNT_TERMS))
             named.add("user-accounts");
-          const howOnly = manner && !describesWholeSite(feature);
+          const howOnly = manner && !wholeSite;
           if (howOnly) named.delete("user-accounts");
           if (howOnly || !feature.excluded) named.delete("multilingual");
           return [...named];

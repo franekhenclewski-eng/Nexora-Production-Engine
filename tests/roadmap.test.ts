@@ -760,8 +760,14 @@ describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or ha
     .filter((line) => /^\| \d{3} \|/.test(line))
     .map((line) => line.split(" | ").map((cell) => cell.replace(/^\| | \|$/g, "")));
 
-  it("the register goes on from Part I, NX-AUD-081 to NX-AUD-103, each once", () => {
-    expect(rows.map(([id]) => id)).toEqual(Array.from({ length: 23 }, (_, k) => String(k + 81).padStart(3, "0")));
+  it("the register goes on from Part I, NX-AUD-081 to NX-AUD-115, each once", () => {
+    expect(rows.map(([id]) => id)).toEqual(Array.from({ length: 35 }, (_, k) => String(k + 81).padStart(3, "0")));
+  });
+
+  it("Stage II Part I is complete only when the isolation of projects is enforced (NX-AUD-112)", () => {
+    const first = roadmapParts("II").find(({ part }) => part === "I");
+    const condition = (first?.body.split("**Complete when:**")[1] ?? "").replace(/\s+/g, " ");
+    expect(condition).toContain("(../architecture/OVERVIEW.md#project-isolation) is enforced");
   });
 
   it("each finding has a severity, an answer on Stage II and a state; no blocking one is deferred", () => {

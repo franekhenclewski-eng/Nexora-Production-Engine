@@ -56,16 +56,16 @@ shared tables and constants into a `src/knowledge/` leaf module so imports run o
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`) |
-| `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: UTF-8 decoding, the 1 MiB file cap, empty-file and load-failure messages); the limits are listed in the [README](../../README.md) |
+| `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: UTF-8 decoding, the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
-| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its reader `readPlan` (`read.ts`, both under Plan contract below); project slug, brief digest and engine version (`identity.ts`) |
+| `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the file `plan --out` writes (`file.ts`); project slug, brief digest and engine version (`identity.ts`) |
 | `src/report/` | Markdown rendering |
 | `src/cli.ts` | `nexora plan | validate | workflows | documents` |
-| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `readPlan`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `ENGINE_VERSION`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
+| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `readPlan`, `verifyPlan`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `ENGINE_VERSION`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`); registry tooling (`ledger-registry.ts`: recurrences, transition check `check:ledger -- --since`, `npm run ledger:lookup`, `npm run ledger:metrics`), which the merge gate does not import — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
@@ -92,16 +92,19 @@ Capabilities take precedence over standard pages and over bespoke functionality:
 configurator, AI or a dashboard is custom only when it names no capability. A feature that names a capability together
 with a page or a plainly named bespoke function ("Booking with a 3D room configurator", "Contact form, about us and
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
-`feature-parts-unplanned` gap quotes it. Other bespoke wording next to a capability (AI, a dashboard, a loyalty
-programme, a job board) gives no gap: list it as a feature of its own. A system the feature connects ("integrated with
-our ERP") is an access dependency. A loyalty programme as the feature itself is custom; its rules or a page about it are
+`feature-parts-unplanned` gap quotes the page, when it is a commonly listed one (about us, team, services, pricing, FAQ,
+careers and the like) or, in most cases, stands in a list as one or two words and "page" ("Contact form, privacy policy
+page"), or the function. Nothing is asked about any other legal text, opening hours, contact details, delivery or returns
+next to a capability, nor about other bespoke wording there (AI, a dashboard, a loyalty programme, a job board): list what
+is wanted as a feature of its own. A system the feature connects ("integrated with our ERP") is an access dependency. A loyalty programme as the feature itself is custom; its rules or a page about it are
 a standard page.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
 `notes-requirements` (notes that name a capability or a language of the site the plan lacks, or refuse a capability it
-has) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not settle on: named nowhere, or only as one
-of several options).
+has or, in the bare form "No German version", a language; notes that ask for several languages in general are asked
+about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
+settle on: named nowhere, or only as one of several options).
 
 ### Plan contract (`ProjectPlan`)
 
@@ -110,20 +113,35 @@ Its type is `ProjectPlan` (`src/types.ts`) and its runtime schema is `ProjectPla
 from `src/index.ts`); the typecheck fails when the two differ. CI's smoke step parses every example plan of the built CLI
 with it. The schema checks the structure of the plan, not the agreement between its parts, which `buildPlan` guarantees
 with the bundled catalog (with an injected one that lacks a bundled workflow, a dependency can be needed by a workflow
-that is not planned; `readPlan` refuses that plan). A program that acts on a plan therefore reads it with `readPlan`
-(`src/plan/read.ts`, exported from `src/index.ts`): it checks the schema, `briefDigest` against the embedded brief and
-the agreement below, and lists what is wrong:
+that is not planned; `readPlan` refuses that plan). `readPlan`
+(`src/plan/read.ts`, exported from `src/index.ts`) reads a plan to show or inspect it: it checks the schema,
+`briefDigest` against the embedded brief and the agreement below, and lists what is wrong:
 
 - readiness and the blocking questions against the gaps;
 - the project (name, purpose, slug) against the brief;
 - unique ids, every reference to a planned workflow or a listed client document, and the workflow order;
 - each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
-- the project type and the existing site, which the classification and the profile both give.
+- the project type and the existing site, which the classification and the profile both give;
+- that no text of the brief is recognized as a credential.
 
-It compares nothing else. For example, it does not notice an assumption or validation entry removed or edited; a
-dependency, a feature with a capability or one of several non-blocking gaps removed; another stack; or a catalog
-workflow removed together with every reference to it. A refused plan is not repaired; plan the brief again. Such a
-program also builds nothing from a plan whose `readiness` is `blocked`.
+It compares nothing else, so it accepts an edit that keeps the parts in agreement: another stack, an assumption or a
+dependency edited, or a blocking gap removed together with its question, which turns a blocked plan into a ready one.
+
+**A program that builds from a plan therefore reads it with `verifyPlan`** (`src/plan/verify.ts`, exported from
+`src/index.ts`). It runs `readPlan`, plans the embedded brief again with the recorded planning date, compares every field
+and returns the plan it made itself, never the file's. It refuses, with the names of the fields that differ:
+
+- an edited plan, whatever was edited. Two edits are not refused: a planning date that alters nothing else in
+  the plan is taken as it stands, and a field that the schema does not know, outside the brief, is left out;
+- a plan of another `engineVersion`;
+- a plan whose brief `validateBrief` refuses;
+- a plan made with other rules, another catalog or another document registry, also of the same `engineVersion`, so a plan
+  made before such a change is out of date.
+
+The answer is the same each time: plan the brief again. A refused plan is not repaired. `verifyPlan` does not show who
+edited a plan, because whoever can edit the brief can plan it. A blocked plan passes, as it is a true one: the program
+checks `readiness` and builds nothing from a plan that is `blocked`. The generator of Stage II calls `verifyPlan` directly
+before it writes, so nothing stands between the check and the use.
 
 Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
@@ -140,9 +158,8 @@ The plan records what it was made from and which project it belongs to:
 | `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
 
-The Markdown report shows the slug, the planning date and the engine version, but of the embedded brief only the notes, as an
-escaped quotation that says what the notes are read for. What looks like a password or a key in any text of the brief is
-replaced by a placeholder there (`src/report/credentials.ts`, plain forms only); the JSON keeps the brief as it was given. As the JSON
+The Markdown report shows the slug, the planning date and the engine version, but not the embedded brief: of the notes it
+says only that there are some and what they are read for, because they are where a client writes a private remark. As the JSON
 plan contains the whole brief and the report quotes parts of it, the plan of a real client is client data in either
 format and is never committed ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)); the only
 plans in the repository are the golden plans of `examples/briefs/`, which is for briefs written as examples only.
@@ -164,6 +181,136 @@ misread it:
   plan.
 - A change that raises the version updates the type, `buildPlan`, the schema, the golden plans and this section in one
   PR. The engine writes one version only.
+
+### Credentials and private data
+
+**The rule:** a password, key or token is never part of a brief. The plan embeds the whole brief, the report quotes most of
+its fields, and both are kept and passed on, so replacing it in one output would not be enough.
+
+| Boundary | What happens |
+| --- | --- |
+| Brief | `validateBrief` checks every text of a brief (`src/brief/credentials.ts`) and refuses it with the field and the line, never with the text. `parseBrief` also checks the comments of a YAML file, which are in no field but stay in the file. Nothing is planned or written |
+| Plan | `buildPlan` validates the brief again; `readPlan` and `verifyPlan` refuse a plan whose brief holds one |
+| Messages | No message quotes a refused value, an unknown field that does not look like a field name, or the line of a syntax error; they name the place |
+| Report | It does not repeat the notes, and it leaves the query out of the address of the existing website |
+| Files | `plan --out` writes the plan in one step, readable by its owner only, and does not replace a file that is no plan of the same project: one with its slug and, unless the brief states `project.slug`, its name. A plan made read-only is not replaced, and a link to a missing file is refused. Two runs that replace the same existing plan at the same moment are not told apart: the last one stays. When a brief is refused, the command says that an earlier plan at that path is still there |
+
+**What is recognized:**
+
+- keys in a known format, private keys, web addresses and connection strings with a password or a key (also URL-encoded),
+  `Authorization` headers, environment variables with a telling name, and passwords in the usual commands and in code;
+- after "password" or "hasło", alone or with a usual system or description ("hasło do FTP", "hasło bazy danych", "new
+  password"), and a colon: any single value in the same line or the next ones, unless it reads like a description ("min.
+  8 characters", "will be sent later"), is a hashtag without digits or has the form of a web address (except plain words
+  such as "example.com", and a name without "www." or a path that, its ending included, mixes upper case, lower case and
+  digits, unless it ends in ".pl", ".com", ".eu", ".net" or ".org"), or the text calls it a slogan; after a dash that
+  follows the label, or after "is" in English ("hasło to …" introduces a slogan), a single plain word counts too, but
+  after "is" not one that ends like an adjective or a verb form ("-al", "-ant", "-ing");
+- after "password" with any other word or without a colon, after "login", "token", "API key" and the like, in a login
+  pair or a table column: a value that looks like a password, that is, one that mixes letters with digits or symbols as
+  no name, version ("iOS17+") or profile does ("@studio24" anywhere after "account:", or directly after "login:",
+  "user:" or "panel:" in the same line, unless a slash, a bar or a single word that may be its password follows, or
+  "password" or "hasło" with one at the end of its clause). With a "!" the version of a product is one only with a point
+  ("SAML2.0!") or for iOS, iPadOS, macOS and Android. In the same line without a colon, only a value with a symbol or a
+  long key counts after "login", "FTP", "token" and the like, and none after "panel", "account" or "access"; a value
+  that looks like a password also counts there after a slash that directly follows the label ("Panel / …", not "Panel
+  jan / …") and, for "login", "FTP" and "panel", in a line of its own below, unless it is only a word with a number
+  ("Faktury2026"), which can be an entry of a menu;
+- after "pass:", alone or with a usual system ("FTP pass:"), next to a line such as "Login: jan" or "FTP user: jan": any
+  single value of four or more characters that is no description and no plain number; after "PIN", "door code", "gate code",
+  "alarm code", "entry code", "kod do drzwi", "kod do domofonu" and the like: a number of four or more digits. After another
+  word ("Shop pass:") only a value that looks like a password counts, and "code for the door" is not read.
+
+**What is not promised:** a pattern cannot recognize every secret. A password that nothing introduces ("swordfish" alone
+in a line) looks like any other word and is accepted, and so is a plain word after "login", "API key", an unusual label
+("hasło księgowości") or "hasło główne" (a main password or the main slogan), under a label without a colon, a dash or
+"is", in a table or in a login pair: it can as well be a service, a slogan or a role. Several plain words after "password:"
+are taken for a text, so a plain word followed by a remark without punctuation ("… for the admin panel") is accepted, and
+so is one in square, angle or curly brackets or between underscores, which mark a placeholder. Where a value has to look like a password, random ones made
+of letters and digits only are not always found: with lower case only or upper case only they pass (keys in lower case of
+24 or more characters are found), and of those with both cases about a third at 8 characters and up to a tenth from 10
+characters on. One that begins with "@", or has fewer than 12 letters and digits after the name of a network
+("Konto Figma:"), looks like a profile. The rule above therefore stays with whoever writes the
+brief, and the brief and the plan are client data either way (ADR-0003).
+
+The other mistake happens too: an ordinary text is refused when it looks like one, for example a single word after
+"password:" that the list of descriptions lacks, the name of a network after "Wi-Fi:" ("Nazwa sieci Wi-Fi: Hotel_Goscie24";
+with "Wi-Fi: sieć" before it, it passes), a profile of 12 or more characters with several numbers ("Konto Instagram:
+Klon4You2Day"), or an identifier that mixes letters and digits after "name /". The message
+names the field and the line; word the text differently. It is never changed silently.
+
+**Where credentials go instead:** the plan names each access it needs as a dependency (`kind` `access`, `account` or
+`credential`; `requiresUser: true` when the user must give it), without a value. A workflow asks for it when it needs it (NEXORA-OP-1 §4), and it is
+kept outside the brief, the plan, the repository and Microsoft 365: for development in the project's own ignored `.env`,
+with an `.env.example` that has names only (Stage II Part I), for production in the secret store of the hosting provider
+(Stage IV). The engine reads no environment variable and needs no credential.
+
+### Project isolation
+
+One project must never read, change or publish the files of another, or of this repository. Today this rests on names and
+rules, not on code: the engine plans one brief at a time and knows no other project. **Enforcing it is a prerequisite of
+the first generated project, and part of the completion condition of Stage II Part I.**
+
+| Requirement | Exists today | To be met by Stage II Part I |
+| --- | --- | --- |
+| Identity | `project.slug`, a valid folder name. Not checked for uniqueness | Creating a project whose slug another project has is refused, and nothing is written. The check needs a record that every checkout sees |
+| Workspace | `out/projects/<slug>/`, inside this checkout: tools run there find this repository's `node_modules` and Git | Each project has its own repository outside this checkout; it installs and builds without this one |
+| Artifacts | `plan --out` replaces only a plan of the same project | The generator writes only inside the project's workspace; a path or a link that leaves it is refused |
+| Access across projects | A rule in the intake Skill; the agents' file tools and Bash are not limited to a folder | A run for one project cannot write to another; a test with two projects shows it |
+| Configuration | None per project; the catalog and the registry are shared and only read | Settings are in the project's repository; a project changes no shared file |
+| Environment and credentials | The engine reads no environment variable; `.env` files are git-ignored here | Each project has its own ignored `.env` and a committed `.env.example` without values; no value of another project or of this repository reaches its build |
+| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` finds a root `projects/` folder and a generated plan, not a client's brief | A client's brief saved in this repository is refused by a check |
+| Temporary files | Planning writes none except the file `plan --out` renames into place | Each run uses its own temporary folder and removes it, also after a failure |
+| Guard rails | They cover this repository only (NX-AUD-008) | Every scaffold has its own deny rules, hook and checks; a test looks for them |
+
+### Assessment of `buildPlan`
+
+`buildPlan` (`src/plan/build.ts`) is a straight-line pipeline. Measured with the compiler's API on 2026-12-22, it called 26
+functions of the project, each once: 19 of other modules and 7 local ones. Two modules call it: `src/cli.ts`, and
+`src/plan/verify.ts`, which plans the embedded brief again. `src/index.ts` re-exports it, and 19 test files use it: 22
+dependents, against 21 at the earlier review. That number of callees is the orchestration itself, one call per step of
+the planning process, so it is not split: the steps are modules of their own already, and a layer between them would
+only move the calls.
+
+The other two functions with many callers are the same kind of thing. `loadBriefFile` (`src/brief/load.ts`) is the one
+way to read a brief from a file: only `src/cli.ts` calls it, and tests. `normalizeFeatures` (`src/analysis/features.ts`)
+is the one reading of a feature: `buildPlan` calls it for the list, `src/analysis/gaps.ts` and `src/analysis/unplanned.ts`
+for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
+calls. The debt here is the size of the rule files, not the calls (NX-AUD-078).
+
+- **Inputs:** it changes neither the brief, the catalog nor the registry, and the plan shares no object with them (checked
+  with deep-frozen inputs).
+- **Determinism:** with the catalog, the registry and `today` given it reads no file, clock or environment variable.
+  Without them it reads the bundled files; without `today` the deadline is not checked.
+- **Order:** the profile comes before the gaps, the stack and the workflows; the stack before the wording of the workflows;
+  the workflows before the dependencies and the documents; `mustUseGap` last, because it reads all of them.
+- **Errors:** it throws on an invalid brief, date or catalog, an unreadable bundled file, a dependency cycle and a client
+  document the registry lacks. What a valid brief leaves open is returned as gaps, never thrown.
+- **Imports:** no file cycle at run time. The type-only cycle and the loop of four directories (§1) stay until Stage II
+  (NX-AUD-031): they give no wrong result, and moving the shared tables touches the largest rule files.
+
+### Planning time
+
+An ordinary brief is planned in milliseconds. The largest list of features the schema accepts has 200 of 2,000 characters.
+A test that ran out of time in CI on 2026-12-22 showed that the time grew with the square of a feature's length: every
+refusal in it read the rest of the feature again, and every keyword was tried on its own, again for each repeated name.
+
+| 20 features of 2,000 characters | Before (4a7cd3d) | After |
+| --- | --- | --- |
+| Ordinary text | 0.1 s | 0.1 s |
+| Wanted functions in a list | 0.4 s | 0.2 s |
+| Refusals without punctuation, English | 7.7 s | 0.4 s |
+| Refusals without punctuation, Polish and English | 9.6 s | 0.4 s |
+| Lists of nine refused things | 26.5 s | 0.4 s |
+
+Ten times as many features take up to ten times as long: of 59 kinds of large briefs at the limits, the slowest took 6.3 s.
+Measured on 2026-12-22 on one shared 4-core machine, so only the order of magnitude counts.
+
+A refusal now reads no more of its context than it needs, a keyword list is one pattern, a text that is normalized already is
+not normalized again, and a name is examined once per feature. Results are kept for one call only; what lives longer are the
+compiled patterns of the keyword lists. More than 11,000 random briefs gave the same plans byte for byte before and after, and
+no golden plan changed. `tests/planning-time.test.ts` compares the time of the same amount of text in short and in long features, so
+a slow machine does not fail it, and holds the largest briefs to a bound.
 
 ### Shared predicates
 

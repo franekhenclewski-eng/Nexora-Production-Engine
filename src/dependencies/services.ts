@@ -121,7 +121,13 @@ const KNOWN_INTEGRATION = new RegExp(
 const FROM_SYSTEM =
   /(?<![a-z0-9])(?:(?:z|ze) (?:[^ ]+ )?systemu (?:erp|crm|wms|ksiegow|kadrow|fakturow|finansow|magazynow)|from (?:the|our|your|an?) (?:[^ ]+ )?(?:erp|crm|wms|accounting system|warehouse system|inventory system)(?![a-z0-9]))/;
 
-const SYSTEM_PATTERNS = [INTEGRATED_WITH_KIND, KIND_INTEGRATION, KNOWN_INTEGRATION, FROM_SYSTEM, CRM_EXCHANGE, OWN_SYSTEM];
+/** Data sent to a kind of system ("Export of orders to ERP", "Orders sent to the warehouse system", "Przesyłanie zamówień do systemu magazynowego"). */
+const SENT_TO_SYSTEM = new RegExp(
+  "(?<![a-z0-9])(?:e(?:x|ks)port|import|sen[dt]|przesyl|wysyl|przekaz)[a-z]* (?:[^ ]+ ){0,4}?(?:(?:to|into) (?:(?:the|our|your|an?) )?|do (?:nasz[a-z]+ )?)" +
+    "(?:(?:crm|erp|wms|pim)(?![a-z0-9])|(?:accounting|warehouse|inventory) system(?![a-z])|systemu (?:erp|crm|wms|ksiegow|kadrow|fakturow|finansow|magazynow))",
+);
+
+const SYSTEM_PATTERNS = [INTEGRATED_WITH_KIND, KIND_INTEGRATION, KNOWN_INTEGRATION, FROM_SYSTEM, CRM_EXCHANGE, OWN_SYSTEM, SENT_TO_SYSTEM];
 
 const INTEGRATION_WORD = "(?:[Ii]ntegrat(?:ion|ed|e)|[Ii]ntegracj[aięeą]|[Zz]integrowan\\p{L}*|[Ss]ync(?:ed)?|(?:[Ss]|[Zz]s)ynchroni[sz]\\p{L}*|(?<!(?:[Ss]tay|[Kk]eep|[Gg]et) )[Cc]onnected|[Pp]od?łączon\\p{L}*)";
 /** Acronyms of a technique, a law or a place, not of a system. */
@@ -216,10 +222,10 @@ const pageExchangesData = (page: string, source: string): boolean =>
 
 /**
  * True when a capability-backed feature or a standard page also connects a business system ("Online shop integrated
- * with our ERP", "Price list synced with our ERP"): usesExternalSystem without the names of what the plan covers already ("integrated with Stripe"). `named` are the
- * entries of the brief that the provider dependencies of the whole plan quote: a service one of them wants
- * ("Newsletter via Klaviyo") is covered for every feature. The names are cut from the text as written, whose
- * capitals usesExternalSystem reads, with a Polish ending ("Mailchimpem").
+ * with our ERP", "Price list synced with our ERP"): usesExternalSystem without the names of what the plan covers
+ * already ("integrated with Stripe"). `elsewhere` are the services (servicesNamed) that the provider dependencies of
+ * the whole plan name: one of them ("Newsletter via Klaviyo") is covered for every feature. The names are cut from
+ * the text as written, whose capitals usesExternalSystem reads, with a Polish ending ("Mailchimpem").
  */
 export function connectsBusinessSystem({ source, capabilities, standardPage }: NormalizedFeature, elsewhere: readonly string[]): boolean {
   const terms = [...capabilities.flatMap((capability) => COVERED[capability] ?? []), ...elsewhere, ...COVERED_ALWAYS]

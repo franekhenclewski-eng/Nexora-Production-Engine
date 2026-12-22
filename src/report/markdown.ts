@@ -8,7 +8,6 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { siteLanguages } from "../analysis/features.js";
-import { withoutCredentials } from "./credentials.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
 const AUTHORIZATION_POLICY = "NEXORA-OP-1 §4.1";
@@ -47,10 +46,10 @@ const ENTITY_AMPERSAND = /&(?=(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]*);)/gi;
  * as typed but are not links: GitHub autolinks a bare "https://" or "www." and would take the
  * backslashes of the other escapes into the link's text and target, so the ":" before "//" and the dot
  * after "www" are escaped. Letters (diacritics included), digits, hyphens and other dots are left
- * unchanged. What looks like a credential is replaced first.
+ * unchanged.
  */
 function text(value: string): string {
-  return withoutCredentials(value)
+  return value
     .replace(LINE_BREAKS, " ")
     .replace(ENTITY_AMPERSAND, "&amp;")
     .replace(INLINE_ACTIVE, "\\$&")
@@ -235,31 +234,33 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
   return lines;
 }
 
-/** The brief's notes as an escaped quotation, each line a paragraph of its own; nothing without notes. */
+/**
+ * Says that the brief has notes and what they are read for, but not what they say: the report is passed on, and notes
+ * are where a client writes a password or a private remark, which no rule finds reliably (GF-0113).
+ */
 function renderNotes(notes: string | undefined): string[] {
-  // A private key takes several lines, so it is removed before the notes are split.
-  const paragraphs = withoutCredentials(notes ?? "").split(LINE_BREAKS).map(inline).filter((line) => line !== "");
-  if (paragraphs.length === 0) return [];
+  if ((notes ?? "").trim() === "") return [];
   return [
     "## Notes from the brief",
     "",
-    "Quoted as written. The notes are read only for a redesign or migration, the platform being left and the language the brief is written in; any other requirement here gives at most a question and is planned only when the features, the constraints or the locales of the brief list it.",
-    "",
-    ...paragraphs.flatMap((line, index) => (index === 0 ? [`> ${line}`] : [">", `> ${line}`])),
+    "The brief has notes. They are not repeated here, because they may hold something private; they are in the brief itself. The notes are read only for a redesign or migration, the platform being left and the language the brief is written in; any other requirement there gives at most a question and is planned only when the features, the constraints or the locales of the brief list it.",
     "",
   ];
 }
 
+/** How the first line of every report starts. */
+export const PLAN_HEADING = "# NEXORA project plan: ";
+
 /**
  * Render a project plan as a Markdown document for the user and the delivery team.
  * Output is a pure function of the plan (it never reads the clock: every date in it comes from the plan),
- * so it can be compared between runs. Of the embedded brief only the notes are rendered.
+ * so it can be compared between runs. The embedded brief is not rendered, only that it has notes.
  */
 export function renderPlanMarkdown(plan: ProjectPlan): string {
   const { classification, profile, stack } = plan;
   const lines: string[] = [];
 
-  lines.push(`# NEXORA project plan: ${inline(plan.project.name)}`, "");
+  lines.push(`${PLAN_HEADING}${inline(plan.project.name)}`, "");
   lines.push(`> ${READINESS_BANNERS[plan.readiness]}`, "");
   lines.push(`**Purpose:** ${inline(plan.project.purpose)}`, "");
   const planningDate = plan.planningDate === null ? "not given (deadline not checked)" : text(plan.planningDate);

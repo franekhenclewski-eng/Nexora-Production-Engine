@@ -10,14 +10,24 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
-import { containsTerm, excludedCapabilities, NEGATORS, normalizeFeatures, normalizeText, refusedGenitive, removeTerms } from "./features.js";
-import { LANGUAGE_NAMES } from "./languages.js";
+import {
+  containsTerm,
+  excludedCapabilities,
+  languageClauses,
+  NEGATORS,
+  normalizeFeatures,
+  normalizeText,
+  refusedGenitive,
+  removeTerms,
+  siteLanguages,
+} from "./features.js";
+import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } from "./languages.js";
 
 /**
  * Gaps for what the brief says and the plan leaves out: wording in the purpose, the goal, the notes, a part
- * of a feature or constraints.mustUse that no planning rule turned into work. Each one asks and quotes the
- * brief; none adds anything to the plan. They read free text, so they rather miss a case than ask about an
- * ordinary brief.
+ * of a feature or constraints.mustUse that no planning rule turned into work. Each one asks, and quotes the
+ * brief except for the notes, where it names only the line (GF-0113); none adds anything to the plan. They read
+ * free text, so they rather miss a case than ask about an ordinary brief.
  */
 
 /** Most quotations in one question, and most characters of each. */
@@ -35,9 +45,30 @@ function list(items: readonly string[], separator = "; "): string {
   return items.slice(0, MAX_QUOTES).join(separator) + (more > 0 ? ` and ${more} more` : "");
 }
 
-/** Sentences of a text: a line, or up to a full stop that a capital letter follows ("np. sklep" is no end). */
-function sentences(text: string): string[] {
-  return text.split(/\n+|(?<=[.!?])\s+(?=["„(]?\p{Lu})/u).map((part) => part.trim()).filter((part) => part !== "");
+/** An answer that begins with "No", and the words with which it asks for the thing after all ("No, but we need one"). */
+const ANSWERED_NO = /^(?:no(?!\. ?1 \p{L})|nie)(?:[.,!]|$| (?:thank|dzięk))/iu;
+const WISH = "(?:want|need|wish|plan|chc|potrzeb|planuj)\\p{L}*";
+const ASKS_AFTER_ALL = new RegExp(`(?<!\\p{L})(?:${WISH}|(?:would|\\p{L}+['’]d) (?:like|love)|(?:please|prosimy|proszę) (?!(?:keep|leave|do|don|only|just|no|not|call|contact|use (?:the|our) phone|o kontakt|tylko|bez|nie)(?!\\p{L}))\\p{L}+|doda(?:ć|nie|j\\p{L}*)|but|ale)(?!\\p{L})`, "iu");
+const NOT_WISHED = new RegExp(`(?<!\\p{L})(?:nie|not?|\\p{L}{2,5}n['’]t) (?:really |even |any )?${WISH}`, "giu");
+
+/**
+ * Sentences of a line, without the mark of a list before it: up to a full stop that a capital letter follows ("np. sklep"
+ * is no end). A question that "No" answers asks for nothing ("Wersja angielska? Nie, tylko polska."), unless the answer,
+ * up to the next question, holds a wish ("Do you have a shop? No. We want one.").
+ */
+function sentences(line: string): string[] {
+  const parts = line
+    .replace(/^\s{0,20}(?:[-–—*•·]|\d{1,2}[.)])\s+/u, "")
+    .split(/(?<=[.!?])\s+(?=["„(]?\p{Lu})/u)
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  return parts.filter((part, index) => {
+    if (!part.endsWith("?") || !ANSWERED_NO.test(parts[index + 1] ?? "")) return true;
+    const rest = parts.slice(index + 1);
+    const next = rest.findIndex((other) => other.endsWith("?"));
+    const answer = (next === -1 ? rest : rest.slice(0, next)).join(" ");
+    return ASKS_AFTER_ALL.test(answer.replace(NOT_WISHED, " "));
+  });
 }
 
 /** Prose for a capability that the feature rules read only in the short wording of a feature list. */
@@ -46,7 +77,7 @@ const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
     ["e-commerce", "payments"],
     /(?<![a-z])(?:sell|selling|buy|sprzedaz|sprzedawac|sprzedajemy|kupic|kupowac|kupuja) (?:(?!(?:by|with|through|dzieki)(?![a-z]))[a-z]+ ){0,6}(?:online|on the internet|przez internet|w internecie)(?! (?:ads?|marketing|campaigns?))(?![a-z])/,
   ],
-  [["e-commerce", "payments"], /(?<![a-z])sklep(?:em|u|ie) (?:internetow[a-z]*|online)(?![a-z])/],
+  [["e-commerce", "payments"], /(?<![a-z])(?:sklep(?:em|u|ie) (?:internetow[a-z]*|online)|internetow(?:ego|emu|ym) sklep(?:u|owi|em|ie))(?![a-z])/],
   [
     ["booking"],
     /(?<![a-z])(?:book|reserve|sign up for) (?:(?:a|an|the|their|your) )?(?:[a-z]+ )?(?:visits?|appointments?|tables?|rooms?|lessons?|class(?:es)?|sessions?|treatments?|consultations?|tours?|stays?) (?:[a-z]+ ){0,2}(?:online|(?:on|through|via) the (?:web)?site)(?![a-z])/,
@@ -326,7 +357,7 @@ function namesFunction(segment: string, shop: boolean): boolean {
  * details, bank transfer) are not listed.
  */
 const PAGE_NAME =
-  /^(?:(?:the|our|company|a|an|nasza?|nasze|strona|podstrona|zakladka|sekcja) )*(?:about(?: us| me| the company)?|our story|who we are|history|mission|team|offer|services|pricing|price lists?|prices|faqs?|doctors|lawyers|trainers|specialists|experts|timetable|schedule|events|menu|testimonials|reviews|case studies|references|portfolio|work|projects|partners|sponsors|clients|awards|careers?|job offers|o nas|o firmie|o mnie|historia(?: firmy)?|misja|zespol|kadra|oferta|uslugi|cennik|ceny|(?:najczestsze |czeste )?pytania(?: i odpowiedzi)?|lekarze|specjalisci|trenerzy|prawnicy|harmonogram|grafik zajec|plan zajec|wydarzenia|karta dan|opinie(?: klientow)?|referencje|realizacje|partnerzy|sponsorzy|klienci|certyfikaty|nagrody|kariera|praca)(?: (?:pages?|sections?|subpages?))?$/;
+  /^(?:(?:the|our|company|a|an|nasza?|nasze|strona|podstrona|zakladka|sekcja) )*(?:about(?: us| me| the company)?|our story|who we are|history|mission|team|offer|services|pricing|price lists?|prices|faqs?|doctors|lawyers|trainers|specialists|experts|timetable|schedule|events|menu|testimonials|reviews|case studies|references|portfolio|work|projects|partners|sponsors|clients|awards|careers?|job offers|practice areas|areas of practice|obszary praktyki|o nas|o firmie|o mnie|historia(?: firmy)?|misja|zespol|kadra|oferta|uslugi|cennik|ceny|(?:najczestsze |czeste )?pytania(?: i odpowiedzi)?|lekarze|specjalisci|trenerzy|prawnicy|harmonogram|grafik zajec|plan zajec|wydarzenia|karta dan|opinie(?: klientow)?|referencje|realizacje|partnerzy|sponsorzy|klienci|certyfikaty|nagrody|kariera|praca)(?: (?:pages?|sections?|subpages?))?$/;
 /** Names that are a page even after "with" or "for" ("Contact form for guests, about us"). */
 const CERTAIN_PAGE = /(?:^| )(?:about(?: us| me)|o nas|o firmie|o mnie|faqs?)(?: (?:pages?|sections?))?$|^(?!product )(?:[a-z]+ ){1,2}(?:sub)?pages?$/;
 /** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). */
@@ -575,14 +606,41 @@ const SITE_LANGUAGE = new RegExp(
     "(?= ?(?:$|[^a-z ]|(?:language|only|tylko|wylacznie|too|also|as|and|but|for|because|by|tez|takze|rowniez|i|a|ale|oraz|dla|bo)(?![a-z])))",
 );
 
-/** The languages a sentence of the notes asks the site for and the plan does not have, as tags. */
-function wishedLanguages(sentence: string, locales: readonly string[]): string[] {
-  if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS) || isNegated(sentence)) return [];
+/** The languages a text names, as tags. */
+const languagesIn = (text: string): string[] =>
+  LANGUAGE_NAMES.filter(([, names]) => containsTerm(text, names)).map(([tag]) => tag);
+
+/**
+ * The languages a sentence of the notes asks the site for, as tags: in prose, or as a statement of nothing else in the
+ * short wording of a feature list ("English only", "Wersja ukraińska", "PL / EN / DE"). `only`: it wants no other one.
+ */
+function wishedLanguages(sentence: string): { tags: string[]; only: boolean } {
+  const none = { tags: [], only: false };
+  if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS)) return none;
+  const [stated] = siteLanguages([{ source: sentence }]);
+  // "English only, no German version": the refusal beside the statement says the same.
+  if (isNegated(sentence)) return stated?.only === true ? { tags: [stated.tag], only: true } : none;
   const named = SITE_LANGUAGE.exec(normalizeText(sentence))?.[1];
-  if (named === undefined) return [];
-  return LANGUAGE_NAMES.filter(([, names]) => containsTerm(named, names))
-    .map(([tag]) => tag)
-    .filter((tag) => !locales.some((locale) => locale.split("-")[0] === tag));
+  if (named !== undefined) return { tags: languagesIn(named), only: stated?.only === true };
+  const codes = languageCodes(sentence);
+  if (codes !== undefined) return { tags: codes, only: false };
+  if (stated !== undefined) return { tags: [stated.tag], only: stated.only };
+  const statement = languageClauses(sentence).join(" | ");
+  return FURTHER_LANGUAGES.test(statement) || LANGUAGE_VERSIONS.test(statement) ? { tags: languagesIn(statement), only: false } : none;
+}
+
+/** A clause that refuses one language version. Only refusals and courtesies may stand beside it: "No German version, so guests call us" is a complaint. */
+const NO_LANGUAGE_VERSION = new RegExp(`^(?:no|without(?: an?)?|bez|brak) (?:${LANGUAGE} versions?|wersji ${LANGUAGE}|${LANGUAGE} wersji)$`);
+const BESIDE_REFUSAL = /^(?:please|prosze|thank you|thanks|dziekuj[a-z]+|(?:no|without|bez|brak) [^ ]+)$/;
+
+/** The languages of the site that a sentence of the notes refuses, as tags. */
+function refusedLanguages(sentence: string): string[] {
+  if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS)) return [];
+  const clauses = normalizeText(sentence).trim().replace(/[.!]$/, "").split(",").map((clause) => clause.trim());
+  const refusals = clauses.filter((clause) => NO_LANGUAGE_VERSION.test(clause));
+  if (refusals.length === 0) return [];
+  const isRefusal = (clause: string): boolean => BESIDE_REFUSAL.test(clause) || (/^(?:no|without|bez|brak) /.test(clause) && excludedCapabilities(normalizeFeatures([clause])).length > 0);
+  return clauses.every((clause) => refusals.includes(clause) || isRefusal(clause)) ? refusals.flatMap(languagesIn) : [];
 }
 
 /** What may follow "not needed" when the whole thing is refused: nothing, a time or a reason, but no place or use ("on the home page"). */
@@ -614,26 +672,35 @@ function asRefusal(sentence: string): string {
 
 /**
  * Gap for sentences of the notes that name a capability or a language of the site the plan lacks, or refuse a
- * capability it has (NX-AUD-091).
- * No other rule reads requirements there. `asked`: capabilities another gap already asks about.
+ * capability it has or, in the bare form "No German version", a language (NX-AUD-091).
+ * No other rule reads requirements there. It names the line, not what stands there: notes are where a client writes a
+ * private remark, and the question is passed on (GF-0113). `asked`: capabilities another gap already asks about.
  */
 export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: readonly Capability[]): RequirementGap | undefined {
   const missing: string[] = [];
   const contradicted: string[] = [];
-  for (const sentence of new Set(sentences(brief.notes ?? ""))) {
+  const planned = [...new Set(profile.locales.map((locale) => locale.split("-")[0] ?? locale))];
+  const lines = (brief.notes ?? "").split("\n");
+  // The first line of each sentence: one that is repeated is asked about once.
+  const places = new Map(lines.flatMap((line, index) => sentences(line).map((sentence) => [sentence, index + 1] as const)).reverse());
+  for (const [sentence, line] of [...places].reverse()) {
     const refused = containsTerm(sentence, OTHER_SITE_TERMS) || limitsOnly(sentence) || PRESENT_STATE.test(sentence)
       ? []
       : excludedCapabilities(normalizeFeatures([asRefusal(sentence)])).filter((capability) => profile.capabilities.includes(capability));
-    if (refused.length > 0) contradicted.push(`${quote(sentence)} (${refused.join(", ")})`);
+    if (refused.length > 0) contradicted.push(`line ${line} (${refused.join(", ")})`);
     const wished = wishedCapabilities(sentence).filter(
       (capability) => !profile.capabilities.includes(capability) && !asked.includes(capability),
     );
-    const languages = wishedLanguages(sentence, profile.locales);
+    const { tags, only } = wishedLanguages(sentence);
+    const languages = tags.filter((tag) => !planned.includes(tag));
+    const unwanted = refusedLanguages(sentence).filter((tag) => planned.includes(tag));
+    if (only && languages.length === 0 && planned.length > 1) contradicted.push(`line ${line} (languages other than ${tags.join(", ")})`);
+    else if (unwanted.length > 0) contradicted.push(`line ${line} (language: ${unwanted.join(", ")})`);
     const named = [
       ...wished.filter((capability) => capability !== "multilingual" || languages.length === 0),
       ...(languages.length > 0 ? [`language: ${languages.join(", ")}`] : []),
     ];
-    if (named.length > 0) missing.push(`${quote(sentence)} (${named.join(", ")})`);
+    if (named.length > 0) missing.push(`line ${line} (${named.join(", ")})`);
   }
   if (missing.length + contradicted.length === 0) return undefined;
   const readings = [
@@ -728,8 +795,9 @@ export function mustUseGap(
     if (SAME_AS.some(([name, planned]) => name.test(core.join(" ")) && names([planned]))) return false;
     const platforms = platformsIn([entry]);
     if (platforms.length > 0) {
+      const capitalized = capitalizedWords(entry);
       const products = (removeTerms(entry, platforms.map((platform) => platform.term)).match(/[\p{L}\p{N}]+/gu) ?? []).filter(
-        (word) => !MUST_USE_FILLER.test(word) && isCapitalized(entry, word),
+        (word) => !MUST_USE_FILLER.test(word) && capitalized.has(word),
       );
       return !platforms.every((platform) => names(wordsOf(platform.name))) || !products.every((word) => names([word]));
     }
@@ -746,7 +814,7 @@ export function mustUseGap(
   };
 }
 
-/** True when the normalized word stands in the entry with a capital letter, not as its first word. */
-function isCapitalized(entry: string, word: string): boolean {
-  return (entry.match(/[\p{L}\p{N}]+/gu) ?? []).slice(1).some((original) => normalizeText(original) === word && /^\p{Lu}/u.test(original));
+/** The words of the entry that stand in it with a capital letter, not as its first word, normalized. */
+function capitalizedWords(entry: string): Set<string> {
+  return new Set((entry.match(/[\p{L}\p{N}]+/gu) ?? []).slice(1).filter((word) => /^\p{Lu}/u.test(word)).map(normalizeText));
 }

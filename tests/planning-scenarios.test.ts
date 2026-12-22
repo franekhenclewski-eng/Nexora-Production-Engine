@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { main } from "../src/cli.js";
 import { readPlan } from "../src/plan/read.js";
+import { verifyPlan } from "../src/plan/verify.js";
 
 interface Scenario {
   id: string;
@@ -20,6 +21,7 @@ interface Scenario {
   brief: unknown;
   expect: {
     error?: string[];
+    hidden?: string[];
     type?: string;
     locales?: string[];
     capabilities?: string[];
@@ -66,7 +68,7 @@ async function plan(scenario: Scenario): Promise<{ code: number; stdout: string;
 
 describe("planning scenarios", () => {
   it("cover the kinds of brief the assignment names, in both languages", () => {
-    expect(SCENARIOS.length).toBeGreaterThanOrEqual(30);
+    expect(SCENARIOS.length).toBeGreaterThanOrEqual(33);
     expect(new Set(SCENARIOS.map((scenario) => scenario.id)).size).toBe(SCENARIOS.length);
     expect([...new Set(SCENARIOS.map((scenario) => scenario.kind))]).toEqual(
       expect.arrayContaining([
@@ -82,11 +84,14 @@ describe("planning scenarios", () => {
         "external integrations",
         "dependent capabilities",
         "modernization",
+        "repeated requirements",
+        "sensitive information",
+        "large project in two languages",
       ]),
     );
-    // The split that docs/roadmap/stage-1/PART-II.md §4 states: 16 in English, 14 in Polish.
+    // The split that docs/roadmap/stage-1/PART-II.md §4 states: 17 in English, 16 in Polish.
     const inLanguage = (tag: string): number => SCENARIOS.filter((scenario) => scenario.id.includes(tag)).length;
-    expect([inLanguage("-en-"), inLanguage("-pl-")]).toEqual([16, 14]);
+    expect([inLanguage("-en-"), inLanguage("-pl-")]).toEqual([17, 16]);
   });
 
   it.each(SCENARIOS)("$id ($kind)", async (scenario) => {
@@ -96,11 +101,14 @@ describe("planning scenarios", () => {
     if (scenario.code === 1) {
       expect(result.stdout).toBe("");
       for (const text of wanted.error ?? []) expect(result.stderr).toContain(text);
+      for (const text of wanted.hidden ?? []) expect(result.stderr).not.toContain(text);
       return;
     }
     const read = readPlan(JSON.parse(result.stdout));
     if (!read.ok) throw new Error(read.problems.join("\n"));
     const value = read.plan;
+    // A program that builds reads it with verifyPlan, which plans the brief again.
+    expect(verifyPlan(JSON.parse(result.stdout))).toStrictEqual({ ok: true, plan: value });
 
     const gaps = value.gaps.map((gap) => gap.id);
     const order = value.workflows.map((workflow) => workflow.id);

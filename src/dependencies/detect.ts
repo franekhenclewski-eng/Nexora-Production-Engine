@@ -149,7 +149,8 @@ export function detectDependencies(
 
   // --- Existing website (audit / migration) ----------------------------------------------------
   if (profile.hasExistingSite) {
-    const url = brief.business?.existingWebsite;
+    // Without the query: a preview link can carry a key there.
+    const url = brief.business?.existingWebsite?.split(/[?#]/)[0];
     add({
       id: "existing-site-access",
       kind: "access",

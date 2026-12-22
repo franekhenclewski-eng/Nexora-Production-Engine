@@ -137,7 +137,7 @@ const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, 
 
 /**
  * Runtime schema of the project plan, i.e. of the JSON that `nexora plan --format json` writes: a
- * program that reads a plan does so with readPlan (./read.ts), which applies this schema. The schema
+ * program that reads a plan does so with readPlan (./read.ts), which applies this schema, or with verifyPlan (./verify.ts) when it builds from it. The schema
  * checks the structure of the plan; readPlan also checks the agreement between its parts (e.g. readiness
  * against the gaps, or the digest against the brief), which buildPlan guarantees with the bundled catalog.
  *

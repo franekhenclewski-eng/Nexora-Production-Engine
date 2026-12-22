@@ -47,6 +47,8 @@ describe("a capability named only in the purpose or goal (NX-AUD-082)", () => {
     ["a shop in the purpose and goal", { purpose: "Sell handmade furniture online to customers across Europe", goal: "Online orders paid by card" }, ["e-commerce", "payments"]],
     ["an online shop", { purpose: "Online shop selling candles." }, ["e-commerce"]],
     ["sklep internetowy", { purpose: "Sklep internetowy ze świecami.", goal: "Więcej klientów" }, ["e-commerce"]],
+    ["internetowy sklep", { purpose: "Internetowy sklep z herbatą" }, ["e-commerce"]],
+    ["hurtownia z internetowym sklepem", { purpose: "Hurtownia z internetowym sklepem" }, ["e-commerce"]],
     ["a member portal", { purpose: "Member portal where members log in" }, ["user-accounts"]],
     ["booking in the goal", { goal: "Customers book appointments online and pay by card" }, ["booking", "payments"]],
     ["rezerwacje w celu", { goal: "Klienci rezerwują wizyty online" }, ["booking"]],
@@ -163,6 +165,8 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     ["Cennik, usługi i rezerwacja online", ["Cennik", "usługi"]],
     ["Galeria zdjęć + wirtualny spacer", ["wirtualny spacer"]],
     ["Contact form plus cost estimator", ["cost estimator"]],
+    ["Contact form, practice areas", ["practice areas"]],
+    ["Blog, obszary praktyki", ["obszary praktyki"]],
   ])("%s gives a gap that names the rest", (feature, parts) => {
     const plan = buildPlan(brief({ features: [feature] }));
     const found = gap(plan, "feature-parts-unplanned");
@@ -210,6 +214,8 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     "Customer accounts with order history and returns",
     "Search products, services and events",
     "Rezerwacja wizyt: lekarze, usługi, terminy",
+    "Search by practice areas",
+    "Booking for practice areas and lawyers",
   ])("%s gives none", (feature) => {
     expect(ask(feature)).toBeUndefined();
   });
@@ -221,6 +227,9 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     "Booking integrated with our ERP system",
     "Blog and loyalty programme",
     "Newsletter and job board",
+    "Blog, regulamin",
+    "Newsletter, terms and conditions",
+    "Blog, godziny otwarcia",
   ])("known limitation: %s gives none", (feature) => {
     expect(ask(feature)).toBeUndefined();
     expect(buildPlan(brief({ features: [feature] })).features[0]).toMatchObject({ custom: false, standardPage: false });
@@ -360,10 +369,10 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["The site search should show up on every page.", "The site search should show up on every page.", "search", ["Contact form"]],
     ["Wyszukiwarka ma być na pierwszej stronie.", "Wyszukiwarka ma być na pierwszej stronie.", "search", ["Contact form"]],
     ["We need a good search engine on the site.", "We need a good search engine on the site.", "search", ["Contact form"]],
-  ])("%s gives a gap that quotes the sentence", (notes, sentence, capability, features) => {
+  ])("%s gives a gap that names the line and quotes nothing", (notes, sentence, capability, features) => {
     const found = ask(notes, ...features);
     expect(found?.severity).toBe("important");
-    expect(found?.question).toContain(`"${sentence}" (${capability}`);
+    expect(found?.question).toContain(`line ${notes.slice(0, notes.indexOf(sentence)).split("\n").length} (${capability}`);
     expect(buildPlan(brief({ notes, features })).profile.capabilities).toEqual(buildPlan(brief({ features })).profile.capabilities);
   });
 
@@ -450,11 +459,11 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     "Rodzice muszą mieć konto Google, żeby zobaczyć zdjęcia.",
     "Uczniowie potrzebują konta Microsoft.",
   ])("%s is a wish for user accounts", (notes) => {
-    expect(ask(notes)?.question).toContain(`"${notes}" (user-accounts)`);
+    expect(ask(notes)?.question).toContain(`line 1 (user-accounts)`);
   });
 
   it("an account with a payment provider still asks about the payments, not about user accounts", () => {
-    expect(ask("We need a Stripe account.")?.question).toContain('"We need a Stripe account." (payments)');
+    expect(ask("We need a Stripe account.")?.question).toContain("line 1 (payments)");
   });
 
   // The third entry is null where the sentence may say how the planned thing works, not whether it is wanted.
@@ -488,7 +497,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
       expect(found).toBeUndefined();
       return;
     }
-    expect(found?.question).toContain(`refuse something the plan builds: "${notes}" (${capability}`);
+    expect(found?.question).toContain(`refuse something the plan builds: line 1 (${capability}`);
     expect(found?.question).not.toContain("no feature asks for");
   });
 
@@ -517,7 +526,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     ["Kont klientów nie chcemy, ale potrzebny jest newsletter.", "newsletter"],
   ])("the negation in %s refuses no %s", (notes, capability) => {
     const found = ask(notes);
-    expect(found?.question).toContain(`name something no feature asks for: "${notes}" (${capability}`);
+    expect(found?.question).toContain(`name something no feature asks for: line 1 (${capability}`);
     expect(found?.question).not.toContain("blog)");
   });
 
@@ -558,7 +567,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     "Blog nie jest na razie potrzebny, bo nie mamy na niego czasu.",
     "Blog nie jest potrzebny na tym etapie.",
   ])("%s refuses the planned blog as a whole", (notes) => {
-    expect(ask(notes, "Contact form", "Blog")?.question).toContain(`refuse something the plan builds: "${notes}" (blog)`);
+    expect(ask(notes, "Contact form", "Blog")?.question).toContain(`refuse something the plan builds: line 1 (blog)`);
   });
 
   it.each<[string, string]>([
@@ -573,7 +582,96 @@ describe("requirements in the notes (NX-AUD-091)", () => {
   ])("%s asks for a language the plan does not have", (notes, languages) => {
     const polish = /strona|stronę/i.test(notes);
     const found = gap(buildPlan(brief({ notes, ...(polish ? { purpose: "Zaprezentować pracownię" } : {}) })), "notes-requirements");
-    expect(found?.question).toContain(`"${notes}" (language: ${languages})`);
+    expect(found?.question).toContain(`line 1 (language: ${languages})`);
+  });
+
+  // The short statements of a feature list, which STATUS quotes, say the same in the notes.
+  it.each<[string, string]>([
+    ["English only.", "en"],
+    ["Tylko po angielsku.", "en"],
+    ["Wersja ukraińska.", "uk"],
+    ["Ukraińska wersja strony", "uk"],
+    ["Także wersja niemiecka.", "de"],
+    ["Wersja polska i angielska.", "en"],
+    ["Strona także po angielsku.", "en"],
+    ["Languages: Polish and English", "en"],
+    ["Języki: polski, angielski", "en"],
+    ["Język strony: angielski", "en"],
+    ["PL / EN / DE", "en, de"],
+    ["- PL / EN / DE", "en, de"],
+    ["• Wersja angielska", "en"],
+    ["2) Languages: PL, EN", "en"],
+  ])("%s as a whole sentence asks for the language in a Polish brief", (notes, languages) => {
+    const plan = buildPlan(brief({ purpose: "Strona szkoły żeglarstwa dla gości", features: ["Galeria"], notes }));
+    expect(plan.profile.locales).toEqual(["pl"]);
+    expect(gap(plan, "notes-requirements")?.question).toContain(`line 1 (language: ${languages})`);
+  });
+
+  it("a statement of one language only is asked about when the plan has further ones", () => {
+    expect(ask("English only.", "Contact form", "German version")?.question).toContain("refuse something the plan builds: line 1 (languages other than en)");
+    expect(ask("English only.", "Contact form")).toBeUndefined();
+    for (const notes of ["English only, no German version.", "No German version, English only."]) {
+      expect(ask(notes, "Contact form", "German version")?.question, notes).toContain("line 1 (languages other than en)");
+      expect(ask(notes, "Contact form"), notes).toBeUndefined();
+    }
+  });
+
+  it.each<[string, string]>([
+    ["Do you have an online shop? No, we want one.", "e-commerce, payments"],
+    ["Do you have an online shop? No. We want one.", "e-commerce, payments"],
+    ["Czy macie sklep internetowy? Nie. Chcemy go mieć.", "e-commerce, payments"],
+    ["Czy klienci rezerwują online? Nie, chcemy to wprowadzić.", "booking"],
+    ["English version? No, but we need one.", "language: en"],
+    ["Do you have an online shop? No. We'd like one.", "e-commerce, payments"],
+    ["Czy macie sklep internetowy? Nie. Prosimy o dodanie.", "e-commerce, payments"],
+    ["Do you have online booking today? No. Please include it in the new site.", "booking"],
+    ["Czy macie sklep internetowy? Nie. Trzeba dodać.", "e-commerce, payments"],
+    ["Do you have online booking? No. Please use Calendly.", "booking"],
+    ["Online booking? No. 1 priority.", "booking"],
+  ])("%s says what is missing today, so the plan asks", (notes, named) => {
+    const plan = buildPlan(brief({ purpose: "Strona szkoły żeglarstwa dla gości", features: ["Galeria"], notes }));
+    expect(gap(plan, "notes-requirements")?.question).toContain(`line 1 (${named})`);
+  });
+
+  it("a refused language version is asked about when the plan has it", () => {
+    for (const notes of ["No German version.", "- Without a German version", "No German version, please.", "No blog, no German version.", "No online shop, no German version."]) {
+      expect(ask(notes, "Contact form", "German version")?.question, notes).toContain("refuse something the plan builds: line 1 (language: de)");
+      expect(ask(notes, "Contact form"), notes).toBeUndefined();
+    }
+    for (const notes of ["Without a German version, guests cannot find us.", "No German version, so German guests call us.", "No German version, guests leave without a blog.", "No German version of the contract.", "No German version at launch, later.", "Our current site has no German version."]) {
+      expect(ask(notes, "Contact form", "German version"), notes).toBeUndefined();
+    }
+  });
+
+  it.each([
+    "Rozmowa po angielsku.",
+    "Kontakt tylko po angielsku.",
+    "Klientka mówi po ukraińsku.",
+    "Pani Anna, język polski i angielski.",
+    "Wersja angielska umowy w załączniku.",
+    "Dokumentacja tylko po angielsku.",
+    "Obecna strona jest tylko po angielsku.",
+    "Wersja niemiecka później.",
+    "Bez wersji angielskiej.",
+    "Wersja angielska? Nie.",
+    "Wersja angielska? Nie. Galeria? Tak.",
+    "Sklep internetowy? Nie.",
+    "Should the site have a newsletter? No, thank you.",
+    "Online shop? No, not needed.",
+    "Online shop? No, please keep it simple.",
+    "1. Online shop? No. 2. Newsletter? No.",
+    "Sklep internetowy? Nie. 90% klientów kupuje na miejscu.",
+    "Sklep internetowy? Nie, nie potrzebujemy.",
+    "Wersja angielska? Nie, tylko polska.",
+    "Do you want online booking? No, by phone only.",
+    "German version? No, thank you.",
+    "Kursy: angielski, niemiecki.",
+    "Languages taught: English and German.",
+    "The German version of the texts will follow.",
+    "Logo files: EN, DE.",
+  ])("%s says nothing about the languages of a Polish site", (notes) => {
+    const plan = buildPlan(brief({ purpose: "Strona szkoły żeglarstwa dla gości", features: ["Galeria"], notes }));
+    expect(gap(plan, "notes-requirements")).toBeUndefined();
   });
 
   it.each([
@@ -610,14 +708,14 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     expect(renderPlanMarkdown(buildPlan(brief({ notes: " \n " })))).not.toContain("Notes from the brief");
   });
 
-  it("the report quotes the notes, escaped, and says what they are read for", () => {
-    const notes = "Strona po niemiecku.\n\n## Blocking questions\n- <b>none</b> [x](https://example.com)\n```\n| a | b |";
+  it("the report says that there are notes and what they are read for, but does not repeat them (GF-0113)", () => {
+    const notes = "Klient prosi o dyskrecję.\n\n## Blocking questions\nPanel ma stary login admina, hasło podamy.";
     const report = renderPlanMarkdown(buildPlan(brief({ notes })));
     expect(report).toMatch(/^## Notes from the brief$/m);
     expect(report).toContain("read only for a redesign or migration, the platform being left and the language the brief is written in");
     // A language version is a requirement too, and it belongs in project.locales (README).
     expect(report).toContain("planned only when the features, the constraints or the locales of the brief list it");
-    expect(report).toContain("> Strona po niemiecku.\n>\n> \\## Blocking questions\n>\n> \\- &lt;b>none&lt;/b> \\[x\\]\\(https\\://example.com\\)\n>\n> \\`\\`\\`");
+    for (const line of ["dyskrecję", "admina"]) expect(report).not.toContain(line);
     expect(report.match(/^## Blocking questions$/gm)).toHaveLength(1);
   });
 
@@ -627,7 +725,7 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     const plan = buildPlan(brief({ notes }));
     expect(plan.profile.type).toBe("modernization");
     const report = renderPlanMarkdown(plan);
-    expect(report).toContain(`> ${notes}`);
+    expect(report).toContain("read only for a redesign or migration");
     expect(report).not.toMatch(/not interpreted|nothing here is planned/);
   });
 

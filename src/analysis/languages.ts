@@ -64,7 +64,7 @@ export const POLISH_AND_OTHER_VERSION = new RegExp(
 const EN_LANGUAGE = `(${ENGLISH_NAMES.join("|")})(?: language)?`;
 const PL_LANGUAGE = `(${POLISH_STEMS.join("|")})`;
 const EN_SHOP = "(?:(?:online|web|internet) )?shop|online store|webshop|e ?shop";
-const PL_SHOP = "sklep(?: (?:internetowy|online))?|e ?sklep";
+const PL_SHOP = "sklep(?: (?:internetowy|online))?|internetowy sklep|e ?sklep";
 /** One language of a list, and one with the shop after it ("English, German online shop"). */
 export const LISTED_LANGUAGE = new RegExp(`^${EN_LANGUAGE}$`);
 export const LANGUAGE_SHOP = new RegExp(`^${EN_LANGUAGE} (?:${EN_SHOP})$`);
@@ -131,7 +131,7 @@ const CODES_HEADING = new RegExp(
   "iu",
 );
 /** Country codes that clients write for the language. */
-const COUNTRY_CODES: Readonly<Record<string, string>> = { ua: "uk", cz: "cs" };
+export const COUNTRY_CODES: Readonly<Record<string, string>> = { ua: "uk", cz: "cs" };
 /** Between two codes, in a text whose runs of white space are single spaces. */
 const CODE_SEPARATOR = / ?[/,;|+&] ?(?:(?:and|i|oraz) )?| (?:and|i|oraz) /;
 
@@ -176,6 +176,15 @@ const HEADED_LANGUAGE = anyOf([
   `language \\| (${BRIEF_LANGUAGES.join("|")})`,
   `jezyk (?:strony|witryny|serwisu) \\| ${PL_LANGUAGE}i`,
   "jezyk \\| (polsk)i",
+]);
+const PL_TOO_FIRST = "(?:(?:i|oraz|plus|takze|rowniez|tez) )*";
+const PL_TOO_LAST = "(?: (?:tez|takze|rowniez))?";
+/** A whole sentence that names language versions and nothing else, as notes put it ("Wersja ukraińska", "Also a German version"). */
+export const LANGUAGE_VERSIONS = anyOf([
+  `(?:(?:and|also|plus|an?|the) )*${EN_LANGUAGE}(?:${EN_AND}${EN_LANGUAGE})* versions?(?: of the (?:web ?)?site)?${EN_TOO}`,
+  `${PL_TOO_FIRST}wersj[aei]${PL_VERSION_OF} ${PL_LANGUAGE}[a-z]{1,3}(?:${PL_AND}${PL_LANGUAGE}[a-z]{1,3})*${PL_VERSION_OF}${PL_TOO_LAST}`,
+  `${PL_TOO_FIRST}${PL_LANGUAGE}a(?:${PL_AND}${PL_LANGUAGE}a)* wersja${PL_VERSION_OF}${PL_TOO_LAST}`,
+  `${PL_TOO_FIRST}wersja${PL_VERSION_OF} (?:po ${PL_LANGUAGE}u|w jezyku ${PL_LANGUAGE}im)${PL_TOO_LAST}`,
 ]);
 /**
  * A clause that names what may be the site's own language: Polish in a Polish text ("Wersja polska", "Strona po

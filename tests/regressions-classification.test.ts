@@ -2744,6 +2744,7 @@ describe("NX-AUD-089: plain statements of the site language", () => {
     ["Online shop in English only", "en"],
     ["Sklep internetowy tylko po angielsku", "en"],
     ["Sklep internetowy (tylko po angielsku)", "en"],
+    ["Internetowy sklep, tylko po angielsku", "en"],
     ["Nasz sklep online, tylko po niemiecku", "de"],
     ["E-shop, English only", "en"],
   ])("%s keeps the shop and has the only locale %s", (feature, locale) => {
@@ -3070,6 +3071,77 @@ describe("a feature that is a list of language codes sets the locales", () => {
     expect(planOf(["PL/EN", "German version"]).profile.locales).toEqual(["pl", "en", "de"]);
     expect(gapIds(planOf(["PL/EN", "Bez tłumaczeń"]))).toContain("capability-conflict");
   });
+
+  it("the plan says which languages it adds to the one locale the brief gives (GF-0117)", () => {
+    const locales = (features: string[], given: string[]): string | undefined =>
+      planOf(features, { project: { name: "Test", purpose: "Strona", locales: given } }).gaps.find((gap) => gap.id === "locales")?.assumption;
+    expect(locales(["Multilingual"], ["pl"])).toContain("project.locales names only the first; en was added");
+    expect(locales(["English, French and German versions"], ["PL"])).toContain("en, fr, de was added");
+    expect(locales(["Blog"], ["pl", "PL"])).toBeUndefined();
+    expect(locales(["Multilingual"], ["pl", "en"])).toBeUndefined();
+    expect(locales(["English and Polish versions"], ["pl", "en-GB"])).toBeUndefined();
+  });
+
+  it("a language that the features name and project.locales leaves out is asked about", () => {
+    const localesGap = (features: string[], given: string[]) =>
+      planOf(features, { project: { name: "Test", purpose: "Strona", locales: given } }).gaps.find((gap) => gap.id === "locales");
+    for (const [features, given, missing] of [
+      [["Multilingual", "German version"], ["pl", "en"], "de"],
+      [["Strona także po angielsku"], ["pl", "de"], "en"],
+      [["PL/EN/UK"], ["pl", "de"], "en, uk"],
+      [["Site in English only"], ["pl", "de"], "en"],
+      [["Site in English only"], ["pl"], "en"],
+      // The refusal is about something else.
+      [["Polish, English and German versions without Google Translate"], ["pl", "en"], "de"],
+      [["Wersja polska, angielska i niemiecka bez Google Translate"], ["pl", "en"], "de"],
+      [["Not only an English but also a German version"], ["pl", "en"], "de"],
+      [["Multilingual website, not only in English but also in German"], ["pl", "en"], "de"],
+      [["Wersja niemiecka nie później niż w marcu"], ["pl", "en"], "de"],
+      [["Wersja niemiecka zamiast tłumacza Google"], ["pl", "en"], "de"],
+      [["Oprócz wersji polskiej i angielskiej także wersja niemiecka"], ["pl", "en"], "de"],
+      [["German version instead of the English one"], ["pl", "en"], "de"],
+      [["Wersja angielska zamiast rosyjskiej i wersja niemiecka"], ["pl", "en"], "de"],
+      [["Ukrainian version instead of Russian and a German version"], ["pl", "uk"], "de"],
+      [["Instead of the current version a German version"], ["pl", "en"], "de"],
+      [["Zamiast obecnej wersji niemiecka wersja strony"], ["pl", "en"], "de"],
+      [["Wielojęzyczna strona zamiast obecnej wizytówki z wersją niemiecką"], ["pl", "en"], "de"],
+      [["Zamiast wersji angielskiej wersja niemiecka dla turystów"], ["pl", "en"], "de"],
+      [["Potrzebujemy wersji angielskiej, wersji niemieckiej"], ["pl", "en"], "de"],
+    ] as const) {
+      const gap = localesGap([...features], [...given]);
+      expect(gap?.severity, features.join()).toBe("important");
+      expect(gap?.assumption, features.join()).toContain(`${missing} is not planned until the client confirms it`);
+    }
+    for (const [features, given] of [
+      [["Multilingual website without German"], ["pl", "en"]],
+      [["Multilingual website, but not in German"], ["pl", "en"]],
+      [["Multilingual website, German is not needed"], ["pl", "en"]],
+      [["Polish and English versions, no German"], ["pl", "en"]],
+      [["Wersja polska i angielska, niemiecka niepotrzebna"], ["pl", "en"]],
+      [["Wielojęzyczna strona, ale bez niemieckiego"], ["pl", "en"]],
+      [["Multilingual website without German and French"], ["pl", "en"]],
+      [["Wielojęzyczna strona, ale nie po niemiecku"], ["pl", "en"]],
+      [["German version instead of the French version"], ["pl", "de"]],
+      [["Instead of a Russian version a Ukrainian version"], ["pl", "uk"]],
+      [["Ukrainian version instead of the current Russian version"], ["pl", "uk"]],
+      [["Wersja ukraińska zamiast obecnej wersji rosyjskiej"], ["pl", "uk"]],
+      [["Wersja ukraińska zamiast wersji rosyjskiej"], ["pl", "uk"]],
+      [["Polish and English versions instead of a German version"], ["pl", "en"]],
+      [["Multilingual blog about Italian cuisine"], ["pl", "en"]],
+      [["Wielojęzyczny blog o kuchni włoskiej"], ["pl", "en"]],
+      [["Multilingual website of a Polish company"], ["en", "de"]],
+      [["Blog about English gardens, German version"], ["pl", "de"]],
+      [["Norwegian version"], ["en", "nb-NO"]],
+      [["Norwegian version"], ["en", "nn"]],
+      [["PL / EN / UA"], ["pl", "en", "ua"]],
+      [["Wersja czeska"], ["pl", "cz"]],
+    ] as const) {
+      expect(localesGap([...features], [...given]), features.join()).toBeUndefined();
+    }
+    const both = localesGap(["German version", "Site in English only"], ["pl"])?.assumption;
+    expect(both).toContain("de was added because the features ask for further languages; en is not planned");
+    expect(both).not.toContain("as project.locales lists them");
+  });
 });
 
 describe("sweep: a refused list refuses each of its things", () => {
@@ -3201,10 +3273,29 @@ describe("sweep: refused lists at the size limits of the brief", () => {
   it.each<[string, string]>([
     ["a list that repeats its refusal", "We don't want a blog, a newsletter, a shop, "],
     ["a refusal after every clause", "przebudowa strony, nie planujemy "],
-  ])("%s is planned in a few seconds", (_, phrase) => {
+  ])("%s is planned within two seconds", (_, phrase) => {
     const features = Array.from({ length: 10 }, (_unused, index) => `${index} ${phrase.repeat(50)}`.slice(0, 1900));
     const started = performance.now();
     buildPlan(brief(features));
-    expect(performance.now() - started).toBeLessThan(8000);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("the history of the customer's orders is a page of the shop, its export a function", () => {
+  it.each<[string, boolean]>([
+    ["Order history export to our ERP", true],
+    ["Export of order history to ERP", true],
+    ["Eksport historii zamówień do systemu ERP", true],
+    ["Historia zamówień zsynchronizowana z ERP", true],
+    ["Orders sent to the warehouse system", true],
+    ["Przesyłanie zamówień do systemu magazynowego", true],
+    ["Order history", false],
+    ["Historia zamówień", false],
+    ["Company history", false],
+    ["Historia firmy eksportującej meble", false],
+  ])("%s: custom %s", (source, custom) => {
+    expect(classify(source)).toMatchObject({ capabilities: [], standardPage: !custom, custom });
+    const plan = buildPlan(brief([source]));
+    expect(plan.dependencies.some((dependency) => dependency.id.startsWith("external-system-"))).toBe(custom);
   });
 });

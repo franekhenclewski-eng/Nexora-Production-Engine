@@ -687,9 +687,9 @@ as fixtures, and the findings registry.
 
 | Requirement | Items | When |
 |---|---|---|
-| A generator reads a plan only through `ProjectPlanSchema` (since [Part II](PART-II.md): `readPlan`, which also checks the agreement of the parts, NX-AUD-101), and builds nothing from a `blocked` plan or another `schemaVersion` | plan contract | Required, first |
+| A generator reads a plan only through `ProjectPlanSchema` (since [Part II](PART-II.md): `verifyPlan`, which also plans the brief again and compares, NX-AUD-101 and 107), and builds nothing from a `blocked` plan or another `schemaVersion` | plan contract | Required, first |
 | Machine-readable ids for framework, CMS and hosting, added without raising `schemaVersion`, and a gap when the hosting cannot run the framework | 030, hosting compatibility | Required before scaffolding |
-| Each project has its own repository with its own guard rails, and its client data cannot reach this one | 008, 039, client-brief check | Required before the first real project |
+| Each project has its own repository with its own guard rails, and its client data cannot reach this one | 008, 039, client-brief check | Required before the first real project (since [Part II](PART-II.md): before the first generated project, and for the completion of Stage II Part I, NX-AUD-112) |
 | The generated project has the minimal quality harness and development secret handling | Stage II exit criterion 3 | Required for every generated project |
 | Shared constants in a leaf module, and the feature rules split, before Stage II adds rules | 031, import loop, 078, phase wording | Required before new rules |
 | A supported Node version, tested in CI | 007 | At the start, by 2027-04-30 at the latest |
