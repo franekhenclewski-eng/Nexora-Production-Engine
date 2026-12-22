@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { buildPlan } from "../src/plan/build.js";
-import { renderPlanMarkdown } from "../src/report/markdown.js";
+import { inline, renderPlanMarkdown } from "../src/report/markdown.js";
 import { selectStack } from "../src/stack/select.js";
 import type { NormalizedFeature, ProjectProfile, WorkflowDefinition } from "../src/types.js";
 import { loadCatalog } from "../src/workflows/catalog.js";
@@ -78,7 +78,8 @@ describe("GF-0024: a required hosted site builder records the CMS it replaces", 
 
   it("the replaced CMS is shown among the alternatives in the markdown report", () => {
     const markdown = renderPlanMarkdown(buildPlan(blogSite(["Squarespace"])));
-    expect(markdown).toContain(`${GIT_CMS} (rule-based recommendation)`);
+    // Bullets carry inline()-escaped text (P9): the parentheses are backslash-escaped.
+    expect(markdown).toContain(inline(`${GIT_CMS} (rule-based recommendation)`));
   });
 
   it("must not regress: a builder on a stack without a rule-based CMS adds no CMS alternative and no CMS clause", () => {
@@ -154,7 +155,8 @@ describe("GF-0024: a requirement that replaces an earlier required CMS or builde
   });
 
   it("the markdown report lists the replaced required platform among the alternatives", () => {
-    expect(renderPlanMarkdown(buildPlan(blog(["WordPress", "Wix"])))).toContain("WordPress (required by constraints.mustUse)");
+    // Bullets carry inline()-escaped text (P9): the parentheses are backslash-escaped.
+    expect(renderPlanMarkdown(buildPlan(blog(["WordPress", "Wix"])))).toContain(inline("WordPress (required by constraints.mustUse)"));
   });
 
   it("every required CMS and builder stays visible: in the CMS layer or among the alternatives", () => {

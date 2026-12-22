@@ -70,6 +70,8 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P5 | test: catalog agent/skill references from .claude | In progress |
 | P6 | test: golden example plans and new examples | In progress |
 | P7 | test: STATUS ledger per-status counts | In progress |
+| P8 | brief: input hardening | In progress |
+| P9 | report: Markdown inline escaping | In progress |
 | P8–P27 | As planned in §3 | Planned |
 
 Each Part I PR updates its row here and marks in §2 the findings it applies. The readiness matrix (§1) stays the

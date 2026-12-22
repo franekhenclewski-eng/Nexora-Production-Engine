@@ -7,7 +7,7 @@ import { loadBriefFile, parseBrief } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { loadDocumentsRegistry } from "../src/integrations/documents.js";
 import { buildPlan } from "../src/plan/build.js";
-import { renderPlanMarkdown } from "../src/report/markdown.js";
+import { inline, renderPlanMarkdown } from "../src/report/markdown.js";
 import type { ProjectPlan, WorkflowDefinition } from "../src/types.js";
 import { loadCatalog } from "../src/workflows/catalog.js";
 
@@ -270,7 +270,8 @@ describe("renderPlanMarkdown", () => {
     const plan = planFor("eshop-missing-payment.yaml");
     const md = renderPlanMarkdown(plan);
     expect(md).toContain("**BLOCKED**");
-    expect(md).toContain(`- ${plan.blockingQuestions[0] ?? ""}`);
+    // Bullets carry inline()-escaped text (P9): parentheses in the question are backslash-escaped.
+    expect(md).toContain(`- ${inline(plan.blockingQuestions[0] ?? "")}`);
   });
 
   it("escapes pipe characters in table cells", () => {
