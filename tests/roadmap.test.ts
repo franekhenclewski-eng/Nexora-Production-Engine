@@ -111,8 +111,26 @@ function partsOf(numeral: string): { part: string; title: string; path: string }
   });
 }
 
-/** STATUS's roadmap position: the current stage, its name and its Part in progress. */
-const POSITION = STATUS.match(/^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) in progress)? \(/m);
+/** STATUS's roadmap position: the current stage, its name, its latest Part and whether that is in progress or complete. */
+const POSITION = STATUS.match(
+  /^## Roadmap position: `NEXORA-RM-1` Stage (0|[IVX]+) — ([^,(]+?)(?:, Part ([IVX]+) (in progress|complete))? \(/m,
+);
+
+/** The state a Part document's own Status field gives; undefined when it gives neither. */
+const partState = (part: string): string | undefined => part.match(/^\| Status \| (In progress|Complete)\b/m)?.[1]?.toLowerCase();
+
+/**
+ * What contradicts a completed Part in its own document: no final engineering report, a Progress row that is not
+ * merged, or a value still to be filled in after the last merge.
+ */
+function openPoints(part: string): string[] {
+  const rows = progressRows(part).filter(([, state]) => !state.startsWith("Merged on "));
+  return [
+    ...(/^## \d+\. Final engineering report$/m.test(part) ? [] : ["no final engineering report"]),
+    ...rows.map(([key, state]) => `${key}: ${state}`),
+    ...[...part.matchAll(/@@AFTER-MERGE:[^@]*@@/g)].map((m) => m[0]),
+  ];
+}
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
 /** The stages before the current one, which must be complete. */
 const DONE = STAGES.filter((s) => (ROMAN[s] ?? 0) < CURRENT);
@@ -279,6 +297,24 @@ describe("docs/roadmap/stage-1/PART-I.md: every audit finding is classified", ()
       expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)|Known limitation)$/);
   });
 
+  it("each remainder without an NX-AUD ID names one later stage or is a known limitation, too", () => {
+    const rows = plan
+      .slice(plan.indexOf("**Remainders without"))
+      .split("\n")
+      .filter((line) => line.startsWith("|"))
+      .slice(2);
+    expect(plan).toContain("**Remainders without");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.split("|")[2]?.trim(), row).toMatch(/^(?:Stage (?:II|III|IV|V)|Known limitation)$/);
+  });
+
+  it("each finding of Part I's scope (P or D) says which package applied it, or is a user action", () => {
+    const own = register.split("\n").filter((line) => /^\| \d{3} \|[^|]*\|[^|]*\| [PD]\b/.test(line));
+    expect(own.length).toBeGreaterThan(50);
+    const unmarked = own.filter((line) => !/\bApplied in P\d+\b/.test(line) && !/^(?:\|[^|]*){3}\| P \(user action\) \|/.test(line));
+    expect(unmarked.map((line) => line.slice(0, 80))).toEqual([]);
+  });
+
   it("no finding or matrix row is assigned to a range of stages", () => {
     expect(PART).not.toMatch(/Stages? (?:I|II|III|IV|V)\s*(?:\/|–|-)\s*(?:I|II|III|IV|V)\b(?! area)/);
   });
@@ -302,15 +338,45 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(position?.[2]?.trim()).toBe(roadmapTitle(position?.[1] ?? ""));
   });
 
-  it("a stage with Part documents is reported with its Part in progress, and STATUS links to that Part", () => {
+  it("a stage with Part documents is reported with its latest Part, in the state that Part gives itself, and a link", () => {
     const numeral = position?.[1] ?? "";
     const parts = partsOf(numeral);
     if (parts.length === 0) {
       expect(position?.[3]).toBeUndefined();
       return;
     }
-    expect(parts.map((p) => p.part)).toContain(position?.[3]);
+    expect(position?.[3]).toBe(parts.at(-1)?.part);
     expect(STATUS).toContain(`](roadmap/stage-${ROMAN[numeral]}/PART-${position?.[3]}.md)`);
+    // Parts follow each other: every Part before the latest is complete.
+    expect(parts.map((p) => partState(read(p.path)))).toEqual(parts.map((_, k) => (k < parts.length - 1 ? "complete" : position?.[4])));
+  });
+
+  it("whatever STATUS says of a Part of the current stage agrees with that Part's document; a Part without one has not started", () => {
+    const states = new Map(partsOf(position?.[1] ?? "").map((p) => [p.part, partState(read(p.path))]));
+    const text = STATUS.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ");
+    const said = [...text.matchAll(/\bPart ([IVX]+)\*{0,2}(?: \([^)]*\))?,? (?:is |was )?(?:now |already )?(complete|in progress)\b/g)];
+    expect(said.length).toBeGreaterThan(1);
+    for (const m of said) expect(m[2], m[0]).toBe(states.get(m[1] ?? ""));
+  });
+
+  it("a Part that calls itself complete has its report, only merged packages and no value left to fill in", () => {
+    for (const path of PART_DOCS) {
+      const part = read(path);
+      expect(partState(part), `${path}: Status is neither "In progress" nor "Complete"`).toBeDefined();
+      if (partState(part) !== "complete") continue;
+      expect(openPoints(part), path).toEqual([]);
+      if (path.startsWith(`docs/roadmap/stage-${CURRENT}/`)) expect(STATUS.match(/@@AFTER-MERGE:[^@]*@@/g) ?? [], STATUS_PATH).toEqual([]);
+    }
+  });
+
+  it("a complete Part is refused without its report, with an unmerged package or with a value left to fill in", () => {
+    const done = "| Status | Complete. |\n\n## Progress\n\n| PR | State |\n| --- | --- |\n| #1 | Merged on 2026-01-01 (abcdef0) |\n\n## 6. Final engineering report\n";
+    expect(partState(done)).toBe("complete");
+    expect(openPoints(done)).toEqual([]);
+    expect(openPoints(done.replace("## 6. Final engineering report", ""))).toEqual(["no final engineering report"]);
+    expect(openPoints(done.replace("Merged on 2026-01-01 (abcdef0)", "In progress"))).toEqual(["#1: In progress"]);
+    expect(openPoints(`${done}\n@@AFTER-MERGE:commit@@`)).toEqual(["@@AFTER-MERGE:commit@@"]);
+    expect(partState(done.replace("Complete.", "Nearly complete"))).toBeUndefined();
   });
 
   it("each stage heading of STATUS uses the roadmap's name; complete exactly when the roadmap says so; only the current stage in progress", () => {

@@ -2,15 +2,16 @@
 
 _Last updated: 2026-12-22_
 
-## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part I in progress (v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part I complete (v0.1.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.1 since 2026-12-21). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
-merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is in progress**
-with its Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)); Stage II has not started.
+merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is in progress**: its
+Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)) is complete, and its Part II, which the user has
+defined, is next and has not started. Stage II has not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -33,8 +34,9 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
 - **Planning engine:** one module per pipeline step (brief → analysis → stack → dependencies → workflows →
   integrations → plan → report), one shared contract (`src/types.ts`), and each shared predicate defined once
   (OVERVIEW "Shared predicates"), so stack selection, gaps, dependencies and workflow conditions read the same rule.
-  No file imports itself through a chain (no file-level cycle), but `src/analysis/` and `src/stack/` depend on
-  each other through shared predicates: `src/analysis/gaps.ts` uses `mustUsePlatforms` and
+  At the review no file imported itself through a chain (since P18 there is such a cycle through a type-only import, and
+  a second directory loop, [OVERVIEW §1](architecture/OVERVIEW.md#1-system-shape)), but `src/analysis/` and
+  `src/stack/` depend on each other through shared predicates: `src/analysis/gaps.ts` uses `mustUsePlatforms` and
   `migrationSourcePlatforms` from `src/stack/select.ts`, which uses `containsTerm` and `isDynamicProfile` from
   `src/analysis/`. Recorded as a known exception (follow-up 5).
 - **Repository tooling** stays outside the engine: `src/quality/` (ledger, triage, evidence) and `src/github/` (the
@@ -50,7 +52,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   NEXORA-OP-1 §2.3). Stage I Part I takes up 1 as
   NX-AUD-066 (P3) and 2 as NX-AUD-034 (P5); 4 is NX-AUD-078 and 5 is NX-AUD-031, both deferred to Stage II (P2
   corrects only 031's OVERVIEW diagram); 3 is taken up in part as NX-AUD-065 (P3: the PR steward's restatement left out
-  the ancestor condition). The five, with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
+  the ancestor condition), and the rest of 3 is a known limitation (remainders in §3). The five,
+  with the plan in [`PART-I.md`](roadmap/stage-1/PART-I.md) §3:
   1. The intake procedure is written twice, in the `nexora-intake-analyst` agent and in the `nexora-intake` Skill,
      with small differences; the agent should follow the Skill, as the PR steward follows `nexora-pr-lifecycle`.
      Taken up in P3 (NX-AUD-066): the agent now follows the Skill without restating its steps. Besides the
@@ -64,28 +67,54 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   3. The §2.5 merge conditions are restated in seven documents (CLAUDE.md, PR-LIFECYCLE, GUARD-RAILS,
      GRAPHIFY-LEDGER, this file, the `nexora-pr-lifecycle` Skill and the PR steward); tests keep them consistent,
      but every rule change touches all seven.
-  4. `src/analysis/features.ts` (about 2,900 lines of EN/PL keyword rules) has one owner but is large; split it by
-     capability family if Stage II adds rules to it. The hook (about 5,600 lines) stays frozen (`NEXORA-OP-1` §2.3).
+  4. `src/analysis/features.ts` (about 3,400 lines of EN/PL keyword rules) has one owner but is large; split it by
+     capability family if Stage II adds rules to it. The hook (about 5,800 lines) stays frozen (`NEXORA-OP-1` §2.3).
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
      the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
 
-### Stage I — Foundation & Stabilization: in progress (Part I started 2026-12-21)
+### Stage I — Foundation & Stabilization: in progress (Part I complete, Part II next)
 
-Part I (repository audit, architectural assessment and production foundation) holds its tasks in
-[`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md). Its audit of `main` at 9a6357e (preflight
-`npm run verify`: 3961 tests, policy integrity, ledger 56/56 resolved, build; CI green) assessed 64 components (4
-production-ready, 37 ready with documented limitations, 10 needing improvement, 12 not implemented, 1 blocked on the
-user's templates) and confirmed 80 findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info)
-by adversarial verification. Those in Part I's scope are taken up in five waves of PRs (P1–P27; independent ones bundled, `NEXORA-OP-1` §2.3):
-documentation and tests, the planning engine, the plan contract, CI and governance, and error intelligence; the rest
-are user actions, deferred to named later stages or recorded as known limitations (`PART-I.md` §3). The Stage I exit
-criteria are in the roadmap (§3).
+**Part I** (repository audit, architectural assessment and production foundation) audited `main` at 9a6357e: 64
+components and 80 confirmed findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info). Its 27
+packages (P1–P27) applied 55 of them; 005 is a user action, and 24 are deferred to a named stage or recorded as known
+limitations. Of the 64 components 8 are now production-ready (4 before), 46 ready with documented limitations (37), 4
+need improvement (10), 5 are not implemented (12; what remains is work of Stages II to IV) and 1 is blocked on the
+user's templates. The evidence, the readiness table and the requirements for Stage II are in the
+[final engineering report](roadmap/stage-1/PART-I.md#6-final-engineering-report).
+
+**Check of the Stage I exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-i--foundation--stabilization)):
+
+| Exit criterion | Evidence | State |
+| --- | --- | --- |
+| 1. `npm run verify` and CI on `main` pass; no open ledger entry | @@AFTER-MERGE:final main commit, verify and CI result, open ledger entries@@ | @@AFTER-MERGE:met or not met@@ |
+| 2. Every audit finding is fixed, or recorded as a limitation, a later stage's item or a user action | `PART-I.md` §2 and §3; `tests/roadmap.test.ts` | Met |
+| 3. A readiness matrix covers every component, and each one that is not ready names what remains | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now) | Met |
+| 4. Golden plans, a versioned plan contract, and findings with identities, states and recurrence records | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts` | Met |
+
+**Still open for Stage I:** Part II. It verifies the parts together and qualifies the plan contract, so Stage I stays open
+until its verdict; the exit conditions its assignment adds are recorded when it starts.
+
+### User actions outstanding
+
+None of them blocks Part II. Only the user can do them (`NEXORA-OP-1` §4); the agent does not change these settings.
+
+- **Secret scanning and push protection** (NX-AUD-005): both are off on this public repository, as are validity checks
+  and Dependabot security updates (read through the API on 2026-12-22). Stage IV needs the first two. Whether Dependabot
+  alerts are on is not verified.
+- **Word templates** (NX-AUD-037): all ten in "Nexora documents" are missing; Stage IV needs them.
+- **Destructive local git forms the hook still allows** (rest of NX-AUD-006): decide whether to accept them
+  ([list](quality/GUARD-RAILS.md#frozen-after-pr-2-user-decision-2026-12-20)).
+- **Security tab and Actions settings:** check the CodeQL alerts, the default token permissions, the allowed actions and
+  the approval of fork PRs. The agent gets 403 for them, so their state is not verified.
+- **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
+- **PR #11** (Dependabot, TypeScript 7.1.2): close it. typescript-eslint does not support that version yet (NX-AUD-080).
 
 ### Stage II assessment — after Stage I
 
 The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the plan schema (`ProjectPlan` in
 `src/types.ts`, runtime schema `ProjectPlanSchema`, produced by `buildPlan`; version policy in
-[OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract"), the workflow catalog (`workflows/catalog/`, 16
+[OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract"), the minimum requirements in
+[`PART-I.md` §6.7](roadmap/stage-1/PART-I.md#67-inputs-and-minimum-requirements-for-stage-ii), the workflow catalog (`workflows/catalog/`, 16
 workflows) and the agents and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once
 the assessment is done.
 
@@ -95,16 +124,16 @@ the assessment is done.
 | --- | --- |
 | Operating policy `NEXORA-OP-1` | ✅ Adopted, persisted, referenced from CLAUDE.md, workflow docs, standards, agents, Skills; enforced by `npm run check:policy` |
 | Principle `NEXORA-PR-1` (minimal intake, adaptive workflows) | ✅ Adopted and implemented by the planning engine |
-| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), CLI (deadline checked against the planning date, `--today`) |
+| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema`, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
-| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, Graphify ledger transitions, CLI smoke test, prod dependency audit) |
+| CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, Graphify ledger evidence, build, Graphify ledger transitions, CLI smoke test, prod dependency audit) and the separate `dev-audit` job (all dependencies, dev included; not a required check) |
 | Microsoft 365 "Nexora documents" | ✅ Folder located (OneDrive root), registered in `integrations/microsoft365/nexora-documents.json`; **empty — templates pending** |
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage I Part I:** the PRs of its plan ([`PART-I.md`](roadmap/stage-1/PART-I.md) §3), independent ones bundled, then its
-   final engineering report and the check of the Stage I exit criteria.
+1. **Stage I Part II** (Foundation Integration, End-to-End Verification & Stage II Readiness): a preflight that checks
+   Part I's completion on `main`, then its Part document and the verification itself.
 2. **Stage II:** start with the Stage II assessment (inputs above), then project scaffolding, i.e. a starter
    repository per plan (Astro / Next.js templates) generated from `nexora plan`, together with design-system
    generation.
@@ -120,18 +149,31 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, first listed against the pushed head 71731a9 and re-checked on 2026-12-21 at `main` 994a77e by
-  planning a one-feature brief per example (the earlier example "Buy tickets online, free brochure included" now
-  keeps its sale, so it is replaced):
+  misreadings, re-checked on 2026-12-22 on the code of all Part I packages by normalizing each quoted phrase:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
-  - a booking followed by an ordered non-sale item (medical documents, free items, shuttles, floor plans, transcripts) can
-    become e-commerce;
-  - "taksówkarz" (taxi-driver) wording, driving-school "przejazd" rides, and "Zamów stolik" followed by goods wording
-    (assembly, warranty, collection, cash on delivery) can be misread as rides or bookings;
-  - in-kind food-bank donations outside the listed items (time, skills, clothes, toys, blankets) count as payments;
-  - "Reserve a book" (a library hold) is booking; a required sign-up before a bare booking verb loses user accounts;
-    "Discount voucher shop" gets no capability (planned as a custom feature).
+  - a booking followed by "order … online" for something not sold also becomes e-commerce ("Book an appointment and order
+    transcripts online", "Book a viewing and order floor plans online"); "Book a visit and order a copy of medical
+    documentation" loses the booking;
+  - "Zamów taksówkarza online" (a taxi driver) is e-commerce; a driving-school ride ("Zamów przejazd z instruktorem
+    online") is a standard page; "Zamów stolik" (a small table) with goods wording in a second clause stays a table
+    booking ("Zamów stolik, gwarancja 5 lat", "Zamów stolik online, montaż gratis", "Zamów stolik, odbiór osobisty",
+    "Zamów stolik, płatność przy odbiorze");
+  - in-kind donations outside the listed items ("Donate your time", "Donate clothes"; also skills, toys, blankets) count
+    as payments;
+  - "Reserve a book" (a library hold) is booking; "Sign up to book" loses user accounts; "Discount voucher shop" gets no
+    capability (planned as a custom feature);
+  - a time is not read: "Online shop later" plans the shop now (`PART-I.md` §3, remainders).
+- Refusals and contradictions exclude or block only in plain wording; details and examples are in `PART-I.md` §2, rows
+  001 to 003. A refusal the vocabulary does not know ("No pop-ups") stays a custom feature. A contradiction in other
+  words is asked about, not blocked, and a few give no gap. A `preferredStack` that is not plain ("skip WordPress")
+  chooses nothing: the plan shows the client's words as the framework and asks. A framework that the given hosting
+  cannot run gives no gap (Stage II).
+- The engine does not check that `project.slug` is unique, and `engineVersion` does not change with each rule change, so
+  it does not identify the commit that made a plan ([OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract").
+- Recurrences, reopened findings and duplicates are recorded and checked by tested code, but no real case has occurred
+  yet: no ledger entry has a state, a history or a recurrence. Findings of sources other than Graphify are entered by
+  hand.
 - Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
   audience region names Poland, or at least two words of a short list of Polish function and business words appear
   in their listed forms. A Polish brief written without diacritics and using other or inflected words (for example

@@ -75,7 +75,9 @@ Stage I.
 - Re-verify the GitHub integration, CI, security and operating policies, and fix or record their gaps.
 - Identify the minimum architectural requirements for Stage II and the limitations that could obstruct later stages.
 
-**Parts:** [Part I — Repository Audit, Architectural Assessment & Production Foundation](stage-1/PART-I.md).
+**Parts:** [Part I — Repository Audit, Architectural Assessment & Production Foundation](stage-1/PART-I.md); then
+Part II — Foundation Integration, End-to-End Verification & Stage II Readiness, defined by the user, whose document is
+created when it starts.
 
 **Exit criteria:**
 
