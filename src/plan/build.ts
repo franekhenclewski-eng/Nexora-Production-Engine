@@ -64,15 +64,15 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const features = normalizeFeatures(brief.features);
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(brief, capabilities);
-  const { locales } = resolveLocales(brief, capabilities);
+  const { locales } = resolveLocales(brief, capabilities, features);
   const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
-  const gaps = analyzeGaps(brief, profile, classification, { today: options.today });
+  const gaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
   const stack = selectStack(brief, profile);
   const workflows = adaptWorkflowsToStack(
     filterWorkflowDocuments(planWorkflows(options.catalog ?? loadCatalog(), profile, features), profile),
     stack,
   );
-  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack), workflows);
+  const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features), workflows);
   const clientDocuments = filterByProfile(
     documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows),
     profile,

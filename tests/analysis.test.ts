@@ -173,15 +173,18 @@ describe("classifyProject", () => {
 });
 
 describe("resolveLocales", () => {
+  const localesOf = (brief: ProjectBrief, capabilities: Capability[]) =>
+    resolveLocales(brief, capabilities, normalizeFeatures(brief.features));
+
   it("uses explicit locales (deduplicated) without assumption", () => {
-    expect(resolveLocales(makeBrief({ project: { locales: ["pl", "en", "pl"] } }), [])).toEqual({
+    expect(localesOf(makeBrief({ project: { locales: ["pl", "en", "pl"] } }), [])).toEqual({
       locales: ["pl", "en"],
       assumed: false,
     });
   });
 
   it("detects Polish from diacritics, common words or regions", () => {
-    expect(resolveLocales(makeBrief({ project: { purpose: "Strona dla gabinetu weterynaryjnego" } }), [])).toEqual({
+    expect(localesOf(makeBrief({ project: { purpose: "Strona dla gabinetu weterynaryjnego" } }), [])).toEqual({
       locales: ["pl"],
       assumed: true,
     });
@@ -191,23 +194,23 @@ describe("resolveLocales", () => {
   });
 
   it("defaults to English", () => {
-    expect(resolveLocales(makeBrief(), [])).toEqual({ locales: ["en"], assumed: true });
+    expect(localesOf(makeBrief(), [])).toEqual({ locales: ["en"], assumed: true });
   });
 
   it("adds a second locale for multilingual sites", () => {
     // English primary with no other language named and nothing Polish: the second language stays open.
-    expect(resolveLocales(makeBrief(), ["multilingual"])).toEqual({ locales: ["en"], assumed: true });
+    expect(localesOf(makeBrief(), ["multilingual"])).toEqual({ locales: ["en"], assumed: true });
     expect(
-      resolveLocales(makeBrief({ audience: { primary: "Tourists", regions: ["Poland"] }, project: { locales: ["en"] } }), [
+      localesOf(makeBrief({ audience: { primary: "Tourists", regions: ["Poland"] }, project: { locales: ["en"] } }), [
         "multilingual",
       ]).locales,
     ).toEqual(["en", "pl"]);
-    expect(resolveLocales(makeBrief({ notes: "Strona dla firmy" }), ["multilingual"]).locales).toEqual(["pl", "en"]);
-    expect(resolveLocales(makeBrief({ project: { locales: ["de"] } }), ["multilingual"])).toEqual({
+    expect(localesOf(makeBrief({ notes: "Strona dla firmy" }), ["multilingual"]).locales).toEqual(["pl", "en"]);
+    expect(localesOf(makeBrief({ project: { locales: ["de"] } }), ["multilingual"])).toEqual({
       locales: ["de", "en"],
       assumed: true,
     });
-    expect(resolveLocales(makeBrief({ project: { locales: ["pl", "de"] } }), ["multilingual"])).toEqual({
+    expect(localesOf(makeBrief({ project: { locales: ["pl", "de"] } }), ["multilingual"])).toEqual({
       locales: ["pl", "de"],
       assumed: false,
     });
@@ -245,9 +248,9 @@ describe("analyzeGaps", () => {
     const features = normalizeFeatures(brief.features);
     const capabilities = collectCapabilities(features);
     const classification = classifyProject(brief, capabilities);
-    const { locales } = resolveLocales(brief, capabilities);
+    const { locales } = resolveLocales(brief, capabilities, features);
     const profile = buildProfile(brief, classification, features, locales);
-    return analyzeGaps(brief, profile, classification);
+    return analyzeGaps(brief, profile, classification, features);
   }
   const ids = (gaps: ReturnType<typeof run>): string[] => gaps.map((gap) => gap.id);
 

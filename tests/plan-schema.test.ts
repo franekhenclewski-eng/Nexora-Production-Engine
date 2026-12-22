@@ -34,8 +34,8 @@ function expectOnContract(plan: unknown, label: string): void {
 }
 
 /** Exact type equality: unlike assignability, it sees an optional field that only one side has. */
-type Flat<T> = T extends readonly (infer Item)[] ? Flat<Item>[] : T extends object ? { [K in keyof T]: Flat<T[K]> } : T;
-type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+export type Flat<T> = T extends readonly (infer Item)[] ? Flat<Item>[] : T extends object ? { [K in keyof T]: Flat<T[K]> } : T;
+export type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 describe("ProjectPlanSchema and the ProjectPlan type", () => {
   it("are equal (checked by npm run typecheck)", () => {

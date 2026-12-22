@@ -63,9 +63,9 @@ function conflictGapsOf(input: ProjectBrief): RequirementGap[] {
   const features = normalizeFeatures(planBrief.features);
   const capabilities = collectCapabilities(features);
   const classification = classifyProject(planBrief, capabilities);
-  const { locales } = resolveLocales(planBrief, capabilities);
+  const { locales } = resolveLocales(planBrief, capabilities, features);
   const profile = buildProfile(planBrief, classification, features, locales, constraintCapabilities(planBrief));
-  return analyzeGaps(planBrief, profile, classification).filter((entry) => CONFLICT_IDS.includes(entry.id));
+  return analyzeGaps(planBrief, profile, classification, features).filter((entry) => CONFLICT_IDS.includes(entry.id));
 }
 /** Certain contradictions block; uncertain readings are important gaps with an assumption. */
 type Tier = "blocking" | "important";

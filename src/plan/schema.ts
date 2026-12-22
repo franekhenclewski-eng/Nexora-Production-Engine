@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { ClientDocumentTemplateSchema } from "../integrations/documents.js";
-import { CAPABILITIES, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
+import { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
-import { BUDGET_TIERS, CONTENT_READINESS, KEBAB_CASE_ID } from "../workflows/schema.js";
+import { KEBAB_CASE_ID, type AssertAssignable } from "../workflows/schema.js";
 
 /** Plan text: never empty, and never changed by parsing (no trimming, unlike the brief and catalog schemas). */
 const text = z.string().min(1);
@@ -174,6 +174,5 @@ export const ProjectPlanSchema = z.object({
  * same plan. Assignability does not see an optional field that only one side has; the exact type
  * equality check in tests/plan-schema.test.ts does.
  */
-type AssertAssignable<Actual extends Expected, Expected> = Actual;
 export type _PlanSchemaOutputContractCheck = AssertAssignable<z.output<typeof ProjectPlanSchema>, ProjectPlan>;
 export type _PlanTypeContractCheck = AssertAssignable<ProjectPlan, z.output<typeof ProjectPlanSchema>>;

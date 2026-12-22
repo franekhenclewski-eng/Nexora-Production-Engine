@@ -12,6 +12,7 @@ import type {
   Capability,
   CostClass,
   ExternalDependency,
+  NormalizedFeature,
   ProjectProfile,
   StackRecommendation,
 } from "../types.js";
@@ -61,8 +62,8 @@ type Dependency = ExternalDependency & { neededBy: DependencyWorkflowId };
 const DEFAULT_DATABASE = "PostgreSQL (Supabase / Neon free tier)";
 
 /** Booking dependency text with a tool of the right class (see bookingContext in analysis/gaps). */
-function bookingDependencyReason(brief: ProjectBrief): string {
-  const { kind, examples } = bookingContext(brief);
+function bookingDependencyReason(brief: ProjectBrief, features: readonly NormalizedFeature[]): string {
+  const { kind, examples } = bookingContext(brief, features);
   const list = examples.join(" / ");
   switch (kind) {
     case "rooms":
@@ -86,11 +87,15 @@ function compareDependencies(a: Dependency, b: Dependency): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** Detect external dependencies for a project. Pure and deterministic; ids are unique. */
+/**
+ * Detect external dependencies for a project. Pure and deterministic; ids are unique. `features` are
+ * the normalized features of the brief, the ones the profile was built from.
+ */
 export function detectDependencies(
   brief: ProjectBrief,
   profile: ProjectProfile,
   stack: StackRecommendation,
+  features: readonly NormalizedFeature[],
 ): ExternalDependency[] {
   const found = new Map<string, Dependency>();
   // First registration wins — guarantees no duplicate ids even if rules overlap.
@@ -230,13 +235,13 @@ export function detectDependencies(
     });
   }
   if (has(profile, "booking")) {
-    const named = namedProviders(brief, "booking");
+    const named = namedProviders(brief, features, "booking");
     // Only candidates for the booking system: a payment-only entry ("Acme Pay") is not one (GF-0013), and an
     // entry whose name says nothing about booking ("Trello") is never presumed to be it (GF-0022).
     const { hinted: candidates, unhinted } = providerCandidates(brief, "booking");
     // A calendar or OTA channel in constraints.mustUse is integrated with the booking system, never presented as it (GF-0037).
     // Also next to a named booking system (GF-0046); an entry that is itself the named system is not repeated.
-    const channels = bookingChannels(brief).filter((channel) => !named.includes(channel));
+    const channels = bookingChannels(brief, features).filter((channel) => !named.includes(channel));
     const channelNote =
       channels.length === 0
         ? ""
@@ -251,8 +256,8 @@ export function detectDependencies(
           : candidates.length > 0
             ? `Online booking presumably uses the system named in constraints.mustUse (${candidates.join("; ")}); the client confirms it and grants NEXORA integration access.`
             : unhinted.length > 0
-              ? `${bookingDependencyReason(brief)} Whether the tool required in constraints.mustUse (${unhinted.join("; ")}) is that system is confirmed with the client; it is not assumed.`
-              : bookingDependencyReason(brief)) + channelNote,
+              ? `${bookingDependencyReason(brief, features)} Whether the tool required in constraints.mustUse (${unhinted.join("; ")}) is that system is confirmed with the client; it is not assumed.`
+              : bookingDependencyReason(brief, features)) + channelNote,
       cost: "freemium",
       requiresUser: true,
       neededBy: "forms-and-integrations",
@@ -349,7 +354,7 @@ export function detectDependencies(
     });
   }
   if (has(profile, "payments")) {
-    const named = namedProviders(brief, "payments");
+    const named = namedProviders(brief, features, "payments");
     // Only candidates for the payment provider: a booking-only entry ("Acme Appointments") is not one, and an
     // entry whose name says nothing about payments ("Trello") is never presumed to be it (GF-0022).
     const { hinted: candidates, unhinted } = providerCandidates(brief, "payments");

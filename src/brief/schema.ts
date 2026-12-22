@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROJECT_TYPES } from "../types.js";
+import { BUDGET_TIERS, CONTENT_READINESS, PROJECT_TYPES } from "../types.js";
 import { KEBAB_CASE_ID } from "../workflows/schema.js";
 
 /** Most items a brief list (features, KPIs, regions, competitors, mustUse, locales) may hold. */
@@ -229,7 +229,7 @@ export const ProjectBriefSchema = z
     features: briefList(briefText()).min(1, "at least one essential feature is required"),
     constraints: z
       .object({
-        budgetTier: z.enum(["low", "medium", "high"]).optional(),
+        budgetTier: z.enum(BUDGET_TIERS).optional(),
         /** ISO date (YYYY-MM-DD). */
         deadline: z.iso.date().optional(),
         preferredStack: briefText().optional(),
@@ -242,13 +242,13 @@ export const ProjectBriefSchema = z
       .object({
         logo: z.boolean().optional(),
         brandGuidelines: z.boolean().optional(),
-        content: z.enum(["ready", "partial", "none"]).optional(),
+        content: z.enum(CONTENT_READINESS).optional(),
         /**
          * Informational only: validated and carried in the plan's `brief` (so also covered by
          * `briefDigest`), but no planning rule reads it (content readiness comes from `content`), so it
          * changes nothing else in the plan.
          */
-        images: z.enum(["ready", "partial", "none"]).optional(),
+        images: z.enum(CONTENT_READINESS).optional(),
       })
       .strict()
       .optional(),

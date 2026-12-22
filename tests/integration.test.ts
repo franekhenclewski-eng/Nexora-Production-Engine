@@ -264,7 +264,7 @@ describe("cross-module consistency", () => {
   it("plan gaps are exactly the gap analysis of the plan's own profile", () => {
     const input = brief(["Contact form", "Agenda"]);
     const plan = buildPlan(input);
-    expect(analyzeGaps(input, plan.profile, plan.classification)).toEqual(plan.gaps);
+    expect(analyzeGaps(input, plan.profile, plan.classification, plan.features)).toEqual(plan.gaps);
   });
 });
 
