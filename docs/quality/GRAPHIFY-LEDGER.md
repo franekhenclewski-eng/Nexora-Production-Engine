@@ -190,7 +190,7 @@ new head → new review" from looping: a commit that only records a triage may m
 ## Posted commits
 
 The merge gate (condition `graphify-triaged`, NEXORA-OP-1 §11.4) requires every pair of a Graphify finding key and the
-commit it was posted on to be in the ledger: the entry that holds the key has the commit in its `heads`. So a finding
+commit it was posted on to be in the ledger: the entry that holds the key has the commit's full id in its `heads`. So a finding
 that was resolved and is then posted again on a later commit cannot be merged past without a triage. The gate
 requires what `--update` records, and also two kinds of pair that it does not record (last two points):
 

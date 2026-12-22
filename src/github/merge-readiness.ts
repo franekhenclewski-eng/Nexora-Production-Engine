@@ -1024,11 +1024,12 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // The pairs are the ones of the comments `graphify:triage` reads (reviewsFromPrComments in graphify-ledger.ts): Graphify's
   // inline comments, each at the commit it was made on, also when the comment is resolved or outdated or the PR no
   // longer lists the commit. A finding that a review only carries in its summary has no comment, so it makes no pair.
-  // Nor does a marker quoted in another account's comment, which the triage never records; a comment without an
+  // Nor does a marker quoted in another account's comment, which the triage never records; its key must still be in the
+  // ledger, because a key that no entry holds is refused whoever's comment it is in (fail closed). A comment without an
   // author counts as Graphify's (fail closed). Two of the pairs required here are not recorded by the triage, so their
   // commit is added to `heads` by hand: those of a comment without an author, and those of the further keys of a
   // comment that carries several (the triage lists them as unparsed).
-  const unknownKeys = new Map<string, string>();
+  const unknownKeys = new Map<string, Set<string>>();
   const openKeys = new Set<string>();
   const unrecorded = new Map<string, { id: string; key: string; commit: string }>();
   const malformed: string[] = [];
@@ -1058,13 +1059,13 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
       }
       const entry = ledger.entries.find((e) => e.graphifyKeys.includes(key));
       if (!entry) {
-        unknownKeys.set(key, commit);
+        unknownKeys.set(key, (unknownKeys.get(key) ?? new Set<string>()).add(commit));
         continue;
       }
       if (entry.status === "open") openKeys.add(`${entry.id} (${key.slice(0, 12)}… on ${commit.slice(0, 7)})`);
       const byGraphify = (c.user?.login ?? GRAPHIFY_BOT) === GRAPHIFY_BOT;
-      // The ledger accepts a commit shortened to 7 or more characters.
-      if (byGraphify && !entry.heads.some((h) => commit.startsWith(h))) unrecorded.set(`${key} ${commit}`, { id: entry.id, key, commit });
+      // The full commit id, as the triage records it: a shortened one, which the ledger accepts, could stand for two commits.
+      if (byGraphify && !entry.heads.includes(commit)) unrecorded.set(`${key} ${commit}`, { id: entry.id, key, commit });
     }
   }
   const triageCommands = (commits: Iterable<string>): string =>
@@ -1073,7 +1074,7 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   const triageProblems = [
     ...(unknownKeys.size
       ? [
-          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${c.slice(0, 7)})`).join(", ")} — run ${triageCommands(unknownKeys.values())} and resolve them; if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand`,
+          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${[...c].map((sha) => sha.slice(0, 7)).join(", ")})`).join(", ")} — run ${triageCommands([...unknownKeys.values()].flatMap((c) => [...c]))} and resolve them; if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand`,
         ]
       : []),
     ...(unrecorded.size

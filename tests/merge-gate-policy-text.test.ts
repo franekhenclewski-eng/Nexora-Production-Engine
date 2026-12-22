@@ -742,9 +742,11 @@ describe("NEXORA-OP-1 §11.4: every commit Graphify posted a finding on is in th
   });
 
   it("every documented command that fetches the PR's review comments reads all pages, as the gate does", () => {
-    const files = execFileSync("git", ["ls-files", "-z", "--", "docs", ".claude", "src", "scripts", "*.md"], { cwd: ROOT, encoding: "utf8" })
+    // Every tracked text file but the tests, which quote commands of both forms.
+    const files = execFileSync("git", ["ls-files", "-z", "--", ":!tests"], { cwd: ROOT, encoding: "utf8" })
       .split("\0")
-      .filter((path) => /\.(?:md|ts|mjs)$/.test(path));
+      .filter((path) => /\.(?:md|ts|js|mjs|cjs|json|ya?ml|sh)$/.test(path));
+    expect(files).toEqual(expect.arrayContaining([".github/workflows/ci.yml", "package.json", "scripts/merge-pr.mjs"]));
     const documenting = new Set<string>();
     for (const path of files) {
       // A reply is posted to `comments/{id}/replies`: only the list is matched.

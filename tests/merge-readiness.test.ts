@@ -2687,8 +2687,20 @@ describe("merge readiness: every commit Graphify posted a finding on is in the f
     }
   });
 
-  it("accepts a commit the entry holds in a shortened form, and names a pair posted twice once", () => {
-    expect(triaged([posted(POSTED)], recordedOn(POSTED.slice(0, 7)))).toBe("ok");
+  it("names every commit a key in no ledger entry was posted on, each with its triage command", () => {
+    const problem = triaged([posted(POSTED, KEY_UNKNOWN), posted(LATER, KEY_UNKNOWN), posted(LATER, KEY_UNKNOWN)], recordedOn(POSTED));
+    expect(problem).toContain(`${KEY_UNKNOWN} (on ${POSTED.slice(0, 7)}, ${LATER.slice(0, 7)})`);
+    for (const commit of [POSTED, LATER]) expect(problem.split(`--head ${commit} --update`)).toHaveLength(2);
+  });
+
+  it("does not take a shortened commit in the entry for the posted one: it could stand for two commits", () => {
+    const twin = `${POSTED.slice(0, 7)}${LATER.slice(7)}`;
+    const problem = triaged([posted(POSTED), posted(twin)], recordedOn(POSTED.slice(0, 7)));
+    for (const commit of [POSTED, twin]) expect(problem).toContain(`--head ${commit} --update`);
+    expect(triaged([posted(POSTED), posted(twin)], recordedOn(POSTED, twin))).toBe("ok");
+  });
+
+  it("names a pair posted twice once", () => {
     expect(triaged([posted(LATER), posted(LATER)], recordedOn(POSTED)).split("GF-0001 lacks")).toHaveLength(2);
   });
 
