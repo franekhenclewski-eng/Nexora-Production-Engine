@@ -1,7 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, GapSeverity, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
 import { containsTerm, excludedCapabilities, normalizeFeatures, normalizeText } from "./features.js";
-import { migrationSourcePlatforms, mustUsePlatforms, platformsIn } from "../stack/select.js";
+import { isServerFramework, migrationSourcePlatforms, mustUsePlatforms, platformsIn } from "../stack/select.js";
 import type { KnownPlatform } from "../stack/select.js";
 import { isDynamicProfile } from "./profile.js";
 
@@ -727,23 +727,29 @@ const TYPE_DECIDING_CAPABILITIES: ReadonlyArray<readonly [Capability, ProjectTyp
 
 /**
  * Stack layer a required platform fills. A CMS and a hosted site builder fill the same one (the
- * stack's CMS layer, see applyMustUsePlatforms in stack/select.ts).
+ * stack's CMS layer, see applyMustUsePlatforms in stack/select.ts); a server framework (Django) can
+ * be the back end of a site framework (Astro), so the two are separate layers.
  */
-type ConflictLayer = "framework" | "content" | "commerce";
+type ConflictLayer = "framework" | "server" | "content" | "commerce";
 
-const CONFLICT_LAYERS: readonly ConflictLayer[] = ["framework", "content", "commerce"];
+const CONFLICT_LAYERS: readonly ConflictLayer[] = ["framework", "server", "content", "commerce"];
 
 const CONFLICT_LAYER_LABELS: Readonly<Record<ConflictLayer, string>> = {
   framework: "site framework",
+  server: "server framework",
   content: "CMS or site builder",
   commerce: "commerce platform",
 };
 
+function conflictLayer(platform: KnownPlatform): ConflictLayer {
+  if (platform.layer === "cms" || platform.layer === "builder") return "content";
+  if (platform.layer === "framework") return isServerFramework(platform) ? "server" : "framework";
+  return platform.layer;
+}
+
 /** Names of the platforms in one layer, in the given (KNOWN_PLATFORMS) order. */
 function namesInLayer(platforms: readonly KnownPlatform[], layer: ConflictLayer): string[] {
-  return platforms
-    .filter((platform) => (platform.layer === "cms" || platform.layer === "builder" ? "content" : platform.layer) === layer)
-    .map((platform) => platform.name);
+  return platforms.filter((platform) => conflictLayer(platform) === layer).map((platform) => platform.name);
 }
 
 /**
@@ -755,7 +761,8 @@ function namesInLayer(platforms: readonly KnownPlatform[], layer: ConflictLayer)
  * - project-type-conflict: an explicit content type (marketing site, landing page, portfolio, blog)
  *   next to a shop or user accounts, which make it an e-commerce or web-application project;
  * - must-use-conflict: several platforms required for one stack layer (two CMSs or site builders,
- *   two commerce platforms, two frameworks);
+ *   two commerce platforms, two site or two server frameworks; a site framework with a server
+ *   framework as its back end is no conflict);
  * - preferred-stack-conflict: constraints.preferredStack, which replaces the framework, without a
  *   framework that constraints.mustUse requires, or naming a different platform for a layer that
  *   constraints.mustUse fills.
@@ -819,8 +826,8 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
     const named = platformsIn([preferred]);
     const overridden = CONFLICT_LAYERS.flatMap((layer) => {
       const inPreferred = namesInLayer(named, layer);
-      // The preferred stack always replaces the framework; other layers only when it names one.
-      if (layer !== "framework" && inPreferred.length === 0) return [];
+      // The preferred stack always replaces the frameworks; other layers only when it names one.
+      if (layer !== "framework" && layer !== "server" && inPreferred.length === 0) return [];
       return namesInLayer(mustUse, layer).filter((name) => !inPreferred.includes(name));
     });
     if (overridden.length > 0) {

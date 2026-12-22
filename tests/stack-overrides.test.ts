@@ -219,7 +219,7 @@ describe("001: the plan follows the override's language (not only the stack)", (
     const markdown = renderPlanMarkdown(built);
     expect(markdown).not.toMatch(/TypeScript|\btsc\b|vitest/i);
     expect(markdown).toContain(`| Language | ${language} |`);
-    expect(markdown).toContain(`Scaffold the repository with ${language} (strict type checking where available), linting and formatting`);
+    expect(markdown).toContain(`Scaffold the repository with ${language} \\(strict type checking where available\\), linting and formatting`);
     expect(built.stack.testing[0]).toBe(unit);
     expect(built.validationPlan).toEqual(expect.arrayContaining([unit, lint]));
   });
@@ -243,7 +243,7 @@ describe("001: the plan follows the override's language (not only the stack)", (
     expect(built.stack.testing.slice(0, 2)).toEqual(["Vitest", "pytest"]);
     expect(built.validationPlan).toEqual(expect.arrayContaining(["eslint + tsc", "ruff + mypy", "vitest", "pytest"]));
     expect(renderPlanMarkdown(built)).toContain(
-      "Scaffold the repository with TypeScript strict mode and Python (strict type checking where available), linting and formatting",
+      "Scaffold the repository with TypeScript strict mode and Python \\(strict type checking where available\\), linting and formatting",
     );
   });
 
@@ -269,6 +269,18 @@ describe("001: every framework named in preferredStack counts", () => {
       "Astro is the site (front-end) framework, so the language is TypeScript; Django is the back end (Python).",
     );
     expect(stack.testing).toContain("pytest");
+  });
+
+  it.each([
+    [["Astro frontend", "Django backend"], "Astro with Django", []],
+    [["Next.js", "Django"], "Next.js with Django", ["Astro (rule-based recommendation)"]],
+  ])("mustUse %j keeps both: the front end sets the language, the back end the hosting", (mustUse, framework, alternatives) => {
+    const stack = selectStack(brief({ mustUse }), profile());
+    expect(stack).toMatchObject({ framework, language: "TypeScript", overridden: true, frameworkSource: "mustUse" });
+    expect(stack.hosting).toMatch(/^Application hosting for Django \(Python\)/);
+    expect(stack.testing.slice(0, 2)).toEqual(["Vitest", "pytest"]);
+    expect(stack.alternatives.filter((line) => /^(Astro|Next\.js|Django)[^,]*\(rule-based recommendation\)$/.test(line))).toEqual(alternatives);
+    expect(stack.constraintNotes.join(" ")).toMatch(/both required by constraints\.mustUse: .* is the front end and Django the back end/);
   });
 
   it('"Next.js with Django REST API" supersedes the Astro and static-output lines', () => {

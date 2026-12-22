@@ -230,6 +230,8 @@ describe("must-use-conflict", () => {
     [["Wix", "WordPress"], "CMS or site builder: WordPress, Wix"],
     [["Shopify", "BigCommerce"], "commerce platform: Shopify, BigCommerce"],
     [["Next.js", "Astro"], "site framework: Next.js, Astro"],
+    [["Django", "Laravel"], "server framework: Laravel, Django"],
+    [["Next.js", "Astro", "Django"], "site framework: Next.js, Astro)"],
   ])("is raised for %j", (mustUse, layer) => {
     const plan = buildPlan(brief(["Contact form"], { constraints: { mustUse } }));
     expect(conflicts(plan)).toEqual(["must-use-conflict"]);
@@ -238,6 +240,8 @@ describe("must-use-conflict", () => {
 
   it.each<[string[]]>([
     [["WordPress", "WooCommerce"]],
+    [["Astro frontend", "Django backend"]],
+    [["Laravel API with a Nuxt front end"]],
     [["Next.js", "Nextjs"]],
     [["Magento", "Adobe Commerce"]],
     [["Shopify", "Sanity", "Next.js"]],

@@ -355,6 +355,11 @@ function frameworkProfiles(framework: string): FrameworkProfile[] {
   return FRAMEWORK_PROFILES.filter((profile) => containsTerm(framework, profile.terms));
 }
 
+/** True for a server framework (Django, Laravel), which can be the back end of a front-end framework. */
+export function isServerFramework(platform: KnownPlatform): boolean {
+  return platform.layer === "framework" && frameworkProfiles(platform.name)[0]?.server === true;
+}
+
 /**
  * i18n routing solution for a framework name (rule-based or client-preferred): that of the site
  * framework, the first one named. The framework is matched by whole term: "WordPress next to our
@@ -563,7 +568,8 @@ function listJoin(items: readonly string[]): string {
  * Apply platforms required by constraints.mustUse. A hard requirement is never silently
  * contradicted: the CMS or commerce layer is set to the required platform, a required framework
  * replaces the rule-based one (unless constraints.preferredStack names a framework; the stack is
- * then `overridden` with frameworkSource "mustUse", see reconcileFramework), and a hosted
+ * then `overridden` with frameworkSource "mustUse", see reconcileFramework; a required front-end
+ * framework and a required server framework are combined, "Astro with Django"), and a hosted
  * site builder is recorded without switching the framework, as whether the site is built in it is
  * an architecture decision. Each applied requirement is listed in constraintNotes, and whatever it
  * replaces is kept first among the alternatives: the rule-based choice labelled "(rule-based
@@ -597,6 +603,8 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
     }
     return [];
   };
+  // KNOWN_PLATFORMS lists the front-end frameworks before the server ones, so it is known by then.
+  let requiredFrontEnd: string | null = null;
   for (const platform of mustUsePlatforms(brief)) {
     switch (platform.layer) {
       case "cms": {
@@ -640,7 +648,18 @@ function applyMustUsePlatforms(draft: Draft, brief: ProjectBrief): void {
         }
         break;
       case "framework":
-        if (brief.constraints?.preferredStack !== undefined || names(draft.framework, platform)) break;
+        if (brief.constraints?.preferredStack !== undefined) break;
+        if (isServerFramework(platform) && requiredFrontEnd !== null) {
+          draft.constraintNotes.push(
+            `${requiredFrontEnd} and ${platform.name} are both required by constraints.mustUse: ${requiredFrontEnd} is the front end and ${platform.name} the back end; how they are connected is decided in the architecture workflow.`,
+          );
+          draft.framework = `${requiredFrontEnd} with ${platform.name}`;
+          draft.overridden = true;
+          draft.frameworkSource = "mustUse";
+          break;
+        }
+        if (!isServerFramework(platform)) requiredFrontEnd = platform.name;
+        if (names(draft.framework, platform)) break;
         draft.alternatives.unshift(`${draft.framework} (rule-based recommendation)`);
         draft.constraintNotes.push(
           `${platform.name} is required by constraints.mustUse and replaces the rule-based framework (${draft.framework}); compatibility with the remaining stack is validated in the architecture workflow.`,
