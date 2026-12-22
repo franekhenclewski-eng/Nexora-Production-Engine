@@ -3058,6 +3058,11 @@ describe("a feature that is a list of language codes sets the locales", () => {
     },
   );
 
+  it("codes inside another feature add no locale, also on a multilingual site", () => {
+    expect(planOf(["Blog in PL / DE"]).profile.locales).toEqual(["en"]);
+    expect(planOf(["Blog in PL / DE", "Multilingual site: English and French"]).profile.locales).toEqual(["en", "fr"]);
+  });
+
   it("explicit locales win, and further statements add to the list", () => {
     const given = { project: { name: "Test", purpose: "Strona", locales: ["de", "en"] } };
     expect(planOf(["PL/EN"], given).profile.locales).toEqual(["de", "en"]);

@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { buildPlan } from "../src/plan/build.js";
+import { REMOVED_CREDENTIAL, withoutCredentials } from "../src/report/credentials.js";
 import { inline, renderPlanMarkdown } from "../src/report/markdown.js";
 
 const INJECTION = "[click](https://evil.example) ![x](https://evil.example/a.png) **bold** `code` _em_ ~~x~~";
@@ -162,5 +163,74 @@ describe("inline Markdown escaping of brief text (finding 016)", () => {
     expect(md).toContain("| Dependency | Kind | Cost | Requires user | Needed by | Reason | Policy / notes |");
     expect(md).toContain("| Sklep internetowy z płatnościami online |");
     expect(md).toContain("| Contact form | contact-form | catalog workflows |");
+  });
+});
+
+describe("a credential typed into the brief is not shown in the report (Graphify, PR #22)", () => {
+  // Put together here, so that the repository's own secret search finds no key in this file.
+  const VALUE = ["Zima", "2026", "!"].join("");
+  const STRIPE = ["sk", "live", "4eC39HqLyjWDarjtT1zdp7dc"].join("_");
+  const LINES = ["MIIBOgIBAAJB", "AKj34GkxFhD9"];
+  const KEY_BLOCK = ["-----BEGIN RSA PRIVATE", "KEY-----\n"].join(" ") + LINES.join("\n") + ["\n-----END RSA PRIVATE", "KEY-----"].join(" ");
+
+  it.each([
+    [`API key: ${STRIPE}`, STRIPE],
+    [`Stripe ${STRIPE}, please connect it`, STRIPE],
+    [`Hasło do panelu WordPress: ${VALUE}`, VALUE],
+    [`haslo=${VALUE}`, VALUE],
+    [`Login: admin, password: ${VALUE}.`, VALUE],
+    [`The admin password is ${VALUE}`, VALUE],
+    [`Password - ${VALUE}`, VALUE],
+    [`Login/hasło: admin/${VALUE}`, VALUE],
+    ["Hasło: 482913", "482913"],
+    [`login admin, hasło ${VALUE}`, VALUE],
+    [`FTP: user jan / password "${VALUE}"`, VALUE],
+    [`pass: ${VALUE}`, VALUE],
+    [`Dane do logowania: admin / ${VALUE}`, VALUE],
+    [`Credentials: admin:${VALUE}`, VALUE],
+    [`Passwords => ${VALUE}`, VALUE],
+    [`Old shop: https://admin:${VALUE}@old.example/panel`, VALUE],
+    [`Token do API ${["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2"].join("_")}`, "a1B2c3D4e5F6g7H8i9J0k1L2"],
+  ])("%s", (typed, secret) => {
+    const md = renderPlanMarkdown(
+      buildPlan(brief(["Contact form", `Blog (${typed})`], { notes: typed, project: { name: "Test", purpose: `Company website. ${typed}` } })),
+    );
+    expect(md).not.toContain(secret);
+    expect(md).toContain(inline(REMOVED_CREDENTIAL));
+    expect(md).toContain("## Notes from the brief");
+  });
+
+  it("removes a private key of several lines", () => {
+    const md = renderPlanMarkdown(buildPlan(brief(["Contact form"], { notes: `SSH access:\n${KEY_BLOCK}\nCall us on Monday.` })));
+    for (const line of LINES) expect(md).not.toContain(line);
+    expect(md).toContain("Call us on Monday.");
+  });
+
+  it.each([
+    "Password reset by e-mail",
+    "Password: required for members",
+    "Password 2-factor login",
+    "Forgotten password page",
+    "Dane do logowania wyślemy osobno",
+    "Day pass: 120.50",
+    "Credentials: member of the 2nd chamber",
+    "Hasło reklamowe: Smacznie i zdrowo od 1923 roku",
+    "Hasło: Smacznie",
+    "Secret Garden: www.secret-garden.pl",
+    "Token price: 120.00",
+    "Key dates: 2026-01-15, 2026-02-20",
+    "Access to the members area is needed by 2026-03-01",
+    "The key to success is 24-hour support",
+    "Season pass: 2025/2026",
+    "Contact: https://example.com:8080/path?x=1",
+  ])("%s stays as typed", (typed) => {
+    expect(withoutCredentials(typed)).toBe(typed);
+  });
+
+  it("reads long texts in linear time", () => {
+    const started = performance.now();
+    for (const piece of ["password ", "password: ", "key a b c d ", "://a:", KEY_BLOCK.split("\n")[0] ?? "", "eyJaaaaaaaa.", " \t", "sk-"])
+      withoutCredentials(piece.repeat(Math.ceil(100_000 / piece.length)));
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 });

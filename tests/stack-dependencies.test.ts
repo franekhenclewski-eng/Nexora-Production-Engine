@@ -867,6 +867,11 @@ describe("sweep: systems and services the features name", () => {
     expect(plan.gaps.map((entry) => entry.id)).not.toContain("booking-provider");
   });
 
+  it("the external system of a feature listed twice needs access once", () => {
+    const twice = ["Warehouse tool synced with our ERP", "warehouse tool synced with our ERP", "Warehouse tool synced with our ERP."];
+    expect(planned(twice).dependencies.filter((entry) => entry.id.startsWith("external-system-"))).toHaveLength(1);
+  });
+
   it("a quiz about a provider does not name it", () => {
     expect(planned(["Online booking", "Booksy training quiz"]).gaps.map((entry) => entry.id)).toContain("booking-provider");
   });

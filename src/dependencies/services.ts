@@ -56,6 +56,7 @@ export function namedServices(
   features: readonly NormalizedFeature[],
   capability: ServiceCapability,
 ): string[] {
+  // Not the suites: "HubSpot" there does not say what for (see SUITES); the plan asks about it instead.
   const required = (brief.constraints?.mustUse ?? []).filter((entry) => wants(entry, SERVICES[capability]));
   const terms = [...SERVICES[capability], ...SUITES[capability]];
   const wanted = features

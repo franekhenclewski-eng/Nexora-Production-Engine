@@ -8,6 +8,7 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { siteLanguages } from "../analysis/features.js";
+import { withoutCredentials } from "./credentials.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
 const AUTHORIZATION_POLICY = "NEXORA-OP-1 §4.1";
@@ -46,10 +47,10 @@ const ENTITY_AMPERSAND = /&(?=(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]*);)/gi;
  * as typed but are not links: GitHub autolinks a bare "https://" or "www." and would take the
  * backslashes of the other escapes into the link's text and target, so the ":" before "//" and the dot
  * after "www" are escaped. Letters (diacritics included), digits, hyphens and other dots are left
- * unchanged.
+ * unchanged. What looks like a credential is replaced first.
  */
 function text(value: string): string {
-  return value
+  return withoutCredentials(value)
     .replace(LINE_BREAKS, " ")
     .replace(ENTITY_AMPERSAND, "&amp;")
     .replace(INLINE_ACTIVE, "\\$&")
@@ -236,7 +237,8 @@ function renderDocuments(documents: ClientDocumentTemplate[]): string[] {
 
 /** The brief's notes as an escaped quotation, each line a paragraph of its own; nothing without notes. */
 function renderNotes(notes: string | undefined): string[] {
-  const paragraphs = (notes ?? "").split(LINE_BREAKS).map(inline).filter((line) => line !== "");
+  // A private key takes several lines, so it is removed before the notes are split.
+  const paragraphs = withoutCredentials(notes ?? "").split(LINE_BREAKS).map(inline).filter((line) => line !== "");
   if (paragraphs.length === 0) return [];
   return [
     "## Notes from the brief",

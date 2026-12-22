@@ -91,7 +91,10 @@ export function canonicalLocale(tag: string): string {
   }
 }
 
-/** Languages named in the multilingual features, in order of first mention; those of a list of codes first. */
+/**
+ * Languages named in the multilingual features, in order of first mention; those of a list of codes first. Such a list
+ * is always a multilingual feature: languageCodes reads only a feature that is nothing else, so not "Blog in PL / EN".
+ */
 function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   const words = features
     .filter((feature) => feature.capabilities.includes("multilingual"))
@@ -120,7 +123,8 @@ export function furtherLanguageFeatures(
 
 /**
  * Resolve the site's locales (first = primary). Explicit `project.locales` are used as given
- * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale); otherwise
+ * (canonicalized and deduplicated case-insensitively: "en" and "EN" are one locale), and a single one is
+ * the primary to which the languages the features ask for are added, as described below; otherwise
  * the one language the features state for the whole site ("English only") is taken, else the first of a
  * list of language codes ("PL / EN / DE", whose others are added below), else Polish is detected from the
  * brief, falling back to English. A Polish brief whose list leaves Polish out ("Wersje językowe: EN, DE")

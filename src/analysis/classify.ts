@@ -138,11 +138,11 @@ const REBUILD_LEAD =
   "(?:(?:kompleksow|calkowit|gruntown|peln|planowan|potrzebn|konieczn)[a-z]*(?: jest)?|projekt|celem jest|cel|chcemy|chce|chcielibysmy|planujemy|potrzebujemy|zlecamy|stworzenie|przygotowanie|wykonanie) ";
 const REBUILD =
   "(?:przebudow(?:a|e|y|ac)|odswiez(?:enie|enia|yc)|z?moderniz(?:acja|acje|acji|owac)|migracj[aei]|przeprojektowa(?:nie|nia|c)|unowoczesni(?:enie|enia|c)|redesign|now(?:a wersja|a wersje|ej wersji))";
-/** One site: "przebudowa stron internetowych" is what an agency sells, "serwis samochodowy" and "witryna sklepowa" are places. */
+/** One site: "przebudowa stron internetowych" is what an agency sells, "serwis samochodowy" and "witryna sklepowa" are places. "Aut" also opens "autoryzowany" and "automatyki", but not "autorski". */
 const ONE_SITE =
   "(?:(?:naszej|naszego|calej|calego|firmowej|firmowego|nasza|cala|firmowa|nasz|caly|firmowy) )?" +
   "(?:stron[ye]|witryn[ye](?! (?:sklepow|wystawow|chlodnicz))|portalu?|(?:sklepu?|serwisu?) (?:internetow|online|www)[a-z]*|" +
-  "serwisu?(?! (?:samochod|motoryz|motocykl|rower|komputer|narciar|opon|agd|rtv|gsm|telefon|sprzet|aut |napraw|techniczn|pogwarancyjn|klimatyz|grzewcz|maszyn|urzadzen)))(?![a-z])";
+  "serwisu?(?! (?:samochod|motoryz|motocykl|rower|komputer|narciar|opon|agd|rtv|gsm|telefon|sprzet|aut(?!or(?!yz))|napraw|techniczn|pogwarancyjn|klimatyz|grzewcz|maszyn|urzadzen)))(?![a-z])";
 /**
  * The work on the client's one site as what the text is about ("Przebudowa strony hotelu"): Polish needs no word for
  * "existing" there. Only at the start of a sentence, or after a spaced dash (" , ", see stripNegatedModernization):

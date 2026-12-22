@@ -93,7 +93,9 @@ function compareDependencies(a: Dependency, b: Dependency): number {
  * Detect external dependencies for a project. Pure and deterministic; ids are unique. `features` are
  * the normalized features of the brief, the ones the profile was built from. `workflows` are the
  * planned ones: a custom feature that works with an external system needs access to it before its own
- * generated workflow, so without them that access is not listed.
+ * generated workflow, so without them that access is not listed. It comes last here, because only the plan knows
+ * where that workflow stands: buildPlan orders the list by it (orderByPlannedWorkflows). Its ids are unique because
+ * normalizeFeatures drops a feature that is listed twice.
  */
 export function detectDependencies(
   brief: ProjectBrief,

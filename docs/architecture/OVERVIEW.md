@@ -141,7 +141,8 @@ The plan records what it was made from and which project it belongs to:
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
 
 The Markdown report shows the slug, the planning date and the engine version, but of the embedded brief only the notes, as an
-escaped quotation that says what the notes are read for. As the JSON
+escaped quotation that says what the notes are read for. What looks like a password or a key in any text of the brief is
+replaced by a placeholder there (`src/report/credentials.ts`, plain forms only); the JSON keeps the brief as it was given. As the JSON
 plan contains the whole brief and the report quotes parts of it, the plan of a real client is client data in either
 format and is never committed ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)); the only
 plans in the repository are the golden plans of `examples/briefs/`, which is for briefs written as examples only.
