@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkEvidence, citedTestFiles, splitEvidence } from "../src/quality/graphify-evidence.js";
 import {
+  LEDGER_STATUSES,
   type Ledger,
   type ReviewFinding,
   matchFinding,
@@ -1372,6 +1373,59 @@ describe("the documents agree with the ledger and the merge rule (NEXORA-OP-1 §
     // The old forms counted findings the ledger did not show as such.
     expect(status).not.toMatch(/\d+\/\d+ findings resolved/);
     expect(status).not.toMatch(/are open until their fixes land/);
+  });
+
+  /** Each "Ledger at <n> findings" statement of STATUS, up to the end of its open count. */
+  function ledgerStatements(status: string): string[] {
+    return [...status.matchAll(/Ledger at \d+ findings[^]*?\b\d+ open\b/g)].map((m) => m[0]);
+  }
+
+  /** Per-status counts a statement gives: "<n> `<status>`" or "<n> are `<status>`", plus "<n> open". */
+  function statedCounts(statement: string): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const m of statement.matchAll(/\b(\d+) (?:are )?`([a-z-]+)`/g)) counts.set(m[2] ?? "", Number(m[1]));
+    const open = /\b(\d+) open\b/.exec(statement);
+    if (open) counts.set("open", Number(open[1]));
+    return counts;
+  }
+
+  /** The GF ids a statement names one by one (a range such as GF-0001–GF-0066 is not a naming). */
+  function namedIds(statement: string): string[] {
+    return [...statement.replace(/GF-\d{4}–GF-\d{4}/g, "").matchAll(/\bGF-\d{4}\b/g)].map((m) => m[0]);
+  }
+
+  it("docs/STATUS.md gives the ledger's count for every status and names its non-fixed entries (NX-AUD-051)", () => {
+    const entries: Array<{ id: string; status: string }> = JSON.parse(read(DEFAULT_LEDGER)).entries;
+    const statements = ledgerStatements(norm(read("docs/STATUS.md")));
+    expect(statements).toHaveLength(2);
+    for (const statement of statements) {
+      const stated = statedCounts(statement);
+      for (const s of LEDGER_STATUSES) {
+        const count = entries.filter((e) => e.status === s).length;
+        // A status the ledger holds is stated with its real count; an absent one is stated as 0 or not at all.
+        if (count > 0 || s === "open") expect(stated.get(s), `${s} in: ${statement}`).toBe(count);
+        else expect(stated.get(s) ?? 0, `${s} in: ${statement}`).toBe(0);
+      }
+      expect([...stated.keys()].filter((s) => !(LEDGER_STATUSES as readonly string[]).includes(s)), statement).toEqual([]);
+      // Every entry that is neither fixed nor open is named by its id, in ledger order.
+      const named = entries.filter((e) => e.status !== "fixed" && e.status !== "open").map((e) => e.id);
+      expect(namedIds(statement), statement).toEqual(named);
+    }
+  });
+
+  it("the per-status check catches a stale count and an unnamed entry", () => {
+    const good =
+      "Ledger at 66 findings (GF-0001–GF-0066): 63 `fixed`, 3 `false-positive` (GF-0056, GF-0058, GF-0060, non-blocking) and 0 open";
+    expect(Object.fromEntries(statedCounts(ledgerStatements(good)[0] ?? ""))).toEqual({ fixed: 63, "false-positive": 3, open: 0 });
+    const stale = good.replace("63 `fixed`, 3 `false-positive`", "64 `fixed`, 2 `false-positive`");
+    expect(statedCounts(ledgerStatements(stale)[0] ?? "").get("fixed")).toBe(64);
+    const prose = "Ledger at 66 findings (GF-0001–GF-0066): 63 are `fixed` and 3 are `false-positive`; 0 open";
+    expect(Object.fromEntries(statedCounts(ledgerStatements(prose)[0] ?? ""))).toEqual({ fixed: 63, "false-positive": 3, open: 0 });
+    // The range is not a naming; dropping one id leaves the named list short of the ledger's.
+    expect(namedIds(good)).toEqual(["GF-0056", "GF-0058", "GF-0060"]);
+    expect(namedIds(good.replace("GF-0058, ", ""))).toEqual(["GF-0056", "GF-0060"]);
+    // A statement with no open count is not a ledger statement at all, so the main test's length check fails.
+    expect(ledgerStatements(good.replace(" and 0 open", ""))).toEqual([]);
   });
 
   it("no governing document says one finished Graphify review of the PR is enough on its own to merge", () => {
