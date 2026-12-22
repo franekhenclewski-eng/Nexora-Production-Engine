@@ -29,7 +29,6 @@ const SERVICES: Readonly<Record<ServiceCapability, readonly string[]>> = {
     "convertkit",
     "campaign monitor",
     "constant contact",
-    "sendgrid",
     "mailjet",
     "beehiiv",
     "substack",
@@ -41,6 +40,8 @@ const SERVICES: Readonly<Record<ServiceCapability, readonly string[]>> = {
     "tawk.to",
     "crisp chat",
     "crisp.chat",
+    "chat crisp",
+    "czat crisp",
     "via crisp",
     "przez crisp",
     "tidio",
@@ -68,11 +69,11 @@ const SERVICES: Readonly<Record<ServiceCapability, readonly string[]>> = {
 
 /**
  * Suites and messengers that serve several purposes: a feature that names one says which, an entry of
- * constraints.mustUse ("HubSpot") does not.
+ * constraints.mustUse ("HubSpot") does not. SendGrid there is read as the e-mail delivery of the forms.
  */
 const SUITES: Readonly<Record<ServiceCapability, readonly string[]>> = {
   "contact-form": ["hubspot*", "salesforce", "pipedrive", "zoho", "livespace"],
-  newsletter: ["hubspot*", "salesforce"],
+  newsletter: ["hubspot*", "salesforce", "sendgrid"],
   "live-chat": ["hubspot*", "zendesk", "salesforce", "messenger*", "whatsapp*"],
   analytics: ["hubspot*"],
 };
@@ -99,8 +100,9 @@ const wants = (text: string, terms: readonly string[]): boolean =>
   wantedClauses(text).some((clause) => containsTerm(clause, terms));
 
 /**
- * The entries of the brief that name a service for a capability: constraints.mustUse entries, and
- * features of that capability ("Newsletter via Mailchimp"), quoted as written.
+ * The entries of the brief that name a service for a capability: constraints.mustUse entries, features
+ * of that capability ("Newsletter via Mailchimp") and custom features that connect a service of it or are
+ * its bare name ("Integracja z Mailchimp", "Mailchimp" next to "Newsletter"), quoted as written.
  */
 export function namedServices(
   brief: ProjectBrief,
@@ -110,10 +112,17 @@ export function namedServices(
   const required = (brief.constraints?.mustUse ?? []).filter((entry) => wants(entry, SERVICES[capability]));
   const terms = [...SERVICES[capability], ...SUITES[capability]];
   const wanted = features
-    .filter((feature) => feature.capabilities.includes(capability) && wants(feature.source, terms))
+    .filter(({ source, custom, capabilities }) =>
+      custom
+        ? wants(source, SERVICES[capability]) && (usesExternalSystem(source) || isServiceName(source, capability))
+        : capabilities.includes(capability) && wants(source, terms),
+    )
     .map((feature) => feature.source);
   return [...new Set([...required, ...wanted])];
 }
+
+const isServiceName = (source: string, capability: ServiceCapability): boolean =>
+  SERVICES[capability].some((term) => term.replace("*", "") === normalizeText(source).trim());
 
 /** Business systems a custom feature can only mean as an integration ("Paczkomaty InPost", "Faktury z Fakturowni"). */
 const BUSINESS_SYSTEMS = [
@@ -125,8 +134,17 @@ const BUSINESS_SYSTEMS = [
   "infakt",
   "ifirma",
 ] as const;
-/** Where data goes or comes from: "Leads sent to HubSpot", not a "Salesforce training quiz". */
-const CRM_EXCHANGE = /(?<![a-z0-9])(?:to|into|from|with|do|z|ze|w) (?:hubspot[a-z]*|salesforce|pipedrive|quickbooks|xero)(?![a-z0-9])/;
+/** A move between systems ("migration to HubSpot") is the subject of a feature, not an exchange of data. */
+const NO_MOVE = "(?<!(?<![a-z0-9])(?:migra|przejsci|przenos|switch|mov)[a-z]* )";
+/** Where data goes: "Leads sent to HubSpot", not a "Salesforce training quiz" or a "Test wiedzy z HubSpot". */
+const CRM_EXCHANGE = new RegExp(
+  `(?<![a-z0-9])${NO_MOVE}(?:to|into|do|w) (?:hubspot[a-z]*|salesforce|pipedrive|quickbooks|xero)(?![a-z0-9])`,
+);
+/** Data that goes to the client's own system: "Orders exported to our ERP", "Zamówienia trafiają do systemu ERP". */
+const OWN_SYSTEM = new RegExp(
+  `(?<![a-z0-9])(?:${NO_MOVE}(?:(?:to|into) our (?:[^ ]+ )?|do (?:nasz[a-z]+ )?(?:systemu )?)|` +
+    "(?:polacz|podlacz)[a-z]* (?:[^ ]+ ){0,2}?(?:z|do) (?:system[a-z]* )?)(?:crm|erp|wms)(?![a-z0-9])",
+);
 
 /** Kinds of system outside the website, normalized. "Magazyn energii" is an energy store, not a warehouse. */
 const SYSTEM_KIND =
@@ -143,18 +161,26 @@ const INTEGRATED_WITH_KIND = new RegExp(
 const KIND_INTEGRATION = new RegExp(
   `(?<![a-z0-9])(?:(?:crm|erp|wms|pim|pos|api) ${INTEGRATION}|${INTEGRATION} (?:crm|erp|wms|pim|pos|api)(?![a-z0-9]))`,
 );
+/** Well-known systems whose name follows or precedes the wording directly: "Integracja Allegro", "Slack integration". */
+const KNOWN_SYSTEM =
+  "(?:allegro|amazon|ebay|slack|zapier|subiekt[a-z]*|comarch|optima|enova|sage|hubspot|salesforce|pipedrive|quickbooks|xero|airtable|trello|google calendar|facebook|instagram|mailchimp|mailerlite|getresponse|klaviyo|brevo|zendesk|intercom)";
+const KNOWN_INTEGRATION = new RegExp(
+  `(?<![a-z0-9])(?:${KNOWN_SYSTEM} ${INTEGRATION}|${INTEGRATION} ${KNOWN_SYSTEM})(?![a-z0-9])`,
+);
 /** Data that comes from such a system ("Podgląd salda z systemu księgowego", "Stock levels from our ERP"). */
 const FROM_SYSTEM =
   /(?<![a-z0-9])(?:(?:z|ze) (?:[^ ]+ )?systemu (?:erp|crm|wms|ksiegow|kadrow|fakturow|finansow|magazynow)|from (?:the|our|your|an?) (?:[^ ]+ )?(?:erp|crm|wms|accounting system|warehouse system|inventory system)(?![a-z0-9]))/;
+
+const SYSTEM_PATTERNS = [INTEGRATED_WITH_KIND, KIND_INTEGRATION, KNOWN_INTEGRATION, FROM_SYSTEM, CRM_EXCHANGE, OWN_SYSTEM];
 
 const INTEGRATION_WORD = "(?:[Ii]ntegrat(?:ion|ed|e)|[Ii]ntegracj[aięeą]|[Zz]integrowan\\p{L}*|[Ss]ync(?:ed)?|(?:[Ss]|[Zz]s)ynchroni[sz]\\p{L}*)";
 /** A product name with a capital inside or an acronym ("BaseLinker", "SAP"); not a technique ("AI", "3D"). */
 const COINED_NAME = "(?!(?:AI|AR|VR|EU|UE|UI|UX|PDF|SEO|QR|SaaS|PWA|CMS|IT|HR)(?![\\p{L}\\p{N}]))\\p{L}*\\p{Lu}\\p{Ll}*\\p{Lu}[\\p{L}\\p{N}]*";
 /** Capitalised words after "with" that name people or places, not a product. */
 const NO_PRODUCT =
-  "(?!(?:Local|Nature|Community|Children|Parents|Seniors|Residents|Natur|Społeczn|Lokaln|Mieszka|Rodzic|Senior|Dzie)\\p{L}*)";
+  "(?!(?:Local|Nature|Community|Children|Parents|Seniors|Residents|Natur|Społeczn|Lokaln|Mieszka|Rodzic|Senior|Dzie|Ukrai|Pol(?:and|ish|sk|ak)|Europ)\\p{L}*)";
 const NAMED_SYSTEM = [
-  new RegExp(`(?<!\\p{L})${INTEGRATION_WORD}(?: \\p{Ll}+){0,3}? (?:with|to|z|ze) (?:(?:our|the|naszym) )?${NO_PRODUCT}\\p{Lu}\\p{L}{2}`, "u"),
+  new RegExp(`(?<!\\p{L})${INTEGRATION_WORD}(?: (?!sensoryczn)\\p{Ll}+){0,3}? (?:with|to|z|ze) (?:(?:our|the|naszym) )?${NO_PRODUCT}\\p{Lu}\\p{L}{2}`, "u"),
   new RegExp(`(?<!\\p{L})${INTEGRATION_WORD} ${COINED_NAME}`, "u"),
   new RegExp(`(?<![\\p{L}\\p{N}])${COINED_NAME} [Ii]ntegration(?!\\p{L})`, "u"),
 ];
@@ -166,7 +192,7 @@ const NAMED_SYSTEM = [
  */
 export function usesExternalSystem(source: string): boolean {
   if (wants(source, BUSINESS_SYSTEMS)) return true;
-  if (wantedClauses(source).some((clause) => [INTEGRATED_WITH_KIND, KIND_INTEGRATION, FROM_SYSTEM, CRM_EXCHANGE].some((p) => p.test(clause)))) {
+  if (wantedClauses(source).some((clause) => SYSTEM_PATTERNS.some((pattern) => pattern.test(clause)))) {
     return true;
   }
   // Names need the capitals that normalizing drops, so a clause with any refusal is left out as a whole.

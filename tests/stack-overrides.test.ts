@@ -1062,6 +1062,8 @@ describe("NX-AUD-093: of alternatives in preferredStack one framework is planned
     ["WordPress or Astro", "WordPress"],
     ["Next.js, Nuxt or Astro", "Next.js"],
     ["Django or Laravel", "Django"],
+    ["React (Next.js or Remix) + PostgreSQL", "React (Next.js)"],
+    ["Next.js (or Astro)", "Next.js"],
   ])("%s is planned as %s", (preferred, framework) => {
     const built = planOf({ preferredStack: preferred }, ["Contact form"]);
     expect(built.stack.framework).toBe(framework);
@@ -1070,6 +1072,7 @@ describe("NX-AUD-093: of alternatives in preferredStack one framework is planned
 
   it("the alternative constraints.mustUse requires is planned", () => {
     expect(planOf({ preferredStack: "WordPress or Astro", mustUse: ["Astro"] }, ["Contact form"]).stack.framework).toBe("Astro");
+    expect(planOf({ preferredStack: "WordPress (or Astro)", mustUse: ["Astro"] }, ["Contact form"]).stack.framework).toBe("Astro");
   });
 
   it.each(["Next.js, not WordPress", "Next.js", "Nuxt with Laravel API", "Next.js + TypeScript and Tailwind CSS", "Our in-house framework"])(

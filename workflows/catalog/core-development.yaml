@@ -42,7 +42,7 @@ adaptation:
         anyCapability: [search]
       note: >-
         Site search — build the search index, the search field and the results page, with an empty
-        state, over the published content.
+        state, over the published content; a shop's product search is that of its commerce platform.
     - when:
         anyCapability: [gallery]
       note: >-

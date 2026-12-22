@@ -431,6 +431,7 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     ["newsletter-provider", "Newsletter w GetResponse", /Buttondown/],
     ["live-chat-provider", "Live chat with Intercom", /Tawk\.to/],
     ["live-chat-provider", "Czat na żywo przez Tidio", /Tawk\.to/],
+    ["live-chat-provider", "Czat Crisp", /Tawk\.to/],
     ["analytics-account", "Google Analytics 4", /Plausible/],
     ["analytics-account", "Analityka w Matomo", /Plausible/],
     ["form-email-delivery", "Contact form that sends leads to HubSpot", /Formspree/],
@@ -450,6 +451,15 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     expect(reason("newsletter-provider", ["Newsletter"], { mustUse: ["Mailchimp"] })).toContain("(Mailchimp)");
     // A suite may be meant for the form, the chat or the CRM: it is not presented as one of them.
     expect(reason("newsletter-provider", ["Newsletter"], { mustUse: ["HubSpot"] })).toMatch(/Buttondown/);
+    expect(reason("newsletter-provider", ["Newsletter", "Contact form"], { mustUse: ["SendGrid"] })).toMatch(/Buttondown/);
+    expect(reason("form-email-delivery", ["Newsletter", "Contact form"], { mustUse: ["SendGrid"] })).toContain("(SendGrid)");
+  });
+
+  it("a service named in a feature of its own is not contradicted by suggestions", () => {
+    for (const own of ["Integracja z Mailchimp", "Mailchimp", "Mailchimp integration"])
+      expect(reason("newsletter-provider", ["Newsletter", own]), own).toContain(`(${own})`);
+    for (const other of ["Mailchimp training calculator", "Integracja z BaseLinker"])
+      expect(reason("newsletter-provider", ["Newsletter", other]), other).toMatch(/Buttondown/);
   });
 
   it.each([
@@ -483,6 +493,12 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     "Konfigurator zsynchronizowany z Subiektem",
     "Order tracking from our ERP",
     "Quote calculator that sends leads to HubSpot",
+    "Integracja Allegro",
+    "Slack integration",
+    "Orders exported to our ERP",
+    "Zamówienia trafiają do naszego ERP",
+    "Eksport zamówień do systemu ERP",
+    "Połączenie z systemem CRM",
   ])("%j needs access to the system, before its own workflow", (feature) => {
     const plan = planned([feature]);
     const [entry, ...others] = plan.dependencies.filter((dep) => dep.id.startsWith("external-system-"));
@@ -509,6 +525,19 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     "Quiz: which CRM fits your company?",
     "Integrations page",
     "Salesforce training quiz",
+    "Test wiedzy z HubSpot",
+    "Quiz about migration from Salesforce",
+    "Kalkulator kosztów migracji do HubSpot",
+    "Kalkulator oszczędności po migracji do systemu ERP",
+    "ERP implementation cost calculator",
+    "Sales quiz with our ERP experts",
+    "Kalkulator oszczędności z naszym systemem ERP",
+    "Interactive wizard to choose our CRM package",
+    "Program integracji z Ukraińcami, aplikacja",
+    "Interactive timeline of European integration with Poland",
+    "Integracja sensoryczna z Anną Nowak, quiz",
+    "Sensory integration quiz",
+    "Kalkulator wysyłki kurierskiej",
     "SaaS integration dashboard",
     "Fully Integrated Calculator",
     "Wyjazdy integracyjne - konfigurator",
