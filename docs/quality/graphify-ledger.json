@@ -3026,11 +3026,11 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "medium",
       "resolution": "No caller breaks. managedCommerceExample was exported from a module for one importer inside the repository, src/dependencies/detect.ts, which this PR changes to commerceExample in the same commit; typecheck covers every import. The package is private, has no entry point, and src/index.ts never re-exported the function, so there is no external caller to keep an alias for. The undefined result, when the client rules out every option, is handled at that one call. Graphify's gate for this review (review_status for PR #14 at 254b259): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-overrides.test.ts › with every managed option ruled out, none is named"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0099",
@@ -3053,11 +3053,38 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "severityLevel": "low",
-      "rootCauseCategory": "functional",
       "resolution": "Fixed in 402f662: every mention of the phrase in a step is replaced. The bundled catalog names it once, so no plan was wrong. Graphify's gate for this review (review_status for PR #14 at 254b259): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-overrides.test.ts › a catalog step that names TypeScript strict mode twice is reworded in both places"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0100",
+      "title": "Existing schemaVersion 1 plans without `outputs`, `agents` or `skills` now fail validation",
+      "aliases": [],
+      "graphifyKeys": [
+        "bdc60ee8dadc3b3e0d656faa195666a686d70c21926f0eeaa3ba50a29c422176"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/16#discussion_r5017878191"
+      ],
+      "file": "src/plan/schema.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a7554916b1570d99b0855e69b02850e145f75ea8d0fb799dd74947ab32ac29f2"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "severityLevel": "medium",
+      "resolution": "Intended and documented. OVERVIEW §2 (Plan contract, 'Older plan, newer reader') says that a field the engine always writes is required, so an older plan can be refused with the path of the missing field, and that the brief is planned again. A default of [] would accept the plan and claim that the workflow has no executor and delivers nothing. No plan is stored in the repository, the package is private, and planning is deterministic, so a new plan costs one command. The schema's comment named only newer plans; it now says this too. The same review names, without an inline comment, TypeScript callers that build a PlannedWorkflow themselves: only the planner builds one, and typecheck covers every caller. Graphify's gate for this review (review_status for PR #16 at a755491): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/plan-schema.test.ts › without the field outputs of a planned workflow"
       ]
     }
   ]
