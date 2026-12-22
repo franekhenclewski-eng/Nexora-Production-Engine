@@ -470,3 +470,61 @@ describe("NX-AUD-088: an explicit modernization without a URL plans the audit it
     expect(gapIds(plan)).not.toContain("existing-site-url");
   });
 });
+
+describe("a Polish purpose that names the rebuild of the site is a modernization", () => {
+  const planOf = (purpose: string, notes?: string): ProjectPlan =>
+    buildPlan(brief(["O nas", "Migracja treści"], { project: { name: "Test", purpose }, ...(notes === undefined ? {} : { notes }) }));
+
+  it.each([
+    "Przebudowa strony hotelu",
+    "Przebudowa strony internetowej kancelarii",
+    "Odświeżenie strony firmy",
+    "Nowa wersja strony gabinetu",
+    "Stworzenie nowej wersji strony",
+    "Modernizacja serwisu",
+    "Modernizacja serwisu internetowego gminy",
+    "Migracja strony na nowy system",
+    "Redesign strony hotelu",
+    "Kompleksowa przebudowa naszej strony www",
+    "Odświeżenie i przebudowa strony fundacji",
+    "Hotel Morski - przebudowa strony internetowej",
+    "Chcemy odświeżyć stronę firmy",
+    "Planujemy przebudowę strony hotelu.",
+    "Celem jest przebudowa strony hotelu",
+    "Przebudowa sklepu internetowego",
+  ])("%s", (purpose) => {
+    const plan = planOf(purpose);
+    expect(plan.classification).toMatchObject({ type: "modernization", hasExistingSite: true });
+    expect(workflowIds(plan)).toContain("site-audit");
+    expect(gapIds(plan)).toContain("existing-site-url");
+  });
+
+  it.each([
+    "Strona firmy zajmującej się przebudową domów",
+    "Przebudowa mieszkań",
+    "Modernizacja kotłowni",
+    "Strona firmy: przebudowa domów i modernizacja kotłowni",
+    "Strona agencji, która wykonuje przebudowę stron internetowych",
+    "Agencja interaktywna: pozycjonowanie, przebudowa strony, hosting",
+    "Przebudowa stron internetowych dla firm",
+    "Modernizacja serwisu samochodowego",
+    "Modernizacja serwisu rowerowego w Gdyni",
+    "Przebudowa sklepu w Krakowie",
+    "Odświeżenie witryny sklepowej",
+    "Nowa strona hotelu po przebudowie",
+    "Nowa wersja kalkulatora",
+    "Strona hotelu. Przebudowa strony nie jest potrzebna.",
+    "Strona hotelu, bez przebudowy strony",
+    "Nie planujemy przebudowy strony",
+    "Nie mamy jeszcze strony. Chcemy odświeżyć markę.",
+  ])("%s is a new site", (purpose) => {
+    const plan = planOf(purpose);
+    expect(plan.classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
+    expect(workflowIds(plan)).not.toContain("site-audit");
+  });
+
+  it("the notes are read the same way", () => {
+    expect(planOf("Strona hotelu", "Przebudowa strony hotelu z 2015 roku.").classification.type).toBe("modernization");
+    expect(planOf("Strona hotelu", "Hotel jest po przebudowie.").classification.type).toBe("marketing-site");
+  });
+});
