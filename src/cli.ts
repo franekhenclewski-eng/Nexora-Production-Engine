@@ -231,6 +231,13 @@ function isEntryModule(): boolean {
   }
 }
 
+/** A reader that closes the pipe early ("nexora workflows | head") is not an error: the command keeps its exit code. */
+function ignoreClosedPipe(error: NodeJS.ErrnoException): void {
+  if (error.code !== "EPIPE") throw error;
+}
+
 if (isEntryModule()) {
+  process.stdout.on("error", ignoreClosedPipe);
+  process.stderr.on("error", ignoreClosedPipe);
   process.exitCode = await main(process.argv.slice(2));
 }

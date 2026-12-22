@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -201,6 +203,24 @@ describe("help and unknown commands", () => {
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.stderr).toContain("Usage:");
   });
+});
+
+describe("a reader that closes the pipe early", () => {
+  const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+  it.each([
+    { args: ["workflows", "--json"], code: EXIT_OK },
+    { args: ["plan", example("pl-bakery-website.yaml")], code: EXIT_OK },
+    { args: ["plan", example("eshop-missing-payment.yaml")], code: EXIT_BLOCKED },
+  ])("nexora $args keeps its exit code and prints no stack trace", async ({ args, code }) => {
+    const child = spawn(process.execPath, ["--import", "tsx", "src/cli.ts", ...args], { cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.destroy();
+    let errors = "";
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (errors += chunk));
+    const [exitCode] = (await once(child, "close")) as [number | null];
+    expect(errors).not.toMatch(/EPIPE|node:/);
+    expect(exitCode).toBe(code);
+  }, 30_000);
 });
 
 describe("summarizeCondition", () => {
