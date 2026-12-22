@@ -14,6 +14,8 @@ const MODERNIZATION_TERMS = [
   "moderniz*",
   "odswiez*",
   "migrac*",
+  "przeprojektow*",
+  "unowoczes*",
   "nowa wersja",
   "nowej wersji",
 ] as const;
@@ -40,6 +42,13 @@ const SPACED_DASH = /[^\S\n][-\u2013\u2014][^\S\n]/g;
 const CLAUSE_SEPARATOR = /([,:])/;
 
 /**
+ * Past a comma or colon a Polish refusal closes its clause, but for a time or a reason: what follows is otherwise
+ * its own subject ("Przebudowa strony, nie planujemy sklepu").
+ */
+const REFUSAL_END =
+  "(?:(?<![,:]\\s*nie\\s[^,:]*)|(?=(?:\\s+(?:teraz|obecnie|jeszcze|na\\s+(?:razie|ten\\s+moment|tym\\s+etapie)|w\\s+(?:tym|najblizszym|przyszlym)\\s+\\S+))?\\s*(?:$|[,:]|\\s(?:bo|gdyz|poniewaz)\\s)))";
+
+/**
  * Remove negated modernization statements ("no migration needed", "we do not plan a redesign",
  * "bez przebudowy", "migracja nie jest potrzebna") so they do not count as modernization intent.
  * A negation applies within its own sentence only ("No budget. We want redesign" keeps the
@@ -56,7 +65,7 @@ export function stripNegatedModernization(text: string): string {
   );
   const after = new RegExp(
     `\\b${MODERNIZATION_STEMS}[^\\s,]*(?:\\s+[^\\s,]+){0,3}?(?:\\s*,)?\\s+(?:is\\s+|are\\s+)?` +
-      "(?:not\\s+(?:needed|planned|required|necessary)|unnecessary|niepotrzebn\\S*|nie\\s+(?:jest|sa)\\s+(?:potrzebn|konieczn|wymagan|planowan)\\S*|nie\\s+planujemy|nie\\s+dotyczy|(?:nie|brak)$)",
+      `(?:not\\s+(?:needed|planned|required|necessary)|unnecessary|niepotrzebn\\S*|(?:nie\\s+(?:jest|sa)\\s+(?:potrzebn|konieczn|wymagan|planowan)[^\\s,:]*|nie\\s+planujemy)${REFUSAL_END}|nie\\s+dotyczy|(?:nie|brak)$)`,
     "g",
   );
   return normalizedSentences(text.replace(SPACED_DASH, " , "))
@@ -128,7 +137,7 @@ export function stripNegatedExistingSite(text: string): string {
 const REBUILD_LEAD =
   "(?:(?:kompleksow|calkowit|gruntown|peln|planowan|potrzebn|konieczn)[a-z]*(?: jest)?|projekt|celem jest|cel|chcemy|chce|chcielibysmy|planujemy|potrzebujemy|zlecamy|stworzenie|przygotowanie|wykonanie) ";
 const REBUILD =
-  "(?:przebudow(?:a|e|y|ac)|odswiez(?:enie|enia|yc)|z?moderniz(?:acja|acje|acji|owac)|migracj[aei]|przeprojektowani[ea]|unowoczesnieni[ea]|redesign|now(?:a wersja|a wersje|ej wersji))";
+  "(?:przebudow(?:a|e|y|ac)|odswiez(?:enie|enia|yc)|z?moderniz(?:acja|acje|acji|owac)|migracj[aei]|przeprojektowa(?:nie|nia|c)|unowoczesni(?:enie|enia|c)|redesign|now(?:a wersja|a wersje|ej wersji))";
 /** One site: "przebudowa stron internetowych" is what an agency sells, "serwis samochodowy" and "witryna sklepowa" are places. */
 const ONE_SITE =
   "(?:(?:naszej|naszego|calej|calego|firmowej|firmowego|nasza|cala|firmowa|nasz|caly|firmowy) )?" +

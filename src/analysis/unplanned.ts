@@ -49,7 +49,11 @@ const IN_PROSE: readonly (readonly [readonly Capability[], RegExp])[] = [
   [["e-commerce", "payments"], /(?<![a-z])sklep(?:em|u|ie) (?:internetow[a-z]*|online)(?![a-z])/],
   [
     ["booking"],
-    /(?<![a-z])(?:book|reserve) (?:(?:a|an|the|their|your) )?(?:[a-z]+ )?(?:visits?|appointments?|tables?|rooms?|lessons?|class(?:es)?|sessions?|treatments?|consultations?|tours?|stays?) (?:[a-z]+ ){0,2}(?:online|(?:on|through|via) the (?:web)?site)(?![a-z])/,
+    /(?<![a-z])(?:book|reserve|sign up for) (?:(?:a|an|the|their|your) )?(?:[a-z]+ )?(?:visits?|appointments?|tables?|rooms?|lessons?|class(?:es)?|sessions?|treatments?|consultations?|tours?|stays?) (?:[a-z]+ ){0,2}(?:online|(?:on|through|via) the (?:web)?site)(?![a-z])/,
+  ],
+  [
+    ["booking"],
+    /(?<![a-z])zapisuj[a-z]* (?:[a-z]+ ){0,3}?na (?:[a-z]+ )?(?:zajecia|lekcje|treningi|wizyt[ey]|zabiegi|konsultacj[ea]) (?:[a-z]+ ){0,2}(?:online|przez (?:internet|(?:nasza )?strone))(?![a-z])/,
   ],
   [["user-accounts"], /(?<![a-z])(?:sie (?:za)?logowac|(?:za)?logowac sie|loguja sie)(?![a-z])/],
 ];
@@ -77,13 +81,41 @@ const NO_REFUSAL =
 /** "Nie chcemy, by ..." refuses what follows its comma. */
 const REFUSED_CONTENT = /,\s+(?=(?:żeby|aby|by)\s)/giu;
 
+/** A further thing of a refused list ("a newsletter or live chat"): a few words, none of which states or wishes something new. */
+const LISTED = /^\s*(?:[\p{L}\p{N}'’-]+\s+){0,6}[\p{L}\p{N}'’-]+\s*[.!]?\s*$/u;
+const NOT_LISTED =
+  /(?<!\p{L})(?:we|you|they|it|is|are|will|would|can|could|has|have|do|just|only|instead|rather|enough|because|so|tylko|jedynie|raczej|zamiast|wystarcz\p{L}*|jest|są|będ\p{L}*|może|mogą|bo|więc|natomiast|wol\p{L}*|za\s+to)(?!\p{L})/iu;
+/** "without a shop, payments or accounts": "or" says that the refusal goes on; after "and" the list may be what is wanted. */
+const WITHOUT = /(?<!\p{L})(?:without|no|bez)\s+\p{L}[^,]*$/iu;
+const NAMED = /(?<!\p{L})(?:shops?|stores?|sklep\p{L}*)(?!\p{L})/iu;
+const OR_LIST = /(?<!\p{L})(?:or|nor|lub|ani|czy)(?!\p{L})/iu;
+
 /** The text without what its clauses refuse; the text itself when they refuse nothing. */
 function withoutRefusals(text: string): string {
-  const clauses = text.replace(REFUSED_CONTENT, " ").split(CLAUSE_SEPARATOR).flatMap((clause) => clause.split(NEW_STATEMENT));
-  const kept = clauses.map((clause) => {
-    if (NO_REFUSAL.test(clause)) return clause;
-    return REFUSED_BEFORE.test(clause) || REFUSED_FIRST.test(clause) ? "" : clause.replace(REFUSED_AFTER, "");
-  });
+  let list = false;
+  const clauses: string[] = [];
+  const kept: string[] = [];
+  const parts = text.replace(REFUSED_CONTENT, " ").split(new RegExp(`(${CLAUSE_SEPARATOR.source})`, "u"));
+  const lastOr = parts.findLastIndex((part) => OR_LIST.test(part));
+  for (let at = 0; at < parts.length; at += 2) {
+    // The refusal goes on over the commas of a list ("We don't want a blog, a newsletter or live chat").
+    const listed = list && [",", ":"].includes(parts[at - 1] ?? "");
+    for (const [index, clause] of (parts[at] ?? "").split(NEW_STATEMENT).entries()) {
+      clauses.push(clause);
+      if (listed && index === 0 && LISTED.test(clause) && !NOT_LISTED.test(clause) && !containsTerm(clause, WISH_TERMS)) {
+        kept.push("");
+        continue;
+      }
+      const refuses = !NO_REFUSAL.test(clause);
+      const whole = refuses && (REFUSED_BEFORE.test(clause) || REFUSED_FIRST.test(clause));
+      const left = whole ? "" : refuses ? clause.replace(REFUSED_AFTER, "") : clause;
+      const orList = lastOr > at + 1;
+      const names = (words: string): boolean =>
+        NAMED.test(words) || normalizeFeatures([words]).some((part) => part.capabilities.length > 0 || part.excluded === true);
+      list = refuses && !whole && (left !== clause ? orList || names(clause.slice(left.length)) : WITHOUT.test(clause) && orList);
+      kept.push(left);
+    }
+  }
   if (kept.every((clause, index) => clause === clauses[index])) return text;
   return kept.map((clause) => clause.trim()).filter((clause) => clause !== "").join(", ");
 }
@@ -93,7 +125,7 @@ function capabilitiesIn(sentence: string, ignored: readonly string[] = []): Capa
   const wished = withoutRefusals(sentence);
   const text = ignored.length === 0 || wished === "" ? wished : removeTerms(wished, ignored);
   if (text === "") return [];
-  const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(text))).flatMap(([capabilities]) => capabilities);
+  const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(wished))).flatMap(([capabilities]) => capabilities);
   return [...new Set([...normalizeFeatures([text]).flatMap((feature) => feature.capabilities), ...prose])];
 }
 
@@ -161,7 +193,17 @@ function isAboutElsewhere(sentence: string): boolean {
   const text = normalizeText(sentence);
   if (TRADE.some((pattern) => pattern.test(text))) return true;
   const online = containsTerm(text, ONLINE_TERMS.filter((term) => term !== "site" && term !== "website"));
-  return !online && (containsTerm(text, OFFLINE_TERMS) || IN_A_TOWN.test(sentence) || OWN_SHOP.test(text));
+  return !online && containsTerm(text, OFFLINE_TERMS);
+}
+
+const TRADING: readonly Capability[] = ["e-commerce", "payments"];
+
+/** The capabilities without a shop or a payment that is a place people visit; the rest of the sentence still counts. */
+function withoutPlace(sentence: string, capabilities: Capability[]): Capability[] {
+  const text = normalizeText(sentence);
+  const online = containsTerm(text, ONLINE_TERMS.filter((term) => term !== "site" && term !== "website"));
+  if (online || !(IN_A_TOWN.test(sentence) || OWN_SHOP.test(text))) return capabilities;
+  return capabilities.filter((capability) => !TRADING.includes(capability));
 }
 
 /** Capabilities that decide what is built: one named only in the purpose or the goal is asked about. */
@@ -175,6 +217,9 @@ const GROWTH_TERMS = ["more", "increase*", "grow*", "boost*", "higher", "wiecej"
  * reserve, and payment terminals are goods.
  */
 const NO_FUNCTION = ["membership*", "sign up for", "rezerwacie", "payment terminal*", "card terminal*", "terminal* platnicz*"] as const;
+
+/** "Take into account" and the client's account manager are no accounts on the website. */
+const NO_ACCOUNT = ["into account", "on account of", "account manager*", "account executive*"] as const;
 
 /** The accounts an accounting office keeps are no accounts on the website. */
 const ACCOUNTING_TERMS = ["rachunkow*", "ksiegow*", "accounting", "bookkeeping"] as const;
@@ -196,7 +241,7 @@ export function unlistedCapabilitiesGap(
       if (isAboutElsewhere(sentence)) return false;
       if (goal && containsTerm(sentence, GROWTH_TERMS) && !containsTerm(sentence, ONLINE_TERMS)) return false;
       const accounting = containsTerm(sentence, ACCOUNTING_TERMS) ? ACCOUNTS : [];
-      const named = capabilitiesIn(sentence, [...NO_FUNCTION, ...accounting]);
+      const named = withoutPlace(sentence, capabilitiesIn(sentence, [...NO_FUNCTION, ...NO_ACCOUNT, ...accounting]));
       // Payments that only come with the shop follow the answer about the shop.
       if (named.includes("e-commerce") && refused.includes("e-commerce")) return false;
       const missing = DECISIVE.filter(
@@ -287,7 +332,11 @@ const BOOKED_WORDS = ["booking*", "search*", "shop*", "gallery", "galleries", "f
 function pageParts(feature: NormalizedFeature): string[] {
   const parts: string[] = [];
   let complement = false;
-  const segments = feature.source.replace(/\([^)]*\)?/g, " ").split(LIST_SEPARATOR).map((part) => part.trim());
+  const source = feature.source.replace(/\([^)]*\)?/g, " ");
+  // Two slashes make a list ("O nas / cennik / galeria"); one may give two names of the same thing ("Portfolio / gallery").
+  const slashes = source.split(/\s\/\s/);
+  const listed = slashes.length > 2 || slashes.some((part) => CERTAIN_PAGE.test(normalizeText(part)));
+  const segments = (listed ? slashes : [source]).flatMap((part) => part.split(LIST_SEPARATOR)).map((part) => part.trim());
   for (const [index, segment] of segments.entries()) {
     const text = normalizeText(segment).replace(/[.!]+$/, "");
     const next = normalizeText(segments[index + 1] ?? "");
@@ -306,12 +355,26 @@ function pageParts(feature: NormalizedFeature): string[] {
  * asks for are planned there.
  */
 export function featurePartsGap(features: readonly NormalizedFeature[]): RequirementGap | undefined {
-  const plannedPages = new Set(features.filter((feature) => feature.standardPage).map((feature) => pageKey(feature.source)));
+  const plannedPages = features
+    .filter((feature) => feature.standardPage)
+    .flatMap((feature) => [feature.source, ...feature.source.split(PART_SEPARATOR)].map(pageKey));
   const planned = features.filter((feature) => feature.custom).map((feature) => normalizeText(feature.source));
   const isPlanned = (part: string): boolean => {
     const text = normalizeText(part);
-    if (plannedPages.has(pageKey(part))) return true;
-    return FUNCTION_NAMES.some((pattern) => pattern.test(text) && planned.some((source) => pattern.exec(source)?.[0].slice(0, 8) === pattern.exec(text)?.[0].slice(0, 8)));
+    const key = pageKey(part);
+    if (key !== "" && plannedPages.some((page) => page === key || page.startsWith(`${key} `))) return true;
+    return FUNCTION_NAMES.some((pattern) => {
+      const name = pattern.exec(text)?.[0];
+      if (name === undefined) return false;
+      const words = qualifiers(text, name);
+      return planned.some((source) => {
+        const other = pattern.exec(source)?.[0];
+        if (other?.slice(0, 8) !== name.slice(0, 8)) return false;
+        const others = qualifiers(source, other);
+        // "Mortgage calculator" and "Fuel calculator" are two; a bare "calculator" may be either.
+        return words.length === 0 || others.length === 0 || words.some((word) => others.includes(word));
+      });
+    });
   };
   const found = features
     .filter((feature) => feature.capabilities.length > 0)
@@ -329,6 +392,12 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
     question: `${list(found.map((entry) => `${quote(entry.source)} also names ${list(entry.parts.map(quote), ", ")}`))}, which no planned workflow builds: should it be built as a feature of its own?`,
     assumption: `The plan does not include ${parts}: only the other part of the feature is planned. If it is wanted, it is listed as a separate feature and the plan is made again.`,
   };
+}
+
+/** The words that say which calculator or configurator is meant, as stems: "kredytu" and "kredytowy" are the same one. */
+function qualifiers(text: string, name: string): string[] {
+  const words = text.replace(name, " ").match(/[a-z0-9]+/g) ?? [];
+  return words.filter((word) => !/^(?:an?|the|our|your|of|for|with|in|on|and|or|to|online|z|ze|do|dla|na|i|w|o)$/.test(word)).map((word) => word.slice(0, 5));
 }
 
 /** A page name without the words around it, for comparison. */
@@ -370,6 +439,10 @@ const WISH_TERMS = [
   "rowniez",
   "tez",
   "przyda*",
+  "would be nice",
+  "would be great",
+  "would be useful",
+  "nice to have",
   "additionally",
   "dodatkowo",
 ] as const;
@@ -449,7 +522,7 @@ function namesOwnAccountOnly(sentence: string): boolean {
 function wishedCapabilities(sentence: string): Capability[] {
   if (containsTerm(sentence, OTHER_SITE_TERMS) || containsTerm(sentence, LATER_TERMS) || isAboutElsewhere(sentence)) return [];
   const wish = containsTerm(sentence, WISH_TERMS);
-  return capabilitiesIn(sentence).filter(
+  return withoutPlace(sentence, capabilitiesIn(sentence, containsTerm(sentence, NO_ACCOUNT) ? NO_ACCOUNT : [])).filter(
     (capability) =>
       (wish ||
         requiresPlainly(sentence, capability) ||
@@ -466,10 +539,10 @@ const NEXT_LANGUAGE = `(?:, |,? (?:and|or|i|oraz) )(?:(?:in|po|w jezyku) )?${LAN
 const SITE_LANGUAGE = new RegExp(
   // "The brief for the site in German", "Teksty na stronę po niemiecku": something else is in that language.
   "(?<![a-z]|(?<![a-z])(?:about|for|of|on|na|o|dla|do) (?:(?:the|our|this|your|new|nasz[a-z]*|nowa|te) )*)" +
-    "(?:(?:web ?)?site(?: (?:is|be|will|should|must|needs?|has|have|to|also|available|published|written))* in(?: both)?|" +
-    "(?:strona|strone|witryna|witryne|serwis)(?: (?:internetow[ae]|www|ma|musi|powinna|powinien|bedzie|jest|byc|takze|rowniez|tez|dostepn[aey]|byla|byl))* (?:po|w jezyku)) " +
+    "(?:(?:web ?)?site(?: (?:is|be|will|should|must|needs?|has|have|to|also|available|published|written|only|entirely|fully|exclusively))* in(?: both)?|" +
+    "(?:strona|strone|witryna|witryne|serwis)(?: (?:internetow[ae]|www|ma|musi|powinna|powinien|bedzie|jest|byc|takze|rowniez|tez|dostepn[aey]|byla|byl|tylko|wylacznie|jedynie|w calosci|w pelni))* (?:po|w jezyku)) " +
     `(${LANGUAGE}(?:${NEXT_LANGUAGE})*)(?!${NEXT_LANGUAGE})` +
-    "(?= ?(?:$|[^a-z ]|(?:language|too|also|as|and|but|for|because|by|tez|takze|rowniez|i|a|ale|oraz|dla|bo)(?![a-z])))",
+    "(?= ?(?:$|[^a-z ]|(?:language|only|tylko|wylacznie|too|also|as|and|but|for|because|by|tez|takze|rowniez|i|a|ale|oraz|dla|bo)(?![a-z])))",
 );
 
 /** The languages a sentence of the notes asks the site for and the plan does not have, as tags. */
@@ -491,6 +564,9 @@ function limitsOnly(sentence: string): boolean {
   const match = REFUSED_BEFORE.exec(sentence);
   return match !== null && !WHOLLY_REFUSED.test(sentence.slice(match.index + match[0].length).replace(/\s+/g, " "));
 }
+
+/** "We have no newsletter", "There is no blog yet": what the client has today, no refusal. */
+const PRESENT_STATE = /^\s*(?:(?:we|i|the client)\s+(?:have|has|had)|there\s+(?:is|are))\s+no(?!\p{L})/iu;
 
 /** "We do not want ..." as the negation the feature rules read, without the site it is about, a courtesy or "at this stage". */
 function asRefusal(sentence: string): string {
@@ -514,7 +590,7 @@ export function notesGap(brief: ProjectBrief, profile: ProjectProfile, asked: re
   const missing: string[] = [];
   const contradicted: string[] = [];
   for (const sentence of new Set(sentences(brief.notes ?? ""))) {
-    const refused = containsTerm(sentence, OTHER_SITE_TERMS) || limitsOnly(sentence)
+    const refused = containsTerm(sentence, OTHER_SITE_TERMS) || limitsOnly(sentence) || PRESENT_STATE.test(sentence)
       ? []
       : excludedCapabilities(normalizeFeatures([asRefusal(sentence)])).filter((capability) => profile.capabilities.includes(capability));
     if (refused.length > 0) contradicted.push(`${quote(sentence)} (${refused.join(", ")})`);

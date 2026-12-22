@@ -3057,3 +3057,102 @@ describe("a feature that is a list of language codes sets the locales", () => {
     expect(gapIds(planOf(["PL/EN", "Bez tłumaczeń"]))).toContain("capability-conflict");
   });
 });
+
+describe("sweep: a refused list refuses each of its things", () => {
+  it.each([
+    "No blog, newsletter or live chat",
+    "No newsletter or live chat",
+    "No blog, a newsletter, or live chat",
+    "We don't want a blog, a newsletter and live chat",
+    "We don't need a shop, online payments or customer accounts",
+    "No AI configurator, calculator or forum",
+    "Bez bloga, newslettera i czatu",
+    "Bez newslettera ani czatu na żywo",
+    "Nie chcemy sklepu, bloga i newslettera",
+    "Nie potrzebujemy bloga, galerii, mapy ani newslettera",
+  ])("%s is excluded", (source) => {
+    expect(kindOf(classify(source))).toBe("excluded");
+  });
+
+  it.each<[string, Capability[]]>([
+    ["Contact form, no blog, newsletter or live chat", ["contact-form"]],
+    ["Contact form without newsletter or live chat", ["contact-form"]],
+    ["Blog without comments, newsletter or live chat", ["blog"]],
+    // What follows may be wanted.
+    ["No login, newsletter", ["newsletter"]],
+    ["No shop, blog and gallery", ["blog", "gallery"]],
+    ["No shop; blog or news", ["blog"]],
+    ["Bez bloga, galeria i czat", ["gallery", "live-chat"]],
+    ["Bez logowania, newsletter i czat", ["newsletter", "live-chat"]],
+    ["Nie chcemy sklepu, galeria i blog", ["blog", "gallery"]],
+    ["Newsletter, blog or live chat", ["blog", "newsletter", "live-chat"]],
+  ])("%s keeps %j", (source, capabilities) => {
+    expect([...caps(source)].sort()).toEqual([...capabilities].sort());
+  });
+});
+
+describe("sweep: languages and rebuilds", () => {
+  const localesOf = (feature: string, language: "pl" | "en"): string[] =>
+    buildPlan(
+      language === "pl"
+        ? brief(["O nas", feature], { project: { name: "Piekarnia", purpose: "Strona wizytówka piekarni" } })
+        : brief(["About us", feature]),
+    ).profile.locales;
+
+  it.each<[string, "pl" | "en", string[]]>([
+    ["Strona dwujęzyczna (PL/DE)", "pl", ["pl", "de"]],
+    ["Strona internetowa w dwóch językach: PL, DE", "pl", ["pl", "de"]],
+    ["Dwujęzyczna strona: PL, DE", "pl", ["pl", "de"]],
+    ["Strona PL/EN", "pl", ["pl", "en"]],
+    ["Strona po polsku/angielsku", "pl", ["pl", "en"]],
+    ["Bilingual website: EN, DE", "en", ["en", "de"]],
+    ["Site in two languages: EN, DE", "en", ["en", "de"]],
+    ["Website in English & German", "en", ["en", "de"]],
+    ["Languages: English/German", "en", ["en", "de"]],
+    // A refused language, and the goods of the shop, are no languages of the site.
+    ["Strona po polsku i angielsku, bez wersji niemieckiej", "pl", ["pl", "en"]],
+    ["Wersja angielska, bez niemieckiej wersji", "pl", ["pl", "en"]],
+    ["English version, no German version", "pl", ["pl", "en"]],
+    ["Sklep z włoską kawą, wersja angielska", "pl", ["pl", "en"]],
+    ["Online shop with Italian wine, English version", "en", ["en"]],
+    // Countries, not languages.
+    ["Website in UK and DE", "en", ["en"]],
+    ["Strona UK/DE", "pl", ["pl"]],
+  ])("%s in a brief in %s: the locales are %j", (feature, language, locales) => {
+    expect(localesOf(feature, language)).toEqual(locales);
+  });
+
+  it.each(["Cennik w wersji polskiej i angielskiej", "Menu restauracji w wersji polskiej i angielskiej", "Regulamin w wersji polskiej i angielskiej"])(
+    "%s stays a page of the plan",
+    (feature) => {
+      expect(kindOf(classify(feature))).toBe("page");
+    },
+  );
+
+  it.each(["Strona w wersji polskiej i angielskiej", "Wersja polska i angielska"])("%s is still about the site", (feature) => {
+    expect(caps(feature)).toEqual(["multilingual"]);
+  });
+
+  it.each(["Web store in English", "Internet store in English and German"])("%s is not reduced to its language", (feature) => {
+    expect(kindOf(classify(feature))).toBe("custom");
+  });
+
+  it.each([
+    "Przeprojektowanie obecnej strony",
+    "Unowocześnienie obecnej strony",
+    "Chcemy przeprojektować stronę hotelu",
+  ])("the purpose %j is a modernization", (purpose) => {
+    expect(buildPlan(brief(["O nas"], { project: { name: "Hotel", purpose } })).profile).toMatchObject({ type: "modernization", hasExistingSite: true });
+  });
+
+  it.each<[string, string]>([
+    ["Przebudowa strony, nie planujemy sklepu", "modernization"],
+    ["Przebudowa strony - nie planujemy sklepu", "modernization"],
+    ["Przebudowa strony, nie są potrzebne zdjęcia", "modernization"],
+    ["Przebudowy strony nie planujemy w tym roku", "marketing-site"],
+    ["Przebudowa strony - nie planujemy w tym roku", "marketing-site"],
+    ["Migracja strony - nie jest potrzebna, robimy nową", "marketing-site"],
+  ])("the notes %j give a %s", (notes, type) => {
+    expect(buildPlan(brief(["O nas"], { project: { name: "Hotel", purpose: "Strona hotelu" }, notes })).profile.type).toBe(type);
+  });
+});

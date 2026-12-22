@@ -94,6 +94,16 @@ audits found the same defect, that is 22 findings; the start gate added 103. Non
 finding, left as it was, would have blocked Stage II. The evidence of a fixed finding is the test named in its row, which
 holds the inputs that showed the problem.
 
+Before the push of the fixes, three reviewers swept the changed engine files line by line with about 900
+invented inputs, and other reviewers ran each finding again and tried to refute it: 24 were reproduced, one of them
+only in half (1 high, 13 medium, 10 low). Most are wordings that the new rules around 082, 083, 088, 089, 091, 092 and
+093 misread or missed. Some the fixes had brought in themselves: compared with `main` a shop named with a language
+("Web store in English") and a price list in two languages were lost, a refused language was planned, and planning 200
+features that name a service took seconds instead of milliseconds. All 24 are fixed here, and so is a defect found
+beside them, which `main` has too: of a list refused in one feature ("No blog, newsletter or live chat") the later
+items were planned. The tests are in tests/unplanned-requirements.test.ts, tests/regressions-classification.test.ts,
+tests/stack-dependencies.test.ts and tests/stack-overrides.test.ts.
+
 | ID | Component | Problem | Severity | Blocks | State and resolution | Test |
 | --- | --- | --- | --- | --- | --- | --- |
 | 081 | Workflow catalog | User accounts, search, galleries and file downloads were reported as built by catalog workflows, but no step or note of any workflow mentioned them | high | yes | Fixed: configure rules in `core-development.yaml`; analytics stays with `deployment-preparation` | tests/workflows.test.ts: every capability is named by a workflow |
@@ -278,8 +288,8 @@ misread.
 | Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | The architecture workflow of the project, which confirms the plan |
 | Known limitation | Language detection of Polish without diacritics (045) | Content production, Stage II |
 | Known limitation | `readPlan` compares only what OVERVIEW lists. It does not notice, for example, an assumption or validation entry removed or edited, one of several gaps or a dependency removed, or another stack; planning the embedded brief again and comparing does (rest of 101) | The first generator, Stage II: plan the embedded brief again and compare |
-| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction (rest of 091) | New planning rules, Stage II (with the split of 078) |
-| Known limitation | A list of language names without a heading ("Norwegian and English") stays a custom feature, as it can name what a school or translator offers; a person or city after "integrated with" can be taken for a system, and a page that names a system without saying it is connected ("Katalog produktów z Subiekta") asks for no access (rest of 089, 092) | New planning rules, Stage II (with the split of 078) |
+| Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report quotes them. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction. In a feature, what follows a refusal after a comma counts as wanted unless "or" or, in Polish, the genitive continues the list ("No shop, blog and gallery" plans the last two) (rest of 091) | New planning rules, Stage II (with the split of 078) |
+| Known limitation | A list of language names without a heading ("Norwegian and English") stays a custom feature, as it can name what a school or translator offers; a person or city after "integrated with" or "connected to" can be taken for a system, a product whose name begins with a word of the site ("Order Desk", "Email Octopus") is not, and a page that names a system without saying it is connected ("Katalog produktów z Subiekta") asks for no access. The origin of goods named without a shop ("Menu z włoską kuchnią, wersja angielska") is read as a language of the site (rest of 089, 092) | New planning rules, Stage II (with the split of 078) |
 | Known limitation | Less usual wording of a rebuild ("Zmiana wyglądu strony") is not read, and one that is postponed counts as wanted now; `business.existingWebsite` or the type states it (rest of 088) | New planning rules, Stage II (with the split of 078) |
 | Known limitation | Recurrences, reopened findings and duplicates have met test data only; their metrics have no data | Stage III |
 | Known limitation | TypeScript 7 waits for typescript-eslint (080) | The first typescript-eslint release that accepts it; tests/dependabot.test.ts then fails |

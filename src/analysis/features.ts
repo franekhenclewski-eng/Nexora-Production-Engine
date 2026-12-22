@@ -2286,6 +2286,55 @@ function plainRefusal(clause: string): PlainRefusal | undefined {
   return { text: kept.join(" "), spans };
 }
 
+/** What a clause refuses last ("Contact form, no blog", "Blog without comments"): the negator, then what it refuses. */
+const REFUSED_LAST = /^(?:.* )?((?:no|without|bez|brak) )(\S.*)$/;
+/** Starts the last thing of a list, or joins it to the one before. */
+const LAST_JOINER = /(?:^| )(or|nor|and|lub|ani|i|oraz)(?= )/;
+/** Genitives a Polish refusal takes: "Bez bloga, galerii i czatu" refuses all three, "Bez bloga, galeria i czat" one. */
+const REFUSED_GENITIVE =
+  /(?:^| )(?:bloga|newslettera|cz?h?atu|sklepu|galerii|mapy|formularza|koszyka|kalkulatora|konfiguratora|panelu|forum|kont|aplikacji|rejestracji|rezerwacji|wyszukiwarki|platnosci|logowania)(?= |$)/;
+
+/** "no newsletter or live chat" as "no newsletter no live chat": a negator reaches a few words only. A sentence is read whole. */
+function repeatInClause(lead: string, list: string, sentence: boolean): string {
+  const names = list.split(/ (?:or|nor|lub|ani) /);
+  const repeated = !sentence && names.every((name) => isPlainCapability(name.replace(/^(?:an?|the|any|our) /, "").split(" ")));
+  return repeated ? names.map((name) => `${lead}${name}`).join(" ") : `${lead}${list}`;
+}
+
+/**
+ * Repeat a refusal before the further things of its list: a negation does not cross a comma, so "No blog,
+ * newsletter or live chat" would ask for the last two. Only a list of plain names whose last one is joined by
+ * "or" counts, or by "and" after a refusal in a sentence ("We don't want a blog, a newsletter and a chat"); in
+ * Polish "i" also needs the genitive. "No login, newsletter" and "No shop, blog and gallery" may name what is wanted.
+ */
+function repeatRefusals(clauses: string[], breaks: readonly string[]): void {
+  for (let at = 0; at < clauses.length; at++) {
+    const clause = clauses[at] ?? "";
+    const sentence = REFUSAL.exec(clause)?.[1];
+    const [, negator = "", named = ""] = REFUSED_LAST.exec(clause) ?? [];
+    const lead = sentence === undefined ? negator : clause.slice(0, -sentence.length);
+    if (lead === "" || plainlyRefused((sentence ?? named).split(" ")) === undefined) continue;
+    if (sentence === undefined) clauses[at] = clause.slice(0, -named.length - lead.length) + repeatInClause(lead, named, false);
+    const polish = /^(?:.* )?(?:bez|brak|nie) /.test(lead);
+    const items: string[] = [];
+    for (let next = at + 1; next < clauses.length && breaks[next - 1] === "," && items.length < MAX_REFUSED_ITEMS; next++) {
+      const item = clauses[next] ?? "";
+      const joiner = LAST_JOINER.exec(item)?.[1];
+      const plain = item.replace(/^(?:or|nor|and|lub|ani|i|oraz) /, "").replace(/ (?:i|oraz) /g, " ani ");
+      const names = plain.split(/ (?:or|nor|and|lub|ani) /);
+      if (NEGATORS.has(plain.split(" ")[0] ?? "") || plainlyRefused(plain.split(" ")) === undefined) break;
+      if (polish && !names.every((name) => REFUSED_GENITIVE.test(name)) && joiner !== "ani") break;
+      items.push(plain);
+      if (joiner === undefined) continue;
+      if (/^(?:or|nor|lub|ani)$/.test(joiner) || polish || sentence !== undefined) {
+        for (const [index, text] of items.entries()) clauses[at + 1 + index] = repeatInClause(lead, text, sentence !== undefined);
+        at += items.length;
+      }
+      break;
+    }
+  }
+}
+
 interface PreparedFeature {
   /** Normalized text without negated and on-site payment wording; clauses joined by " | ". */
   text: string;
@@ -2332,6 +2381,7 @@ function prepareFeature(feature: string): PreparedFeature {
       .replace(/\s+/g, " ")
       .trim(),
   );
+  repeatRefusals(normalized, feature.match(new RegExp(CLAUSE_BREAK, "g")) ?? []);
   // A refusal in a sentence is plain only when the feature does nothing but refuse: what stands beside it is
   // wanted ("Loyalty cards, we don't want an app") or limits it ("..., only for doctors", "..., members do").
   const refusals =
@@ -2890,7 +2940,12 @@ function matchCapabilities(feature: string): Capability[] {
   // A file in two languages ("Instrukcje do pobrania w wersji polskiej i niemieckiej") is no bilingual site.
   if (
     FURTHER_LANGUAGES.test(feature) ||
-    (POLISH_AND_OTHER_VERSION.test(feature) && !matched.has("file-downloads"))
+    (POLISH_AND_OTHER_VERSION.test(feature) &&
+      !matched.has("file-downloads") &&
+      // A page or tool in two languages ("Cennik w wersji polskiej i angielskiej") stays in the plan.
+      (matched.size > 0 ||
+        /^(?:strona|witryna|serwis)(?! (?:z|ze|o) )/.test(feature) ||
+        !containsTerm(feature, [...STANDARD_PAGE_TERMS, ...CUSTOM_FUNCTIONALITY_TERMS])))
   ) {
     matched.add("multilingual");
   }
@@ -3168,6 +3223,17 @@ function isStandardPage(feature: string): boolean {
 /** The language a prepared feature text plainly states for the whole site (see siteLanguage in languages.ts). */
 const statedLanguage = (prepared: PreparedFeature): SiteLanguage | undefined =>
   siteLanguage(prepared.text.split(" | "));
+
+/** The clauses of a multilingual feature that may name languages of the site: none that is refused, nor the shop's goods. */
+export function languageClauses(source: string): string[] {
+  return prepareFeature(source)
+    .text.split(" | ")
+    .filter((clause) => {
+      if (REFUSED_VERSION.test(clause)) return false;
+      const capabilities = matchCapabilities(clause);
+      return !capabilities.includes("e-commerce") || capabilities.includes("multilingual") || siteLanguage([clause]) !== undefined;
+    });
+}
 
 /** The languages the features plainly state for the whole site ("English only", "Wersja polska"), in brief order. */
 export function siteLanguages(features: readonly Pick<NormalizedFeature, "source">[]): SiteLanguage[] {

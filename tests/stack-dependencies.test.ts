@@ -436,6 +436,11 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     ["analytics-account", "Analityka w Matomo", /Plausible/],
     ["form-email-delivery", "Contact form that sends leads to HubSpot", /Formspree/],
     ["form-email-delivery", "Formularz kontaktowy z wysyłką do Pipedrive", /Formspree/],
+    // "Without" refuses its own thing, not the service named after it.
+    ["analytics-account", "Analytics without cookies using Plausible", /e\.g\. Plausible/],
+    ["live-chat-provider", "Live chat without a bot via Tidio", /Tawk\.to/],
+    ["form-email-delivery", "Contact form without captcha via Formspree", /e\.g\. Formspree/],
+    ["newsletter-provider", "Newsletter bez spamu przez MailerLite", /Buttondown/],
   ])("%s names the service of %j instead of suggestions", (id, feature, suggestions) => {
     expect(reason(id, [feature])).toContain(`named in the brief (${feature})`);
     expect(reason(id, [feature])).not.toMatch(suggestions);
@@ -470,6 +475,15 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     ["newsletter-provider", "Newsletter zamiast Mailchimpa", /Buttondown/],
     ["newsletter-provider", "Newsletter, moving away from MailerLite", /Buttondown/],
     ["newsletter-provider", "Newsletter; Mailchimp is no longer used", /Buttondown/],
+    // The apostrophe a word processor writes, and the other contractions.
+    ["newsletter-provider", "Newsletter, we don’t want Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter; Mailchimp isn't needed", /Buttondown/],
+    ["newsletter-provider", "Newsletter, Mailchimp isn’t needed", /Buttondown/],
+    ["newsletter-provider", "Newsletter, Mailchimp won't be used", /Buttondown/],
+    ["live-chat-provider", "Live chat, don’t use Intercom", /Tawk\.to/],
+    ["newsletter-provider", "Newsletter bez wysyłki przez Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter without sending via Mailchimp", /Buttondown/],
+    ["newsletter-provider", "Newsletter without using Mailchimp", /Buttondown/],
     ["live-chat-provider", "Live chat with crisp design", /Tawk\.to/],
     ["live-chat-provider", "Czat na żywo", /Tawk\.to/],
     ["analytics-account", "Privacy-friendly analytics without Google Analytics", /Plausible/],
@@ -488,6 +502,9 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     "Newsletter, leaving Mailchimp for Brevo",
     "Newsletter, odchodzimy od Mailchimp na rzecz Brevo",
     "Newsletter, rezygnujemy z Mailchimp na rzecz Brevo",
+    "Newsletter, migration from Mailchimp to Brevo",
+    "Newsletter, migracja z Mailchimp do Brevo",
+    "Newsletter, przenosimy się z Mailchimpa do Brevo",
   ])("engine-6: %j names the provider the client moves to", (feature) => {
     expect(reason("newsletter-provider", [feature])).toContain(`named in the brief (${feature})`);
   });
@@ -499,6 +516,9 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     "Newsletter, moving from Mailchimp to a cheaper tool",
     "Newsletter, replaces Mailchimp",
     "Newsletter, odchodzimy od Mailchimp do końca roku",
+    "Newsletter (migration from Mailchimp)",
+    "Newsletter, migracja z Mailchimp",
+    "Newsletter, przenosimy się z Mailchimpa",
   ])("engine-6: %j names no provider to use", (feature) => {
     expect(reason("newsletter-provider", [feature])).toMatch(/Buttondown/);
   });
@@ -783,5 +803,59 @@ describe("NX-AUD-092: the services the brief names appear in the dependencies", 
     const positions = plan.dependencies.map((dep) => plan.workflows.findIndex((wf) => wf.id === dep.neededBy));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+});
+
+describe("sweep: systems and services the features name", () => {
+  const planned = (features: string[]) => buildPlan(brief({ features }));
+  const access = (feature: string): string[] =>
+    planned([feature]).dependencies.map((entry) => entry.id).filter((id) => id.startsWith("external-system-"));
+
+  it.each([
+    "Sklep internetowy połączony z Allegro",
+    "Sklep internetowy połączony z naszym ERP",
+    "Online shop connected to Subiekt",
+    "Online shop connected with SAP",
+    "Contact form connected to Slack",
+    "Connection to SAP",
+    "Contact Form Integrated with EmailLabs",
+    "Online shop integrated with Order.co",
+  ])("%j needs access to one system", (feature) => {
+    expect(access(feature)).toHaveLength(1);
+  });
+
+  it.each([
+    "Online shop, we don’t need ERP integration",
+    "Quote calculator, doesn't need CRM integration",
+    "Contact Form Integrated with Email",
+    "Online Shop Integrated with Payment Gateway",
+    "Newsletter Integration with Website",
+    "Online Shop Synced with Stock",
+    "Customer Accounts Integrated with Orders",
+    "Blog Integrated with Comments",
+    "Sklep zintegrowany z Płatnościami online",
+    "Mapa połączeń z Berlinem",
+    "Kalkulator połączeń kolejowych z Krakowem",
+    "Connection to Berlin timetable quiz",
+    "Połącz się z Anną, quiz",
+    "HubSpot",
+  ])("%j needs no access to a system", (feature) => {
+    expect(access(feature)).toEqual([]);
+  });
+
+  it.each(["Integration with Booksy", "Integracja z Booksy", "Booksy"])("%j next to the booking names its provider", (feature) => {
+    const plan = planned(["Online booking", feature]);
+    expect(plan.dependencies.find((entry) => entry.id === "booking-provider")?.reason).toContain(`(${feature})`);
+    expect(plan.gaps.map((entry) => entry.id)).not.toContain("booking-provider");
+  });
+
+  it("a quiz about a provider does not name it", () => {
+    expect(planned(["Online booking", "Booksy training quiz"]).gaps.map((entry) => entry.id)).toContain("booking-provider");
+  });
+
+  it("many features that name a service are planned in linear time", () => {
+    const started = performance.now();
+    planned(Array.from({ length: 200 }, (_, index) => `Newsletter ${index} via Mailchimp`));
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 });

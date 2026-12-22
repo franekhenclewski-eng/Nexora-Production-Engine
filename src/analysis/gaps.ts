@@ -351,6 +351,14 @@ const EU_REGION_TERMS = [
   "szwajcaria",
 ] as const;
 
+/** "Integration with Booksy" or "Booksy" as a feature of its own: the provider, not a quiz or a page about it. */
+function connectsOnly(source: string, terms: readonly string[]): boolean {
+  const name = normalizeText(source)
+    .replace(/^(?:integrat(?:ion|ed)|integracja|connect(?:ion|ed)|polaczenie|synchroni[sz]a[a-z]*) (?:with|to|z|ze) /, "")
+    .replace(/ integration$/, "");
+  return name.split(" ").length <= 2 && containsTerm(name, terms);
+}
+
 /**
  * Entries of the brief that name a provider for a capability: constraints.mustUse entries that name
  * a known provider or describe the role ("Booking engine from Profitroom"), plus features that map
@@ -375,7 +383,11 @@ export function namedProviders(
         : containsTerm(withoutBookingChannels(entry), PROVIDER_ROLE_TERMS.booking)),
   );
   const fromFeatures = features
-    .filter((feature) => feature.capabilities.includes(capability) && containsTerm(feature.source, terms))
+    .filter(
+      (feature) =>
+        containsTerm(feature.source, terms) &&
+        (feature.capabilities.includes(capability) || (capability === "booking" && feature.custom && connectsOnly(feature.source, terms))),
+    )
     .map((feature) => feature.source);
   return [...new Set([...fromMustUse, ...fromFeatures])];
 }
@@ -1068,7 +1080,7 @@ function conflictGaps(
     });
   }
 
-  if (preferred?.asks === true || preferred?.refusesTool === true) {
+  if (preferred?.asks === true || preferred?.refusesTool === true || preferred?.leavesPlatform === true) {
     gaps.push({
       id: "preferred-stack-unclear",
       field: "constraints.preferredStack",

@@ -18,7 +18,7 @@ import type {
 } from "../types.js";
 import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
 import { customFeatureName, slugify, uniqueId } from "../workflows/planner.js";
-import { connectsBusinessSystem, namedServices, usesExternalSystem } from "./services.js";
+import { connectsBusinessSystem, namedServices, servicesNamed, usesExternalSystem } from "./services.js";
 
 /**
  * External dependency detection.
@@ -427,14 +427,14 @@ export function detectDependencies(
   // --- Business systems connected to a capability or a page ("Price list synced with our ERP") -------
   const custom = externalSystemAccess(features, workflows);
   const usedIds = new Set(custom.map((dep) => dep.id));
-  const named = [
+  const named = servicesNamed([
     ...(["contact-form", "newsletter", "live-chat", "analytics"] as const)
       .filter((capability) => has(profile, capability))
       .flatMap((capability) => namedServices(brief, features, capability)),
     ...(["payments", "booking"] as const)
       .filter((capability) => has(profile, capability))
       .flatMap((capability) => namedProviders(brief, features, capability)),
-  ];
+  ]);
   for (const feature of features.filter((candidate) => connectsBusinessSystem(candidate, named))) {
     const id = uniqueId(`external-system-${slugify(feature.source)}`, usedIds);
     usedIds.add(id);

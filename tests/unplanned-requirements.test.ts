@@ -639,3 +639,91 @@ describe("requirements in the notes (NX-AUD-091)", () => {
     expect(Date.now() - start).toBeLessThan(5000);
   });
 });
+
+describe("sweep: what the notes, the purpose and a feature name", () => {
+  const gapOf = (id: string, parts: Parts): string | undefined => gap(buildPlan(brief(parts)), id)?.question;
+
+  it.each<Parts>([
+    { notes: "We don't want a blog, a newsletter or live chat." },
+    { notes: "Nie chcemy sklepu, bloga i newslettera." },
+    { purpose: "Company website. We do not need a shop, online payments or customer accounts." },
+    { purpose: "Company website without a shop, online payments or customer accounts." },
+    { features: ["Online shop", "Blog", "Newsletter"], notes: "We have no online shop yet." },
+    { features: ["Online shop", "Blog", "Newsletter"], notes: "There is no blog yet." },
+    { notes: "Please take into account our brand colours." },
+    { notes: "Our account manager, Anna, should approve the texts." },
+    { purpose: "Take into account the needs of older visitors" },
+    { purpose: "Shop in Leeds" },
+    { notes: "Strona nie tylko po angielsku." },
+  ])("%j asks about nothing", (parts) => {
+    expect(gapOf("notes-requirements", parts)).toBeUndefined();
+    expect(gapOf("unlisted-capabilities", parts)).toBeUndefined();
+  });
+
+  it.each<[Parts, string, string]>([
+    [{ notes: "No blog, but we need a newsletter." }, "notes-requirements", "(newsletter)"],
+    [{ notes: "We don't want a blog, just a newsletter." }, "notes-requirements", "(newsletter)"],
+    [{ notes: "No blog, no shop, a newsletter would be nice." }, "notes-requirements", "(newsletter)"],
+    [{ notes: "We don't want to pay much, a blog is a must." }, "notes-requirements", "(blog)"],
+    [{ features: ["Newsletter"], notes: "There should be no newsletter." }, "notes-requirements", "(newsletter)"],
+    // A place or a language in the sentence hides a shop or a payment only.
+    [{ notes: "We also need a blog in English." }, "notes-requirements", "(blog)"],
+    [{ notes: "We need a map of our offices in Leeds and York." }, "notes-requirements", "(maps)"],
+    [{ notes: "Our shop needs a newsletter." }, "notes-requirements", "(newsletter)"],
+    [{ purpose: "Dental clinic in York where patients book appointments" }, "unlisted-capabilities", "booking"],
+    [{ purpose: "Hotel w Krakowie z rezerwacją pokoi" }, "unlisted-capabilities", "booking"],
+    [{ purpose: "Website for a clinic in York where patients can create an account" }, "unlisted-capabilities", "user-accounts"],
+    [{ notes: "Please take into account that customers need accounts." }, "notes-requirements", "(user-accounts)"],
+    [{ notes: "The site must be only in German." }, "notes-requirements", "(language: de)"],
+    [{ notes: "The site must be in German only." }, "notes-requirements", "(language: de)"],
+    [{ purpose: "Strona wizytówka pracowni", notes: "Strona ma być tylko po angielsku." }, "notes-requirements", "(language: en)"],
+    [{ purpose: "Strona wizytówka pracowni", notes: "Strona ma być w całości po angielsku." }, "notes-requirements", "(language: en)"],
+    [{ features: ["Contact form and mortgage calculator", "Fuel calculator"] }, "feature-parts-unplanned", "mortgage calculator"],
+    [{ features: ["Services / pricing / contact form"] }, "feature-parts-unplanned", "pricing"],
+    [{ features: ["O nas / cennik / galeria"] }, "feature-parts-unplanned", "cennik"],
+    [{ features: ["Pricing and gallery", "About us"] }, "feature-parts-unplanned", "Pricing"],
+  ])("%j asks in %s about %s", (parts, id, named) => {
+    expect(gapOf(id, parts)).toContain(named);
+  });
+
+  it.each<string[][]>([
+    [["Contact form and mortgage calculator", "Mortgage calculator"]],
+    [["Contact form with an AI price calculator", "Price calculator"]],
+    [["Contact form and calculator", "Fuel calculator"]],
+    [["Portfolio / gallery"]],
+    [["Contact form and pricing", "Pricing table"]],
+    [["Contact form and pricing", "Services and pricing"]],
+    [["Contact form and services", "Services: massage, sauna"]],
+  ])("the features %j have no unplanned part", (features) => {
+    expect(gapOf("feature-parts-unplanned", { features })).toBeUndefined();
+  });
+
+  it("a long list is read in linear time", () => {
+    const started = performance.now();
+    buildPlan(brief({ notes: `We don't want ${"a blog, ".repeat(2400)}x.` }));
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
+
+describe("sweep: signing up for a visit on the website is a booking", () => {
+  const asked = (purpose: string) => gap(buildPlan(brief({ purpose })), "unlisted-capabilities")?.question;
+
+  it.each([
+    "Patients sign up for visits on the website",
+    "Parents sign up for classes online",
+    "Clients sign up for a consultation via the website",
+    "Rodzice zapisują dzieci na zajęcia przez stronę",
+    "Klientki zapisują się na zabiegi online",
+  ])("%j asks about booking", (purpose) => {
+    expect(asked(purpose)).toContain("name booking,");
+  });
+
+  it.each([
+    "Patients sign up for visits by phone",
+    "Customers sign up for the newsletter on the website",
+    "Patients do not sign up for visits on the website",
+    "Rodzice zapisują dzieci na zajęcia w sekretariacie",
+  ])("%j does not", (purpose) => {
+    expect(asked(purpose)).toBeUndefined();
+  });
+});

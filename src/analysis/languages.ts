@@ -63,7 +63,7 @@ export const POLISH_AND_OTHER_VERSION = new RegExp(
 
 const EN_LANGUAGE = `(${ENGLISH_NAMES.join("|")})(?: language)?`;
 const PL_LANGUAGE = `(${POLISH_STEMS.join("|")})`;
-const EN_SHOP = "(?:(?:online|web|internet) )?shop|(?:online|web|internet) store|webshop|e ?shop";
+const EN_SHOP = "(?:(?:online|web|internet) )?shop|online store|webshop|e ?shop";
 const PL_SHOP = "sklep(?: (?:internetowy|online))?|e ?sklep";
 /** The whole site, or the shop it is, as the subject; one page, a form or a service ("Workshops in English only") is none. */
 const EN_SITE =
@@ -89,8 +89,8 @@ const plIn = (language: string): string[] => [
 
 const anyOf = (patterns: readonly string[]): RegExp => new RegExp(`^(?:${patterns.join("|")})$`);
 
-const EN_AND = "(?: and | as well as | \\| (?:and )?)";
-const PL_AND = "(?: i | oraz | \\| (?:i |a )?)";
+const EN_AND = "(?: (?:and |& |as well as )?| \\| (?:and )?)";
+const PL_AND = "(?: (?:i |& |oraz )?| \\| (?:i |a )?)";
 const EN_NEXT = `${EN_AND}${EN_ALSO}(?:in )?${EN_LANGUAGE}`;
 const PL_NEXT = `${PL_AND}${PL_ALSO}(?:po )?${PL_LANGUAGE}u`;
 const EN_TOO = "(?: too| as well)?";
@@ -120,9 +120,10 @@ export const FURTHER_LANGUAGES = anyOf([
  * "Languages", "Trzy wersje językowe", "Strona wielojęzyczna", "Strona w trzech językach".
  */
 const CODES_HEADING = new RegExp(
-  `^(?:(?:(?:two|three|four|[2-5]) )?${EN_LANGUAGES}|multi-?lingual(?: (?:web ?)?site)?` +
+  `^(?:(?:(?:(?:web ?)?site in )?(?:two|three|four|[2-5]) )?${EN_LANGUAGES}|(?:multi-?|bi)lingual(?: (?:web ?)?site)?|(?:web ?)?site(?: in)?` +
     "|(?:(?:dwa|dwie|trzy|cztery|[2-5]|dodatkow[ea]) )?(?:j[eę]zyki?|wersj[ea])(?: (?:j[eę]zykow[ea]|strony|witryny|serwisu))*" +
-    "|(?:strona )?wieloj[eę]zyczn(?:a(?: strona)?|o[sś][cć])|strona w (?:(?:dw[oó]ch|trzech|czterech|[2-5]) )?j[eę]zykach)" +
+    "|(?:(?:strona|witryna|serwis)(?: internetow[ay])? )?(?:wielo|dwu|tr[oó]j)j[eę]zyczn(?:[ay](?: (?:strona|witryna|serwis)(?: internetow[ay])?)?|o[sś][cć])" +
+    "|(?:strona|witryna|serwis)(?: internetow[ay])? w(?: (?:dw[oó]ch|trzech|czterech|[2-5]))? j[eę]zykach|(?:strona|witryna)(?: internetowa)?)" +
     `\\s*(?:[:(–—-]\\s*)?(?=[a-z]{2}(?![\\p{L}\\p{N}]))`,
   "iu",
 );
@@ -143,8 +144,9 @@ export function languageCodes(source: string): string[] | undefined {
   const written = codes.map((code) => code.toLowerCase());
   const tags = [...new Set(written.map((code) => COUNTRY_CODES[code] ?? code))];
   if (tags.length < 2 || !tags.every((tag) => LANGUAGE_NAMES.some(([known]) => known === tag))) return undefined;
+  const bareSite = /^(?:strona|witryna|(?:web ?)?site)(?: internetowa| in)?\s*[:(–—-]?\s*$/iu.test(text.slice(0, text.length - list.length));
   const maybeCountries = !tags.includes("en") && written.some((code) => code === "uk" || code in COUNTRY_CODES);
-  if (!headed && (maybeCountries || codes.some((code) => code !== code.toUpperCase()))) return undefined;
+  if ((!headed || bareSite) && (maybeCountries || codes.some((code) => code !== code.toUpperCase()))) return undefined;
   return tags;
 }
 

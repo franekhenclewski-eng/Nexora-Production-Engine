@@ -209,6 +209,8 @@ export interface PreferredStack {
   asks: boolean;
   /** Whether it refuses a tool, a host or a language that the plan may use all the same: the same gap, next to any conflict. */
   refusesTool: boolean;
+  /** Whether an alternative that is not planned names a CMS or shop the planned one lacks ("Next.js or Nuxt with Sanity"). */
+  leavesPlatform: boolean;
 }
 
 export function preferredStack(brief: ProjectBrief): PreferredStack | undefined {
@@ -228,12 +230,19 @@ export function preferredStack(brief: ProjectBrief): PreferredStack | undefined 
     fits[0];
   // PHP, Python and Ruby are asked about unless every platform wanted or in constraints.mustUse uses another language.
   const wanted = [...alternatives, ...(brief.constraints?.mustUse ?? [])];
+  const ordered = fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)];
+  const site = (option: string): boolean => platformsIn([option]).some((platform) => platform.layer === "framework");
+  const beside = (option: string): KnownPlatform[] =>
+    platformsIn([option]).filter(({ layer }) => layer === "cms" || layer === "commerce");
+  const [planned, ...others] = ordered;
+  const covered = [...required, ...beside(planned ?? "")].map(({ layer }) => layer);
   return {
     text,
     ...reading,
+    leavesPlatform:
+      planned !== undefined && site(planned) && others.some((option) => site(option) && beside(option).some(({ layer }) => !covered.includes(layer))),
     refusesTool: refusedTools.some((tool) => !SERVER_LANGUAGES.has(tool) || wanted.some((entry) => mayUse(entry, tool))),
-    alternatives:
-      fitting === undefined ? alternatives : [fitting, ...alternatives.filter((option) => option !== fitting)],
+    alternatives: ordered,
   };
 }
 

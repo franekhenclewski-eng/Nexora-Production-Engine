@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
-import { containsTerm, normalizeText, siteLanguages } from "./features.js";
+import { containsTerm, languageClauses, normalizeText, siteLanguages } from "./features.js";
 import { LANGUAGE_NAMES, languageCodes } from "./languages.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;
@@ -95,7 +95,7 @@ export function canonicalLocale(tag: string): string {
 function namedLanguages(features: readonly NormalizedFeature[]): string[] {
   const words = features
     .filter((feature) => feature.capabilities.includes("multilingual"))
-    .flatMap((feature) => normalizeText(feature.source).split(/[^a-z0-9]+/));
+    .flatMap((feature) => languageClauses(feature.source).join(" ").split(/[^a-z0-9]+/));
   const tags = features.flatMap((feature) => languageCodes(feature.source) ?? []);
   for (const word of words) {
     const tag = LANGUAGE_NAMES.find(([, names]) => containsTerm(word, names))?.[0];

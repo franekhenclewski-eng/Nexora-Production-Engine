@@ -1131,3 +1131,22 @@ describe("NX-AUD-093: of alternatives in preferredStack one framework is planned
     },
   );
 });
+
+describe("sweep: a CMS or shop named with the other framework is not dropped silently", () => {
+  it.each<[string, string[]]>([
+    ["Next.js or Nuxt with Sanity", ["Blog"]],
+    ["Next.js or Remix with Shopify", ["Online shop"]],
+    ["Next.js or Remix, Shopify", ["Online shop"]],
+  ])("%s is asked about", (preferredStack, features) => {
+    expect(planOf({ preferredStack }, features).gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  });
+
+  it.each<[string, string[], string[]]>([
+    ["Next.js with Sanity or Strapi", [], ["Blog"]],
+    ["Next.js or WordPress", [], ["Blog"]],
+    ["Next.js + Sanity or Astro + Decap", [], ["Blog"]],
+    ["Next.js or Nuxt with Sanity", ["Sanity"], ["Blog"]],
+  ])("%s with mustUse %j is not", (preferredStack, mustUse, features) => {
+    expect(planOf({ preferredStack, mustUse }, features).gaps.map((gap) => gap.id)).not.toContain("preferred-stack-unclear");
+  });
+});
