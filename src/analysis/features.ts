@@ -3,6 +3,7 @@ import type { Capability, NormalizedFeature } from "../types.js";
 import {
   FURTHER_LANGUAGES,
   LANGUAGE_VERSION_TERMS,
+  languageCodes,
   ONE_LANGUAGE,
   POLISH_AND_OTHER_VERSION,
   REFUSED_VERSION,
@@ -3196,7 +3197,10 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     seen.add(key);
     const prepared = prepareFeature(source);
     const language = statedLanguage(prepared);
-    const capabilities = matchCapabilities(prepared.text).filter((capability) => !language || capability !== "multilingual");
+    const capabilities: Capability[] =
+      languageCodes(source) !== undefined
+        ? ["multilingual"]
+        : matchCapabilities(prepared.text).filter((capability) => !language || capability !== "multilingual");
     const standardPage =
       capabilities.length === 0 &&
       (prepared.onSitePayment ||

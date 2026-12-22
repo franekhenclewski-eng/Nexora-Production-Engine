@@ -2946,3 +2946,64 @@ describe("a loyalty programme is bespoke work, a page about it is not", () => {
     expect(kindOf(classify(source))).not.toBe("custom");
   });
 });
+
+describe("a feature that is a list of language codes sets the locales", () => {
+  const planOf = (features: string[], overrides: Partial<ProjectBrief> = {}): ProjectPlan => buildPlan(brief(features, overrides));
+  const POLISH: Partial<ProjectBrief> = { project: { name: "Test", purpose: "Strona dla firmy budowlanej" } };
+
+  it.each<[string, string[]]>([
+    ["PL/EN", ["pl", "en"]],
+    ["PL / EN / DE", ["pl", "en", "de"]],
+    ["EN/PL", ["en", "pl"]],
+    ["PL, EN", ["pl", "en"]],
+    ["PL | EN | UK", ["pl", "en", "uk"]],
+    ["PL + EN", ["pl", "en"]],
+    ["PL i EN", ["pl", "en"]],
+    ["EN, FR and DE", ["en", "fr", "de"]],
+    ["(PL/EN)", ["pl", "en"]],
+    ["Wersje językowe: PL, EN", ["pl", "en"]],
+    ["Wersje językowe: PL, DE", ["pl", "de"]],
+    ["Wersje językowe (PL/EN/CS)", ["pl", "en", "cs"]],
+    ["Wersja językowa PL/EN", ["pl", "en"]],
+    ["Języki strony: pl, en, uk", ["pl", "en", "uk"]],
+    ["Languages: EN, DE", ["en", "de"]],
+    ["Site languages: en/de.", ["en", "de"]],
+    ["Language versions - EN / DE", ["en", "de"]],
+  ])("%s: %j", (feature, locales) => {
+    for (const overrides of [{}, POLISH]) {
+      const plan = planOf(["About us", feature], overrides);
+      expect(plan.profile.locales).toEqual(locales);
+      expect(plan.profile.capabilities).toEqual(["multilingual"]);
+      expect(workflowIds(plan).filter((id) => id.startsWith("custom-feature-"))).toEqual([]);
+    }
+  });
+
+  it.each([
+    "IT",
+    "PL",
+    "Language: EN",
+    "EN/EN",
+    "pl/en",
+    "IT / HR",
+    "PL/EN/XX",
+    "AR/VR",
+    "PL/UK",
+    "It, no",
+    "Delivery: PL, DE",
+    "Delivery to PL / DE",
+    "Contracts in PL / EN",
+    "Languages taught: EN, DE",
+    "Języki obce: EN, DE",
+  ])("%s sets none", (feature) => {
+    expect(planOf(["About us", feature]).profile.locales).toHaveLength(1);
+    expect(caps(feature)).toEqual([]);
+  });
+
+  it("explicit locales win, and further statements add to the list", () => {
+    const given = { project: { name: "Test", purpose: "Strona", locales: ["de", "en"] } };
+    expect(planOf(["PL/EN"], given).profile.locales).toEqual(["de", "en"]);
+    expect(planOf(["PL/EN"], { project: { name: "Test", purpose: "Strona", locales: ["en"] } }).profile.locales).toEqual(["en", "pl"]);
+    expect(planOf(["PL/EN", "German version"]).profile.locales).toEqual(["pl", "en", "de"]);
+    expect(gapIds(planOf(["PL/EN", "Bez tłumaczeń"]))).toContain("capability-conflict");
+  });
+});

@@ -115,6 +115,29 @@ export const FURTHER_LANGUAGES = anyOf([
   `${PL_SUBJECT}w (?:${OTHER_POLISH_STEMS.join("|")})iej wersji`,
 ]);
 
+/** The heading of a list of language codes, over the text as written: normalizing drops the slashes and the capitals. */
+const CODES_HEADING = new RegExp(
+  `^(?:${EN_LANGUAGES}|(?:j[eę]zyki?|wersj[ea])(?: (?:j[eę]zykow[ea]|strony|witryny|serwisu))*)\\s*(?:[:(–—-]\\s*)?(?=[a-z]{2}(?![\\p{L}\\p{N}]))`,
+  "iu",
+);
+const CODE_SEPARATOR = /\s*[/,;|+&]\s*(?:(?:and|i|oraz)\s+)?|\s+(?:and|i|oraz)\s+/;
+
+/**
+ * The languages of a feature that is nothing but a list of at least two language codes ("PL / EN / DE", "Languages:
+ * EN, DE"), in its order; undefined for anything else. Without a heading the codes must be capitals, and "UK" next to
+ * no "EN" may be the country.
+ */
+export function languageCodes(source: string): string[] | undefined {
+  const text = source.trim().replace(/[.!]$/, "").replace(/^\((.*)\)$/, "$1");
+  const list = text.replace(CODES_HEADING, "");
+  const headed = list !== text;
+  const codes = (headed ? list.replace(/\)$/, "") : list).split(CODE_SEPARATOR);
+  const tags = [...new Set(codes.map((code) => code.toLowerCase()))];
+  if (tags.length < 2 || !tags.every((tag) => LANGUAGE_NAMES.some(([known]) => known === tag))) return undefined;
+  if (!headed && (codes.some((code) => code !== code.toUpperCase()) || (tags.includes("uk") && !tags.includes("en")))) return undefined;
+  return tags;
+}
+
 /** A clause that says the site is in one language only ("Site in English only", "Strona tylko po angielsku"). */
 const ONLY_LANGUAGE = anyOf([
   `${EN_SUBJECT}${EN_ONLY} (?:available )?in (?:the )?${EN_LANGUAGE}`,
