@@ -136,10 +136,13 @@ are removed.
   for the endpoint. Denied: deleting the
   repository (`DELETE repos/{o}/{r}`); deleting any ref (`DELETE …/git/refs/…`); updating or creating a ref with
   `force=true` or on `heads/main`; `POST …/merges` into `main` (or with a base that is missing or computed);
-  merging a pull request (`…/pulls/N/merge`, with or without a query string); any write to
+  merging a pull request (`…/pulls/N/merge`, with or without a query string); any write to a pull request's
+  auto-merge (`…/pulls/N/ccr/auto_merge`, a route of the session's GitHub proxy, or `…/pulls/N/auto_merge`; also
+  `…/pulls/N/ccr/$X`), which would merge it once Verify passes, without the gate; any write to
   `…/branches/main/…` (protection, rename); any write to repository or organization rulesets; and the GraphQL
   mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `deleteRef`,
-  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The GraphQL
+  `updateRef(s)`, `deleteRepository`, the ruleset mutations and the branch-protection-rule mutations. The
+  repository's numeric form (`repositories/{id}/…`) is matched like `repos/{o}/{r}/…`. The GraphQL
   endpoint is recognised in every spelling (`graphql`, `/graphql`, `https://api.github.com/graphql`, GHES
   `api/graphql`, percent-escaped, with a query string, which is searched for mutations too). A GraphQL
   query computed at run time or read from a file (`-F query=@file`, `--input`) is denied; so is a field value
@@ -148,6 +151,10 @@ are removed.
   segments are resolved (`x/../graphql` is the GraphQL endpoint); a write whose endpoint has a malformed escape
   (`%6`, `%zz`), nests escapes more than 64 levels deep or has `.`/`..` segments is denied. A run-time part of an endpoint (`"repos/o/r/git/refs/heads/$B"`,
   `"$ENDPOINT"`, gh's `{branch}` placeholder) is tried with values that would complete a prohibited endpoint.
+  A write to `pulls/$X`, or with a variable that can stand for the repository and more (`repos/o/$R`,
+  `repositories/$R/merge`), is denied unless its method is `PATCH`, which edits a pull request or the repository's
+  settings: the variable can hold `5/merge`. Not seen: a variable that ends the route itself before literal text
+  (`pulls/$X/comments` with `5/merge?a=`), and `PATCH pulls/$X` with `5/ccr/auto_merge`.
   Allowed: every GET, creating and updating pull requests, issue and review comments and replies, review-thread
   resolution, GraphQL queries, fast-forward updates and creation of non-`main` branches.
 - **`gh repo sync --force`** (also `--force=true`, or a run-time argument that could be `--force`) is denied: it
@@ -549,6 +556,17 @@ GUARD4: it does not make `IFS`, `HOME` or `CDPATH` run-time values, so `git push
 `BR=claude/feature-2` after it stays allowed (an earlier GUARD4 attempt denied it, a regression that was
 removed).
 
+Changed since, under the second exception: writes to a pull request's auto-merge route are denied (NX-AUD-087,
+2026-12-22; see "GitHub API writes" above). It is a raw merge the ruleset does not stop: the repository allows
+auto-merge, and the ruleset asks only for Verify and no approval. Layer 1 has a rule for it too
+(`Bash(gh api *pulls/*/auto_merge*)`), which `check:policy` requires. Being a text pattern, that rule also denies a
+read of the route, and a pull-request comment whose inline text names it (pass such a text with `-F body=@file`). That
+the route works was not tried; it is known only from the proxy's own message. The same change makes every REST rule
+apply to the repository's numeric form (`repositories/{id}/…`): until then only `…/pulls/N/merge` was denied in it,
+so a wrapped auto-merge, a `DELETE` of the repository or of a ref, and a ruleset change were allowed. Whether the
+proxy serves that form was not tried either. A second change of that day closes writes whose variable can hold the
+pull request's number and `/merge` together, or the repository and the rest of the route (GF-0104).
+
 Known limitations that remain at the freeze, besides the general ones below (programs and npm scripts the hook
 does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt strings from the profile):
 
@@ -716,6 +734,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   out another ref before the audit (the verify job audits production dependencies only, and tsx, a devDependency, runs the merge
   gate; it is kept out of the required check so an advisory published between two runs does not fail Verify, but
   the gated merge still refuses a head with a failed check). Both readings must pass.
+  The parsed reading also requires the workflow's `permissions` block (at most `contents: read`; without it the jobs
+  get the repository's default token) and the `pull_request` event without a filter (`types`, `branches`, `paths`),
+  and refuses `pull_request_target`, whose runs get the base repository's token and secrets (NX-AUD-098).
   The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
   check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
   `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
@@ -724,7 +745,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   block right after the second policy check, in that order, with no other step before or between them: a step allowed there, which could itself carry `if: always()` and `continue-on-error`, could undo them
   after the policy check had passed (`npm pkg set scripts.test='echo ok'`, `rm -rf tests`, or
   `npm_config_script_shell=/bin/true` written to `$GITHUB_ENV`, which makes every later `npm run` exit 0). Other
-  steps (the CLI smoke test, the audit) may follow the block: a later step cannot turn a failed one green. And
+  steps (the CLI smoke test, the audit) may follow the block: a later step cannot turn a failed one green. Those
+  two are not held in place: `check:policy` passes without the smoke test or the production audit step. And
   `check:policy` pins the `package.json` scripts they and
   `npm run verify` run to their exact bodies (`lint`, `typecheck`, `test`, `check:policy`, `check:ledger`,
   `build` and the `verify` composition, so an `echo` script, `vitest run --passWithNoTests` or a `verify` without
@@ -827,8 +849,41 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   counts as the current branch and is checked like `HEAD`. A partly computed refspec without `:` (for example
   `"claude/$TOPIC"`) is allowed only when no value of it could spell `main`. Branch names that differ from `main`
   only in spelling (case, `refs/heads//main`) are not treated as `main`; git rejects most of these.
-- **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…`, with or
-  without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
+- **The secret search finds known forms only.** `check:policy` searches every text file for private keys, the key
+  formats of GitHub, npm, AWS, Slack, Entra ID, `sk-…`, Stripe live keys, `whsec_…`, Resend and Google API keys
+  (`AIza…`), and for two kinds of value it judges by rules (NX-AUD-099):
+  - A password in a URL (`scheme://user:password@host`) of 8 or more characters. A local or example host does not
+    count (`localhost`, `127.*`, `0.0.0.0`, `[::1]`, `host.docker.internal`, and names that end in `.test`,
+    `.invalid`, `.example` or `example.<tld>`).
+  - A value under a secret-looking name: `password`, `secret`, `api key`, also with a prefix (`SMTP_PASSWORD`), a few
+    usual endings (`STRIPE_SECRET_KEY`) or an upper-case suffix (`API_KEY_PAYU`), `pass`, `pwd`, `passphrase`,
+    `hasło`, `_token`, `authToken` and a private or encryption key. It is read after `=`, `:`, `=>` and the like, as
+    the quoted fallback right after such a name or the default in `${NAME:-…}`, quoted on the next line, in a YAML
+    block, as the `value` beside such a `name`, or as the quoted argument after an upper-case name
+    (`getenv("SMTP_PASSWORD", …)`). It needs 16 characters, or 8 with a letter and one of `!@#$%^&*?`. Without quotes
+    such a value counts on a line of its own (`.env`, YAML); elsewhere, and before a `,` or `;`, it is read as code
+    and must begin with 16 characters of `A-Z a-z 0-9 _ - + / = . ~`, or have 8 with both letter cases, a digit and
+    one of `!@#$%^*`.
+
+  Both need a digit in the value (or 400 characters without a space) and skip placeholders (`your-…`, `change-me…`,
+  `my-smtp-password-1`, `TwojeHaslo123`), masks (`***`, `xxxxxx`, unless enough other characters remain), templates
+  (`$NAME`, `${NAME}`, `<name>`), paths, links and, without quotes, references (`config.mail.password`,
+  `env.SMTP_PASSWORD`). `Password123!` counts as a password. Under a name without a prefix or suffix (`password`,
+  `apiKey`), any value of 16 or more key characters is reported, an environment reference (`password: process.env.X`)
+  included, so such code needs another name or spelling.
+
+  Not found: a secret under another name; a value without a digit (a Gmail app password), a shorter one, one with
+  spaces, or one the rules take for a placeholder (`your-winter-2026`); one after a space alone (`ENV NAME value`,
+  `--smtp-password value`), in a Markdown table or an XML element, as the only argument of a call (`setPassword(…)`)
+  or put together from parts (`"…" + "…"`); without quotes under a lower-case name, one with brackets or a quote; a
+  fallback, unless it directly follows a reference whose own name looks secret; a URL password that holds `/`, a
+  quote, `<` or `>`, that is one variable name after `$`, or that begins like a port (2 to 5 digits and one of `, ; |
+  ) & ? #`); and a token as the only credential of a URL (`https://token@host`). The search reads at most 64
+  characters before the keyword and 400 of the value, so that a long line stays fast. The search promises the forms
+  named as found and no others, and this list of the rest is not complete. In CI it runs after the push, so it does
+  not replace GitHub's push protection (NX-AUD-005).
+- **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…` or
+  `repositories/{id}/…`, with or without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
   those spellings. A write to an endpoint the list above does not name (for example changing the default branch
   with `PATCH repos/{o}/{r}`) is not denied. Run-time parts of an endpoint are tried against a fixed set of
   values, not every possible string. Decoding is byte-wise (`%XX` only); `%uXXXX` and UTF-8 look-alikes are not

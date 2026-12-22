@@ -1757,6 +1757,121 @@ describe("guard-git: gh api endpoint spellings and gh repo sync", () => {
   });
 });
 
+// Auto-merge enabled on a PR merges it as soon as the required check passes, without the gate (NEXORA-OP-1 §2.5).
+describe("guard-git: the auto-merge REST route (NX-AUD-087)", () => {
+  it.each([
+    "gh api -X PUT repos/o/r/pulls/5/ccr/auto_merge",
+    "gh api -X POST repos/o/r/pulls/5/ccr/auto_merge",
+    "gh api --method PUT repos/o/r/pulls/5/ccr/auto_merge",
+    "gh api --method=PUT repos/o/r/pulls/5/ccr/auto_merge -f merge_method=merge",
+    "gh api -XPUT /repos/o/r/pulls/5/ccr/auto_merge",
+    "gh api -iX PUT https://api.github.com/repos/o/r/pulls/5/ccr/auto_merge/",
+    "gh api -X PUT 'repos/o/r/pulls/5/ccr/auto_merge?x=1'",
+    "gh api -X PUT repos/o/r/pulls/5/ccr/%61uto%5Fmerge",
+    "gh api -X PUT repos/o/r/pulls/5%2Fccr%252Fauto_merge",
+    "gh api -X PUT repos/o/r/pulls/5//CCR/AUTO_MERGE",
+    "gh api repos/o/r/pulls/5/ccr/auto_merge --input body.json",
+    "gh api repos/o/r/pulls/5/ccr/auto_merge -f merge_method=squash",
+    "gh api -X PUT repos/o/r/pulls/5/auto_merge",
+    'gh api -X PUT "repos/o/r/pulls/$N/ccr/auto_merge"',
+    'gh api -X "$M" repos/o/r/pulls/5/ccr/auto_merge',
+    'gh api -X PUT "repos/o/r/pulls/5/ccr/$X"',
+    'gh api -X PUT "repos/o/r/pulls/5/$X/auto_merge"',
+    "bash -c 'gh api -X PUT repos/o/r/pulls/5/ccr/auto_merge'",
+    // GitHub's numeric spelling of the repository.
+    "gh api -X PUT repositories/123/pulls/5/ccr/auto_merge",
+    "gh api -X PUT https://api.github.com/repositories/123/pulls/5/ccr/auto_merge",
+    "gh api -X PUT repositories/123/pulls/5/ccr/%61uto_merge",
+    "gh api -X PUT repositories/123/pulls/5/merge",
+    'gh api -X PUT "repositories/$ID/pulls/5/ccr/auto_merge"',
+    'gh api -X PUT "repositories/123/pulls/$N/ccr/auto_merge"',
+    "bash -c 'gh api -X PUT repositories/123/pulls/5/ccr/auto_merge'",
+  ])("denies %s", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: .*npm run merge-pr/);
+  });
+
+  // A run-time part that can hold the rest of the route can hold other prohibited ones too, whose reason comes first.
+  it.each([
+    'gh api -X PUT "repos/o/r/$X"',
+    'gh api -X PUT "repos/o/r/$X/ccr/auto_merge"',
+    'gh api -X PUT "repositories/123/$X"',
+    // A variable after pulls/ or in place of the repository can hold 5/merge or 123/pulls/5/merge (GF-0104).
+    'gh api -X PUT "repos/o/r/pulls/$X"',
+    'gh api -X PUT "repos/o/r/pulls/$X/"',
+    'gh api -X PUT "repos/o/r/pulls/$X" -f merge_method=squash',
+    'gh api -X "$M" "repos/o/r/pulls/$X"',
+    'gh api -X PUT "repositories/123/pulls/$X"',
+    'gh api -X PUT "repositories/$R"',
+    'gh api -X PUT "repos/o/$R"',
+    // Two variables side by side are one unknown part.
+    'gh api -X PUT "repos/o/r/pulls/$A$B"',
+    'gh api -X PUT "repos/o/r/pulls/$N$(printf /merge)"',
+    'gh api -X PUT "repositories/123/pulls/$A$B/"',
+    'gh api -X PUT "repos/o/$R$S"',
+    'gh api -X PUT "repositories/$R$S"',
+    'gh api -X PUT "repos/$R$S"',
+    // A variable over the repository and part of the route, with the ending written out.
+    'gh api -X PUT "repos/o/$R/merge"',
+    'gh api -X PUT "repositories/$R/merge"',
+    'gh api -X PUT "repos/o/$R/5/merge"',
+    'gh api -X PUT "repositories/$R/5/merge"',
+    'gh api -X PUT "repos/o/$R/ccr/auto_merge"',
+    'gh api -X PUT "repositories/$R/5/ccr/auto_merge"',
+  ])("denies %s, whatever the reason given", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "gh api -X DELETE repositories/123",
+    "gh api -X DELETE repositories/123/git/refs/heads/x",
+    "gh api -X PATCH repositories/123/git/refs/heads/main -f sha=abc",
+    "gh api -X PUT repositories/123/branches/main/protection --input body.json",
+    "gh api -X DELETE repositories/123/rulesets/1",
+  ])("denies %s, as with the repository's name", (command) => {
+    expect(hookDecision(command)).toMatch(/^NEXORA-OP-1 §3: /);
+  });
+
+  it.each([
+    "gh api repos/o/r/pulls/5",
+    "gh api repos/o/r/pulls/5 --jq .auto_merge",
+    'gh api -X PATCH "repositories/123/pulls/$N" -f body=x',
+    'gh api -X POST "repos/o/$REPO/issues" -f title=x',
+    'gh api -X POST "repos/o/$REPO/pulls" -F body=@body.md',
+    'gh api -X POST "repositories/$ID/issues/5/comments" -f body=x',
+    'gh api -X PUT "repos/o/$REPO/contents/a.md" -f message=x -f content=eA==',
+    // An edit of the repository's settings, not a merge.
+    'gh api -X PATCH "repos/o/$REPO" -f description=x',
+    'gh api -X PATCH "repos/{owner}/$REPO" -F has_wiki=false',
+    'gh api -X PATCH "repositories/$ID" -f description=x',
+    "gh api repos/o/r/pulls/5/ccr/auto_merge",
+    "gh api repos/o/r/pulls/5/ccr/review_threads",
+    'gh api "repos/o/r/pulls/$N/ccr/review_threads"',
+    "gh api -X PUT repos/o/r/pulls/5/ccr/review_threads/PRRT_x/resolve",
+    'gh api -X PUT "repos/o/r/pulls/5/ccr/review_threads/$ID/resolve"',
+    'gh api -X POST "repos/o/r/pulls/$N/ccr/review_threads/$ID"',
+    "gh api -X PATCH repos/o/r/pulls/5 -f body='auto_merge stays off'",
+    'gh api -X PATCH "repos/o/r/pulls/$N" -f body=x',
+    'gh api "repos/o/r/issues/$N/comments" -f body=\'never ccr/auto_merge\'',
+    "gh api repos/o/r/pulls/5/comments -f body=x",
+    'gh api "repos/o/r/pulls/$N/comments/$ID/replies" -f body=x',
+    "gh api -X PATCH repos/o/r/pulls/comments/7 -f body=x",
+    "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body=x",
+    'gh api -X PUT "repos/o/r/pulls/5/reviews/$ID/dismissals" -f message=x',
+    "gh api repos/o/r/pulls/5/requested_reviewers -f 'reviewers[]=x'",
+    "gh api -X PUT repos/o/r/contents/docs/auto_merge -f message=x -f content=eA==",
+    "gh api repos/o/r/git/refs -f ref=refs/heads/claude/auto_merge -f sha=abc",
+    "gh api -X POST repos/o/r/labels -f name=auto_merge",
+    "gh api repositories/123",
+    "gh api repositories/123/pulls/5/ccr/auto_merge",
+    "gh api repositories/123/issues/5/comments -f body=x",
+    'gh api "repositories/$ID/issues/5/comments" -f body=x',
+    "gh api -X PATCH repositories/123/pulls/5 -f body=x",
+    "gh api repos/o/r/issues/1/comments -f body='see pulls/5/ccr/auto_merge'",
+  ])("allows %s", (command) => {
+    expect(hookDecision(command)).toBeNull();
+  });
+});
+
 /**
  * Runs the hook like hookDecision() (temp repo on `branch`, optional subdirectories a/ and b/), with a
  * hard timeout so a regression fails instead of hanging; returns the deny reason (or null) and the time.
@@ -3515,6 +3630,17 @@ describe("check:policy guard-rail section", () => {
     });
     expect(status).toBe(1);
     expect(output).toContain("missing deny rule mcp__github__merge_pull_request");
+  });
+
+  it("fails when the auto-merge deny rule is removed (NX-AUD-087)", () => {
+    const rule = "Bash(gh api *pulls/*/auto_merge*)";
+    const { status, output } = runPolicyWith((s) => {
+      const permissions = s.permissions as { deny: string[] };
+      expect(permissions.deny).toContain(rule);
+      permissions.deny = permissions.deny.filter((r) => r !== rule);
+    });
+    expect(status).toBe(1);
+    expect(output).toContain(`missing deny rule ${rule}`);
   });
 
   it("fails when the guard hook is unregistered", () => {

@@ -3136,11 +3136,294 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "rootCauseCategory": "test-infrastructure",
-      "severityLevel": "low",
       "resolution": "The parser of STATUS's statements about a Part expected the state word right after the negation, so \"has not been completed\" gave no claim. It now accepts \"been\" after the negation, with or without an adverb (\"has not yet been completed\", \"has never been closed\"); the test holds five such sentences and fails without the change. Graphify's gate for this review (review_status for PR #19 at ee4ae8d): pass, blocking_count 0.",
       "evidence": [
         "test:tests/roadmap.test.ts › reads negated and distant statements about a Part, too"
+      ],
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0103",
+      "title": "URL password check skips real passwords that start with \"pass\", so a leaked database password in a URL is not reported",
+      "aliases": [],
+      "graphifyKeys": [
+        "802eb91c5a73bf823008a350c4a0d9b814954529812f7daccc11f55a39133b57"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5019930287"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "e53ae37d3c7a025bcefa8130834a56a36dc8389099f48b89d7447f65d6684c57"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The placeholder exclusion of the URL pattern was a prefix, so a password that began with \"pass\", \"secret\" or \"haslo\" was not reported. Only whole placeholders are exempt now: such a word with up to four digits (\"password123\", \"secret2026\"), \"your-...\", \"changeme...\", \"replace_with_...\", \"example-password1\". The pattern was new in this PR; the generic pattern is main's and has no such exemption. Graphify's gate for this review (review_status for PR #21 at e53ae37): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0104",
+      "title": "A run-time part under repos/o/r can name the PR auto-merge route and skip the new auto-merge check",
+      "aliases": [],
+      "graphifyKeys": [
+        "5e1d2ac646554b4b0849345553c497eb1d6863176dbc214057d3d8e15aa4c353"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5019930330"
+      ],
+      "file": "scripts/hooks/guard-git.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "e53ae37d3c7a025bcefa8130834a56a36dc8389099f48b89d7447f65d6684c57"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The command the finding names (gh api -X PUT repos/o/r/$X) was already denied at e53ae37, for another reason: the variable can also name main's ref. Checking it showed forms next to it that did pass, on main too: a variable right after pulls/ (5/merge, 5/ccr/auto_merge) or in place of the repository (repositories/$R, repos/o/$R). They are denied now, with two variables side by side and with the ending written out (repos/o/$R/merge), too; PATCH, which edits a PR or the repository's settings, stays allowed. GUARD-RAILS.md names the two forms that are still not seen. The ruleset does not stop such a merge once the required check has passed, so the hook's freeze allows the change. Graphify's gate for this review: advisory, blocking_count 0.",
+      "rootCauseCategory": "permission-guard-bypass",
+      "severityLevel": "medium",
+      "evidence": [
+        "test:tests/guard-rails.test.ts › denies gh api -X PUT \"repos/o/r/pulls/$X\", whatever the reason given"
+      ]
+    },
+    {
+      "id": "GF-0105",
+      "title": "Database URLs with dollar signs evade the credential scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "daf93fc19ae9376254a4820a7584a1f8e0307cbd83217e4dd181419635cb54b0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020174720"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "2aa26f50ee4535ba44264f8931376f7a60520f394acf61fc1de0b0d46fd06685"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The password part of the URL pattern refused $ and * so that variables and masked values would not be reported. Both characters, a colon and an @ are accepted now; a password that is only a variable ($DB_PASSWORD) or holds *** is skipped by name. A review of all the new patterns then closed the rest of this kind: hosts that only begin like an example (example-firma.pl), a variable as user or host, no host, a value on the next line, in backticks or beside its name, and real passwords that only begin like a placeholder; it also stopped false reports on usual placeholders. What stays unseen is listed in GUARD-RAILS.md. Graphify's gate for this review (review_status for PR #21 at 2aa26f5): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0106",
+      "title": "Credentials embedded in URLs such as postgres://user:pass…(8 chars)@​host are no longer detected by the secret scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "035e40f43b1d8723e10b50415dadc2291cf0c1d7c030c43a4ffa68e7dbeb4156"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020360873"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "f8453e85e6daadb9f6c175f73420bfe177367353d4e42765a5cec516f4d7ec82"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The finding reads String.raw`\\/\\/` as two backslashes; the file holds one, so the pattern asks for // and nothing else. Run at f8453e8, the search reports the finding's own examples; they are test rows now. The pattern is written as plain regular expression literals since, which leaves nothing to misread; the compiled patterns are equal before and after. Graphify's gate for this review (review_status for PR #21 at f8453e8): advisory, blocking_count 0.",
+      "severityLevel": "info",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
+      ]
+    },
+    {
+      "id": "GF-0107",
+      "title": "Secret scan flags `NAME = process.env.X` assignments that it should skip, because the reference exclusion never matches",
+      "aliases": [],
+      "graphifyKeys": [
+        "21d5a289c50c6cb81c6972bc5d0996ae8a879bd598f73fbcd30ce1dbf21f18fe"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020360890"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "f8453e85e6daadb9f6c175f73420bfe177367353d4e42765a5cec516f4d7ec82"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The same misreading of String.raw as GF-0106: the exclusion of references does match. Run at f8453e8, const SMTP_PASSWORD = process.env.SMTP_PASSWORD1 is not reported; it is a test row now, with two more references. Graphify notes that it read the source and ran nothing. Graphify's gate for this review (review_status for PR #21 at f8453e8): advisory, blocking_count 0.",
+      "severityLevel": "info",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0108",
+      "title": "Quoted passwords with a symbol before their first digit, such as `P@ssw0rd`, are not flagged by the secret scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "10f8bd1e4baba5bbc756c6db414717fb338cf5a12b6ab33d884f31ff5fd819cc"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020475808"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "49339e7340c3aebc1a89d43cf48e91955e7c802a0c61e32eac072a4a00772fbb"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "A value under a secret-looking name was read only while its characters were those of a key (A-Z a-z 0-9 _ - + / = . ~), a limit GUARD-RAILS.md listed. A quoted value, or one on a line of its own under an upper-case name, may hold any character now, and counts from 8 characters when it holds a letter and one of !@#$%^&*?. The two long patterns became patterns that find the place and named rules that judge the value; nothing that was found before is lost. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
+      ]
+    },
+    {
+      "id": "GF-0109",
+      "title": "Unquoted `SMTP_PASSWORD=Hunter2.Secret99`-style values containing dots are skipped as config references",
+      "aliases": [],
+      "graphifyKeys": [
+        "5796bd592156ca389d90c0c1f8fd1de394af7a06d4f3f22d4584fb3a7d750a75"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020475844"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "49339e7340c3aebc1a89d43cf48e91955e7c802a0c61e32eac072a4a00772fbb"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "An unquoted value of dotted words was always taken for a reference such as config.mail.password. On a line of its own under an upper-case name (.env, YAML) it is a literal and is reported now; only env references are skipped there. In code (smtpPassword: config.mail.password,) it stays a reference. Graphify's gate for this review (review_status for PR #21 at 49339e7): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs"
+      ]
+    },
+    {
+      "id": "GF-0110",
+      "title": "Long passwords can evade the new secret check",
+      "aliases": [],
+      "graphifyKeys": [
+        "c60b976f5563918a6d139526375fd3d742f4b086b8e53e979470195bafe11b92"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5020830592"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "b5c317f72c8b7cb3c4e8b8fab726b6fb8ba9e106e95c0f4e444be1f401352e99"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "The search reads 400 characters of a value, so a value whose first digit comes later was taken for one without a digit. An unbroken value of 400 characters counts without a digit now. The finding's own example (400 times x, then 1) stays unreported on purpose: six equal characters in a row are a mask, whatever the length, and the suggested change does not alter that. Reading the whole value, as suggested, was tried and takes quadratic time on a long line (12.8 s instead of 0.1 s for 40,000 names). Graphify's gate for this review (review_status for PR #21 at b5c317f): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "low",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0111",
+      "title": "Escaped quotes can hide a password from the secret scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "49873b70e00a2dd31e0a87b9a86a4d2b70956b2afa19bff3e496239a20eb6730"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5021013423"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "a55551aca41588b947d6bb94939e62e32a8b99623dc7470b8ff9f14eb33e06e3"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "resolution": "A quoted value ended at its first quote, also at one after a backslash, so \"abc\\\"defghijklmnop9\" was read as abc. A quote after a backslash and a doubled one belong to the value now. A probe of 118 ordinary notations then found the neighbours, and those of one group each are closed too: the default in ${NAME:-...}, a password that holds a run of equal characters, an unquoted password before more text, a quote with a prefix, the argument after an upper-case name, and the names pass, pwd, passphrase, haslo and encryption key. 19 of the 118 stay unseen (56 before); GUARD-RAILS.md says that the search promises only the forms it names. No new report on 4,513 files of the installed packages. Graphify's gate for this review (review_status for PR #21 at a55551a): advisory, blocking_count 0.",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
+      ]
+    },
+    {
+      "id": "GF-0112",
+      "title": "Passwords with repeated characters can pass the secret scan",
+      "aliases": [],
+      "graphifyKeys": [
+        "6e432b529bf7e5a51a6eb65c55242200346b801a54b4b99bb67be3d9bce36250"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/21#discussion_r5021247800"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "f564bfcc86d6c5c2dc6dabd59bf196c768b2f176b64e70306aa566776a34c08b"
+      ],
+      "firstSeenAt": "2026-12-22",
+      "lastSeenAt": "2026-12-22",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "Abcd1234 with six stars after it, under SMTP_PASSWORD, was read as a mask, because the rest without the run is under 16 characters. A rest of 8 or more letters and digits with both letter cases and a digit is a whole password now, so the value is reported. The suggested change is not used: it would report ordinary masks such as ab12******, which the existing tests pass on purpose. Graphify's gate for this review (review_status for PR #21 at f564bfc): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions.test.ts › NX-AUD-099: finds prefixed variable names, website service keys and credentials in URLs",
+        "test:tests/regressions.test.ts › NX-AUD-099: passes placeholders, empty entries, references under a prefixed name and ordinary text"
       ]
     }
   ]

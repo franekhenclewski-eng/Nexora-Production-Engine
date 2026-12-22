@@ -5359,13 +5359,21 @@ function analyzeGh(fields, cc, { speculative = false } = {}) {
   // The endpoint is matched without host, query string or fragment (pulls/1/merge?x=1 is still a merge);
   // gh's {branch} placeholder is the current branch. A run-time part is tried with values that would
   // complete a prohibited endpoint (…/pulls/$N/merge, repos/o/r/git/refs/heads/$B, "$ENDPOINT").
-  let path = route.replaceAll("{branch}", UNK);
+  // Run-time parts side by side ($A$B) are one such part.
+  let path = route.replaceAll("{branch}", UNK).replace(/\uE000{2,}/g, UNK);
   // A run-time part in a segment after pulls/<n>/ (…/pulls/1/merg$(printf e), …/pulls/1/$X) can
-  // complete the merge endpoint, which no candidate value below would reproduce.
-  if (cc && /(?:^|\/)pulls\/[^/]+\/[^/]*\uE000/.test(path)) throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint: ${GATED_MERGE}`);
+  // complete the merge endpoint, which no candidate value below would reproduce; one right after
+  // pulls/<n>/ccr/ the auto-merge endpoint. A run-time id further on (…/comments/$ID/replies) is not one.
+  if (cc && /(?:^|\/)pulls\/[^/]+\/(?:ccr\/)?[^/]*\uE000/.test(path)) throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint: ${GATED_MERGE}`);
+  // One right after pulls/ can hold both the number and the rest (5/merge). PATCH pulls/$N is how a PR is edited, and
+  // GitHub merges only on PUT: it stays allowed.
+  if (cc && methods.some((m) => m !== "PATCH") && /(?:^|\/)pulls\/\uE000\/*$/.test(path))
+    throw new Deny(`a pull-request endpoint computed at run time can be the merge endpoint (edit a pull request with -X PATCH): ${GATED_MERGE}`);
   if (path.includes(UNK) && !cc) path = path.replaceAll(UNK, "x");
-  const paths = path.includes(UNK) ? API_CANDIDATES.map((c) => path.replaceAll(UNK, c).replace(/\/+$/, "")) : [path];
+  const tried = (values) => values.map((c) => path.replaceAll(UNK, c).replace(/\/+$/, ""));
   for (const m of methods) {
+    // PATCH repos/o/$REPO edits the repository's settings.
+    const paths = path.includes(UNK) ? tried(m === "PATCH" ? API_CANDIDATES : [...API_CANDIDATES, ...REPO_AND_PULL_CANDIDATES]) : [path];
     for (const p of paths) {
       const reason = apiDanger(m, p, fieldMap, unknownFields);
       if (reason) throw new Deny(reason);
@@ -5472,24 +5480,30 @@ const API_CANDIDATES = [
   "repos/o/r/merges",
   "repos/o/r/rulesets/1",
   "repos/o/r/pulls/1/merge",
+  "repos/o/r/pulls/1/ccr/auto_merge",
   "repos/o/r/branches/main/protection",
   "orgs/o/rulesets",
 ];
+// Values for a run-time part in place of the repository's name or number that goes on into a pull request's route.
+const REPO_AND_PULL_CANDIDATES = ["1/pulls", "1/pulls/1", "1/pulls/1/merge"];
 
 /**
  * Why a gh api request maps to an operation NEXORA-OP-1 §3 prohibits, else null: deleting the
  * repository or a ref, force-updating a ref or updating main, merging into main (merges, pulls/N/merge),
- * changing main's branch settings (protection, rename) and changing rulesets.
+ * changing a PR's auto-merge (pulls/N/ccr/auto_merge, a route of the session's GitHub proxy: NX-AUD-087),
+ * changing main's branch settings (protection, rename) and changing rulesets. The repository is named as
+ * repos/{owner}/{repo} or by its number, repositories/{id}.
  */
 function apiDanger(method, path, fields, unknownFields) {
   const field = (key) => (unknownFields && !fields.has(key) ? UNK : fields.get(key));
   const mayBe = (value, re) => value === undefined || value.includes(UNK) || re.test(value);
   if (/^orgs\/[^/]+\/rulesets(\/|$)/.test(path)) return "changing or deleting rulesets needs the user's explicit authorization";
-  const m = /^repos\/[^/]+\/[^/]+(?:\/(.*))?$/.exec(path);
+  const m = /^(?:repos\/[^/]+\/[^/]+|repositories\/[^/]+)(?:\/(.*))?$/.exec(path);
   if (!m) return null;
   const rest = m[1] ?? "";
   if (rest === "") return method === "DELETE" ? "deleting a repository needs the user's explicit authorization" : null;
   if (/^pulls\/[^/]+\/merge$/.test(rest)) return `merging a pull request through the API is not allowed: ${GATED_MERGE}`;
+  if (/^pulls\/[^/]+\/(?:ccr\/)?auto_merge$/.test(rest)) return `changing a pull request's auto-merge, which merges it without the gate, is not allowed: ${GATED_MERGE}`;
   if (/^git\/refs(\/|$)/.test(rest)) {
     if (method === "DELETE") return "deleting a branch or tag through the API needs explicit authorization";
     const force = field("force");
