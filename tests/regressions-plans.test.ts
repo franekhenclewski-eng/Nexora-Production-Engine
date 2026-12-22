@@ -551,6 +551,37 @@ describe("a Polish purpose that names the rebuild of the site is a modernization
     expect(planOf("Strona hotelu", notes).classification.type).toBe("modernization");
   });
 
+  it.each([
+    "Hotel website redesign",
+    "Website redesign",
+    "Website redesign for a hotel",
+    "Redesign of the hotel website",
+    "Complete rebuild of the Harbour Hotel website",
+    "Harbour Hotel - website refresh",
+    "Company website redesign with a new blog",
+    "Migration of the website to a new CMS",
+  ])("%s, in English", (purpose) => {
+    const plan = planOf(purpose);
+    expect(plan.classification).toMatchObject({ type: "modernization", hasExistingSite: true });
+    expect(gapIds(plan)).toContain("existing-site-url");
+  });
+
+  it.each([
+    "Website redesign services",
+    "Website redesign for small businesses",
+    "Website of a studio that does website redesign",
+    "Studio offering website redesign",
+    "Agency for website redesign",
+    "Agency: SEO, website redesign, hosting",
+    "Redesign of websites for small firms",
+    "Redesign of kitchens and bathrooms",
+    "Hotel website. No website redesign.",
+    "Hotel website, no redesign of the website",
+    "Hotel website after the redesign of the hotel",
+  ])("%s is a new site, in English", (purpose) => {
+    expect(planOf(purpose).classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
+  });
+
   it("the notes are read the same way", () => {
     expect(planOf("Strona hotelu", "Przebudowa strony hotelu z 2015 roku.").classification.type).toBe("modernization");
     expect(planOf("Strona hotelu", "Hotel jest po przebudowie.").classification.type).toBe("marketing-site");

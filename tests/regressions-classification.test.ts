@@ -2942,8 +2942,25 @@ describe("a loyalty programme is bespoke work, a page about it is not", () => {
     expect(kindOf(classify(source))).toEqual(kind);
   });
 
-  it.each(["No loyalty programme", "Loyalty programme - not needed", "Loyalty programme not needed"])("%s is not planned", (source) => {
-    expect(kindOf(classify(source))).not.toBe("custom");
+  it.each(["Zasady programu lojalnościowego", "O programie lojalnościowym", "O naszym programie lojalnościowym", "Informacje o programie lojalnościowym"])(
+    "%s is a page",
+    (source) => {
+      expect(kindOf(classify(source))).toBe("page");
+    },
+  );
+
+  it.each([
+    "No loyalty programme",
+    "Without a loyalty program",
+    "We don't want a loyalty programme",
+    "Loyalty programme - not needed",
+    "Loyalty programme not needed",
+    "Bez programu lojalnościowego",
+    "Brak programu lojalnościowego",
+    "Nie chcemy programu lojalnościowego",
+    "Program lojalnościowy niepotrzebny",
+  ])("%s is excluded", (source) => {
+    expect(classify(source)).toMatchObject({ capabilities: [], standardPage: false, custom: false, excluded: true });
   });
 });
 

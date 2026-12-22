@@ -141,6 +141,17 @@ const ONE_SITE =
  */
 const SITE_REBUILD = new RegExp(`(?:^| [.,] )(?:${REBUILD_LEAD})*${REBUILD} (?:i (?:${REBUILD}|rozbudow[aey]) )?${ONE_SITE}`);
 
+const SITE_WORK = "(?:redesign|rebuild|refresh|revamp|moderni[sz]ation|migration)";
+/**
+ * The same in English ("Redesign of the hotel website", "Hotel website redesign"). "Website redesign services" and
+ * "Website redesign for small businesses" are what an agency sells.
+ */
+const SITE_REBUILD_ENGLISH = new RegExp(
+  "(?:^| [.,] )(?:(?:a|an|the|our|full|complete|total|planned) )*(?:" +
+    `${SITE_WORK} of (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}(?:website|site|online (?:shop|store))(?= (?:for|of|with|and|to|in|[.,]) |$)|` +
+    `(?:(?!(?:and|for|of|in|on|we|you|that|which|who|does|do|not|no|without|offer(?:s|ing)?|provid(?:es?|ing)|sell(?:s|ing)?|deliver(?:s|ing)?|speciali[sz](?:es|ing)|doing) )[a-z0-9]+ ){0,4}?(?:website|online (?:shop|store)) ${SITE_WORK}(?= (?:(?:for|of) (?:an?|the|our|my) |(?:with|and) |[.,] )|$))`,
+);
+
 const BLOG_TERMS = [
   "blog*",
   "magazine*",
@@ -191,7 +202,7 @@ export function classifyProject(brief: ProjectBrief, capabilities: Capability[])
   const purpose = brief.project.purpose;
   const purposeAndNotes = `${purpose}\n${brief.notes ?? ""}`;
   const wanted = stripNegatedModernization(purposeAndNotes);
-  const siteRebuild = SITE_REBUILD.test(wanted);
+  const siteRebuild = SITE_REBUILD.test(wanted) || SITE_REBUILD_ENGLISH.test(wanted);
   const modernizationIntent = siteRebuild || containsTerm(wanted, MODERNIZATION_TERMS);
   const hasUrl = Boolean(brief.business?.existingWebsite);
   // Without a URL, an existing site is still evident from "rebuild/migrate" + "current/old site" or "przebudowa strony".

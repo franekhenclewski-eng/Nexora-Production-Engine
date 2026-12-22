@@ -2168,12 +2168,20 @@ function isPlainCapability(words: readonly string[]): boolean {
  * "forum"). In "no cost mortgage calculator" and "bez kosztów kalkulator" the cost is what is negated.
  */
 function isPlainFunction(words: readonly string[]): boolean {
+  if (LOYALTY_NAME.test(words.join(" "))) return true;
   const names = (word: string): boolean => containsTerm(word, CUSTOM_FUNCTIONALITY_TERMS) || OTHER_FUNCTION.test(word);
   const own = words.filter((word) => !GENERIC_NEGATED_WORD.test(word) && !OWN_WORD.test(word));
   if (own.length === 0) return words.some(names);
   const at = own.findIndex((word) => names(word) && !NAME_PREFIX.test(word) && !NAME_SUFFIX.test(word));
   return at >= 0 && own.every((word, index) => index === at || (index < at ? NAME_PREFIX : NAME_SUFFIX).test(word));
 }
+
+/** The plain name of a loyalty programme, as a refusal states it ("No loyalty programme", "Bez programu lojalnościowego"). */
+const LOYALTY_NAME = /^(?:(?:customer|online) )?(?:loyalty|rewards?) program(?:me)?s?$|^program(?:u|ow)? lojalnosciow(?:y|ego|ych)$/;
+/** The same refused after its name ("Loyalty programme not needed"; a dash or colon joins the clauses with " | "). */
+const REFUSED_LOYALTY = new RegExp(
+  `^(?:${LOYALTY_NAME.source.replace(/[$^]/g, "")})(?: \\|)? (?:(?:is )?not (?:needed|required|necessary|wanted|planned)|nie(?: jest)? potrzebny|niepotrzebny|nie)$`,
+);
 
 /** A plain refusal has at most this many clauses and things in each, which also bounds the time a long text takes. */
 const MAX_REFUSED_ITEMS = 10;
@@ -3140,11 +3148,15 @@ const LOYALTY_PROGRAMME = new RegExp(
     "(?! (?:\\||and|with|i|oraz|z|ze) (?:(?:its|the|our|jego) )?(?:rules|terms|regulations|conditions|information|info|details|faq|(?:not|nie)(?![a-z])|zasad|regulamin|informacj|opis|warunk))",
 );
 
+/** A Polish page about a loyalty programme ("Zasady programu lojalnościowego", "O programie lojalnościowym"). */
+const LOYALTY_PAGE =
+  /^(?:o|zasady|opis|korzysci(?: z)?|informacj[ae] o|jak dziala) (?:(?:nasz[a-z]*|now[a-z]*) )?program(?:u|ie)? lojalnosciow(?:y|ego|ym)$/;
+
 /** True when a feature without capabilities is an ordinary content page (see STANDARD_PAGE_TERMS). */
 function isStandardPage(feature: string): boolean {
   return (
     !LOYALTY_PROGRAMME.test(feature) &&
-    containsTerm(feature, STANDARD_PAGE_TERMS) &&
+    (LOYALTY_PAGE.test(feature) || containsTerm(feature, STANDARD_PAGE_TERMS)) &&
     !containsTerm(feature, CUSTOM_FUNCTIONALITY_TERMS)
   );
 }
@@ -3201,8 +3213,10 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
       languageCodes(source) !== undefined
         ? ["multilingual"]
         : matchCapabilities(prepared.text).filter((capability) => !language || capability !== "multilingual");
+    const refusedOnly = prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text);
     const standardPage =
       capabilities.length === 0 &&
+      !refusedOnly &&
       (prepared.onSitePayment ||
         isStandardPage(prepared.text) ||
         (!prepared.negated &&
@@ -3210,7 +3224,7 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     const custom =
       capabilities.length === 0 &&
       !standardPage &&
-      !prepared.negatedOnly &&
+      !refusedOnly &&
       !REFUSED_VERSION.test(prepared.text) &&
       (!prepared.negated ||
         LOYALTY_PROGRAMME.test(prepared.text) ||
