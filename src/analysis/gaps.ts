@@ -1060,7 +1060,7 @@ function conflictGaps(brief: ProjectBrief, profile: ProjectProfile): Requirement
       severity: "important",
       question: `The preferred stack ("${preferred.text}") does not say plainly which platforms are wanted and which are not: which ones should be used?`,
       assumption: preferred.plain
-        ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently or rule out a tool or host it names. The client can correct this.`
+        ? `The plan is built as the recommended stack says; "${preferred.text}" may be meant differently or rule out a tool, a language or a host it names. The client can correct this.`
         : `The plan keeps "${preferred.text}" as the client's words and takes the rest of the stack from the rules and constraints.mustUse: no platform in it is read as a firm choice or refusal. The client can correct this.`,
     });
   }
