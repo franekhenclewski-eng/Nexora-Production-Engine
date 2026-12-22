@@ -78,7 +78,7 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | P13 | planner: dependency closure and single lifecycle order | Merged on 2026-12-22 as PR #14 (89f4da1) |
 | P15 | triage-cli: error context and BOM | Merged on 2026-12-22 as PR #7 (179986f) |
 | P16 | plan: ProjectPlanSchema and version policy | Merged on 2026-12-22 as PR #15 (def6884) |
-| P17 | plan: workflow execution inputs | In progress |
+| P17 | plan: workflow execution inputs | Merged on 2026-12-22 as PR #16 (cf48fd5) |
 | P18 | plan: provenance and identity | In progress |
 | P19 | check-policy: require Verify steps and pin scripts | Merged on 2026-12-22 as PR #7 (179986f) |
 | P20 | ci: checkout persist-credentials false and dev-inclusive audit | Merged on 2026-12-22 as PR #7 (179986f) |
