@@ -1287,14 +1287,16 @@ const secretRes = [
   // and not for a local or example host.
   /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^\s:/@?#"'`<>{}]*:(?!pass|your|change|replace|example|secret|haslo|twoj)(?=[^\s:/@]*\d)[^\s:/@?#"'`<>{}$*]{8,}@(?!localhost\b|127\.|(?:[\w-]+\.)*example\b)[\w[]/i,
   // Generic assignments of a long literal value to a secret-looking key (KEY=..., "token": "..."). A value that
-  // is only a reference to an environment variable (process.env.X) is no secret, unless a long literal is its
-  // fallback (process.env.X || "...").
-  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~])(?!\s*(?:\|\||\?\?)\s*["'`][A-Za-z0-9_\-+/=.~]{16}))[A-Za-z0-9_\-+/=.~]{16,}/i,
+  // is only a reference to an environment variable is no secret: process.env.X, also with ! or an empty-string
+  // fallback, up to a separator, a closing bracket or quote, or the end of the line. A reference that goes on in
+  // any other way (a fallback, a condition, a cast, a call), also after a bracket or on the next line, is reported.
+  /\b(?:secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|_authToken)["']?\s*[:=]\s*["']?(?!(?:process|import\.meta)\.env\.\w+!?(?:\s*(?:\|\||\?\?)\s*(?:""|''))?[ \t]*(?:[,;]|(?:[)}\]"'`]|(?![^\r\n]))(?!\s*(?:[|?&+./]|as\b))))[A-Za-z0-9_\-+/=.~]{16,}/i,
   // The same with a name around the keyword (SMTP_PASSWORD, STRIPE_SECRET_KEY, smtpPassword; TOKEN only after an
   // underscore), or as the literal fallback of such a name (SMTP_PASSWORD || "..."). Such names are common in code
   // and templates, so the value must hold a digit and not be a placeholder, a call or a member of an object
   // (config.mail.password). The suffix takes one digit at a time: \d+ inside the repeated group is exponential.
-  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d))*["']?[ \t]*(?:[:=][ \t]*["']?|(?:\|\||\?\?)[ \t]*["'])(?!your|change|replace|example|placeholder|insert|generate|wygeneruj|twoj|wstaw|wpisz|zmien)(?![A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~]))(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))(?=[A-Za-z_\-+/=.~]*\d)[A-Za-z0-9_\-+/=.~]{16,}(?![A-Za-z0-9_\-+/=.~([])/i,
+  // The {0,64}, {0,12} and {0,200} bounds keep a long unbroken line from taking quadratic time.
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:secret|password|passwd|api[_-]?key|[A-Za-z0-9]_token)(?:[_-]?(?:access|key|token|base|value|live|prod|production|test|dev|staging|\d)){0,12}["']?[ \t]*(?:[:=][ \t]*["']?|(?:\|\||\?\?)[ \t]*["'])(?!your|change|replace|example|placeholder|insert|generate|wygeneruj|twoj|wstaw|wpisz|zmien)(?![A-Za-z_]\w{0,23}(?:\.[A-Za-z_]\w{0,23})+(?![\w\-+/=.~]))(?!(?:process|import\.meta)\.env\.\w+(?![\w\-+/=.~]))(?=[A-Za-z_\-+/=.~]{0,200}\d)[A-Za-z0-9_\-+/=.~]{16}(?![A-Za-z0-9_\-+/=.~]{0,200}[([])/i,
 ];
 const isBinary = (buffer) => buffer.subarray(0, 8000).includes(0);
 for (const file of allFiles.filter((f) => !f.endsWith("package-lock.json"))) {

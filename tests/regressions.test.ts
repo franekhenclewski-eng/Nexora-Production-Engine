@@ -444,6 +444,8 @@ describe("policy check regressions", () => {
   // Values are built at runtime, as above: no literal here has the shape of a secret.
   const RANDOM = "x9Y8z7W6v5U4t3S2r1Q0";
   const LIVE = "live";
+  // An environment reference with a fallback is a finding in this file too, so it is built the same way.
+  const ENV = "process.env";
   const leakFiles = (lines: string[]): string[] => {
     const root = tempDir();
     lines.forEach((line, i) => put(root, `leak-${i}.txt`, `${line}\n`));
@@ -474,9 +476,33 @@ describe("policy check regressions", () => {
       `REDIS=rediss://:${RANDOM}@cache.klient.pl:6379`,
       `repo: https://deploy:${RANDOM}@git.klient.pl/strona.git`,
       // A literal fallback after an environment reference.
-      `password: process.env.SMTP_PASSWORD || "${RANDOM}"`,
-      `secret: process.env.AUTH_SALT ?? '${RANDOM}',`,
+      `password: ${ENV}.SMTP_PASSWORD || "${RANDOM}"`,
+      `secret: ${ENV}.AUTH_SALT ?? '${RANDOM}',`,
       `const smtpPassword = process.env.SMTP_PASSWORD ?? "${RANDOM}";`,
+      // A value longer than the part of it the search reads.
+      `SMTP_PASSWORD=${RANDOM.repeat(23)}`,
+    ];
+    expect(leakFiles(leaks)).toEqual(leaks);
+  });
+
+  it("NX-AUD-099: finds an environment reference that is not the whole value of an unprefixed name", () => {
+    const leaks = [
+      `password: ${ENV}.SMTP_PASSWORD! || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD ?? ${ENV}.MAIL_PASSWORD ?? "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD || "Zima2026haslo",`,
+      `password: ${ENV}.SMTP_PASSWORD ?? ("${RANDOM}"),`,
+      `password: ${ENV}.SMTP_PASSWORD ? ${ENV}.SMTP_PASSWORD : "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD as string || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD || "" || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD /* panel */ || "${RANDOM}",`,
+      `login((password = ${ENV}.SMTP_PASSWORD) || "${RANDOM}");`,
+      `String(password = ${ENV}.SMTP_PASSWORD).trim() || "${RANDOM}";`,
+      `apiKey: ${"import.meta"}.env.VITE_MAPS_KEY! || "${RANDOM}",`,
+      // The value goes on in the next line.
+      `password: ${ENV}.SMTP_PASSWORD\n    || "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD\r\n    ?? ${ENV}.MAIL_PASSWORD ?? "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD\n    // only for tests\n    ?? "${RANDOM}",`,
+      `password: ${ENV}.SMTP_PASSWORD\n    ?.trim() ?? "${RANDOM}",`,
     ];
     expect(leakFiles(leaks)).toEqual(leaks);
   });
@@ -491,6 +517,11 @@ describe("policy check regressions", () => {
         "const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);",
         "secret: process.env.STRIPE_SECRET_KEY,",
         'password: process.env.SMTP_PASSWORD_V2 ?? "",',
+        "password: process.env.SMTP_PASSWORD!,",
+        "apiKey: process.env.RESEND_API_KEY",
+        `const mail = {\n  password: ${ENV}.SMTP_PASSWORD\n};`,
+        "const secret = process.env.AUTH_SECRET;\r",
+        "connect({ host, password: process.env.SMTP_PASSWORD });",
         "apiKey: import.meta.env.VITE_MAPS_API_KEY_2,",
         "SMTP_PASSWORD=your-smtp-password-from-2026",
         "NEXTAUTH_SECRET=change-me-in-production-1",
@@ -529,12 +560,20 @@ describe("policy check regressions", () => {
     ).toEqual([]);
   });
 
-  it("NX-AUD-099: reads a secret-looking name with a long number in linear time", () => {
+  // Each text is a file of its own: a match ends the search of a file early. With an unbounded part in the
+  // pattern, the time grows with the square of a long line's length: 12 s or more for each of these.
+  it.each([
+    ["a secret-looking name with a long number", `password${"1".repeat(60)}\nx_token_${"20261222".repeat(8)}\n`, false],
+    ["a long line of names", "1_token1".repeat(50_000), false],
+    ["a long line of names and equals signs", "password=".repeat(44_444), true],
+    ["a long line of assignments that ends as a call", `${"password=1".repeat(40_000)}(`, true],
+    ["a long line of token assignments that ends as a call", `${"a_token=".repeat(50_000)}1(`, false],
+  ])("NX-AUD-099: reads %s in linear time", (_label, text, found) => {
     const root = tempDir();
-    put(root, "numer.txt", `password${"1".repeat(60)}\nx_token_${"20261222".repeat(8)}\n`);
-    const result = spawnSync(process.execPath, [POLICY_SCRIPT, root], { encoding: "utf8", timeout: 20_000 });
+    put(root, "numer.txt", text);
+    const result = spawnSync(process.execPath, [POLICY_SCRIPT, root], { encoding: "utf8", timeout: 8_000 });
     expect(result.signal).toBeNull();
-    expect(result.stderr).not.toContain("numer.txt: possible secret");
+    expect(result.stderr.includes("numer.txt: possible secret")).toBe(found);
   }, 30_000);
 
   it("accepts CRLF frontmatter and rejects a projects/ folder with client data", () => {
