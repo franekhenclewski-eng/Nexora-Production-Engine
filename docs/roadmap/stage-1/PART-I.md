@@ -399,7 +399,7 @@ RWDL = READY WITH DOCUMENTED LIMITATIONS. "Remaining" lists NX-AUD IDs.
 - new → investigating, confirmed, known-open, fixed, duplicate, false-positive or user-accepted
 - investigating, confirmed, known-open or reopened → investigating, confirmed, known-open, fixed, duplicate, false-positive or user-accepted
 - resolved → open/reopened, only with a history item (the GF-0045 reopen by `graphify:triage --update` gets one from P25's registry step)
-- resolved, status unchanged, only with a history item: fixed → stale, false-positive → not-actionable, any resolved entry → duplicate (with `duplicateOf`)
+- resolved, status unchanged, only with a history item: fixed → stale, false-positive → not-actionable, any resolved entry → duplicate (with `duplicateOf`); also back, stale → fixed and not-actionable → false-positive
 - duplicate → duplicate of another canonical entry, with a history item (needed when its canonical entry becomes a duplicate itself: no chains)
 - duplicate: its status changes with its canonical entry's in the same commit, with a history item; it stays a duplicate
 - duplicate → reopened (state), when the link is refuted or the GF-0045 reopen applies to the duplicate but not to its canonical entry, with a history item; it then has its own status and evidence

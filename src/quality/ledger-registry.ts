@@ -147,7 +147,7 @@ const ALLOWED: Record<Stage, readonly Target[]> = {
 /** The changes a history item allows as well, from a resolved entry. */
 const ALLOWED_WITH_HISTORY: readonly Target[] = ["reopened", "duplicate"];
 
-const isResolved = (stage: Stage): boolean => ALLOWED[stage].length === 0;
+const isResolved = (stage: Stage): stage is Exclude<LedgerStatus, "open"> => ALLOWED[stage].length === 0;
 
 type Position =
   | { duplicate: false; stage: Stage }
@@ -210,7 +210,8 @@ function followItem(at: Position, item: HistoryItem): Position {
   if (to === "open") return isResolved(here.stage) ? { duplicate: false, stage: "reopened" } : here;
   const target: Target = to === "duplicate" ? to : stageOf(to);
   if (isResolved(here.stage) && ALLOWED_WITH_HISTORY.includes(target)) {
-    return target === "duplicate" ? { duplicate: true, status: undefined } : { duplicate: false, stage: "reopened" };
+    // The link keeps the status: a canonical entry with another one is followed with an item of its own.
+    return target === "duplicate" ? { duplicate: true, status: here.stage } : { duplicate: false, stage: "reopened" };
   }
   return moveSilently(here, target);
 }
@@ -239,6 +240,10 @@ function replay(at: Position, items: readonly HistoryItem[], finish: (end: Posit
 /** An item that takes a resolved entry, or a duplicate, back to open work; open → open reopens nothing. */
 const isReopen = ({ from, to }: HistoryItem): boolean =>
   (to === "reopened" || to === "open") && (from === "duplicate" || (from !== "open" && !(STATES_BY_STATUS.open as readonly string[]).includes(from)));
+
+/** `stale` or `not-actionable`, the states that refine a resolved status. */
+const refinementOf = (entry: LedgerEntry | undefined): LedgerState | undefined =>
+  entry?.state === "stale" || entry?.state === "not-actionable" ? entry.state : undefined;
 
 /**
  * Checks every change from `base` to `head` against PART-I.md §4 and returns what it refuses ([] when all is
@@ -308,10 +313,15 @@ function stateProblems(was: LedgerEntry | undefined, now: LedgerEntry): string[]
         throw new RefusedTransition(`duplicateOf changed from ${was.duplicateOf} to ${now.duplicateOf}: it needs a history item duplicate → duplicate`);
       }
     });
-    // `stale` and `not-actionable` are no stages, so the replay does not see them appear on a resolved entry.
-    const refined = now.state === "stale" || now.state === "not-actionable" ? now.state : undefined;
-    if (refined && was?.status === now.status && was.state !== refined && !appended.some((h) => h.to === refined || isReopen(h))) {
-      throw new RefusedTransition(`${now.status} → ${refined} needs a history item`);
+    // `stale` and `not-actionable` are no stages, so the replay does not see them appear on a resolved entry or
+    // disappear from it. (A link to a canonical entry replaces them, and the replay checks that.)
+    const [before, after] = [refinementOf(was), refinementOf(now)];
+    if (was?.status === now.status && now.state !== "duplicate" && before !== after && !appended.some(isReopen)) {
+      const last = appended.at(-1);
+      if (after && last?.to !== after) throw new RefusedTransition(`${now.status} → ${after} needs a history item`);
+      if (!after && !(last?.from === before && last?.to === now.status)) {
+        throw new RefusedTransition(`state ${before} was removed: it needs a history item ${before} → ${now.status}`);
+      }
     }
   } catch (error) {
     if (!(error instanceof RefusedTransition)) throw error;
@@ -377,9 +387,16 @@ export function lookupFindings(ledger: Ledger, query: LookupQuery): LookupResult
   if (key !== undefined && !(key.length >= MIN_KEY_PREFIX && /^[0-9a-f]+$/.test(key))) {
     throw new Error(`a Graphify key is lowercase hex; give at least its first ${MIN_KEY_PREFIX} characters`);
   }
-  const path = file && normalizePath(file);
-  const wantedTitle = title ? normalizeTitle(title) : "";
-  const terms = words ? normalizeTitle(words).split(" ").filter(Boolean) : [];
+  // An empty normalised value would match entries without the field, or nothing at all, as if it had been searched.
+  const searchable = (name: string, value: string | undefined, normalize: (value: string) => string): string | undefined => {
+    const normalized = value === undefined ? undefined : normalize(value);
+    if (normalized === "") throw new Error(`nothing to search for in the ${name} ${JSON.stringify(value)}`);
+    return normalized;
+  };
+  const path = searchable("file", file, normalizePath);
+  const wantedSymbol = searchable("symbol", symbol, normalizeSymbol);
+  const wantedTitle = searchable("title", title, normalizeTitle);
+  const terms = searchable("words", words, normalizeTitle)?.split(" ") ?? [];
   const results = ledger.entries.flatMap((entry): (LookupResult & { score: number })[] => {
     const titles = [entry.title, ...entry.aliases];
     const similarity = title ? Math.max(...titles.map((t) => titleSimilarity(t, title))) : undefined;
@@ -391,10 +408,10 @@ export function lookupFindings(ledger: Ledger, query: LookupQuery): LookupResult
       key: key !== undefined && entry.graphifyKeys.some((k) => k.startsWith(key)),
       fingerprint:
         path !== undefined && title !== undefined && titles.some((t) => fingerprint({ file: entry.file, symbol: entry.symbol, title: t }) === fingerprint({ file: path, symbol, title })),
-      title: wantedTitle !== "" && titles.some((t) => normalizeTitle(t) === wantedTitle),
+      title: wantedTitle !== undefined && titles.some((t) => normalizeTitle(t) === wantedTitle),
       "similar-title": similarity !== undefined && similarity >= POSSIBLE_MATCH_THRESHOLD,
       words: terms.length > 0 && terms.every((term) => searched().includes(term)),
-      symbol: symbol !== undefined && normalizeSymbol(entry.symbol) === normalizeSymbol(symbol),
+      symbol: wantedSymbol !== undefined && normalizeSymbol(entry.symbol) === wantedSymbol,
       file: path !== undefined && (entryPath === path || entryPath.endsWith(`/${path}`)),
     };
     const bases = (Object.keys(WEIGHT) as LookupBasis[]).filter((basis) => holds[basis]);
@@ -450,7 +467,10 @@ export function renderLookup(results: readonly LookupResult[], limit = results.l
 
 export interface LedgerMetrics {
   entries: number;
-  /** Counts by value; "unset" counts the entries without the optional field. */
+  /**
+   * Counts by value; "unset" counts the entries without the optional field, except that an absent origin counts as
+   * `graphify` and an open entry without a state as `new`.
+   */
   byStatus: Record<string, number>;
   byState: Record<string, number>;
   byOrigin: Record<string, number>;

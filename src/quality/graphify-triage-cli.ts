@@ -25,8 +25,9 @@
  *
  * With --since <commit> it checks something else instead, and runs no test: the changes between the ledger at the
  * merge base of <commit> and HEAD and the ledger in the working tree (checkTransitions in ledger-registry.ts): no
- * entry, head, key or history item removed, a resolved entry changed only by a recorded reopen, and no recurrence
- * of a resolved entry left unclassified.
+ * entry, head, key or history item removed, a resolved entry's status or state changed only with a history item (a
+ * reopen, a duplicate link, stale or not-actionable set or removed), and no recurrence of a resolved entry left
+ * unclassified.
  *
  * --update also records, after each review, what ledger-registry.ts adds (recordRegistry): a pending recurrence
  * for a keyed re-post of a resolved finding on a new commit, and state reopened with a history item for a

@@ -54,8 +54,9 @@ list do not hold for a [duplicate](#optional-fields):
 
 Added in Stage I Part I (P24; design: [PART-I.md §4](../roadmap/stage-1/PART-I.md#4-error-intelligence-design-summary)).
 An entry may leave out any of them, and nothing fills in a default. `status` stays authoritative: apart from the
-schema check, the reopen [below](#reopening-and-the-optional-fields) and the report's naming of a duplicate's canonical
-entry, triage and the merge gate read none of these fields.
+schema check, the reopen [below](#reopening-and-the-optional-fields), the report's naming of a duplicate's canonical
+entry, the recording and listing of [recurrences](#recurrences) and the [transition check](#transitions), triage and the
+merge gate read none of these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -190,13 +191,17 @@ when there is no such commit, no ledger there, or a ledger that the current sche
   `recurrences` only grow; the one change inside them is the classification of a pending recurrence. `blocking` is never
   lowered from `true`.
 - An entry without a `state` needs no new field for an ordinary change: open → resolved, a new entry, more heads.
-- An open entry, whatever its `state`, may become `investigating`, `confirmed`, `known-open`, a duplicate or resolved
-  without a `history` item, but not `new` again, and `reopened` only from a resolution or a refuted duplicate link.
-- A resolved entry whose status stays gets `state: stale` or `not-actionable` only with a `history` item.
+- An open entry that is not a duplicate, whatever its `state`, may become `investigating`, `confirmed`, `known-open`, a
+  duplicate or resolved without a `history` item, but not `new` again, and `reopened` only from a resolution or a refuted
+  duplicate link.
+- A resolved entry whose status stays gets `state: stale` or `not-actionable`, or loses it (`stale` → `fixed`,
+  `not-actionable` → `false-positive`), only with a `history` item.
 - A resolved entry goes back to `open` only as `state: reopened` with a `history` item. One resolution becomes another
   only through such a reopen.
 - A resolved entry becomes a duplicate, a duplicate changes status with its canonical entry or names another one
   (`duplicate` → `duplicate`), and a duplicate whose link is refuted becomes `reopened`, each only with a `history` item.
+  The link itself keeps the status: a `fixed` entry linked to a `false-positive` one needs `fixed` → `duplicate` and
+  `fixed` → `false-positive`.
 - The check sees only the two ends. When a PR made several steps, the new `history` items carry the entry from one to the
   other (for example `fixed` → `reopened`, and the entry is `fixed` again), and each step must be allowed.
 - A resolved entry has no `pending` recurrence, and a recurrence newly classified as `regression` needs a reopened entry:
@@ -204,9 +209,10 @@ when there is no such commit, no ledger there, or a ledger that the current sche
 
 ## Lookup and metrics
 
-Both commands only read the ledger and never affect triage; add `--json` for the full data.
+Both commands only read the ledger and never affect triage; add `--json` for the full data. The lookup prints the first
+10 results as text and gives every result with `--json`; `--limit <n>` sets the number for both.
 
-- `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>] [--symbol <s>] [--key <hex>] [--id <id>]`: run it
+- `npm run ledger:lookup -- [<words>] [--title <t>] [--file <path>] [--symbol <s>] [--key <hex>] [--id <id>] [--limit <n>] [--json]`: run it
   before you investigate a defect, whatever reported it. `<id>` is an entry id or an external id, in any case; the words
   search covers both too. It searches every file and other wordings, says why each entry matched (id, key, fingerprint, title, similar title, words, symbol, file) and names the linked entries. The results are
   candidates: only a key or an exact title in the same file makes a finding known ([Matching](#matching)). The

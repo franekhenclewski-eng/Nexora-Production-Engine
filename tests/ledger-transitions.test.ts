@@ -98,6 +98,28 @@ describe("Part I P25 checkTransitions: the transitions of PART-I.md §4", () => 
     expect(checkTransitions(ledgerOf(), ledgerOf(entry(1, now)))).toEqual([]);
   });
 
+  it.each([
+    ["stale", FIXED],
+    ["not-actionable", REFUTED],
+  ])("a resolved entry whose status stays loses %s only with a history item", (refined, resolved) => {
+    const was = { ...resolved, state: refined };
+    const { status } = resolved;
+    const refused = [`state ${refined} was removed: it needs a history item ${refined} → ${status}`];
+    expect(change(was, resolved)).toEqual(refused);
+    expect(change(was, { ...resolved, history: [step(status, refined)] })).toEqual(refused); // names another change
+    expect(change(was, { ...resolved, history: [step(refined, status)] })).toEqual([]);
+    expect(change(was, { ...resolved, history: [step(status, "reopened")] })).toEqual([]); // resolved again
+    // The last item says where the state ended.
+    const back = [step(refined, status), step(status, refined)];
+    expect(change(was, { ...resolved, history: back })).toEqual(refused);
+    expect(change(was, { ...was, history: back })).toEqual([]);
+    // A link replaces the state, with the item that a link needs anyway.
+    const linked = (history: Patch[]) =>
+      checkTransitions(ledgerOf(entry(1, resolved), entry(2, was)), ledgerOf(entry(1, resolved), entry(2, { ...resolved, state: "duplicate", duplicateOf: "GF-0001", history })));
+    expect(linked([step(refined, "duplicate")])).toEqual([]);
+    expect(linked([])).toEqual([{ id: "GF-0002", problem: `${status} → duplicate needs a history item` }]);
+  });
+
   it("history items carry an entry over several steps made since the base, and each step must be allowed", () => {
     expect(change(state("new"), { ...FIXED, history: [step("new", "confirmed"), step("confirmed", "fixed")] })).toEqual([]);
     expect(change(state("new"), { ...FIXED, history: [step("new", "confirmed")] })).toEqual([]);
@@ -169,6 +191,22 @@ describe("Part I P25 checkTransitions: the transitions of PART-I.md §4", () => 
     const was = { ...FIXED, ...link("GF-0001") };
     expect(from(was, { ...FIXED, ...link("GF-0002") })).toEqual([expect.stringContaining("duplicateOf changed from GF-0001 to GF-0002")]);
     expect(from(was, { ...FIXED, ...link("GF-0002"), history: [step("duplicate", "duplicate")] })).toEqual([]);
+  });
+
+  it("a resolved entry linked as a duplicate keeps its status unless another history item changes it", () => {
+    const link = { state: "duplicate", duplicateOf: "GF-0001" };
+    const after = (canonical: Patch, now: Patch) =>
+      checkTransitions(ledgerOf(entry(1, canonical), entry(2, FIXED)), ledgerOf(entry(1, canonical), entry(2, { ...now, ...link }))).map((p) => p.problem);
+    const linked = step("fixed", "duplicate");
+    for (const [canonical, status] of [[REFUTED, "false-positive"], [OPEN, "open"]] as const) {
+      expect(after(canonical, { ...canonical, history: [linked] })).toEqual([
+        `a duplicate's status changed from fixed to ${status}: it needs a history item fixed → ${status}`,
+      ]);
+      expect(after(canonical, { ...canonical, history: [linked, step("fixed", status)] })).toEqual([]);
+    }
+    expect(after(FIXED, { ...FIXED, history: [linked, step("confirmed", "fixed")] })).toEqual([
+      "history item confirmed → fixed does not start where the entry was (duplicate, fixed)",
+    ]);
   });
 
   it("an entry linked without an item may then follow its canonical entry with one, or leave it", () => {

@@ -253,6 +253,17 @@ describe("Part I P25 ledger:lookup", () => {
     expect(ids({})).toEqual([]);
   });
 
+  it.each([
+    ["file", "./"],
+    ["symbol", "()"],
+    ["title", "???"],
+    ["words", "!!!"],
+  ])("refuses a %s that leaves nothing to search for, instead of a wrong answer", (field, value) => {
+    expect(() => ids({ [field]: value })).toThrow(`nothing to search for in the ${field} ${JSON.stringify(value)}`);
+    expect(() => ids({ id: "GF-0001", [field]: value })).toThrow(/nothing to search for/);
+    expect(ids({ id: "GF-0001", [field]: " " })).toEqual(["GF-0001"]); // blank counts as not given
+  });
+
   it("a fingerprint ignores case, punctuation and path style, but not a negation", () => {
     const one = fingerprint({ file: "./src/a.ts", symbol: "cell()", title: "The gate waits." });
     expect(one).toMatch(/^[0-9a-f]{16}$/);
@@ -312,5 +323,19 @@ describe("Part I P25 the registry commands only read", () => {
     expect(() => runRegistry(["lookup", "x", "--limit", "0", ...at], dir)).toThrow(/--limit must be a positive whole number/);
     expect(() => runRegistry(["other"], dir)).toThrow(/usage:/);
     expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  it("lookup prints 10 results as text and gives every one with --json, unless --limit sets the number", () => {
+    dir = mkdtempSync(join(tmpdir(), "nexora-registry-"));
+    const entries = Array.from({ length: 12 }, (_, i) => entry(i + 1, { graphifyKeys: [] }));
+    writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledgerOf(...entries)));
+    const lookup = (...args: string[]) => runRegistry(["lookup", "finding", "--ledger", "ledger.json", ...args], dir);
+    expect(lookup().match(/^GF-/gm)).toHaveLength(10);
+    expect(lookup()).toContain("2 more not shown (--limit).");
+    const json = (...args: string[]) => JSON.parse(lookup("--json", ...args)) as { total: number; results: unknown[] };
+    expect(json()).toMatchObject({ total: 12 });
+    expect(json().results).toHaveLength(12);
+    expect(json("--limit", "3")).toMatchObject({ total: 12 });
+    expect(json("--limit", "3").results).toHaveLength(3);
   });
 });
