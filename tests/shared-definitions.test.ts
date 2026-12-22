@@ -4,6 +4,7 @@
  * and buildPlan normalizes the brief's features once and hands them to every step. The catalog and
  * registry schemas are exactly their types.
  */
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -53,6 +54,21 @@ describe("the catalog and registry schemas and their types", () => {
     const definitions: Equal<Flat<z.output<typeof WorkflowDefinitionSchema>>, Flat<WorkflowDefinition>> = true;
     const registry: Equal<Flat<z.output<typeof DocumentsRegistrySchema>>, Flat<DocumentsRegistry>> = true;
     expect([conditions, definitions, registry]).toEqual([true, true, true]);
+  });
+});
+
+describe("the pipeline diagram of OVERVIEW section 1", () => {
+  it("shows the steps after the profile in the order buildPlan calls them", () => {
+    const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
+    const diagram = /```text\n(brief file[\s\S]*?)```/.exec(read("docs/architecture/OVERVIEW.md"))?.[1] ?? "";
+    const body = /export function buildPlan\([\s\S]*?\n}\n/.exec(read("src/plan/build.ts"))?.[0] ?? "";
+    const steps = ["analyzeGaps", "selectStack", "planWorkflows", "detectDependencies", "mustUseGap", "documentsForWorkflows"];
+    // The first call in the code; in the diagram the step at the head of its line, not a mention in a remark.
+    const inOrder = (at: (step: string) => number): string[] => {
+      for (const step of steps) expect(at(step), step).toBeGreaterThanOrEqual(0);
+      return [...steps].sort((a, b) => at(a) - at(b));
+    };
+    expect(inOrder((step) => diagram.indexOf(`──► ${step}`))).toEqual(inOrder((step) => body.indexOf(`${step}(`)));
   });
 });
 

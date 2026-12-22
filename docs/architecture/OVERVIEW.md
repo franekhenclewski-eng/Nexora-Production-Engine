@@ -25,11 +25,13 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
                                                                                                       │
      buildProfile (classification, features, locales, constraintCapabilities) ◄───────────────────────┘
           │
-          ├──► analyzeGaps ───────────────────────────────────────────────────────────┐
-          ├──► selectStack ──► detectDependencies (reads the profile and the stack) ──┤
-          └──► planWorkflows (catalog YAML, adaptation modes)                         │
-                   └──► documentsForWorkflows (Microsoft 365 registry) ───────────────┤
-                                                                                      ▼
+          ├──► analyzeGaps ─────────────────────────────────────────────────────────────────────────────────┐
+          ├──► selectStack ─────────────────────────────────────────────────────────────────────────────────┤
+          ├──► planWorkflows (catalog YAML, adaptation modes) ──────────────────────────────────────────────┤
+          ├──► detectDependencies (reads the profile, the stack, the features and the planned workflows) ───┤
+          ├──► mustUseGap (constraints.mustUse entries that no part of the plan names, added to the gaps) ──┤
+          └──► documentsForWorkflows (Microsoft 365 registry) ──────────────────────────────────────────────┤
+                                                                                                            ▼
      ProjectPlan (assumptions from the gaps and the stack, readiness from the gaps)
           └──► renderPlanMarkdown / JSON (CLI) ──► execution layer (agents & Skills, run manually today)
 ```
