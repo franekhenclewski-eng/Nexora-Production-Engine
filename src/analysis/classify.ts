@@ -139,17 +139,30 @@ const ONE_SITE =
  * "existing" there. Only at the start of a sentence, or after a spaced dash (" , ", see stripNegatedModernization):
  * further on it may be a service of the client.
  */
-const SITE_REBUILD = new RegExp(`(?:^| [.,] )(?:${REBUILD_LEAD})*${REBUILD} (?:i (?:${REBUILD}|rozbudow[aey]) )?${ONE_SITE}`);
+const SITE_REBUILD = new RegExp(
+  `(?:^| [.,] )(?:${REBUILD_LEAD})*${REBUILD} (?:i (?:${REBUILD}|rozbudow[aey]) )?${ONE_SITE}` +
+    // A finished one ("Przebudowa strony hotelu była w 2022 roku").
+    "(?!(?: (?!(?:ktor[a-z]*|bo|poniewaz|gdyz|zeby|aby) )[a-z0-9]+){0,6} (?:byla|odbyla|zakonczyla|zakonczona|zakonczono|wykonano)(?![a-z]))",
+);
 
 const SITE_WORK = "(?:redesign|rebuild|refresh|revamp|moderni[sz]ation|migration)";
+const SITE_NOUN = "(?:website|online (?:shop|store)|(?<!(?:camp|building|construction|industrial|historic|heritage|work) )site)";
 /**
- * The same in English ("Redesign of the hotel website", "Hotel website redesign"). "Website redesign services" and
- * "Website redesign for small businesses" are what an agency sells.
+ * What follows shows a service for sale ("and SEO agency", "for small businesses", "for a monthly fee"), or work that is
+ * done, refused or regular upkeep. A word that opens a reason ("as it was built in 2012") ends the search.
  */
+const NOT_ORDERED =
+  "(?! and (?!(?:an?|the|our|new) )(?:[a-z0-9]+ ){0,3}(?:agency|company|studio|services?|support packages|packages)(?= |$))" +
+  "(?!(?: (?!(?:as|because|since|which|that|who|whose|where|so|it|one|after|current|old) )[a-z0-9]+){0,8} (?:firms|businesses|industry|sector|fee|was|were|been|done|not|out of scope|every|once)(?![a-z0-9]))";
+/** The same in English: "Redesign of the hotel website", "Redesign our website", "Hotel website redesign". */
 const SITE_REBUILD_ENGLISH = new RegExp(
-  "(?:^| [.,] )(?:(?:a|an|the|our|full|complete|total|planned) )*(?:" +
-    `${SITE_WORK} of (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}(?:website|site|online (?:shop|store))(?= (?:for|of|with|and|to|in|[.,]) |$)|` +
-    `(?:(?!(?:and|for|of|in|on|we|you|that|which|who|does|do|not|no|without|offer(?:s|ing)?|provid(?:es?|ing)|sell(?:s|ing)?|deliver(?:s|ing)?|speciali[sz](?:es|ing)|doing) )[a-z0-9]+ ){0,4}?(?:website|online (?:shop|store)) ${SITE_WORK}(?= (?:(?:for|of) (?:an?|the|our|my) |(?:with|and) |[.,] )|$))`,
+  "(?:^| [.:] |(?<!(?:(?:web|digital|seo|marketing|creative|web design) (?:agency|studio|company)|web ?designer|web developer|freelancer|case study)) , )" +
+    "(?:(?:we|i) (?:want|need|would like|are looking for|am looking for|plan|are planning) )?" +
+    "(?:(?:a|an|the|our|full|complete|total|planned|major|visual|partial|graphic) )*(?:" +
+    `${SITE_WORK} (?:and ${SITE_WORK} )?of (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}${SITE_NOUN}(?=[,:]| (?:for|of|with|and|to|in|from|on|so|into|focused|[.,:]) |$)|` +
+    `(?:to )?(?:redesign|rebuild|refresh|revamp|moderni[sz]e|migrate) (?:the|our|my) (?:(?!(?:and|for|of|in|on) )[a-z0-9]+ ){0,4}?${SITE_NOUN}(?=[,:]| (?:for|of|with|and|to|from|so|[.,:]) |$)|` +
+    `(?:(?!(?:and|for|of|in|on|about|to|with|should|website|site|blog|page|portfolio|future|previous|last|we|you|that|which|who|does|do|not|no|without|offer(?:s|ing)?|promoting|presenting|provid(?:es?|ing)|sell(?:s|ing)?|deliver(?:s|ing)?|speciali[sz](?:es|ing)|doing) )[a-z0-9]+ ){0,4}?${SITE_NOUN} ${SITE_WORK}(?= (?:(?:for|of) (?:an?|the|our|my) |(?:with|and|to|from|project|as|because|since|so) |for (?![^.,:]*(?:[a-z]s|free|less|business)(?![a-z0-9]))|[.,:] )| project$|$))` +
+    NOT_ORDERED,
 );
 
 const BLOG_TERMS = [

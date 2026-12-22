@@ -560,6 +560,20 @@ describe("a Polish purpose that names the rebuild of the site is a modernization
     "Harbour Hotel - website refresh",
     "Company website redesign with a new blog",
     "Migration of the website to a new CMS",
+    "Website redesign for Harbour Hotel",
+    "Website migration from Wix to WordPress",
+    "Rebuild of the website from 2015",
+    "We need a website redesign for our hotel",
+    "Redesign the hotel website",
+    "Rebuild our online shop",
+    "Hotel site redesign",
+    "Website redesign to attract more guests",
+    "Website redesign for a construction company",
+    "Yoga studio - website redesign and new photos",
+    "Website redesign and a new services page",
+    "Website redesign with a price list",
+    "Website redesign as it was built in 2012",
+    "Website redesign because the old one is not readable on phones",
   ])("%s, in English", (purpose) => {
     const plan = planOf(purpose);
     expect(plan.classification).toMatchObject({ type: "modernization", hasExistingSite: true });
@@ -578,11 +592,32 @@ describe("a Polish purpose that names the rebuild of the site is a modernization
     "Hotel website. No website redesign.",
     "Hotel website, no redesign of the website",
     "Hotel website after the redesign of the hotel",
+    "Website redesign and SEO agency",
+    "Website redesign and hosting services",
+    "Website redesign for the hospitality industry",
+    "Website redesign for a monthly fee",
+    "Digital agency - website redesign and SEO",
+    "Freelance web designer - website redesign and maintenance",
+    "Guide to website redesign",
+    "Agency website presenting website redesign and SEO",
+    "Refresh of the camp site",
   ])("%s is a new site, in English", (purpose) => {
     expect(planOf(purpose).classification).toMatchObject({ type: "marketing-site", hasExistingSite: false });
   });
 
+  it.each([
+    "The website redesign for our hotel was completed in 2023.",
+    "Website redesign and migration are out of scope.",
+    "Website migration with redirects is not part of this project.",
+    "Website refresh with new photos every season.",
+    "Przebudowa strony hotelu była w 2022 roku.",
+    "Przebudowa strony zakończona w zeszłym roku.",
+  ])("the note %s orders no rebuild", (notes) => {
+    expect(planOf("Strona hotelu", notes).classification.type).toBe("marketing-site");
+  });
+
   it("the notes are read the same way", () => {
+    expect(planOf("Strona hotelu", "Przebudowa strony hotelu, która była zrobiona w 2015 roku.").classification.type).toBe("modernization");
     expect(planOf("Strona hotelu", "Przebudowa strony hotelu z 2015 roku.").classification.type).toBe("modernization");
     expect(planOf("Strona hotelu", "Hotel jest po przebudowie.").classification.type).toBe("marketing-site");
   });

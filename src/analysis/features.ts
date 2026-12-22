@@ -2180,8 +2180,11 @@ function isPlainFunction(words: readonly string[]): boolean {
 const LOYALTY_NAME = /^(?:(?:customer|online) )?(?:loyalty|rewards?) program(?:me)?s?$|^program(?:u|ow)? lojalnosciow(?:y|ego|ych)$/;
 /** The same refused after its name ("Loyalty programme not needed"; a dash or colon joins the clauses with " | "). */
 const REFUSED_LOYALTY = new RegExp(
-  `^(?:${LOYALTY_NAME.source.replace(/[$^]/g, "")})(?: \\|)? (?:(?:is )?not (?:needed|required|necessary|wanted|planned)|nie(?: jest)? potrzebny|niepotrzebny|nie)$`,
+  `^(?:(?:the|our|a) )?(?:${LOYALTY_NAME.source.replace(/[$^]/g, "")})(?: \\|)? (?:(?:is )?not (?:needed|required|necessary|wanted|planned)|isn['’]?t (?:needed|required|necessary|planned)|not (?:now|yet)|no|nie(?: jest)? potrzebny|niepotrzebny|zbedny|na razie nie|nie)(?: (?:for now|yet|at launch|na razie))?$`,
 );
+
+/** A refused list that holds a loyalty programme ("No loyalty programme or newsletter"). */
+const LOYALTY_LIST = /^(?:no|without|bez|brak) (?=.*(?:loyalty program|program(?:u|ow) lojalnosciow))(.+)$/;
 
 /** A plain refusal has at most this many clauses and things in each, which also bounds the time a long text takes. */
 const MAX_REFUSED_ITEMS = 10;
@@ -2274,7 +2277,8 @@ function plainRefusal(clause: string): PlainRefusal | undefined {
     const genitive = GENITIVE_REFUSAL.exec(part);
     const before = (genitive?.[1] ?? "").split(" ").filter(Boolean);
     const refused = REFUSAL.exec(part)?.[1] ?? (before.every((word) => SITE_WORD.test(word)) ? genitive?.[2] : undefined);
-    const items = refused === undefined ? undefined : plainlyRefused(refused.split(" "));
+    const listed = refused ?? LOYALTY_LIST.exec(part)?.[1];
+    const items = listed === undefined ? undefined : plainlyRefused(listed.split(" "));
     if (items === undefined) return undefined;
     kept.push(...before);
     spans.push(...items.map((words) => ({ words, context: words, manner: false })));
@@ -3213,7 +3217,7 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
       languageCodes(source) !== undefined
         ? ["multilingual"]
         : matchCapabilities(prepared.text).filter((capability) => !language || capability !== "multilingual");
-    const refusedOnly = prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text);
+    const refusedOnly = !prepared.onSitePayment && (prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text));
     const standardPage =
       capabilities.length === 0 &&
       !refusedOnly &&

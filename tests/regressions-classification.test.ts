@@ -2949,6 +2949,13 @@ describe("a loyalty programme is bespoke work, a page about it is not", () => {
     },
   );
 
+  it.each(["Pay on arrival, no hidden fees", "Cash only, no app", "Płatność na miejscu, bez aplikacji", "Bez kalkulatora, płatność na miejscu"])(
+    "%s stays a page, whatever it refuses beside the payment",
+    (source) => {
+      expect(kindOf(classify(source))).toBe("page");
+    },
+  );
+
   it.each([
     "No loyalty programme",
     "Without a loyalty program",
@@ -2959,6 +2966,12 @@ describe("a loyalty programme is bespoke work, a page about it is not", () => {
     "Brak programu lojalnościowego",
     "Nie chcemy programu lojalnościowego",
     "Program lojalnościowy niepotrzebny",
+    "No loyalty programme or newsletter",
+    "Bez programu lojalnościowego ani bloga",
+    "Loyalty programme - no",
+    "Our loyalty programme is not needed",
+    "Loyalty programme not needed for now",
+    "Program lojalnościowy - na razie nie",
   ])("%s is excluded", (source) => {
     expect(classify(source)).toMatchObject({ capabilities: [], standardPage: false, custom: false, excluded: true });
   });
