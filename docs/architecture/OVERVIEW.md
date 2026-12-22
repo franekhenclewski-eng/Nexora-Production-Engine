@@ -153,8 +153,8 @@ misread it:
   alternatives without what it rules out ("Next.js, not WordPress"), and the required frameworks they replace. Only a
   plain text is read so: platform names, tools, separators and neutral words, with refusals and moves of bare names
   (`readStack`). Any other text ("Currently on Wix", "no paid WordPress plugins", "WordPress only for the blog") stays
-  the framework's wording, chooses and contradicts nothing, and gives the `important` gap `preferred-stack-unclear` when
-  it names a platform. A refused tool or host ("No Vercel") gives that gap too, next to any conflict.
+  the framework's wording, chooses, rules out and contradicts nothing, and gives the `important` gap `preferred-stack-unclear` when
+  it names a platform. A refused tool, language or host ("No Vercel") gives that gap too, next to any conflict.
   `frameworksUsedWithPreferred` — the required frameworks a preferred stack without one of its own ("TypeScript and
   Tailwind CSS") is used with. Read by stack selection and the `preferred-stack-conflict` gap, so they never disagree. `excludedPlatforms` adds the commerce
   platform a migration leaves to what is ruled out: neither the stack nor the dependencies recommend one of them.
