@@ -65,20 +65,20 @@ be resolved safely within Part I is recorded as an explicit dependency for a lat
 | #3 | Gate: count a head review whose findings are all carried over and resolved (outside the audit's scope; started before Part I) | Merged on 2026-12-21 (994a77e) |
 | P1 | Roadmap renumbering (Stage 0 + Parts), measurable exit criteria and stage dependencies, this document | Merged on 2026-12-21 as PR #5 (2663788) |
 | P2 | docs: accuracy corrections | Merged on 2026-12-21 as PR #6 (cfc0595) |
-| P3 | agents/skills: instruction corrections | In progress |
-| P4 | docs: M365 client-data and privacy | In progress |
-| P5 | test: catalog agent/skill references from .claude | In progress |
-| P6 | test: golden example plans and new examples | In progress |
-| P7 | test: STATUS ledger per-status counts | In progress |
-| P8 | brief: input hardening | In progress |
-| P9 | report: Markdown inline escaping | In progress |
-| P15 | triage-cli: error context and BOM | In progress |
-| P19 | check-policy: require Verify steps and pin scripts | In progress |
-| P20 | ci: checkout persist-credentials false and dev-inclusive audit | In progress |
-| P21 | ci: dependabot configuration | In progress |
+| P3 | agents/skills: instruction corrections | Merged on 2026-12-22 as PR #7 (179986f) |
+| P4 | docs: M365 client-data and privacy | Merged on 2026-12-22 as PR #7 (179986f) |
+| P5 | test: catalog agent/skill references from .claude | Merged on 2026-12-22 as PR #7 (179986f) |
+| P6 | test: golden example plans and new examples | Merged on 2026-12-22 as PR #7 (179986f) |
+| P7 | test: STATUS ledger per-status counts | Merged on 2026-12-22 as PR #7 (179986f) |
+| P8 | brief: input hardening | Merged on 2026-12-22 as PR #7 (179986f) |
+| P9 | report: Markdown inline escaping | Merged on 2026-12-22 as PR #7 (179986f) |
+| P15 | triage-cli: error context and BOM | Merged on 2026-12-22 as PR #7 (179986f) |
+| P19 | check-policy: require Verify steps and pin scripts | Merged on 2026-12-22 as PR #7 (179986f) |
+| P20 | ci: checkout persist-credentials false and dev-inclusive audit | Merged on 2026-12-22 as PR #7 (179986f) |
+| P21 | ci: dependabot configuration | Merged on 2026-12-22 as PR #7 (179986f) |
 | P22 | guard: destructive local git operations | In progress |
-| P23 | ledger: unambiguous test evidence | In progress |
-| P24 | ledger: schema Phase A | In progress |
+| P23 | ledger: unambiguous test evidence | Merged on 2026-12-22 as PR #7 (179986f) |
+| P24 | ledger: schema Phase A | Merged on 2026-12-22 as PR #8 (1a0fc71) |
 | P25 | ledger: registry tooling | In progress |
 | P26 | ledger: back-fill | In progress |
 | P27 | gate: posted commits in heads | In progress |
