@@ -990,14 +990,36 @@ describe("001: the CMS layer keeps the CMS the client names", () => {
     "Django instead of PHP",
     "Next.js, no Python",
     "Next.js, bez Ruby",
+    "Medusa, no PHP",
   ])('"%s" is plain: no framework of the plan brings the refused language', (preferredStack) => {
     const plan = planOf({ preferredStack }, ["Contact form", "Blog"]);
     expect(plan.gaps.map((gap) => gap.id)).not.toContain("preferred-stack-unclear");
     expect(plan.stack.language).toBe(preferredStack.startsWith("Django") ? "Python" : "TypeScript");
   });
 
-  it('must not regress: "WordPress, no PHP" is asked about', () => {
-    expect(planOf({ preferredStack: "WordPress, no PHP" }, ["Contact form"]).gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  it.each<[string, string[]]>([
+    ["WordPress, no PHP", []],
+    ["WooCommerce, no PHP", []],
+    ["PrestaShop, no PHP", []],
+    ["Saleor, no Python", []],
+    ["Bez PHP", ["PrestaShop"]],
+    ["Next.js, no PHP", ["Magento 2"]],
+    ["Bez PHP", ["Symfony"]],
+    ["No Python", ["Flask"]],
+    ["No Ruby", ["Ruby on Rails"]],
+    ["No PHP", ["PHP 8"]],
+    // A platform whose language the engine does not know.
+    ["Next.js + Shopify, no PHP", []],
+    ["Next.js, no PHP", ["Contentful"]],
+    ["Next.js, no PHP", ["No WordPress"]],
+  ])('"%s" with mustUse %j is asked about: a platform it names may use the refused language', (preferredStack, mustUse) => {
+    const plan = planOf({ preferredStack, mustUse }, ["Online shop"]);
+    expect(plan.gaps.map((gap) => gap.id)).toContain("preferred-stack-unclear");
+  });
+
+  it('"Next.js, no PHP" is plain next to a constraints.mustUse that refuses PHP too', () => {
+    const plan = planOf({ preferredStack: "Next.js, no PHP", mustUse: ["No PHP"] }, ["Contact form"]);
+    expect(plan.gaps.map((gap) => gap.id)).not.toContain("preferred-stack-unclear");
   });
 
   it("asks about a refused language that a required framework brings", () => {
