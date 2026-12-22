@@ -19,7 +19,8 @@ function repeated(what: string, values: readonly string[]): string[] {
  * Where the parts of a plan contradict each other. With the bundled catalog buildPlan never writes such a
  * plan; an edited one can be. With an injected catalog that lacks a bundled workflow it can write one: a
  * dependency then names a workflow that is not planned, and refusing it is right. Only what is listed here is
- * checked: a gap, feature or catalog workflow removed together with every reference to it is not noticed.
+ * checked. Not noticed are, for example, an assumption or validation entry removed or edited, one of several
+ * non-blocking gaps removed, and a catalog workflow removed together with every reference to it.
  */
 function disagreements(plan: ProjectPlan): string[] {
   const problems: string[] = [];

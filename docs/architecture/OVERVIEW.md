@@ -117,9 +117,10 @@ the agreement below, and lists what is wrong:
 - each feature in exactly one class, its capabilities in the profile, and one generated workflow per custom feature;
 - the project type and the existing site, which the classification and the profile both give.
 
-It does not notice a gap, assumption, feature, validation entry or catalog workflow removed together with every
-reference to it. A refused plan is not repaired; plan the brief again. Such a program also builds nothing from a plan
-whose `readiness` is `blocked`.
+It compares nothing else. For example, it does not notice an assumption or validation entry removed or edited; a
+dependency, a feature with a capability or one of several non-blocking gaps removed; another stack; or a catalog
+workflow removed together with every reference to it. A refused plan is not repaired; plan the brief again. Such a
+program also builds nothing from a plan whose `readiness` is `blocked`.
 
 Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
