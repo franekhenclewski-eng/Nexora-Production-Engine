@@ -150,8 +150,8 @@ the assessment is done.
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, re-checked by normalizing each quoted phrase on 2026-12-22 on all Part I packages, with P12 up to its
-  commit bbaf2f5, and @@AFTER-MERGE:commit and result of the same re-check with P12's last commits, the preferredStack and hosting examples below included@@:
+  misreadings, re-checked on 2026-12-22 on the final code of all Part I packages (c643908) by normalizing each quoted
+  phrase, and by planning the `preferredStack` and hosting examples below; each still gives the stated result:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
   - a booking followed by "order … online" for something not sold also becomes e-commerce ("Book an appointment and order
@@ -169,8 +169,8 @@ the assessment is done.
 - Refusals and contradictions exclude or block only in plain wording; details and examples are in `PART-I.md` §2, rows
   001 to 003. A refusal the vocabulary does not know ("No pop-ups") stays a custom feature. A contradiction in other
   words is asked about, not blocked, and a few give no gap. A `preferredStack` that is not plain ("skip WordPress")
-  chooses nothing: the plan shows the client's words as the framework and asks. A framework that the given hosting
-  cannot run gives no gap (Stage II).
+  chooses and rules out nothing: the plan shows the client's words as the framework and asks, and a platform the text
+  refuses may still be recommended. A framework that the given hosting cannot run gives no gap (Stage II).
 - The engine does not check that `project.slug` is unique, and `engineVersion` does not change with each rule change, so
   it does not identify the commit that made a plan ([OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract").
 - Recurrences, reopened findings and duplicates are recorded and checked by tested code, but no real case has occurred
