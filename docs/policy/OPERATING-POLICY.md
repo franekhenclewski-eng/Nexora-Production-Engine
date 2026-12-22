@@ -22,6 +22,7 @@
 | Amended   | 2026-12-20 — §2.3/§2.5/§3/§7/§8a/§11: **full merge autonomy**, on the user's explicit instruction (given in Polish: full autonomy, change §2.5 to achieve it and remove what was there only to cover the go-ahead rule, so that the user's confirmation is not needed). The agent merges every ready PR it opened into `main` itself through `npm run merge-pr`, permission-core PRs included, with no go-ahead from the user; the go-ahead machinery is removed (the permission-core condition and its protected paths, the `--user-authorized` option, the go-ahead PR comment, the ledger's `independentReviews` and the report's go-ahead paragraph); a new gate condition: the PR was opened by the account the gate runs as (a PR opened by anyone else is left to the user). PR #2 is the last PR opened by the agent that the user merges by hand. Gate integrity compares only the three gate files with `main`'s, so a PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper `scripts/merge-pr.mjs` and `merge-pr` script would decide which gate runs; so the agent runs `npm run merge-pr` only from a checkout of `main`'s commit |
 | Amended   | 2026-12-21 — §2.5: a completed Graphify review of the head whose verdict reports findings, without an inline-findings review of the head, counts as a settled review of the head only when every finding it reports was carried from earlier reviews of the PR (its "Since the last review: X of Y fixed, Z open" line and its findings line read, the findings total at most Z, every Graphify verdict on the PR's commits, superseded runs and the head's included, made for this PR, concluded success or neutral, and either posted by an inline-findings review of its commit that belongs to it, clean, or itself only carrying findings, so every carried finding was posted, every verdict read numbered by Graphify ("Review N · last reviewed `<commit>`", its own commit) with the numbers exactly 1 to N and the head's review N, so no review of a commit force-pushed away or of another PR is missing, the verdicts chaining (each one's Y the bugs of the one before it), no run on any commit of the PR, the head included, still queued or running, no earlier verdict settling and no commit whose newest Graphify run is the placeholder, Z no more than the distinct findings Graphify posted on the PR's earlier commits or in an earlier review of the head, and every finding on the PR resolved in the ledger); anything unreadable or any new finding keeps the refusal (PR #2's head a46cac6), on the user's instruction to do what the agent recommended |
 | Amended   | 2026-12-22 — §2.3/§8a: PR scope widened, on the user's explicit instruction (given in Polish: change it permanently so that the agent may join topics into larger PR bundles, because the serial review and merge waits make the work artificially slow). A PR carries one concrete topic or a bundle of topics that do not depend on each other; dependent and risky changes keep their own PR; the new-topic sentence says which PR or bundle the topic joins |
+| Amended   | 2026-12-22 — §2.5/§3: after every merge the agent cleans up the branches that are no longer used, on the user's explicit instruction (given in Polish: clean up unused branches after every PR, permanently, to save space). It replaces the rule to keep the feature branch; which branches, how, and which ones never, is in §2.5 |
 
 This policy supplements, and never weakens, the safety rules of the execution environment
 (e.g. Claude Code harness rules). Where the environment imposes a stricter rule, the stricter rule wins.
@@ -222,10 +223,23 @@ rewriting history. A failing condition is fixed and the command re-run; a retrya
 running, exit code 3) is waited for; an external blocker follows §5.
 
 After the merge: verify CI on `main` for the merge commit, report the stage (§8a) with status `MERGED — VERIFIED`
-(§7), and keep the feature branch (deleting branches still needs authorization, §3). Nothing about the PR's
+(§7), and clean up the unused branches (below). Nothing about the PR's
 Graphify review is left for after the merge: Graphify does not review a merged PR, so every change in it was
 covered before the merge (by Graphify's review of the head, or by its review of an older commit after which only
 the ledger changed), and the report names which (§11).
+
+**Branch cleanup after every merge** (user decision, 2026-12-22). Once CI on `main` is verified for the merge
+commit, the agent removes what the merged PR no longer needs:
+- the PR's remote branch: GitHub deletes it on merge (the repository's "Automatically delete head branches"
+  setting); the agent checks that it is gone;
+- local branches whose every commit is in `origin/main`, with their worktrees, using only the forms that refuse to
+  lose work: `git branch -d` and `git worktree remove` without `--force`; `git fetch --prune` drops the stale
+  remote-tracking references.
+
+At the end of every stage or Part the agent lists the branches that remain. Never deleted: `main`; the head branch of
+an open PR; a branch with commits that are not in `main`; a branch that someone else created or that the agent
+cannot identify as its own. A dead remote branch that GitHub did not delete is named in the report and left in place
+(§3); the deny rules and the guard hook keep refusing remote branch deletion.
 
 **Removed with the go-ahead** (user decision, 2026-12-20). Until then a PR that changed the permission core (the
 policy, the `.claude` settings, the hook, `check:policy`, `ci.yml`, the gate and what decides the code it runs) needed
@@ -250,7 +264,7 @@ the review before every push, and the denied raw merge commands. The user may st
 | ---------------------------------------------------- | -------------------------------------------------------- |
 | Force-push (`--force`, `--force-with-lease`)          | Including on own feature branches with shared history.   |
 | Rewriting shared Git history (rebase/amend of pushed commits, filter-repo) |                                     |
-| Deleting important remote branches                    |                                                          |
+| Deleting important remote branches                    | GitHub removes a finished PR's head branch by itself (§2.5). |
 | Deleting or overwriting another workflow's or person's work |                                                    |
 | **Merging into `main` other than through §2.5** (raw merge commands, the UI, bypassing rules, pending/failed checks, open Graphify findings), or into any other protected branch | A technically ready PR is merged only by the §2.5 gate (permission-core PRs included, with no go-ahead); a PR opened by another account is left to the user. |
 | Destructive repository cleanup; resetting important history |                                                    |

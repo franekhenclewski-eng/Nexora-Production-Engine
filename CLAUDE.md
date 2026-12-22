@@ -33,6 +33,9 @@ development lifecycle proceeds autonomously.
   of `main`'s commit, never from the PR branch: gate integrity compares only the three gate files with `main`'s, so a
   PR's own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and
   `merge-pr` script would decide which gate runs (NEXORA-OP-1 §2.5).
+- **After every merge, clean up the unused branches:** check that GitHub deleted the PR's branch, and remove local
+  branches and worktrees that are fully in `origin/main`, only with `git branch -d` and `git worktree remove` (no
+  `--force`); never `main`, an open PR's branch, unmerged work or someone else's branch (NEXORA-OP-1 §2.5).
 - **Ask the user only for:** money, credentials/security boundaries, irreversible or production operations,
   external communication on the user's behalf, legal commitments, critical uncertainty (NEXORA-OP-1 §4).
   Then follow the critical-blocker protocol (§5): stop only the risky operation, keep working on the rest.

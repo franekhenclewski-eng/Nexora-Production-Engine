@@ -47,4 +47,4 @@ Permissions: `NEXORA-OP-1` (docs/policy/OPERATING-POLICY.md). Procedure: docs/wo
     the head's still settles]). When more than the ledger changed since the reviewed commit: exit 3
     while Graphify's run on the head is queued or in progress, exit 1 after that (step 7). Afterwards verify CI on
     `main` for the merge commit and report `MERGED — VERIFIED`, naming the review that covered the head; nothing is
-    left for after the merge (NEXORA-OP-1 §11).
+    left for after the merge (NEXORA-OP-1 §11). Then clean up the unused branches (NEXORA-OP-1 §2.5).

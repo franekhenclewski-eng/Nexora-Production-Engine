@@ -303,6 +303,28 @@ describe("NEXORA-OP-1 §2.5: full merge autonomy (user decision, 2026-12-20)", (
     expect(claude).not.toMatch(/\*\*One concrete topic per PR\*\*/);
   });
 
+  it("branch cleanup (2026-12-22): every merge is followed by it, and it can lose no work", () => {
+    const rows = amendedRows(POLICY).filter((row) => /2026-12-22 — §2\.5\/§3: after every merge the agent cleans up/.test(row));
+    expect(rows).toHaveLength(1);
+    const policy = norm(POLICY);
+    expect(policy).toContain("local branches whose every commit is in `origin/main`");
+    expect(policy).toContain("`git branch -d` and `git worktree remove` without `--force`");
+    expect(policy).toContain(
+      "Never deleted: `main`; the head branch of an open PR; a branch with commits that are not in `main`; a branch that someone else created or that the agent cannot identify as its own.",
+    );
+    // Every document that restates the after-merge steps has the cleanup and not the rule it replaced.
+    for (const file of [
+      "docs/policy/OPERATING-POLICY.md",
+      "CLAUDE.md",
+      "docs/workflows/PR-LIFECYCLE.md",
+      ".claude/skills/nexora-pr-lifecycle/SKILL.md",
+    ]) {
+      const text = norm(read(file));
+      expect(text, file).toMatch(/clean up the unused branches/);
+      expect(text, file).not.toMatch(/and keep the feature branch|Keep the feature branch\./);
+    }
+  });
+
   it("the one-topic Amended row names only §2.3 and §8a as amended (§11 is referenced, not amended)", () => {
     const rows = amendedRows(POLICY).filter((row) => /one concrete topic per PR/.test(row));
     expect(rows).toHaveLength(1);

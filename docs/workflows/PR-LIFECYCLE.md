@@ -132,7 +132,9 @@ it (NEXORA-OP-1 §2.5, §11).
 2. `npm run merge-pr -- <n> --head <sha>` — re-checks everything, merges exactly that head SHA (a merge commit by
    default) and confirms the PR is merged.
 3. Verify CI on `main` for the merge commit (`gh api repos/{owner}/{repo}/commits/<merge sha>/check-runs`), then
-   report the stage with status `MERGED — VERIFIED`. Keep the feature branch.
+   report the stage with status `MERGED — VERIFIED`. Then clean up the unused
+   branches: check that GitHub deleted the PR's branch, and remove the local branches and worktrees that are fully in
+   `origin/main` with `git branch -d` and `git worktree remove`, never with `--force` (NEXORA-OP-1 §2.5).
 4. Nothing about Graphify is left for after the merge: Graphify does not review a merged PR. The report states
    which review covered the head — Graphify's own, or Graphify's review of an older commit, an ancestor of the head,
    after which only the ledger changed (naming that commit) (NEXORA-OP-1 §11).
