@@ -57,17 +57,40 @@ function isPlanOf(plan: ProjectPlan, text: string): boolean {
   return project.heading === undefined ? project.name === plan.project.name : project.heading === renderPlanMarkdown(plan).split("\n", 1)[0];
 }
 
+/** Runs a step that makes a file only where none is; false when one is there. */
+function made(step: () => void): boolean {
+  try {
+    step();
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  }
+}
+
 /** Gives a finished file its name when nothing has that name yet; false when something does. */
 function publish(temporary: string, target: string): boolean {
   try {
-    linkSync(temporary, target);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? "";
-    if (code === "EEXIST") return false;
-    // Not every file system has hard links. Whatever else is wrong, the renaming meets it, too.
+    return made(() => linkSync(temporary, target));
+  } catch {
+    // Not every file system has hard links. An empty file takes the name where nothing has it, and the plan replaces
+    // that file. A run that comes between the two takes the empty file for a free one. Whatever else is wrong, this
+    // meets it, too.
+    if (!made(() => writeFileSync(target, "", { flag: "wx", mode: 0o600 }))) return false;
     renameSync(temporary, target);
+    return true;
   }
-  return true;
+}
+
+/** The text at the path the plan goes to, as `currentText` reads it; nothing is written where that fails. */
+function textToReplace(path: string): string | undefined {
+  try {
+    return currentText(path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === undefined) throw error;
+    throw new Error(`Cannot write the plan to ${path} (${code}): the path cannot be read, so nothing was written`, { cause: error });
+  }
 }
 
 /**
@@ -76,7 +99,7 @@ function publish(temporary: string, target: string): boolean {
  * read-only; a link to a plan stays a link.
  */
 export function writePlanFile(path: string, output: string, plan: ProjectPlan): void {
-  const current = currentText(path);
+  const current = textToReplace(path);
   if (current === undefined && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
     throw new Error(`Cannot write the plan to ${path}: it is a link to a file that does not exist`);
   }

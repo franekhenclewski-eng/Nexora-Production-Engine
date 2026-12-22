@@ -1995,7 +1995,8 @@ function stripTrailingNegation(clause: string): {
     spans: [
       {
         words: before.slice(start),
-        context: before.slice(start),
+        clause: before.slice(start),
+        start: 0,
         manner: false,
       },
     ],
@@ -2059,6 +2060,14 @@ function waivesRequirementOnly(negatedWords: readonly string[]): boolean {
   );
 }
 
+/** Index of the last word at which one of the patterns begins, which all start at a word; -1 when none does. */
+function lastWordAt(text: string, patterns: readonly RegExp[]): number {
+  const starts = patterns.map((pattern) => [...text.matchAll(new RegExp(pattern.source, "g"))].at(-1)?.index ?? -1);
+  const start = Math.max(...starts);
+  // The match may begin with the space before its first word.
+  return start < 0 ? -1 : text.slice(0, start + 1).split(" ").length - 1;
+}
+
 /**
  * Remove negated capability wording ("no online payments", "bez logowania") from a normalized clause.
  * `spans` holds the negated words of each negation (without the negator), except a waived
@@ -2072,6 +2081,10 @@ function stripLeadingNegations(clause: string): {
   const words = clause.split(" ").filter(Boolean);
   const kept: string[] = [];
   const spans: NegatedSpan[] = [];
+  // Looked up once, and only when an account is waived: a long clause may waive one again and again.
+  let shoppingAt: number | undefined;
+  const shopsAfter = (index: number): boolean =>
+    (shoppingAt ??= lastWordAt(words.join(" "), [SHOPPING_VERB, BROWSE_SHOP])) > index;
   let negated = false;
   for (let index = 0; index < words.length; index++) {
     const word = words[index] ?? "";
@@ -2092,14 +2105,14 @@ function stripLeadingNegations(clause: string): {
         SHOPPING_VERB.test(
           words.slice(Math.max(0, index - 2), index).join(" "),
         ) ||
-        SHOPPING_VERB.test(words.slice(index + 1).join(" ")) ||
-        BROWSE_SHOP.test(words.slice(index + 1).join(" ")))
+        shopsAfter(index))
     ) {
       kept.push("online");
     } else {
       spans.push({
         words: words.slice(index + 1, end + 1),
-        context: words.slice(index + 1),
+        clause: words,
+        start: index + 1,
         manner:
           (word === "without" || word === "bez") &&
           kept.some(
@@ -2114,14 +2127,16 @@ function stripLeadingNegations(clause: string): {
   return { text: kept.join(" "), negated, spans };
 }
 
-/** Words a negation covers (without the negator), and the clause from their start on. */
+/** Words a negation covers (without the negator), and their place in their clause. */
 interface NegatedSpan {
   words: string[];
   /**
-   * The negated words and the rest of their clause: capability wording may run past the negation's
-   * scope ("No newsletter sign-up" negates "newsletter sign"; "sign up" is still wording).
+   * The words of the clause, in which the negated ones begin at `start`: capability wording may run past the negation's
+   * scope ("No newsletter sign-up" negates "newsletter sign"; "sign up" is still wording). Not copied, as a long
+   * clause may hold thousands of negations.
    */
-  context: string[];
+  clause: readonly string[];
+  start: number;
   /**
    * True when "without"/"bez" follows the wanted thing in its clause ("Contact form without login",
    * "Pobieranie cennika bez logowania"): the negation says how that thing works.
@@ -2272,9 +2287,9 @@ function negatesWholeClause(clause: string, hyphenated: boolean): boolean {
 /** The verb of a refusal in a normalized sentence. "We don't have" states what is, so it is none. */
 const REFUSING_VERB =
   "(?:(?:do|does|should)(?: not|n['’]?t) (?:want|need|build|add|include)|(?:will not|won['’]?t) (?:want|need|have|build|add|include))(?: to (?:have|build|add|include))?|nie (?:chce|chcemy|bedzie|potrzebuje|potrzebujemy|zycze sobie|zyczymy sobie)(?: miec)?";
-/** What may stand before it: the client or the site as its subject, and a courtesy or a time. */
+/** What may stand before it: the client or the site as its subject, and a courtesy or a time. At most 24 of these, or a row of "i" is read again from each of them. */
 const REFUSING_SUBJECT =
-  "(?:(?:at this stage|for now|we|i|please|really|definitely|still|also|currently|the|our|this|new|website|site|project) )*";
+  "(?:(?:at this stage|for now|we|i|please|really|definitely|still|also|currently|the|our|this|new|website|site|project) ){0,24}";
 /**
  * A refusal in a sentence: group 1 is what is refused. The English "We don't need translations" is none, as the
  * client may deliver them; "Nie potrzebujemy tłumaczeń" is one, like "Bez tłumaczeń".
@@ -2322,7 +2337,7 @@ function plainRefusal(clause: string, isPlain: IsPlain): PlainRefusal | undefine
     const items = listed === undefined ? undefined : plainlyRefused(listed.split(" "), isPlain);
     if (items === undefined) return undefined;
     kept.push(...before);
-    spans.push(...items.map((words) => ({ words, context: words, manner: false })));
+    spans.push(...items.map((words) => ({ words, clause: words, start: 0, manner: false })));
   }
   return { text: kept.join(" "), spans };
 }
@@ -2759,10 +2774,14 @@ function termWordIndexes(text: string, terms: readonly string[]): number[] {
   const indexes: number[] = [];
   if (!hasTerm(text, terms)) return indexes;
   for (const term of terms) {
+    // The spaces before a match, counted on from the match before it.
+    let at = 0;
+    let spaces = 0;
     for (const match of text.matchAll(
       new RegExp(cachedTerm(term).source, "g"),
     )) {
-      indexes.push(text.slice(0, match.index).split(" ").length - 1);
+      for (; at < match.index; at++) if (text[at] === " ") spaces++;
+      indexes.push(spaces);
     }
   }
   return indexes;
@@ -3460,18 +3479,19 @@ function capabilityWords(text: string): ReadonlySet<number> {
 const LONGEST_TERM = Math.max(...PLAIN_GROUPS.flatMap(([, terms]) => terms.map((term) => term.split(" ").length)));
 
 /**
- * The covered words of a span's context (`coveredWords`: capabilityWords), right up to the first word after the span that is not covered (`next`). Only
- * that much of the context is read: read whole for every negation, a clause full of them takes quadratic time.
+ * The covered words of a clause from a span's start on (`coveredWords`: capabilityWords), right up to the first word after
+ * the span that is not covered (`next`). Only that much of the clause is read: read whole for every negation, a clause
+ * full of them takes quadratic time.
  */
 function coveredFromSpan(
-  { words, context }: NegatedSpan,
+  { words, clause, start }: NegatedSpan,
   coveredWords: (text: string) => ReadonlySet<number>,
 ): { covered: ReadonlySet<number>; next: number } {
   for (let reach = words.length + LONGEST_TERM; ; reach *= 2) {
-    const covered = coveredWords(context.slice(0, reach).join(" "));
+    const covered = coveredWords(clause.slice(start, start + reach).join(" "));
     let next = words.length;
     while (covered.has(next)) next++;
-    if (reach >= context.length || next + LONGEST_TERM <= reach) return { covered, next };
+    if (start + reach >= clause.length || next + LONGEST_TERM <= reach) return { covered, next };
   }
 }
 
@@ -3486,12 +3506,12 @@ function coveredFromSpan(
 function negatesWholeCapability(span: NegatedSpan, coveredWords: (text: string) => ReadonlySet<number>): boolean {
   const { covered, next } = coveredFromSpan(span, coveredWords);
   if (namesTranslationsOf(span.words)) return false;
-  const complement = span.context[next] ?? "";
+  const complement = span.clause[span.start + next] ?? "";
   if (COMPLEMENT_PREPOSITIONS.has(complement) || PURPOSE_MARKERS.has(complement)) {
-    const rest = span.context.slice(next + 1);
-    for (const [at, word] of rest.entries()) {
+    for (let at = span.start + next + 1; at < span.clause.length; at++) {
+      const word = span.clause[at] ?? "";
       if (NEGATION_BREAKS.has(word)) break;
-      if (NON_NARROWING_WORD.test(word) && ONE_PLACE.test(rest[at + 1] ?? ""))
+      if (NON_NARROWING_WORD.test(word) && ONE_PLACE.test(span.clause[at + 1] ?? ""))
         return false;
       if (
         !GENERIC_NEGATED_WORD.test(word) &&

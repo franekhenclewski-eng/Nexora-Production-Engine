@@ -83,6 +83,18 @@ describe("planning time", () => {
     expect(planningTime(notes(20_000))).toBeLessThan(8 * short + 300);
   });
 
+  it.each([
+    ["marks", "!"],
+    ["the word i", "i "],
+    ["a word of buying", "buy "],
+    ["a waived account", "login no "],
+  ])("grows with the length of notes that repeat %s", { timeout: 60_000 }, (_, repeated) => {
+    const notes = (length: number): ProjectBrief => brief(["Blog"], { notes: `${repeated.repeat(length).slice(0, length - 1)}x` });
+    const [short, long] = bestTimes(notes(5000), notes(20_000));
+    // Four times the text. When each mark or word had the row read again, it took nine times as long and more.
+    expect(long).toBeLessThan(6 * short + 50);
+  });
+
   it("the largest list of ordinary features is planned within five seconds", () => {
     expect(planningTime(features(PLAIN, " ", 200, 2000))).toBeLessThan(5000);
   });

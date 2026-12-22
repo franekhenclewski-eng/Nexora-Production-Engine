@@ -28,7 +28,7 @@ const MODERNIZATION_STEMS = "(?:redesign|moderni|refresh|migrat|migrac|rebuild|r
  */
 function normalizedSentences(text: string): string[] {
   return text
-    .split(/\n|[.!?;]+(?=\s|$)/)
+    .split(/\n|(?<![.!?;])[.!?;]+(?=\s|$)/)
     .map(normalizeText)
     .filter((sentence) => sentence.length > 0);
 }

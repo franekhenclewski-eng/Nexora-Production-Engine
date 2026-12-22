@@ -193,7 +193,7 @@ its fields, and both are kept and passed on, so replacing it in one output would
 | Plan | `buildPlan` validates the brief again; `readPlan` and `verifyPlan` refuse a plan whose brief holds one |
 | Messages | No message quotes a refused value, an unknown field that does not look like a field name, or the line of a syntax error; they name the place |
 | Report | It does not repeat the notes, and it leaves the query out of the address of the existing website |
-| Files | `plan --out` writes the plan in one step, readable by its owner only, and does not replace a file that is no plan of the same project: one with its slug and, unless the brief states `project.slug`, its name. A plan made read-only is not replaced, and a link to a missing file is refused. Two runs that replace the same existing plan at the same moment are not told apart: the last one stays. When a brief is refused, the command says that an earlier plan at that path is still there |
+| Files | `plan --out` writes the plan in one step, readable by its owner only, and does not replace a file that is no plan of the same project: one with its slug and, unless the brief states `project.slug`, its name. A plan made read-only is not replaced, nor is a file that cannot be read, and a link to a missing file is refused. Where the file system has no hard links, an empty file takes the name first and the plan then replaces it: a run that is killed between the two leaves the empty file, and of two runs that make the same new file at that moment one can replace the plan of the other. Two runs that replace the same existing plan at the same moment are not told apart: the last one stays. When a brief is refused, the command says that an earlier plan at that path is still there |
 
 **What is recognized:**
 
@@ -260,7 +260,7 @@ the first generated project, and part of the completion condition of Stage II Pa
 | Configuration | None per project; the catalog and the registry are shared and only read | Settings are in the project's repository; a project changes no shared file |
 | Environment and credentials | The engine reads no environment variable; `.env` files are git-ignored here | Each project has its own ignored `.env` and a committed `.env.example` without values; no value of another project or of this repository reaches its build |
 | Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` finds a root `projects/` folder and a generated plan, not a client's brief | A client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` renames into place | Each run uses its own temporary folder and removes it, also after a failure |
+| Temporary files | Planning writes none except the file `plan --out` puts into place | Each run uses its own temporary folder and removes it, also after a failure |
 | Guard rails | They cover this repository only (NX-AUD-008) | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 
 ### Assessment of `buildPlan`
@@ -309,8 +309,14 @@ Measured on 2026-12-22 on one shared 4-core machine, so only the order of magnit
 A refusal now reads no more of its context than it needs, a keyword list is one pattern, a text that is normalized already is
 not normalized again, and a name is examined once per feature. Results are kept for one call only; what lives longer are the
 compiled patterns of the keyword lists. More than 11,000 random briefs gave the same plans byte for byte before and after, and
-no golden plan changed. `tests/planning-time.test.ts` compares the time of the same amount of text in short and in long features, so
-a slow machine does not fail it, and holds the largest briefs to a bound.
+no golden plan changed. `tests/planning-time.test.ts` compares the time of the same amount of text in short and in long features, and
+of short and long notes, so a slow machine does not fail it, and holds the largest briefs to a bound.
+
+An alert of CodeQL then led to the notes: with 20,000 characters that repeat one mark, "i", a word of buying or "login no"
+they took up to 1.5 s, as each of them had the row read again. Now each of the about 4,650 words in the rules, repeated in the
+notes, takes less than 0.25 s. The same words beside each of 14 joining words ("no", "bez", "and", "online") were measured with
+10,000 characters, and the slowest of these pairs with 20,000, where they take up to 0.13 s. More than 21,000 more random
+briefs gave the same plans.
 
 ### Shared predicates
 

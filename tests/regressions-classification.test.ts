@@ -2212,6 +2212,7 @@ describe("Part I 002 (P10) a negated bespoke feature is excluded, not custom", (
     ["We don't want an online shop", "excluded"],
     ["We don’t want a blog", "excluded"],
     ["We do not want an online shop", "excluded"],
+    ["For now our new website project currently also still really does not need an online shop", "excluded"],
     ["We don't need a blog", "excluded"],
     ["We don't want to have a company blog", "excluded"],
     ["We don't want user accounts", "excluded"],
