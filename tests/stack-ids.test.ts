@@ -468,6 +468,8 @@ describe("the hosting-conflict gap", () => {
       { audience: { primary: "Customers of our Shopify store" } },
       { business: { brandContext: "Handmade mugs.\nShopify runs the shop itself." } },
       { business: { brandContext: "Today the site is in D:\\netlify." } },
+      { features: ["Online shop\nEcwid"] },
+      { business: { brandContext: "Kubki\n\tNetlify" } },
       { business: { existingWebsite: "https://kubki.myshopify.com" } },
       ...[
         "Shop on Etsy", "Sklep na Amazonie", "Website for our Allegro shop", "Sklep na eBayu", "Sklep na OLX-ie", "Vinted shop",
