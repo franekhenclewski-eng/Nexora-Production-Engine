@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Document | `NEXORA-RM-1` Stage I Part II (Part document under the roadmap's §4 Parts rule) |
-| Stage | [Stage I — Foundation & Stabilization](../MASTER-ROADMAP.md#stage-i--foundation--stabilization) |
+| Stage | [Stage I — Foundation & Stabilization](../MASTER-ROADMAP.md#stage-i--foundation--stabilization-complete) |
 | Assigned | 2026-12-22, on the user's explicit instruction |
 | Baseline | `main` at c2ac0c7 (PR #19, the close of Part I); the gate of [§1](#1-start-gate) was checked there |
-| Status | In progress |
+| Status | Complete (2026-12-22): READY WITH DOCUMENTED LIMITATIONS ([§6.8](#68-verdict)) |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
 This document holds the detailed tasks of Part II, its evidence and its final qualification report. It starts from the
@@ -46,15 +46,15 @@ fixed, each with a regression test.
 | --- | --- | --- |
 | A | Preflight and start gate | Done: 8 of 8 conditions, and the preflight of the update (§1) |
 | B | Audit of integration, planning, contract, architecture and controls | Done: 35 findings confirmed (§2 to §5) |
-| C | Fixes with regression tests | In progress |
-| D | Final qualification and verdict | Planned |
+| C | Fixes with regression tests | Done: 33 of 35 findings; the other two are Stage II's (§2) |
+| D | Final qualification and verdict | Done (§6) |
 
 ## Progress
 
 | PR | Topic | State |
 | --- | --- | --- |
 | #21 | Controls: the auto-merge route, CI events and permissions, a wider secret search (087, 098, 099) | Merged on 2026-12-22 (f134453) |
-| #22 | Findings of the audit in the engine, the plan contract and the documents (the other 30 fixed findings) | In progress |
+| #22 | Findings of the audit in the engine, the plan contract and the documents (the other 30 fixed findings) | Merged on 2026-12-22 (0fbe13d) |
 
 ## Completion criteria
 
@@ -323,13 +323,13 @@ only in the feature list.
 | Architectural constraint | Ids for the framework, CMS, hosting and commerce platform, a provider id on a dependency (null when the client has not chosen), and a gap when the hosting cannot run the framework (030, 096) | Scaffolding |
 | Architectural constraint | A list of pages (id, title, source feature, locales), as an added plan field or as a schema-checked output of `architecture-and-stack`; one feature can name several pages (085) | Page generation; exit criterion 2 is measured against it |
 | Prerequisite of Stage II Part I | [Project isolation](../../architecture/OVERVIEW.md#project-isolation): own repository, guard rails, configuration, `.env` and temporary files for each project, a refused duplicate slug, and no client data in this repository, a saved brief file included (008, 039, 112) | The completion of Stage II Part I; the first generated project |
-| Architectural constraint | Shared constants in a leaf module and the feature rules split (031, 078) | New planning rules |
+| Architectural constraint | Shared constants in a leaf module and the feature rules split; until then a new rule is slow to add and to check, but no result is wrong (031, 078) | New planning rules |
 | Architectural constraint | A newer supported Node version, tested in CI (007); after 2027-04-30 Node 22 gets no security fixes | 2027-04-30; planned for the start of Stage II, after its assessment, which can run on Node 22 |
 | Known limitation | The rules match keywords. Time wording ("Online shop later" plans the shop now; a wish that the notes put off, "Later we also want a shop", is neither planned nor asked about) belongs to the split of 078 | New planning rules, Stage II |
 | Known limitation | Tentative wording ("maybe") is not read | New planning rules, Stage II (with the split of 078) |
 | Known limitation | An AI assistant, a dashboard, a loyalty programme, a job board, a legal text, opening hours, contact details, delivery and returns, or other bespoke wording ("a weather widget") named in the same feature as a capability are not planned, and mostly not asked about either; as a feature of its own each is planned (rest of 083) | New planning rules, Stage II |
 | Known limitation | Whether a booking comes before or after its payment is not derived from the text; both workflows are planned (brief 20) | The architecture workflow of the project, which confirms the plan |
-| Known limitation | Language detection of Polish without diacritics (045) | Content production, Stage II |
+| Known limitation | Polish without diacritics can be taken for English, and the site is then planned in the wrong language; `project.locales` states it (045) | Content production, Stage II |
 | Known limitation | `verifyPlan` cannot tell an edited plan from one made before a rule, the catalog or the document registry changed, as `engineVersion` does not change with them; both are refused and planned again. It does not show who edited a brief | Accepted: the brief is the source, and an ordinary one is planned in milliseconds |
 | Known limitation | A credential is recognized by its form or by the word before it. One that nothing introduces is accepted, and so is a plain word after "login", "API key" or an unusual label ("hasło księgowości") ([OVERVIEW](../../architecture/OVERVIEW.md#credentials-and-private-data)); then the JSON plan and, outside the notes, the report hold it; an ordinary text can be refused by mistake and has to be worded differently (rest of 104) | Whoever writes the brief; the files are client data either way. Stage II Part I adds the project's own `.env`, Stage IV the production secrets |
 | Known limitation | Notes that ask for a bespoke function (a price calculator) or name a service (HubSpot) give no question; the report says that there are notes, not what they say. A refusal limited to a place or a use ("not needed on the home page") is not reported as a contradiction. In a feature, what follows a refusal after a comma counts as wanted unless the list goes on: with "or", with "and" after a refusal in a sentence ("We don't need a shop, a blog and gallery"), or in Polish with a last thing in the genitive. "No shop, blog and gallery" plans the last two, and so does a list whose first thing is no function of the site ("No cookies, analytics or tracking" plans analytics) (rest of 091) | New planning rules, Stage II (with the split of 078) |
@@ -338,12 +338,171 @@ only in the feature list.
 | Known limitation | A feature that states what the CMS already gives ("Editors publish content themselves", brief 28) is planned a second time as a custom workflow, with a question about its scope | New planning rules, Stage II (with the split of 078) |
 | Known limitation | That the same brief gives the same plan was checked on Node 22, not on other versions or under a Turkish system locale; a difference there would not be known | With the CI matrix of 007, Stage II |
 | Known limitation | Recurrences, reopened findings and duplicates have met test data only; their metrics have no data | Stage III |
-| Known limitation | TypeScript 7 waits for typescript-eslint (080) | The first typescript-eslint release that accepts it; tests/dependabot.test.ts then fails |
-| Deferred improvement | CLI configuration, another catalog, package exports (033, 040); the gate split (079) | When needed in Stage II |
-| Deferred improvement | Authorization markers, typed validation, the order of QA and performance, agent tools (028, 029, 032, 038, 013); proof that a test fails before the fix, replies to Graphify, importers for CodeQL, Dependabot and npm audit, a required `rootCauseCategory` (054, 055); coverage and type-checked scripts (057, 058); the first run of the agents on a client project | Stage III |
-| Deferred improvement | Actions pinned by commit (012) | Stage V |
+| Known limitation | TypeScript 7 waits for typescript-eslint; the project stays on version 6 until then (080) | The first typescript-eslint release that accepts it; tests/dependabot.test.ts then fails |
+| Deferred improvement | CLI configuration, another catalog, package exports (033, 040): a program can pass them, the CLI cannot. The gate split (079): changes to the gate take longer | When needed in Stage II |
+| Deferred improvement | Authorization markers, typed validation, the order of QA and performance, agent tools (028, 029, 032, 038, 013); proof that a test fails before the fix, replies to Graphify, importers for CodeQL, Dependabot and npm audit, a required `rootCauseCategory` (054, 055); coverage and type-checked scripts (057, 058); the first run of the agents on a client project. Until then people and agents read these parts of a plan as text, and Graphify gets its answers by hand | Stage III |
+| Deferred improvement | Actions pinned by commit; until then a moved tag could change what CI runs (012) | Stage V |
 | User action | The ten Word templates (037), and with them the template locator (036); until then no client document can be prepared from a template | Stage IV |
 | User action | Secret scanning and push protection (005); until then GitHub does not stop a pushed secret, and `check:policy` finds only known forms, after the push | At the latest before Stage IV; does not block Stage II |
 | User action | The CodeQL alerts and the Actions settings, which the agent cannot read: an open alert would not be known here. The destructive local git forms left allowed (006), which can delete uncommitted local work | The user, at any time; does not block Stage II |
-| Optional optimization | GitHub's e-mail privacy settings (020) | The user's choice; blocks nothing |
+| Optional optimization | GitHub's e-mail privacy settings (020); turning off "Allow auto-merge", which closes 087 on GitHub's side too | The user's choice; blocks nothing |
 
+## 6. Final engineering report
+
+Written on 2026-12-22 on `main` at 0fbe13d, the merge of the last package, and confirmed on the closing change, which alters
+only documents and the test that checks them (tests/roadmap.test.ts). Sections 1 to 5 stay as the record of the work; this
+section says what came out of it. Four of the seven deliverables stand in their own sections: the integration report (§3), the planning validation (§4), the contract
+qualification (§5.1) and the dependency register (§5.2). The readiness matrix is §6.2 and the findings register §2.
+
+### 6.1 Result against the completion criteria
+
+| # | Criterion (short) | Evidence | Met |
+| --- | --- | --- | --- |
+| 1 | Part I's criteria still hold | §1: 8 of 8 conditions on c2ac0c7. Checked again on 0fbe13d: the checks and the ledger (§6.5, §6.6), and every finding of Part I still classified (tests/roadmap.test.ts) | Yes |
+| 2 | Components verified at their boundaries | §3.1: 20 boundaries, none failing; 5 are limited, each with its limit recorded | Yes |
+| 3 | Planning scenarios pass end to end | §4: 33 of 33 as a regression test, five of them with a recorded limitation | Yes |
+| 4 | Golden plans and contract validation behave as documented | §4, §5.1; tests/golden-plans.test.ts, tests/plan-schema.test.ts | Yes |
+| 5 | Plan contract qualified for Stage II | §5.1: ready with documented limitations | Yes |
+| 6 | Readiness matrix covers every relevant component | §6.2 | Yes |
+| 7 | No critical or high integration blocker open | §2: no critical finding; the five high ones (081, 082, 083, 104, 107) are fixed with tests | Yes |
+| 8 | Every finding resolved, deferred or a user action | §2: 33 of 35 fixed; 085 and 096 deferred to Stage II with a reason; Part I's 80 keep their state | Yes |
+| 9 | Findings registry and Graphify agree with the commit | §6.6: 128 entries, 0 open; #21 and #22, the pull requests of this Part, each have a settled review | Yes |
+| 10 | Tests, build, policy checks and CI pass | §6.5 | Yes |
+| 11 | Controls verified against their behaviour | §3.2 | Yes, except the settings the agent cannot read (§6.7) |
+| 12 | Limitations and Stage II dependencies documented | §5.2: each with its effect and its owner | Yes |
+| 13 | Credentials: historical findings, defects, boundary | §6.4: the four are reproduced, fixed and tested; [OVERVIEW](../../architecture/OVERVIEW.md#credentials-and-private-data) | Yes |
+| 14 | Planning time of large briefs | §6.4 and [OVERVIEW](../../architecture/OVERVIEW.md#planning-time); tests/planning-time.test.ts | Yes |
+| 15 | `buildPlan`, plan integrity, project isolation | §6.4; [OVERVIEW](../../architecture/OVERVIEW.md#assessment-of-buildplan) | Yes; enforcing the isolation is part of Stage II Part I |
+
+### 6.2 Production-readiness matrix
+
+It joins the 71 components of [PART-I §6.3](PART-I.md#63-component-readiness-now) where they work as one, and keeps its
+terms (RWDL: ready with documented limitations). "Integration" is the result of §3.1 where a boundary stands there,
+otherwise of §3.2 and §3.3. "Open" lists the findings that remain, and "Follow-up" the stage that takes them up.
+
+| Component | Implementation | Integration | Test evidence | Known limitations | Open | Ready for Stage II | Follow-up |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Brief schema, validation and loading | RWDL | Verified; the credential check is limited to recognizable forms | tests/brief-input.test.ts, tests/brief-credentials.test.ts | A credential that nothing introduces is not recognized | — | Yes | — |
+| Feature analysis | RWDL | Limited: keyword rules | tests/regressions-classification.test.ts, tests/analysis.test.ts | Tentative and time wording; bespoke wording beside a capability | 078 | Yes; new rules after the split | Split the file (Stage II) |
+| Classification and locale | RWDL | Limited: keyword rules | tests/regressions-plans.test.ts, tests/regressions-classification.test.ts | Polish without diacritics; unusual wording of a rebuild | 045, 078 | Yes | Better detection, with the split (Stage II) |
+| Project profile | PRODUCTION-READY | Limited: keyword rules in its input | tests/analysis.test.ts | — | — | Yes | — |
+| Gaps, assumptions and conflicts | RWDL | Verified | tests/unplanned-requirements.test.ts, tests/requirement-conflicts.test.ts | Bespoke functions in the notes give no question | 078 | Yes | With the split |
+| Stack selection | RWDL | Limited: values are text | tests/stack-overrides.test.ts | Hosting is not checked against the framework | 030 | Yes, once 030 is done | Ids before scaffolding (Stage II) |
+| Dependency detection and known services | RWDL | Verified | tests/stack-dependencies.test.ts | The provider is named in text | 039, 078, 096 | Yes, once 096 is done | Provider id, with 030 (Stage II) |
+| Workflow catalog and loader | RWDL | Verified | tests/workflows.test.ts | Validation is prose; no authorization marker | 028, 029, 032, 033 | Yes | Stage III; another catalog in Stage II |
+| Planner and lifecycle order | RWDL | Verified | tests/workflows.test.ts | Custom features share generic steps; the order of booking and payment is not derived; quality assurance runs before the performance work | 032 | Yes | Stage III |
+| Plan building and contract: `buildPlan`, readiness, schema, identity, `readPlan`, `verifyPlan` | RWDL | Verified | tests/plan-schema.test.ts, tests/plan-provenance.test.ts, tests/plan-verify.test.ts | No list of pages; the slug is not checked for uniqueness, and `engineVersion` does not change with each rule | 028, 029, 030, 040, 085, 096 | Yes, with the order of §5.2 | 030 with 096 before scaffolding, 085 before page generation (Stage II); 028, 029 in Stage III |
+| Planning-to-execution interface | NEEDS IMPROVEMENT | Limited: read by people and agents, not by a program | tests/agent-instructions.test.ts | No program consumes a plan yet | 028, 029, 030 | Yes: Stage II builds the first consumer | Stages II and III |
+| Markdown report | RWDL | Verified | tests/markdown-escaping.test.ts | Mentions and issue numbers stay as typed | — | Yes | — |
+| CLI, configuration and error messages | PRODUCTION-READY; configuration and error messages RWDL | Verified | tests/cli.test.ts | Only `--format`, `--out` and `--today` | 033 | Yes | When needed (Stage II) |
+| Example briefs, golden plans and scenarios | RWDL | Verified | tests/golden-plans.test.ts, tests/planning-scenarios.test.ts | No brief of a real client; the names in the older examples are not verified as fictional | — | Yes | — |
+| Module structure and shared contract | RWDL | Verified: no import cycle at run time | tests/shared-definitions.test.ts | A loop of four folders | 031, 078 | Yes; new rules after 031 | Leaf module (Stage II) |
+| Tests, build and tool configuration | RWDL | Verified | §6.5 | No coverage figure; one Node version | 007, 040, 057, 058, 080 | Yes | 007 at the start, after the assessment, 040 when needed (Stage II); 057, 058 in Stage III; 080 when typescript-eslint accepts TypeScript 7 |
+| Agents and Skills | RWDL | Limited: this repository only | tests/agent-instructions.test.ts | No run on a client project yet | 008, 013, 038 | Yes | 008 before the first generated project (Stage II Part I); 013, 038 in Stage III |
+| Microsoft 365 registry and client documents | RWDL; the ten templates BLOCKED (user) | Verified | tests/documents.test.ts, tests/m365-client-data.test.ts | The connector's scope is the whole account | 036, 037 | Yes; needed in Stage IV | User: templates |
+| Client data and privacy | RWDL | Verified | tests/m365-client-data.test.ts | A brief file saved in the repository is not recognized | 008, 039 | Yes; 008 and 039 before the first generated project | Project isolation (Stage II Part I) |
+| Guard hook and deny rules | RWDL | Verified | tests/guard-rails.test.ts | A guard rail, not a sandbox; forms listed in GUARD-RAILS | 006 | Yes | User: the forms left allowed |
+| `check:policy` and secret search | RWDL | Verified | tests/merge-pr-wrapper.test.ts, tests/regressions.test.ts | Known forms of a secret only, after the push | 012 | Yes | Stage V |
+| CI, CodeQL and dependency audit | RWDL | Verified | §6.5 | CodeQL and the audit are not required checks; the gate refuses a head with a failed check | 012 | Yes | Stage V; user: look at the CodeQL alerts |
+| Merge gate | RWDL | Verified by real merges | tests/merge-readiness.test.ts, tests/merge-pr-wrapper.test.ts | GitHub does not enforce the review conditions | 079 | Yes | Split (Stage II) |
+| Findings ledger, triage and lookup | RWDL | Verified | tests/graphify-ledger.test.ts, tests/ledger-registry.test.ts, tests/ledger-transitions.test.ts | Recurrences met test data only | 054 | Yes | Stage III |
+| Graphify reconciliation | NEEDS IMPROVEMENT | Limited: one way | tests/merge-readiness.test.ts | Nothing answers Graphify | 055 | Yes: the gate handles it | Stage III |
+| Repository security settings | NEEDS IMPROVEMENT | Verified as set | Read through the API (§3.2) | Secret scanning and push protection are off | 005 | Yes; needed in Stage IV | User |
+| Governance code structure | NEEDS IMPROVEMENT | Verified | Its own suites | Large files, slow to change | 058, 079 | Yes | Stages II and III |
+| Roadmap, STATUS and documentation | RWDL | Verified | tests/roadmap.test.ts | Tests check links, counts and states, not every sentence | — | Yes | — |
+| Project isolation | NOT IMPLEMENTED | Requirements only ([OVERVIEW](../../architecture/OVERVIEW.md#project-isolation)) | tests/roadmap.test.ts (the requirement) | Names and rules keep projects apart, not code; two projects can state the same slug | 008, 039 | Yes: it is part of Stage II Part I | Stage II Part I, before the first generated project |
+| Scaffolding, design system and page generation | NOT IMPLEMENTED | Input is qualified (§5.1) | — | — | 008, 030, 039, 085, 096 | It is Stage II | Stage II |
+| Agent execution and quality infrastructure | NOT IMPLEMENTED | — | — | Named in the plan as text | 028, 029, 032, 038, 057 | Not needed; the minimal harness is part of Stage II | Stage III |
+| Deployment and client delivery | Deployment NOT IMPLEMENTED; client delivery RWDL | — | tests/documents.test.ts, tests/m365-client-data.test.ts (delivery) | Planning level only | 028, 036, 037 | Not needed | 028 in Stage III; the rest in Stage IV |
+
+### 6.3 What changed and what did not
+
+**Changed:**
+
+- **Planning:** a wish outside the features, or a second one inside a feature, is asked about instead of lost (082, 083, 090,
+  091); named services, languages and rebuilds are read (088, 089, 092); a home page is a standard page (100); one framework
+  is planned (093); features wait for what they need (094); every capability is named by a workflow (081); the SEO workflow
+  names an agent that can write (095); the deadline text promises only what the plan holds (084).
+- **Contract:** `readPlan` refuses a plan whose parts contradict each other (101), and `verifyPlan` any plan that is not
+  what the engine makes of its brief (107); the JSON plan is handed over (086).
+- **Controls:** the auto-merge route, the workflow's permissions and events, and more spellings of a secret (087, 098, 099).
+- **Private data:** a brief with a recognized password or key is refused before anything is written (104, 106); messages do
+  not repeat the brief (105); a plan file is written in one step, for its owner only, and not over the plan of a project with another slug, or with
+  another name when the brief states no slug (108). That two projects do not state the same slug is checked from Stage II
+  Part I on (§5.2).
+- **Planning time:** a brief at the size limits takes seconds, not minutes (113).
+- **Classification:** an export of the order history to another system is a function of its own (114), and every thing of a
+  refused list is refused (115).
+- **CLI and documents:** a closed pipe ends cleanly (103); STATUS records the Dependabot alerts as read (097).
+- **Tests:** 33 scenarios, two more golden plans, and table tests of the language and confidence tables (102).
+
+**Not changed, and why:**
+
+- **085, 096 with 030:** a list of pages and stable ids belong to the page generation and scaffolding that use them; made now
+  they would be guesses. Both keep `schemaVersion` 1.
+- **Large files (078, 079) and the folder loop (031):** they slow changes down and give no wrong result.
+- **Settings of the repository:** only the user may change them (`NEXORA-OP-1` §4).
+- **Nothing of Stage II was started:** no scaffolding, template, design system or page.
+
+### 6.4 The update of 2026-12-22
+
+The findings an earlier review had reported were examined again on 4a7cd3d, the head they were reported on or the one
+after it, before anything was changed:
+
+| Historical finding | Classification | Evidence and correction |
+| --- | --- | --- |
+| A password with a slash stays visible | FIXED — VERIFIED | Reproduced on 4a7cd3d (GF-0120, NX-AUD-104); the brief is refused now: tests/brief-credentials.test.ts |
+| A password with a comma or a semicolon is replaced in part | FIXED — VERIFIED | The same (GF-0121) |
+| A plain word as a password stays visible | FIXED — VERIFIED | The same (GF-0122), when a word introduces it. Alone it cannot be told from any other word: accepted limitation, §5.2 |
+| The end of a password longer than 200 characters stays visible | FIXED — VERIFIED | The same (GF-0123) |
+| `plan.json` keeps what the report hides | FIXED — VERIFIED | Confirmed; the reason for refusing the brief instead of redacting the report (104) |
+| The classification test exceeds 5,000 ms | FIXED — VERIFIED | Reproduced: a refusal read the rest of its text again, and every keyword was tried on its own. The limit of that test went down from 5 to 2 seconds; before and after in OVERVIEW, "Planning time" (113) |
+| `buildPlan` calls 26 functions and has 21 dependents | ACCEPTED LIMITATION | Measured again: 26 functions, each called once. Two modules call it (the CLI and `verifyPlan`), `src/index.ts` re-exports it, and the other dependents are test files. Justified in OVERVIEW, also for `normalizeFeatures` and `loadBriefFile`; not split |
+| `readPlan` does not notice every edit | FIXED — VERIFIED | Confirmed: it accepted 3,450 of 5,295 edits. `verifyPlan` refused each of the 1,900 of them it was tried on, except a planning date that changes nothing else in the plan (§5.1, 107) |
+| Project isolation is an informal remark | FIXED — VERIFIED | It is a requirement now: in OVERVIEW and in the completion condition of Stage II Part I, which tests/roadmap.test.ts checks (112). The isolation itself is not implemented; enforcing it is Stage II Part I |
+| Graphify's review was 2/5 with incomplete coverage | SUPERSEDED | New reviews of the changed heads, §6.6 |
+
+New findings of the update: 105, 106, 108 to 111, 114 and 115 in §2.
+
+### 6.5 Verification
+
+| Check | Result |
+| --- | --- |
+| Lint, type check, `check:policy`, `check:ledger`, build | pass |
+| Tests at 0fbe13d | 8438 of 8438 in CI; 8437 where they run as root, which skips the test that a read-only plan is not replaced. The closing change adds two tests to each number: Stage I is checked as a complete stage, and no later stage may have started unnoticed (tests/roadmap.test.ts) |
+| CI on `main` at 0fbe13d | 4 of 4 checks succeeded |
+| Not run | Other Node versions and a Turkish system locale; the agents on a client project |
+
+### 6.6 Graphify
+
+- **#21** (merge controls): eight reviews. The first seven posted 10 inline findings (GF-0103 to GF-0112), each answered and
+  resolved in the ledger; the eighth, on the merged head 7a88428, gave 5/5 with no new finding.
+- **#22** (the audit's other fixes and the update): six reviews. The first five gave 2/5 and posted 16 inline findings: 7 on
+  3cfac17, 4 on 4a7cd3d, 2 on aaf5e74, 1 on abe975a and 2 on 8e03dcb (GF-0113 to GF-0128). Each is answered and resolved in
+  the ledger. The sixth, on the merged head 9c70ef9, gave 5/5, "Looks safe to merge", with no new finding.
+- **Coverage is incomplete:** that last review read the 4 changed files it could review, not every file of the pull request
+  again. It still lists what it measures from the code alone, such as the calls of `buildPlan`; §6.4 answers those.
+
+The ledger holds 128 entries: 116 fixed, 12 false positives, 0 open. A Graphify pass is one piece of evidence: its
+reviews read only the files they can review. Both packages of this Part also had adversarial reviews before the push.
+
+### 6.7 Remaining limitations and user actions
+
+The limitations are in §5.2, with their effect and the stage that takes them up; those Part I accepted for good are in
+[PART-I](PART-I.md) §3. The user actions, none of which blocks Stage II:
+
+- Turn on secret scanning and push protection (005), at the latest before Stage IV.
+- Supply the ten Word templates (037), before Stage IV.
+- Look at the CodeQL alerts and the Actions settings, which the agent's session cannot read.
+- Decide whether the destructive local git forms that the hook allows are acceptable (006).
+- Optional: GitHub's e-mail privacy settings (020), and turning off "Allow auto-merge", which closes 087 on GitHub's side too.
+
+### 6.8 Verdict
+
+**READY WITH DOCUMENTED LIMITATIONS**
+
+The parts work together: a brief becomes the same plan every time, the plan can be checked by the program that will read
+it, and no critical or high finding is open. The verdict is not READY FOR STAGE II, because Stage II has to settle some
+things before the work that needs them: a newer Node version (007) before 2027-04-30, the ids of 030 with 096 before
+scaffolding, a list of pages (085) before page generation, the isolation of projects and client data (008, 039) before the
+first generated project, as part of Stage II Part I, and the split of the rules (031, 078) before new ones. None of them stops Stage II from starting.
