@@ -12,12 +12,14 @@ export const buildFolders = ["build", ".svelte-kit/output"];
 
 /** Runs the server that @sveltejs/adapter-node has written. Another adapter writes another one. */
 export async function startSite(): Promise<Site> {
-  // The last two are those of a build. Without them Vite sets NODE_ENV to "development", also for the server below.
+  // The last two are those of a build. Without them Vite sets NODE_ENV to "development", also for the server below. Not "build"
+  // itself: where addresses are relative, its base is "./", whatever the path is.
   refuseBasePath((await resolveConfig({}, "serve", "production", "production")).base);
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  // The built server reads both when it is loaded: its own address, and the variables of src/env.ts.
+  // The built server reads both when it is loaded: its own address, and the variables of src/env.ts. Those that are set
+  // already win over the ones in .env: loadEnv() sees to that.
   Object.assign(process.env, loadEnv("production", ".", ""), { ORIGIN: origin });
   const { handler } = (await import(pathToFileURL(resolve("build/handler.js")).href)) as { handler: RequestListener };
   server.on("request", handler);
@@ -25,7 +27,7 @@ export async function startSite(): Promise<Site> {
   const built: string[] = [];
   for (const page of pagesIn("build/prerendered")) {
     const address = page.replace(/\.html$/, "");
-    built.push((await fetch(origin + address, { signal: AbortSignal.timeout(30_000) })).ok ? address : page);
+    built.push((await fetch(origin + address, { method: "HEAD", signal: AbortSignal.timeout(30_000) })).ok ? address : page);
   }
   return { origin, pages: [...built, ...pagesIn("build/client")] };
 }

@@ -4739,11 +4739,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "A browser does the same: the HTML standard reads the whole seconds only and drops the fraction. Measured in Chromium: a refresh of 0.5 and of 0.9 seconds leaves the page at once, as 0 does, and one of 1.9 after one second. The comment and a test say so now. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › reads the refresh 0.9; url=/a"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0160",
@@ -4759,19 +4759,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "performance",
-      "severityLevel": "low",
       "resolution": "Correct: \\d* and [\\d.]* shared the digits, so a run of 100,000 without an end took 14 seconds. The fraction now begins with its full stop, and the same run takes no measurable time. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › reads a refresh of very many digits without delay"
-      ]
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0161",
@@ -4794,11 +4794,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "The scrollWidth of a page that is written from right to left counts what stands out on its left: in Chromium a box of 2000 px at a width of 360 px gives 2008, and the check reports the page. The trial of the width check now has such a page, which it must report at all four widths in a clone of each variant (npm run check:projects, in CI). Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
       "evidence": [
         "doc:tests/example-projects.ts › \"/leftwards\": '<style>html { direction: rtl }</style>"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0162",
@@ -4821,11 +4821,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "The same claim as GF-0155: path.join keeps the slash at the end, so /a/ never led to a.html; it was answered with 404, and a test asks for it. The two cases are now apart in the code, so that it can be seen without knowing path.join. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › serveFolder answers as hosts of static sites do"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0163",
@@ -4841,19 +4841,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "Correct: the limit counted as reached also where no address was left. The check now says that it stopped only when it has left out an address. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › does not stop at a site that has just as many addresses as the limit"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0164",
@@ -4876,10 +4876,172 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "low",
       "resolution": "The text stands in a template literal with \\r\\n written with one backslash each, which JavaScript reads as a carriage return and a line feed; only String.raw or a doubled backslash would keep the letters. So the test does read lines that end with CRLF, in all four forms. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › reads UTF-16 too, with and without its mark"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0165",
+      "title": "Password URLs on a `sha256` host bypass the secret check",
+      "aliases": [],
+      "graphifyKeys": [
+        "c0e65016287fcd8a2ddf5315d85ab77e242c418571eec02ce5e8b80b2c47a352"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443650"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": "SECRETS",
+      "category": "bug",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "security",
+      "severityLevel": "low",
+      "resolution": "Correct: the exception for a Docker image that is pinned by its digest also let a password through whose host is called sha256. It now asks for the 64 characters of a digest after \"@sha256:\". Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › refuses a value under a secret name, however it is written",
+        "test:tests/harness-parts.test.ts › accepts code, labels, stand-ins and ordinary names"
+      ]
+    },
+    {
+      "id": "GF-0166",
+      "title": "A measurement that hits the 30 s limit keeps retrying on a closed tab, doing extra work after the page is already reported",
+      "aliases": [],
+      "graphifyKeys": [
+        "8574c754ae7050647fa4d3fc4e7b161f8051639b6877c3077f05c899efcba0bd"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443696"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": "measureAt",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Correct: after the time limit the closed tab was asked up to four more times, for less than a second in all; the result was right. A closed tab is no longer asked. The timer of the limit does not keep the process alive. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab"
+      ]
+    },
+    {
+      "id": "GF-0167",
+      "title": "A failed page fetch during startup leaves the test server running and rejects startSite without cleanup",
+      "aliases": [],
+      "graphifyKeys": [
+        "1c5b44f7fc1805bba1a47de54590352110d4813a23fe4d11fca1c43c03932ded"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443708"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": "startSite",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "low",
+      "resolution": "The harness is a process of its own, and run.ts ends it with process.exit() after the last check, because every site's server would keep it alive; its comment says so. A start that fails becomes a failed check \"links\". A test starts a server, fails after it, and expects the end of the run and its result. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › ends when the site has started its server and then fails"
+      ]
+    },
+    {
+      "id": "GF-0168",
+      "title": "Values from .env files overwrite variables already set in the process environment",
+      "aliases": [],
+      "graphifyKeys": [
+        "decd1b1872c546bca5f1ce104bdf6e1fef555a203e7be5dcb058507b3904e7c7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443723"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": "startSite",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "low",
+      "resolution": "loadEnv() of Vite puts the variables of the process over those of the files before it returns, so Object.assign() writes the same values back. A test sets a variable in both places and reads that of the process in the built server. A comment says so now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
+      ]
+    },
+    {
+      "id": "GF-0169",
+      "title": "Responses from prerendered pages are never read, so their connections may stay open",
+      "aliases": [],
+      "graphifyKeys": [
+        "7ca68455abc90cb36983eed3d3852c5c653c1aa612b68bf4b062204d9b38fd31"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443736"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "performance",
+      "severityLevel": "low",
+      "resolution": "Correct: with 203 pages, 199 connections stayed open. The addresses are now asked with HEAD, whose answers have no body, and none stays open. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
+      ]
+    },
+    {
+      "id": "GF-0170",
+      "title": "Base-path check resolves the Vite config as a dev server, not as the build that produced the served files",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "templates/sveltekit/static/harness/site.ts",
+      "symbol": "startSite",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "low",
+      "resolution": "\"build\" would break the check: where a project keeps relative addresses, as SvelteKit does by default, Vite then answers \"./\", whatever the path is, so a project without a path would be refused and one with a path could not be told from it (tried with paths.relative true and false, with and without paths.base). A path that is set only for the build does not pass either: SvelteKit ends that build, because the links of the pages lack the path. The mode and NODE_ENV of the call are those of a build, and a comment gives the reason now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/sveltekit/static/harness/site.ts › Not \"build\" itself: where addresses are relative, its base is \"./\", whatever the path is."
       ]
     }
   ]

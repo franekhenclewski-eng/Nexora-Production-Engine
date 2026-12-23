@@ -55,7 +55,7 @@ async function tryToMeasure(tab: Page, attempts = 5): Promise<Measurement> {
   try {
     return await tab.evaluate(measure);
   } catch (error) {
-    if (attempts === 1) throw error;
+    if (attempts === 1 || tab.isClosed()) throw error;
     await sleep(200);
     return tryToMeasure(tab, attempts - 1);
   }

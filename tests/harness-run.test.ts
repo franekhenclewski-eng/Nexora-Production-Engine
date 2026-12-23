@@ -83,6 +83,15 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(readChecks()[2]).toMatchObject({ id: "lint", status: "failed", details: ['Error: package.json has no script "lint".'] });
   });
 
+  it("ends when the site has started its server and then fails", () => {
+    write({
+      "harness/site.ts": `import { createServer } from "node:http"; export const buildFolders = [];
+        export const startSite = async () => { createServer().listen(0, "127.0.0.1"); throw new Error("no answer"); };`,
+    });
+    expect(run().status).toBe(1);
+    expect(readChecks().find(({ id }) => id === "links")).toMatchObject({ status: "failed", details: ["Error: no answer"] });
+  });
+
   it("ends when the site never answers", () => {
     write({ "harness/links.ts": "export const checkLinks = () => new Promise(() => {});" });
     // Node's own code for a program that waits for nothing any more.

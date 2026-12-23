@@ -63,6 +63,7 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       `{ token: "a${1}bcdefg-h${2}ijklmn" }`,
       `postgres://user:${VALUE}@example.com/db`,
       `REDIS_URL: redis://:${VALUE}@cache.example.com:6379/0`,
+      `https://user:${VALUE}@sha256:443/`,
       ["-----BEGIN PGP", "PRIVATE KEY BLOCK-----"].join(" "),
     ];
     expect(refused(texts)).toEqual([...texts.keys()]);

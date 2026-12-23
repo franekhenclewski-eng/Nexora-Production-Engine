@@ -18,7 +18,7 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ["a payment key", /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{24,}/],
   ["a Slack token", /\bxox[abpr]-[A-Za-z0-9-]{10,}/],
   ["a signed token", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
-  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!password@|example|[\w.-]+@sha256:)[^\s/@"'<>${}]{3,}@/i],
+  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!password@|example|[\w.-]+@sha256:[\da-f]{64})[^\s/@"'<>${}]{3,}@/i],
 ];
 /**
  * A value in quotes under a name that ends like that of a secret: apiKey: "…", "API_TOKEN": "…", db_password = '…',
