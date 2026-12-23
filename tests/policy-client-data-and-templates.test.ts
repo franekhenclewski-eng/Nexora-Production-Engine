@@ -37,7 +37,9 @@ function policy(files: Record<string, string | Buffer>): string {
   return result.stderr;
 }
 
-const BRIEF_REFUSED = "a client's brief must not be stored in the repository (ADR-0003)";
+const BRIEF_REFUSED = "has the field names of a brief, and a client's brief must not be stored in the repository (ADR-0003)";
+/** The least that counts as a plan the engine wrote: the digest of the brief. */
+const PLAN = `{ "briefDigest": "${"0".repeat(64)}" }\n`;
 const briefs = readdirSync(join(ROOT, "examples/briefs")).map((name) => ({ name, text: readFileSync(join(ROOT, "examples/briefs", name), "utf8") }));
 const bakery = briefs.find(({ name }) => name === "pl-bakery-website.yaml")!.text;
 
@@ -53,10 +55,25 @@ describe("check:policy refuses a client's brief saved in the repository (112)", 
       "double-quoted.yaml": stringify(value, { defaultKeyType: "QUOTE_DOUBLE" }),
       "single-quoted.yaml": stringify(value, { defaultKeyType: "QUOTE_SINGLE" }),
       "windows.yaml": `\uFEFF${bakery.replaceAll("\n", "\r\n")}`,
-      "utf16.yaml": Buffer.from(`\uFEFF${bakery}`, "utf16le"),
+      "utf16le.yaml": Buffer.from(`\uFEFF${bakery}`, "utf16le"),
+      "utf16be.yaml": Buffer.from(`\uFEFF${bakery}`, "utf16le").swap16(),
       "list.yaml": stringify([value]),
       "docs/notes.md": `# Notes\n\n\`\`\`yaml\n${bakery}\`\`\`\n`,
       "mail.txt": bakery.replace(/^/gm, "> "),
+      "brief.patch": bakery.replace(/^/gm, "+"),
+      "commented.yaml": bakery.replace(/^/gm, "# "),
+      "config.jsonc": JSON.stringify(value, null, 2).replace(/^/gm, "// "),
+      "stars.md": bakery.replace(/^( *)(?:- )?/gm, "$1* "),
+      "bold.md": bakery.replace(/^( *)(?:- )?(\w+:)/gm, "$1- **$2**"),
+      "table.csv": bakery,
+      "brief.py": `BRIEF = """\n${bakery}"""\n`,
+      // Program code holds a brief only under tests/.
+      "templates/astro/files/src/client.ts": `export const brief = ${JSON.stringify(value, null, 2)};\n`,
+      "docs/klient.js": bakery,
+      "src/brief/example.ts": `export const brief = ${JSON.stringify(value)};\n`,
+      "tests.ts": bakery,
+      // git ignores out/ only at the root.
+      "docs/out/brief.yaml": bakery,
       // The places for examples and fixtures take no other brief.
       "examples/briefs/new-client.yaml": bakery,
       "examples/briefs/clients/acme.yaml": bakery,
@@ -65,8 +82,10 @@ describe("check:policy refuses a client's brief saved in the repository (112)", 
       "tests/golden/acme.yaml": bakery,
       "templates/astro/brief.yaml": bakery,
     };
-    const stderr = policy({ ...files, "tests/golden/clients/acme.plan.json": "{}\n" });
+    // Golden plans and examples stand directly in their folders: neither of these makes examples/briefs/clients/acme.yaml one.
+    const stderr = policy({ ...files, "tests/golden/acme.plan.json": PLAN, "tests/golden/clients/acme.plan.json": PLAN });
     for (const path of Object.keys(files)) expect(stderr, path).toContain(`${path}: ${BRIEF_REFUSED}`);
+    expect(stderr).toContain("tests/golden/clients/acme.plan.json: a generated project plan holds the client's brief");
   });
 
   it("whatever kind of project it describes", () => {
@@ -83,18 +102,56 @@ describe("check:policy refuses a client's brief saved in the repository (112)", 
     expect(stderr).not.toContain("three.yaml:");
   });
 
-  it("but not an example with its golden plan, a fixture, the README's example, the tests' own briefs or a file in out/", () => {
+  it("whichever two of the seven other field names are missing", () => {
+    const names = ["project", "name", "purpose", "goals", "audience", "primary", "features"];
+    const without = (...missing: string[]): [string, string] => [
+      `without-${missing.join("-")}.yaml`,
+      ["primaryOutcome", ...names.filter((name) => !missing.includes(name))].map((name) => `${name}: x\n`).join(""),
+    ];
+    const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => without(a, b)));
+    const triples = names.flatMap((a, i) => names.slice(i + 1).flatMap((b, j) => names.slice(i + j + 2).map((c) => without(a, b, c))));
+    expect([pairs.length, triples.length]).toEqual([21, 35]);
+    const stderr = policy(Object.fromEntries([...pairs, ...triples]));
+    for (const [path] of pairs) expect(stderr, path).toContain(`${path}: ${BRIEF_REFUSED}`);
+    for (const [path] of triples) expect(stderr, path).not.toContain(`${path}:`);
+  });
+
+  it("and a golden file that is no generated plan, which makes no example of a brief either", () => {
+    const stderr = policy({
+      "examples/briefs/acme.yaml": bakery,
+      "tests/golden/acme.plan.json": JSON.stringify(parse(bakery)),
+      "examples/briefs/binary.yaml": bakery,
+      "tests/golden/binary.plan.json": `\0${PLAN}`,
+    });
+    for (const name of ["acme", "binary"]) {
+      expect(stderr).toContain(`tests/golden/${name}.plan.json: is not a plan the engine wrote`);
+      expect(stderr).toContain(`examples/briefs/${name}.yaml: ${BRIEF_REFUSED}`);
+    }
+  });
+
+  it("and says where an example or a description of the format goes", () => {
+    const stderr = policy({ "docs/brief.schema.json": JSON.stringify(parse(bakery)) });
+    expect(stderr).toContain("A brief written as an example goes to examples/briefs/ together with its golden plan");
+    expect(stderr).toContain("a description of the format is listed in BRIEF_FILES in scripts/check-policy.mjs");
+  });
+
+  it("but not an example with its golden plan, a fixture, the README's example, the tests' own briefs, the schemas or a file in out/", () => {
     const files = {
       "examples/briefs/acme.yaml": bakery,
-      "tests/golden/acme.plan.json": "{}\n",
+      "tests/golden/acme.plan.json": PLAN,
       "README.md": `# Example\n\n\`\`\`yaml\n${bakery}\`\`\`\n`,
       "tests/fixtures/contradictory-brief.yaml": bakery,
       "tests/fixtures/planning-scenarios.yaml": bakery,
       "tests/plan.test.ts": `const brief = ${JSON.stringify(parse(bakery))};\n`,
+      "tests/fixtures/briefs.mjs": `export const brief = ${JSON.stringify(parse(bakery))};\n`,
+      "src/brief/schema.ts": readFileSync(join(ROOT, "src/brief/schema.ts")),
+      "src/plan/schema.ts": readFileSync(join(ROOT, "src/plan/schema.ts")),
       "out/projects/acme/brief.yaml": bakery,
       "image.bin": `\0${bakery}`,
     };
-    expect(policy(files)).not.toContain(BRIEF_REFUSED);
+    const stderr = policy(files);
+    expect(stderr).not.toContain(BRIEF_REFUSED);
+    expect(stderr).not.toContain("is not a plan the engine wrote");
   });
 
   it("and no text that only names the fields", () => {
@@ -119,6 +176,8 @@ describe("check:policy refuses a client's brief saved in the repository (112)", 
     ["line breaks after a comma", `,${"\n".repeat(400_000)}`],
     ["list dashes", "- ".repeat(200_000)],
     ["quote signs", "> ".repeat(200_000)],
+    ["every line prefix", "> * + # // - \t".repeat(30_000)],
+    ["short lines of prefixes", "+ #\n".repeat(100_000)],
   ])("reads a long run of %s in linear time", (_label, run) => {
     // policy() stops after 20 s; the found key makes the search go on to the other names.
     expect(policy({ "long.txt": `primaryOutcome: x\n${run}` })).not.toContain(BRIEF_REFUSED);
@@ -167,11 +226,21 @@ describe("check:policy holds every lockfile to the rules of the root's (120)", (
       "templates/sveltekit/package.json": "{",
       "templates/ok/package.json": '{ "scripts": { "build": "astro build", "test": "vitest run", "setup": "node setup.js" }, "dependencies": { "dep": "1.0.0" } }',
       "templates/none/package.json": "{}",
+      "templates/null/package.json": "null",
+      "templates/list/package.json": "[]",
+      "templates/null/package-lock.json": "null",
+      "templates/other/bad-package.json": "plain text",
+      "docs/how-to-package.json": '{ "scripts": { "prepare": "x" } }',
+      // The root's own manifest is judged by other rules.
+      "package.json": '{ "scripts": { "prepare": "x" } }',
     });
     for (const name of install) expect(stderr).toContain(`templates/astro/package.json: "${name}" must not exist`);
     expect(stderr).toContain('templates/next-js/_package.json: "prepare" must not exist');
     expect(stderr).toMatch(/✖ templates\/sveltekit\/package\.json: \S/);
-    expect(stderr).not.toMatch(/templates\/(?:ok|none)\//);
+    for (const name of ["null", "list"]) expect(stderr).toContain(`templates/${name}/package.json: is not a JSON object`);
+    expect(stderr).toContain('templates/null/package-lock.json has no "packages" map');
+    expect(stderr).not.toMatch(/templates\/(?:ok|none|other)\/|how-to-package/);
+    expect(stderr).not.toContain('✖ package.json: "prepare"');
   });
 });
 

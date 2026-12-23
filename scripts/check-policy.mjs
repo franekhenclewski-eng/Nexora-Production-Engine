@@ -12,7 +12,7 @@
  *  - client project data is stored in the repository (ADR-0003): a `projects/` folder, or a plan the engine wrote
  *    (JSON or Markdown, under any file name) that is not a golden plan (tests/golden/*.plan.json) or untracked
  *    build output (out/), or a brief that is not an example with its golden plan (examples/briefs/), one of the two
- *    test fixtures or the README's example;
+ *    test fixtures, the README's example or part of a test's code, or a golden plan that is no generated plan;
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
@@ -69,6 +69,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, posix as posixPath, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { TextDecoder } from "node:util";
 
 /** The checkout this file belongs to (its node_modules holds the yaml package that parses ci.yml). */
 const SCRIPT_CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -80,7 +81,9 @@ const rel = (p) => relative(root, p);
 
 const POLICY = "docs/policy/OPERATING-POLICY.md";
 const PRINCIPLE = "docs/principles/MINIMAL-INTAKE-AND-ADAPTIVE-WORKFLOWS.md";
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", "out"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage"]);
+/** Left out only at the root, as .gitignore does: git would commit a docs/out/ or a templates/x/.claude/worktrees/. */
+const SKIP_PATHS = new Set(["out", ".claude/worktrees"]);
 
 const posix = (p) => rel(p).split(sep).join("/");
 
@@ -158,9 +161,9 @@ function scriptCheckoutTracksNodeModules() {
 
 /**
  * Every file of the tree that the checks read. Untracked build output and other checkouts are left out:
- * node_modules/, .git/, dist/, coverage/ and out/ at any depth, the agents' git worktrees under
- * .claude/worktrees/ (git-ignored), and any directory with its own .git entry (a nested checkout; a worktree's
- * .git is a file). Such a directory is left out only when the repository tracks nothing in it: one that holds
+ * node_modules/, .git/, dist/ and coverage/ at any depth, out/ and the agents' git worktrees under
+ * .claude/worktrees/ at the root (all git-ignored), and any directory with its own .git entry (a nested
+ * checkout; a worktree's .git is a file). Such a directory is left out only when the repository tracks nothing in it: one that holds
  * tracked files is read in tracked-only mode, so every tracked file is scanned wherever it sits and a .git
  * entry or a directory name cannot hide it from the secret scan and the link checks (GF-0043), while the
  * untracked contents next to it (an installed node_modules, a nested checkout's own files) stay out.
@@ -172,7 +175,7 @@ function walk(dir, out = [], trackedOnly = false) {
     if (statSync(full).isDirectory()) {
       const holdsTracked = tracked?.dirs.has(path) ?? false;
       if (trackedOnly && !holdsTracked) continue;
-      const excluded = SKIP_DIRS.has(name) || path === ".claude/worktrees" || existsSync(join(full, ".git"));
+      const excluded = SKIP_DIRS.has(name) || SKIP_PATHS.has(path) || existsSync(join(full, ".git"));
       if (excluded && !holdsTracked) continue;
       walk(full, out, trackedOnly || excluded);
     } else if (!trackedOnly || tracked?.files.has(path)) out.push(full);
@@ -276,40 +279,45 @@ if (existsSync(join(root, "projects"))) {
 // `nexora plan` writes wherever --out or a shell redirection sends it, and a plan holds the client's brief, so a plan
 // is recognized by its content: the Markdown plan by its heading, the JSON plan by the digest of the brief it embeds.
 // Either may stand on any line, because npm's banner and the CLI's messages on stderr can surround a redirected plan.
-// A file is decoded only when it is text: UTF-8, or UTF-16 with a byte order mark (a PowerShell redirection).
-function textOf(buffer) {
-  const utf16 = buffer[0] === 0xff && buffer[1] === 0xfe;
-  if (!utf16 && buffer.subarray(0, 8000).includes(0)) return undefined;
-  return buffer.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
+// A file is decoded only when it is text: UTF-8, or UTF-16 with a byte order mark (a PowerShell redirection, Notepad).
+/** The text of a file, "" for a binary one. */
+function textOf(path) {
+  const buffer = readFileSync(join(root, path));
+  const mark = buffer.toString("latin1", 0, 2);
+  const encoding = { "\xff\xfe": "utf-16le", "\xfe\xff": "utf-16be" }[mark] ?? "utf-8";
+  return encoding === "utf-8" && buffer.subarray(0, 8000).includes(0) ? "" : new TextDecoder(encoding).decode(buffer);
 }
 const isGeneratedPlan = (text) => /^# NEXORA project plan: /m.test(text) || /"briefDigest"\s*:\s*"[0-9a-f]{64}"/.test(text);
 // A brief is recognized by its field names (src/brief/schema.ts), whatever its file is called: `primaryOutcome`, the
 // engine's own word, with at least five of the seven other names that every brief has, each as a key of YAML or JSON.
 // So a draft that lacks up to two of them counts too, and prose or a table that names the fields does not.
-/** `name` as a key: at the start of a line (indented, quoted in a mail, after a list dash) or after "{" or ",". */
-const briefKey = (name) => new RegExp(`(?:^[ \\t>]*(?:- +)*|[{,]\\s*)(["']?)${name}\\1[ \\t]*:(?=[\\s"'\\[{&|>]|$)`, "m");
+/** `name` as a key: after "{" or ",", or at the start of a line (indented, a list item, a comment, a mail quote, a patch). */
+const briefKey = (name) => new RegExp(`(?:^[ \\t>*+#/-]*|[{,]\\s*)(["']?)${name}\\1[ \\t]*:`, "m");
 const PRIMARY_OUTCOME = briefKey("primaryOutcome");
 const OTHER_BRIEF_KEYS = ["project", "name", "purpose", "goals", "audience", "primary", "features"].map(briefKey);
 const isBrief = (text) => PRIMARY_OUTCOME.test(text) && OTHER_BRIEF_KEYS.filter((key) => key.test(text)).length >= 5;
 /**
- * Where a brief may stand: in program code (the tests' own briefs), in the README's example, in the two fixtures, and
- * as an example whose golden plan exists, so that one saved in examples/briefs/ by mistake is refused too.
+ * Where a brief may stand: in the code of the tests, in these files (the README's example, two fixtures and the two
+ * schemas that name the fields), and as an example whose golden plan exists, so that one saved in examples/briefs/ by
+ * mistake is refused too.
  */
-const BRIEF_FILES = new Set(["README.md", "tests/fixtures/contradictory-brief.yaml", "tests/fixtures/planning-scenarios.yaml"]);
+const BRIEF_FILES = new Set(["README.md", "tests/fixtures/contradictory-brief.yaml", "tests/fixtures/planning-scenarios.yaml", "src/brief/schema.ts", "src/plan/schema.ts"]);
+const GOLDEN_PLAN = /^tests\/golden\/([^/]+)\.plan\.json$/;
+const goldenPlans = new Set();
+for (const path of allFiles.map(posix).filter((file) => GOLDEN_PLAN.test(file))) {
+  if (isGeneratedPlan(textOf(path))) goldenPlans.add(GOLDEN_PLAN.exec(path)[1]);
+  else errors.push(`${path}: is not a plan the engine wrote; only the golden plan of an example brief may stand here (ADR-0003)`);
+}
 function mayHoldBrief(path) {
   const example = /^examples\/briefs\/([^/]+)\.(?:ya?ml|json)$/.exec(path)?.[1];
-  if (example !== undefined) return existsSync(join(root, `tests/golden/${example}.plan.json`));
-  return BRIEF_FILES.has(path) || /\.[cm]?[jt]sx?$/i.test(path);
+  return goldenPlans.has(example) || BRIEF_FILES.has(path) || /^tests\/.+\.[cm]?[jt]sx?$/.test(path);
 }
-for (const file of allFiles) {
-  const path = posix(file);
-  if (/^tests\/golden\/[^/]+\.plan\.json$/.test(path)) continue;
-  const text = textOf(readFileSync(file));
-  if (text === undefined) continue;
+for (const path of allFiles.map(posix).filter((file) => !GOLDEN_PLAN.test(file))) {
+  const text = textOf(path);
   if (isGeneratedPlan(text)) {
     errors.push(`${path}: a generated project plan holds the client's brief and must not be stored in the repository (ADR-0003) — use out/projects/`);
-  } else if (!mayHoldBrief(path) && isBrief(text)) {
-    errors.push(`${path}: a client's brief must not be stored in the repository (ADR-0003) — use out/projects/. A brief written as an example goes to examples/briefs/ together with its golden plan`);
+  } else if (isBrief(text) && !mayHoldBrief(path)) {
+    errors.push(`${path}: has the field names of a brief, and a client's brief must not be stored in the repository (ADR-0003) — use out/projects/. A brief written as an example goes to examples/briefs/ together with its golden plan; a fixture or a description of the format is listed in BRIEF_FILES in scripts/check-policy.mjs`);
   }
 }
 
@@ -1262,7 +1270,7 @@ const LOCKFILE = /(?:package-lock|npm-shrinkwrap)\.json$/i;
 for (const lockfile of allFiles.map(posix).filter((path) => LOCKFILE.test(path))) {
   let packages;
   try {
-    packages = JSON.parse(read(lockfile)).packages;
+    packages = JSON.parse(read(lockfile))?.packages;
   } catch (e) {
     errors.push(`${lockfile}: ${e.message}`);
     continue;
@@ -1286,10 +1294,13 @@ for (const lockfile of allFiles.map(posix).filter((path) => LOCKFILE.test(path))
 // needs links in the root lockfile, refused above, or npm ci stops). The generated project is installed with
 // --ignore-scripts (ADR-0006), so a script that npm would run by itself at an install either never runs or runs only
 // where that flag was forgotten. Scripts that are started by name (build, test) are the project's own.
+// A template may store the file as _package.json; npm reads no other name that ends like it (bad-package.json).
 const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "predependencies", "dependencies", "postdependencies"];
-for (const manifest of allFiles.map(posix).filter((path) => path !== "package.json" && /package\.json$/i.test(path))) {
+for (const manifest of allFiles.map(posix).filter((path) => path !== "package.json" && /(?:^|\/)_?package\.json$/i.test(path))) {
   try {
-    const scripts = JSON.parse(read(manifest)).scripts ?? {};
+    const value = JSON.parse(read(manifest));
+    if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("is not a JSON object");
+    const scripts = value.scripts ?? {};
     for (const name of INSTALL_SCRIPTS.filter((script) => Object.hasOwn(scripts, script))) {
       errors.push(`${manifest}: "${name}" must not exist: npm runs it by itself at an install, and a generated project is installed without package scripts (ADR-0006)`);
     }
