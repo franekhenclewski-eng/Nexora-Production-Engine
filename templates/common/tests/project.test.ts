@@ -20,7 +20,7 @@ function runIn(cwd: string, program: string, args: string[]) {
 }
 
 /** Puts each text into a file of its own, and returns the numbers of those that the check of a commit refuses. */
-function refused(texts: readonly string[]): number[] {
+function refused(texts: readonly (string | Buffer)[]): number[] {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder);
   cpSync("harness/project.ts", join(folder, "harness/project.ts"));
@@ -62,6 +62,8 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       `{ password: "summer${2024}" }`,
       `{ token: "a${1}bcdefg-h${2}ijklmn" }`,
       `postgres://user:${VALUE}@example.com/db`,
+      `REDIS_URL: redis://:${VALUE}@cache.example.com:6379/0`,
+      ["-----BEGIN PGP", "PRIVATE KEY BLOCK-----"].join(" "),
     ];
     expect(refused(texts)).toEqual([...texts.keys()]);
   });
@@ -88,6 +90,25 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       "# postgres://user:password@localhost:5432/db or mysql://USER:PASSWORD@HOST/db or redis://me:example-1@host",
     ];
     expect(refused(texts)).toEqual([]);
+  });
+
+  it("reads UTF-16 too, with and without its mark", () => {
+    const text = `# Zażółć\r\nCONTENT_TOKEN=${VALUE}\r\n`;
+    const forms = [`\uFEFF${text}`, text].flatMap((form) => [Buffer.from(form, "utf16le"), Buffer.from(form, "utf16le").swap16()]);
+    expect(refused(forms)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("finds a password in an address of package-lock.json, and takes no hash in it for a secret", () => {
+    expect(refused([])).toEqual([]);
+    for (const user of ["", `user:${VALUE}@`]) {
+      const entry = { resolved: `https://${user}npm.example.com/a.tgz`, integrity: `sha512-${VALUE}` };
+      writeFileSync(join(folder, "package-lock.json"), JSON.stringify({ "js-token": VALUE, packages: { "node_modules/a": entry } }));
+      runIn(folder, "git", ["add", "."]);
+      const { stderr, status } = runIn(folder, process.execPath, ["harness/project.ts", "--staged"]);
+      expect(status).toBe(user ? 1 : 0);
+      expect(stderr).toMatch(user ? /package-lock\.json: seems to hold a password in an address$/m : /^$/);
+      expect(stderr).not.toContain(VALUE);
+    }
   });
 
   it("asks for .env in the .gitignore, not in the ignore file of this clone", () => {

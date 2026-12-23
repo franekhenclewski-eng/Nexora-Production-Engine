@@ -61,6 +61,21 @@ describe("checkLinks", () => {
     ]);
   });
 
+  it("finds a link to a missing id on the page for unknown addresses", async () => {
+    const notFound: Resource = { status: 404, ...readPage(`<a href="#content">skip</a><a href="#top">up</a>`) };
+    const { problems } = await checkLinks({ origin, pages: ["/"] }, async (address) => (address === `${origin}/` ? { status: 200, ...readPage("") } : notFound));
+    expect(problems).toEqual([{ from: UNKNOWN, to: "#content", problem: "no element of the page has this id" }]);
+  });
+
+  it("counts a page that sends on only visitors without scripting", async () => {
+    const report = await check({
+      "/": `<a href="/shop/#x">x</a>`,
+      "/shop/": `<noscript><meta http-equiv="refresh" content="0;url=/plain/"></noscript><p id="x"></p>`,
+    });
+    expect(report.pages).toEqual(["/", "/shop/"]);
+    expect(report.problems.map(({ to }) => to)).toEqual(["/plain/"]);
+  });
+
   it("lists other sites, and leaves mail and phone links alone", async () => {
     const { external, problems } = await check({
       "/": `<a href="https://example.org/x">x</a><a href="mailto:a@example.org">m</a><a href="tel:1">t</a>`,
@@ -174,6 +189,13 @@ describe("readPage", () => {
     expect(readPage(html).references).toEqual(["/search", "/other", "/find"]);
   });
 
+  it("takes the method of a button from its own form, wherever that stands", () => {
+    const html = `<button form="send" formaction="/a">x</button><button form="find" formaction="/b">x</button>
+      <form id="send" method="post"><button form="find" formaction="/c">x</button></form><button formaction="/d">x</button>
+      <form id="find"><button form="send" formaction="/e">x</button></form><button form="gone" formaction="/f">x</button>`;
+    expect(readPage(html).references).toEqual(["/b", "/c"]);
+  });
+
   it("reads an attribute only where HTML knows it as an address", () => {
     const html = `<object data="/a.pdf"></object><video poster="/b.png"></video><img src="/c.png">
       <svg><use href="/d.svg#x"/></svg>
@@ -233,12 +255,14 @@ it("serveFolder answers as hosts of static sites do", async () => {
   };
   expect(await ask("/")).toEqual([200, "text/html", "site/index.html"]);
   expect(await ask("/en/?x=1")).toEqual([200, "text/html", "site/en/index.html"]);
-  expect((await ask("/en")).slice(0, 2)).toEqual([308, "/en/"]);
+  expect((await ask("/en")).slice(0, 2)).toEqual([308, "./en/"]);
+  // Not "//en/", which is the host "en".
+  expect((await ask("//en")).slice(0, 2)).toEqual([308, "./en/"]);
   expect(await ask("/a%20b.html")).toEqual([200, "text/html", "site/a b.html"]);
   expect(await ask("/a%20b")).toEqual([200, "text/html", "site/a b.html"]);
   expect(await ask("/x.css")).toEqual([200, "text/css", "site/x.css"]);
   expect(await ask("/x.bin")).toEqual([200, "application/octet-stream", "site/x.bin"]);
-  const unknown = ["/gone", "/gone/", "/x.css/", "/..%2Fsecret.txt", "/%", "/%00", `/${"long".repeat(200)}`];
+  const unknown = ["/gone", "/gone/", "/a%20b/", "/x.css/", "/..%2Fsecret.txt", "/%", "/%00", `/${"long".repeat(200)}`];
   for (const address of unknown) expect([address, ...(await ask(address))]).toEqual([address, 404, "text/html", "site/404.html"]);
   rmSync(join(folder, "site/404.html"));
   expect(await ask("/gone")).toEqual([404, "text/html", ""]);
@@ -254,5 +278,8 @@ it("reads the addresses in styles and in <noscript>", () => {
   const page = `<style>a{background:url(/a.png)}</style><p style="background:url('/b.png')"></p><noscript><img src="/c.png"></noscript>`;
   expect(readPage(page).references).toEqual(["/a.png", "/b.png", "/c.png"]);
   expect(readStylesheet(`@import "/d.css";a{src:url("/e.woff2")}b{background:url( /f.png )}`)).toEqual(["/d.css", "/e.woff2", "/f.png"]);
+  const pictures = `a{b:image-set("/a.png" 1x,'/b.avif' 2x type("image/avif"),url("/c.png") 3x)}@import"/d.css";e{f:"/no.png"}`;
+  expect(readStylesheet(pictures)).toEqual(["/a.png", "/b.avif", "/c.png", "/d.css"]);
+  expect(readStylesheet(`/* image-set("/no.png") */a{b:image-set(linear-gradient(red,blue) 1x)}c{d:image-set("/a.png"`)).toEqual(["/a.png"]);
   expect(readStylesheet(`/* url(/no.png) */a{b:url("/*.png")}/* url(/no.png)`)).toEqual(["/*.png"]);
 });

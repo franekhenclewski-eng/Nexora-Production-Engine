@@ -9,8 +9,9 @@
 export const requiredEnv: readonly string[] = [];
 
 /**
- * Returns the named variables, or throws an error that names the missing ones; no message holds a value. The names are
- * looked up while the program runs, so no build tool can write a value into the code for the browser.
+ * Returns the named variables, or throws an error that names the missing ones; no message holds a value. One of spaces alone
+ * is missing; any other value is returned as it was set. The names are looked up while the program runs, so no build tool can
+ * write a value into the code for the browser.
  */
 export function readEnv<Name extends string>(
   names: readonly Name[],

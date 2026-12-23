@@ -11,14 +11,14 @@ import { basename, resolve } from "node:path";
 
 /** Known forms only: a secret without one of them is found by its name, or not at all. */
 const SECRETS: readonly (readonly [string, RegExp])[] = [
-  ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/],
   ["a GitHub token", /\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{50,}/],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b|_authToken\s*=\s*(?!\$\{)\S{8,}/],
   ["an API key", /\bsk-(?=[\w-]{0,200}\d)(?=[\w-]{0,200}[A-Z])[\w-]{20}|(?<![\w+/])sk[A-Za-z0-9]{100,}(?![\w+/=])|\bAKIA[0-9A-Z]{16}\b|\bAIza[A-Za-z0-9_-]{35}/],
   ["a payment key", /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{24,}/],
   ["a Slack token", /\bxox[abpr]-[A-Za-z0-9-]{10,}/],
   ["a signed token", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
-  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]+:(?!password@|example)[^\s/@"'<>${}]{3,}@/i],
+  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!password@|example)[^\s/@"'<>${}]{3,}@/i],
 ];
 /**
  * A value in quotes under a name that ends like that of a secret: apiKey: "…", "API_TOKEN": "…", db_password = '…',
@@ -115,10 +115,9 @@ function checkText(file: string, text: string): void {
       if (variable !== undefined && !/^(?:|""|''|#.*)$/.test(value.trim())) problems.push(`${file}: ${variable} has a value; describe it in a comment and leave it empty`);
     }
   }
-  // Its hashes look like anything; the addresses in it are written by npm.
-  if (name === "package-lock.json") return;
   for (const [what, form] of SECRETS) if (form.test(text)) problems.push(`${file}: seems to hold ${what}`);
-  if (holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example", and rename what is no secret`);
+  // The packages in it are named like secrets too, next to hashes that look like anything.
+  if (name !== "package-lock.json" && holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example", and rename what is no secret`);
 }
 
 function holdsNamedSecret(text: string): boolean {
@@ -140,8 +139,20 @@ function isName(value: string): boolean {
 
 /** The text of a file; empty for a picture or another binary file. */
 function readText(content: Buffer): string {
-  if (content[0] === 0xff && content[1] === 0xfe) return content.toString("utf16le");
-  return content.subarray(0, 8000).includes(0) ? "" : content.toString("utf8");
+  const encoding = encodingOf(content.subarray(0, 8000));
+  return encoding === undefined ? "" : new TextDecoder(encoding).decode(content);
+}
+
+/** UTF-16, which some programs on Windows write, begins with a mark; or all its zeros are those of Latin letters, on one side of each pair. */
+function encodingOf(start: Buffer): "utf-8" | "utf-16le" | "utf-16be" | undefined {
+  const mark = start.toString("hex", 0, 2);
+  if (mark === "fffe") return "utf-16le";
+  if (mark === "feff") return "utf-16be";
+  if (!start.includes(0)) return "utf-8";
+  const zeros = [0, 1].map((half) => start.filter((byte, index) => byte === 0 && index % 2 === half).length);
+  if (zeros[0] === 0 && zeros[1]! > start.length / 4) return "utf-16le";
+  if (zeros[1] === 0 && zeros[0]! > start.length / 4) return "utf-16be";
+  return undefined;
 }
 
 function checkIgnored(): void {
@@ -154,8 +165,8 @@ function checkIgnored(): void {
 
 function checkGuardRails(): void {
   if (!files.has("package.json")) problems.push("package.json is not under version control: run `git add .`");
-  for (const file of [".env.example", ".github/workflows/ci.yml", ...HOOKS]) {
-    if (!files.has(file)) problems.push(`${file} is missing`);
+  for (const file of [".env.example", ".gitignore", ".claude/settings.json", ".github/workflows/ci.yml", ...HOOKS, "nexora.project.json"]) {
+    if (!files.has(file)) problems.push(`${file} is not under version control: run \`git add -f ${file}\``);
   }
   for (const file of HOOKS) {
     if (files.get(file)?.mode === "100644") problems.push(`${file} is not executable, so Git would skip it: run \`git update-index --chmod=+x ${file}\``);

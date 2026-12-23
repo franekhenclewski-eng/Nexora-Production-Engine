@@ -4515,13 +4515,13 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "notes": "Possible duplicate of GF-0149 (title similarity 0.42): verify before merging.",
-      "severityLevel": "medium",
       "resolution": "The same claim as GF-0149, and refuted in the same way: generateProject sets destination.created only once createProject has returned, which moves the project to its place as its last step and leaves none when it throws; nothing after that can fail. With the proposed expression a result could say that no project was made while it stands at its place. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator.test.ts › a failed build",
         "test:tests/generator-parts.test.ts › does not contradict itself"
-      ]
+      ],
+      "notes": "Possible duplicate of GF-0149 (title similarity 0.42): verify before merging.",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0152",
@@ -4544,12 +4544,178 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "Neither case occurs: a blocked plan is refused by resolveStack, and generateProject gives the stack of the plan together with that refusal, so a blocked result always has one; a run that is not refused gets its scaffold in the next statement, and nothing that can fail stands between them (a scaffold is a folder of the engine, nothing is downloaded). Problems before the stack is read leave both null and are failures. Every result of the generator's tests is checked against the schema. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator.test.ts › a blocked plan, with its questions",
         "test:tests/generator.test.ts › a plan that was changed, that is another version, or that is no plan",
         "test:tests/generator-parts.test.ts › does not contradict itself"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0153",
+      "title": "package-lock.json is exempt from every secret check, so credentials in its registry URLs are committed unnoticed",
+      "aliases": [],
+      "graphifyKeys": [
+        "8b0026e74dffc014b81c36434d248503454561f833bc8d85d8cffb893720bde2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033385948"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Correct: the whole lock file was left out because of its hashes, and so were its addresses, in which npm keeps the user and password of a registry or of a Git repository. Now only the search by name leaves it out, since packages are named like secrets too; the known forms are searched for in it. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › finds a password in an address of package-lock.json, and takes no hash in it for a secret"
+      ]
+    },
+    {
+      "id": "GF-0154",
+      "title": "Text in UTF-16 big-endian or BOM-less UTF-16 is treated as binary and never scanned",
+      "aliases": [],
+      "graphifyKeys": [
+        "62ce1e86028e9d2cec16837646c7220d72aa0ffbd13c7f67448a41bd47f171b4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033385961"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Correct: only UTF-16 with the little-endian mark was read. Both byte orders are now read, with their mark or by the zero bytes of Latin letters. A file with other zero bytes is still taken for a binary one. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads UTF-16 too, with and without its mark"
+      ]
+    },
+    {
+      "id": "GF-0155",
+      "title": "A trailing-slash address such as /a/ returns a.html with 200 instead of 404, so a link to it passes the check but fails on real hosts",
+      "aliases": [],
+      "graphifyKeys": [
+        "3742aa4242cd081fc409dc33b56d122864349caeda776fb4c3c996516a763c4f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033385974"
+      ],
+      "file": "templates/common/harness/pages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "The answer to /a/ is 404. path.join keeps the slash at the end, so the second candidate is folder/a/.html, not folder/a.html; asked for real with a.html alone in the folder, /a gives 200 and /a/ gives 404. The test now asks for such an address. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › serveFolder answers as hosts of static sites do"
+      ]
+    },
+    {
+      "id": "GF-0156",
+      "title": "readEnv returns a required variable with its surrounding spaces, although it accepts the value only after trimming it",
+      "aliases": [],
+      "graphifyKeys": [
+        "164ba815b18f3e3fa4ef786b8743278be1898e6b5ce4528e1e47c7fe6d45a8e7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033386002"
+      ],
+      "file": "templates/common/src/env.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "Intended: a value of spaces alone is taken for a missing one, and every other value is returned as it was set. A password may begin or end with a space, and the loaders of .env files already cut the spaces around a value without quotes. The comment and a test say so now. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › changes no value: a password may begin or end with a space"
+      ]
+    },
+    {
+      "id": "GF-0157",
+      "title": "Form controls can be checked with the wrong submission method",
+      "aliases": [],
+      "graphifyKeys": [
+        "c42493bf5206ef7aa1d82233d76459cfc2e0590e47fa17df9bef94745f702fd7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033386018"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Correct: the method was that of the last form seen, also for a button before its form, behind one, or with a form attribute. The method now comes from the form that the button belongs to, wherever that stands; a button without a form does nothing and is no link. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › takes the method of a button from its own form, wherever that stands"
+      ]
+    },
+    {
+      "id": "GF-0158",
+      "title": "Harness kill message blames the page for hanging even when the launcher exited, sending developers to the wrong cause",
+      "aliases": [],
+      "graphifyKeys": [
+        "669040587f2920887a1e4bddfe8d7170fdf33acf0e7cdc3eae3113bdaebe592f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033386041"
+      ],
+      "file": "templates/common/harness/watch.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Correct: the message named a page that computes without end also where the program that waited for the result had ended. It now says which of the two it was. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › ends itself when npm is killed while a page computes without end; its last message is read: true"
       ]
     }
   ]
