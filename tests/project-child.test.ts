@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { childEnvironment, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
 import type { ChildOptions } from "../src/generator/project/child.js";
 import { CREDENTIAL_SAMPLES } from "./credential-samples.js";
@@ -66,7 +66,12 @@ describe("the environment of a project's programs", () => {
   });
 
   it("gives the proxy, the certificates, the mirror and the download cache to the install only", () => {
-    const env = environment(true);
+    const certificates = { SSL_CERT_FILE: "/etc/all.pem", SSL_CERT_DIR: "/etc/certs", npm_config_cafile: "/etc/mirror.pem" };
+    const env = environment(true, { ...HOSTILE, ...certificates });
+    expect(Object.keys(env).filter((name) => !(name in environment(false))).sort()).toEqual([
+      "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY", "SSL_CERT_DIR", "SSL_CERT_FILE", "npm_config_cache", "npm_config_cafile", "npm_config_registry",
+    ]);
+    expect(env).toMatchObject(certificates);
     expect(env).toMatchObject({
       HTTPS_PROXY: PROXY,
       NO_PROXY: "internal.example",
@@ -88,6 +93,22 @@ describe("the environment of a project's programs", () => {
     expect(env).not.toHaveProperty("PLAYWRIGHT_BROWSERS_PATH");
   });
 
+  it("passes on no relative path: it would lead into the project", () => {
+    const names = ["npm_config_cache", "npm_config_cafile", "PLAYWRIGHT_BROWSERS_PATH", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR"];
+    const env = environment(true, Object.fromEntries(names.map((name) => [name, "relative/path"])));
+    expect(JSON.stringify(env)).not.toContain("relative");
+    expect(env["npm_config_cache"]).toBe("/home/someone/.npm");
+    expect(environment(true, { npm_config_cache: "/big/cache" })["npm_config_cache"]).toBe("/big/cache");
+  });
+
+  it("finds the browsers that Playwright keeps in the user's home", () => {
+    const browsers = join(base, process.platform === "darwin" ? "Library/Caches" : ".cache", "ms-playwright");
+    const found = () => childEnvironment({ folder, source: { PLAYWRIGHT_BROWSERS_PATH: "relative" }, home: base, network: false })["PLAYWRIGHT_BROWSERS_PATH"];
+    expect(found()).toBeUndefined();
+    mkdirSync(browsers, { recursive: true });
+    expect(found()).toBe(browsers);
+  });
+
   it("finds node, npm, npx and git, but no tool that is installed next to node or in the engine", async () => {
     const bin = join(base, "x/node_modules/.bin");
     const global = join(base, "global");
@@ -107,12 +128,24 @@ describe("the environment of a project's programs", () => {
 });
 
 describe("redaction", () => {
-  it("knows the values of the engine's environment and the user of an address, but no path and no short word", () => {
+  it("knows the values of the engine's environment and the password of an address, but no path and no short word", () => {
     const secrets = knownSecrets({ ...HOSTILE, SSH_AUTH_SOCK: "/tmp/agent", TOKEN_LIMIT: "42", BAD_PROXY: ["http://user:100%zz-odd", "proxy"].join("@") });
-    expect(secrets).toEqual(expect.arrayContaining([TOKEN, "made-up-npm-value", "p%40ss-word", "p@ss-word", "worker", "hunter22", "100%zz-odd"]));
+    expect(secrets).toEqual(expect.arrayContaining([TOKEN, "made-up-npm-value", "p%40ss-word", "p@ss-word", "hunter22", "100%zz-odd"]));
     expect(secrets).not.toContain("/tmp/agent");
     expect(secrets).not.toContain("42");
     expect(redact("a made-up-npm-value b p@ss-word", secrets)).toBe("a [redacted] b [redacted]");
+  });
+
+  it("takes the user of an address for a secret only when no password stands beside it", () => {
+    const user = ["jan", "kowalski"].join("-");
+    for (const login of [user, `${user}:`]) expect(knownSecrets({ MIRROR_URL: ["https://", "@mirror.example"].join(login) }), login).toEqual([user]);
+    const secrets = knownSecrets({ HTTPS_PROXY: ["http://", "@proxy.example:3128"].join(`${user}:made-up-word`), DATABASE_URL: ["postgres://postgres:", "@db/x"].join("made-up-word") });
+    expect(redact(`/home/${user}/x.ts: postgres refused made-up-word`, secrets)).toBe(`/home/${user}/x.ts: postgres refused [redacted]`);
+  });
+
+  it("knows the whole of a secret that begins like a shorter one", () => {
+    const secrets = knownSecrets({ A_TOKEN: "made-up-value", B_TOKEN: "made-up-value-long" });
+    expect(redact("made-up-value-long made-up-value", secrets)).toBe("[redacted] [redacted]");
   });
 
   it.each(["ENCRYPTION_KEY", "STRIPE_KEY", "API_KEY", "GH_PAT", "SESSION_COOKIE", "JWT", "DB_PASS", "DB_PWD", "MYSQL_DSN", "SMTP_CREDENTIALS", "AWS_SECRET_ACCESS_KEY", "npm_config__auth"])(
@@ -145,6 +178,19 @@ describe("redaction", () => {
     expect(clean).toMatch(/^before\n[\s\S]*\nafter$/);
   });
 
+  it("takes out a whole list of passwords, also when its first one is known, and stops where the list ends", () => {
+    const [first, second, third] = ["Zima", "Lato", "Jesien"].map((season) => `${season}2026!`) as [string, string, string];
+    for (const list of [`- a: ${first}\n- b: ${second}\n- c: ${third}`, `a: ${first}\nb: ${second}\nc: ${third}`, `${first}\n${second}\n${third}`]) {
+      const clean = "[redacted]\n[redacted]\n[redacted]\n[redacted]";
+      for (const secrets of [[], [first], [second]]) expect(redact(`Hasła:\n${list}\nbuilt in 3 s\n- b: c`, secrets)).toBe(`${clean}\nbuilt in 3 s\n- b: c`);
+      expect(redact(`Hasła:\n\n${list}\n\nerror: none`, [])).toBe(`[redacted]\n${clean}\n\nerror: none`);
+    }
+  });
+
+  it("takes out every password of a table", () => {
+    expect(redact("Service\tPassword\nFTP\tZima2026!\nWWW\tLato2026!\n\nend", [])).toBe("Service\tPassword\n[redacted]\n[redacted]\n\nend");
+  });
+
   it.each<[string, string]>([
     [["postgres://u:p@ss-word1", "db.example/x is down"].join("@"), "postgres://[redacted]@db.example/x is down"],
     [["postgres://u:pa/ss-word1", "db.example/x"].join("@"), "postgres://[redacted]@db.example/x"],
@@ -157,6 +203,12 @@ describe("redaction", () => {
     [["passphrase", "correct horse battery"].join(": "), "passphrase: [redacted]"],
     [`{"password":"a\\"b c","port":1}`, `{"password":[redacted],"port":1}`],
     ["Authorization: Digest-Like abc123, next", "Authorization: [redacted], next"],
+    [["login/password", "hunter2222"].join(": "), "login/password: [redacted]"],
+    [["/api/password", "hunter2222"].join("="), "/api/password=[redacted]"],
+    [["token", "a1b2c3d4"].join(": "), "token: [redacted]"],
+    [["token", "abcdefghijklmnopqrst"].join(": "), "token: [redacted]"],
+    [["token", "abcdefgh"].join("="), "token=[redacted]"],
+    [["token", "abcdefgh"].join(":"), "token:[redacted]"],
     ["curl -u user:hunter2222 https://x.example", "[redacted]"],
     ["sshpass -p hunter2222 ssh x", "[redacted]"],
   ])("leaves what stands around a secret whose end is known: %j", (text, clean) => {
@@ -168,7 +220,15 @@ describe("redaction", () => {
     const body = [...Array<string>(3).fill("QUJDx1y2".repeat(9).slice(0, kind === " OPENSSH " ? 70 : 64)), "QUJDx1y2"];
     const key = [`-----BEGIN${kind}${"PRIVATE"} KEY${end}`, ...body, `-----END${kind}${"PRIVATE"} KEY${end}`];
     expect(redact(["a", ...key, "b"].join("\n"), [])).toBe("a\n[redacted]\nb");
-    for (const cut of [key.slice(1), key.slice(2), key.slice(1, 3)]) expect(redact([...cut, "b"].join("\n"), [])).not.toContain("QUJD");
+    for (const cut of [key.slice(1), key.slice(2), key.slice(1, 3)]) {
+      for (const before of ["", "    ", "\t", "  | ", "> ", "npm error ", "npm ERR!   "]) expect(redact([...cut.map((line) => before + line), "b"].join("\n"), []), before).not.toContain("QUJD");
+    }
+  });
+
+  it.each([64, 70, 76])("takes out lines of %i characters of a key, but no checksum", (length) => {
+    const line = "QUJDx1y2".repeat(10).slice(0, length);
+    expect(redact(`a\n${line}\n  ${line}\nb`, [])).toBe("a\n[redacted]\n[redacted]\nb");
+    expect(redact(`  ${"0a1b".repeat(16)}`, [])).toBe(`  ${"0a1b".repeat(16)}`);
   });
 
   it.each([
@@ -190,7 +250,7 @@ describe("redaction", () => {
   });
 
   it("takes no long time for a line without an end", () => {
-    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer "]) {
+    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer ", "/", "/a", "/token", "hasło1\n", "hasło:\n- a1!b\n", "- a: b1!\n", "a / ", "npm error "]) {
       // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.
       const start = process.cpuUsage();
       redact(part.repeat(131_072 / part.length), []);
@@ -219,12 +279,20 @@ describe("redaction", () => {
       "Missing environment variable STRIPE_KEY: set it in .env (see README.md)",
       "Each child in a list should have a unique \"key\" prop. Check the render method of `Login`.",
       "?? src/login/page2026.tsx",
+      "/reset-password: broken link to /login-form",
+      "link /account/password: 404 page not found",
+      "http://localhost:4321/en/reset-password: 404",
+      "  - /reset-password: 2 broken links",
+      "SyntaxError: Unexpected token: name (x)",
+      "SyntaxError: Unexpected token: operator (>)",
+      "SyntaxError: Unexpected token: heading2",
+      "design-tokens: compiled in 3 ms",
     ].join("\n");
     expect(redact(text, [])).toBe(text);
   });
 
   it("leaves an ordinary error readable, and takes out colours and control characters", () => {
-    const text = "\u001b[31mError\u001b[0m: Cannot find module './token-list.js' at src/pages/index.astro:12:3\u0007\r\nexit 1";
+    const text = "\u001b]8;;x\u0007\u001b[31mError\u001b[0m: Cannot find module './token-list.js' at src/pages/index.astro:12:3\u0007\r\nexit 1";
     expect(redact(text, [])).toBe("Error: Cannot find module './token-list.js' at src/pages/index.astro:12:3\nexit 1");
   });
 });
@@ -260,12 +328,66 @@ describe("running a program", { timeout: 60_000 }, () => {
     const { output } = await run("node", ["-e", 'for (let i = 0; i < 2e5; i++) console.log("line " + i); console.log("the end")'], { maxOutputBytes: 2000 });
     expect(output.length).toBeLessThan(2100);
     expect(output).toMatch(/^\[the beginning was left out\]\nline \d+\n[\s\S]*\nthe end\n$/);
+    // Written at once: nothing follows after its beginning is dropped.
+    const once = await run("node", ["-e", 'process.stdout.write("line\\n".repeat(600))'], { maxOutputBytes: 1000 });
+    expect(once.output).toMatch(/^\[the beginning was left out\]\n(?:line\n)+$/);
   });
 
   it.each(["\n", " "])("does not show half a secret where the output was cut, before %j", async (end) => {
     const text = `${"x".repeat(500)}key=${TOKEN}${end}${"y".repeat(985)}`;
     const { output } = await run("node", ["-e", `process.stdout.write(${JSON.stringify(text)})`], { maxOutputBytes: 1000 });
     expect(output).not.toContain("B2a1");
+  });
+
+  /** Runs a program that prints what the expression gives; the sizes are those of a real run. */
+  const print = async (expression: string): Promise<string> => (await run("node", ["-e", `process.stdout.write(${expression})`])).output;
+
+  it("keeps the end of a long last line, and what stands before it", async () => {
+    const report = await print('JSON.stringify({ failed: ["x".repeat(200000)], error: "the reason" }) + "\\n"');
+    expect(report).toMatch(/x\n\[a part of this line was left out\]\nx+"\],"error":"the reason"\}\n$/);
+    for (const length of [70_000, 1_000_000]) {
+      const output = await print(`"Error: the reason\\n" + "y ".repeat(${length / 2}) + "the end\\n"`);
+      expect(output).toMatch(/^Error: the reason\n(?:y )+y?\n\[a part of this line was left out\]\n[y ]+the end\n$/);
+      expect(output.length).toBeLessThan(65_536);
+    }
+  });
+
+  it("keeps the end of many long lines", async () => {
+    const output = await print('"first\\n" + ("z ".repeat(20000) + "\\n").repeat(9) + "the end\\n"');
+    expect(output).toMatch(/^\[the beginning was left out\]\nz? ?z /);
+    expect(output).toMatch(/z \nthe end\n$/);
+    expect(output.length).toBeLessThan(65_600);
+  });
+
+  it("does not show half a secret where the middle of a line or its beginning was left out", async () => {
+    // At each step the cut stands at another place of the token.
+    const filled = (length: number): string => "x ".repeat(length).slice(0, length);
+    const lines = `${filled(999)}\n`.repeat(55);
+    for (let shift = 3; shift < TOKEN.length; shift += 9) {
+      const middle = `${filled(8192 - shift - 1)} ${TOKEN} ${filled(100_000)} ${TOKEN} ${filled(16_384 - TOKEN.length + shift - 2)}\n`;
+      const beginning = `${TOKEN} ${filled(65_536 + shift - TOKEN.length - 2 - lines.length)}\n${lines}`;
+      for (const [text, note] of [[middle, "[a part of this line was left out]"], [beginning, "[the beginning was left out]"]] as const) {
+        writeFileSync(join(project, "text"), text);
+        const output = await print('require("node:fs").readFileSync("text")');
+        expect(output.includes(note)).toBe(true);
+        expect(output).not.toMatch(/a1B2|B2a1/);
+      }
+    }
+  });
+
+  it("does not hold more of an output than it needs", async () => {
+    const concat = vi.spyOn(Buffer, "concat");
+    await print('"line\\n".repeat(4000000)');
+    const longest = Math.max(...concat.mock.results.map(({ value }) => (value as Buffer).length));
+    concat.mockRestore();
+    // Twice the limit and one piece of the output.
+    expect(longest).toBeGreaterThan(65_536);
+    expect(longest).toBeLessThan(4 * 65_536);
+  });
+
+  it("takes a program that ends well when it is stopped for no success", async () => {
+    const result = await sh("trap 'exit 0' TERM; sleep 600 & wait", { timeoutMs: 1000 });
+    expect(result).toMatchObject({ ok: false, reason: "timeout", exitCode: 0 });
   });
 
   it("ends a program that does not listen, and what it started, after the time limit", async () => {

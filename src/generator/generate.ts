@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { readTextFile } from "../input/text-file.js";
 import { digestPlan, ENGINE_VERSION } from "../plan/identity.js";
@@ -8,10 +7,10 @@ import { loadPlanFile } from "../plan/load.js";
 import { verifyPlan } from "../plan/verify.js";
 import type { ProjectPlan } from "../types.js";
 import { projectMetadata } from "./metadata.js";
-import { howItEnded, knownSecrets, readLog, redact } from "./project/child.js";
+import { howItEnded, knownSecrets, redact } from "./project/child.js";
 import type { ChildResult, Env } from "./project/child.js";
 import { commitProject, ignoredFiles, stageProject } from "./project/git.js";
-import { assertFree, METADATA_FILE, openProjectsRoot, plainFile, ProjectError } from "./project/root.js";
+import { assertFree, homeFolder, METADATA_FILE, openProjectsRoot, plainFile, ProjectError } from "./project/root.js";
 import { createProject, findGit, projectPaths } from "./project/workspace.js";
 import type { ProjectWorkspace } from "./project/workspace.js";
 import { renderScaffold } from "./render.js";
@@ -26,8 +25,6 @@ const INSTALL_LIMIT_MS = 10 * 60_000;
 const HARNESS_LIMIT_MS = 10 * 60_000;
 /** Largest result of the harness that is read. */
 const MAX_HARNESS_RESULT_BYTES = 4 * 1024 * 1024;
-/** How much of the end of a log of the harness is kept: to redact a MiB of short lines takes seconds. */
-const MAX_HARNESS_LOG_BYTES = 512 * 1024;
 /** Longest detail in a result, which is printed: a line of a program can be as long as its whole output. */
 const MAX_DETAIL_LENGTH = 500;
 /** Where the harness of a project writes, relative to the project. */
@@ -75,15 +72,6 @@ function assertNode(version: string): void {
   }
 }
 
-/** The user's home folder; empty when the system knows none, as in a container that runs as a user without an entry. */
-function homeFolder(): string {
-  try {
-    return homedir();
-  } catch {
-    return "";
-  }
-}
-
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
 function limitationsOf({ features, stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
@@ -121,10 +109,7 @@ async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgr
 
   onProgress("Checking the project: types, lint, tests, build, links, widths");
   const verify = await workspace.run("npm", ["run", "verify"], { timeoutMs: HARNESS_LIMIT_MS, log: "verify" });
-  for (const id of HARNESS_CHECKS) {
-    const at = plainFile(workspace.path, `${HARNESS_FOLDER}/${id}.log`);
-    if (at !== undefined) workspace.keepLog(id, readLog(at, MAX_HARNESS_LOG_BYTES));
-  }
+  for (const id of HARNESS_CHECKS) workspace.keepLog(id, `${HARNESS_FOLDER}/${id}.log`);
   const how = endingOf(verify, HARNESS_LIMIT_MS);
   if (verify.reason !== "exit") throw new GenerationProblem("checks-not-finished", `The checks did not finish (${how})`, lastLines(verify));
   const harness = harnessResult(workspace, verify.exitCode);

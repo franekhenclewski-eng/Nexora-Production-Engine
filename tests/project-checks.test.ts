@@ -162,11 +162,14 @@ describe("the repository of a project after its checks", () => {
 });
 
 describe("the results of a run", () => {
+  /** Leaves a log with this text. */
+  const log = (workspace: ProjectWorkspace, name: string, text: string) => workspace.run("echo", ["-n", text], { timeoutMs: 30_000, log: name });
+
   it("are those of the run that made the project, although another one fails afterwards", async () => {
     const error = await refusal(
       run(async (slower) => {
-        slower.keepLog("slower", "slower");
-        await run((faster) => faster.keepLog("faster", "faster"));
+        await log(slower, "slower", "slower");
+        await run((faster) => log(faster, "faster", "faster"));
         throw new Error("a check failed");
       }),
     );
@@ -176,11 +179,32 @@ describe("the results of a run", () => {
     expect(git("log", "--format=%an")).toBe("NEXORA Production Engine");
   });
 
+  it("hold the last 256 KiB of a log that a check wrote, without a secret, and none that is empty or behind a link", async () => {
+    writeFileSync(join(base, "victim"), "precious");
+    const secret = ["hunter2", "4711"].join("-");
+    const { results: kept = "" } = await run(async (workspace) => {
+      const write = (name: string, text: string): void => writeFileSync(join(workspace.path, ".harness", `${name}.log`), text);
+      mkdirSync(join(workspace.path, ".harness"));
+      write("lint", `a\nDB_PASSWORD=${secret}\nz\n`);
+      write("test", "one line of a log\n".repeat(20_000));
+      write("build", "");
+      symlinkSync(join(base, "victim"), join(workspace.path, ".harness/types.log"));
+      for (const name of ["lint", "test", "build", "types", "none"]) workspace.keepLog(name, `.harness/${name}.log`);
+      rmSync(join(workspace.path, ".harness/types.log"));
+    });
+    expect(readdirSync(kept).sort()).toEqual(["lint.log", "test.log"]);
+    expect(readFileSync(join(kept, "lint.log"), "utf8")).toBe("a\nDB_PASSWORD=[redacted]\nz\n");
+    const long = readFileSync(join(kept, "test.log"), "utf8");
+    expect(long).toMatch(/^\[the beginning was left out\]\none line of a log\n/);
+    expect(long.length).toBeGreaterThan(250 * 1024);
+    expect(long.length).toBeLessThanOrEqual(257 * 1024);
+  });
+
   it("are written through no link that a check made on the way", async () => {
     const victim = join(base, "victim");
     mkdirSync(victim);
-    const link = (place: string) => (workspace: ProjectWorkspace) => {
-      workspace.keepLog("lint", "all good");
+    const link = (place: string) => async (workspace: ProjectWorkspace) => {
+      await log(workspace, "lint", "all good");
       rmSync(join(root, ".nexora", place), { recursive: true, force: true });
       symlinkSync(victim, join(root, ".nexora", place));
       throw new Error("a check failed");
@@ -191,8 +215,8 @@ describe("the results of a run", () => {
     expect(readFileSync(join(results(), "lint.log"), "utf8")).toBe("all good");
     // Above it: nothing is kept.
     expect((await refusal(run(link("results")))).results).toBeUndefined();
-    const swapped = run((workspace) => {
-      workspace.keepLog("lint", "all good");
+    const swapped = run(async (workspace) => {
+      await log(workspace, "lint", "all good");
       renameSync(join(root, ".nexora"), join(base, "moved"));
       symlinkSync(victim, join(root, ".nexora"));
       throw new Error("a check failed");
@@ -231,15 +255,17 @@ describe("a file that a check wrote", () => {
 
   it("is read as a log whatever its bytes are, up to its last ones", () => {
     const log = join(base, "a.log");
-    const read = (content: string | Buffer, maxBytes = 100): string => (writeFileSync(log, content), readLog(log, maxBytes));
-    expect(read(Buffer.from([0x6f, 0x6b, 0x20, 0xb3, 0x00, 0x21]))).toBe("ok \ufffd\u0000!");
+    const read = (content: string | Buffer, maxBytes = 100): string => (writeFileSync(log, content), readLog(log, maxBytes, []));
+    expect(read(Buffer.from([0x6f, 0x6b, 0x20, 0xb3, 0x00, 0x21]))).toBe("ok \ufffd!");
     expect(read("")).toBe("");
     expect(read(`${"x".repeat(100)}`)).toBe("x".repeat(100));
     // The line that is cut goes: it could hold the second half of a secret.
     expect(read(`first line\nsecond line\nthird\n`, 15)).toBe("[the beginning was left out]\nthird\n");
     rmSync(log);
-    expect(readLog(log, 100)).toMatch(/^\[the log cannot be read: ENOENT/);
-    expect(readLog(base, 100)).toMatch(/^\[the log cannot be read: EISDIR/);
+    expect(readLog(log, 100, [])).toMatch(/^\[the log cannot be read: ENOENT/);
+    // The message holds the path.
+    expect(readLog(log, 100, ["a.log"])).toMatch(/\/\[redacted\]'\]$/);
+    expect(readLog(base, 100, [])).toMatch(/^\[the log cannot be read: EISDIR/);
   });
 
   it("does not hold up the engine when a pipe takes the place of the log", () => {
@@ -248,7 +274,7 @@ describe("a file that a check wrote", () => {
     // Opens the pipe after a while: without it, a test that fails would never end.
     const writer = spawn("sh", ["-c", 'sleep 5; exec 3<>"$1"', "sh", pipe], { stdio: "ignore" });
     const started = performance.now();
-    expect(readLog(pipe, 100)).toMatch(/^\[the log cannot be read: /);
+    expect(readLog(pipe, 100, [])).toMatch(/^\[the log cannot be read: /);
     expect(performance.now() - started).toBeLessThan(4000);
     writer.kill();
   });

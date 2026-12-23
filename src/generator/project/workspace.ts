@@ -1,14 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, hostname, tmpdir } from "node:os";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { childEnvironment, findProgram, knownSecrets, makeRunFolder, redact, runChild } from "./child.js";
+import { childEnvironment, findProgram, knownSecrets, makeRunFolder, readLog, redact, runChild } from "./child.js";
 import type { ChildResult, Env } from "./child.js";
-import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, makeFolder, METADATA_FILE, openProjectsRoot, plainFile, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
+import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, homeFolder, makeFolder, METADATA_FILE, openProjectsRoot, plainFile, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
 
 /** Age after which the folders of a run count as left behind when its process cannot be looked up from here. */
 const LEFT_BEHIND_MS = 24 * 3_600_000;
+
+/** How much of the end of a log of the project's programs is kept: to redact a MiB of short lines takes seconds. */
+const MAX_LOG_BYTES = 256 * 1024;
 
 /**
  * Git by its path, found before any code of a project runs: the folder of programs that a project gets is one it can write
@@ -86,11 +89,12 @@ export interface ProjectWorkspace {
   readonly files: readonly string[];
   /** Writes a new file. Refuses a path that leaves the project, one that exists, and one that differs only in case. */
   write(path: string, content: string | Uint8Array, options?: { executable?: boolean }): void;
-  /** Keeps a text, redacted, as `<name>.log` in the results of the run. */
-  keepLog(name: string, text: string): void;
+  /** Keeps the end of a log that the project's programs wrote, redacted, as `<name>.log` in the results; none that a link leads to. */
+  keepLog(name: string, file: string): void;
   /**
    * Runs a program (npm, node, git or one of the system) in the project's folder with an environment of its own. "git" is
-   * the engine's, whatever the project's programs have put into their folders.
+   * the engine's, whatever the project's programs have put into their folders. What still runs when `build` has settled is
+   * ended then.
    */
   run(file: string, args: readonly string[], options: RunOptions): Promise<ChildResult>;
 }
@@ -270,17 +274,19 @@ function publish(root: string, slug: string, planDigest: string, project: string
 }
 
 /**
- * Puts the logs of a run in place of those of the last run of the slug; a run without a log leaves them. The folder is made
- * here, after the programs of the project have ended, so nothing in it is a link; when one is on the way, nothing is kept.
+ * Puts the logs of a run in place of those of the last run of the slug. Those stay when the run has no log, and also when
+ * its logs cannot all be written: they are written to a new folder in `own` first. When a program of the project has put a
+ * link on the way there, nothing is kept.
  */
-function keepResults(logs: ReadonlyMap<string, string>, state: string, slug: string): string | undefined {
+function keepResults(logs: ReadonlyMap<string, string>, own: string, state: string, slug: string): string | undefined {
   if (logs.size === 0) return undefined;
   try {
-    if (realpathSync.native(state) !== state) return undefined;
+    if (realpathSync.native(own) !== own) return undefined;
+    const written = mkdtempSync(join(own, "logs-"));
+    for (const [name, text] of logs) writeFileSync(join(written, `${name}.log`), text);
     const target = join(makeFolder(join(state, "results")), slug);
     remove(target);
-    mkdirSync(target, { mode: 0o700 });
-    for (const [name, text] of logs) writeFileSync(join(target, `${name}.log`), text, { flag: "wx" });
+    renameSync(written, target);
     return target;
   } catch {
     // They only help to find a cause; the outcome of the run is the same without them.
@@ -304,7 +310,7 @@ function identityOf(folder: string): string | undefined {
  * nothing of the project is left, only the redacted logs in `results`.
  */
 export async function createProject<T>(options: CreateProjectOptions<T>): Promise<CreatedProject<T>> {
-  const { slug, planDigest, signal, source = process.env, home = homedir() } = options;
+  const { slug, planDigest, signal, source = process.env, home = homeFolder() } = options;
   assertSlug(slug);
   const root = openProjectsRoot(options.projectsRoot, { create: true, home });
   assertFree(root.path, slug, planDigest);
@@ -317,9 +323,18 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   const own = join(runs, runId);
   const folder = runFolder(runId);
   const project = join(own, "project");
-  const files: string[] = [];
-  /** Kept here until the run is over: in a folder the project's programs could change them, or put links in their place. */
+  /**
+   * Kept here until the run is over: in a folder the project's programs could change them, or put links in their place, and
+   * one that cannot be written would cost the result of its program.
+   */
   const logs = new Map<string, string>();
+  /** The runs of programs so far; `ended` stops those that `build` leaves behind. */
+  const programs: Promise<unknown>[] = [];
+  const ended = new AbortController();
+  const stop = AbortSignal.any([ended.signal, ...(signal === undefined ? [] : [signal])]);
+  const files: string[] = [];
+  /** An empty log is none: it leaves those of an earlier run, which may hold a cause. */
+  const keep = (name: string, text: string): void => void (text !== "" && logs.set(name, text));
   const partsOf = projectPaths();
 
   const workspace: ProjectWorkspace = {
@@ -339,15 +354,23 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       atFileSystem(`Cannot write ${path}`, () => writeFileSync(at, content, { flag: "wx", mode: executable ? 0o755 : 0o644 }));
       files.push(path);
     },
-    keepLog(name, text) {
-      logs.set(name, redact(text, secrets));
+    keepLog(name, file) {
+      const at = plainFile(project, file);
+      if (at !== undefined) keep(name, readLog(at, MAX_LOG_BYTES, secrets));
     },
-    async run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
-      assertInPlace(project);
-      const environment = { ...childEnvironment({ folder, source, home, network }), ...env };
-      const result = await runChild(file === "git" ? git : file, args, { cwd: project, env: environment, timeoutMs, signal, secrets, input });
-      if (log !== undefined) logs.set(log, result.output);
-      return result;
+    run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
+      const running = (async () => {
+        ended.signal.throwIfAborted();
+        assertInPlace(project);
+        const environment = { ...childEnvironment({ folder, source, home, network }), ...env };
+        const result = await runChild(file === "git" ? git : file, args, { cwd: project, env: environment, timeoutMs, signal: stop, secrets, input });
+        if (log !== undefined) keep(log, result.output);
+        return result;
+      })();
+      // Whoever waits for it gets its error; when nobody does, it must not end the process.
+      running.catch(() => undefined);
+      programs.push(running);
+      return running;
     },
   };
 
@@ -363,18 +386,26 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       mkdirSync(project, { mode: 0o700 });
     });
     signal?.throwIfAborted();
-    const value = await options.build(workspace);
+    let value: T;
+    try {
+      value = await options.build(workspace);
+    } finally {
+      ended.abort(new Error("the run is over"));
+      await Promise.allSettled(programs);
+    }
     signal?.throwIfAborted();
     made = { path: publish(root.path, slug, planDigest, project), value };
   } catch (thrown) {
     error = thrown;
   }
+  // First, because on a full disk the logs need the space of the project.
+  remove(project);
   // When another run has made the project meanwhile, the last results are and stay those of that run.
-  const kept = made === undefined && isGenerated(join(root.path, slug)) ? undefined : keepResults(logs, state, slug);
+  const kept = made === undefined && isGenerated(join(root.path, slug)) ? undefined : keepResults(logs, own, state, slug);
   const identity = kept === undefined ? undefined : identityOf(kept);
   // The record goes last: without it nobody would find the other folder.
   const left = remove(folder) && remove(own) ? [] : [`Not everything of the run could be removed: ${folder}, ${own}`];
-  // Removing the packages takes seconds, in which another run can have put its results there.
+  // Removing the folders takes time, in which another run can have put its results there.
   const results = kept !== undefined && identity !== undefined && identityOf(kept) === identity ? kept : undefined;
   if (made !== undefined) return { ...made, warnings: [...root.warnings, ...left], results };
 

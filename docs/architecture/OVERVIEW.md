@@ -159,9 +159,10 @@ edited a plan, because whoever can edit the brief can plan it. A blocked plan pa
 checks `readiness` and builds nothing from a plan that is `blocked`. The generator (below) calls `verifyPlan` directly
 before it writes, so nothing stands between the check and the use.
 
-`loadPlanFile` (`src/plan/load.ts`) does this for a file: it reads a regular file of at most 16 MiB as UTF-8 JSON, lists at
-most 20 problems and never quotes the file, which holds the client's brief. A key that occurs twice in the file is
-harmless: the last value is the one checked, and the plan returned is the engine's own in any case.
+`loadPlanFile` (`src/plan/load.ts`) does this for a file: it reads a regular file of at most 16 MiB as UTF-8 JSON and lists at
+most 20 problems of at most 500 characters. A syntax error is named by its place, without the text, which holds the client's
+brief; other problems name fields and ids, and the id of a custom feature is made of the client's words. A key that occurs
+twice in the file is harmless: the last value is the one checked, and the plan returned is the engine's own in any case.
 
 Each planned workflow names what its execution needs: the `agents` and `skills` that execute it and the `outputs` it
 delivers, next to its steps, validation and dependencies. A catalog workflow has those of its catalog entry; a generated
@@ -271,7 +272,7 @@ and `_eslint.config.js`.
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The engine follows no
-link in what the checks wrote, and keeps at most the last 512 KiB of each of their logs. A result does not contradict itself:
+link in what the checks wrote, and keeps at most the last 256 KiB of each of their logs. A result does not contradict itself:
 its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
@@ -367,15 +368,16 @@ generated project, and part of the completion condition of Stage II Part I.**
 | Artifacts | `plan --out` replaces only a plan of the same project. The workspace writes only new files below the project; an absolute path, `..`, a link on the way, `.git`, a secret file, and a project with a link that leaves it at any step or leads to nothing, are refused | — |
 | Access across projects | A run for one project cannot write to another or to this repository; a test shows it for the files the generator writes and for npm and Git with an environment that points there. This is no sandbox: the code of a project runs as the same user. The agents' file tools and Bash are not limited to a folder | — |
 | Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks, so nothing they did to `.git`, to the hooks or in the folders of the run counts: a file that the install or a check changed, or left and the `.gitignore` of the scaffold does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
-| Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name or in an address, and whatever a brief would be refused for; where the end of a secret is not clear, its whole line goes | Each project has its own ignored `.env` and a committed `.env.example` without values |
+| Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name, the passwords in its addresses, and whatever a brief would be refused for; where the end of a secret is not clear, its whole line goes, and below a label the whole list | Each project has its own ignored `.env` and a committed `.env.example` without values |
 | Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. Of the brief only the name and the languages of the site reach a project | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that wrote one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it. A result names them only while they are its own | — |
+| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it. A result names them only while they are its own | — |
 | Guard rails | They cover this repository only (NX-AUD-008); a project's Git uses the hooks in its own `.githooks/` | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of
-slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds. A program
-that leaves its process group outlives the run unless the one that started it ends it in that time, and so do the programs of
-a run that is killed with SIGKILL or ended at once by a second Ctrl-C. A secret without a known form, a telling name or a place in the engine's
+slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds; the same
+holds for programs that still run when the work on the project has ended, well or not. A program that leaves its process
+group outlives the run unless the one that started it ends it in that time, and so do the programs of a run that is killed
+with SIGKILL or ended at once by a second Ctrl-C. A secret without a known form, a telling name or a place in the engine's
 environment is not recognized in a log.
 
 ### Assessment of `buildPlan`

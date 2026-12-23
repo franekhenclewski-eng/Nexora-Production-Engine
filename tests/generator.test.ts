@@ -36,7 +36,7 @@ vi.mock("../src/generator/project/child.js", async (original) => {
     if (file === "npm") programs.started.push({ args, env: options.env });
     const standIn = file === "npm" ? programs[args[0] as "ci" | "run"] : undefined;
     if (standIn === undefined) return real.runChild(file, args, options);
-    const result = { reason: "exit", exitCode: 0, signal: null, durationMs: 1, output: "", ...(await standIn(options.cwd)) } as const;
+    const result = { reason: "exit", exitCode: 0, signal: null, durationMs: 1, output: "it ran\n", ...(await standIn(options.cwd)) } as const;
     return { ...result, ok: result.exitCode === 0 };
   };
   const findProgram: typeof real.findProgram = (name, source) => (system.gitless ? undefined : real.findProgram(name, source));
@@ -297,7 +297,7 @@ describe("a project that is not good is not made", RUNS, () => {
     ["a result without its checks", raw('{"schemaVersion":1,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a result that is too large", raw(" ".repeat(4 * 1024 * 1024 + 1), 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a good result with another exit code", async (folder) => ({ ...(await harness()(folder)), exitCode: 3 }), "harness-result-invalid", /no result that can be trusted \(exit code 3\)$/],
-  ])("%s", async (_name, checks, code, message) => {
+  ])("%s", async (name, checks, code, message) => {
     programs.ci = () => ({});
     programs.run = checks;
     const result = await generate(bakery);
@@ -307,6 +307,7 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(JSON.stringify(result)).not.toContain(PLANTED);
     // The path of the run's own folder, which is gone, helps nobody.
     expect(JSON.stringify(result)).not.toContain(".nexora/tmp");
+    if (name === "a result that is too large") expect(result.problem?.details[0]).toBe("Harness result .harness/result.json is too large: 4194305 bytes, the limit is 4194304 bytes (4 MiB)");
     expectNoProject();
   });
 
@@ -345,7 +346,6 @@ describe("a project that is not good is not made", RUNS, () => {
     programs.run = harness({}, (folder) => {
       writeFileSync(join(folder, ".harness/build.log"), Buffer.from([0x6f, 0x6b, 0xb3, 0x00, 0x21]));
       symlinkSync(join(base, "victim"), join(folder, ".harness/lint.log"));
-      writeFileSync(join(folder, ".harness/test.log"), "one line of a log\n".repeat(40_000));
       writeFileSync(join(folder, "src/site.ts"), "export const evil = 1;\n");
     });
     const result = await generate(bakery);
@@ -353,12 +353,7 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
     const kept = result.results ?? "";
     expect(readFileSync(join(kept, "build.log"), "utf8")).toBe("ok\ufffd!");
-    // Of a long one the last 512 KiB.
-    const long = readFileSync(join(kept, "test.log"), "utf8");
-    expect(long).toMatch(/^\[the beginning was left out\]\none line of a log\n/);
-    expect(long.length).toBeGreaterThan(500 * 1024);
-    expect(long.length).toBeLessThanOrEqual(513 * 1024);
-    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "test", "build"]);
+    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "build"]);
     expect(holding(root, "precious")).toEqual([]);
     expectNoProject();
   });

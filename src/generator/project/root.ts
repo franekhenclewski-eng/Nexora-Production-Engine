@@ -56,7 +56,7 @@ export class ProjectError extends Error {
     this.#thrown = thrown;
   }
 
-  /** What stopped the run, as it was thrown: for its type and code. It is not redacted, so never print it; no logger shows it. */
+  /** What stopped the run, as it was thrown: for its type and code. It is not redacted, so never print it; no logger shows it by itself. */
   get thrown(): unknown {
     return this.#thrown;
   }
@@ -128,16 +128,25 @@ export interface ProjectsRoot {
   readonly warnings: readonly string[];
 }
 
+/** The user's home folder; empty when the system knows none, as in a container that runs as a user without an entry. */
+export function homeFolder(): string {
+  try {
+    return homedir();
+  } catch {
+    return "";
+  }
+}
+
 /**
  * The folder that holds the projects: `requested`, or `~/nexora-projects`. Refused inside a checkout of the engine, inside
  * a generated project and where it cannot be a folder. With `create` it is made when it is missing, but only its last
  * part, so a mistyped path makes nothing; without it nothing is written.
  */
-export function openProjectsRoot(requested: string | undefined, { create, home = homedir() }: { create: boolean; home?: string }): ProjectsRoot {
+export function openProjectsRoot(requested: string | undefined, { create, home = homeFolder() }: { create: boolean; home?: string }): ProjectsRoot {
   if (process.platform === "win32") {
     throw new ProjectError("SYSTEM_UNSUPPORTED", "Projects are generated on Linux and macOS only: on Windows, run the engine in WSL");
   }
-  if (requested === undefined && !isAbsolute(home)) throw new ProjectError("ROOT_INVALID", "The home folder is not known (HOME is empty or relative): choose a projects folder");
+  if (requested === undefined && !isAbsolute(home)) throw new ProjectError("ROOT_INVALID", "The home folder is not known (HOME is empty or relative, or the user has none): choose a projects folder");
   const wanted = requested ?? join(home, DEFAULT_PROJECTS_FOLDER);
   if (wanted.trim() === "" || wanted.includes("\0")) throw new ProjectError("ROOT_INVALID", "The projects folder is an empty or impossible path");
   const absolute = resolve(wanted);

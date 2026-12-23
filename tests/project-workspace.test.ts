@@ -4,6 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import type * as NodeFs from "node:fs";
+import type * as NodeOs from "node:os";
 import {
   chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
 } from "node:fs";
@@ -18,8 +19,18 @@ import type { ChildResult } from "../src/generator/project/child.js";
 import { createProject } from "../src/generator/project/workspace.js";
 import type { CreatedProject, CreateProjectOptions, ProjectWorkspace } from "../src/generator/project/workspace.js";
 
-/** A path that cannot be removed and one that cannot be read, also not by root, whom no mode keeps out. */
-const stuck = vi.hoisted(() => ({ path: "", unreadable: "" }));
+/** A path that cannot be removed, one that cannot be read and a file name that cannot be written, also not by root, whom no mode keeps out. */
+const stuck = vi.hoisted(() => ({ path: "", unreadable: "", unwritable: "" }));
+/** What the system says of the user's home. */
+const system = vi.hoisted(() => ({ homeless: false, home: "" }));
+vi.mock("node:os", async (original) => {
+  const os = await original<typeof NodeOs>();
+  const homedir = (): string => {
+    if (system.homeless) throw new Error("uv_os_homedir returned ENOENT");
+    return system.home;
+  };
+  return { ...os, homedir };
+});
 /** Runs right before a folder is renamed to the path, once: after the last look at the place, before it is taken. */
 const beforeRename = vi.hoisted(() => ({ to: "", run: undefined as (() => void) | undefined }));
 vi.mock("node:fs", async (original) => {
@@ -39,6 +50,13 @@ vi.mock("node:fs", async (original) => {
       }
       fs.renameSync(from, to);
     },
+    writeFileSync: ((...args: Parameters<typeof fs.writeFileSync>) => {
+      fs.writeFileSync(...args);
+      // As on a full disk: the file is there, and empty.
+      if (stuck.unwritable === "" || !String(args[0]).endsWith(`/${stuck.unwritable}`)) return;
+      fs.truncateSync(String(args[0]));
+      throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    }) as typeof fs.writeFileSync,
     rmSync: (path: string, options: NodeFs.RmOptions) => {
       refuse(path, stuck.path);
       fs.rmSync(path, options);
@@ -58,7 +76,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   beforeRename.run = undefined;
-  Object.assign(stuck, { path: "", unreadable: "" });
+  Object.assign(stuck, { path: "", unreadable: "", unwritable: "" });
+  Object.assign(system, { homeless: false, home: "" });
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
 });
@@ -153,6 +172,28 @@ describe("the projects folder", () => {
       expect(codeOf(() => openProjectsRoot(undefined, { create: false, home }))).toBe("ROOT_INVALID");
       expect(openProjectsRoot(root, { create: false, home }).path).toBe(root);
     }
+  });
+
+  it("is needed only from a user without a home, whom the system does not know", async () => {
+    system.homeless = true;
+    expect(codeOf(() => openProjectsRoot(undefined, { create: true }))).toBe("ROOT_INVALID");
+    expect(openProjectsRoot(root, { create: true }).path).toBe(root);
+    const options = { slug: "acme", planDigest: "d1", build: async (workspace: ProjectWorkspace) => (good(workspace), workspace.run("npm", ["--version"], { timeoutMs: 30_000, network: true })) };
+    expect((await refusal(createProject(options))).code).toBe("ROOT_INVALID");
+    expect((await createProject({ ...options, projectsRoot: root })).value).toMatchObject({ ok: true });
+    Object.assign(system, { homeless: false, home: base });
+    expect((await createProject(options)).path).toBe(join(base, "nexora-projects/acme"));
+  });
+
+  it("is refused on Windows, before anything is made", () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      expect(codeOf(() => open(join(root, "new")))).toBe("SYSTEM_UNSUPPORTED");
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+    expect(readdirSync(root)).toEqual([]);
   });
 
   it("is refused in this repository", () => {
@@ -311,6 +352,12 @@ describe("what a run writes", () => {
     expect(existsSync(other)).toBe(true);
   });
 
+  it("is not published when a folder of it cannot be read: a link in there would not be found", async () => {
+    const error = await refusal(makeThen(({ path }) => void (stuck.unreadable = join(path, "src"))));
+    expect([error.code, error.message]).toEqual(["FILE_SYSTEM", expect.stringMatching(/Cannot look for links in the project \(EACCES\)$/)]);
+    expect(readdirSync(root)).toEqual([".nexora"]);
+  });
+
   it("goes nowhere once a link stands in the place of the project's folder", async () => {
     const elsewhere = join(base, "elsewhere");
     const swap = ({ path }: ProjectWorkspace) => (renameSync(path, elsewhere), symlinkSync(elsewhere, path));
@@ -379,6 +426,56 @@ describe("a run that fails", () => {
     // No fault of the project: it was not begun.
     expect(error).toMatchObject({ code: "FILE_SYSTEM", results: undefined, message: expect.stringMatching(/Cannot prepare the run in .*nx-.* \(ENOENT\)$/) as string });
     expect(tree(results)).toEqual(["install.log cause\n"]);
+  });
+
+  it("leaves the logs of the last run also when its own are empty or cannot be written, and still says why it failed", async () => {
+    const failing = (script: string) =>
+      refusal(
+        make("acme", async (workspace) => {
+          for (const log of ["install", "verify"]) {
+            const { ok, output, exitCode } = await workspace.run("sh", ["-c", script], { timeoutMs: 30_000, log });
+            if (!ok) throw new Error(`${log} ended with ${exitCode}: ${output}`);
+          }
+        }),
+      );
+    const { results = "" } = await failing("echo the cause; exit 1");
+    expect(await failing("exit 2")).toMatchObject({ results: undefined, message: expect.stringContaining("install ended with 2: ") as string });
+    // The first log is written, the second is not.
+    stuck.unwritable = "verify.log";
+    const error = await failing("echo reason; [ -e ran ] && exit 3; touch ran");
+    expect(error).toMatchObject({ code: "BUILD_FAILED", results: undefined, message: 'The project "acme" was not created: verify ended with 3: reason\n' });
+    expect(tree(results)).toEqual(["install.log the cause\n"]);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it("frees the space of its project before it writes its logs", async () => {
+    let project = "";
+    const existed: boolean[] = [];
+    Object.assign(beforeRename, { to: join(root, ".nexora/results/acme"), run: () => existed.push(existsSync(project)) });
+    await refusal(make("acme", async (workspace) => ((project = workspace.path), await workspace.run("echo", ["x"], { timeoutMs: 30_000, log: "a" }), Promise.reject(new Error("broken")))));
+    expect(existed).toEqual([false]);
+  });
+
+  it.each(["fails", "succeeds"])("or %s ends the programs that nobody waited for, and starts no other", async (outcome) => {
+    let pid = 0;
+    let late: ProjectWorkspace | undefined;
+    const running = make("acme", async (workspace) => {
+      good(workspace);
+      late = workspace;
+      void workspace.run("sh", ["-c", "echo said; echo $$ > ../pid.tmp; mv ../pid.tmp ../pid; exec sleep 600"], { timeoutMs: 300_000, log: "server" });
+      // Its error is for whoever waits for it; here nobody does.
+      void workspace.run("true\0", [], { timeoutMs: 1000 });
+      while (!existsSync(join(workspace.path, "../pid"))) await new Promise((resolve) => setTimeout(resolve, 10));
+      pid = Number(readFileSync(join(workspace.path, "../pid"), "utf8"));
+      if (outcome === "fails") throw new Error("the other program failed");
+    });
+    if (outcome === "fails") expect((await refusal(running)).message).toContain("the other program failed");
+    else await running;
+    expect(pid).toBeGreaterThan(0);
+    expect(() => process.kill(pid, 0)).toThrow("ESRCH");
+    expect(tree(join(root, ".nexora/results/acme"))).toEqual(["server.log said\n"]);
+    expect(leftovers()).toEqual([]);
+    await expect(late?.run("true", [], { timeoutMs: 1000 })).rejects.toThrow("the run is over");
   });
 
   it("leaves the logs of the run that was faster with the same slug", async () => {
@@ -483,6 +580,14 @@ describe("a run that fails", () => {
     expect(failed.message).toContain(stuck.path);
   });
 
+  it("keeps the record of a folder that could not be removed: the next run finds it by that", async () => {
+    const stick = ({ path }: ProjectWorkspace): string => (stuck.path = (JSON.parse(readFileSync(join(path, "../run.json"), "utf8")) as { folder: string }).folder);
+    await makeThen(stick);
+    const [id = ""] = readdirSync(join(root, ".nexora/tmp"));
+    expect(stuck.path).toBe(join(base, "t", `nx-${id}`));
+    expect(existsSync(join(root, ".nexora/tmp", id, "run.json"))).toBe(true);
+  });
+
   // Root removes it all the same.
   it.skipIf(process.getuid?.() === 0)("says what it could not remove", async () => {
     const error = await refusal(makeThen(({ path }) => (mkdirSync(join(path, "locked/x"), { recursive: true }), chmodSync(join(path, "locked"), 0o500), rmSync(join(path, METADATA_FILE)))));
@@ -529,6 +634,21 @@ describe("folders of other runs", () => {
     await makeGood("second");
     expect(readdirSync(join(root, ".nexora/tmp")).sort()).toEqual(["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc", "dddddddddddd"]);
     expect(readdirSync(victim).sort()).toEqual(["nx-000000000000", "work"]);
+  });
+
+  it("are left, with their record, when a folder belongs to another user or cannot be removed", async () => {
+    run("aaaaaaaaaaaa", { pid: DEAD, scope });
+    const kept = ["aaaaaaaaaaaa", "nx-aaaaaaaaaaaa"];
+    const getuid = vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+    await makeGood("second").finally(() => getuid.mockRestore());
+    expect(leftovers()).toEqual(kept);
+    stuck.path = join(base, "t/nx-aaaaaaaaaaaa");
+    await makeGood("third");
+    expect(leftovers()).toEqual(kept);
+    expect(existsSync(join(root, ".nexora/tmp/aaaaaaaaaaaa/run.json"))).toBe(true);
+    stuck.path = "";
+    await makeGood("fourth");
+    expect(leftovers()).toEqual([]);
   });
 
   it("are left when the run belongs to a process of another user, whom no signal may reach", async () => {

@@ -434,8 +434,18 @@ function passwordCells(lines: readonly string[]): number[] {
 }
 
 /**
+ * How the lines of a list are written: with a mark or indented; "jan: …" or "jan / …"; or up to two words and one that
+ * looks like a password.
+ */
+const LIST_FORMS = [
+  /^\s*(?:[-*•+–—]|\d+[.)])\s|^(?:\t| {2})\s*\S/,
+  /^\s*[^\s:=]{1,60}(?: [^\s:=]{1,60}){0,2}(?:\s?[:=]|\s[/|–-]\s)\s*\S/,
+  /^\s*(?:\S{1,60}\s+){0,2}(?=\S*[\d!@#$%^&*?+=])\S{4,}\s*$/,
+];
+
+/**
  * Every credential the text seems to hold, in the order of the lines. `last` is the last line it can stand on: a label can
- * have its value in one of the next two lines that are not empty.
+ * have its value in one of the next two lines that are not empty, or a list of values that begins there.
  */
 export function credentialsIn(text: string): (CredentialFinding & { last: number })[] {
   // The same letters however they were typed: composed, with a soft hyphen inside a word, or with a full-width colon.
@@ -445,6 +455,8 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
   let afterNext = "";
   let nextAt = 0;
   let afterNextAt = 0;
+  /** For each form the last line of the list that begins in the next line; 0 when none does. */
+  let lists = LIST_FORMS.map(() => 0);
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index] ?? "";
     if (line.trim() === "") continue;
@@ -461,8 +473,14 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
             : undefined;
     if (kind !== undefined) {
       const isBelow = kind === "a password or a key" && labelled(line, next, afterNext) && !labelled(line, "", "");
-      found.push({ line: index + 1, kind, last: isBelow ? Math.max(nextAt, afterNextAt) : index + 1 });
+      found.push({ line: index + 1, kind, last: isBelow ? Math.max(nextAt, afterNextAt, ...lists) : index + 1 });
     }
+    // Only entries with a mark belong to one list across an empty line.
+    lists = LIST_FORMS.map((form, at) => {
+      if (!form.test(line)) return 0;
+      const goesOn = at === 0 || nextAt === index + 2;
+      return Math.max(goesOn ? (lists[at] ?? 0) : 0, index + 1);
+    });
     afterNext = next;
     next = line;
     afterNextAt = nextAt;
