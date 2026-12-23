@@ -139,15 +139,18 @@ export function knownSecrets(source: Env): string[] {
 }
 
 const REDACTED = "[redacted]";
+/** After ":" a type of TypeScript, also "FormDataEntryValue | null;", or true or false: compiler messages are full of them. */
+const TYPE = String.raw`[^\S\n]{0,4}(?:\w{1,60} \| )?(?:string|number|boolean|true|false|null|undefined|unknown|any)[^\S\n]{0,4}(?:[;,})|[\]\n]|$)`;
 /**
  * A name with one of the words in it, directly followed by "=" or ":" and a value in the same line: the value stands in
  * quotation marks or is what `bare` matches. Before ":" the end of a path is no name ("/reset-password: broken link"). A
- * value that is out already is left, so that a message that quotes a log loses no more when it is redacted again.
+ * value that is out already is left, so that a message that quotes a log loses no more when it is redacted again; not
+ * when only its beginning is out.
  */
 const setting = (words: string, bare: string): RegExp =>
   new RegExp(
-    String.raw`((?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}?(?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,4}(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):)[^\S\n]{0,4})` +
-      String.raw`(?!\[redacted\])(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|["']?${bare})`,
+    String.raw`((?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,4}(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):(?!${TYPE}))[^\S\n]{0,4})` +
+      String.raw`(?!\[redacted\](?:[\s"',;)}\]]|$))(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|["']?${bare})`,
     "gi",
   );
 /** Secrets by their form, each with what stays of it. Lengths are bounded: a line can be as long as the whole output. */
@@ -155,11 +158,11 @@ const SECRET_FORMS: readonly [RegExp, string][] = [
   // With its last line, or with the lines below the first one that can only be a part of it.
   [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:(?:\s|\\n)+[A-Za-z0-9+/=]{40,})*)/g, REDACTED],
   [new RegExp(`${KNOWN_FORMATS.source}[A-Za-z0-9._~+/=-]*`, "g"), REDACTED],
-  // A password can hold blanks, so the rest of the line goes; "password: string" is a type.
-  [setting("passw(?:or)?d|passphrase|authorization", String.raw`(?!(?:string|undefined|null)\b)\S[^\n]{3,}`), `$1${REDACTED}`],
-  [setting(String.raw`secret|credential|(?:api|private|access)[_-]?key|_(?:pass|pwd|key|pat|auth|dsn)(?![a-z0-9])`, String.raw`[^\s"']{6,}`), `$1${REDACTED}`],
-  // A parser says "Unexpected token: name", a build "design-tokens: compiled": after ":" a token has a digit or is long.
-  [setting("(?<!unexpected )token", String.raw`(?:(?<==\s{0,4})|(?=[^\s"']{0,200}\d)|(?=[^\s"']{20}))[^\s"']{6,}`), `$1${REDACTED}`],
+  // A password can hold blanks, so the rest of the line goes.
+  [setting("passw(?:or)?d|passphrase|authorization", String.raw`[^\s"'][^\n]{3,}`), `$1${REDACTED}`],
+  [setting(String.raw`secret|credential|(?:api|private|access)[_-]?key|_(?:pass|pwd|key|pat|auth|dsn)(?![a-z0-9])`, String.raw`[^\s"']\S{5,}`), `$1${REDACTED}`],
+  // A parser says "Unexpected token: name", a build "design-tokens: compiled": after ":" the value has a digit or is long.
+  [setting("(?<!unexpected )token|cookie|jwt", String.raw`(?:(?<==\s{0,4})|(?=[^\s"']{0,200}\d)|(?=[^\s"']{20}))[^\s"']\S{5,}`), `$1${REDACTED}`],
 ];
 
 /**
@@ -172,7 +175,8 @@ export function redact(text: string, secrets: readonly string[]): string {
   // eslint-disable-next-line no-control-regex -- as above
   clean = clean.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
   for (const secret of secrets) clean = clean.replaceAll(secret, REDACTED);
-  clean = clean.replace(/:\/\/((?:(?!:\/\/)[^\s"']){1,2000})/g, (address, rest: string) => {
+  // An apostrophe ends an address only where a quotation can end: it can stand in a password.
+  clean = clean.replace(/:\/\/((?:(?!:\/\/)(?:[^\s"']|'(?=[^\s"',;:)\]}]))){1,2000})/g, (address, rest: string) => {
     const login = loginOf(rest);
     return login === undefined ? address : `://${REDACTED}${rest.slice(login.length)}`;
   });

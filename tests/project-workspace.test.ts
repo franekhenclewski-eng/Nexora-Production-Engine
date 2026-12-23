@@ -20,8 +20,8 @@ import { createProject } from "../src/generator/project/workspace.js";
 import type { CreatedProject, CreateProjectOptions, ProjectWorkspace } from "../src/generator/project/workspace.js";
 
 /**
- * A path that cannot be removed, one that cannot be read and a file name that cannot be written, also not by root, whom no mode
- * keeps out; and one that is gone as soon as its folder was listed.
+ * A path that cannot be removed, one that cannot be read (each the whole path or its end) and a file name that cannot be
+ * written, also not by root, whom no mode keeps out; and one that is gone as soon as its folder was listed.
  */
 const stuck = vi.hoisted(() => ({ path: "", unreadable: "", unwritable: "", fleeting: "" }));
 /** What the system says of the user's home. */
@@ -39,7 +39,7 @@ const beforeRename = vi.hoisted(() => ({ to: "", run: undefined as (() => void) 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof NodeFs>();
   const refuse = (path: unknown, stuckPath: string): void => {
-    if (path === stuckPath) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+    if (stuckPath !== "" && String(path).endsWith(stuckPath)) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
   };
   return {
     ...fs,
@@ -353,6 +353,10 @@ describe("what a run writes", () => {
     ["a link to nothing inside", (path) => symlinkSync("nothing", join(path, "gone"))],
     ["a link to itself", (path) => symlinkSync("loop", join(path, "loop"))],
     // Read as text it stays inside; followed, it leaves.
+    // They end in the project now; at its place they would lead into the project with the slug "project".
+    ["a link that leaves and comes back", (path) => symlinkSync("../project/src", join(path, "back"))],
+    ["a link that does so through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../project/src", join(path, "sly")))],
+    // Read as text it stays inside; followed, it leaves.
     ["a link through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../run.json", join(path, "sly")))],
   ])("is not published with %s that leaves the project", async (_name, put) => {
     expect((await refusal(makeThen(({ path }) => put(path)))).code).toBe("LINK_LEAVES_PROJECT");
@@ -369,7 +373,8 @@ describe("what a run writes", () => {
   });
 
   it("is not published when a folder of it cannot be read: a link in there would not be found", async () => {
-    const error = await refusal(makeThen(({ path }) => void (stuck.unreadable = join(path, "src"))));
+    // Only its end: the project has another name while its links are looked for.
+    const error = await refusal(makeThen(() => void (stuck.unreadable = "/src/pages")));
     expect([error.code, error.message]).toEqual(["FILE_SYSTEM", expect.stringMatching(/Cannot look for links in the project \(EACCES\)$/)]);
     expect(readdirSync(root)).toEqual([".nexora"]);
   });

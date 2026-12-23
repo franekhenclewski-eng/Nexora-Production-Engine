@@ -163,9 +163,8 @@ function linksIn(folder: string): string[] {
   });
 }
 
-/** Whether a link leads to something in the project, also after the move: an absolute one does not. */
+/** Whether a link leads to something in the project. */
 function staysInside(project: string, link: string): boolean {
-  if (isAbsolute(readlinkSync(link))) return false;
   try {
     return `${realpathSync.native(link)}/`.startsWith(`${project}/`);
   } catch {
@@ -183,20 +182,22 @@ function assertInPlace(project: string): void {
 
 /**
  * Gives the finished project its place in one step. The rename replaces nothing but an empty folder: of two runs one
- * wins, and what someone has put there meanwhile stays.
+ * wins, and what someone has put there meanwhile stays. The links are checked at `checked`, a name that no link can hold:
+ * one that needs the project's path, or leaves the project and comes back, leads to nothing there as after the move.
  */
-function publish(root: string, slug: string, planDigest: string, project: string): string {
+function publish(root: string, slug: string, planDigest: string, project: string, checked: string): string {
   assertInPlace(project);
   const metadata = readMetadata(project);
   if (metadata?.slug !== slug || metadata.planDigest !== planDigest) {
     throw new ProjectError("NOT_COMPLETE", `The project has no ${METADATA_FILE} of its own`);
   }
-  const leaving = atFileSystem("Cannot look for links in the project", () => linksIn(project)).find((link) => !staysInside(project, link));
-  if (leaving !== undefined) throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(project, leaving)} is a link that leaves the project or leads to nothing`);
+  atFileSystem(`Cannot rename ${project}`, () => renameSync(project, checked));
+  const leaving = atFileSystem("Cannot look for links in the project", () => linksIn(checked)).find((link) => !staysInside(checked, link));
+  if (leaving !== undefined) throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(checked, leaving)} is a link that leaves the project or leads to nothing`);
   assertFree(root, slug, planDigest);
   const target = join(root, slug);
   try {
-    renameSync(project, target);
+    renameSync(checked, target);
   } catch (error) {
     if (!["ENOTEMPTY", "EEXIST", "ENOTDIR"].includes(errnoOf(error) ?? "")) {
       throw new ProjectError("FILE_SYSTEM", `Cannot move the project to ${target} (${errnoOf(error)})`, { cause: error });
@@ -243,6 +244,7 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   const own = join(runs, runId);
   const folder = runFolder(runId);
   const project = join(own, "project");
+  const checked = join(own, randomBytes(6).toString("hex"));
   /** Kept here until the run is over, so that a log that cannot be written costs no result of a program. */
   const logs = new Map<string, string>();
   /** The runs of programs so far; `ended` stops those that `build` leaves behind. */
@@ -311,12 +313,12 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       await Promise.allSettled(programs);
     }
     signal?.throwIfAborted();
-    made = { path: publish(root.path, slug, planDigest, project), value };
+    made = { path: publish(root.path, slug, planDigest, project, checked), value };
   } catch (thrown) {
     error = thrown;
   }
   // First, because on a full disk the logs need the space of the project.
-  remove(project);
+  for (const path of [project, checked]) remove(path);
   // The last results are then those of the run that made the project.
   const taken = error instanceof ProjectError && error.code === "PROJECT_EXISTS";
   const results = taken ? undefined : keepResults(logs, own, state, slug);

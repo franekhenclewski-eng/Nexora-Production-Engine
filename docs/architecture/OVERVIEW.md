@@ -286,8 +286,8 @@ group outlives the run unless the one that started it ends it in that time, and 
 with SIGKILL or ended at once by a second Ctrl-C. The checks of a project can write to its `.git` folder: what they do only
 there (a commit, a branch or an ignore rule of their own) is not looked for yet. The programs of a run are the project's
 templates and npm packages from its lockfile: one that leaves its process group on purpose and races the engine is not
-guarded against. A log keeps a secret that stands on another line than its name, and a password that nothing introduces,
-unless the engine's environment holds the same value.
+guarded against. Unless the engine's environment holds the same value, a log keeps a secret on another line than its name,
+a password that nothing introduces, a value of a few characters, and one after a bare word such as `PASS` or `KEY`.
 
 ### Assessment of `buildPlan`
 
