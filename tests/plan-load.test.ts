@@ -37,6 +37,8 @@ describe("loadPlanFile", () => {
     ["empty", " \n", /^invalid: .* is empty$/],
     ["the Markdown report", renderPlanMarkdown(plan), /^invalid: .*--format json/],
     ["truncated", text.slice(0, 4000), /^invalid: .* is not valid JSON at line \d+, column \d+$/],
+    ["JSON with a word without quotation marks", '{"a": Klient}', /^invalid: .* is not valid JSON near line 1, column 1$/],
+    ["cut after a key", '{"a":', /^invalid: .* is not valid JSON: the text ends too early$/],
     ["npm's banner first", `\n> nexora nexora\n\n${text}`, /^invalid: .*write the plan with --out/],
     ["UTF-16", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]), /^load: .*UTF-16 LE/],
     ["UTF-16 BE", Buffer.from([0xfe, 0xff, 0x00, 0x7b]), /^load: .*UTF-16 BE/],

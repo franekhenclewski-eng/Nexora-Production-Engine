@@ -27,6 +27,7 @@ const PROXY = ["http://worker:p%40ss-word", "proxy.example:3128"].join("@");
 const HOSTILE = {
   PATH: `/x/engine/node_modules/.bin:relative::${process.env["PATH"] ?? ""}`,
   LANG: "pl_PL.UTF-8",
+  TZ: "",
   HOME: "/home/someone",
   HARNESS_BROWSER: "/opt/browser",
   PLAYWRIGHT_BROWSERS_PATH: "/opt/browsers",
@@ -132,10 +133,10 @@ describe("the environment of a project's programs", () => {
 describe("the secrets of the engine's environment", () => {
   it("are the values under a telling name and the password of an address, but no path and no short word", () => {
     const proxies = { BAD_PROXY: ["http://user:100%zz-odd", "proxy"].join("@"), HTTP_PROXY: ["worker:no-scheme-word", "proxy.example:3128"].join("@") };
-    const secrets = knownSecrets({ ...HOSTILE, ...proxies, SSH_AUTH_SOCK: "/tmp/agent", TOKEN_LIMIT: "42" });
+    const secrets = knownSecrets({ ...HOSTILE, ...proxies, SSH_AUTH_SOCK: "/tmp/agent", TOKEN_KIND: "basic" });
     expect(secrets).toEqual(expect.arrayContaining([TOKEN, "made-up-npm-value", "p%40ss-word", "p@ss-word", "hunter22", "100%zz-odd", "no-scheme-word"]));
     expect(secrets).not.toContain("/tmp/agent");
-    expect(secrets).not.toContain("42");
+    expect(secrets).not.toContain("basic");
     expect(redact("a made-up-npm-value b p@ss-word", secrets)).toBe("a [redacted] b [redacted]");
   });
 
@@ -151,7 +152,10 @@ describe("the secrets of the engine's environment", () => {
     expect(redact("made-up-value-long made-up-value", secrets)).toBe("[redacted] [redacted]");
   });
 
-  it.each(["ENCRYPTION_KEY", "STRIPE_KEY", "API_KEY", "GH_PAT", "SESSION_COOKIE", "JWT", "DB_PASS", "DB_PWD", "MYSQL_DSN", "SMTP_CREDENTIALS", "AWS_SECRET_ACCESS_KEY", "npm_config__auth"])(
+  it.each([
+    "ENCRYPTION_KEY", "STRIPE_KEY", "API_KEY", "GH_PAT", "SESSION_COOKIE", "JWT", "DB_PASS", "DB_PWD", "MYSQL_DSN", "SMTP_CREDENTIALS", "AWS_SECRET_ACCESS_KEY", "npm_config__auth",
+    "SIGNING_PASSPHRASE", "PRIVATEKEY", "ACCESSKEY",
+  ])(
     "hold the value of %s, also when it begins with a slash",
     (name) => {
       for (const value of ["made-up-value", "/made/Up+value=="]) expect(redact(`it is ${value}.`, knownSecrets({ [name]: value }))).toBe("it is [redacted].");
@@ -161,7 +165,7 @@ describe("the secrets of the engine's environment", () => {
   it("hold no place of a secret and no ordinary setting", () => {
     const file = join(project, "key.pem");
     writeFileSync(file, "");
-    expect(knownSecrets({ TLS_KEY: file, TOKEN_FILE: "/run/none/token", SSH_AUTH_SOCK: "/tmp/none", DESKTOP_SESSION: "ubuntu", KEYBOARD: "pc105-pl", PATH: "/usr/bin", TERM_PROGRAM: "some-terminal" })).toEqual([]);
+    expect(knownSecrets({ TLS_KEY: file, TOKEN_FILE: "/run/none/token", SECRET_PATH: "/run/none/secret", TOKEN_DIR: "/run/none", SSH_AUTH_SOCK: "/tmp/none", DESKTOP_SESSION: "ubuntu", KEYBOARD: "pc105-pl", PATH: "/usr/bin", TERM_PROGRAM: "some-terminal" })).toEqual([]);
   });
 
   it("hold each line of a value of several lines", () => {
@@ -208,6 +212,15 @@ describe("redaction", () => {
     [["SMTP_CREDENTIALS", "hunter2222"].join("="), "SMTP_CREDENTIALS=[redacted]"],
     [["STRIPE_SECRET_KEY", '"made-up-value" is wrong'].join("="), "STRIPE_SECRET_KEY=[redacted] is wrong"],
     [["client_secret", "swordfish"].join(": "), "client_secret: [redacted]"],
+    [["privateKey", "swordfish"].join(": "), "privateKey: [redacted]"],
+    [["accessKey", "swordfish"].join("="), "accessKey=[redacted]"],
+    [["GH_PAT", "swordfish"].join("="), "GH_PAT=[redacted]"],
+    [["SENTRY_DSN", "swordfish"].join("="), "SENTRY_DSN=[redacted]"],
+    // The type of a constant stays, its value goes; one that is no type is a part of the value.
+    [["const apiKey: string", '"Zk3q9XvT7m";'].join(" = "), "const apiKey: string = [redacted];"],
+    [["const authToken: string | undefined", "'swordfish'"].join(" = "), "const authToken: string | undefined = [redacted]"],
+    [["let password: Password | string | null", '"a b"; // x'].join(" = "), "let password: Password | string | null = [redacted]; // x"],
+    [["client_secret", "a1b2c3=d4e5f6g7"].join(": "), "client_secret: [redacted]"],
     [["//registry.npmjs.org/:_authToken", "made-up-value"].join("="), "//registry.npmjs.org/:_authToken=[redacted]"],
     [["//registry.example/:_auth", "bWFkZXVwOnZhbHVl"].join("="), "//registry.example/:_auth=[redacted]"],
     [["aws_credentials", `${["AK", "IA"].join("")}${"A1B2".repeat(4)}:made-up-value`].join("="), "aws_credentials=[redacted]"],
@@ -372,6 +385,12 @@ describe("running a program", { timeout: 60_000 }, () => {
 
   /** Runs a program that prints what the expression gives; the sizes are those of a real run. */
   const print = async (expression: string): Promise<string> => (await run("node", ["-e", `process.stdout.write(${expression})`])).output;
+
+  it("does not show the rest of a private key where the output was cut", async () => {
+    const key = `["-----BEGIN", "-----END"].map((line) => line + " PRIVATE" + " KEY-----\\n").join(("QUJDx1y2".repeat(8) + "\\n").repeat(26))`;
+    const output = await print(`"m".repeat(100000) + "\\n" + ${key} + "a line\\n".repeat(9214)`);
+    expect(output).toBe(`[the beginning was left out]\n${"a line\n".repeat(9214)}`);
+  });
 
   it("keeps the end of a long last line", async () => {
     const output = await print('JSON.stringify({ failed: ["x".repeat(200000)], error: "the reason" }) + "\\n"');

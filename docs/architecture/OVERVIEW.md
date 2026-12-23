@@ -287,7 +287,8 @@ with SIGKILL or ended at once by a second Ctrl-C. The checks of a project can wr
 there (a commit, a branch or an ignore rule of their own) is not looked for yet. The programs of a run are the project's
 templates and npm packages from its lockfile: one that leaves its process group on purpose and races the engine is not
 guarded against. Unless the engine's environment holds the same value, a log keeps a secret on another line than its name,
-a password that nothing introduces, a value of a few characters, and one after a bare word such as `PASS` or `KEY`.
+a password that nothing introduces, a value of a few characters, one after a bare word such as `PASS` or `KEY`, and after
+`token:`, `cookie:` or `jwt:` a word without a digit that is shorter than 20 characters.
 
 ### Assessment of `buildPlan`
 

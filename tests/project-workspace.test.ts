@@ -236,7 +236,8 @@ describe("the place of a project", () => {
   it.each(["..", ".", "", "../x", "/etc", "a/b", "a\\b", "C:\\x", "Acme", "a--b", "-a", "a-", "a\n", "con", "nul", "com1", ".nexora", "ż", "a".repeat(41), "a\0", null, 7, ["a"]])(
     "refuses %j as a slug, although no earlier check did, and writes nothing",
     async (slug) => {
-      expect((await refusal(makeGood(slug as string))).code).toBe("SLUG_INVALID");
+      // Not even the projects folder is made.
+      expect((await refusal(makeGood(slug as string, { projectsRoot: join(root, "new") }))).code).toBe("SLUG_INVALID");
       expect(readdirSync(root)).toEqual([]);
     },
   );
@@ -352,7 +353,6 @@ describe("what a run writes", () => {
     ["a link to nothing outside", (path) => symlinkSync("../nothing", join(path, "gone"))],
     ["a link to nothing inside", (path) => symlinkSync("nothing", join(path, "gone"))],
     ["a link to itself", (path) => symlinkSync("loop", join(path, "loop"))],
-    // Read as text it stays inside; followed, it leaves.
     // They end in the project now; at its place they would lead into the project with the slug "project".
     ["a link that leaves and comes back", (path) => symlinkSync("../project/src", join(path, "back"))],
     ["a link that does so through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../project/src", join(path, "sly")))],
@@ -767,13 +767,14 @@ describe("a whole project", { timeout: 120_000 }, () => {
   });
 
   it("does not take a file name with brackets for a pattern: a file the scaffold did not write is refused", async () => {
+    // "A" sorts before "[": Git stops using a pattern once it has met the file of that very name.
     const failed = make("acme", async (workspace) => {
       scaffold(workspace);
-      workspace.write("src/[ab].ts", "");
-      writeFileSync(join(workspace.path, "src/a.ts"), "");
+      workspace.write("src/[Ab].ts", "");
+      writeFileSync(join(workspace.path, "src/A.ts"), "");
       return whole(workspace);
     });
-    expect((await refusal(failed)).message).toMatch(/\?\? src\/a\.ts/);
+    expect((await refusal(failed)).message).toMatch(/\?\? src\/A\.ts/);
   });
 
   it("is not made when its own .gitignore hides a file the scaffold wrote", async () => {

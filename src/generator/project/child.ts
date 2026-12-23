@@ -139,17 +139,18 @@ export function knownSecrets(source: Env): string[] {
 }
 
 const REDACTED = "[redacted]";
-/** After ":" a type of TypeScript, also "FormDataEntryValue | null;", or true or false: compiler messages are full of them. */
-const TYPE = String.raw`[^\S\n]{0,4}(?:\w{1,60} \| )?(?:string|number|boolean|true|false|null|undefined|unknown|any)[^\S\n]{0,4}(?:[;,})|[\]\n]|$)`;
+/** A type of TypeScript, also "FormDataEntryValue | null", or true or false: compiler messages are full of them. */
+const TYPE = String.raw`[^\S\n]{0,4}(?:\w{1,60} \| ){0,3}(?:string|number|boolean|true|false|null|undefined|unknown|any)[^\S\n]{0,4}`;
+/** After a name: "=", ":" or a type and "=". Before ":" the end of a path is no name ("/reset-password: broken link"). */
+const INTRODUCED = String.raw`(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):(?:${TYPE}=(?![=>])|(?!${TYPE}(?:[=;,})|[\]\n]|$))))`;
 /**
  * A name with one of the words in it, directly followed by "=" or ":" and a value in the same line: the value stands in
- * quotation marks or is what `bare` matches. Before ":" the end of a path is no name ("/reset-password: broken link"). A
- * value that is out already is left, so that a message that quotes a log loses no more when it is redacted again; not
- * when only its beginning is out.
+ * quotation marks or is what `bare` matches. A value that is out already is left, so that a message that quotes a log
+ * loses no more when it is redacted again; not when only its beginning is out.
  */
 const setting = (words: string, bare: string): RegExp =>
   new RegExp(
-    String.raw`((?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,4}(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):(?!${TYPE}))[^\S\n]{0,4})` +
+    String.raw`((?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,4}${INTRODUCED}[^\S\n]{0,4})` +
       String.raw`(?!\[redacted\](?:[\s"',;)}\]]|$))(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|["']?${bare})`,
     "gi",
   );
@@ -186,13 +187,15 @@ export function redact(text: string, secrets: readonly string[]): string {
 
 /** Characters that go where output was cut: they may be half of a secret, which nothing recognizes. */
 const UNSURE = 4096;
+/** Up to the last line of a private key: where output was cut, and a whole key is out already, the rest of one. */
+const REST_OF_KEY = /^[\s\S]{0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 
 /** The end of an output as a redacted text; `cut` says that its beginning is gone already. */
 function endOf(output: Buffer, maxBytes: number, cut: boolean, secrets: readonly string[]): string {
   // First redacted: only then goes what stands at the cut, so that the cut hides no more from the patterns.
   const text = redact(output.subarray(-maxBytes).toString("utf8"), secrets);
   if (!cut && output.length <= maxBytes) return text;
-  const [first = "", ...rest] = text.split("\n");
+  const [first = "", ...rest] = text.replace(REST_OF_KEY, "").split("\n");
   return `[the beginning was left out]\n${[first.slice(UNSURE), ...rest].join("\n").replace(/^\n/, "")}`;
 }
 
