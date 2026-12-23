@@ -65,13 +65,20 @@ describe("the environment of a project's programs", () => {
     expect(JSON.stringify(env)).not.toMatch(/engine|evil|made-up|hunter22|word|someone|example/);
   });
 
+  it("keeps the language and the time zone of the user", () => {
+    const local = { LANG: "pl_PL.UTF-8", LC_ALL: "C.UTF-8", LC_CTYPE: "pl_PL.UTF-8", TZ: "Europe/Warsaw" };
+    expect(environment(false, { ...HOSTILE, ...local })).toMatchObject(local);
+  });
+
   it("gives the proxy, the certificates, the mirror and the download cache to the install only", () => {
+    const proxies = { https_proxy: PROXY, HTTP_PROXY: PROXY, http_proxy: PROXY, no_proxy: "internal.example" };
     const certificates = { SSL_CERT_FILE: "/etc/all.pem", SSL_CERT_DIR: "/etc/certs", npm_config_cafile: "/etc/mirror.pem" };
-    const env = environment(true, { ...HOSTILE, ...certificates });
+    const env = environment(true, { ...HOSTILE, ...certificates, ...proxies });
     expect(Object.keys(env).filter((name) => !(name in environment(false))).sort()).toEqual([
-      "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY", "SSL_CERT_DIR", "SSL_CERT_FILE", "npm_config_cache", "npm_config_cafile", "npm_config_registry",
+      "HTTPS_PROXY", "HTTP_PROXY", "NODE_EXTRA_CA_CERTS", "NO_PROXY", "SSL_CERT_DIR", "SSL_CERT_FILE", "http_proxy", "https_proxy", "no_proxy",
+      "npm_config_cache", "npm_config_cafile", "npm_config_registry",
     ]);
-    expect(env).toMatchObject(certificates);
+    expect(env).toMatchObject({ ...certificates, ...proxies });
     expect(env).toMatchObject({
       HTTPS_PROXY: PROXY,
       NO_PROXY: "internal.example",
@@ -215,6 +222,10 @@ describe("redaction", () => {
     [["privateKey", "swordfish"].join(": "), "privateKey: [redacted]"],
     [["accessKey", "swordfish"].join("="), "accessKey=[redacted]"],
     [["GH_PAT", "swordfish"].join("="), "GH_PAT=[redacted]"],
+    // Aligned settings.
+    [["DB_PASSWORD", "hunter2222"].join("      = "), "DB_PASSWORD      = [redacted]"],
+    [["password", "hunter2222"].join(":     "), "password:     [redacted]"],
+    [["token", "abcdefgh"].join(" =        "), "token =        [redacted]"],
     [["SENTRY_DSN", "swordfish"].join("="), "SENTRY_DSN=[redacted]"],
     // The type of a constant stays, its value goes; one that is no type is a part of the value.
     [["const apiKey: string", '"Zk3q9XvT7m";'].join(" = "), "const apiKey: string = [redacted];"],
@@ -282,6 +293,7 @@ describe("redaction", () => {
       "        /token/: http://localhost:4321/ (an address of this computer, which no visitor can open)",
       "        /password/: /secret/ (no answer (Error: connect ECONNREFUSED 127.0.0.1:4321))",
       "        Not opened: https://example.com/reset-password",
+      "        /: https://example.com?mail=office@example.com (answered with status 404)",
       "failed  responsive (90 ms)",
       '        /login/ at 375 px: 120 px too wide (<table class="w-[600px] mt-4">)',
       "        /reset-password at 375 px: 120 px too wide (<form class=\"password-form\">)",
@@ -336,7 +348,7 @@ describe("redaction", () => {
   });
 
   it("takes out colours and control characters", () => {
-    const text = "\u001b]8;;x\u0007\u001b[31mError\u001b[0m: Cannot find module './token-list.js' at src/pages/index.astro:12:3\u0007\r\nexit 1";
+    const text = "\u001b]8;;x\u0007\u001b[31mError\u001b[0m\u001b]8;;\u001b\\: Cannot find module './token-list.js' at src/pages/index.astro:12:3\u0007\r\nexit 1";
     expect(redact(text, [])).toBe("Error: Cannot find module './token-list.js' at src/pages/index.astro:12:3\nexit 1");
   });
 });

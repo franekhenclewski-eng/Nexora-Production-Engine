@@ -56,7 +56,7 @@ const decode = (text: string): string => {
 function loginOf(rest: string): string | undefined {
   const login = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
   if (/^[^/:]{0,200}:./.test(login) && !/^(?:\[[\da-f:.]+\]|[\w.-]+):\d{1,5}[/?#]/.test(login)) return login;
-  return /^[^/@]{1,1000}(?=@)/.exec(rest)?.[0];
+  return /^[^/?#@]{1,1000}(?=@)/.exec(rest)?.[0];
 }
 
 /**
@@ -140,7 +140,7 @@ export function knownSecrets(source: Env): string[] {
 
 const REDACTED = "[redacted]";
 /** A type of TypeScript, also "FormDataEntryValue | null", or true or false: compiler messages are full of them. */
-const TYPE = String.raw`[^\S\n]{0,4}(?:\w{1,60} \| ){0,3}(?:string|number|boolean|true|false|null|undefined|unknown|any)[^\S\n]{0,4}`;
+const TYPE = String.raw`[^\S\n]{0,16}(?:\w{1,60} \| ){0,3}(?:string|number|boolean|true|false|null|undefined|unknown|any)[^\S\n]{0,16}`;
 /** After a name: "=", ":" or a type and "=". Before ":" the end of a path is no name ("/reset-password: broken link"). */
 const INTRODUCED = String.raw`(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):(?:${TYPE}=(?![=>])|(?!${TYPE}(?:[=;,})|[\]\n]|$))))`;
 /**
@@ -150,7 +150,7 @@ const INTRODUCED = String.raw`(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):(?:${TYP
  */
 const setting = (words: string, bare: string): RegExp =>
   new RegExp(
-    String.raw`((?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,4}${INTRODUCED}[^\S\n]{0,4})` +
+    String.raw`((?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,16}${INTRODUCED}[^\S\n]{0,16})` +
       String.raw`(?!\[redacted\](?:[\s"',;)}\]]|$))(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|["']?${bare})`,
     "gi",
   );
@@ -163,7 +163,7 @@ const SECRET_FORMS: readonly [RegExp, string][] = [
   [setting("passw(?:or)?d|passphrase|authorization", String.raw`[^\s"'][^\n]{3,}`), `$1${REDACTED}`],
   [setting(String.raw`secret|credential|(?:api|private|access)[_-]?key|_(?:pass|pwd|key|pat|auth|dsn)(?![a-z0-9])`, String.raw`[^\s"']\S{5,}`), `$1${REDACTED}`],
   // A parser says "Unexpected token: name", a build "design-tokens: compiled": after ":" the value has a digit or is long.
-  [setting("(?<!unexpected )token|cookie|jwt", String.raw`(?:(?<==\s{0,4})|(?=[^\s"']{0,200}\d)|(?=[^\s"']{20}))[^\s"']\S{5,}`), `$1${REDACTED}`],
+  [setting("(?<!unexpected )token|cookie|jwt", String.raw`(?:(?<==\s{0,16})|(?=[^\s"']{0,200}\d)|(?=[^\s"']{20}))[^\s"']\S{5,}`), `$1${REDACTED}`],
 ];
 
 /**
@@ -185,7 +185,7 @@ export function redact(text: string, secrets: readonly string[]): string {
   return clean;
 }
 
-/** Characters that go where output was cut: they may be half of a secret, which nothing recognizes. */
+/** The least that goes where output was cut: it may be half of a secret, which nothing recognizes. */
 const UNSURE = 4096;
 /** Up to the last line of a private key: where output was cut, and a whole key is out already, the rest of one. */
 const REST_OF_KEY = /^[\s\S]{0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
@@ -196,7 +196,8 @@ function endOf(output: Buffer, maxBytes: number, cut: boolean, secrets: readonly
   const text = redact(output.subarray(-maxBytes).toString("utf8"), secrets);
   if (!cut && output.length <= maxBytes) return text;
   const [first = "", ...rest] = text.replace(REST_OF_KEY, "").split("\n");
-  return `[the beginning was left out]\n${[first.slice(UNSURE), ...rest].join("\n").replace(/^\n/, "")}`;
+  const unsure = Math.max(UNSURE, ...secrets.map(({ length }) => length));
+  return `[the beginning was left out]\n${[first.slice(unsure), ...rest].join("\n").replace(/^\n/, "")}`;
 }
 
 export interface ChildResult {
