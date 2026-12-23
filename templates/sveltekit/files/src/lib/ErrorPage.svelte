@@ -11,4 +11,4 @@
 </svelte:head>
 
 <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">{status}</h1>
-<p><a class="inline-block py-1 underline underline-offset-4 wrap-anywhere" href={resolve(localePath(defaultLocale))}>{name}</a></p>
+<p><a class="inline-block py-1 underline underline-offset-4 wrap-anywhere" href={resolve(localePath(defaultLocale))}><bdi>{name}</bdi></a></p>

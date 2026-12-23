@@ -6,4 +6,4 @@
   <title>{name}</title>
 </svelte:head>
 
-<h1 class="text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{name}</h1>
+<h1 class="text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl"><bdi>{name}</bdi></h1>

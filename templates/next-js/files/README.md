@@ -25,6 +25,7 @@ npm registry for its newest version; it has no option to turn that off.
 | `npm run dev` | Development server |
 | `npm run build` | Builds the site into `.next/`; with `output: "export"` in `next.config.ts`, as plain files into `out/` |
 | `npm run preview` | Serves the last build on this computer and prints its address |
+| `npx next start` | With a server (no `output: "export"` in `next.config.ts`): starts the last build; `PORT` sets its port |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
 | `npm run harness:browser` | Downloads the browser for the width check |
@@ -77,7 +78,7 @@ In `.env`, Next.js replaces `$NAME` by the value of the variable `NAME`. Write a
 - `.githooks/pre-push` lets the first push create `main` and then refuses to push to it or to delete it. Changes go
   through a branch and a pull request.
 - `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
-- `.github/workflows/ci.yml` runs `npm run verify` for every pull request.
+- `.github/workflows/ci.yml` runs `npm run verify` and, as a check that is not required, `npm audit` for every pull request.
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 

@@ -25,6 +25,7 @@ of Astro (`astro.config.ts`).
 | `npm run dev` | Development server |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run preview` | Serves the last build on this computer |
+| `node dist/server/entry.mjs` | With a server (`adapter` in `astro.config.ts`): starts the last build; `HOST` and `PORT` set its address |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
 | `npm run harness:browser` | Downloads the browser for the width check |
@@ -76,7 +77,7 @@ In `.env`, a dollar sign is a character like any other.
 - `.githooks/pre-push` lets the first push create `main` and then refuses to push to it or to delete it. Changes go
   through a branch and a pull request.
 - `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
-- `.github/workflows/ci.yml` runs `npm run verify` for every pull request.
+- `.github/workflows/ci.yml` runs `npm run verify` and, as a check that is not required, `npm audit` for every pull request.
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 

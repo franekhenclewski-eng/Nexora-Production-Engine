@@ -7,7 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { Worker } from "node:worker_threads";
@@ -60,7 +60,7 @@ setInterval(() => watch.postMessage("alive"), 1000).unref();
 watch.unref();
 
 const startedAt = new Date().toISOString();
-await check("project", () => command("project", ["harness/project.ts"]));
+await check("project", () => command("project", process.execPath, ["harness/project.ts"]));
 await check("types", () => script("types"));
 await check("lint", () => script("lint"));
 await check("test", () => script("test"));
@@ -129,23 +129,29 @@ function report(result: CheckResult): void {
   if (result.status !== "passed") for (const line of result.details) console.log(`        ${line}`);
 }
 
-function script(id: string): Promise<Outcome> {
-  return command(id, ["--run", id]);
+/** Runs a script of package.json. Not with "node --run": it ends with 0 when a signal has killed the shell, or the tool in its place. */
+async function script(id: string): Promise<Outcome> {
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+  const line = scripts[id];
+  if (!line) throw new Error(`package.json has no script "${id}".`);
+  return command(id, line, [], true);
 }
 
-/** Runs node with the arguments. The output goes to a log, whose end explains a failure. */
-async function command(id: string, args: string[]): Promise<Outcome> {
+/** Runs a program. The output goes to a log, whose end explains a failure. */
+async function command(id: string, program: string, args: string[], shell = false): Promise<Outcome> {
   const log = `${FOLDER}/${id}.log`;
   const file = openSync(log, "w");
-  const child = spawn(process.execPath, args, { stdio: ["ignore", file, file], detached: groups, env: { ...process.env, NO_COLOR: "1" } });
+  const PATH = [resolve("node_modules/.bin"), process.env.PATH].join(delimiter);
+  const child = spawn(program, args, { shell, stdio: ["ignore", file, file], detached: groups, env: { ...process.env, PATH, NO_COLOR: "1" } });
   running = child;
-  const [code] = (await once(child, "close")) as [number | null];
+  const [code, signal] = (await once(child, "close")) as [number | null, NodeJS.Signals | null];
   await end(child);
   running = undefined;
   closeSync(file);
   if (code === 0) return { passed: true, details: [], log };
   const lines = stripVTControlCharacters(readFileSync(log, "utf8")).split(/\r?\n/).filter((line) => line.trim() !== "");
-  return { passed: false, details: lines.slice(-MAX_DETAILS), log };
+  const ending = code === null ? `It was ended by ${signal}` : `It ended with exit code ${code}`;
+  return { passed: false, details: lines.length > 0 ? lines.slice(-MAX_DETAILS) : [`${ending} and printed nothing.`], log };
 }
 
 /** Ends the run without a result. The site and the browser end with this process; a command is a group of its own. */

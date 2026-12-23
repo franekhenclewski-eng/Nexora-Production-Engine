@@ -5,7 +5,7 @@ import { join, parse } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-// harness/run.ts, with small stand-ins for the checks and for the site.
+// templates/common/harness/run.ts, with small stand-ins for the checks and for the site.
 let folder = "";
 const resultFile = () => join(folder, ".harness/result.json");
 const write = (files: Record<string, string>) => {
@@ -27,7 +27,7 @@ const COMPUTING = `import { appendFileSync } from "node:fs";
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "run-"));
   for (const name of ["harness", ".harness"]) mkdirSync(join(folder, name));
-  for (const file of ["harness/run.ts", "harness/watch.ts"]) cpSync(file, join(folder, file));
+  for (const file of ["harness/run.ts", "harness/watch.ts"]) cpSync(join("templates/common", file), join(folder, file));
   write({
     "package.json": JSON.stringify({ type: "module", scripts }),
     "harness/project.ts": "",
@@ -62,6 +62,25 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     const failed = readChecks().filter(({ status }) => status !== "passed");
     expect(failed.map(({ id }) => id)).toEqual(["links"]);
     expect(failed[0]?.details.join()).toContain("no-such-package");
+  });
+
+  it("says how a command ended that printed nothing", () => {
+    write({ "package.json": JSON.stringify({ type: "module", scripts: { ...scripts, lint: "node -e 'process.exit(3)'" } }) });
+    expect(run().status).toBe(1);
+    expect(readChecks()[2]).toMatchObject({ id: "lint", status: "failed", details: ["It ended with exit code 3 and printed nothing."] });
+  });
+
+  it("does not take a command for good that a signal has killed", () => {
+    // As with a shell that gives its place to the last program, bash for example.
+    write({ "package.json": JSON.stringify({ type: "module", scripts: { ...scripts, lint: "exec node -e 'process.kill(process.pid, 9); setTimeout(() => {}, 9000)'" } }) });
+    expect(run().status).toBe(1);
+    expect(readChecks()[2]).toMatchObject({ id: "lint", status: "failed", details: ["It was ended by SIGKILL and printed nothing."] });
+  });
+
+  it("fails a check whose script is missing", () => {
+    write({ "package.json": JSON.stringify({ type: "module", scripts: { ...scripts, lint: undefined } }) });
+    expect(run().status).toBe(1);
+    expect(readChecks()[2]).toMatchObject({ id: "lint", status: "failed", details: ['Error: package.json has no script "lint".'] });
   });
 
   it("ends when the site never answers", () => {

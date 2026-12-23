@@ -103,7 +103,34 @@ function checkProject(project: string, result: GenerationResult): string[] {
   return [...problems, ...tracesOfEngine(project)];
 }
 
-/** Clones the project, removes it, and does in the clone what its README says. */
+/** Made up, and put together here so that no check takes it for a secret. */
+const SECRET = ["made-up", "value", "4711"].join("-");
+
+/**
+ * Runs the responsive check of a project on a good page and on two that are too wide, and prints what it reports. In a process
+ * of its own: tsx changes functions, and one of them runs in the page.
+ */
+const MEASURE = `
+import { createServer } from "node:http";
+import { checkPages } from "./harness/responsive.ts";
+const bodies = {
+  "/good": "<body>",
+  "/wide": '<body><div style="width: 2000px">x</div>',
+  "/hidden": '<body style="overflow-x: hidden"><div style="width: 2000px">x</div>',
+};
+const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
+const server = createServer(({ url }, response) => response.setHeader("content-type", "text/html").end(head + bodies[url]));
+server.listen(0, "127.0.0.1", async () => {
+  const problems = await checkPages("http://127.0.0.1:" + server.address().port, Object.keys(bodies));
+  console.log(problems.map((problem) => problem.split(" px:")[0]).join());
+  process.exit();
+});`;
+const TOO_WIDE = ["/wide", "/hidden"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+
+/**
+ * Clones the project, removes it, and does in the clone what its README says. A filled .env lies there, whose value no command
+ * may print or write.
+ */
 function checkClone(project: string, clone: string): string[] {
   const steps: [string, string[], string][] = [
     ["git", ["clone", "--quiet", project, clone], base],
@@ -113,9 +140,18 @@ function checkClone(project: string, clone: string): string[] {
   ];
   for (const [program, args, cwd] of steps) {
     const { status, output } = run(program, args, cwd);
+    if (output.includes(SECRET)) return [`in a clone, ${program} ${args.join(" ")} printed a value of .env`];
     if (status !== 0) return [`in a clone, ${program} ${args.join(" ")} ended with ${status}:\n${lastLines(output)}`];
-    if (program === "git") rmSync(project, { recursive: true });
+    if (program === "git") {
+      rmSync(project, { recursive: true });
+      writeFileSync(join(clone, ".env"), `CONTENT_TOKEN=${SECRET}\n`);
+    }
   }
+  // The logs of the harness and what the build has written.
+  const holding = run("grep", ["-rlF", "--exclude-dir=node_modules", "--exclude-dir=.git", "--exclude=.env", SECRET, "."], clone);
+  if (holding.status !== 1) return [`in a clone, a value of .env stands in:\n${holding.output}`];
+  const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
+  if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
   return [];
 }
 

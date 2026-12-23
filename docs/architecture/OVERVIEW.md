@@ -605,7 +605,10 @@ documents stay in the git-ignored working folder `out/projects/<slug>/`; the bri
 subfolder of the Microsoft 365 "Nexora documents" folder ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). The
 code, tests and ADRs are in the project's own repository `~/nexora-projects/<slug>/`, which `nexora generate` makes
 ([ADR-0006](adr/0006-project-isolation.md)), never in this checkout: there they would use this repository's packages,
-configuration and Git. This repository's ADRs
+configuration and Git. The main session makes that repository: after the hand-back of `nexora-architect` and before it starts
+`nexora-implementer`, it runs `npm run nexora -- generate out/projects/<slug>/plan.json`. When the architect's decision needs
+another stack, the brief is changed and planned again first. Decisions that the architect put in the hand-back are then
+recorded in `docs/adr/` of the project. This repository's ADRs
 (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
 Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and
@@ -616,7 +619,7 @@ the main session reports.
 | Agent | Runs when | Input | Output, handed back to the main session | Next |
 | --- | --- | --- | --- | --- |
 | `nexora-intake-analyst` | A new brief, or a changed one | The client's brief; it follows the `nexora-intake` Skill | `out/projects/<slug>/brief.yaml`, `PLAN.md` and `plan.json`, the readiness verdict, the blocking questions, one consolidated request for the dependencies that need the user, the target subfolder `Clients/<project>/`; or, when a required brief field is missing, only the question for it | The main session writes the brief and plan to Microsoft 365 and asks the blocking questions; when the plan is not blocked, `nexora-architect` |
-| `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `docs/adr/` of the project's repository, any engine defect found | `nexora-implementer` |
+| `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `docs/adr/` of the project's repository, any engine defect found | The main session runs `nexora generate`, then `nexora-implementer` |
 | `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in the project's repository `~/nexora-projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
 | `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
 | `nexora-pr-steward` | An engine branch is ready to publish, or a PR needs attention | The branch; it follows the `nexora-pr-lifecycle` Skill | The PR with one §7 status, the §8/§8a report, the gated merge (`npm run merge-pr`), the Graphify steps it could not run (delegated to the main session) | The main session reports to the user |

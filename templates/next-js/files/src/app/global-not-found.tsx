@@ -12,7 +12,7 @@ export default function NotFound() {
       <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">404</h1>
       <p>
         <a className="inline-block py-1 underline underline-offset-4 wrap-anywhere" href={localePath(defaultLocale)}>
-          {name}
+          <bdi>{name}</bdi>
         </a>
       </p>
     </SiteDocument>

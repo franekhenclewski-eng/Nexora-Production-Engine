@@ -13,7 +13,7 @@ export interface Behaviour {
   result?: null;
   /** Printed, and kept as the log and the details of the check "build". */
   print?: string;
-  /** Never ends by itself. */
+  /** Does not end by itself, except after five minutes: whoever kills the tests would leave it behind for good. */
   hang?: boolean;
   /** A message with which it ends before its first check. */
   crash?: string;
@@ -27,7 +27,7 @@ if (crash) throw new Error(crash);
 mkdirSync(".harness", { recursive: true });
 console.log("harness started", print);
 writeFileSync(".harness/build.log", print);
-if (hang) setInterval(() => {}, 1000);
+if (hang) setTimeout(() => {}, 300_000);
 else {
   const checks = ["project", "types", "lint", "test", "build", "links", "responsive"].map((id) => {
     const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "responsive"].includes(id) ? "skipped" : "passed";

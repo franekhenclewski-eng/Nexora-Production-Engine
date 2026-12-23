@@ -58,6 +58,19 @@ function planFor(scaffold: Scaffold, runtime: string, name = "Acme"): ProjectPla
 }
 const variants = SCAFFOLDS.flatMap((scaffold) => scaffold.runtimes.map((runtime): [string, Scaffold, string] => [`${scaffold.id} ${runtime}`, scaffold, runtime]));
 
+describe("the pre-push hook of a project", () => {
+  it("lets main be created, and refuses to change or delete it", () => {
+    const [none, some] = ["0".repeat(40), "1".repeat(40)];
+    const push = (line: string) => spawnSync("sh", [join(ROOT, "templates/common/.githooks/pre-push")], { input: `${line}\n` }).status;
+    expect([
+      push(`refs/heads/main ${some} refs/heads/main ${none}`),
+      push(`refs/heads/main ${some} refs/heads/main ${some}`),
+      push(`(delete) ${none} refs/heads/main ${some}`),
+      push(`refs/heads/x ${some} refs/heads/x ${some}`),
+    ]).toEqual([0, 1, 1, 0]);
+  });
+});
+
 describe("the version of a scaffold", () => {
   const FILE = fileURLToPath(new URL("scaffold-versions.json", import.meta.url));
   type Versions = Record<string, { version: number; digest: string }>;
