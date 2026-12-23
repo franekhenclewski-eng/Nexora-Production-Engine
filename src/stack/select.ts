@@ -1057,7 +1057,6 @@ export function hostingPlatform(stack: StackFramework): KnownPlatform | undefine
 const NAMED_LANGUAGES: ReadonlyMap<string, string> = new Map([
   ...FRAMEWORK_PROFILES.filter(({ server }) => server).map(({ language }) => [language.toLowerCase(), language] as const),
   ["node", "TypeScript"],
-  ["node.js", "TypeScript"],
 ]);
 
 /**
@@ -1072,7 +1071,7 @@ export function unsettledNeeds(stack: StackFramework): string[] {
   return [
     ...(stackWords(stack.framework).kinds.includes("?") ? [stack.framework] : []),
     ...[...NAMED_LANGUAGES]
-      .filter(([word]) => containsTerm(stack.framework, [word]) && !refusedTools.includes(word))
+      .filter(([word]) => containsTerm(stack.framework, [word]) && !refusedTools.some((tool) => containsTerm(tool, [word])))
       .map(([, language]) => language),
     ...platformsIn([builtAlternative(stack)]).flatMap(({ name, hosted, server = name }) =>
       hosted === true || server === null ? [] : [server],

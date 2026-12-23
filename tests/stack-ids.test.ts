@@ -279,6 +279,14 @@ describe("provider ids of the dependencies", () => {
     "Stripe nie wchodzi w grę",
     "Stripe is too expensive",
     "not only Stripe",
+    "Stripe odpada",
+    "using Stripe, leaving it in March",
+    "Stripe, od marca nowy operator",
+    "obecnie przez Stripe",
+    "we have Stripe, looking for a cheaper one",
+    "mamy Stripe, szukamy tańszego",
+    "mamy Stripe, potrzebny zamiennik",
+    "chyba przez Stripe",
     // Only considered, also where the doubt follows the name.
     "Stripe for now",
     "Stripe tylko na start",
@@ -348,6 +356,8 @@ describe("provider ids of the dependencies", () => {
     ["booking-provider", "Booking with Cal.com, cancel or reschedule", "cal-com"],
     ["booking-provider", "Booking via Calendly (calendly.com/studio)", "calendly"],
     ["booking-provider", "Booking via Calendly with preferred time selection", "calendly"],
+    ["booking-provider", "Booking via calendly.com/studio", "calendly"],
+    ["booking-provider", "Booking via cal.com/studio", "cal-com"],
     ["booking-provider", "Rezerwacja przez Calendly, klient może anulować", "calendly"],
     ["booking-provider", "Rezerwacja wizyt online lub telefonicznie przez Booksy", "booksy"],
     ["booking-provider", "System rezerwacji Profitroom", "profitroom"],
@@ -368,6 +378,7 @@ describe("provider ids of the dependencies", () => {
     ["analytics-account", "Analytics (Plausible preferred)", null],
     ["live-chat-provider", "Live chat via Tidio, leave a message when offline", "tidio"],
     ["live-chat-provider", "Live chat, currently Intercom", null],
+    ["live-chat-provider", "Live chat, answers via Crisp", "crisp-chat"],
   ])("%s with %s: %s", (id, feature, expected) => {
     expect(provider(plan({}, [feature]), id)).toBe(expected);
   });
@@ -379,6 +390,8 @@ describe("the id of the hosting", () => {
     ["AWS Frankfurt", "aws"],
     ["AWS, Frankfurt", "aws"],
     ["AWS EC2", "aws"],
+    ["Amazon EC2", "aws"],
+    ["EC2", "aws"],
     ["OVH VPS", "vps"],
     ["VPS, OVH", "vps"],
     ["DigitalOcean VPS", "vps"],
@@ -750,6 +763,7 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "not Wix", preferredStack: "Wix" }, ["Contact form"]],
     [{ hosting: "moving away from Shopify", preferredStack: "Shopify" }, SHOP],
     [{ hosting: "Wix, later own server", preferredStack: "Wix" }, ["Contact form"]],
+    [{ hosting: "Wix, OVH", preferredStack: "Wix" }, ["Contact form"]],
   ])("a refusal of the platform the site is built in is no agreement: %j", (constraints, features) => {
     expect(gap(plan(constraints, features), "hosting-conflict")?.question).toContain("hosts the site itself, so what is the given hosting");
   });
@@ -847,12 +861,16 @@ describe("the hosting-conflict gap", () => {
     // Both parts run there.
     [{ hosting: "VPS", preferredStack: "Next.js with Laravel" }, ACCOUNTS],
     [{ hosting: "Vercel", preferredStack: "Next.js with Django" }, ACCOUNTS],
+    // The front end is hosted by its platform.
+    [{ hosting: "shared hosting", preferredStack: "Wix with Laravel" }, ACCOUNTS],
     // The table of hosts knows that the language runs there.
     [{ hosting: "Node.js hosting", preferredStack: "Node.js" }, ["Contact form"]],
     [{ hosting: "Vercel", preferredStack: "Node.js" }, ["Contact form"]],
+    [{ hosting: "Vercel", preferredStack: "Node" }, ["Contact form"]],
     [{ hosting: "shared hosting", preferredStack: "PHP and MySQL" }, ["Contact form"]],
     [{ hosting: "Vercel", preferredStack: "Python and PostgreSQL" }, ["Contact form"]],
     [{ hosting: "shared hosting", preferredStack: "PrestaShop" }, SHOP],
+    [{ hosting: "shared hosting", preferredStack: "PHP and MySQL, no Node.js" }, ["Contact form"]],
     // A CMS that is a hosted service or only files.
     [{ hosting: "GitHub Pages", preferredStack: "Contentful" }, ["Blog"]],
     [{ hosting: "Netlify", preferredStack: "Sanity" }, ["Blog"]],
