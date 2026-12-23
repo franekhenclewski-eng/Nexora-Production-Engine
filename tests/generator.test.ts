@@ -20,11 +20,11 @@ import { buildPlan, digestPlan, ENGINE_VERSION, generateProject, GenerationResul
 import type { Behaviour } from "./generator-scaffold.js";
 import { behaving, COMMON_FILES, testScaffold } from "./generator-scaffold.js";
 
-/** What the command cannot be given: the scaffold and the Node.js version of the tests. */
+/** What the command cannot be given: the scaffold and the Node.js version of the tests; not the projects folder, which it hands on. */
 const injected = vi.hoisted((): { options: GenerateOptions } => ({ options: {} }));
 vi.mock("../src/generator/generate.js", async (original) => {
   const real = await original<typeof Generate>();
-  return { ...real, generateProject: (input: string | ProjectPlan, options: GenerateOptions) => real.generateProject(input, { ...injected.options, ...options }) };
+  return { ...real, generateProject: (input: string | ProjectPlan, options: GenerateOptions) => real.generateProject(input, { ...injected.options, projectsRoot: undefined, ...options }) };
 });
 
 /** The programs a run started, and what stands in for "npm ci" and for "npm run verify"; without one the real program runs. */
@@ -165,6 +165,7 @@ async function refused(input: string | ProjectPlan, more: GenerateOptions = {}):
 }
 
 describe("a project that is made", RUNS, () => {
+  const UNSETTLED = "The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan";
   const git = (...args: string[]): string => execFileSync("git", ["-C", join(root, SLUG), ...args], { encoding: "utf8", env: { PATH: process.env["PATH"], GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
 
   it("is installed, checked and committed, and says what it was made from", async () => {
@@ -253,6 +254,12 @@ describe("a project that is made", RUNS, () => {
       stack: { runtime: "server", cmsId: "sanity", commerceId: "shopify", hosting: { status: "unconfirmed" } },
     });
     expect(result.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
+    expect(result.limitations).toEqual([
+      expect.stringMatching(/^The project is a start without content/),
+      'The CMS "sanity" is not connected yet',
+      'The shop platform "shopify" is not connected yet',
+      UNSETTLED,
+    ]);
   });
 
   it("warns about a deadline only once its day is over, and about what stands above the projects", async () => {
@@ -268,6 +275,8 @@ describe("a project that is made", RUNS, () => {
   it("warns about what it could not remove", async () => {
     programs.ci = () => ({});
     programs.run = harness({}, (folder) => (system.stuck = join(folder, "..")));
+    // The dry part of the run and the workspace both warn about it.
+    writeFileSync(join(base, "package.json"), "{}");
     const { status, warnings } = await generate(bakery);
     expect(status).toBe("generated-with-warnings");
     expect(warnings.at(-1)).toMatch(/^Not everything of the run could be removed: /);
@@ -275,7 +284,6 @@ describe("a project that is made", RUNS, () => {
     expect(new Set(warnings).size).toBe(warnings.length);
   });
 
-  const UNSETTLED = "The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan";
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
     ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
     ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
@@ -356,10 +364,10 @@ describe("a project that is not good is not made", RUNS, () => {
     ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes)"],
   ])("checks that %s", async (_name, end, code, message) => {
     programs.ci = () => ({});
-    programs.run = () => ({ ...end, output: "building\n\nout of memory\n" });
+    programs.run = () => ({ ...end, output: `${"x".repeat(501)}\n\nout of memory\n` });
     const result = await generate(bakery);
     expect(result).toMatchObject({ status: "failed", problem: { code, message: `The project "${SLUG}" was not created: ${message}` } });
-    expect(result.problem?.details.slice(-2)).toEqual(["building", "out of memory"]);
+    expect(result.problem?.details.slice(-2)).toEqual([`${"x".repeat(500)}…`, "out of memory"]);
     expect(statusOf(result)).toEqual({ install: "passed" });
     expectNoProject();
   });
@@ -421,6 +429,13 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(result.checks.find(({ id }) => id === "test")?.details).toEqual(["signing", "[redacted]", "no signature"]);
     expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["no log"]);
     expect(holding(base, key[0] ?? "")).toEqual([]);
+  });
+
+  it("details of a check whose last line is longer than what is kept of its log: they are what the harness says", async () => {
+    programs.ci = () => ({});
+    const line = `Error: cannot parse the bundle: ${"x".repeat(300_000)}`;
+    programs.run = harness({ build: [line.slice(0, 100)] }, (folder) => writeFileSync(join(folder, ".harness/build.log"), `${line}\n`));
+    expect((await generate(bakery)).checks.find(({ id }) => id === "build")?.details).toEqual([line.slice(0, 100)]);
   });
 
   it("a run that fails after another one has made the project: the results stay those of the other", async () => {

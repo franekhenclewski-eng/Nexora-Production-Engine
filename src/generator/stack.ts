@@ -65,7 +65,7 @@ export function resolveStack(plan: ProjectPlan, scaffolds: readonly Scaffold[]):
   const hosting = checkHosting(plan, scaffold);
   if (hosting.status === "incompatible") {
     const questions = plan.gaps.filter(({ id }) => id === "hosting-conflict").map(({ question }) => question);
-    return refuse("hosting-incompatible", `${hosting.message}. Change constraints.hosting of the brief, or what needs the server, and plan it again`, questions, hosting);
+    return refuse("hosting-incompatible", `${hosting.message}. Change the hosting in the brief, or what needs the server, and plan it again`, questions, hosting);
   }
   return { ok: true, scaffold, hosting };
 }

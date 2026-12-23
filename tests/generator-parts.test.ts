@@ -102,7 +102,7 @@ describe("resolveStack", () => {
     expect(resolveStack(plan, scaffolds)).toEqual({
       ok: false,
       code: "hosting-incompatible",
-      message: `${message}. Change constraints.hosting of the brief, or what needs the server, and plan it again`,
+      message: `${message}. Change the hosting in the brief, or what needs the server, and plan it again`,
       questions: [question],
       hosting: { status: "incompatible", hostingId, message },
     });

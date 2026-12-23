@@ -260,7 +260,7 @@ not refused for another reason is refused as `framework-unsupported`.
 | `backend-unsupported` | There is a `backendId`: no scaffold has a separate back end |
 | `framework-unsupported` | No scaffold has the `frameworkId`; another framework is never taken instead |
 | `runtime-unsupported` | The scaffold has no variant for `runtime` |
-| `hosting-incompatible` | `hostRuns` says no for the `hostingId`, also where the plan only asks (a headless site on GitHub Pages) |
+| `hosting-incompatible` | The site needs a server and the `hostingId` is that of a host that certainly runs none (`hostRuns` says `no`: GitHub Pages, GitLab Pages, Amazon S3, static hosting), also where the `hosting-conflict` gap of the plan only asks. The result gives the question of that gap. Where the gap blocks, `plan-blocked` comes first, with the same question |
 
 Any other hosting lets the project be made, and the result says what is known of it:
 
@@ -268,9 +268,9 @@ Any other hosting lets the project be made, and the result says what is known of
 | --- | --- | --- |
 | `compatible` | The engine knows the host, and it runs the project as it is built | — |
 | `adapter-needed` | A site with a server on Vercel, Netlify or Cloudflare, which run no plain Node.js server: the adapter of the framework has to be exchanged before the deployment. Where the framework needs none, its scaffold says so (`runsAsBuiltOn`) | limitation |
-| `unknown` | The brief gives a text in which the engine knows no host ("home.pl"), and the site is static | limitation |
+| `unknown` | The brief gives a text that settles on no host the engine knows ("home.pl", "Vercel or Netlify"), and the site is static | limitation |
 | `not-chosen` | The brief gives no hosting | limitation |
-| `unconfirmed` | The hosting may not run the server the site needs, or the brief does not settle on one | warning |
+| `unconfirmed` | The hosting may not run the server the site needs, the brief does not settle on one for it, or it names a platform that only hosts what is built in it ("Wix") | warning |
 
 The answer does not depend on the machine: the Node.js version (24, from 24.16 on) and Git are looked at only afterwards.
 
@@ -284,9 +284,10 @@ and `_eslint.config.js`.
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
-failed check are the last lines of its redacted log, or what the harness says where the check has none. The engine follows no
-link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
-does not contradict itself: its schema ties the status to the other fields.
+failed check are the last lines of its redacted log, or what the harness says where the check has no log or its last lines are
+longer than what is kept of it. The engine follows no link in what the checks wrote, refuses a result of more than 256 KiB and
+keeps at most the last 256 KiB of each log. A result does not contradict itself: its schema ties the status to the other
+fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
@@ -301,8 +302,8 @@ details and log, the names of the development secrets, the problem, warnings and
 
 `nexora.project.json` (`ProjectMetadataSchema`) stands in the project and is committed: its name, languages, framework and
 scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
-brief, its notes or a secret value. The result of a blocked plan holds its questions, which can quote the brief; it is only
-printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number, and of
+brief, its notes or a secret value. The result of a refused plan can hold the plan's questions, which quote the brief; it is
+only printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number, and of
 something the client requires and the plan has not settled (`must-use-unplanned`) only that there is such a thing.
 
 ### Credentials and private data
@@ -384,7 +385,7 @@ generated project, and part of the completion condition of Stage II Part I.**
 | Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks: what they did to `.git` does not count, and no hook runs. A file that the install or a check changed, or left and the `.gitignore` of the scaffold does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
 | Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name, the logins in addresses, keys of a known form, and in one line the value after a telling name with `=` or `:` (the rest of the line, where its end is not clear) | Each project has its own ignored `.env` and a committed `.env.example` without values |
 | Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. Of the brief only the name and the languages of the site reach a project | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it. | — |
+| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it | — |
 | Guard rails | They cover this repository only (NX-AUD-008); a project's Git uses the hooks in its own `.githooks/` | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of
@@ -459,7 +460,9 @@ briefs gave the same plans.
   web-application type, or the e-commerce, user-accounts or payments capability). Used by stack selection, the
   hosting gap and the `dynamic` workflow condition, so they never disagree.
 - `hostRuns` (`src/knowledge/hosting.ts`) — whether a host, by its id, runs a site with a given runtime and language: `yes`,
-  `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`.
+  `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`. Read by the
+  `hosting-conflict` gap and by the generator, which refuses a `no` whatever the severity of the gap. Beside it,
+  `OWN_PLATFORM_HOSTS` names the hosts that run server code only in a form of their own: only the generator needs it.
 - `clientHosting` (`src/stack/hosting.ts`) — the hosting the client gives and the id of the known host it settles on:
   `constraints.hosting`, unless it is one of a few whole texts that give none ("none", "do ustalenia"), else the one entry of
   `constraints.mustUse` that is a hosting and nothing else ("VPS", not "Cloudflare", which may mean its DNS). Read by the stack,

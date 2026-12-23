@@ -7,7 +7,7 @@ import { loadPlanFile } from "../plan/load.js";
 import { verifyPlan } from "../plan/verify.js";
 import type { ProjectPlan } from "../types.js";
 import { projectMetadata } from "./metadata.js";
-import { howItEnded, knownSecrets, redact } from "./project/child.js";
+import { BEGINNING_LEFT_OUT, howItEnded, knownSecrets, redact } from "./project/child.js";
 import type { ChildResult, Env } from "./project/child.js";
 import { commitProject, ignoredFiles, stageProject } from "./project/git.js";
 import { assertFree, homeFolder, METADATA_FILE, openProjectsRoot, plainFile, ProjectError } from "./project/root.js";
@@ -117,9 +117,10 @@ async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgr
   const harness = harnessResult(workspace, verify.exitCode);
   if (!harness.ok) throw new GenerationProblem("harness-result-invalid", `The checks left no result that can be trusted (${how})`, [...harness.problems, ...lastLines(verify.output)]);
   for (const { id, status, durationMs, details } of harness.checks) {
-    // The harness gives the end of the log. Taken from the redacted log it lacks a private key that begins above that end.
+    // The harness gives the end of the log. Taken from the redacted log it lacks a private key that begins above that end;
+    // but a last line longer than what is kept of the log would lack its beginning, which says why.
     const end = status === "failed" ? lastLines(logs.get(id) ?? "") : [];
-    checks.push({ id, status, durationMs, details: end.length > 0 ? end : details, log: null });
+    checks.push({ id, status, durationMs, details: end.length > 0 && end[0] !== BEGINNING_LEFT_OUT ? end : details, log: null });
   }
   const failed = harness.checks.filter(({ status }) => status !== "passed");
   if (failed.length > 0) throw new GenerationProblem("checks-failed", `Not every check passed: ${failed.map(({ id, status }) => `${id} ${status}`).join(", ")}`);
