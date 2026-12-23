@@ -277,7 +277,8 @@ const LIST_MARK = /^\s*(?:[-*•]|\d+[.)])\s+/;
 /** Whether what stands after a label is a credential. `next`, `afterNext`: the lines after it, for a label that ends its line. */
 function follows(groups: Record<string, string | undefined>, before: string, after: string, next: string, afterNext: string): boolean {
   const joined = JOINED.exec(after);
-  const value = joined === null ? undefined : (joined[2] ?? next.replace(LIST_MARK, ""));
+  // After "passwords": { the value is below, too.
+  const value = joined === null ? undefined : (joined[2]?.replace(/^[{[\s]+$/, "") || next.replace(LIST_MARK, ""));
   if (groups["password"] !== undefined || groups["key"] !== undefined) {
     const label = groups["password"] ?? groups["key"] ?? "";
     if (SLOGAN.test(after)) return false;
@@ -433,19 +434,32 @@ function passwordCells(lines: readonly string[]): number[] {
   return found;
 }
 
-/**
- * How the lines of a list are written: with a mark or indented; "jan: …" or "jan / …"; or up to two words and one that
- * looks like a password.
- */
-const LIST_FORMS = [
-  /^\s*(?:[-*•+–—]|\d+[.)])\s|^(?:\t| {2})\s*\S/,
+/** Entries of a list without a mark: "jan: …" or "jan / …"; up to two words and one that looks like a password. */
+const ENTRY_FORMS = [
   /^\s*[^\s:=]{1,60}(?: [^\s:=]{1,60}){0,2}(?:\s?[:=]|\s[/|–-]\s)\s*\S/,
   /^\s*(?:\S{1,60}\s+){0,2}(?=\S*[\d!@#$%^&*?+=])\S{4,}\s*$/,
 ];
 
+/** A label of several values, and what stands after it: the list can begin in its line. */
+const LIST_LABEL =
+  /(?<![\p{L}\p{N}])(?:pass(?:word|phrase|code)s|has[lł]a|keys|klucze|tokens|secrets|credentials|creds|dane (?:do )?logowania|dane dost[eę]powe|dost[eę]py|loginy|logins)(?![\p{L}\p{N}])[^:=]{0,100}[:=]\s*(\S.*)$/iu;
+
+const isMarked = (line: string): boolean => /^\s*(?:[-*•+–—]|\d+[.)])\s/.test(line);
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/**
+ * Whether a line belongs to the list that begins with `first`: with a mark, or indented at least as far. Only an entry with
+ * a mark follows after an empty line; tools indent most of their output, and that list would not end.
+ */
+function continuesList(first: string, line: string, isNext: boolean): boolean {
+  const deeper = indentOf(line) - indentOf(first);
+  if (isMarked(line)) return deeper >= 0 && (isNext || isMarked(first));
+  return isNext && (deeper > 0 || (deeper === 0 && !isMarked(first)));
+}
+
 /**
  * Every credential the text seems to hold, in the order of the lines. `last` is the last line it can stand on: a label can
- * have its value in one of the next two lines that are not empty, or a list of values that begins there.
+ * have its value in one of the next two lines that are not empty, or a list of values that begins there or in its own line.
  */
 export function credentialsIn(text: string): (CredentialFinding & { last: number })[] {
   // The same letters however they were typed: composed, with a soft hyphen inside a word, or with a full-width colon.
@@ -456,7 +470,10 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
   let nextAt = 0;
   let afterNextAt = 0;
   /** For each form the last line of the list that begins in the next line; 0 when none does. */
-  let lists = LIST_FORMS.map(() => 0);
+  let lists = ENTRY_FORMS.map(() => 0);
+  /** For each line the last one of the list that begins there with a mark or an indentation, and the next that is not empty. */
+  const ends: number[] = [];
+  const below: number[] = [];
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index] ?? "";
     if (line.trim() === "") continue;
@@ -471,16 +488,23 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
           : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
+    const isNext = nextAt === index + 2;
     if (kind !== undefined) {
       const isBelow = kind === "a password or a key" && labelled(line, next, afterNext) && !labelled(line, "", "");
-      found.push({ line: index + 1, kind, last: isBelow ? Math.max(nextAt, afterNextAt, ...lists) : index + 1 });
+      const own = LIST_LABEL.exec(line)?.[1] ?? "";
+      const like = lists.filter((_, at) => ENTRY_FORMS[at]?.test(own));
+      const end = ends[nextAt] ?? 0;
+      const isDeeper = indentOf(next) > indentOf(line);
+      const last = [index + 1];
+      if (isBelow) last.push(nextAt, afterNextAt, ...lists, isDeeper || isMarked(next) ? end : 0);
+      else if (isNext && like.length > 0) last.push(...like, isDeeper ? end : 0);
+      found.push({ line: index + 1, kind, last: Math.max(...last) });
     }
-    // Only entries with a mark belong to one list across an empty line.
-    lists = LIST_FORMS.map((form, at) => {
-      if (!form.test(line)) return 0;
-      const goesOn = at === 0 || nextAt === index + 2;
-      return Math.max(goesOn ? (lists[at] ?? 0) : 0, index + 1);
-    });
+    lists = ENTRY_FORMS.map((form, at) => (form.test(line) ? Math.max(isNext ? (lists[at] ?? 0) : 0, index + 1) : 0));
+    let end = index + 1;
+    below[end] = nextAt;
+    for (let other = nextAt; other > 0 && continuesList(line, lines[other - 1] ?? "", other === end + 1); other = below[end] ?? 0) end = ends[other] ?? other;
+    ends[index + 1] = end;
     afterNext = next;
     next = line;
     afterNextAt = nextAt;

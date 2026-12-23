@@ -134,7 +134,8 @@ export function knownSecrets(source: Env): string[] {
 const REDACTED = "[redacted]";
 /** A setting: its name up to the value, which stands in quotation marks or is what `bare` matches. */
 const setting = (name: string, bare: string, flags: string): RegExp =>
-  new RegExp(String.raw`(${name}["']?[^\S\n]{0,4}[:=][^\S\n]{0,4})(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|${bare})`, flags);
+  // A value that is out already is left, so that a log inside a message, redacted again, loses no more.
+  new RegExp(String.raw`(${name}["']?[^\S\n]{0,4}[:=][^\S\n]{0,4})(?![^\S\n]{0,4}\[redacted\](?:[\s"',;)\]}]|$))(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|${bare})`, flags);
 /** The path of a page before a message, as in "/reset-password: broken link", is no name of a setting. */
 const NO_PAGE = String.raw`(?!(?<=(?:^|[\s"'(:])/(?:\S{0,200}/)?)[\w-]{1,100}:\s)`;
 /** A name in any writing that has one of the words in it. */
@@ -143,7 +144,7 @@ const named = (words: string): string => `(?<![A-Za-z0-9_-])${NO_PAGE}[A-Za-z0-9
 const KEY_INDENT = String.raw`(?:npm \S{4,5} )?[^A-Za-z0-9+/=\n]{0,16}`;
 /** Secrets whose end is known, so that the rest of the line stays. Lengths are bounded: a line can be as long as the whole output. */
 const SECRET_FORMS: readonly [RegExp, string][] = [
-  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g, REDACTED],
+  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/=\\]{16,})*)/g, REDACTED],
   // The rest of a private key whose first line was cut off: up to its last line, and lines as long as the tools make them.
   [new RegExp(`^(?:${KEY_INDENT}[A-Za-z0-9+/=]{1,76}\\n){1,200}(?=${KEY_INDENT}-----END [A-Z ]{0,40}PRIVATE KEY)`, "gm"), `${REDACTED}\n`],
   [new RegExp(`^${KEY_INDENT}(?![0-9a-f]+$)(?:[A-Za-z0-9+/]{64}|[A-Za-z0-9+/]{70}|[A-Za-z0-9+/]{76})$`, "gm"), REDACTED],
@@ -158,13 +159,20 @@ const SECRET_FORMS: readonly [RegExp, string][] = [
 ];
 
 /**
+ * "src/lib/password.ts:12:3", "password.ts(12,3)", "password.mjs:12" or, of a build, "password.Ck9aB2x.js": the name of a
+ * file is no label, and the place in it no password.
+ */
+const FILE_NAME =
+  /(?<![^\s:=,("'])[^\s:=,("']{1,300}\.(?:[a-z]{1,6}[:(]\d{1,6}[:,]\d{1,6}\)?|(?:astro|svelte|vue|css|[cm]?[jt]sx?)(?::\d{1,6})?(?=[\s"')]|$))/gi;
+
+/**
  * Takes out what the check of a brief takes for a credential. It does not say where that ends, so whole lines go. With
  * `lists` only the values below a label.
  */
 function withoutCredentials(text: string, lists: boolean): string {
   const lines = text.split("\n");
   let done = 0;
-  for (const { line, last } of credentialsIn(text.replaceAll(REDACTED, "…"))) {
+  for (const { line, last } of credentialsIn(text.replaceAll(REDACTED, "…").replace(FILE_NAME, "file"))) {
     if (last <= done || (lists && last === line)) continue;
     lines.fill(REDACTED, Math.max(line - 1, done), last);
     done = last;
@@ -219,11 +227,16 @@ function shortenLines(output: Buffer): Buffer<ArrayBuffer> {
 function endOf(output: Buffer, maxBytes: number, cut: boolean, secrets: readonly string[]): string {
   const short = output.length > maxBytes ? shortenLines(output) : output;
   const isCut = cut || short.length > maxBytes;
-  // Redacted as a whole: only then goes what stands at a cut, so that no cut hides a secret from the patterns.
-  const lines = redact(short.subarray(-maxBytes).toString("utf8").replaceAll(LEFT_OUT_RAW, `\n${LEFT_OUT}\n`), secrets).split("\n");
-  const text = lines
-    .map((line, index) => (lines[index + 1] === LEFT_OUT ? line.slice(0, -UNSURE) : line).slice(lines[index - 1] === LEFT_OUT || (isCut && index === 0) ? UNSURE : 0))
-    .join("\n");
+  const pieces = short.subarray(-maxBytes).toString("utf8").split(LEFT_OUT_RAW);
+  const text = pieces
+    .map((piece, index) => {
+      // First redacted: only then goes what stands at a cut, so that no cut hides a secret from the patterns.
+      const lines = redact(piece, secrets).split("\n");
+      if (index < pieces.length - 1) lines.push((lines.pop() ?? "").slice(0, -UNSURE));
+      if (index > 0 || isCut) lines.unshift((lines.shift() ?? "").slice(UNSURE));
+      return lines.join("\n");
+    })
+    .join(`\n${LEFT_OUT}\n`);
   return isCut ? `[the beginning was left out]\n${text.replace(/^\n/, "")}` : text;
 }
 
