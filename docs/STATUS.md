@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-23_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I in progress (v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I in progress (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.5 since 2026-12-23). Under its execution rules (§4), every stage starts with an assessment of
@@ -101,7 +101,7 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 | 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. That Stage II can consume the contract is the verdict of [`PART-II.md` §5.1](roadmap/stage-1/PART-II.md#51-qualification-of-the-plan-contract), ready with documented limitations; `verifyPlan` is the entry point. Reopens, recurrences and duplicates are shown on test data only; no real case has occurred yet (Known limitations) | Met |
 
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
-ids for the stack and the providers before scaffolding (030, 096), a list of pages before page generation (085), the
+ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
 isolation of projects and client data in its first Part (008, 039), and the split of the rules before new
 ones (031, 078). The full register is in
 [`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register).
@@ -200,7 +200,12 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   001 to 003. A refusal the vocabulary does not know ("No pop-ups") stays a custom feature. A contradiction in other
   words is asked about, not blocked, and a few give no gap. A `preferredStack` that is not plain ("skip WordPress")
   chooses and rules out nothing: the plan shows the client's words as the framework and asks, and a platform the text
-  refuses may still be recommended. A framework that the given hosting cannot run gives no gap (Stage II).
+  refuses may still be recommended.
+- The ids of the hosting and of a provider are read from the client's words with short closed lists. An unusual wording
+  gives no id (`null`) and at most a question. A few provider names are ordinary words ("autopay"), so the integration step
+  confirms the provider with the client. A hosting that cannot run the planned site blocks the plan only when the client's
+  own words make the need for a server certain; what is not checked is listed in
+  [OVERVIEW](architecture/OVERVIEW.md) ("Shared predicates", `clientHosting`).
 - The engine does not check that `project.slug` is unique, and `engineVersion` does not change with each rule change, so
   it does not identify the commit that made a plan ([OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract").
 - Recurrences, reopened findings and duplicates are recorded and checked by tested code, but no real case has occurred
