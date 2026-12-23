@@ -4425,19 +4425,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "type-or-schema",
-      "severityLevel": "medium",
       "resolution": "Correct: the schema accepted either label for the same result, although the engine always set the right one. A refused plan is now known by its data: its stack was read and no scaffold came of it. Only such a result may be \"blocked\", and it may not be \"failed\". Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator-parts.test.ts › does not contradict itself"
-      ]
+      ],
+      "rootCauseCategory": "type-or-schema",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0149",
@@ -4460,12 +4460,12 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "This result cannot occur: generateProject sets destination.created only after createProject has returned, which moves the project to its place as its last step and removes everything when it throws, and nothing after that can fail. A project that stands at its place together with a problem would be a contradiction, so the schema is right to refuse it. Every result of the tests of failing runs is checked against the schema. Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator.test.ts › a failed build",
         "test:tests/generator-parts.test.ts › is a generated project only with a commit, a place, every check passed and no problem"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0150",
@@ -4488,10 +4488,68 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "On Windows no file of a template is read: openProjectsRoot refuses the system before renderScaffold is called, in a dry run as well, and names WSL, where paths have forward slashes. OVERVIEW lists it as a limit. Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-workspace.test.ts › is refused on Windows, before anything is made"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0151",
+      "title": "A failed run that already created the project folder but made no commit cannot be recorded; the whole result is rejected",
+      "aliases": [],
+      "graphifyKeys": [
+        "2199cb31087d59346450cd21a5853b9b36356144ac5e28ab1e2c88ce885fdf5c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032372646"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "f40eb193f13234a008099bc0d7a40df56ae08b38b13faf0cc8ab0b90b2b469c1"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "notes": "Possible duplicate of GF-0149 (title similarity 0.42): verify before merging.",
+      "severityLevel": "medium",
+      "resolution": "The same claim as GF-0149, and refuted in the same way: generateProject sets destination.created only once createProject has returned, which moves the project to its place as its last step and leaves none when it throws; nothing after that can fail. With the proposed expression a result could say that no project was made while it stands at its place. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator.test.ts › a failed build",
+        "test:tests/generator-parts.test.ts › does not contradict itself"
+      ]
+    },
+    {
+      "id": "GF-0152",
+      "title": "A run that failed after its stack was read is classed as blocked, and a blocked plan without a stack is classed as failed",
+      "aliases": [],
+      "graphifyKeys": [
+        "b59e3b3facb9b0d783c156c76d3f3ca2c4200020616f5fa388989428efb682ec"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032372684"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "f40eb193f13234a008099bc0d7a40df56ae08b38b13faf0cc8ab0b90b2b469c1"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "Neither case occurs: a blocked plan is refused by resolveStack, and generateProject gives the stack of the plan together with that refusal, so a blocked result always has one; a run that is not refused gets its scaffold in the next statement, and nothing that can fail stands between them (a scaffold is a folder of the engine, nothing is downloaded). Problems before the stack is read leave both null and are failures. Every result of the generator's tests is checked against the schema. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator.test.ts › a blocked plan, with its questions",
+        "test:tests/generator.test.ts › a plan that was changed, that is another version, or that is no plan",
+        "test:tests/generator-parts.test.ts › does not contradict itself"
       ]
     }
   ]

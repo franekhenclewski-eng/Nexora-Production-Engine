@@ -126,8 +126,9 @@ export const GenerationResultSchema = z
     ({ status, dryRun, problem, stack, scaffold, commit, destination, checks, warnings }) => {
       const checked = eachOnce(checks, PROJECT_CHECKS) && checks.every((check) => check.status === "passed");
       const made = !dryRun && problem === null && commit !== null && destination?.created === true && checked;
+      // A project moves to its place as the last step of a run, so none that failed has one there.
       const none = commit === null && destination?.created !== true;
-      // The stack of the plan was read, and no scaffold came of it.
+      // The stack is given together with its scaffold or with the refusal, also of a blocked plan; nothing fails in between.
       const refused = stack !== null && scaffold === null;
       const agrees: Record<GenerationStatus, boolean> = {
         generated: made && warnings.length === 0,
