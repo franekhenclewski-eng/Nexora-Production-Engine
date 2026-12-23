@@ -404,8 +404,9 @@ describe("the result of a generation", () => {
       { status: "generated-with-warnings", warnings },
       { ...nothing, status: "would-generate", dryRun: true },
       { ...nothing, status: "would-generate", dryRun: true, warnings },
-      { ...nothing, status: "blocked", dryRun: true, problem },
+      { ...nothing, status: "blocked", dryRun: true, problem, scaffold: null },
       { ...nothing, status: "failed", problem, warnings },
+      { ...nothing, status: "failed", problem, stack: null, scaffold: null },
       // Every check passed, and then Git or the place refused it.
       { ...nothing, status: "failed", problem, checks: GENERATED.checks },
     ];
@@ -415,10 +416,14 @@ describe("the result of a generation", () => {
       { status: "generated-with-warnings" },
       { status: "generated-with-warnings", warnings, dryRun: true },
       { ...nothing, status: "failed" },
-      { ...nothing, status: "blocked" },
+      { ...nothing, status: "blocked", scaffold: null },
+      // Refused is a plan whose stack was read and led to no scaffold, and only that.
+      { ...nothing, status: "blocked", problem },
+      { ...nothing, status: "blocked", problem, stack: null, scaffold: null },
+      { ...nothing, status: "failed", problem, scaffold: null },
       { ...nothing, status: "would-generate" },
       { ...nothing, status: "would-generate", dryRun: true, problem },
-      ...[{ status: "failed", problem }, { status: "blocked", problem }, { status: "would-generate", dryRun: true }].flatMap((change) => [
+      ...[{ status: "failed", problem }, { status: "blocked", problem, scaffold: null }, { status: "would-generate", dryRun: true }].flatMap((change) => [
         { ...nothing, ...change, commit: GENERATED.commit } as Partial<GenerationResult>,
         { ...nothing, ...change, destination: GENERATED.destination } as Partial<GenerationResult>,
       ]),

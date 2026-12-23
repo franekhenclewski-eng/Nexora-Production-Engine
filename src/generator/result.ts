@@ -123,19 +123,21 @@ export const GenerationResultSchema = z
     limitations: z.array(z.string()),
   })
   .refine(
-    ({ status, dryRun, problem, commit, destination, checks, warnings }) => {
+    ({ status, dryRun, problem, stack, scaffold, commit, destination, checks, warnings }) => {
       const checked = eachOnce(checks, PROJECT_CHECKS) && checks.every((check) => check.status === "passed");
       const made = !dryRun && problem === null && commit !== null && destination?.created === true && checked;
       const none = commit === null && destination?.created !== true;
+      // The stack of the plan was read, and no scaffold came of it.
+      const refused = stack !== null && scaffold === null;
       const agrees: Record<GenerationStatus, boolean> = {
         generated: made && warnings.length === 0,
         "generated-with-warnings": made && warnings.length > 0,
         "would-generate": none && dryRun && problem === null,
-        blocked: none && problem !== null,
-        failed: none && problem !== null,
+        blocked: none && problem !== null && refused,
+        failed: none && problem !== null && !refused,
       };
       return agrees[status];
     },
-    { path: ["status"], message: "does not agree with the dry run, the problem, the commit, the destination, the checks and the warnings" },
+    { path: ["status"], message: "does not agree with the dry run, the problem, the scaffold, the commit, the destination, the checks and the warnings" },
   );
 export type GenerationResult = z.infer<typeof GenerationResultSchema>;

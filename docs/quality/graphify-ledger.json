@@ -4404,11 +4404,94 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "high",
       "resolution": "Intended: the end mark without a begin mark is the sign that the cut took the beginning of a key, so nothing says which of the lines before it are key text, and all of them go. With the proposed expression, which asks for the begin mark, the rest of such a key would be shown: tried, both cases of the test fail. Only output longer than 64 KiB is concerned, what follows the key stays, and the comment now says it. Graphify's gate for this review (review_status for PR #29 at 63a9cd3): advisory, blocking_count 0; its investigation did not finish, so the next head is reviewed again.",
       "evidence": [
         "test:tests/project-child.test.ts › does not show the rest of a private key of 26 lines where the output was cut",
         "test:tests/project-child.test.ts › does not show the rest of a private key of 2000 lines where the output was cut"
+      ],
+      "severityLevel": "high"
+    },
+    {
+      "id": "GF-0148",
+      "title": "Status `blocked` and `failed` accept exactly the same results, so a refused plan can be labelled `failed` and the schema does not catch it",
+      "aliases": [],
+      "graphifyKeys": [
+        "308fa3ccef8c0cb5610dc028bbeb59d35e733916112a2aed374b72ff0a35f81a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032268551"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "type-or-schema",
+      "severityLevel": "medium",
+      "resolution": "Correct: the schema accepted either label for the same result, although the engine always set the right one. A refused plan is now known by its data: its stack was read and no scaffold came of it. Only such a result may be \"blocked\", and it may not be \"failed\". Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator-parts.test.ts › does not contradict itself"
+      ]
+    },
+    {
+      "id": "GF-0149",
+      "title": "A run that created its project folder and then failed matches no allowed status, so its result is rejected",
+      "aliases": [],
+      "graphifyKeys": [
+        "836a17c7bc8f704ee357071897d43cac61352c0cb4982f627a43e0a99d347cfd"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032268559"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "This result cannot occur: generateProject sets destination.created only after createProject has returned, which moves the project to its place as its last step and removes everything when it throws, and nothing after that can fail. A project that stands at its place together with a problem would be a contradiction, so the schema is right to refuse it. Every result of the tests of failing runs is checked against the schema. Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator.test.ts › a failed build",
+        "test:tests/generator-parts.test.ts › is a generated project only with a commit, a place, every check passed and no problem"
+      ]
+    },
+    {
+      "id": "GF-0150",
+      "title": "On Windows, nested template files get backslash paths, so the `.githooks/` executable flag is never set",
+      "aliases": [],
+      "graphifyKeys": [
+        "5994533f64efef5287d7f6ae106022e417c4325b62303121bcc20f213e4cad95"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032268572"
+      ],
+      "file": "src/generator/render.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "On Windows no file of a template is read: openProjectsRoot refuses the system before renderScaffold is called, in a dry run as well, and names WSL, where paths have forward slashes. OVERVIEW lists it as a limit. Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-workspace.test.ts › is refused on Windows, before anything is made"
       ]
     }
   ]
