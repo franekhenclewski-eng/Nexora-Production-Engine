@@ -694,8 +694,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   `node scripts/check-policy.mjs` again over the installed `node_modules/.bin`, and only then `npm run` and every
   other step. `--ignore-scripts` keeps npm from running dependencies' `preinstall`, `install` and `postinstall`
   scripts, but not a git dependency's (or a packed directory dependency's) `prepare` script, nor a link target's
-  (a `file:<dir>` dependency locked as a link, a workspace folder; with `install-links` false or true): npm
-  prepares such a source whatever `ignore-scripts` says, so it could plant a bin between the two checks. The first
+  (a `file:<dir>` dependency locked as a link, a workspace folder; with `install-links` false or true): npm 10
+  (Node 22) prepares such a source whatever `ignore-scripts` says, so it could plant a bin between the two checks;
+  npm 11 (Node 24 and 26) skips it, but the rule does not depend on the npm version. The first
   check therefore refuses every lockfile package that does not come from a registry tarball
   (`https://registry.npmjs.org/<name>/-/<file>.tgz` with an `integrity`) or a parent's bundle (`inBundle`, a plain
   version): git URLs, `github:` and other host shorthands, `file:` directories, links (`link: true`) and local
