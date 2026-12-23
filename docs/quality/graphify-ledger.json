@@ -5014,7 +5014,7 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "resolution": "Correct: with 203 pages, 199 connections stayed open. The addresses are now asked with HEAD, whose answers have no body, and none stays open. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "resolution": "Correct: with 203 pages, 199 connections stayed open. The addresses are now asked with HEAD, whose answers have no body, and none stays open. Since GF-0173 no page is asked for here. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
       ],
@@ -5058,20 +5058,20 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "8f66898a1be445015505cb6e857791feabb8aed35b278e38c79e8f04e3f46725"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "low",
       "resolution": "Correct, and the values under a secret name had the same gap for \"your\", \"change\", \"replace\", \"<\" and \"{\". A value that begins with such a word is a stand-in only while no letter follows a digit in it, as in random text, and a bracket has to be closed. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › refuses a value under a secret name, however it is written",
         "test:tests/harness-parts.test.ts › accepts code, labels, stand-ins and ordinary names"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0172",
@@ -5094,10 +5094,38 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "low",
-      "resolution": "startSite() only lists the pages. checkLinks() starts from every page of that list, linked or not, and reports one that does not answer as \"the build\", so the check fails with its address and status. A test shows it, and a comment says so now. An error in startSite(), as proposed, would hide every other broken page. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
+      "resolution": "startSite() only lists the pages. checkLinks() starts from every page of that list, linked or not, and reports one that does not answer as \"the build\", so the check fails with its address and status. A test shows it, and a comment says so now. Since GF-0173 no page is asked for here. An error in startSite(), as proposed, would hide every other broken page. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › finds a built page that does not answer, even when nothing links to it"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0173",
+      "title": "A page whose HEAD request fails or times out stops the whole check instead of being reported as broken",
+      "aliases": [],
+      "graphifyKeys": [
+        "825266556c46ea224bf8745b8dac95888c02b52311fc78aeef74e84ab6be60c0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5035845754"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "5005ab65b0e845f8b376bb22b498d1c69b5dbbb2f5fced73423207ac5e68683c"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Correct: the check failed, but its message named no page and the other pages were not checked. The requests are gone, and with them the cause of GF-0169 and GF-0172: the addresses now come from the table that the built server itself looks them up in (prerendered_assets of @sveltejs/adapter-node, whose version is pinned). The check of the links then asks each page, and reports one that fails by its address. Graphify's gate for this review (review_status for PR #31 at 5005ab6): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
       ]
     }
   ]

@@ -92,6 +92,18 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(readChecks().find(({ id }) => id === "links")).toMatchObject({ status: "failed", details: ["Error: no answer"] });
   });
 
+  it("ends when the site never finishes its start", () => {
+    write({
+      "harness/run.ts": readFileSync(join(folder, "harness/run.ts"), "utf8").replace("START_S = 60", "START_S = 1"),
+      "harness/site.ts": `import { createServer } from "node:http"; import { once } from "node:events"; export const buildFolders = [];
+        export const startSite = async () => { await once(createServer().listen(0), "listening"); await new Promise(() => {}); };`,
+    });
+    expect(run().status).toBe(1);
+    const failed = readChecks().filter(({ status }) => status !== "passed");
+    expect(failed.map(({ id }) => id)).toEqual(["links", "responsive"]);
+    expect(failed[0]?.details.join()).toContain("did not start within 1 s");
+  });
+
   it("ends when the site never answers", () => {
     write({ "harness/links.ts": "export const checkLinks = () => new Promise(() => {});" });
     // Node's own code for a program that waits for nothing any more.

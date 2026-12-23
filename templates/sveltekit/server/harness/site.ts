@@ -21,16 +21,15 @@ export async function startSite(): Promise<Site> {
   // The built server reads both when it is loaded: its own address, and the variables of src/env.ts. Those that are set
   // already win over the ones in .env: loadEnv() sees to that.
   Object.assign(process.env, loadEnv("production", ".", ""), { ORIGIN: origin });
-  const { handler } = (await import(pathToFileURL(resolve("build/handler.js")).href)) as { handler: RequestListener };
+  const { handler } = await load<{ handler: RequestListener }>("handler.js");
   server.on("request", handler);
-  // This server answers a built page without the ".html" of its file, unless that belongs to its address.
-  const built: string[] = [];
-  for (const page of pagesIn("build/prerendered")) {
-    // SvelteKit keeps "%25" and the characters that decodeURI() does not decode, such as "%23", escaped in the names of its files.
-    const name = page.replace(/%25(?=2[3-6BCF]|3[ABDF]|40)/gi, "%");
-    // The check of the links asks every page again, so one that answers under neither address is reported there.
-    const address = name.replace(/\.html$/, "");
-    built.push((await fetch(origin + address, { method: "HEAD", signal: AbortSignal.timeout(30_000) })).ok ? address : name);
-  }
-  return { origin, pages: [...built, ...pagesIn("build/client")] };
+  // The table in which this server looks up the address of a built page: "/about" for about.html, but also "/legal.html".
+  const { prerendered_assets: built } = await load<{ prerendered_assets: { entries: [string, { file: string }][] } }>("adapter-node.js");
+  // It is decoded there, apart from escapes such as "%23", and the server takes a "%" as it is.
+  const pages = built.entries.filter(([, { file }]) => file.endsWith(".html")).map(([address]) => encodeURI(address).replaceAll("%25", "%"));
+  return { origin, pages: [...pages, ...pagesIn("build/client")] };
+}
+
+async function load<Module>(file: string): Promise<Module> {
+  return (await import(pathToFileURL(resolve("build", file)).href)) as Module;
 }

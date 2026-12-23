@@ -31,6 +31,8 @@ const MAX_DETAILS = 40;
 const MAX_LINE = 500;
 /** How long a command that has to end may take to do so by itself. */
 const GRACE_MS = 2000;
+/** How long the built site may take to start. */
+const START_S = 60;
 /** Windows has no process groups; there a console ends its programs together. */
 const groups = process.platform !== "win32";
 
@@ -77,7 +79,9 @@ await check(
   "links",
   async () => {
     const { startSite } = await import("./site.ts");
-    site = await startSite();
+    // Code of the site can run then and wait without end, for example for a database that does not answer.
+    const late = sleep(START_S * 1000, undefined, { ref: false }).then(() => Promise.reject(new Error(`The built site did not start within ${START_S} s.`)));
+    site = await Promise.race([startSite(), late]);
     pages = site.pages;
     if (pages.length === 0) throw new Error("The build has no page.");
     const { checkLinks } = await import("./links.ts");
