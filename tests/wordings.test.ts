@@ -2,7 +2,6 @@
  * What the wordings of a brief settle on: the host of a hosting text and the provider of an entry. Both are read by
  * nameReader with closed lists of harmless words, so the tests go through those lists word by word.
  */
-import { performance } from "node:perf_hooks";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
