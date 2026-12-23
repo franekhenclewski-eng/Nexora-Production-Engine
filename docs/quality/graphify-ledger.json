@@ -5114,18 +5114,74 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "5005ab65b0e845f8b376bb22b498d1c69b5dbbb2f5fced73423207ac5e68683c"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "Correct: the check failed, but its message named no page and the other pages were not checked. The requests are gone, and with them the cause of GF-0169 and GF-0172: the addresses now come from the table that the built server itself looks them up in (prerendered_assets of @sveltejs/adapter-node, whose version is pinned). The check of the links then asks each page, and reports one that fails by its address. Graphify's gate for this review (review_status for PR #31 at 5005ab6): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0174",
+      "title": "The HTTP server started by `startSite` is never closed and no handle is returned, so the process may not exit after the check",
+      "aliases": [],
+      "graphifyKeys": [
+        "e57d121330899a8f8cd7ba258c272d45cb1d87a50ee8104eaab970e0b91867be"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5036376777"
+      ],
+      "file": "templates/next-js/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0207a45c3776c6bdd285419ef30a515a103d71d50241076fd01bd0bb16856d30"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "The process does not depend on the server: harness/run.ts, the caller, ends with process.exit() after its last check, because an open server would keep it alive. A test shows that a run ends although the server still listens. The other caller, harness/preview.ts, needs the server to stay open: it shows the site until the user stops it. Graphify's gate for this review (review_status for PR #31 at 0207a45): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › starts the site once, and ends although its server still listens"
+      ]
+    },
+    {
+      "id": "GF-0175",
+      "title": "A second `startSite` call in the same process reuses the first server's ORIGIN, because the built handler module stays cached",
+      "aliases": [],
+      "graphifyKeys": [
+        "6ba85da828b93ca8745bf1f5d0f1792752c73f4894a0c17f164407ff441ec01e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5036376787"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0207a45c3776c6bdd285419ef30a515a103d71d50241076fd01bd0bb16856d30"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "There is no second call: harness/run.ts, the only caller in a SvelteKit project, starts the site once in a process of its own and then ends that process. A test shows both. The handler is loaded with the address of the one server that uses it. Graphify's gate for this review (review_status for PR #31 at 0207a45): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › starts the site once, and ends although its server still listens"
       ]
     }
   ]
