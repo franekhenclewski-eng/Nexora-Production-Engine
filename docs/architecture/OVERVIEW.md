@@ -416,8 +416,9 @@ of the layer this is run manually today (§1); automated orchestration is Stage 
 Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
 `out/projects/<slug>/` (`<slug>` is the plan's `project.slug`, §2); the brief and the plan are also kept in the
 client's subfolder of the Microsoft 365 "Nexora documents" folder
-([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). Where project ADRs and code are kept beyond the working
-folder is not decided yet: a separate project repository is Stage II. This repository's ADRs
+([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). A project's code and ADRs get a repository of their own
+outside this checkout ([ADR-0006](adr/0006-project-isolation.md)); until the generator that creates it exists (Stage II
+Part I), they stay in the working folder. This repository's ADRs
 (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
 Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and
