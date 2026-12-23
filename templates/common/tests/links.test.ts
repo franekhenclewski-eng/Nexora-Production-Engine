@@ -1,14 +1,26 @@
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkLinks, readPage, readStylesheet, UNKNOWN } from "../harness/links.ts";
+import { checkLinks, MAX_ADDRESSES, readPage, readStylesheet, type Resource, UNKNOWN } from "../harness/links.ts";
+import { pagesIn, refuseBasePath } from "../harness/pages.ts";
 
 const origin = "http://site.test";
 
-/** Checks a site that consists of the given HTML; every other address answers with 404. */
-function check(html: Record<string, string>, pages = ["/"]) {
+/** Checks a site that consists of the given HTML and other answers; every other address answers with 404. */
+function check(site: Record<string, string | Resource>, pages = ["/"]) {
   return checkLinks({ origin, pages }, async (address) => {
-    const page = html[address.slice(origin.length)];
-    return page === undefined ? { status: 404, references: [] } : { status: 200, ...readPage(page) };
+    const answer = site[address.slice(origin.length)] ?? { status: 404, references: [] };
+    return typeof answer === "string" ? { status: 200, ...readPage(answer) } : answer;
   });
+}
+
+/** An answer that sends the visitor on. */
+function sendOn(redirect: string): Resource {
+  return { status: 308, redirect, references: [] };
 }
 
 describe("checkLinks", () => {
@@ -47,12 +59,147 @@ describe("checkLinks", () => {
   it("follows a page that only sends its visitors on, but does not count it as a page", async () => {
     const report = await check({ "/": `<a href="/old/">x</a>`, "/old/": `<meta http-equiv="refresh" content="0;url=/new/">` });
     expect(report.pages).toEqual(["/"]);
-    expect(report.problems.map(({ to }) => to)).toEqual(["/new/"]);
+    expect(report.problems).toEqual([{ from: "/", to: "/old/", problem: "sent on to /new/: answered with status 404" }]);
   });
+
+  it("counts a page that sends its visitors on after a while", async () => {
+    const report = await check({ "/": `<meta http-equiv="refresh" content="300;url=/gone/">` });
+    expect(report.pages).toEqual(["/"]);
+    expect(report.problems.map(({ to }) => to)).toEqual(["/gone/"]);
+  });
+
+  it("follows redirects to the end, with the fragment", async () => {
+    const { external, problems } = await check({
+      "/": `<a href="/docs#here">a</a><a href="/docs#gone">b</a><a href="/moved#x">c</a><a href="/out">d</a><a href="/bad">e</a>`,
+      "/docs": sendOn("/docs/"),
+      "/docs/": `<p id="here"></p>`,
+      "/moved": sendOn("docs/#here"),
+      "/out": sendOn("https://example.org/"),
+      "/bad": sendOn("http://"),
+    });
+    expect(external).toEqual(["https://example.org/"]);
+    expect(problems).toEqual([
+      { from: "/", to: "/docs#gone", problem: "sent on to /docs/: no element of the page has this id" },
+      { from: "/", to: "/bad", problem: "sent on to http://: not a valid address" },
+    ]);
+  });
+
+  it("finds redirects without end", async () => {
+    const { problems } = await check({ "/": `<a href="/a">x</a>`, "/a": sendOn("/b"), "/b": sendOn("/a") });
+    expect(problems).toEqual([{ from: "/", to: "/a", problem: "sent on to /b: sent on to /a: redirects without end" }]);
+  });
+
+  it("names an address that gives no answer, and goes on", async () => {
+    const report = await checkLinks({ origin, pages: ["/"] }, async (address) => {
+      if (address.endsWith("/slow")) throw new TypeError("fetch failed", { cause: new Error("other side closed") });
+      if (address !== `${origin}/`) return { status: 404, references: [] };
+      return { status: 200, ...readPage(`<a href="/slow">x</a><a href="/gone">y</a>`) };
+    });
+    expect(report.problems).toEqual([
+      { from: "/", to: "/slow", problem: "no answer (Error: other side closed)" },
+      { from: "/", to: "/gone", problem: "answered with status 404" },
+    ]);
+  });
+
+  it("stops where pages link to one another without end, and says so first", async () => {
+    const report = await checkLinks({ origin, pages: ["/"] }, async (address) => {
+      const day = Number(new URL(address).pathname.slice(1));
+      return { status: 200, references: [`/${day + 1}`], ids: new Set() };
+    });
+    expect(report.problems[0]?.from).toBe(`the first ${MAX_ADDRESSES} addresses`);
+    expect(report.problems[0]?.to).toMatch(/^… \/\d+, \/\d+, \/\d+$/);
+    expect(report.pages).toEqual(["/"]);
+  });
+
+  const ofThisComputer = ["http://localhost:4321/x", "https://a.localhost/", "http://127.0.0.1/", "http://[::1]:3000/", "http://0.0.0.0/"];
+  it.each(ofThisComputer)("refuses %s", async (address) => {
+    const { external, problems } = await check({ "/": `<a href="${address}">x</a>` });
+    expect(external).toEqual([]);
+    expect(problems).toEqual([{ from: "/", to: address, problem: "an address of this computer, which no visitor can open" }]);
+  });
+});
+
+describe("over the network", () => {
+  it("does not wait for a stream to end, and names a connection that breaks", async () => {
+    const start = `<a href="/stream">x</a><a href="/broken">y</a><a href="/old">z</a>`;
+    const server = createServer((request, response) => {
+      if (request.url === "/") response.writeHead(200, { "content-type": "Text/HTML" }).end(start);
+      else if (request.url === "/stream") response.writeHead(200, { "content-type": "text/event-stream" }).write("data: 1\n\n");
+      else if (request.url === "/old") response.writeHead(307, { location: "/" }).end();
+      else if (request.url === "/broken") request.destroy();
+      else response.writeHead(404).end();
+    }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    const { problems, pages } = await checkLinks({ origin: `http://127.0.0.1:${port}`, pages: ["/"] });
+    server.close();
+    server.closeAllConnections();
+    expect(pages).toEqual(["/"]);
+    expect(problems).toEqual([{ from: "/", to: "/broken", problem: expect.stringMatching(/^no answer \(.*(?:closed|ECONNRESET)/) }]);
+  });
+});
+
+describe("readPage", () => {
+  it.each([
+    ["/a.png 1x,/b.png 2x", ["/a.png", "/b.png"]],
+    ["/i,w_1.png 1x, /b.png", ["/i,w_1.png", "/b.png"]],
+    ["  /a.png, /b.png 200w 100h , ", ["/a.png", "/b.png"]],
+  ])("reads srcset as HTML does: %s", (value, addresses) => {
+    expect(readPage(`<img srcset="${value}">`).references).toEqual(addresses);
+  });
+
+  it("reads the address of a form that asks for a page, not of one that sends data", () => {
+    const html = `<form action="/search"><button formaction="/other">x</button><button formaction="/send" formmethod="post">y</button></form>
+      <form action="/order" method="POST"><button formaction="/later">x</button><button formaction="/find" formmethod="get">y</button></form>`;
+    expect(readPage(html).references).toEqual(["/search", "/other", "/find"]);
+  });
+
+  it("reads the addresses for previews on other sites", () => {
+    const html = `<meta property="og:image" content="/og.png"><meta name="twitter:image" content="/t.png">
+      <meta name="description" content="/no">`;
+    expect(readPage(html).references).toEqual(["/og.png", "/t.png"]);
+  });
+
+  it.each([
+    ["0;url=/a", { redirect: "/a", references: [] }],
+    ["0; URL='/a'", { redirect: "/a", references: [] }],
+    ["0 /a", { redirect: "/a", references: [] }],
+    ["5; url=/a", { redirect: undefined, references: ["/a"] }],
+    ["5", { redirect: undefined, references: [] }],
+  ])("reads the refresh %s", (content, expected) => {
+    expect(readPage(`<meta http-equiv="Refresh" content="${content}">`)).toMatchObject(expected);
+  });
+});
+
+it("reads addresses from where <base> says", async () => {
+  const { problems } = await check({ "/": `<base href="/docs/"><a href="a">x</a><a href="b">y</a>`, "/docs/a": "" });
+  expect(problems.map(({ to }) => to)).toEqual(["b"]);
+});
+
+it("knows #TOP, and ids that hold a percent sign", async () => {
+  const links = `<a href="#TOP">x</a><a href="#a%20b">y</a><a href="#100%">z</a>`;
+  const { problems } = await check({ "/": `${links}<i id="a%20b"></i><i id="100%"></i>` });
+  expect(problems).toEqual([]);
+});
+
+it("pagesIn returns the addresses that every host serves", () => {
+  const folder = mkdtempSync(join(tmpdir(), "pages-"));
+  mkdirSync(join(folder, "en"));
+  // No "?" among them: Windows does not allow it.
+  const files = ["index.html", "404.html", "google1.html", "a b#1.html", "en/index.html", "x.css"];
+  for (const file of files) writeFileSync(join(folder, file), "");
+  expect(pagesIn(folder)).toEqual(["/", "/a%20b%231.html", "/en/", "/google1.html"]);
+  rmSync(folder, { recursive: true });
+});
+
+it("refuseBasePath accepts a site at the root only", () => {
+  expect([undefined, "", "/"].map(refuseBasePath)).toEqual([undefined, undefined, undefined]);
+  expect(() => refuseBasePath("/shop")).toThrow('base path "/shop"');
 });
 
 it("reads the addresses in styles and in <noscript>", () => {
   const page = `<style>a{background:url(/a.png)}</style><p style="background:url('/b.png')"></p><noscript><img src="/c.png"></noscript>`;
   expect(readPage(page).references).toEqual(["/a.png", "/b.png", "/c.png"]);
   expect(readStylesheet(`@import "/d.css";a{src:url("/e.woff2")}b{background:url( /f.png )}`)).toEqual(["/d.css", "/e.woff2", "/f.png"]);
+  expect(readStylesheet(`/* url(/no.png) */a{b:url("/*.png")}/* url(/no.png)`)).toEqual(["/*.png"]);
 });

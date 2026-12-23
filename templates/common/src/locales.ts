@@ -10,12 +10,17 @@ export function localePath(locale: string): string {
   return locale === defaultLocale ? "/" : `/${locale.toLowerCase()}/`;
 }
 
-/** The name of a language in that language: "polski", "English". */
+/**
+ * The name of a language in that language: "polski", "English"; in English where Node has no data for the language. Call it
+ * on the server or during the build only: a browser knows fewer languages, and would write other names over these.
+ */
 export function languageName(locale: string): string {
-  return new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale;
+  // Without extensions, such as those of "en-u-ca-buddhist": they are not part of the name.
+  const { baseName } = new Intl.Locale(locale);
+  return new Intl.DisplayNames([baseName, "en"], { type: "language" }).of(baseName) ?? baseName;
 }
 
-const RIGHT_TO_LEFT = ["Adlm", "Arab", "Hebr", "Mand", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa"];
+const RIGHT_TO_LEFT = ["Adlm", "Arab", "Aran", "Hebr", "Mand", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa"];
 
 export function textDirection(locale: string): "ltr" | "rtl" {
   const { script = "" } = new Intl.Locale(locale).maximize();
