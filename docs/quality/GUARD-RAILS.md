@@ -701,7 +701,13 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   (`https://registry.npmjs.org/<name>/-/<file>.tgz` with an `integrity`) or a parent's bundle (`inBundle`, a plain
   version): git URLs, `github:` and other host shorthands, `file:` directories, links (`link: true`) and local
   package folders (link targets, workspaces), tarballs on other hosts and entries without `resolved` (npm would
-  fetch them by their `version`) are refused, so the install runs no dependency's script. `check:policy` refuses
+  fetch them by their `version`) are refused, so the install runs no dependency's script. The rules on bins and on
+  sources hold for every `package-lock.json` and `npm-shrinkwrap.json` of the tree, not only the root's: a template's
+  lockfile under `templates/` is copied into a generated project and installed there (Stage II Part I, finding 120). A
+  `package.json` (or `_package.json`) below the root may declare no script that npm runs by itself at an install
+  (`prepare`, `postinstall` and the like); this repository's install does not read it, and a generated project is installed without package
+  scripts ([ADR-0006](../architecture/adr/0006-project-isolation.md)). The scripts it runs by name, its other files and
+  a lockfile stored under a name with another ending are not judged. `check:policy` refuses
   a `ci.yml` that does not keep this order or that gives those three steps anything but a name (an `if:`,
   `continue-on-error`, `env`, a `shell`). It also fails closed on settings that apply to every step: the workflow's
   top level may hold only `name`, `run-name`, `on`, `permissions`, `concurrency` and `jobs`, and the verify job only
@@ -762,8 +768,9 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   `eslint.config.*` anywhere but the root `eslint.config.js` (ESLint looks a config up from each linted file's
   directory). It pins the `package.json` `name` too: with an `exports` field, a package's own files import it by
   its name before `node_modules`, so a package named `typescript-eslint` or `vitest` would hand a pinned config a
-  file of the repository in place of the tool. Changing the name, one of those scripts or one of those files on
-  purpose means changing its pin in `scripts/check-policy.mjs` in the same PR. Known limitations of this rule: the
+  file of the repository in place of the tool. The pinned ESLint configuration ignores `out/`, which holds client files
+  and no code of this repository (finding 119), and does not ignore `templates/`. Changing the name, one of those
+  scripts or one of those files on purpose means changing its pin in `scripts/check-policy.mjs` in the same PR. Known limitations of this rule: the
   source itself can still opt out of a check (`it.skip`, a test that asserts nothing, `/* eslint-disable */`, `// @ts-nocheck`,
   `// @ts-ignore`); npm configuration outside the repository (the runner's user and global npmrc) is not the PR's to change; and the
   tools' own code is pinned only by the lockfile and its integrity hashes. The full-diff review (NEXORA-OP-1
@@ -883,6 +890,21 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   characters before the keyword and 400 of the value, so that a long line stays fast. The search promises the forms
   named as found and no others, and this list of the rest is not complete. In CI it runs after the push, so it does
   not replace GitHub's push protection (NX-AUD-005).
+- **A client's brief is found by its field names.** `check:policy` refuses a text file with the key `primaryOutcome` and
+  at least five of the keys `project`, `name`, `purpose`, `goals`, `audience`, `primary` and `features`, in YAML or JSON,
+  whatever the file is called (Stage II Part I, finding 112). It also reads them in a list, a comment (`#`, `//`), a
+  quoted mail and a patch. A brief may stand in `examples/briefs/` when `tests/golden/` has its golden plan, in
+  `README.md`, in the two fixtures `contradictory-brief.yaml` and `planning-scenarios.yaml`, in JavaScript or TypeScript
+  files under `tests/`, and as field names in the schemas `src/brief/schema.ts` and `src/plan/schema.ts`. A
+  `tests/golden/<name>.plan.json` is accepted only when it has the marks of a generated plan; `tests/golden-plans.test.ts`
+  ties each one to an example. Another file that needs these names, such as a new fixture, is added to `BRIEF_FILES` in
+  `scripts/check-policy.mjs`. Not found: a client's brief in one of these places (a golden plan does not show whose brief
+  it is), a brief as prose, in a Word file or another binary format, in UTF-16 without a byte order mark, with other
+  field names, inside a quoted string, as TOML, as JSON written with `&quot;`, with a name between backquotes, before
+  closing bold marks (`**name**:`) or after a YAML `?` or tag, and a draft that lacks more than two of those keys. This
+  list is not complete. In CI the check runs after the push, so on this public repository it reports a leak and does not
+  prevent it: run it before the commit. It reads files that are not staged yet, except in the folders that git ignores
+  too (`out/` at the root; `node_modules/`, `dist/` and `coverage/` anywhere) and in other checkouts.
 - **gh api endpoint matching.** Endpoints are matched as GitHub REST paths (`repos/{owner}/{repo}/…` or
   `repositories/{id}/…`, with or without host, leading slash or `api/v3/`), after percent-decoding until stable; the GraphQL endpoint in any of
   those spellings. A write to an endpoint the list above does not name (for example changing the default branch

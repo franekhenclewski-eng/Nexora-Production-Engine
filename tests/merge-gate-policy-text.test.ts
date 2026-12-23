@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { GATE_FILES } from "../src/github/merge-readiness.js";
-import { mergeApprovals } from "./merge-approval.js";
+import { mergeApprovals, sentencesOf } from "./merge-approval.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -696,6 +696,8 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     "The agent does not ask the user, and only the user merges hook PRs.",
     "It does not ask the user and the user merges a PR that changes the hook.",
     "Never merge a hook PR without the user's OK.",
+    // An exception to "needs no approval" is an approval.
+    "CI must be green, except when the merge needs no approval.",
   ])("catches: %s", (sentence) => {
     expect(mergeApprovals(sentence)).toHaveLength(1);
   });
@@ -721,6 +723,33 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     "Ask the user only for money, credentials and irreversible operations.",
   ])("lets pass: %s", (sentence) => {
     expect(mergeApprovals(sentence)).toEqual([]);
+  });
+
+  it("reads a heading apart from the text on the line after it", () => {
+    expect(sentencesOf("Intro\n## After the merge\nAsk the user only for money.")).toEqual(["Intro", "## After the merge", "Ask the user only for money."]);
+    expect(mergeApprovals("## After the merge\nAsk the user only for money.")).toEqual([]);
+    // Only a heading's own line break ends it: the next line runs on.
+    expect(sentencesOf("## After the merge\nask the user\nonly for money.")).toEqual(["## After the merge", "ask the user only for money."]);
+  });
+
+  it.each([
+    ["list items", "- The agent merges it\n- it asks the user for money"],
+    ["numbered items", "1. The agent merges it\n2. it asks the user for money"],
+    ["table rows", "| The agent merges it |\n| it asks the user for money |"],
+  ])("reads %s apart from one another", (_name, text) => {
+    expect(mergeApprovals(text)).toEqual([]);
+    // The same words as one item are a finding.
+    expect(mergeApprovals("- The agent merges it\nit asks the user for money")).toHaveLength(1);
+  });
+
+  it("reads one long line in a time that grows with its length, not with its square", () => {
+    // A list item of a document on one line; on Node 22 the square took several seconds for this length.
+    const line = "The gate reads the head. ".repeat(2400);
+    // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.
+    const start = process.cpuUsage();
+    expect(mergeApprovals(line)).toEqual([]);
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000).toBeLessThan(2000);
   });
 });
 
