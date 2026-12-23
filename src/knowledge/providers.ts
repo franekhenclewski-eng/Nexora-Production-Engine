@@ -1,3 +1,6 @@
+import { slugify } from "./identifiers.js";
+import { SERVICES, SUITES, type ServiceCapability } from "./services.js";
+
 /**
  * Payment providers (merchant accounts) recognised in constraints.mustUse and in payment features
  * (normalized keyword notation). Payment *methods* such as BLIK or cards are deliberately absent:
@@ -37,7 +40,7 @@ export const PAYMENT_PROVIDER_TERMS = [
 
 /**
  * Scheduling/booking providers recognised in constraints.mustUse and in booking features. Calendars and
- * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS).
+ * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS in analysis/gaps.ts).
  */
 export const BOOKING_PROVIDER_TERMS = [
   "calendly",
@@ -65,3 +68,40 @@ export const BOOKING_PROVIDER_TERMS = [
   "thefork",
   "resy",
 ] as const;
+
+/** The capabilities whose dependency asks for an account with a provider. */
+export type ProviderCapability = ServiceCapability | "payments" | "booking";
+
+/** Keywords of the providers such a dependency can name. */
+export const PROVIDER_TERMS: Readonly<Record<ProviderCapability, readonly string[]>> = {
+  payments: PAYMENT_PROVIDER_TERMS,
+  booking: BOOKING_PROVIDER_TERMS,
+  "contact-form": [...SERVICES["contact-form"], ...SUITES["contact-form"]],
+  newsletter: [...SERVICES.newsletter, ...SUITES.newsletter],
+  "live-chat": [...SERVICES["live-chat"], ...SUITES["live-chat"]],
+  analytics: [...SERVICES.analytics, ...SUITES.analytics],
+};
+
+/** Terms that name the same provider as another term, whose id it then has. */
+const SAME_PROVIDER: Readonly<Record<string, string>> = {
+  p24: "przelewy24",
+  "cal com": "cal.com",
+  lemonsqueezy: "lemon squeezy",
+  bluemedia: "blue media",
+  sendinblue: "brevo",
+  "tawk.to": "tawk",
+  "crisp.chat": "crisp chat",
+  "chat crisp": "crisp chat",
+  "czat crisp": "crisp chat",
+  "via crisp": "crisp chat",
+  "przez crisp": "crisp chat",
+  ga4: "google analytics",
+};
+
+/** Canonical id of the provider a keyword stands for: "mailchimp*" gives "mailchimp". */
+export const providerTermId = (term: string): string => slugify((SAME_PROVIDER[term] ?? term).replaceAll("*", ""));
+
+/** Every provider id a dependency can have for a capability. */
+export const providerIds = (capability: ProviderCapability): string[] => [
+  ...new Set(PROVIDER_TERMS[capability].map(providerTermId)),
+];

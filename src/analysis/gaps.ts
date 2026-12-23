@@ -1,10 +1,19 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
-import { isDynamicProfile, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { KNOWN_PLATFORMS, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
-import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
+import type {
+  Capability,
+  Classification,
+  GapSeverity,
+  NormalizedFeature,
+  ProjectProfile,
+  ProjectType,
+  RequirementGap,
+  StackRecommendation,
+} from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
 import { excludedCapabilities, normalizeFeatures } from "./features.js";
@@ -14,11 +23,14 @@ import {
   migrationSourcePlatforms,
   missingFrameworks,
   mustUsePlatforms,
+  namesUnknownFramework,
   plainMustUsePlatforms,
   prefersCms,
   preferredStack,
   requiredPlatforms,
+  serverLanguage,
 } from "../stack/select.js";
+import { clientHosting, hostingFit, namesHosting } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
@@ -500,7 +512,7 @@ export function unrecognizedMustUse(
     !hintsBooking(entry) &&
     !containsTerm(entry, SHOP_HINT_TERMS);
   const unrecognized = (brief.constraints?.mustUse ?? []).filter(
-    (entry) => !containsTerm(entry, known) && !isKnownTool(entry),
+    (entry) => !containsTerm(entry, known) && !isKnownTool(entry) && !namesHosting(entry),
   );
   if (capability === undefined) return unrecognized;
   return unrecognized.filter((entry) =>
@@ -1464,7 +1476,7 @@ export function analyzeGaps(
     });
   }
 
-  if (!brief.constraints?.hosting) {
+  if (clientHosting(brief) === undefined) {
     const hosting = isDynamicProfile(profile)
       ? "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
       : "Free-tier static hosting is used where the stack allows it";
@@ -1478,6 +1490,63 @@ export function analyzeGaps(
   }
 
   return sortGaps(gaps);
+}
+
+const unconfirmedHosting = (hosting: string): string =>
+  `The site is built as the recommended stack says. It is not assumed that "${hosting}" runs it: before the deployment the client confirms that, or a hosting that does is agreed. Any purchase remains the client's decision.`;
+
+/** How a question names the runtime of a language. */
+const serverOf = (language: string | null): string => (language === "TypeScript" ? "Node.js" : (language ?? ""));
+
+/**
+ * Gap for a client's hosting that does not run the planned site (hostingFit): blocking when it certainly cannot, as the
+ * hosting and what needs the server are both the client's requirements; otherwise ("home.pl", shared hosting for a
+ * Node.js site) it is asked. It is asked as well when the site has a back end of its own or is headless, as that part may
+ * stand elsewhere, and when the engine does not know the framework, unless the hosting runs anything (a VPS).
+ * Made after the stack, whose framework and runtime it checks. Without a hosting from the client the `hosting` gap asks.
+ */
+export function hostingConflictGap(
+  brief: ProjectBrief,
+  profile: ProjectProfile,
+  stack: StackRecommendation,
+): RequirementGap | undefined {
+  const hosting = clientHosting(brief);
+  if (hosting === undefined) return undefined;
+  const language = serverLanguage(stack);
+  const result = hostingFit(hosting, stack.runtime, language);
+  const gap = { id: "hosting-conflict", field: hosting.field };
+  // The framework's name is no language of a known host, so only a host that runs any language fits it.
+  if (result.fit !== "cannot-run" && namesUnknownFramework(stack) && hostingFit(hosting, "server", stack.framework).fit !== "runs") {
+    return {
+      ...gap,
+      severity: "important",
+      question: `Does the hosting ("${hosting.text}") run "${stack.framework}"? The engine does not know this framework or what it needs from a hosting.`,
+      assumption: unconfirmedHosting(hosting.text),
+    };
+  }
+  if (result.fit === "runs") return undefined;
+
+  const needs = serverNeeds(profile);
+  const application = [serverOf(language), "server"].filter((word) => word !== "").join(" ");
+  const site = needs.length === 0 ? stack.framework : `${stack.framework} with ${needs.join(", ")}`;
+  const need = `the plan builds ${site}, which needs a ${application}`;
+  const mayStandElsewhere = stack.backendId !== null || containsTerm(stack.framework, ["headless"]);
+  if (result.fit === "cannot-run" && !mayStandElsewhere) {
+    const limits = result.hosts.map(({ name, runs }) =>
+      runs.length === 0 ? `${name} only serves static files` : `${name} does not run one`,
+    );
+    return {
+      ...gap,
+      severity: "blocking",
+      question: `The hosting ("${hosting.text}") cannot run the planned site: ${need}, and ${limits.join(", ")}. Which applies: this hosting, or what needs the server?`,
+    };
+  }
+  return {
+    ...gap,
+    severity: "important",
+    question: `Does the hosting ("${hosting.text}") run a ${application}? ${need.charAt(0).toUpperCase()}${need.slice(1)}.`,
+    assumption: unconfirmedHosting(hosting.text),
+  };
 }
 
 /** Blocking, important, optional; Array.prototype.sort is stable, so the order is kept within each severity. */
