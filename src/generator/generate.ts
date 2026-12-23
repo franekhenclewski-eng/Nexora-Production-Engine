@@ -78,7 +78,7 @@ function assertNode(version: string): void {
 const SITE_BUILDERS = KNOWN_PLATFORMS.filter(({ layer }) => layer === "builder").map(({ name }) => platformId(name));
 
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
-function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
+function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constraintNotes }, profile: { capabilities } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
   const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
   // Without an id "not settled", not "still to be chosen": the brief may require one that the engine does not know.
@@ -91,6 +91,7 @@ function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId }, prof
       ? [`The shop platform "${commerceId}" is not connected yet`]
       : capabilities.includes("e-commerce") ? ["The shop platform is not settled and not connected yet"] : []),
     ...(gaps.some(({ id }) => id === "must-use-unplanned") ? ["The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan"] : []),
+    ...(constraintNotes.length > 0 ? ["The plan has notes on what the brief requires or prefers (stack.constraintNotes): read them before the work goes on"] : []),
   ];
 }
 

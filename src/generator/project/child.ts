@@ -164,6 +164,8 @@ const setting = (words: string, bare: string): RegExp =>
 const SECRET_FORMS: readonly [RegExp, string][] = [
   // With its last line, or with the lines below the first one that can only be a part of it.
   [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:(?:\s|\\n)+[A-Za-z0-9+/=]{40,})*)/g, REDACTED],
+  // The last lines of one whose beginning a program has cut off. Its end mark stays: REST_OF_KEY looks for it.
+  [/(?<![A-Za-z0-9+/=])(?:[A-Za-z0-9+/=]{40,100}\s{1,16}){1,200}(?:[A-Za-z0-9+/=]{1,100}\s{1,16})?(?=-----END [A-Z ]{0,40}PRIVATE KEY)/g, REDACTED],
   [new RegExp(`${KNOWN_FORMATS.source}[A-Za-z0-9._~+/=-]*`, "g"), REDACTED],
   // A password can hold blanks, so the rest of the line goes.
   [setting("passw(?:or)?d|passphrase|authorization", String.raw`[^\s"'][^\n]{3,}`), `$1${REDACTED}`],

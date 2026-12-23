@@ -424,6 +424,14 @@ describe("running a program", { timeout: 60_000 }, () => {
     expect(output).toBe(`[the beginning was left out]\n${"a line\n".repeat(after)}`);
   });
 
+  it("does not show the last lines of a private key whose beginning a program has cut off", () => {
+    const end = `    ${["-----END", "PRIVATE", "KEY-----"].join(" ")}`;
+    const lines = Array.from({ length: 30 }, () => `    ${"QUJDx1y2".repeat(8)}`);
+    expect(redact(["the test failed", ...lines, "    QUJDx1==", end, "at line 7"].join("\n"), [])).toBe(`the test failed\n    [redacted]${end.trim()}\nat line 7`);
+    // Without key text above it, the line alone tells nothing and hides nothing.
+    expect(redact(`no key\n${end}`, [])).toBe(`no key\n${end}`);
+  });
+
   it("keeps the end of a long last line", async () => {
     const output = await print('JSON.stringify({ failed: ["x".repeat(200000)], error: "the reason" }) + "\\n"');
     expect(output).toMatch(/^\[the beginning was left out\]\nx+"\],"error":"the reason"\}\n$/);

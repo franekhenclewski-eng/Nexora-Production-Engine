@@ -166,6 +166,7 @@ async function refused(input: string | ProjectPlan, more: GenerateOptions = {}):
 
 describe("a project that is made", RUNS, () => {
   const UNSETTLED = "The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan";
+const NOTES = "The plan has notes on what the brief requires or prefers (stack.constraintNotes): read them before the work goes on";
   const git = (...args: string[]): string => execFileSync("git", ["-C", join(root, SLUG), ...args], { encoding: "utf8", env: { PATH: process.env["PATH"], GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
 
   it("is installed, checked and committed, and says what it was made from", async () => {
@@ -259,6 +260,7 @@ describe("a project that is made", RUNS, () => {
       'The CMS "sanity" is not connected yet',
       'The shop platform "shopify" is not connected yet',
       UNSETTLED,
+      NOTES,
     ]);
   });
 
@@ -301,6 +303,7 @@ describe("a project that is made", RUNS, () => {
     ["a shop platform", "en-outdoor-shop.yaml", (brief) => void (brief.constraints = { ...brief.constraints, mustUse: ["Shopify"], preferredStack: "Astro" }), ['The shop platform "shopify" is not connected yet']],
     ["a shop platform that is not settled", "eshop-handmade.yaml", (brief) => void (brief.constraints = { ...brief.constraints, preferredStack: "Astro" }), ["The shop platform is not settled and not connected yet"]],
     ["a required CMS that the plan does not settle on", "en-blog-cms.json", (brief) => void (brief.constraints = { mustUse: ["Craft CMS"], preferredStack: "Astro" }), [UNSETTLED, "The CMS is not settled and not connected yet"]],
+    ["a shop platform that is required without a shop", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Shopify"] }), [NOTES]],
     ["another product that is required", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["HubSpot"] }), [UNSETTLED]],
   ])("lists as limitations: %s", async (_name, file, change, expected) => {
     const { status, limitations } = await generate(examplePlan(file, change), { dryRun: true });

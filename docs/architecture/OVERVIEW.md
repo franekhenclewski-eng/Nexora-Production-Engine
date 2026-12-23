@@ -396,8 +396,7 @@ group outlives the run unless the one that started it ends it in that time, and 
 with SIGKILL or ended at once by a second Ctrl-C. The programs of a run are the project's templates and npm packages from its
 lockfile: one that leaves its process group on purpose and races the engine is not guarded against. Of the generated files
 only the content and the executable bit are compared: an empty folder, another mode or a second hard link that a check
-leaves is not noticed; the project's folder itself is closed to other users. The rest of a private key stays in the details of
-a check without a log of its own when the harness has cut off its first line. Unless the engine's environment holds the same
+leaves is not noticed; the project's folder itself is closed to other users. Unless the engine's environment holds the same
 value (of six characters or more), a log keeps a secret on another line than its name, a password that nothing introduces, a
 value of a few characters, one in JSON inside JSON or after a type of the project's own, one after a bare word such as
 `PASS` or `KEY`, and after `token:`, `cookie:` or `jwt:` a word without a digit that is shorter than 20 characters.
