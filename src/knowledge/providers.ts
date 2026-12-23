@@ -82,15 +82,15 @@ export const PROVIDER_TERMS: Readonly<Record<ProviderCapability, readonly string
   analytics: [...SERVICES.analytics, ...SUITES.analytics],
 };
 
-/** Terms that name the same provider as another term, whose id it then has. */
+/** Terms that name the same provider as another term, whose id it then has; spellings with the same id ("cal com") need no entry. */
 const SAME_PROVIDER: Readonly<Record<string, string>> = {
   p24: "przelewy24",
-  "cal com": "cal.com",
   lemonsqueezy: "lemon squeezy",
-  bluemedia: "blue media",
+  // Renamed in 2023.
+  "blue media": "autopay",
+  bluemedia: "autopay",
   sendinblue: "brevo",
   "tawk.to": "tawk",
-  "crisp.chat": "crisp chat",
   "chat crisp": "crisp chat",
   "czat crisp": "crisp chat",
   "via crisp": "crisp chat",

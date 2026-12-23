@@ -110,11 +110,11 @@ export interface StackRecommendation {
   frameworkId: string | null;
   /** The server framework behind a separate front end ("django" in "Astro with Django"). */
   backendId: string | null;
-  /** The CMS or site builder of `cms`; null as well while several are offered ("Decap CMS / Keystatic"). */
+  /** The CMS or site builder the brief settles on, or the framework that is itself the CMS; of preferred alternatives the first, as for the framework. Null for several required ones and while the plan only recommends some, also the one option left. */
   cmsId: string | null;
-  /** The commerce platform the brief fixes; null while the plan only recommends some. */
+  /** The commerce platform the brief settles on; null as for `cmsId`. */
   commerceId: string | null;
-  /** The host or kind of hosting the client gives ("vercel", "vps"). */
+  /** The host or kind of hosting that constraints.hosting or constraints.mustUse settles on ("vercel", "vps"); one in constraints.preferredStack is not read. */
   hostingId: string | null;
   /** What the site needs from its hosting. "static" when it can be delivered as files, also with a framework that could do more; with a null `frameworkId` that is only what the brief asks for. */
   runtime: SiteRuntime;
@@ -138,7 +138,8 @@ export interface ExternalDependency {
   policyRef?: string;
   /**
    * Canonical id of the one provider the brief settles on ("przelewy24"), like the ids of StackRecommendation; null
-   * when it names none, several or one the engine does not know, or when the dependency has no provider.
+   * when it names none, several or one the engine does not know, only suggests one ("e.g. Stripe"), or when the
+   * dependency has no provider.
    */
   providerId: string | null;
 }

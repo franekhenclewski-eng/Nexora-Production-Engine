@@ -19,11 +19,12 @@ import { contradictsPlainly, requiresPlainly } from "./certainty.js";
 import { excludedCapabilities, normalizeFeatures } from "./features.js";
 import {
   frameworksUsedWithPreferred,
+  hasUnknownNeeds,
+  hostingPlatform,
   isServerFramework,
   migrationSourcePlatforms,
   missingFrameworks,
   mustUsePlatforms,
-  namesUnknownFramework,
   plainMustUsePlatforms,
   prefersCms,
   preferredStack,
@@ -1495,14 +1496,19 @@ export function analyzeGaps(
 const unconfirmedHosting = (hosting: string): string =>
   `The site is built as the recommended stack says. It is not assumed that "${hosting}" runs it: before the deployment the client confirms that, or a hosting that does is agreed. Any purchase remains the client's decision.`;
 
-/** How a question names the runtime of a language. */
-const serverOf = (language: string | null): string => (language === "TypeScript" ? "Node.js" : (language ?? ""));
+/** How a question names a server of a language: "a Node.js server", "an Elixir server". */
+function serverOf(language: string | null): string {
+  if (language === null) return "a server";
+  const name = language === "TypeScript" ? "Node.js" : language;
+  return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} server`;
+}
 
 /**
  * Gap for a client's hosting that does not run the planned site (hostingFit): blocking when it certainly cannot, as the
- * hosting and what needs the server are both the client's requirements; otherwise ("home.pl", shared hosting for a
- * Node.js site) it is asked. It is asked as well when the site has a back end of its own or is headless, as that part may
- * stand elsewhere, and when the engine does not know the framework, unless the hosting runs anything (a VPS).
+ * hosting and what needs the server are both the client's requirements. In every other uncertain case it asks: when the
+ * text settles on no host, when the site is built in a platform that hosts it itself, when a back end or a headless part
+ * may stand elsewhere, when the engine does not know what the framework needs (unless the hosting runs anything), and
+ * about a host that may or may not run it ("home.pl", shared hosting for a Node.js site).
  * Made after the stack, whose framework and runtime it checks. Without a hosting from the client the `hosting` gap asks.
  */
 export function hostingConflictGap(
@@ -1512,24 +1518,39 @@ export function hostingConflictGap(
 ): RequirementGap | undefined {
   const hosting = clientHosting(brief);
   if (hosting === undefined) return undefined;
+  const gap = { id: "hosting-conflict", field: hosting.field };
+  const ask = (question: string, assumption = unconfirmedHosting(hosting.text)): RequirementGap => ({
+    ...gap,
+    severity: "important",
+    question,
+    assumption,
+  });
+  const platform = hostingPlatform(stack);
+  if (platform !== undefined) {
+    if (containsTerm(hosting.text, [platform.term])) return undefined;
+    return ask(
+      `${platform.name} hosts the site itself, so what is the given hosting ("${hosting.text}") for?`,
+      `The site runs on ${platform.name}. "${hosting.text}" is not used for it until the client says what it is for.`,
+    );
+  }
+
   const language = serverLanguage(stack);
   const result = hostingFit(hosting, stack.runtime, language);
-  const gap = { id: "hosting-conflict", field: hosting.field };
+  const needs = serverNeeds(profile);
+  const site = needs.length === 0 ? stack.framework : `${stack.framework} with ${needs.join(", ")}`;
+  const need = `the plan builds ${site}, which needs ${serverOf(language)}`;
+  const statement = `${need.charAt(0).toUpperCase()}${need.slice(1)}.`;
+  const unknownNeeds = hasUnknownNeeds(stack);
+  if (result.fit === "unsettled") {
+    const wanted =
+      stack.runtime === "server" ? statement : unknownNeeds ? `The plan builds ${site}.` : `The plan builds ${site} as static files.`;
+    return ask(`Which hosting is meant by "${hosting.text}"? ${wanted}`);
+  }
   // The framework's name is no language of a known host, so only a host that runs any language fits it.
-  if (result.fit !== "cannot-run" && namesUnknownFramework(stack) && hostingFit(hosting, "server", stack.framework).fit !== "runs") {
-    return {
-      ...gap,
-      severity: "important",
-      question: `Does the hosting ("${hosting.text}") run "${stack.framework}"? The engine does not know this framework or what it needs from a hosting.`,
-      assumption: unconfirmedHosting(hosting.text),
-    };
+  if (result.fit !== "cannot-run" && unknownNeeds && hostingFit(hosting, "server", stack.framework).fit !== "runs") {
+    return ask(`Does the hosting ("${hosting.text}") run "${stack.framework}"? The engine does not know what it needs from a hosting.`);
   }
   if (result.fit === "runs") return undefined;
-
-  const needs = serverNeeds(profile);
-  const application = [serverOf(language), "server"].filter((word) => word !== "").join(" ");
-  const site = needs.length === 0 ? stack.framework : `${stack.framework} with ${needs.join(", ")}`;
-  const need = `the plan builds ${site}, which needs a ${application}`;
   const mayStandElsewhere = stack.backendId !== null || containsTerm(stack.framework, ["headless"]);
   if (result.fit === "cannot-run" && !mayStandElsewhere) {
     const limits = result.hosts.map(({ name, runs }) =>
@@ -1541,12 +1562,7 @@ export function hostingConflictGap(
       question: `The hosting ("${hosting.text}") cannot run the planned site: ${need}, and ${limits.join(", ")}. Which applies: this hosting, or what needs the server?`,
     };
   }
-  return {
-    ...gap,
-    severity: "important",
-    question: `Does the hosting ("${hosting.text}") run a ${application}? ${need.charAt(0).toUpperCase()}${need.slice(1)}.`,
-    assumption: unconfirmedHosting(hosting.text),
-  };
+  return ask(`Does the hosting ("${hosting.text}") run ${serverOf(language)}? ${statement}`);
 }
 
 /** Blocking, important, optional; Array.prototype.sort is stable, so the order is kept within each severity. */
