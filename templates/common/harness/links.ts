@@ -30,7 +30,7 @@ interface Problem {
 }
 
 export interface LinkReport {
-  /** The HTML pages that were found, the one for unknown addresses among them. */
+  /** The HTML pages that were found, the one for unknown addresses among them; where the check stopped, those of the build. */
   pages: string[];
   /** For a person to look at. They are not opened: another site being down is no defect of this one. */
   external: string[];
@@ -160,8 +160,11 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
   const ids = new Set<string>();
   let base: string | undefined;
   let redirect: string | undefined;
-  let formMethod = "get";
-  const visit = (node: DefaultTreeAdapterTypes.Node): void => {
+  /** The method of each form with an id: a button can name its form, before or behind it. */
+  const forms = new Map<string, string>();
+  const buttons: { action: string; form?: string | undefined; method?: string | undefined; around?: string | undefined }[] = [];
+  /** `around` is the method of the form that the node stands in. */
+  const visit = (node: DefaultTreeAdapterTypes.Node, around?: string): void => {
     if ("attrs" in node) {
       const { tagName } = node;
       const attributes = new Map(node.attrs.map(({ name, value }) => [name, value]));
@@ -174,12 +177,14 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
           else if (name === "style") references.push(...readStylesheet(value));
         }
       }
-      // A form that only asks for a page is a link: the page has to answer without the fields too, as when somebody opens its
-      // address. A form that sends data is not tried out.
-      if (tagName === "form") formMethod = attributes.get("method") ?? "get";
-      const action = attributes.get(tagName === "form" ? "action" : "formaction");
-      const method = attributes.get("formmethod") ?? formMethod;
-      if (action !== undefined && !/^(?:post|dialog)$/i.test(method)) references.push(action.trim());
+      if (tagName === "form") {
+        around = attributes.get("method") ?? "get";
+        const [id, action] = [attributes.get("id"), attributes.get("action")];
+        if (id !== undefined && !forms.has(id)) forms.set(id, around);
+        if (action !== undefined && asksForPage(around)) references.push(action.trim());
+      }
+      const action = attributes.get("formaction");
+      if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around });
       if (tagName === "meta") {
         const content = attributes.get("content") ?? "";
         if (addressMetadata.test(attributes.get("property") ?? attributes.get("name") ?? "")) references.push(content.trim());
@@ -195,11 +200,24 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
       references.push(...readStylesheet(node.value));
     }
     if ("content" in node) visit(node.content);
-    if ("childNodes" in node) node.childNodes.forEach(visit);
+    if ("childNodes" in node) for (const child of node.childNodes) visit(child, around);
   };
   // Without scripting, the content of <noscript> is read as elements.
   visit(parse(html, { scriptingEnabled: false }));
+  for (const { action, form, method, around } of buttons) {
+    const ofForm = form === undefined ? around : forms.get(form);
+    // A button without a form does nothing.
+    if (ofForm !== undefined && asksForPage(method ?? ofForm)) references.push(action);
+  }
   return { references, ids, base, redirect };
+}
+
+/**
+ * A form that only asks for a page is a link: the page has to answer without the fields too, as when somebody opens its
+ * address. A form that sends data is not tried out.
+ */
+function asksForPage(method: string): boolean {
+  return !/^(?:post|dialog)$/i.test(method);
 }
 
 /** Reads `5; url=/next/`: the seconds to wait and the address, which can stand in quotes and without "url=". */

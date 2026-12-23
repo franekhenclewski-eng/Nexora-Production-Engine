@@ -174,6 +174,13 @@ describe("readPage", () => {
     expect(readPage(html).references).toEqual(["/search", "/other", "/find"]);
   });
 
+  it("takes the method of a button from its own form, wherever that stands", () => {
+    const html = `<button form="send" formaction="/a">x</button><button form="find" formaction="/b">x</button>
+      <form id="send" method="post"><button form="find" formaction="/c">x</button></form><button formaction="/d">x</button>
+      <form id="find"><button form="send" formaction="/e">x</button></form><button form="gone" formaction="/f">x</button>`;
+    expect(readPage(html).references).toEqual(["/b", "/c"]);
+  });
+
   it("reads an attribute only where HTML knows it as an address", () => {
     const html = `<object data="/a.pdf"></object><video poster="/b.png"></video><img src="/c.png">
       <svg><use href="/d.svg#x"/></svg>
@@ -233,12 +240,14 @@ it("serveFolder answers as hosts of static sites do", async () => {
   };
   expect(await ask("/")).toEqual([200, "text/html", "site/index.html"]);
   expect(await ask("/en/?x=1")).toEqual([200, "text/html", "site/en/index.html"]);
-  expect((await ask("/en")).slice(0, 2)).toEqual([308, "/en/"]);
+  expect((await ask("/en")).slice(0, 2)).toEqual([308, "./en/"]);
+  // Not "//en/", which is the host "en".
+  expect((await ask("//en")).slice(0, 2)).toEqual([308, "./en/"]);
   expect(await ask("/a%20b.html")).toEqual([200, "text/html", "site/a b.html"]);
   expect(await ask("/a%20b")).toEqual([200, "text/html", "site/a b.html"]);
   expect(await ask("/x.css")).toEqual([200, "text/css", "site/x.css"]);
   expect(await ask("/x.bin")).toEqual([200, "application/octet-stream", "site/x.bin"]);
-  const unknown = ["/gone", "/gone/", "/x.css/", "/..%2Fsecret.txt", "/%", "/%00", `/${"long".repeat(200)}`];
+  const unknown = ["/gone", "/gone/", "/a%20b/", "/x.css/", "/..%2Fsecret.txt", "/%", "/%00", `/${"long".repeat(200)}`];
   for (const address of unknown) expect([address, ...(await ask(address))]).toEqual([address, 404, "text/html", "site/404.html"]);
   rmSync(join(folder, "site/404.html"));
   expect(await ask("/gone")).toEqual([404, "text/html", ""]);

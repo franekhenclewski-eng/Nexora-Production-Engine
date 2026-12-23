@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // templates/common/harness/run.ts, with small stand-ins for the checks and for the site.
 let folder = "";
@@ -172,14 +172,16 @@ describe.skipIf(process.platform === "win32")("npm run verify, when it is stoppe
     expect(log()).toContain("asked");
   });
 
-  it("ends itself when npm is killed while a page computes without end", async () => {
+  it.each([true, false])("ends itself when npm is killed while a page computes without end; its last message is read: %s", async (read) => {
     write({ "harness/links.ts": COMPUTING });
     const npm = start(throughShell, npmEnvironment);
     const harness = await waitForLog();
+    let message = "";
+    if (read) npm.stderr.on("data", (chunk) => (message += chunk));
+    else npm.stderr.destroy();
     npm.kill("SIGKILL");
-    // Nobody reads the last message any more either.
-    npm.stderr.destroy();
     while (isRunning(harness)) await sleep(50);
+    if (read) await vi.waitFor(() => expect(message).toContain("The harness stops: the program that waited for it has ended"));
     expect(existsSync(resultFile())).toBe(false);
   });
 

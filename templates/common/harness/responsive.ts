@@ -98,8 +98,8 @@ async function measure(): Promise<{ missing: string[]; excess: number; elements:
     .slice(0, 3)
     .map((element) => `<${element.tagName.toLowerCase()} class="${element.getAttribute("class") ?? ""}">`);
   const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
-  // With an overflow on both, the body cuts off what is too wide, and the root no longer counts it.
-  const cutByBody = elements.length > 0 && [root, document.body].every((element) => overflow(element) !== "visible");
-  const cut = cutByBody ? document.body.scrollWidth - document.body.clientWidth : 0;
-  return { missing, excess: Math.max(scrollWidth - clientWidth, cut), elements, hidden };
+  // With an overflow on both, the body cuts off what is too wide before the root can count it. The page is loaded again for
+  // the next width.
+  if (overflow(root) !== "visible") document.body.style.setProperty("overflow", "visible", "important");
+  return { missing, excess: Math.max(scrollWidth, root.scrollWidth) - clientWidth, elements, hidden };
 }

@@ -107,7 +107,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on two good pages and on three that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on two good pages and on four that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -118,6 +118,7 @@ const bodies = {
   "/wide": '<body><div style="width: 2000px">x</div>',
   "/hidden": '<body style="overflow-x: hidden"><div style="width: 2000px">x</div>',
   "/both": '<style>html, body { overflow-x: hidden }</style><body><div style="width: 2000px">x</div>',
+  "/pseudo": '<style>html, body { overflow-x: hidden } p::before { content: ""; display: block; width: 2000px }</style><body><p>x</p>',
   "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
 const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
@@ -127,7 +128,7 @@ server.listen(0, "127.0.0.1", async () => {
   console.log(problems.map((problem) => problem.split(" px:")[0]).join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `

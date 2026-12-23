@@ -24,7 +24,8 @@ setInterval(() => {
   if (alone) parentPort?.postMessage("alone");
   if (silence < (alone ? PATIENCE_ALONE : PATIENCE)) return;
   try {
-    writeSync(2, `The harness stops: it was blocked for ${silence} s. Does the code of a page compute without end?\n`);
+    const reason = alone ? "the program that waited for it has ended" : `it was blocked for ${silence} s. Does the code of a page compute without end?`;
+    writeSync(2, `The harness stops: ${reason}\n`);
   } finally {
     process.kill(process.pid, "SIGKILL");
   }

@@ -7,6 +7,10 @@ describe("readEnv", () => {
     expect(readEnv(["A"], { A: "one", B: "two" })).toEqual({ A: "one" });
   });
 
+  it("changes no value: a password may begin or end with a space", () => {
+    expect(readEnv(["A"], { A: " one " })).toEqual({ A: " one " });
+  });
+
   it("names every missing and every empty variable, and shows no value", () => {
     const read = () => readEnv(["PRESENT", "MISSING", "EMPTY", "BLANK"], { PRESENT: "made-up", EMPTY: "", BLANK: " " });
     expect(read).toThrow(/: MISSING, EMPTY, BLANK\./);

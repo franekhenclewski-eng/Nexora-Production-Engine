@@ -115,10 +115,9 @@ function checkText(file: string, text: string): void {
       if (variable !== undefined && !/^(?:|""|''|#.*)$/.test(value.trim())) problems.push(`${file}: ${variable} has a value; describe it in a comment and leave it empty`);
     }
   }
-  // Its hashes look like anything; the addresses in it are written by npm.
-  if (name === "package-lock.json") return;
   for (const [what, form] of SECRETS) if (form.test(text)) problems.push(`${file}: seems to hold ${what}`);
-  if (holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example", and rename what is no secret`);
+  // The packages in it are named like secrets too, next to hashes that look like anything.
+  if (name !== "package-lock.json" && holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example", and rename what is no secret`);
 }
 
 function holdsNamedSecret(text: string): boolean {
@@ -140,8 +139,20 @@ function isName(value: string): boolean {
 
 /** The text of a file; empty for a picture or another binary file. */
 function readText(content: Buffer): string {
-  if (content[0] === 0xff && content[1] === 0xfe) return content.toString("utf16le");
-  return content.subarray(0, 8000).includes(0) ? "" : content.toString("utf8");
+  const encoding = encodingOf(content.subarray(0, 8000));
+  return encoding === undefined ? "" : new TextDecoder(encoding).decode(content);
+}
+
+/** UTF-16, which some programs on Windows write, begins with a mark, or has a zero at every second byte of its Latin letters. */
+function encodingOf(start: Buffer): "utf-8" | "utf-16le" | "utf-16be" | undefined {
+  const mark = start.toString("hex", 0, 2);
+  if (mark === "fffe") return "utf-16le";
+  if (mark === "feff") return "utf-16be";
+  if (!start.includes(0)) return "utf-8";
+  const zeros = [0, 1].map((half) => start.filter((byte, index) => byte === 0 && index % 2 === half).length);
+  if (zeros[0] === 0 && zeros[1]! > start.length / 4) return "utf-16le";
+  if (zeros[1] === 0 && zeros[0]! > start.length / 4) return "utf-16be";
+  return undefined;
 }
 
 function checkIgnored(): void {
