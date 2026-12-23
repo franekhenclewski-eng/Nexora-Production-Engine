@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 let folder = "";
 const HANDLER = `
   const sockets = new Set();
-  const pages = ["/", "/about", "/legal.html", ...Array.from({ length: 200 }, (_, index) => "/p" + index)];
+  const pages = ["/", "/about", "/c%23", "/legal.html", ...Array.from({ length: 200 }, (_, index) => "/p" + index)];
   export const handler = (request, response) => {
     sockets.add(request.socket);
     response.statusCode = pages.includes(request.url) ? 200 : 404;
@@ -21,7 +21,7 @@ const TRY = `
   const { pages } = await startSite();
   const { seen } = await import("./build/handler.js");
   const open = [...seen.sockets].filter((socket) => !socket.destroyed).length;
-  console.log(JSON.stringify({ pages: pages.slice(0, 3), count: pages.length, open, env: seen.env }));
+  console.log(JSON.stringify({ pages: pages.slice(0, 4), count: pages.length, open, env: seen.env }));
   process.exit();`;
 
 beforeEach(() => {
@@ -30,7 +30,7 @@ beforeEach(() => {
   cpSync("templates/sveltekit/server/harness/site.ts", join(folder, "harness/site.ts"));
   cpSync("templates/common/harness/pages.ts", join(folder, "harness/pages.ts"));
   symlinkSync(resolve("node_modules"), join(folder, "node_modules"));
-  const pages = ["index", "about", "legal", ...Array.from({ length: 200 }, (_, index) => `p${index}`)];
+  const pages = ["index", "about", "c%23", "legal", ...Array.from({ length: 200 }, (_, index) => `p${index}`)];
   for (const page of pages) writeFileSync(join(folder, `build/prerendered/${page}.html`), "");
   writeFileSync(join(folder, "package.json"), `{ "type": "module" }`);
   writeFileSync(join(folder, "build/handler.js"), HANDLER);
@@ -44,8 +44,8 @@ it("starts the built SvelteKit server as in production, and finds the address of
   const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8", env: { ...env, SET: "shell" } });
   expect(stderr).not.toContain("Error");
   expect(JSON.parse(stdout)).toEqual({
-    pages: ["/", "/about", "/legal.html"],
-    count: 203,
+    pages: ["/", "/about", "/c%23", "/legal.html"],
+    count: 204,
     // An answer whose body nobody reads would keep its connection.
     open: 0,
     // What is set already wins over .env.

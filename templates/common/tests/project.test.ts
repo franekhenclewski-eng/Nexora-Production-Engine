@@ -64,6 +64,8 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       `postgres://user:${VALUE}@example.com/db`,
       `REDIS_URL: redis://:${VALUE}@cache.example.com:6379/0`,
       `https://user:${VALUE}@sha256:443/`,
+      `//npm.example.com/:_auth=${VALUE}`,
+      `//npm.example.com/:_password=${VALUE}`,
       ["-----BEGIN PGP", "PRIVATE KEY BLOCK-----"].join(" "),
     ];
     expect(refused(texts)).toEqual([...texts.keys()]);
@@ -75,6 +77,7 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       "const API_TOKEN = readEnv(['API_TOKEN1']).API_TOKEN1;\nconst API_KEY = createKey12345(1);",
       'echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" >> .npmrc',
       '//npm.example.com/:_authToken="${NPM_TOKEN}"',
+      'run: echo "//registry.npmjs.org/:_authToken=\\${NPM_TOKEN}" > .npmrc',
       `uses: docker://alpine:3.21${"@"}sha256:${"0123456789abcdef".repeat(4)}`,
       "interface Login { password: string; token?: string }\nconst SECRET_KEY: Uint8Array = read();",
       "token: ${{ secrets.TOKEN1 }}\nCONTENT_TOKEN: ${{ secrets.CONTENT_TOKEN1 }}\nAPI_KEY=$OTHER_KEY1 npm start",

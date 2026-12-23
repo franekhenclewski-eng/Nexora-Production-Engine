@@ -63,7 +63,7 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
   let isCut = false;
   const links = [...pages, UNKNOWN].map((page) => ({ from: "the build", to: page, target: URL.parse(page, origin) }));
 
-  const visit = async (url: URL | null): Promise<void> => {
+  const visit = async (url: URL | null, unknown = url?.pathname === UNKNOWN): Promise<void> => {
     if (url?.origin !== origin) return;
     const address = withoutFragment(url);
     if (resources.has(address)) return;
@@ -74,20 +74,21 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     let resource = await load(address).catch((error: unknown): Resource => ({ failure: reasonOf(error), references: [] }));
     const { status = 0 } = resource;
     // The page for unknown addresses is read once, not again at each broken link.
-    if (status >= 400 && url.pathname !== UNKNOWN) resource = { status, references: [] };
+    if (status >= 400 && !unknown) resource = { status, references: [] };
     resources.set(address, resource);
     for (const to of new Set(resource.references)) {
       links.push({ from: address.slice(origin.length), to, target: resolve(to, resource, address) });
     }
-    if (resource.redirect !== undefined) await visit(resolve(resource.redirect, resource, address));
+    if (resource.redirect !== undefined) await visit(resolve(resource.redirect, resource, address), unknown);
   };
   // The list grows while the loop runs: each new resource adds its own links.
   for (const { target } of links) await visit(target);
 
   const external = new Set<string>();
   /** What a visitor meets at an address, after every redirect. A redirect without a fragment keeps the one it was given. */
-  const findProblem = (target: URL | null, passed: readonly string[] = []): string | undefined => {
+  const findProblem = (target: URL | null, passed: readonly string[] = [], unknown = target?.pathname === UNKNOWN): string | undefined => {
     if (!target) return "not a valid address";
+    if (unknown && target.origin !== origin) return "no such page, but sent on to another site, not answered with status 404";
     if (target.origin !== origin) {
       if (!/^https?:$/.test(target.protocol)) return undefined;
       if (THIS_COMPUTER.test(target.hostname)) {
@@ -100,12 +101,12 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     const resource = resources.get(address);
     // Only where the check stopped at its limit.
     if (!resource) return undefined;
-    const problem = findAnswerProblem(target, resource);
+    const problem = findAnswerProblem(target, resource, unknown);
     if (problem || resource.redirect === undefined) return problem;
     if (passed.includes(address) || passed.length === MAX_REDIRECTS) return "redirects without end";
     const next = resolve(resource.redirect, resource, address);
     if (next && !next.hash) next.hash = target.hash;
-    const later = findProblem(next, [...passed, address]);
+    const later = findProblem(next, [...passed, address], unknown && resource.status !== 404);
     return later && `sent on to ${resource.redirect}: ${later}`;
   };
   const problems = links.flatMap(({ from, to, target }): Problem[] => {
@@ -127,10 +128,10 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
   return { pages, external: [...external].sort(), problems };
 }
 
-function findAnswerProblem({ pathname, hash }: URL, { status = 0, failure, ids }: Resource): string | undefined {
+function findAnswerProblem({ hash }: URL, { status = 0, failure, redirect, ids }: Resource, unknown: boolean): string | undefined {
   if (failure) return failure;
-  if (pathname === UNKNOWN && status !== 404) return `no such page, but answered with status ${status}, not 404`;
-  if (pathname !== UNKNOWN && status >= 400) return `answered with status ${status}`;
+  if (unknown && status !== 404 && redirect === undefined) return `no such page, but answered with status ${status}, not 404`;
+  if (!unknown && status >= 400) return `answered with status ${status}`;
   // ":~:" starts a text to find, which is for the browser.
   const id = hash.slice(1).split(":~:")[0] ?? "";
   // "top" is the start of every page, whether or not an element has that id.

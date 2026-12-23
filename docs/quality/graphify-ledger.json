@@ -5039,7 +5039,7 @@
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
       "severityLevel": "low",
-      "resolution": "\"build\" would break the check: where a project keeps relative addresses, as SvelteKit does by default, Vite then answers \"./\", whatever the path is, so a project without a path would be refused and one with a path could not be told from it (tried with paths.relative true and false, with and without paths.base). A path that is set only for the build does not pass either: SvelteKit ends that build, because the links of the pages lack the path. The mode and NODE_ENV of the call are those of a build, and a comment gives the reason now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "resolution": "\"build\" would break the check: where a project keeps relative addresses, as SvelteKit does by default, Vite then answers \"./\", whatever the path is, so a project without a path would be refused and one with a path could not be told from it (tried with paths.relative true and false, with and without paths.base). A path that is set only for the build is not seen here, but with the absolute addresses of the template it does not pass either: the pages point into that path, and the check of the links reports what is missing there. The mode and NODE_ENV of the call are those of a build, and a comment gives the reason now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "doc:templates/sveltekit/static/harness/site.ts › Not \"build\" itself: where addresses are relative, its base is \"./\", whatever the path is."
       ]

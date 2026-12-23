@@ -106,7 +106,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on five good pages and on five that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on five good pages and on six that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -122,16 +122,23 @@ const bodies = {
   "/leftwards": '<style>html { direction: rtl }</style><body><div style="width: 2000px">x</div>',
   "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
   "/sends-on-twice": '<body><script>addEventListener("load", () => location.replace("/sends-on"))</script>',
+  "/sends-on-slowly": '<body><script>addEventListener("load", () => location.replace("/slow"))</script>',
   "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
 const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
-const server = createServer(({ url }, response) => response.setHeader("content-type", "text/html").end(head + bodies[url]));
+const server = createServer(({ url }, response) => {
+  response.setHeader("content-type", "text/html");
+  if (url !== "/slow") return response.end(head + bodies[url]);
+  // What is too wide arrives later than the check tries again.
+  response.write(head + "<body><p>x</p>");
+  setTimeout(() => response.end(bodies["/wide"]), 700);
+});
 server.listen(0, "127.0.0.1", async () => {
   const problems = await checkPages("http://127.0.0.1:" + server.address().port, Object.keys(bodies));
   console.log(problems.map((problem) => problem.split(" px:")[0]).join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `

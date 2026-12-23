@@ -26,8 +26,10 @@ export async function startSite(): Promise<Site> {
   // This server answers a built page without the ".html" of its file, unless that belongs to its address.
   const built: string[] = [];
   for (const page of pagesIn("build/prerendered")) {
-    const address = page.replace(/\.html$/, "");
-    built.push((await fetch(origin + address, { method: "HEAD", signal: AbortSignal.timeout(30_000) })).ok ? address : page);
+    // SvelteKit keeps "%25" and the characters that decodeURI() does not decode, such as "%23", escaped in the names of its files.
+    const name = page.replace(/%25(?=2[3-6BCF]|3[ABDF]|40)/gi, "%");
+    const address = name.replace(/\.html$/, "");
+    built.push((await fetch(origin + address, { method: "HEAD", signal: AbortSignal.timeout(30_000) })).ok ? address : name);
   }
   return { origin, pages: [...built, ...pagesIn("build/client")] };
 }

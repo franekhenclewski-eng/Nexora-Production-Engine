@@ -15,6 +15,7 @@ const PLAYWRIGHT = `
     return {
       setViewportSize: async () => {},
       goto: async (url) => { page = new URL(url).pathname; },
+      waitForLoadState: async () => {},
       isClosed: () => closed,
       close: async () => { closed = true; },
       evaluate: async () => {
