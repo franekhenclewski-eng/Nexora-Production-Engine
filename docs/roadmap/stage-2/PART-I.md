@@ -236,7 +236,7 @@ Numbered on from Stage I (NX-AUD-116 and later).
 
 Written on @@REPORT-DATE@@ on `main` at @@MAIN-SHA@@, the merge of the last package. Sections 1 and 2 stay as the record of the
 work; this section says what came out of it. The assessment, with the stack coverage and the dispositions, is §1. The closing
-change alters only documents and the test that holds the matrix (§3.6) to the plans.
+change alters only documents and the test that checks them (tests/roadmap.test.ts), which now holds the matrix (§3.6) to the plans.
 
 ### 3.1 Result against the completion criteria
 
@@ -246,8 +246,8 @@ change alters only documents and the test that holds the matrix (§3.6) to the p
 | 2 | Stack from ids, always the same; unsupported or incompatible refused, never replaced | §3.2; tests/generator-parts.test.ts, tests/stack-ids.test.ts | Yes |
 | 3 | A scaffold for every framework of the example plans | §3.3, §3.6; tests/scaffolds.test.ts | @@MET-3@@ |
 | 4 | Projects isolated | §3.4; tests/project-workspace.test.ts, tests/generator.test.ts ("a place that is taken") | Yes |
-| 5 | Development secrets in every scaffold; none in a project, a report or a log | §3.4; tests/project-child.test.ts, tests/scaffolds.test.ts | @@MET-5@@ |
-| 6 | The harness in every scaffold, with a machine-readable result | §3.5, §3.6 | @@MET-6@@ |
+| 5 | Development secrets in every scaffold; none in a project, a report or a log | §3.4; tests/project-child.test.ts, tests/scaffolds.test.ts; a filled `.env` in a clone of each variant (§3.6) | @@MET-5@@ |
+| 6 | The harness in every scaffold, with a machine-readable result | §3.5, §3.6; tests/harness-run.test.ts | @@MET-6@@ |
 | 7 | Every example brief gives a project, or none when it is blocked; recorded and reproducible | §3.6 | @@MET-7@@ |
 | 8 | Inputs of Stage I resolved or deferred with a reason | §1.3, §3.7 | @@MET-8@@ |
 | 9 | Documents describe what exists; every finding has a disposition | §2; OVERVIEW, ADR-0005 to 0007, STATUS | @@MET-9@@ |
@@ -273,21 +273,22 @@ project.
 
 ### 3.3 Scaffolds
 
-What each project holds, its commands, its secrets and its limits are in its own README; how the scaffolds are built is in
-[OVERVIEW](../../architecture/OVERVIEW.md#generator).
+What each project holds, its commands, how it handles secrets and what its guard rails do not do are in its own README; how the
+scaffolds are built is in [OVERVIEW](../../architecture/OVERVIEW.md#generator).
 
 | | Astro | Next.js | SvelteKit |
 | --- | --- | --- | --- |
 | Example plans | 6 | 4, one of them blocked | 1 |
-| Versions of the framework and the scaffold | @@ASTRO-VERSIONS@@ | @@NEXT-VERSIONS@@ | @@SVELTEKIT-VERSIONS@@ |
+| Version of the framework; of the scaffold | Astro 7.5.3; 1 | Next.js 16.5.3; 1 | SvelteKit 3.7.0; 1 |
 | Static site | Files in `dist/` | Export to `out/` | `@sveltejs/adapter-static` |
 | Site with a server | `@astrojs/node`, standalone | `next build` without an adapter | `@sveltejs/adapter-node` |
+| Start of that server, as the README names it | `node dist/server/entry.mjs` | `npx next start` | `node build` |
 | Lockfiles | One per variant | One for both | One per variant |
 | Hosts with a platform of their own that run its server as built | None: another adapter is needed | Vercel, Netlify | None: another adapter is needed |
 
 The same in all three:
 
-- **Files:** a start page in each language of the plan and a page for a missing address, without an invented sentence; tests,
+- **Files:** a start page in each language of the plan and a page for a missing address, without an invented sentence; unit tests,
   harness, guard rails, README. TypeScript is strict; styles go through Tailwind CSS.
 - **Packages:** exact versions with a lockfile, installed with `npm ci`; Node.js 24, from 24.16 on. The packages with a copyleft
   licence are named in the README.
@@ -307,10 +308,11 @@ The rules and their limits are in [OVERVIEW](../../architecture/OVERVIEW.md#proj
 | A slug in use, a foreign folder, a file or a link is never replaced; of four runs with one slug one makes the project | tests/project-workspace.test.ts ("the place of a project"), tests/project-processes.test.ts |
 | No absolute path, no `..`, no link out of the project | tests/project-workspace.test.ts ("what a run writes") |
 | A run cannot write to another project or to this repository | tests/project-workspace.test.ts ("cannot write to another project or to this repository, …") |
-| Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts |
+| Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow with a dependency audit, and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts |
 | The environment of the engine gives a project no secret; logs and messages are redacted | tests/project-child.test.ts, tests/project-workspace.test.ts ("holds no secret of the engine, …") |
 | `.env` is ignored, `.env.example` holds names only, and the check `project` finds a secret in the files | tests/generator.test.ts, tests/scaffolds.test.ts ("a secret in the files of a project") |
-| A project works in a clone, without the engine and without its original | `npm run check:projects` (§3.6) |
+| A value in a filled `.env` stands in no output of the setup, the install and the checks, and in no file that they write | `npm run check:projects`, in a clone of each variant |
+| A project holds no path of the engine and no link that leads out of it, and it works in a clone once its original is gone | `npm run check:projects` (§3.6) |
 | A client's brief and a generated plan are refused in this repository, within the limits that OVERVIEW names | `check:policy`; tests/policy-client-data-and-templates.test.ts |
 
 Production secrets and deployment are not implemented; they are Stage IV.
@@ -324,14 +326,18 @@ browser is a failure is in [ADR-0007](../../architecture/adr/0007-minimal-qualit
 - **Result:** `.harness/result.json` with the id, state, time and details of each check. The generator reads it with
   `HarnessResultSchema` and trusts it only when every check is there once and the exit code agrees.
 - **That it can fail:** tests/generator.test.ts ("a project that is not good is not made") for the install, the build and the
-  checks; `templates/common/tests/` for links and secrets; @@RESPONSIVE-EVIDENCE@@ for the widths.
+  checks; tests/harness-run.test.ts for the program that runs the checks; `templates/common/tests/`, in every project, for links
+  and secrets. For the widths, `npm run check:projects` gives the check a good page and two that are too wide, one of them with
+  its overflow hidden, in a clone of each variant, and it must report exactly those two at all four widths.
 - **Results of the example projects:** the columns of §3.6.
 
 ### 3.6 Matrix of the example plans
 
-The output of `npm run check:projects` in the job `generated-projects` of the CI run @@MATRIX-RUN@@ on `main` at @@MAIN-SHA@@.
-A number is the time in seconds of a check that passed; `clone` is the install and all checks in a clone of the project, once per
-variant. The readiness of each plan is in §1.2. For the blocked plan the job also checks that no folder was made.
+The output of `npm run check:projects` in the job `generated-projects` of the CI run @@MATRIX-RUN@@ on `main` at @@MAIN-SHA@@,
+which has one part per framework; their three tables are joined here. A number is the time in seconds of a check that passed;
+`clone` is all that is done in a clone of the project, once per variant: setup, install, all checks, the search for the value of
+`.env` and the trial of the width check. The readiness of each plan is in §1.2. The two rows that begin with `scenario-` are the
+briefs of §3.3. For the blocked plan the job also checks that no folder was made.
 
 Node.js @@MATRIX-NODE@@, times in seconds
 
@@ -339,14 +345,14 @@ Node.js @@MATRIX-NODE@@, times in seconds
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | @@MATRIX-ROWS@@ | | | | | | | | | | | | | |
 
-**To reproduce it:** `npm run check:projects` with Node.js 24.16 or later, Git, network and a browser. CI does it for every pull
-request and every push to `main`; the times differ, the results must not. tests/roadmap.test.ts compares the table with the
-golden plans: every example brief, its framework, runtime and expected outcome, and a pass in each of the eight checks.
+**To reproduce it:** `npm run check:projects` with Node.js 24 (24.16 or later), Git, network and a browser. CI does it for every
+pull request and every push to `main`; the times differ, the results must not. tests/roadmap.test.ts compares the table with
+the golden plans: every example brief, its framework, runtime and expected outcome, and a pass in each of the eight checks.
 
 ### 3.7 Findings and limitations
 
-**Findings:** @@FINDINGS-TOTAL@@ in §2 (116 and later), @@FINDINGS-FIXED@@ of them fixed. Of the inputs of Stage I, 007, 008, 030,
-031, 039, 096 and 112 are done.
+**Findings:** 12 in §2 (116 to 127), all fixed. One keeps a limit: the dependency audit of a project's CI (124) is no required
+check, so a new advisory shows there and stops no pull request. Of the inputs of Stage I, 007, 008, 030, 031, 039, 096 and 112 are done.
 
 **Known limitations:**
 
@@ -358,7 +364,8 @@ golden plans: every example brief, its framework, runtime and expected outcome, 
   opened; a secret is found only by its form or name. Accessibility, Lighthouse and browser tests are Stage III.
 - **Hosting:** Astro and SvelteKit with a server need another adapter on Vercel, Netlify and Cloudflare, and Next.js on Cloudflare.
 - **Enforcement:** `generated-projects` is no required check. The merge gate refuses a failed one, a merge by hand would not.
-- **After an update of the engine** an old plan is refused and has to be planned again.
+- **After a change of the engine** a plan is refused, and has to be planned again, when the engine has another version or would now
+  plan the brief differently.
 
 **Handed on:**
 

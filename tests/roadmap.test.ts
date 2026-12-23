@@ -241,12 +241,14 @@ function openPartsOf(numeral: string): Set<string> {
 }
 
 /**
- * Whether a criterion's state is unmet. Met is only: "Met"; "Met, counting <how it was read>"; "Met, except <one thing>:
- * open until Part <n>…" with a Part that is still open; or a value to be filled in after the last merge.
+ * Whether a criterion's state is unmet, that is, keeps the latest Part from being complete. It is not: "Met"; "Met, counting
+ * <how it was read>"; "Met, except <one thing>: open until Part <n>…" or exactly "Not met yet: open until Part <n>", both
+ * only while that Part is open, so never in a stage whose Parts are all complete; or a value to be filled in after the last
+ * merge.
  */
 function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean {
   if (/^@@AFTER-MERGE:|^Met(?:, counting [^;]+)?$/.test(state)) return false;
-  const settledBy = /^Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*$/.exec(state)?.[1];
+  const settledBy = /^(?:Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*|Not met yet: open until Part ([IVX]+))$/.exec(state)?.slice(1).find(Boolean);
   return settledBy === undefined || !openParts.has(settledBy);
 }
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
@@ -626,13 +628,37 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(states.filter((state) => criterionUnmet(state, openParts))).toEqual([]);
   });
 
-  it("a criterion is met without a qualification, or with one exception that a Part still open settles", () => {
+  it("a complete stage has only criteria that are met: with all its Parts closed, none can be left to a later Part", () => {
+    for (const numeral of DONE) {
+      const start = STATUS.indexOf(`**Check of the Stage ${numeral} exit criteria**`);
+      if (start < 0) {
+        // Only Stage 0 was closed without such a table: its evidence is of another form.
+        expect(numeral).toBe("0");
+        continue;
+      }
+      const states = tableRows(STATUS.slice(start)).map((cells) => cells.at(-1) ?? "");
+      expect(states.length, `Stage ${numeral}`).toBeGreaterThan(0);
+      expect(states.filter((state) => criterionUnmet(state, new Set())), `Stage ${numeral}`).toEqual([]);
+    }
+  });
+
+  it("a criterion is met without a qualification, or left, in part or as a whole, to a Part that is still open", () => {
     const open = 'Met, except "that Stage II can consume": open until Part II\'s verdict on the contract';
-    for (const state of ["Met", "Met, counting a known limitation as a remaining finding", open])
+    const notYet = "Not met yet: open until Part II";
+    for (const state of ["Met", "Met, counting a known limitation as a remaining finding", open, notYet])
       expect(criterionUnmet(state, new Set(["II"])), state).toBe(false);
-    expect(criterionUnmet(open, new Set())).toBe(true);
+    for (const state of [open, notYet]) {
+      expect(criterionUnmet(state, new Set(["III"])), `${state}, which is closed`).toBe(true);
+      expect(criterionUnmet(state, new Set()), `${state}, in a stage whose Parts are all closed`).toBe(true);
+    }
     for (const state of [
       "Not met",
+      "Not met yet",
+      "Not met: open until Part II",
+      "Not met yet, open until Part II",
+      "Not met yet: open until Part II or III",
+      "Not met yet: open until Part IX",
+      "Not met yet: open until a later Part",
       "Met in part",
       "Met, but the ledger has two open entries",
       "Met, with the exception of the plan contract",
