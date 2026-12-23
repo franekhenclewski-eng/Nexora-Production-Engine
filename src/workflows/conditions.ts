@@ -1,4 +1,4 @@
-import { isDynamicProfile } from "../analysis/profile.js";
+import { isDynamicProfile } from "../knowledge/capabilities.js";
 import type { ProjectProfile, WorkflowCondition } from "../types.js";
 
 /**

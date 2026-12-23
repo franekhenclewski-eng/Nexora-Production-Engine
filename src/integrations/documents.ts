@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { stripBom } from "../brief/load.js";
+import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { ClientDocumentTemplate, DocumentsRegistry, PlannedWorkflow } from "../types.js";
-import { KEBAB_CASE_ID, type AssertAssignable } from "../workflows/schema.js";
+import type { AssertAssignable } from "../workflows/schema.js";
 
 /**
  * Absolute path of the bundled registry of the Microsoft 365 "Nexora documents" folder

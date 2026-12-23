@@ -3,9 +3,10 @@ import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { z } from "zod";
+import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { WorkflowDefinition } from "../types.js";
-import { KEBAB_CASE_ID, WorkflowDefinitionSchema } from "./schema.js";
+import { WorkflowDefinitionSchema } from "./schema.js";
 
 /**
  * Absolute path of the bundled catalog (<repo>/workflows/catalog). Resolves identically from

@@ -1,94 +1,26 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
+import { isDynamicProfile, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { KNOWN_PLATFORMS, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
+import { SERVICES, SUITES } from "../knowledge/services.js";
+import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
 import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { containsTerm, escapeRegExp, excludedCapabilities, normalizeFeatures, normalizeText, removeTerms } from "./features.js";
+import { excludedCapabilities, normalizeFeatures } from "./features.js";
 import {
   frameworksUsedWithPreferred,
   isServerFramework,
-  KNOWN_PLATFORMS,
   migrationSourcePlatforms,
   missingFrameworks,
   mustUsePlatforms,
   plainMustUsePlatforms,
-  platformsIn,
   prefersCms,
   preferredStack,
   requiredPlatforms,
 } from "../stack/select.js";
-import type { KnownPlatform } from "../stack/select.js";
-import { SERVICES, SUITES } from "./known-services.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
-import { isDynamicProfile } from "./profile.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
-
-/**
- * Payment providers (merchant accounts) recognised in constraints.mustUse and in payment features
- * (normalized keyword notation). Payment *methods* such as BLIK or cards are deliberately absent:
- * they are offered through a provider, so naming one does not settle the provider decision.
- */
-export const PAYMENT_PROVIDER_TERMS = [
-  "stripe",
-  "payu",
-  "przelewy24",
-  "p24",
-  "tpay",
-  "paypal",
-  "adyen",
-  "mollie",
-  "imoje",
-  "paynow",
-  "autopay",
-  "square",
-  "braintree",
-  "klarna",
-  "shopify payments",
-  "paddle",
-  "lemon squeezy",
-  "lemonsqueezy",
-  "checkout com",
-  "worldpay",
-  "sumup",
-  "zettle",
-  "gocardless",
-  "revolut",
-  "payoneer",
-  "dotpay",
-  "hotpay",
-  "blue media",
-  "bluemedia",
-] as const;
-
-/**
- * Scheduling/booking providers recognised in constraints.mustUse and in booking features. Calendars and
- * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS).
- */
-export const BOOKING_PROVIDER_TERMS = [
-  "calendly",
-  // normalizeText keeps the dot ("Cal.com" -> "cal.com"); "cal com" covers the spaced spelling.
-  "cal.com",
-  "cal com",
-  "booksy",
-  "acuity*",
-  "simplybook*",
-  "setmore",
-  "microsoft bookings",
-  "znanylekarz",
-  "doctolib",
-  "versum",
-  "profitroom",
-  "hotres",
-  "kwhotel",
-  "cloudbeds",
-  "mews",
-  "fresha",
-  "reservio",
-  "bookero",
-  "zoho bookings",
-  "opentable",
-  "thefork",
-  "resy",
-] as const;
 
 /**
  * Calendars and OTA listing channels (GF-0037). They hold the client's availability or sell stays on
@@ -276,21 +208,6 @@ const PROVIDER_ROLE_TERMS: Readonly<Record<"payments" | "booking", readonly stri
   // Calendar words are not a booking role: a calendar is a channel (BOOKING_CHANNEL_TERMS), not the booking system.
   booking: ["booking*", "reservation*", "scheduling", "scheduler*", "rezerwac*"],
 };
-
-/**
- * Capabilities that collect or process personal data (GDPR/RODO relevant). Single source of truth
- * for both the privacy gap and the legal-documents dependency (re-exported by dependencies/detect).
- */
-export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
-  "contact-form",
-  "e-commerce",
-  "payments",
-  "booking",
-  "newsletter",
-  "user-accounts",
-  "analytics",
-  "live-chat",
-];
 
 /** Region names that put the audience under GDPR (EU/EEA, with Poland in EN and PL). */
 const EU_REGION_TERMS = [
