@@ -58,6 +58,14 @@ describe("loadPlanFile", () => {
     expect(result.ok ? [] : result.problems).toHaveLength(21);
   });
 
+  it("shortens a problem that names an endless id", () => {
+    const [gap] = plan.gaps;
+    const long = { ...gap, id: "x".repeat(100_000) };
+    const result = loadPlanFile(file(JSON.stringify({ ...plan, gaps: [...plan.gaps, long, long] })));
+    const lengths = result.ok ? [] : result.problems.map((problem) => problem.length);
+    expect(Math.max(...lengths)).toBe(501);
+  });
+
   it("refuses a folder, a missing file, a link to nothing, a pipe and a file over the limit; follows a link", () => {
     expect(problems(dir)).toMatch(/^load: .*not a regular file/);
     expect(problems(join(dir, "none.json"))).toMatch(/^load: .*ENOENT/);

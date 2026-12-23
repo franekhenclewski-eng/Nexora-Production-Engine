@@ -11,6 +11,8 @@ export const MAX_PLAN_FILE_BYTES = 16 * 1024 * 1024;
 
 /** Most problems of one plan that are listed; a file can be wrong in hundreds of thousands of places. */
 const MAX_LISTED_PROBLEMS = 20;
+/** Longest text of one of them; an id in a file can be as long as the file. */
+const MAX_PROBLEM_LENGTH = 500;
 
 /**
  * Result of loadPlanFile. A failure says why: `"load"` when the file could not be read as UTF-8 text, `"invalid"`
@@ -46,6 +48,7 @@ export function loadPlanFile(path: string): PlanLoadResult {
   }
   const result = verifyPlan(value);
   if (result.ok) return result;
+  const listed = result.problems.slice(0, MAX_LISTED_PROBLEMS).map((problem) => (problem.length > MAX_PROBLEM_LENGTH ? `${problem.slice(0, MAX_PROBLEM_LENGTH)}…` : problem));
   const more = result.problems.length - MAX_LISTED_PROBLEMS;
-  return invalid(...result.problems.slice(0, MAX_LISTED_PROBLEMS), ...(more > 0 ? [`and ${more} more`] : []));
+  return invalid(...listed, ...(more > 0 ? [`and ${more} more`] : []));
 }
