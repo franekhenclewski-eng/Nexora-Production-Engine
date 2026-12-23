@@ -49,13 +49,6 @@ function commercePlatformCost(name: string): CostClass {
 export const DEPENDENCY_WORKFLOW_ORDER = WORKFLOW_LIFECYCLE_ORDER;
 export type DependencyWorkflowId = LifecycleWorkflowId;
 
-/**
- * Capabilities that collect or process personal data and therefore need a privacy policy and,
- * when NEXORA/the client processes data on someone's behalf, a data processing agreement. Defined
- * once in knowledge/capabilities so the privacy gap and the legal-documents dependency always agree.
- */
-export { PERSONAL_DATA_CAPABILITIES };
-
 const POLICY_FINANCIAL = "NEXORA-OP-1 §4.1";
 const POLICY_SECURITY = "NEXORA-OP-1 §4.3";
 const POLICY_LEGAL = "NEXORA-OP-1 §4.4";

@@ -7,9 +7,10 @@ Stage II turns a plan into a website project. The planning engine already decide
 it a second time. It also creates folders and runs programs, while the planning engine writes at most its own plan file.
 
 ## Decision
-- The generator is a layer of its own, `src/generator/`. It imports the plan contract, the shared constants and the report
-  helpers; nothing but the CLI and the package entry imports it, and it never imports the repository tooling
-  (`src/github/`, `src/quality/`). A test holds these rules.
+- The generator is a layer of its own, `src/generator/`. It imports the plan contract (`src/plan/` without `buildPlan`,
+  `src/types.ts`, `src/brief/`), file reading (`src/input/`), the shared constants and the report helpers. Nothing but the CLI
+  and the package entry imports it, and it never imports a planning step or the repository tooling (`src/github/`,
+  `src/quality/`). `tests/import-boundaries.test.ts` holds these rules.
 - Its only input is a plan that `verifyPlan` accepts: `ProjectPlanSchema`, the agreement of the parts, and the same plan when
   the embedded brief is planned again. It reads ids and closed values, never a sentence of the plan.
 - It refuses, before it writes anything: a blocked plan, a framework without an id or without a scaffold, a separate back end

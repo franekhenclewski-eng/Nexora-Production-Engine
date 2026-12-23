@@ -39,7 +39,7 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   a second directory loop, [OVERVIEW §1](architecture/OVERVIEW.md#1-system-shape)), but `src/analysis/` and
   `src/stack/` depend on each other through shared predicates: `src/analysis/gaps.ts` uses `mustUsePlatforms` and
   `migrationSourcePlatforms` from `src/stack/select.ts`, which uses `containsTerm` and `isDynamicProfile` from
-  `src/analysis/`. Recorded as a known exception (follow-up 5).
+  `src/analysis/`. Recorded then as a known exception (follow-up 5); both loops are gone since Stage II Part I (031).
 - **Repository tooling** stays outside the engine: `src/quality/` (ledger, triage, evidence) and `src/github/` (the
   gate, which reads the ledger through `src/quality/`) are not imported by the engine; `scripts/check-policy.mjs`
   (policy integrity), `scripts/hooks/guard-git.mjs` (guard rails) and `scripts/merge-pr.mjs` (runs `main`'s gate)
@@ -71,7 +71,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   4. `src/analysis/features.ts` (about 3,400 lines of EN/PL keyword rules) has one owner but is large; split it by
      capability family if Stage II adds rules to it. The hook (about 5,800 lines) stays frozen (`NEXORA-OP-1` §2.3).
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
-     the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
+     the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031). Done in Stage II
+     Part I (P3); `tests/import-boundaries.test.ts` keeps it so.
 
 ### Stage I — Foundation & Stabilization: complete (Part I complete, Part II complete; closed 2026-12-23)
 

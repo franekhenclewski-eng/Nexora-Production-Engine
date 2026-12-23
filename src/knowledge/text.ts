@@ -56,6 +56,7 @@ function compileTerm(term: string): RegExp {
 
 const termCache = new Map<string, RegExp>();
 
+/** {@link compileTerm} of a term, compiled once. */
 export function cachedTerm(term: string): RegExp {
   let pattern = termCache.get(term);
   if (!pattern) {

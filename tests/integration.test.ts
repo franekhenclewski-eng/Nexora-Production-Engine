@@ -13,7 +13,6 @@ import { analyzeGaps } from "../src/analysis/gaps.js";
 import { PERSONAL_DATA_CAPABILITIES } from "../src/knowledge/capabilities.js";
 import { loadBriefFile } from "../src/brief/load.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
-import { PERSONAL_DATA_CAPABILITIES as DEPENDENCY_PERSONAL_DATA } from "../src/dependencies/detect.js";
 import { buildPlan } from "../src/plan/build.js";
 import { CAPABILITIES, PROJECT_TYPES } from "../src/types.js";
 import type { Capability, ProjectPlan, ProjectType } from "../src/types.js";
@@ -206,9 +205,15 @@ describe("English feature normalization (regressions)", () => {
 });
 
 describe("cross-module consistency", () => {
-  it("gap analysis and dependency detection share one personal-data capability list", () => {
-    expect(DEPENDENCY_PERSONAL_DATA).toBe(PERSONAL_DATA_CAPABILITIES);
+  it("the privacy gap and the legal-documents dependency follow the same personal-data capabilities", () => {
     expect(PERSONAL_DATA_CAPABILITIES).toEqual(expect.arrayContaining(["payments", "live-chat"]));
+    for (const feature of ["Contact form", "Online payments", "Live chat", "Newsletter signup", "Photo gallery", "Location map"]) {
+      const plan = buildPlan(brief([feature]));
+      const personal = plan.profile.capabilities.some((capability) => PERSONAL_DATA_CAPABILITIES.includes(capability));
+      expect(personal, feature).toBe(!["Photo gallery", "Location map"].includes(feature));
+      expect(gapIds(plan).includes("privacy-compliance"), feature).toBe(personal);
+      expect(depIds(plan).includes("legal-documents"), feature).toBe(personal);
+    }
   });
 
   it("an explicit e-commerce type always plans commerce work and asks for the payment provider", () => {
