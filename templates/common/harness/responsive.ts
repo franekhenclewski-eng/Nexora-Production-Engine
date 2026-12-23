@@ -53,9 +53,11 @@ async function measureAt(context: BrowserContext, url: string, width: number): P
 /** Tries again after a failure: a page that sends its visitors on by script can be left during the measurement. */
 async function tryToMeasure(tab: Page, attempts = 5): Promise<Measurement> {
   try {
+    // evaluate() does not wait for the page to which this one has sent its visitor: that one can still be loading.
+    await tab.waitForLoadState();
     return await tab.evaluate(measure);
   } catch (error) {
-    if (attempts === 1) throw error;
+    if (attempts === 1 || tab.isClosed()) throw error;
     await sleep(200);
     return tryToMeasure(tab, attempts - 1);
   }

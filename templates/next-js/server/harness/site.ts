@@ -20,7 +20,10 @@ export async function startSite(): Promise<Site> {
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
   // Next.js keeps its own error pages under names that begin with "_".
-  const built = Object.keys(readManifest<{ routes: object }>("prerender").routes).filter((route) => !route.startsWith("/_"));
+  const built = Object.keys(readManifest<{ routes: object }>("prerender").routes)
+    .filter((route) => !route.startsWith("/_"))
+    // In these names Next.js escapes only "/", "#", "?" and "\", and their escaped forms. Any other "%" stands for itself.
+    .map((route) => route.replace(/%(?!(?:25)?(?:2f|23|3f|5c))/gi, "%25"));
   // It serves the files of public/ under their full names only.
   const files = pagesIn("public").map((page) => page.replace(/\/$/, "/index.html"));
   return { origin: `http://127.0.0.1:${port}`, pages: [...built, ...files] };

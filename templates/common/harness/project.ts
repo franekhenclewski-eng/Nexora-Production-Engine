@@ -13,12 +13,12 @@ import { basename, resolve } from "node:path";
 const SECRETS: readonly (readonly [string, RegExp])[] = [
   ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/],
   ["a GitHub token", /\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{50,}/],
-  ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b|_authToken\s*=\s*(?!["']?\$)\S{8,}/],
+  ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b|(?:_authToken|:_(?:auth|password))\s*=\s*(?!["'\\]*\$)\S{8,}/],
   ["an API key", /\bsk-(?=[\w-]{0,200}\d)(?=[\w-]{0,200}[A-Z])[\w-]{20}|(?<![\w+/])sk[A-Za-z0-9]{100,}(?![\w+/=])|\bAKIA[0-9A-Z]{16}\b|\bAIza[A-Za-z0-9_-]{35}/],
   ["a payment key", /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{24,}/],
   ["a Slack token", /\bxox[abpr]-[A-Za-z0-9-]{10,}/],
   ["a signed token", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
-  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!password@|example|[\w.-]+@sha256:)[^\s/@"'<>${}]{3,}@/i],
+  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!password@|example|[\w.-]+@sha256:[\da-f]{64})[^\s/@"'<>${}]{3,}@/i],
 ];
 /**
  * A value in quotes under a name that ends like that of a secret: apiKey: "…", "API_TOKEN": "…", db_password = '…',

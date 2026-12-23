@@ -309,3 +309,15 @@ it("reads the addresses in styles and in <noscript>", () => {
   expect(readStylesheet(String.raw`.a\"b:before{content:"/*"}c{d:url("/e f.png")}`)).toEqual(["/e f.png"]);
   expect(readStylesheet(`/* url(/no.png) */a{b:url("/*.png")}/* url(/no.png)`)).toEqual(["/*.png"]);
 });
+
+it("accepts a site that sends an unknown address on to its language first, and reads the page there", async () => {
+  const notFound: Resource = { status: 404, ...readPage(`<a href="/gone">x</a>`) };
+  const { pages, problems } = await check({ "/": "", [UNKNOWN]: sendOn(`/en${UNKNOWN}`), [`/en${UNKNOWN}`]: notFound });
+  expect(pages).toEqual(["/", `/en${UNKNOWN}`]);
+  expect(problems).toEqual([{ from: `/en${UNKNOWN}`, to: "/gone", problem: "answered with status 404" }]);
+});
+
+it.each(["/", "https://example.org/", UNKNOWN])("finds a site that sends unknown addresses to %s", async (to) => {
+  const { problems } = await check({ "/": "", [UNKNOWN]: sendOn(to) });
+  expect(problems.map(({ to }) => to)).toEqual([UNKNOWN]);
+});

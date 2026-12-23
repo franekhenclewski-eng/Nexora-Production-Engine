@@ -225,7 +225,7 @@ Numbered on from Stage I (NX-AUD-116 and later).
 | 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | Fixed in P5: ESLint ignores the folder |
 | 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | Fixed in P5: every lockfile and shrinkwrap file is checked, and the npm scripts of every nested `package.json` |
 | 121 | The declared Node range (from 22.13) is lower than two locked packages need (22.18), and the lockfile states another one (22.12) | Low, configuration | Fixed in P2: one range for Node 22, 24 and 26, checked against every locked package and the CI matrix by `tests/node-versions.test.ts` |
-| 122 | The check of the four widths has no automated test that it finds a page that is too wide; only a trial by hand showed it (§1.5) | Low, tests | Fixed in P8: `npm run check:projects` runs it in a clone of each variant on good pages and on five that are too wide, three of them hidden with `overflow-x`, and expects exactly those five at all four widths |
+| 122 | The check of the four widths has no automated test that it finds a page that is too wide; only a trial by hand showed it (§1.5) | Low, tests | Fixed in P8: `npm run check:projects` runs it in a clone of each variant on good pages and on six that are too wide, three of them hidden with `overflow-x`, and expects exactly those six at all four widths |
 | 123 | No test runs the build and the checks of a real project with a filled `.env` and looks for the value in the output and the logs; only the scaffold made for the tests has one | Low, tests | Fixed in P8: the clone of each variant has one, and no command may print the value or write it to a file outside `node_modules` |
 | 124 | The CI of a generated project has no dependency audit, which DEVELOPMENT-STANDARDS §2 wants for a website | Low, security | Fixed in P8: the job "Dependency audit" of the project's workflow, not a required check |
 | 125 | No document says who runs `nexora generate`, and when, between `nexora-architect` and `nexora-implementer` | Low, documentation | Fixed in P8: OVERVIEW §7, the agent and the intake Skill |
@@ -328,7 +328,7 @@ browser is a failure is in [ADR-0007](../../architecture/adr/0007-minimal-qualit
   `HarnessResultSchema` and trusts it only when every check is there once and the exit code agrees.
 - **That it can fail:** tests/generator.test.ts ("a project that is not good is not made") for the install, the build and the
   checks; tests/harness-run.test.ts for the program that runs the checks; `templates/common/tests/`, in every project, for links
-  and secrets. For the widths, `npm run check:projects` gives the check five good pages and five that are too wide, three
+  and secrets. For the widths, `npm run check:projects` gives the check five good pages and six that are too wide, three
   of them with their overflow hidden, in a clone of each variant, and it must report exactly those five at all four widths.
 - **Results of the example projects:** the columns of §3.6.
 
