@@ -214,6 +214,6 @@ Numbered on from Stage I (NX-AUD-116 and later).
 | 116 | The next steps in STATUS named two frameworks for the scaffolds; an example plan selects a third, SvelteKit | Low, documentation | Fixed in P1: STATUS and this document |
 | 117 | `OVERVIEW` §7, `MICROSOFT-365.md` and the instructions of two agents place a project's code or ADRs in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | P6 with the workspace; the documents and agents in P7 |
 | 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages and git dependencies when scripts are off | Low, tests | P2 |
-| 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | P5 |
-| 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | P5, before the first template |
+| 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | Fixed in P5: ESLint ignores the folder |
+| 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | Fixed in P5: every lockfile and shrinkwrap file is checked, and the npm scripts of every nested `package.json` |
 | 121 | The declared Node range (from 22.13) is lower than two locked packages need (22.18), and the lockfile states another one (22.12) | Low, configuration | P2 |

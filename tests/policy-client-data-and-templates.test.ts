@@ -65,6 +65,8 @@ describe("check:policy refuses a client's brief saved in the repository (112)", 
       "config.jsonc": JSON.stringify(value, null, 2).replace(/^/gm, "// "),
       "stars.md": bakery.replace(/^( *)(?:- )?/gm, "$1* "),
       "bold.md": bakery.replace(/^( *)(?:- )?(\w+:)/gm, "$1- **$2**"),
+      "tabs.txt": bakery.replace(/^/gm, "\t"),
+      "blank-before-colon.txt": bakery.replace(/^( *(?:- )?\w+):/gm, "$1 :"),
       "table.csv": bakery,
       "brief.py": `BRIEF = """\n${bakery}"""\n`,
       // Program code holds a brief only under tests/.
@@ -72,6 +74,7 @@ describe("check:policy refuses a client's brief saved in the repository (112)", 
       "docs/klient.js": bakery,
       "src/brief/example.ts": `export const brief = ${JSON.stringify(value)};\n`,
       "tests.ts": bakery,
+      "tests-old/client.ts": bakery,
       // git ignores out/ only at the root.
       "docs/out/brief.yaml": bakery,
       // The places for examples and fixtures take no other brief.
