@@ -153,6 +153,13 @@ describe("the results of a run", () => {
     expect(readFileSync(join(results(), "lint.log"), "utf8")).toBe("all good");
     // Above it: nothing is kept.
     expect((await refusal(run(link("results")))).results).toBeUndefined();
+    const swapped = run((workspace) => {
+      workspace.keepLog("lint", "all good");
+      renameSync(join(root, ".nexora"), join(base, "moved"));
+      symlinkSync(victim, join(root, ".nexora"));
+      throw new Error("a check failed");
+    });
+    expect((await refusal(swapped)).results).toBeUndefined();
     expect(readdirSync(victim)).toEqual([]);
   });
 });

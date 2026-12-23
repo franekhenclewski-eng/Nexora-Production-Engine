@@ -103,8 +103,8 @@ describe("resolveStack", () => {
   it.each([
     ["no hosting", "Contact form", undefined, "not-chosen"],
     ["static files on a host the engine does not know", "Contact form", "home.pl", "unknown"],
-    ["static files, with a text that names no host", "Contact form", "Not decided yet", "unknown"],
-    ["a server, with a text that names no host", "Member login", "TBD", "unconfirmed"],
+    ["static files, with a text that names no host", "Contact form", "Our own machine", "unknown"],
+    ["a server, with a text that names no host", "Member login", "Our own machine", "unconfirmed"],
     ["static files on a known host", "Contact form", "GitHub Pages", "compatible"],
     ["static files on a host with a platform of its own", "Contact form", "Cloudflare", "compatible"],
     ["a server on a machine of one's own", "Member login", "VPS", "compatible"],
@@ -119,6 +119,12 @@ describe("resolveStack", () => {
     expect(resolution.ok).toBe(true);
     // Only a host that the engine knows is said to run the site.
     expect(/^The hosting "[a-z-]+" runs the site/.test(resolution.hosting?.message ?? "")).toBe(status === "compatible");
+  });
+
+  it("says of no hosting that it runs the site while the plan still asks about it", () => {
+    const plan = planOf({ constraints: { hosting: "Vercel or Netlify" } });
+    expect(plan.gaps.map(({ id }) => id)).toContain("hosting-conflict");
+    expect(resolveStack({ ...plan, stack: { ...plan.stack, hostingId: "vercel" } }, scaffolds).hosting?.status).toBe("unconfirmed");
   });
 
   it("says where a server needs another adapter; whether the framework does is a fact of its scaffold", () => {

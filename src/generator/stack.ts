@@ -32,8 +32,8 @@ function checkHosting({ stack: { hostingId, runtime }, gaps }: ProjectPlan, scaf
     }
     return { status: "compatible", hostingId, message: `The hosting "${hostingId}" runs the site, which needs ${needs}` };
   }
-  // It may be a host of any kind, or a text such as "to be decided": nothing is concluded from it.
-  if (hostingId === null && runtime === "static" && !has("hosting-conflict")) {
+  // It may be a host of any kind, or no hosting at all: nothing is concluded from it. For a server the plan asks.
+  if (hostingId === null && !has("hosting-conflict")) {
     return { status: "unknown", hostingId, message: `The brief names no hosting that the engine knows; the site needs ${needs}` };
   }
   return { status: "unconfirmed", hostingId, message: `It is not certain that the client's hosting runs the site, which needs ${needs}: confirm it before the deployment` };

@@ -392,6 +392,11 @@ describe("a run that fails", () => {
     expect([slower.code, slower.results]).toEqual(["PROJECT_EXISTS", undefined]);
     expect(tree(join(root, ".nexora/results/acme"))).toEqual(["faster.log faster\n"]);
     expect(leftovers()).toEqual([]);
+    // A project that cannot be read is one, too.
+    rmSync(join(root, "acme"), { recursive: true });
+    const unreadable = await refusal(run("slower", () => run("faster", () => Promise.resolve()).then(() => (stuck.unreadable = join(root, "acme", METADATA_FILE)))));
+    expect([unreadable.code, unreadable.results]).toEqual(["FILE_SYSTEM", undefined]);
+    expect(readdirSync(join(root, ".nexora/results/acme"))).toEqual(["faster.log"]);
   });
 
   it("says why without a secret, also when the reason did not come from a program", async () => {
@@ -404,6 +409,8 @@ describe("a run that fails", () => {
     expect(failed.cause).toMatch(/^Error: cannot use \[redacted\] here\n\s+at .*project-workspace\.test\.ts/);
     // For the caller that looks at its type and code.
     expect(failed.thrown).toBe(thrown);
+    const named = new ProjectError("FILES_CHANGED", "The files are not the same", { details: [`left: ${secret}`] });
+    expect((await refusal(make("acme", () => Promise.reject(named), { source: { SOME_PASSWORD: secret } }))).details).toEqual(["left: [redacted]"]);
   });
 
   it("removes a link in its folders without following it", async () => {

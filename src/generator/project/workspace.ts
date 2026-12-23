@@ -264,9 +264,8 @@ function publish(root: string, slug: string, planDigest: string, project: string
 function keepResults(logs: ReadonlyMap<string, string>, state: string, slug: string): string | undefined {
   if (logs.size === 0) return undefined;
   try {
-    const all = makeFolder(join(state, "results"));
-    if (realpathSync.native(all) !== all) return undefined;
-    const target = join(all, slug);
+    if (realpathSync.native(state) !== state) return undefined;
+    const target = join(makeFolder(join(state, "results")), slug);
     remove(target);
     mkdirSync(target, { mode: 0o700 });
     for (const [name, text] of logs) writeFileSync(join(target, `${name}.log`), text, { flag: "wx" });

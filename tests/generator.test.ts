@@ -238,7 +238,7 @@ describe("a project that is made", RUNS, () => {
 
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
     ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
-    ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "TBD" })), [
+    ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
       "The brief names no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
     ]],
     ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [

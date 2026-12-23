@@ -253,7 +253,7 @@ Any other hosting lets the project be made, and the result says what is known of
 | --- | --- | --- |
 | `compatible` | The engine knows the host, and it runs the project as it is built | — |
 | `adapter-needed` | A site with a server on Vercel, Netlify or Cloudflare, which run no plain Node.js server: the adapter of the framework has to be exchanged before the deployment. Where the framework needs none, its scaffold says so (`runsAsBuiltOn`) | limitation |
-| `unknown` | The brief gives a text in which the engine knows no host ("home.pl", "to be decided"), and the site is static | limitation |
+| `unknown` | The brief gives a text in which the engine knows no host ("home.pl"), and the site is static | limitation |
 | `not-chosen` | The brief gives no hosting | limitation |
 | `unconfirmed` | The hosting may not run the server the site needs, or the brief does not settle on one | warning |
 
