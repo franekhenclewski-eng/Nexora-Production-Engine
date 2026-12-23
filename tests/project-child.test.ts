@@ -1,11 +1,14 @@
 /** The programs of a project: their environment, their output and their end (ADR-0006). */
+import { createHash } from "node:crypto";
+import { getEventListeners } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { childEnvironment, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
+import { childEnvironment, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
 import type { ChildOptions } from "../src/generator/project/child.js";
+import { CREDENTIAL_SAMPLES } from "./credential-samples.js";
 
 let base = "";
 let folder = "";
@@ -79,6 +82,12 @@ describe("the environment of a project's programs", () => {
     expect(environment(true, { npm_config_registry: mirror })).not.toHaveProperty("npm_config_registry");
   });
 
+  it("names no folder of the user when the home is not known: a relative one would lead into the project", () => {
+    const env = childEnvironment({ folder, source: {}, home: "", network: true });
+    expect(env).not.toHaveProperty("npm_config_cache");
+    expect(env).not.toHaveProperty("PLAYWRIGHT_BROWSERS_PATH");
+  });
+
   it("finds node, npm, npx and git, but no tool that is installed next to node or in the engine", async () => {
     const bin = join(base, "x/node_modules/.bin");
     const global = join(base, "global");
@@ -106,6 +115,62 @@ describe("redaction", () => {
     expect(redact("a made-up-npm-value b p@ss-word", secrets)).toBe("a [redacted] b [redacted]");
   });
 
+  it.each(["ENCRYPTION_KEY", "STRIPE_KEY", "API_KEY", "GH_PAT", "SESSION_COOKIE", "JWT", "DB_PASS", "DB_PWD", "MYSQL_DSN", "SMTP_CREDENTIALS", "AWS_SECRET_ACCESS_KEY", "npm_config__auth"])(
+    "knows the value of %s, also when it begins with a slash",
+    (name) => {
+      for (const value of ["made-up-value", "/made/Up+value=="]) expect(redact(`it is ${value}.`, knownSecrets({ [name]: value }))).toBe("it is [redacted].");
+    },
+  );
+
+  it("takes no place of a secret for the secret, and no ordinary setting", () => {
+    const file = join(project, "key.pem");
+    writeFileSync(file, "");
+    expect(knownSecrets({ TLS_KEY: file, TOKEN_FILE: "/run/none/token", SSH_AUTH_SOCK: "/tmp/none", DESKTOP_SESSION: "ubuntu", KEYBOARD: "pc105-pl", PATH: "/usr/bin", TERM_PROGRAM: "some-terminal" })).toEqual([]);
+  });
+
+  it("knows each line of a value of several lines", () => {
+    const secrets = knownSecrets({ SIGNING_KEY: "first-made-up\nsecond-made-up" });
+    expect(redact("one: second-made-up\ntwo: first-made-up", secrets)).toBe("one: [redacted]\ntwo: [redacted]");
+  });
+
+  it("knows the whole password of an address, also with a slash or an at sign in it", () => {
+    for (const password of ["pa/ss-word", "p@ss-word"]) expect(knownSecrets({ DATABASE_URL: ["postgres://u:", "@db.example/x"].join(password) })).toContain(password);
+  });
+
+  // Whatever the check of a brief takes for a credential does not get into a log, however it is written.
+  it.each(CREDENTIAL_SAMPLES)("takes out what a brief is refused for: %s", (_name, text, secret) => {
+    // A value can stand two lines below its label, so the line right after it may go, too.
+    const clean = redact(`before\n${text}\nnext\nafter`, []);
+    expect(clean.toLowerCase()).not.toContain(secret.toLowerCase());
+    expect(clean).toMatch(/^before\n[\s\S]*\nafter$/);
+  });
+
+  it.each<[string, string]>([
+    [["postgres://u:p@ss-word1", "db.example/x is down"].join("@"), "postgres://[redacted]@db.example/x is down"],
+    [["postgres://u:pa/ss-word1", "db.example/x"].join("@"), "postgres://[redacted]@db.example/x"],
+    [["https://made-up", "github.com/a/b?x=1"].join(":@"), "https://[redacted]@github.com/a/b?x=1"],
+    [["DB_PASS", "hunter2222 is wrong"].join("="), "DB_PASS=[redacted] is wrong"],
+    [["DB_PWD", "hunter2222"].join("="), "DB_PWD=[redacted]"],
+    [["ENCRYPTION_KEY", "hunter2222"].join("="), "ENCRYPTION_KEY=[redacted]"],
+    [["SMTP_CREDENTIALS", "hunter2222"].join("="), "SMTP_CREDENTIALS=[redacted]"],
+    [["PASSWORD", "'my long 1secret value' exit"].join("="), "PASSWORD=[redacted] exit"],
+    [["passphrase", "correct horse battery"].join(": "), "passphrase: [redacted]"],
+    [`{"password":"a\\"b c","port":1}`, `{"password":[redacted],"port":1}`],
+    ["Authorization: Digest-Like abc123, next", "Authorization: [redacted], next"],
+    ["curl -u user:hunter2222 https://x.example", "[redacted]"],
+    ["sshpass -p hunter2222 ssh x", "[redacted]"],
+  ])("leaves what stands around a secret whose end is known: %j", (text, clean) => {
+    expect(redact(text, [])).toBe(clean);
+  });
+
+  it.each([" ", " RSA ", " OPENSSH ", " PGP "])("takes out a private key of the kind %j, whole or without its beginning", (kind) => {
+    const end = kind === " PGP " ? " BLOCK-----" : "-----";
+    const body = [...Array<string>(3).fill("QUJDx1y2".repeat(9).slice(0, kind === " OPENSSH " ? 70 : 64)), "QUJDx1y2"];
+    const key = [`-----BEGIN${kind}${"PRIVATE"} KEY${end}`, ...body, `-----END${kind}${"PRIVATE"} KEY${end}`];
+    expect(redact(["a", ...key, "b"].join("\n"), [])).toBe("a\n[redacted]\nb");
+    for (const cut of [key.slice(1), key.slice(2), key.slice(1, 3)]) expect(redact([...cut, "b"].join("\n"), [])).not.toContain("QUJD");
+  });
+
   it.each([
     TOKEN,
     `Authorization: Bearer ${"x1".repeat(9)}`,
@@ -126,12 +191,35 @@ describe("redaction", () => {
 
   it("takes no long time for a line without an end", () => {
     const started = performance.now();
-    for (const part of ["a", "a.", "token", "A_", "https://", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer "]) {
+    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer "]) {
       redact(part.repeat(131_072 / part.length), []);
     }
     // All of them take a tenth of a second; one that grew with the square of the length would take many seconds.
     expect(performance.now() - started).toBeLessThan(8000);
   }, 120_000);
+
+  it("leaves the ordinary output of the tools as it is", () => {
+    const hash = (name: string, form: "hex" | "base64"): string => createHash(name).update("x").digest(form);
+    const text = [
+      "src/pages/login.astro(12,3): error TS2304: Cannot find name 'password'.",
+      "dist/_astro/Login.CkT9aB2x.js   4.51 kB | gzip: 2.10 kB",
+      "  at Login (/tmp/nx-1a2b3c4d5e6f/home/Login.tsx:12:9)",
+      "  at async file:///home/jan/p/node_modules/@astrojs/check/dist/index.js:12:3",
+      "  at http://localhost:4321/@fs/home/jan/p/src/x.ts:3:1",
+      "GET http://localhost:4321/login?next=/account 404",
+      `npm error sha512-${hash("sha512", "base64")} integrity checksum failed`,
+      "npm error 404 Not Found - GET https://registry.npmjs.org/@acme%2flogin - Not found",
+      "npm error path /home/jan/nexora-projects/.nexora/tmp/1a2b3c4d5e6f/project/package.json",
+      hash("sha1", "hex"),
+      hash("sha256", "hex"),
+      `${hash("sha256", "hex")}  dist/index.html`,
+      "Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON",
+      "Missing environment variable STRIPE_KEY: set it in .env (see README.md)",
+      "Each child in a list should have a unique \"key\" prop. Check the render method of `Login`.",
+      "?? src/login/page2026.tsx",
+    ].join("\n");
+    expect(redact(text, [])).toBe(text);
+  });
 
   it("leaves an ordinary error readable, and takes out colours and control characters", () => {
     const text = "\u001b[31mError\u001b[0m: Cannot find module './token-list.js' at src/pages/index.astro:12:3\u0007\r\nexit 1";
@@ -185,6 +273,38 @@ describe("running a program", { timeout: 60_000 }, () => {
     expect(await gone()).toBe(true);
   });
 
+  /** Ends at once when it is asked to; what it started needs a moment for a program in a group of its own, as a test harness with a browser does. */
+  const HARNESS = `
+    const { spawn } = require("node:child_process"); const fs = require("node:fs");
+    if (process.argv[2] === "harness") {
+      const browser = spawn("sleep", ["600"], { detached: true, stdio: "ignore" });
+      process.on("SIGTERM", () => setTimeout(() => { process.kill(-browser.pid, "SIGKILL"); console.log("cleaned up"); process.exit(1); }, 300));
+      fs.writeFileSync("pids.tmp", String(browser.pid)); fs.renameSync("pids.tmp", "pids");
+    } else spawn(process.execPath, [__filename, "harness"], { stdio: "inherit" });
+    setInterval(() => {}, 1000);`;
+
+  it.each(["timeout", "stopped"])("gives what a program started its grace time, although the program itself ends first: %s", async (reason) => {
+    writeFileSync(join(project, "harness.cjs"), HARNESS);
+    const controller = new AbortController();
+    const running = run("node", ["harness.cjs"], { signal: controller.signal, graceMs: 20_000, ...(reason === "timeout" && { timeoutMs: 4000 }) });
+    while (!existsSync(join(project, "pids"))) await delay(10);
+    if (reason === "stopped") controller.abort();
+    const result = await running;
+    const ended = await Promise.race([gone(), delay(1000, false)]);
+    if (!ended) process.kill(Number(readFileSync(join(project, "pids"), "utf8")), "SIGKILL");
+    expect([result.reason, result.output, ended]).toEqual([reason, "cleaned up\n", true]);
+    // It does not wait for the rest of the grace time.
+    expect(result.durationMs).toBeLessThan(19_000);
+  });
+
+  it("ends what does not listen when the grace time is over, although the program itself ended first", async () => {
+    const script = `(trap '' TERM; exec sleep 600) & echo $! > pids.tmp; mv pids.tmp pids; wait`;
+    const result = await sh(script, { timeoutMs: 1000, graceMs: 300 });
+    expect(result).toMatchObject({ reason: "timeout", signal: "SIGTERM" });
+    expect(result.durationMs).toBeGreaterThanOrEqual(1290);
+    expect(await gone()).toBe(true);
+  });
+
   it("does the same when it is stopped, and at once when it already is", async () => {
     const controller = new AbortController();
     const running = sh(DEAF, { signal: controller.signal, graceMs: 200 });
@@ -193,6 +313,20 @@ describe("running a program", { timeout: 60_000 }, () => {
     expect(await running).toMatchObject({ ok: false, reason: "stopped" });
     expect(await gone()).toBe(true);
     expect(await sh("sleep 600", { signal: AbortSignal.abort() })).toMatchObject({ ok: false, reason: "stopped" });
+  });
+
+  it("leaves no listener on the signal once it has ended", async () => {
+    const { signal } = new AbortController();
+    await sh("exit 0", { signal });
+    await run("no-such-program", [], { signal });
+    expect(getEventListeners(signal, "abort")).toEqual([]);
+  });
+
+  it("says which signal ended a program, and that memory can be the reason", async () => {
+    const [crashed, killed, failed] = [await sh("kill -SEGV $$"), await sh("kill -KILL $$"), await sh("exit 3")];
+    expect(crashed).toMatchObject({ ok: false, reason: "exit", exitCode: null, signal: "SIGSEGV" });
+    expect([crashed, killed, failed].map(howItEnded)).toEqual(["ended by SIGSEGV", "ended by SIGKILL, perhaps for lack of memory", "exit code 3"]);
+    expect(howItEnded({ reason: "timeout", exitCode: null, signal: "SIGTERM" })).toBe("timeout");
   });
 
   it("ends a server that the finished program left running", async () => {

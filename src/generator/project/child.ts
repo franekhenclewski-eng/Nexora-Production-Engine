@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, symlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import { KNOWN_FORMATS } from "../../brief/credentials.js";
+import { setTimeout as delay } from "node:timers/promises";
+import { credentialsIn, KNOWN_FORMATS, loginWithPassword, SETTING_NAMES } from "../../brief/credentials.js";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -46,14 +47,17 @@ const decode = (text: string): string => {
   }
 };
 
-/** The user and the password in an address, also as they are before the encoding. */
+/** "user:password" or only the user, at the start of what follows the "://" of an address. */
+const loginOf = (rest: string): string | undefined => loginWithPassword(rest) ?? /^[^/@]{1,1000}(?=@)/.exec(rest)?.[0];
+
+/** The users and the passwords in the addresses of a value, also as they are before the encoding. */
 function addressSecrets(value: string): string[] {
-  try {
-    const { username, password } = new URL(value.includes("://") ? value : `http://${value}`);
-    return [password, username].flatMap((part) => (part === "" ? [] : [part, decode(part)]));
-  } catch {
-    return [];
-  }
+  const addresses = (value.includes("://") ? value : `http://${value}`).matchAll(/:\/\/(\S+)/g);
+  return [...addresses].flatMap(([, rest = ""]) => {
+    const login = loginOf(rest) ?? "";
+    const colon = login.includes(":") ? login.indexOf(":") : login.length;
+    return [login.slice(colon + 1), login.slice(0, colon)].flatMap((part) => (part === "" ? [] : [part, decode(part)]));
+  });
 }
 
 export interface ChildEnvironmentOptions {
@@ -73,7 +77,9 @@ export interface ChildEnvironmentOptions {
  * ~/.gitconfig and ~/.netrc are not found through it. This is no sandbox: a program that knows the real path can read it.
  */
 export function childEnvironment({ folder, source, home, network }: ChildEnvironmentOptions): Record<string, string> {
-  const browsers = join(home, process.platform === "darwin" ? "Library/Caches" : ".cache", "ms-playwright");
+  // A relative path, as with an empty HOME, would lead into the project.
+  const inHome = (...parts: string[]): string | undefined => (isAbsolute(home) ? join(home, ...parts) : undefined);
+  const browsers = inHome(process.platform === "darwin" ? "Library/Caches" : ".cache", "ms-playwright");
   const chosen = source["PLAYWRIGHT_BROWSERS_PATH"] ?? "";
   const registry = source["npm_config_registry"] ?? "";
   const env: Env = {
@@ -81,7 +87,7 @@ export function childEnvironment({ folder, source, home, network }: ChildEnviron
     PATH: [join(folder, "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter),
     HOME: join(folder, "home"),
     TMPDIR: join(folder, "tmp"),
-    PLAYWRIGHT_BROWSERS_PATH: isAbsolute(chosen) ? chosen : existsSync(browsers) ? browsers : undefined,
+    PLAYWRIGHT_BROWSERS_PATH: isAbsolute(chosen) ? chosen : browsers !== undefined && existsSync(browsers) ? browsers : undefined,
     // No prompt, no watch mode, no colours, no telemetry.
     CI: "1",
     NO_COLOR: "1",
@@ -96,7 +102,7 @@ export function childEnvironment({ folder, source, home, network }: ChildEnviron
     npm_config_logs_max: "0",
     ...(network && {
       // Every package is checked against the lockfile's hash, so the shared download cache cannot change one.
-      npm_config_cache: source["npm_config_cache"] ?? join(home, ".npm"),
+      npm_config_cache: source["npm_config_cache"] ?? inHome(".npm"),
       // A company's mirror and certificate, as npm hands them to its scripts; not an address with a user in it.
       npm_config_registry: addressSecrets(registry).length === 0 ? registry : undefined,
       npm_config_cafile: source["npm_config_cafile"],
@@ -105,28 +111,38 @@ export function childEnvironment({ folder, source, home, network }: ChildEnviron
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== ""));
 }
 
-const SECRET_NAME = /token|secret|passw|passphrase|(?:^|_)pass(?:$|_)|(?:^|_)pwd$|credential|api_?key|private_?key|access_?key|(?:^|_)auth(?:$|_)/i;
+const SECRET_NAME = new RegExp(`token|secret|passw|passphrase|credential|cookie|jwt|(?:api|private|access)_?key|(?:^|_)(?:${SETTING_NAMES}|PAT|AUTH|DSN)(?:$|_)`, "i");
+/** Whether a value is the place of a secret, not the secret: many secrets, too, begin with "/". */
+const isPlace = (name: string, value: string): boolean => isAbsolute(value) && (/(?:sock|file|path|dir)$/i.test(name) || existsSync(value));
 
 /** The values that the engine's own environment holds under a secret-looking name or inside an address. */
 export function knownSecrets(source: Env): string[] {
   const found = Object.entries(source).flatMap(([name, value = ""]) => [
     ...(/proxy$/i.test(name) || value.includes("://") ? addressSecrets(value) : []),
-    ...(SECRET_NAME.test(name) && !isAbsolute(value) ? [value, ...value.split(/\r?\n/)] : []),
+    ...(SECRET_NAME.test(name) && !isPlace(name, value) ? [value, ...value.split(/\r?\n/)] : []),
   ]);
   // Shorter ones would blot out ordinary words.
   return [...new Set(found)].filter((value) => value.length >= 6).sort((a, b) => b.length - a.length);
 }
 
 const REDACTED = "[redacted]";
-/** Forms of secrets in an output. Lengths are bounded: a line can be as long as the whole output. */
+/** A setting: its name up to the value, which stands in quotation marks or is what `bare` matches. */
+const setting = (name: string, bare: string, flags: string): RegExp =>
+  new RegExp(String.raw`(${name}["']?[^\S\n]{0,4}[:=][^\S\n]{0,4})(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|${bare})`, flags);
+/** A name in any writing that has one of the words in it. */
+const named = (words: string): string => `(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}?(?:${words})[A-Za-z0-9_-]{0,32}`;
+/** Secrets whose end is known, so that the rest of the line stays. Lengths are bounded: a line can be as long as the whole output. */
 const SECRET_FORMS: readonly [RegExp, string][] = [
-  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|$)/g, REDACTED],
-  [/\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@]{1,1000}@/gi, `$1${REDACTED}@`],
+  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g, REDACTED],
+  // The rest of a private key whose first line was cut off: up to its last line, and lines as long as the tools make them.
+  [/^(?:[A-Za-z0-9+/=]{1,76}\n){1,200}(?=-----END [A-Z ]{0,40}PRIVATE KEY)/gm, `${REDACTED}\n`],
+  [/^(?![0-9a-f]+$)(?:[A-Za-z0-9+/]{64}|[A-Za-z0-9+/]{70}|[A-Za-z0-9+/]{76})$/gm, REDACTED],
   [new RegExp(`${KNOWN_FORMATS.source}[A-Za-z0-9._~+/=-]*`, "g"), REDACTED],
-  [/\b((?:proxy-)?authorization["']?\s*[:=]\s*["']?)(?:(?:basic|bearer|token)\s+)?[^\s"',]+/gi, `$1${REDACTED}`],
-  [/((?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}?(?:token|secret|password|passwd|api[_-]?key|private[_-]?key|access[_-]?key|_auth)[A-Za-z0-9_-]{0,32}["']?\s{0,4}[:=]\s{0,4}["']?)[^\s"',;]{6,}/gi, `$1${REDACTED}`],
-  // The rest of a private key whose first line was cut off.
-  [/^[A-Za-z0-9+/]{64}={0,2}$/gm, REDACTED],
+  [/\b((?:proxy-)?authorization["']?\s{0,4}[:=]\s{0,4}["']?)(?:[\w-]{1,20} {1,3})?[^\s"',]+/gi, `$1${REDACTED}`],
+  // A password can hold spaces.
+  [setting(named("passw(?:or)?d|passphrase"), String.raw`[^\n]{4,}`, "gi"), `$1${REDACTED}`],
+  [setting(named("token|secret|api[_-]?key|private[_-]?key|access[_-]?key|_auth"), String.raw`[^\s"']{6,}`, "gi"), `$1${REDACTED}`],
+  [setting(`(?<![A-Za-z0-9])[A-Z][A-Z0-9_]{0,64}_(?:${SETTING_NAMES})`, String.raw`[^\s"']{4,}`, "g"), `$1${REDACTED}`],
 ];
 
 /** A text fit for a log or a report: known values and known forms of secrets, colours and control characters taken out. */
@@ -136,18 +152,34 @@ export function redact(text: string, secrets: readonly string[]): string {
   // eslint-disable-next-line no-control-regex -- as above
   clean = clean.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
   for (const secret of secrets) clean = clean.replaceAll(secret, REDACTED);
+  clean = clean.replace(/:\/\/((?:(?!:\/\/)\S){1,2000})/g, (address, rest: string) => {
+    const login = loginOf(rest);
+    return login === undefined ? address : `://${REDACTED}${rest.slice(login.length)}`;
+  });
   for (const [form, replacement] of SECRET_FORMS) clean = clean.replace(form, replacement);
-  return clean;
+  // What else the check of a brief takes for a credential. It does not say where that ends, so the whole line goes.
+  const lines = clean.split("\n");
+  for (const { line, last } of credentialsIn(clean.replaceAll(REDACTED, "…"))) lines.fill(REDACTED, line - 1, last);
+  return lines.join("\n");
 }
 
 export interface ChildResult {
   ok: boolean;
-  /** "exit": it ended by itself, `exitCode` says how. */
+  /** "exit": it ended by itself, `exitCode` or `signal` says how. */
   reason: "exit" | "timeout" | "stopped" | "not-started";
   exitCode: number | null;
+  /** The signal that ended it; null when it ended with an exit code. */
+  signal: NodeJS.Signals | null;
   durationMs: number;
   /** The end of stdout and stderr together, redacted. */
   output: string;
+}
+
+/** How a program ended, for a message. */
+export function howItEnded({ reason, exitCode, signal }: Pick<ChildResult, "reason" | "exitCode" | "signal">): string {
+  if (reason !== "exit") return reason;
+  if (signal === null) return `exit code ${exitCode}`;
+  return `ended by ${signal}${signal === "SIGKILL" ? ", perhaps for lack of memory" : ""}`;
 }
 
 export interface ChildOptions {
@@ -159,11 +191,14 @@ export interface ChildOptions {
   secrets?: readonly string[];
   input?: string;
   maxOutputBytes?: number;
-  /** Time between asking the processes to end and ending them. */
+  /** Time that a stop or the time limit leaves the processes to end by themselves. */
   graceMs?: number;
 }
 
-/** Runs a program without a shell, in a process group of its own that is ended with it. */
+/**
+ * Runs a program without a shell, in a process group of its own that is ended with it: at once when the program has ended
+ * by itself, after the grace time when it was stopped.
+ */
 export function runChild(file: string, args: readonly string[], options: ChildOptions): Promise<ChildResult> {
   const { cwd, env, timeoutMs, signal, secrets = [], input, maxOutputBytes = 64 * 1024, graceMs = 3000 } = options;
   const started = performance.now();
@@ -171,39 +206,38 @@ export function runChild(file: string, args: readonly string[], options: ChildOp
     let output = Buffer.alloc(0);
     let cut = false;
     let reason: ChildResult["reason"] = "exit";
-    let killer: NodeJS.Timeout | undefined;
-    let drain: NodeJS.Timeout | undefined;
     const child = spawn(file, args, { cwd, env, detached: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 
-    /** Ends the program and everything it started that did not leave its group. */
-    const kill = (name: NodeJS.Signals): void => {
-      if (child.pid === undefined) return;
+    /** Signals the program and everything it started that did not leave its group; false when nothing of it is left. */
+    const kill = (name: NodeJS.Signals | 0): boolean => {
+      if (child.pid === undefined) return false;
       try {
-        process.kill(-child.pid, name);
+        return process.kill(-child.pid, name);
       } catch {
-        // Nothing of the group is left.
+        return false;
       }
     };
-    const stop = (why: "timeout" | "stopped"): void => {
-      if (reason !== "exit") return;
+    /** Ends the group once its grace time is over. The program itself can end first: what it started has the same time. */
+    const stop = async (why: "timeout" | "stopped"): Promise<void> => {
       reason = why;
       kill("SIGTERM");
-      killer = setTimeout(() => kill("SIGKILL"), graceMs);
+      for (const asked = performance.now(); performance.now() - asked < graceMs && kill(0); ) await delay(20);
+      kill("SIGKILL");
     };
-    const onAbort = (): void => stop("stopped");
-    const timer = setTimeout(() => stop("timeout"), timeoutMs);
+    // Only the first of the two counts.
+    let stopping: Promise<void> | undefined;
+    const onAbort = (): void => void (stopping ??= stop("stopped"));
+    const timer = setTimeout(() => (stopping ??= stop("timeout")), timeoutMs);
     /** From here on neither the time limit nor a stop changes the result. */
     const settle = (): void => {
-      for (const timeout of [timer, killer]) clearTimeout(timeout);
+      clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
     };
-    // A promise settles once: what calls this a second time changes nothing.
-    const finish = (exitCode: number | null, note = ""): void => {
-      clearTimeout(drain);
+    const finish = (exitCode: number | null, endedBy: NodeJS.Signals | null, note = ""): void => {
       let text = output.subarray(-maxOutputBytes).toString("utf8");
       // The first line may begin in the middle of a secret that is then not recognized: it goes.
       if (cut || output.length > maxOutputBytes) text = `[the beginning was left out]\n${text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : text.slice(4096)}`;
-      done({ ok: reason === "exit" && exitCode === 0, reason, exitCode, durationMs: Math.round(performance.now() - started), output: redact(text + note, secrets) });
+      done({ ok: reason === "exit" && exitCode === 0, reason, exitCode, signal: endedBy, durationMs: Math.round(performance.now() - started), output: redact(text + note, secrets) });
     };
 
     const take = (chunk: Buffer): void => {
@@ -218,19 +252,21 @@ export function runChild(file: string, args: readonly string[], options: ChildOp
       if (child.pid !== undefined) return;
       reason = "not-started";
       settle();
-      finish(null, `${basename(file)} could not be started (${error.code ?? "unknown error"})`);
+      finish(null, null, `${basename(file)} could not be started (${error.code ?? "unknown error"})`);
     });
-    child.on("exit", (code) => {
+    const closed = new Promise<void>((resolve) => child.on("close", () => resolve()));
+    child.on("exit", (code, endedBy) => {
       settle();
-      // What it left running (a preview server) ends with it.
-      kill("SIGKILL");
-      child.on("close", () => finish(code));
-      // "close" waits for whoever holds the pipes, also for a process that left the group.
-      drain = setTimeout(() => {
+      void (async () => {
+        await stopping;
+        // What it left running (a preview server) ends with it.
+        kill("SIGKILL");
+        // "close" waits for whoever holds the pipes, also for a process that left the group.
+        await Promise.race([closed, delay(2000, undefined, { ref: false })]);
         child.stdout?.destroy();
         child.stderr?.destroy();
-        finish(code);
-      }, 2000);
+        finish(code, endedBy);
+      })();
     });
     // A program that ends without reading its input is no error of its own.
     child.stdin?.on("error", () => undefined);

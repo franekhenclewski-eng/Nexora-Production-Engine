@@ -8,6 +8,8 @@
  * reads like a description passes. The rule for the author stays: never write one into a brief.
  *
  * Every pattern reads a bounded window, so the time grows with the length of the text.
+ *
+ * The generator takes out of its logs what is found here (src/generator/project/child.ts), whole lines for the same reason.
  */
 
 /** What was found, for the message. */
@@ -65,8 +67,10 @@ const COMMAND =
 
 const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY/;
 
+/** The last word in the name of a setting that holds a credential. */
+export const SETTING_NAMES = "PASS|PASSWORD|PWD|KEY|SECRET|TOKEN|CREDENTIALS";
 /** "DB_PASSWORD=…", "STRIPE_SECRET_KEY: …", "PGPASSWORD=…": a setting with a value of four or more characters. */
-const SETTING = /(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,30}(?:_[A-Z0-9]{1,30}){0,6}_(?:PASS|PASSWORD|PWD|KEY|SECRET|TOKEN|CREDENTIALS)|PGPASSWORD)\s{0,3}[=:]\s{0,3}["']?[^\s"'<[{$]{4}/;
+const SETTING = new RegExp(`(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,30}(?:_[A-Z0-9]{1,30}){0,6}_(?:${SETTING_NAMES})|PGPASSWORD)\\s{0,3}[=:]\\s{0,3}["']?[^\\s"'<[{$]{4}`);
 
 /** Reserved characters written as %3A, %40 and %2F. */
 const decoded = (text: string): string => text.replace(/%3a/gi, ":").replace(/%40/g, "@").replace(/%2f/gi, "/");
@@ -78,15 +82,21 @@ const ADDRESS_KEY =
 const SECRET_ADDRESS =
   /hooks\.slack\.com\/services\/\w{1,20}\/\w{1,20}\/\w{8}|discord(?:app)?\.com\/api\/webhooks\/\d{1,30}\/[\w-]{8}|(?:Account|SharedAccess)Key=[A-Za-z0-9+/]{16}/;
 
+/**
+ * "user:password" at the start of what follows the "://" of an address, also with "/" or "@" in the password. The colon
+ * stands before any slash; "example.com:8080/@name" is a port and a path.
+ */
+export function loginWithPassword(rest: string): string | undefined {
+  const login = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
+  return /^[^/:]{0,200}:./.test(login) && !/^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d{1,5}(?:[/?#,;]|$)/.test(login) ? login : undefined;
+}
+
 /** "https://user:password@host", also with a slash, a comma or an "@" in the password, and with an e-mail address as the user. */
 function addressWithPassword(line: string): boolean {
   if (ADDRESS_KEY.test(line) || SECRET_ADDRESS.test(line)) return true;
   for (const text of new Set([line, decoded(line)])) {
     for (const match of text.matchAll(/:\/\/(\S{1,2000})/g)) {
-      const rest = match[1] ?? "";
-      const user = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
-      // The colon stands before any slash; "example.com:8080/@name" is a port and a path.
-      if (/^[^/:]{0,200}:./.test(user) && !/^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d{1,5}(?:[/?#,;]|$)/.test(user)) return true;
+      if (loginWithPassword(match[1] ?? "") !== undefined) return true;
     }
     // The same without "https://": the password must look like one ("mailto:", "Rezerwacje:" are no logins).
     for (const match of text.matchAll(/(?<!\S)(?!(?:mailto|e-?mail|mail|kontakt|contact|adres|address|rodo|iod|rezerwacje|bookings?):)[\w.-]{1,60}:(?!\/\/)([^\s@]{4,200})@[\w-]{1,60}\.\w/gi)) {
@@ -404,32 +414,37 @@ const passOfLogin = (line: string, neighbours: readonly string[]): boolean => {
 
 const CELL_LABEL = new RegExp(`^["'*\\s]*(?:${PASSWORD})["'*\\s]*$`, "iu");
 
-/** The first line whose cell under the heading "Password" holds one, in a table or a pasted sheet; undefined when none does. */
-function passwordCell(lines: readonly string[]): number | undefined {
+/** The lines whose cell under the heading "Password" holds one, in a table or a pasted sheet. */
+function passwordCells(lines: readonly string[]): number[] {
+  const found: number[] = [];
   let column: { separator: string; index: number } | undefined;
   for (const [number, line] of lines.entries()) {
     if (line.trim() === "") {
       column = undefined;
       continue;
     }
-    if (column !== undefined && isComplex((line.split(column.separator)[column.index] ?? "").trim())) return number;
+    if (column !== undefined && isComplex((line.split(column.separator)[column.index] ?? "").trim())) found.push(number);
     for (const separator of ["\t", "|", ";", ","]) {
       const cells = line.includes(separator) ? line.split(separator) : [];
       const index = cells.findIndex((cell) => cell.length <= 40 && CELL_LABEL.test(cell));
       if (index !== -1) column = { separator, index };
     }
   }
-  return undefined;
+  return found;
 }
 
-/** The first credential the text seems to hold, or undefined. */
-export function findCredential(text: string): CredentialFinding | undefined {
+/**
+ * Every credential the text seems to hold, in the order of the lines. `last` is the last line it can stand on: a label can
+ * have its value in one of the next two lines that are not empty.
+ */
+export function credentialsIn(text: string): (CredentialFinding & { last: number })[] {
   // The same letters however they were typed: composed, with a soft hyphen inside a word, or with a full-width colon.
   const lines = text.normalize("NFC").replaceAll("\u00ad", "").replaceAll("\uff1a", ":").split("\n");
+  const found: (CredentialFinding & { last: number })[] = [];
   let next = "";
   let afterNext = "";
-  const cell = passwordCell(lines);
-  let found: CredentialFinding | undefined = cell === undefined ? undefined : { line: cell + 1, kind: "a password or a key" };
+  let nextAt = 0;
+  let afterNextAt = 0;
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index] ?? "";
     if (line.trim() === "") continue;
@@ -444,12 +459,21 @@ export function findCredential(text: string): CredentialFinding | undefined {
           : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
-    if (kind !== undefined && index + 1 <= (found?.line ?? Infinity)) found = { line: index + 1, kind };
+    if (kind !== undefined) {
+      const isBelow = kind === "a password or a key" && labelled(line, next, afterNext) && !labelled(line, "", "");
+      found.push({ line: index + 1, kind, last: isBelow ? Math.max(nextAt, afterNextAt) : index + 1 });
+    }
     afterNext = next;
     next = line;
+    afterNextAt = nextAt;
+    nextAt = index + 1;
   }
-  return found;
+  found.push(...passwordCells(lines).map((row) => ({ line: row + 1, kind: "a password or a key" as const, last: row + 1 })));
+  return found.sort((a, b) => a.line - b.line);
 }
+
+/** The first credential the text seems to hold, or undefined. */
+export const findCredential = (text: string): CredentialFinding | undefined => credentialsIn(text)[0];
 
 export const NO_CREDENTIALS =
   "A brief must hold none, because the plan and the report repeat it: remove it, and give it only when a workflow asks for that access, never in a brief. If it is none, word it differently, for example 'slogan' instead of 'hasło'.";
