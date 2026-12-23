@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 import { inline } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 import type { Scaffold } from "./scaffold.js";
@@ -29,11 +29,11 @@ interface Manifest {
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
-/** Paths of the files below a template folder, with "/". Every file counts, so a test compares them with what Git tracks. */
+/** Paths of the files below a template folder. Every file counts, so a test compares them with what Git tracks. */
 export function templateFiles(folder: string): string[] {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
-    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join("/"));
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)));
 }
 
 /** The text with its one occurrence of `literal` replaced; by a function, as "$&" in a string would be read as a pattern. */

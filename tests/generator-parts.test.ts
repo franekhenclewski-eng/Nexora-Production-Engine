@@ -397,7 +397,7 @@ describe("renderGenerationReport", () => {
   it("shows a generated project with its place, commit and checks", () => {
     const report = renderGenerationReport(GENERATED);
     expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
-    for (const part of ["- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "21.3 s", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
+    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
     expect(report).not.toMatch(/## (?:Problem|Warnings)/);
     expect(renderGenerationReport({ ...GENERATED, stack: GENERATED.stack && { ...GENERATED.stack, runtime: "server" } })).toContain("(framework `7.5.3`, server)");
   });

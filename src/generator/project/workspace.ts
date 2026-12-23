@@ -90,8 +90,11 @@ export interface ProjectWorkspace {
   readonly files: readonly string[];
   /** Writes a new file. Refuses a path that leaves the project, one that exists, and one that differs only in case. */
   write(path: string, content: string | Uint8Array, options?: { executable?: boolean }): void;
-  /** Keeps the end of a log that the project's programs wrote, redacted, as `<name>.log` in the results; none that a link leads to. */
-  keepLog(name: string, file: string): void;
+  /**
+   * Keeps the end of a log that the project's programs wrote, redacted, as `<name>.log` in the results, and returns it; ""
+   * when there is none or a link leads to it.
+   */
+  keepLog(name: string, file: string): string;
   /**
    * Runs a program (npm, node, git or one of the system) in the project's folder with an environment of its own. "git" is
    * the engine's, whatever the project's programs have put into their folders. What still runs when `build` has settled is
@@ -366,7 +369,9 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
     },
     keepLog(name, file) {
       const at = plainFile(project, file);
-      if (at !== undefined) keep(name, readLog(at, MAX_LOG_BYTES, secrets));
+      const text = at === undefined ? "" : readLog(at, MAX_LOG_BYTES, secrets);
+      keep(name, text);
+      return text;
     },
     run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
       const running = (async () => {

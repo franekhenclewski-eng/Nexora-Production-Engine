@@ -273,7 +273,8 @@ and `_eslint.config.js`.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
-result is a failure; the problem then says how the checks ended and has the last lines of their output. The engine follows no
+result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
+failed check are the last lines of its redacted log, or what the harness says where the check has none. The engine follows no
 link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
 does not contradict itself: its schema ties the status to the other fields.
 
@@ -383,9 +384,11 @@ group outlives the run unless the one that started it ends it in that time, and 
 with SIGKILL or ended at once by a second Ctrl-C. One that leaves its group on purpose, to change files between two steps of
 the engine, is not defended against: the checks are the project's own templates and the packages of its lockfile. Of the
 generated files only the content and the executable bit are compared: an empty folder, another mode or a second hard link that
-a check leaves is not noticed; the project's folder itself is closed to other users. A secret without a known form, a telling name or a place in the engine's environment is not recognized in a log.
-A list of passwords is recognized by its first value, so not when that is a plain word after a name; and its entries without a
-mark ("jan: …") end at an empty line.
+a check leaves is not noticed; the project's folder itself is closed to other users. A secret without a known form, a
+telling name or a place in the engine's environment is not recognized in a log. A list of passwords is recognized by its
+first value, so not when that is a plain word after a name; and its entries without a mark ("jan: …") end at an empty line.
+Of a failed check the harness prints only the last 40 lines: a secret whose label stands just above them stays in
+`verify.log`, and in the problem when the harness then ends without a result.
 
 ### Assessment of `buildPlan`
 

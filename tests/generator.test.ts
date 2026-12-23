@@ -14,9 +14,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { EXIT_BLOCKED, EXIT_ERROR, EXIT_OK, main } from "../src/cli.js";
 import type * as Generate from "../src/generator/generate.js";
 import type * as Child from "../src/generator/project/child.js";
-import { HARNESS_CHECKS } from "../src/generator/result.js";
+import { HARNESS_CHECKS, MAX_DETAILS } from "../src/generator/result.js";
 import type { GenerateOptions, GenerationResult, ProjectPlan } from "../src/index.js";
-import { buildPlan, digestPlan, generateProject, GenerationResultSchema, loadBriefFile, METADATA_FILE, ProjectMetadataSchema } from "../src/index.js";
+import { buildPlan, digestPlan, ENGINE_VERSION, generateProject, GenerationResultSchema, loadBriefFile, METADATA_FILE, ProjectMetadataSchema } from "../src/index.js";
 import type { Behaviour } from "./generator-scaffold.js";
 import { behaving, COMMON_FILES, testScaffold } from "./generator-scaffold.js";
 
@@ -182,7 +182,8 @@ describe("a project that is made", RUNS, () => {
       secrets: { ignored: true, variables: ["CONTENT_KEY"] },
     });
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
-    expect(result.checks[0]).toMatchObject({ id: "install", details: [] });
+    expect(result.checks[0]?.id).toBe("install");
+    expect(result.checks.flatMap(({ details }) => details)).toEqual([]);
     expect(result.checks[0]?.durationMs).toBeGreaterThan(0);
     expect(result.durationMs).toBeGreaterThan(result.checks[0]?.durationMs ?? 0);
     expect(steps.map((step) => step.split(" ")[0])).toEqual(["Writing", "Installing", "Checking"]);
@@ -221,6 +222,7 @@ describe("a project that is made", RUNS, () => {
     // A second run leaves it alone.
     const again = await generate(bakery);
     expect(again).toMatchObject({ status: "failed", problem: { code: "project-exists" }, destination: { created: false } });
+    expect(again.generationId).not.toBe(result.generationId);
     expect(again.problem?.message).toMatch(/already generated from this plan; nothing was changed/);
     expect(git("rev-parse", "HEAD")).toBe(result.commit);
     expect(JSON.parse(readFileSync(join(results, "result.json"), "utf8"))).toEqual(result);
@@ -233,6 +235,24 @@ describe("a project that is made", RUNS, () => {
     const { status, warnings } = await generate(plan, { dryRun: true });
     expect(status).toBe("would-generate");
     expect(warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
+  });
+
+  it("keeps the warnings of the plan once it is made, and says what its stack and its run were", async () => {
+    programs.ci = () => ({});
+    programs.run = harness();
+    const plan = examplePlan("en-outdoor-shop.yaml", (brief) => {
+      brief.constraints = { mustUse: ["Shopify", "Sanity"], hosting: "home.pl", deadline: "2026-01-02", preferredStack: "Astro" };
+    });
+    const result = await generate(plan, { node: "v24.16.1" });
+    expect(result).toMatchObject({
+      status: "generated-with-warnings",
+      problem: null,
+      engineVersion: ENGINE_VERSION,
+      node: "v24.16.1",
+      plan: { schemaVersion: plan.schemaVersion },
+      stack: { runtime: "server", cmsId: "sanity", commerceId: "shopify", hosting: { status: "unconfirmed" } },
+    });
+    expect(result.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
   });
 
   it("warns about a deadline only once its day is over, and about what stands above the projects", async () => {
@@ -295,7 +315,7 @@ describe("a project that is not good is not made", RUNS, () => {
     const result = await generate(bakery, {}, { print: `value ${PLANTED}`, fail: ["build"] });
     expect(result).toMatchObject({ status: "failed", commit: null, destination: { created: false }, problem: { code: "checks-failed" } });
     expect(statusOf(result)).toMatchObject({ install: "passed", test: "passed", build: "failed", links: "skipped", responsive: "skipped" });
-    expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["build says no value [redacted]"]);
+    expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["value [redacted]"]);
     expectNoProject();
     expect(JSON.parse(readFileSync(join(result.results ?? "", "result.json"), "utf8"))).toEqual(result);
     expect(JSON.stringify(result)).not.toContain(PLANTED);
@@ -399,6 +419,19 @@ describe("a project that is not good is not made", RUNS, () => {
     const saved = readFileSync(join(result.results ?? "", "result.json"), "utf8");
     for (const word of words) expect(JSON.stringify(result) + saved, word).not.toContain(word);
     expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["error in page", "[redacted]", "[redacted]"]);
+  });
+
+  it("details that begin below the label of a secret: they are taken from the redacted log", async () => {
+    programs.ci = () => ({});
+    const frames = Array.from({ length: MAX_DETAILS - 1 }, (_, index) => `at frame ${index + 1}`);
+    const lines = ["Connecting. DB password:", "Sommer-Regen", ...frames];
+    programs.run = harness({ test: lines.slice(-MAX_DETAILS), lint: ["no log"] }, (folder) => writeFileSync(join(folder, ".harness/test.log"), lines.join("\n")));
+    const result = await generate(bakery);
+    const { details = [], log } = result.checks.find(({ id }) => id === "test") ?? {};
+    expect(details).toEqual(readFileSync(log ?? "", "utf8").split("\n").slice(-MAX_DETAILS));
+    expect([details[0], details.at(-1)]).toEqual(["[redacted]", frames.at(-1)]);
+    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["no log"]);
+    expect(holding(base, "Sommer-Regen")).toEqual([]);
   });
 
   it("a detail of several lines counts as so many, of which forty stay", async () => {

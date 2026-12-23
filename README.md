@@ -94,11 +94,11 @@ npm run nexora -- generate out/projects/<slug>/plan.json [--projects-root <dir>]
   refused, and nothing that exists is replaced.
 - **What it does:** it plans the embedded brief again and compares, chooses the scaffold, writes the files, installs the exact
   packages of the lockfile, runs the project's own checks and commits. Only then does the project get its place.
-- **`--dry-run`** checks the plan, the stack, the Node.js version, the place and the names of the files, and writes and
-  runs nothing.
-- **Output:** the report, or with `--format json` the result, goes to stdout; the steps and the problem go to stderr. After
-  a run that got as far as the installation, the result and the redacted logs also stay in `.nexora/results/<slug>/` of the
-  projects folder. `npm run` prints its own lines first; `npm run -s` leaves them out.
+- **`--dry-run`** checks the plan, the stack, the Node.js version, Git, the place and the names of the files, and writes
+  and runs nothing.
+- **Output:** the report, or with `--format json` the result, goes to stdout; the steps and the problem go to stderr.
+  Once the installation or a check has printed something, the result and the redacted logs also stay in
+  `.nexora/results/<slug>/` of the projects folder. `npm run` prints its own lines first; `npm run -s` leaves them out.
 - **Exit codes:** 0 made (or a dry run without a problem), 2 the plan is blocked or its stack is refused, 1 anything else.
 - **Needs:** Linux or macOS (on Windows WSL), Git, Node.js 24 from 24.16 on, and a browser for the project's width check.
 

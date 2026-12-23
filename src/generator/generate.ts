@@ -91,7 +91,7 @@ function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId }, prof
 const endingOf = (result: ChildResult, limitMs: number): string => (result.reason === "timeout" ? `ended after ${limitMs / 60_000} minutes` : howItEnded(result));
 
 /** The end of the output of a program, which mostly says why it failed. */
-const lastLines = ({ output }: ChildResult): string[] => output.split("\n").filter((line) => line.trim() !== "").slice(-MAX_DETAILS);
+const lastLines = (output: string): string[] => output.split("\n").filter((line) => line.trim() !== "").slice(-MAX_DETAILS);
 
 /** The result that the harness wrote, or why there is none to trust. */
 function harnessResult(workspace: ProjectWorkspace, exitCode: number | null): ReturnType<typeof readHarnessResult> {
@@ -106,17 +106,21 @@ function harnessResult(workspace: ProjectWorkspace, exitCode: number | null): Re
 async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgress: (step: string) => void): Promise<void> {
   onProgress("Installing the packages");
   const install = await workspace.run("npm", ["ci", "--ignore-scripts", "--no-workspaces"], { timeoutMs: INSTALL_LIMIT_MS, network: true, log: "install" });
-  checks.push({ id: "install", status: install.ok ? "passed" : "failed", durationMs: install.durationMs, details: install.ok ? [] : lastLines(install), log: null });
+  checks.push({ id: "install", status: install.ok ? "passed" : "failed", durationMs: install.durationMs, details: install.ok ? [] : lastLines(install.output), log: null });
   if (!install.ok) throw new GenerationProblem("install-failed", `The packages could not be installed (${endingOf(install, INSTALL_LIMIT_MS)})`);
 
   onProgress("Checking the project: types, lint, tests, build, links, widths");
   const verify = await workspace.run("npm", ["run", "verify"], { timeoutMs: HARNESS_LIMIT_MS, log: "verify" });
-  for (const id of HARNESS_CHECKS) workspace.keepLog(id, `${HARNESS_FOLDER}/${id}.log`);
+  const logs = new Map(HARNESS_CHECKS.map((id) => [id, workspace.keepLog(id, `${HARNESS_FOLDER}/${id}.log`)]));
   const how = endingOf(verify, HARNESS_LIMIT_MS);
-  if (verify.reason !== "exit") throw new GenerationProblem("checks-not-finished", `The checks did not finish (${how})`, lastLines(verify));
+  if (verify.reason !== "exit") throw new GenerationProblem("checks-not-finished", `The checks did not finish (${how})`, lastLines(verify.output));
   const harness = harnessResult(workspace, verify.exitCode);
-  if (!harness.ok) throw new GenerationProblem("harness-result-invalid", `The checks left no result that can be trusted (${how})`, [...harness.problems, ...lastLines(verify)]);
-  checks.push(...harness.checks.map((result) => ({ ...result, log: null })));
+  if (!harness.ok) throw new GenerationProblem("harness-result-invalid", `The checks left no result that can be trusted (${how})`, [...harness.problems, ...lastLines(verify.output)]);
+  for (const { id, status, durationMs, details } of harness.checks) {
+    // The harness gives the end of the log. Taken from the redacted log it lacks a secret whose label stands above that end.
+    const end = status === "failed" ? lastLines(logs.get(id) ?? "") : [];
+    checks.push({ id, status, durationMs, details: end.length > 0 ? end : details, log: null });
+  }
   const failed = harness.checks.filter(({ status }) => status !== "passed");
   if (failed.length > 0) throw new GenerationProblem("checks-failed", `Not every check passed: ${failed.map(({ id, status }) => `${id} ${status}`).join(", ")}`);
 }

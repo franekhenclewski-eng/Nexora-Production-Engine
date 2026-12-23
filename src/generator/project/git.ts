@@ -108,12 +108,11 @@ function changedFiles({ path: project, files }: ProjectWorkspace, before: Staged
   });
 }
 
-/** What Git says nothing about: whatever is named .git below the root, and pipes, sockets and devices. */
+/** What Git says nothing about: whatever is named .git, and pipes, sockets and devices. */
 function unseenByGit(project: string): string[] {
   return atFileSystem("Cannot look through the project", () => entriesIn(project))
     .filter((entry) => entry.name.toLowerCase() === ".git" || !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()))
-    .map(({ parentPath, name }) => relative(project, join(parentPath, name)))
-    .filter((path) => path !== ".git");
+    .map(({ parentPath, name }) => relative(project, join(parentPath, name)));
 }
 
 /** The files that are neither staged nor covered by the .gitignore in the root; one in a folder is itself a file that is left. */
