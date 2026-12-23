@@ -11,6 +11,7 @@ import { ProjectPlanSchema } from "../src/plan/schema.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
 import { hostId, hostRuns, isHostingProvider, KNOWN_HOSTS } from "../src/knowledge/hosting.js";
 import { KEBAB_CASE_ID } from "../src/knowledge/identifiers.js";
+import { nameReader } from "../src/knowledge/names.js";
 import { platformId, SITE_HOSTS } from "../src/knowledge/platforms.js";
 import { providerIds, providerTermId } from "../src/knowledge/providers.js";
 import { PLATFORM_NAMES } from "../src/stack/select.js";
@@ -158,7 +159,10 @@ describe("stack ids", () => {
     expect(plan(constraints).stack).toMatchObject({ frameworkId, backendId });
   });
 
-  it.each(["headless CMS like Sanity", "like Shopify", "Shopify-like shop", "WordPress-like CMS"])(
+  it.each([
+    "headless CMS like Sanity", "like Shopify", "Shopify-like shop", "WordPress-like CMS",
+    "No Strapi like Sanity", "Instead of Strapi like Sanity", // the "i" of "Strapi" is not "I like"
+  ])(
     "%s names an example: no id, and the plan asks",
     (preferredStack) => {
       const made = plan({ preferredStack }, [...SHOP, "Blog"]);
@@ -167,6 +171,11 @@ describe("stack ids", () => {
       expect(gap(made, "preferred-stack-unclear")?.question).toContain(preferredStack);
     },
   );
+
+  it("a spelling two names share is refused when the list is read", () => {
+    const names = [{ id: "one", terms: ["php", "one"] }, { id: "two", terms: ["php"] }];
+    expect(() => nameReader(names, new Set())).toThrow('"php" is a spelling of both one and two');
+  });
 
   it.each(["We like Sanity", "We'd like Sanity", "I like Sanity"])("%s is a wish", (preferredStack) => {
     expect(plan({ preferredStack }, ["Blog"]).stack.cmsId).toBe("sanity");
@@ -454,6 +463,7 @@ describe("the hosting-conflict gap", () => {
       { goals: { primaryOutcome: "Więcej zamówień", kpis: ["zamówienia w PrestaShopie"] } },
       { audience: { primary: "Customers of our Shopify store" } },
       { business: { brandContext: "Handmade mugs.\nShopify runs the shop itself." } },
+      { business: { brandContext: "Today the site is in D:\\netlify." } },
       { business: { existingWebsite: "https://kubki.myshopify.com" } },
       ...[
         "Shop on Etsy", "Sklep na Amazonie", "Website for our Allegro shop", "Sklep na eBayu", "Sklep na OLX-ie", "Vinted shop",

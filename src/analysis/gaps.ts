@@ -1549,8 +1549,8 @@ function certainlyNeedsServer({ notes = "", constraints = {}, ...told }: Project
       const needs = capabilities.filter((capability) => DYNAMIC_CAPABILITIES.includes(capability));
       return !custom && (needs.length === 0 || needs.some((capability) => requiresPlainly(source, capability)));
     }) &&
-    // JSON writes a line break as "\n", whose letter would join the word after it.
-    !containsTerm(JSON.stringify(told).replace(/\\[nt]/g, " "), ELSEWHERE_TERMS)
+    // JSON writes a line break as "\n", whose letter would join the word after it, and a backslash as two.
+    !containsTerm(JSON.stringify(told).replace(/\\[\\nt]/g, " "), ELSEWHERE_TERMS)
   );
 }
 
