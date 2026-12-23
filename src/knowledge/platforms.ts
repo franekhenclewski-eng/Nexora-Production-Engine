@@ -14,18 +14,20 @@ export interface KnownPlatform {
   layer: PlatformLayer;
   /** Of a platform that is no framework, when known (FRAMEWORK_PROFILES in stack/select.ts has that of the others). */
   language?: string;
+  /** True for one that hosts what is built in it itself. */
+  hosted?: true;
 }
 
 /** Platforms recognised in constraints.mustUse and, for migrations, as the current platform. */
 export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
   { term: "woocommerce", name: "WooCommerce", layer: "commerce" },
-  { term: "shopify", name: "Shopify", layer: "commerce" },
+  { term: "shopify", name: "Shopify", layer: "commerce", hosted: true },
   { term: "prestashop", name: "PrestaShop", layer: "commerce" },
   { term: "magento", name: "Magento", layer: "commerce" },
   { term: "adobe commerce", name: "Magento", layer: "commerce" },
-  { term: "bigcommerce", name: "BigCommerce", layer: "commerce" },
-  { term: "shoper", name: "Shoper", layer: "commerce" },
-  { term: "idosell", name: "IdoSell", layer: "commerce" },
+  { term: "bigcommerce", name: "BigCommerce", layer: "commerce", hosted: true },
+  { term: "shoper", name: "Shoper", layer: "commerce", hosted: true },
+  { term: "idosell", name: "IdoSell", layer: "commerce", hosted: true },
   { term: "medusa", name: "Medusa", layer: "commerce", language: "TypeScript" },
   { term: "saleor", name: "Saleor", layer: "commerce" },
   { term: "wordpress", name: "WordPress", layer: "cms" },
@@ -38,9 +40,9 @@ export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
   { term: "storyblok", name: "Storyblok", layer: "cms" },
   { term: "decap", name: "Decap CMS", layer: "cms", language: "TypeScript" },
   { term: "keystatic", name: "Keystatic", layer: "cms", language: "TypeScript" },
-  { term: "wix", name: "Wix", layer: "builder" },
-  { term: "squarespace", name: "Squarespace", layer: "builder" },
-  { term: "webflow", name: "Webflow", layer: "builder" },
+  { term: "wix", name: "Wix", layer: "builder", hosted: true },
+  { term: "squarespace", name: "Squarespace", layer: "builder", hosted: true },
+  { term: "webflow", name: "Webflow", layer: "builder", hosted: true },
   // Not a bare "next": "Courier with next-day delivery" does not require Next.js.
   { term: "next.js", name: "Next.js", layer: "framework" },
   { term: "nextjs", name: "Next.js", layer: "framework" },

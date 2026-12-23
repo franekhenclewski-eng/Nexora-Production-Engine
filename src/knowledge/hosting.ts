@@ -29,19 +29,19 @@ export const KNOWN_HOSTS: readonly KnownHost[] = [
   { name: "GitHub Pages", terms: ["github pages", "github.io"], runs: [], noOther: true },
   { name: "GitLab Pages", terms: ["gitlab pages", "gitlab.io"], runs: [], noOther: true },
   { name: "Amazon S3", terms: [], ambiguousTerms: ["aws s3", "amazon s3", "s3"], runs: [], noOther: true },
-  { name: "Static hosting", terms: ["static hosting", "static file hosting", "hosting statyczny", "statyczny hosting"], runs: [], noOther: true, kind: true },
+  { name: "Static hosting", terms: ["static hosting", "static file hosting", "hosting* statyczn*", "statyczn* hosting*"], runs: [], noOther: true, kind: true },
   // Its other official runtimes are beta, one of them for containers.
-  { name: "Vercel", terms: ["vercel"], runs: ["TypeScript", "Python"] },
+  { name: "Vercel", terms: ["vercel*"], runs: ["TypeScript", "Python"] },
   // Its functions run TypeScript and Go, its servers Node.js: a site that is WordPress or Django itself cannot run there.
   { name: "Netlify", terms: ["netlify"], runs: ["TypeScript", "Go"], noOther: true },
   { name: "Cloudflare", terms: ["cloudflare pages", "cloudflare workers"], ambiguousTerms: ["cloudflare"], runs: ["TypeScript"] },
-  { name: "Node.js hosting", terms: ["node.js hosting", "node hosting", "hosting node.js", "hosting node"], runs: ["TypeScript"], kind: true },
+  { name: "Node.js hosting", terms: ["node.js hosting", "node hosting", "hosting* node.js", "hosting* node"], runs: ["TypeScript"], kind: true },
   // What else such a plan runs differs between providers.
-  { name: "Shared hosting", terms: ["shared php hosting", "shared hosting", "php hosting", "hosting php", "hosting wspoldzielony", "wspoldzielony hosting"], runs: ["PHP"], kind: true },
-  { name: "VPS", terms: ["vps", "virtual private server"], runs: "any", kind: true },
-  { name: "Own server", terms: ["own server", "dedicated server", "wlasny serwer", "serwer wlasny", "serwer dedykowany", "dedykowany serwer"], runs: "any", kind: true },
+  { name: "Shared hosting", terms: ["shared php hosting", "shared hosting", "php hosting", "hosting* php", "hosting* wspoldzielon*", "wspoldzielon* hosting*"], runs: ["PHP"], kind: true },
+  { name: "VPS", terms: ["vps ie", "vpsie", "vps", "virtual private server"], runs: "any", kind: true },
+  { name: "Own server", terms: ["own server", "dedicated server", "wlasn* serwer*", "serwer* wlasn*", "serwer* dedykowan*", "dedykowan* serwer*"], runs: "any", kind: true },
   { name: "Container hosting", terms: ["container hosting"], ambiguousTerms: ["docker", "kubernetes"], runs: "any", kind: true },
-  { name: "AWS", terms: [], ambiguousTerms: ["aws", "amazon web services"], runs: "any" },
+  { name: "AWS", terms: [], ambiguousTerms: ["aws ec2", "amazon ec2", "aws", "amazon web services"], runs: "any" },
   { name: "Azure", terms: [], ambiguousTerms: ["azure"], runs: "any" },
 ];
 

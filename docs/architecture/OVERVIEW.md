@@ -185,11 +185,11 @@ never reads a platform out of a text:
 | --- | --- |
 | `stack.frameworkId` | The site framework (`astro`, `next-js`, `sveltekit`); also a server framework or a CMS when the site is built in it alone (`django`, `wordpress`). `null` when the client's text names no framework the engine knows ("TYPO3", "TypeScript and Tailwind CSS") or is not plain: a program then builds nothing and asks for the framework |
 | `stack.backendId` | The server framework behind a separate front end (`django` in "Astro with Django") |
-| `stack.cmsId` | The CMS or site builder; `null` without one, and while `stack.cms` offers several ("Decap CMS / Keystatic") |
-| `stack.commerceId` | The commerce platform the brief fixes; `null` while the plan only recommends some |
-| `stack.hostingId` | The host (`vercel`) or kind of hosting (`vps`) the client gives; `null` when the rules only recommend, and for an unknown host ("home.pl"), several, or a text that leaves it in doubt ("home.pl, DNS at Cloudflare") |
+| `stack.cmsId` | The CMS or site builder the brief settles on, or the framework that is itself the CMS (`wordpress`); of alternatives in `constraints.preferredStack` the first, as for the framework (NX-AUD-093). `null` without one, for several in `constraints.mustUse`, and while the plan only recommends some, also the one option left ("No Keystatic") |
+| `stack.commerceId` | The commerce platform the brief settles on; the first of alternatives and `null` as for `stack.cmsId` |
+| `stack.hostingId` | The host (`vercel`) or kind of hosting (`vps`) the client gives; `null` when the rules only recommend, and for an unknown host ("home.pl"), several, or a text that leaves it in doubt ("home.pl, DNS at Cloudflare", "GitHub Pages for now"). Only `constraints.hosting` and `constraints.mustUse` are read, not a host in `constraints.preferredStack` |
 | `stack.runtime` | `static` when the site can be delivered as files, `server` when it needs a server or serverless functions (`isDynamicProfile`, or a server framework). With a `null` `frameworkId`, `static` is only what the brief asks for: the framework may need a server |
-| `dependencies[].providerId` | The one provider the brief settles on (`przelewy24`); `null` for none, several ("Stripe / PayU") or an unknown one, and for a dependency without a provider; the `reason` says which |
+| `dependencies[].providerId` | The one provider the brief settles on (`przelewy24`); `null` for none, several ("Stripe / PayU"), an unknown one or one that is only suggested ("e.g. Stripe", "Stripe or another provider"), and for a dependency without a provider; the `reason` quotes the brief |
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
 keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
@@ -423,11 +423,19 @@ briefs gave the same plans.
   `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`.
 - `clientHosting` / `hostingFit` (`src/stack/hosting.ts`) — the hosting the client gives (`constraints.hosting`, or the one
   host that `constraints.mustUse` names plainly) and whether it runs the planned site. Read by the stack, the `hosting` gap
-  and the `hosting-conflict` gap. That gap blocks only when a plain text names hosts whose documentation leaves no way to run
-  the site ("GitHub Pages" for a shop, "Netlify" for WordPress). It only asks about an unknown host, about shared hosting for a
-  Node.js site, when a back end or a headless CMS may stand elsewhere, and about a framework the engine does not know
-  ("TYPO3"). The static site of a known framework runs anywhere. The hosting of a separate CMS or shop back end (Strapi, a
-  WordPress behind Astro) is not checked.
+  and the `hosting-conflict` gap. A text settles on a host only when its other words are known to add nothing ("OVH VPS",
+  "Vercel, free tier"); every other text that names a known host ("anything but Netlify", "GitHub Pages?", "Vercel or Netlify",
+  "home.pl, DNS at Cloudflare") gives no id and a question, also for a static site. Of two hosts in one alternative the
+  narrower counts ("S3 on AWS"); "or", a slash, a comma or a semicolon separates alternatives. The gap blocks only when a
+  plain text names hosts whose documentation leaves no way to run the site ("GitHub Pages" for a shop, "Netlify" for
+  WordPress). In every other uncertain case it asks, for example about "home.pl" or shared hosting for a Node.js site,
+  WordPress on Vercel, a back end or a headless CMS that may stand elsewhere, and a framework whose needs the engine does not
+  know ("TYPO3", "PHP and MySQL", "PrestaShop"), unless the hosting runs anything (a VPS). A platform that hosts the site
+  itself ("Wix", "Shopify") has a question of its own: what the given hosting is for. Without such a doubt the static site of
+  a known framework runs anywhere. Not checked: a host named in `constraints.preferredStack` ("Next.js on Vercel"), also when
+  it differs from `constraints.hosting`; the hosting of a separate CMS or shop back end (Strapi or a required PrestaShop
+  behind Next.js); and a site builder in `constraints.mustUse`, for which the stack notes that the architecture workflow decides
+  whether it replaces the hosting.
 - `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).

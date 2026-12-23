@@ -3,7 +3,7 @@ import type { ProjectBrief } from "../brief/schema.js";
 import { PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
 import { isHostingProvider } from "../knowledge/hosting.js";
 import { slugify } from "../knowledge/identifiers.js";
-import { platformId } from "../knowledge/platforms.js";
+import { platformsIn } from "../knowledge/platforms.js";
 import {
   commerceExample,
   excludedPlatforms,
@@ -354,7 +354,7 @@ export function detectDependencies(
     // one the client migrates away from or rules out (excludedPlatforms) never is.
     const paid = profile.budgetTier !== "high";
     const required = requiredPlatforms(brief).find(
-      (platform) => platform.layer === "commerce" && platformId(platform.name) === stack.commerceId,
+      (platform) => platform.layer === "commerce" && platformsIn([stack.data ?? ""]).some(({ name }) => name === platform.name),
     );
     const preferred = preferredCommerce(brief);
     const named = required ?? preferred;
