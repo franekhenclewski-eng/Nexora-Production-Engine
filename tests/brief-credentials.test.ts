@@ -280,4 +280,4 @@ it.each([
   findCredential(text);
   const { user, system } = process.cpuUsage(start);
   expect((user + system) / 1000).toBeLessThan(2500);
-});
+}, 60_000);

@@ -190,12 +190,14 @@ describe("redaction", () => {
   });
 
   it("takes no long time for a line without an end", () => {
-    const started = performance.now();
     for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer "]) {
+      // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.
+      const start = process.cpuUsage();
       redact(part.repeat(131_072 / part.length), []);
+      const { user, system } = process.cpuUsage(start);
+      // Under a second each; one that grew with the square of the length would take many seconds.
+      expect((user + system) / 1000, part).toBeLessThan(2500);
     }
-    // All of them take a tenth of a second; one that grew with the square of the length would take many seconds.
-    expect(performance.now() - started).toBeLessThan(8000);
   }, 120_000);
 
   it("leaves the ordinary output of the tools as it is", () => {
