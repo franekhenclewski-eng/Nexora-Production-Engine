@@ -13,10 +13,10 @@
  */
 
 import type { ProjectBrief } from "./brief/schema.js";
-import type { BudgetTier, Capability, ContentReadiness, ProjectType, WorkflowPhase } from "./knowledge/vocabulary.js";
+import type { BudgetTier, Capability, ContentReadiness, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
-export { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
-export type { BudgetTier, Capability, ContentReadiness, ProjectType, WorkflowPhase } from "./knowledge/vocabulary.js";
+export { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
+export type { BudgetTier, Capability, ContentReadiness, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
 /** A feature from the brief after normalization. */
 export interface NormalizedFeature {
@@ -77,6 +77,12 @@ export type RequirementGap =
   | (RequirementGapBase & { severity: "blocking"; assumption?: undefined })
   | (RequirementGapBase & { severity: Exclude<GapSeverity, "blocking">; assumption: string });
 
+/**
+ * The recommended stack. Its texts are for people; a program reads the ids and `runtime`. An id is the kebab-case form
+ * of the name the engine knows the platform by ("Next.js": "next-js"; platformId and hostId in src/knowledge/). It is
+ * null when the plan names nothing there, leaves the choice open or names what the engine does not know: the text says
+ * which. A later engine can know more ids, so a reader must expect one it does not know.
+ */
 export interface StackRecommendation {
   framework: string;
   language: string;
@@ -100,6 +106,31 @@ export interface StackRecommendation {
    * rationale line and a plan assumption.
    */
   constraintNotes: string[];
+  /**
+   * The site framework, the first one of `framework` ("astro"); a server framework or a CMS when the site is built in it
+   * alone ("wordpress").
+   */
+  frameworkId: string | null;
+  /** The server framework behind a separate front end ("django" in "Astro with Django"). */
+  backendId: string | null;
+  /**
+   * The CMS or site builder the brief settles on, or the framework that is itself the CMS; of preferred alternatives the
+   * first, as for the framework. Null for several required ones and while the plan only recommends some, also the one
+   * option left.
+   */
+  cmsId: string | null;
+  /** The commerce platform the brief settles on; null as for `cmsId`. */
+  commerceId: string | null;
+  /**
+   * The host or kind of hosting that constraints.hosting or constraints.mustUse settles on ("vercel", "vps"), a reading
+   * of free text: null means "not settled". One in constraints.preferredStack is not read.
+   */
+  hostingId: string | null;
+  /**
+   * What the site needs from its hosting. "static" when it can be delivered as files, also with a framework that could do
+   * more; with a null `frameworkId` that is only what the brief asks for.
+   */
+  runtime: SiteRuntime;
 }
 
 export type DependencyKind = "account" | "access" | "credential" | "decision" | "content";
@@ -118,6 +149,12 @@ export interface ExternalDependency {
   neededBy: string;
   /** Policy reference when user authorization is required, e.g. "NEXORA-OP-1 §4.1". */
   policyRef?: string;
+  /**
+   * Canonical id of the one provider the brief settles on ("przelewy24"), like the ids of StackRecommendation. It is a
+   * reading of free text: null means "not settled" (none, several, an unknown one, an entry that says more than the name,
+   * as "e.g. Stripe", or a dependency without a provider), and the integration step confirms the provider before use.
+   */
+  providerId: string | null;
 }
 
 /** Profile of a project the workflow conditions are evaluated against. */

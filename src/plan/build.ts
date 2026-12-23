@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, constraintCapabilities, sortGaps } from "../analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities, hostingConflictGap, sortGaps } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
 import { mustUseGap } from "../analysis/unplanned.js";
@@ -76,6 +76,8 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
   const requirementGaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
   const stack = selectStack(brief, profile);
+  const hostingConflict = hostingConflictGap(brief, profile, stack);
+  if (hostingConflict) requirementGaps.push(hostingConflict);
   const workflows = adaptWorkflowsToStack(
     filterWorkflowDocuments(planWorkflows(options.catalog === undefined ? loadCatalog() : checkedCatalog(options.catalog), profile, features), profile),
     stack,
@@ -83,7 +85,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows), workflows);
   // Only now is it known which constraints.mustUse entries the plan took up.
   const unplanned = mustUseGap(brief, { gaps: requirementGaps, stack, dependencies, workflows });
-  const gaps = unplanned ? sortGaps([...requirementGaps, unplanned]) : requirementGaps;
+  const gaps = sortGaps(unplanned ? [...requirementGaps, unplanned] : requirementGaps);
   const clientDocuments = documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows);
 
   return {

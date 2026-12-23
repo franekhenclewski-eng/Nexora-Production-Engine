@@ -269,10 +269,11 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["WordPress with Elementor"], ["Contact form"]],
     [["React"], ["Contact form"]],
     // The plan only offers these, as one of several.
-    [["Netlify", "Resend"], ["Contact form"]],
-    [["Vercel"], ["Contact form"]],
-    [["Cloudflare Pages"], ["Contact form"]],
-    [["Supabase", "Auth.js", "Netlify"], ["Member login area"]],
+    [["Resend"], ["Contact form"]],
+    [["Supabase", "Auth.js"], ["Member login area"]],
+    // One host is the hosting of the plan (tests/stack-ids.test.ts); of two, or of a name that may mean DNS, none is.
+    [["Vercel", "Netlify"], ["Contact form"]],
+    [["Cloudflare"], ["Contact form"]],
     [["Decap CMS"], ["Blog"]],
     [["Sanity"], ["Online shop", "Blog"]],
     [["Payload"], ["Online shop", "Blog"]],

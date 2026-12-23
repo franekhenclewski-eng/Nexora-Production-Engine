@@ -3989,12 +3989,259 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "medium",
       "resolution": "Correct: JSON allows a line break between a key and its colon, and the rule took only blanks and tabs. The rule now reads a JSON file as JSON.stringify writes it, so neither white space nor an escaped letter in a key hides a brief, and takes a line break after a quoted key in other text (JSON in a Markdown note). Three forms are tested and each half of the fix has a test that fails without it; long runs of such keys stay linear in time. Graphify's gate for this review (review_status for PR #26 at e235e08): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/policy-client-data-and-templates.test.ts › in every form and under any name",
         "test:tests/policy-client-data-and-templates.test.ts › reads a long run of line breaks after a key in linear time"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0133",
+      "title": "A \"Strapi like Sanity\" style phrase can be read as a client wish instead of an example, because the \"like\" lookbehind has no word boundary",
+      "aliases": [],
+      "graphifyKeys": [
+        "b5e5ba211963f5e6475207f0d6a17108c40cf8ed659bac4f98e201aa05ba14e3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448756"
+      ],
+      "file": "src/stack/select.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct, and it had an effect: \"No Strapi like Sanity\" and \"Instead of Strapi like Sanity\" settled on Sanity, because the \"i\" at the end of \"Strapi\" was read as \"I\". The words before \"like\" now start at the start of a word, and both texts leave the CMS open and are asked about. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › names an example: no id, and the plan asks"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0134",
+      "title": "A blank constraints.hosting value hides the constraints.mustUse hosting, so the client's stated host is ignored",
+      "aliases": [],
+      "graphifyKeys": [
+        "819a42f3a5adffc49092fef73d63e2bb04c271e68548f1bb4e70bc63884e90c5"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448776"
+      ],
+      "file": "src/stack/hosting.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "A blank hosting cannot reach clientHosting: the schema of the brief refuses an empty text or one of blanks only, and buildPlan validates every brief it is given, also one made in code. A second check would be code that never runs. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › never reaches the plan: the brief is refused"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0135",
+      "title": "Ambiguous term shared by two names silently resolves to whichever was listed first, instead of leaving the text open",
+      "aliases": [],
+      "graphifyKeys": [
+        "9db09c474acb2fe94c131b23d1d884d9bffc710ca9cca5acff0f5a28472abed8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448786"
+      ],
+      "file": "src/knowledge/names.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "No list had such a spelling, but nothing said so. nameReader now throws when two names share one, which happens as soon as the module of the list is loaded, so a mistake in a list fails every test instead of choosing the first name or asking for ever. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › a spelling two names share is refused when the list is read"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0136",
+      "title": "Existing dependency objects now need a provider ID",
+      "aliases": [],
+      "graphifyKeys": [
+        "299b6cbd586ca06a0178c5d859a9fb75e5abbd648f87ed4ff2ee17783833505e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448801"
+      ],
+      "file": "src/types.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Intended: every dependency of a plan has a providerId. Nothing outside the engine builds one: the package is private and the only maker is buildPlan, which writes every id (null when it settles on none). Optional fields would let the engine forget one unnoticed. For a stored plan the contract says it: a field the engine always writes is required within the same schemaVersion, and an older plan is refused with the path of the missing field and planned again. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:docs/architecture/OVERVIEW.md › a field added within a version is required by the schema when the engine always writes"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0137",
+      "title": "A hosted builder can hide a separate backend hosting conflict",
+      "aliases": [],
+      "graphifyKeys": [
+        "54986b35e07805f191dc1d6152fecc69a8dfb1586b44041e4e615877a23ab513"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448808"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The check of the site builder settles only when the text names nothing else, and \"Django\" is something else, so \"Wix with Django\" goes on to the check of the server: on GitHub Pages the plan says that the hosting cannot run the planned site, which needs a Python server. A test now holds it. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › a site builder beside a server framework does not hide what the server needs"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0138",
+      "title": "Backslash-n stripping in certainlyNeedsServer can delete letters from brief text and hide a shared-host word",
+      "aliases": [],
+      "graphifyKeys": [
+        "f86931deb15a1cf1c7276cfefa4fb8a788b0ea632729309b4c846b8934ffe332"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448815"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: a backslash in a brief stands as two in JSON, and the second one took the next n or t with it, so \"D:\\netlify\" did not count as a place named elsewhere. Pairs of backslashes are now read as one mark. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › only asks when the need for a server is not certain or may be met elsewhere"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0139",
+      "title": "Hosted services such as Shopify and Wix leave `server` undefined instead of null, so the 'needs no server' signal is unreliable",
+      "aliases": [],
+      "graphifyKeys": [
+        "aa9949d18c86bc638c23dc9c51a0b8a6f34d305456df0c94b55d9eaf256a7d9b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448826"
+      ],
+      "file": "src/knowledge/platforms.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The behaviour was right (a hosted platform is asked for by `hosted`, and unsettledNeeds reads it first), the comment was not: it did not say that the field is left out for a hosted platform and for one the engine says nothing about. It does now, and a test holds that no hosted platform has the field. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › a platform that hosts itself says nothing about a server"
+      ],
+      "rootCauseCategory": "documentation",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0140",
+      "title": "Existing stack objects no longer satisfy the exported type",
+      "aliases": [],
+      "graphifyKeys": [
+        "2eed366a778b6ae34bb6b7ffa010d43f9d01a04eaa68efb5b8e44fd9d776dddd"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031448837"
+      ],
+      "file": "src/types.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Intended: the ids and the runtime are what the generator reads, so every stack has them. Nothing outside the engine builds one: the package is private and the only maker is buildPlan, which writes every id (null when it settles on none). Optional fields would let the engine forget one unnoticed. For a stored plan the contract says it: a field the engine always writes is required within the same schemaVersion, and an older plan is refused with the path of the missing field and planned again. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:docs/architecture/OVERVIEW.md › a field added within a version is required by the schema when the engine always writes"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0141",
+      "title": "A line break in a brief's text glues onto the next word and hides a named host from the elsewhere check",
+      "aliases": [],
+      "graphifyKeys": [
+        "aeda190dead6474adc89ac80edb7b40831e4cb604e5e75af54054611138bcbf4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031576517"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "86304b5fe59be03679bcaff18daa6dbdab649e015bfc44436f71771cd14c620c"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "The expression was read with its backslashes counted twice: /\\\\[\\\\nt]/ matches one backslash with the mark after it, so the line break that JSON writes as \\n was replaced, and the test with \"Handmade mugs.\\nShopify\" held it. As the line was easy to misread, every text is now normalized before JSON.stringify, which leaves no line break to escape and no expression; a line break in a feature and one with a tab are tested, too. Graphify's gate for this review (review_status for PR #28 at 86304b5): advisory, blocking_count 0; its investigation did not finish, so the next head is reviewed again.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › only asks when the need for a server is not certain or may be met elsewhere"
       ]
     }
   ]

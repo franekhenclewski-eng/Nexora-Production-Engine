@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.1.0",
+  "engineVersion": "0.2.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "FitPath member portal",
@@ -145,7 +145,13 @@
       "Self-hosted PostgreSQL in a container when data residency requires it"
     ],
     "overridden": false,
-    "constraintNotes": []
+    "constraintNotes": [],
+    "frameworkId": "next-js",
+    "backendId": null,
+    "cmsId": null,
+    "commerceId": null,
+    "hostingId": null,
+    "runtime": "server"
   },
   "dependencies": [
     {
@@ -155,7 +161,8 @@
       "reason": "NEXORA works in a Git repository; CI, previews and deployments are wired to it.",
       "cost": "free",
       "requiresUser": false,
-      "neededBy": "project-intake"
+      "neededBy": "project-intake",
+      "providerId": null
     },
     {
       "id": "auth-provider",
@@ -165,7 +172,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "core-development",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "database",
@@ -175,7 +183,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "core-development",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "domain-and-dns",
@@ -185,7 +194,8 @@
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "hosting-account",
@@ -195,7 +205,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "legal-documents",
@@ -205,7 +216,8 @@
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.4"
+      "policyRef": "NEXORA-OP-1 §4.4",
+      "providerId": null
     }
   ],
   "workflows": [

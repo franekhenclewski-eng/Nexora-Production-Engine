@@ -1173,18 +1173,34 @@ const CONTACT_DETAILS_TERMS = [
 /** "Contact lenses" / "Soczewki kontaktowe" are an optician's products, not a contact form. */
 const LENS_TERMS = ["lens", "lenses", "soczewk*"] as const;
 
+export const SOCIAL_NETWORKS = ["facebook", "instagram", "linkedin", "tiktok", "youtube", "twitter", "pinterest"] as const;
 /** Social-media links ("Find us on Facebook") are a standard page, not the maps capability. */
-const SOCIAL_TERMS = [
-  "facebook",
-  "instagram",
-  "linkedin",
-  "tiktok",
-  "youtube",
-  "twitter",
-  "pinterest",
-  "social*",
-  "socjal*",
+const SOCIAL_TERMS = [...SOCIAL_NETWORKS, "social*", "socjal*"] as const;
+/** The client's accounts on social networks ("Konto na Instagramie") are pages elsewhere, not user accounts of the site. */
+const SOCIAL_ACCOUNT_TERMS = [
+  ...["social", "social media", ...SOCIAL_NETWORKS].map((network) => `${network} account*`),
+  ...["social media", ...SOCIAL_NETWORKS].flatMap((network) => [`account on ${network}`, `accounts on ${network}`]),
+  ...["social media", ...SOCIAL_NETWORKS].flatMap((network) => [`konto ${network}*`, `konta ${network}*`]),
+  ...SOCIAL_NETWORKS.flatMap((network) => [`konto na ${network}*`, `konta na ${network}*`, `konto firmowe na ${network}*`]),
+  ...["w mediach spolecznosciowych", "w social media*"].flatMap((place) => [`konto ${place}`, `konta ${place}`]),
+  "konta spolecznosciowe",
 ] as const;
+/**
+ * A text of nothing but the words such a page or link is told with ("Contact us via our Facebook account"). Any other word
+ * leaves the accounts to the site: the visitors may log in with theirs ("Comments with a Facebook account") or connect them
+ * ("Linking Instagram accounts").
+ */
+const SOCIAL_PAGE_WORDS = [
+  ...SOCIAL_NETWORKS.map((network) => `${network}[a-z]*`),
+  ...["social", "media", "mediach", "spolecznosciow[a-z]*", "accounts?", "konto", "konta", "firmowe"],
+  ...["our", "us", "nasz", "nasze", "we have", "mamy", "an?", "the", "and", "i", "on", "in", "na", "w"],
+  ...["via", "by", "through", "using", "przez", "with", "link do"],
+  ...["page", "footer", "news", "photos", "feed", "follow", "contact", "kontakt"],
+];
+const SOCIAL_PAGE = new RegExp(`^(?:(?:${SOCIAL_PAGE_WORDS.join("|")})(?![\\p{L}\\d])[^\\p{L}\\d]*)+$`, "u");
+
+/** Marketplaces, where a client may have a shop that is no part of the site. */
+export const MARKETPLACE_TERMS = ["etsy", "amazon", "allegro", "ebay", "olx", "vinted"] as const;
 
 /**
  * Social networks, marketplaces and review sites: "Find us on Etsy" or "Find us on TripAdvisor" is
@@ -1193,12 +1209,7 @@ const SOCIAL_TERMS = [
 const LISTING_PLATFORM_TERMS = [
   ...SOCIAL_TERMS,
   "google",
-  "etsy",
-  "amazon",
-  "allegro",
-  "ebay",
-  "olx",
-  "vinted",
+  ...MARKETPLACE_TERMS,
   "tripadvisor",
   "yelp",
   "booking.com",
@@ -3023,6 +3034,14 @@ function matchCapabilities(feature: string): Capability[] {
     ) {
       matched.delete("payments");
     }
+  }
+
+  if (
+    matched.has("user-accounts") &&
+    !containsTerm(removeTerms(feature, SOCIAL_ACCOUNT_TERMS), CAPABILITY_KEYWORDS["user-accounts"]) &&
+    SOCIAL_PAGE.test(normalizeText(feature))
+  ) {
+    matched.delete("user-accounts");
   }
 
   // Blood and plasma donations are not payments ("Donate blood", "Donate to the blood bank"); a
