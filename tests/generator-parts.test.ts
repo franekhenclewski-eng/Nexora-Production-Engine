@@ -442,9 +442,10 @@ describe("renderGenerationReport", () => {
     const plan = GENERATED.plan && { ...GENERATED.plan, planningDate: "2026-12-23" };
     // A check that passed can say something, too; that stands in result.json only.
     checks[1] = { id: "project", status: "passed", durationMs: 1, details: ["all well"], log: null };
+    checks[7] = { id: "responsive", status: "skipped", durationMs: 1, details: [], log: null };
     const report = renderGenerationReport({ ...GENERATED, status: "generated-with-warnings", warnings: ["careful"], plan, checks, secrets: { exampleFile: ".env.example", ignored: false, variables: [] } });
     for (const part of ["> **GENERATED WITH WARNINGS** — ", "## Warnings\n\n- careful\n", "planned on 2026-12-23", "which Git does **not** ignore; it needs none yet (`.env.example`)", "links:\n\n- there is no build\n"]) expect(report).toContain(part);
-    expect(report).not.toContain("all well");
+    for (const part of ["all well", "responsive:"]) expect(report).not.toContain(part);
   });
 
   it("never shows a failed or blocked run as a project", () => {

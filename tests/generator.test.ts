@@ -620,7 +620,7 @@ describe("refused before anything is written", () => {
     const missing = await generate(bakery, { projectsRoot: join(base, PLANTED, "none") });
     expect(missing.problem).toMatchObject({ code: "root-invalid", message: expect.stringContaining("/[redacted]/none: the folder above it does not exist") as string });
     // In a report such a name would act on the terminal; also when only a link leads to it.
-    for (const name of ["a\u001b]0;x\u0007", "a\u202eb", "a\nb"]) {
+    for (const name of ["a\u001b]0;x\u0007", "a\u202eb", "a\nb", "a\tb"]) {
       mkdirSync(join(base, name));
       symlinkSync(join(base, name), join(base, "good"));
       for (const projectsRoot of [join(base, name), join(base, "good")]) {

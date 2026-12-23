@@ -124,7 +124,8 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 ### Stage II — Website Production Engine: in progress (Part I in progress)
 
 Part I, project scaffolding, builds the generator that turns an approved plan into a website project. Its packages, findings and
-completion criteria are in [its document](roadmap/stage-2/PART-I.md). No generator exists yet: today the engine plans.
+completion criteria are in [its document](roadmap/stage-2/PART-I.md). `npm run nexora -- generate` exists and is tested with a
+scaffold made for the tests; no scaffold of a framework is built in yet, so it still refuses every plan.
 
 ### Stage II assessment (2026-12-23)
 
@@ -134,7 +135,8 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 1. **Planning engine:** ready. All eleven example briefs give their golden plans, also on Node 24 and 26 and with a Turkish locale.
 2. **Plan contract:** ready with documented limitations; a generator reads a plan with `verifyPlan`, while `readPlan` is for
    showing one. Missing for a generator: ids for the framework, back end, CMS, shop platform, hosting and providers, the runtime
-   (static or server), a gap for a host that cannot run the framework, and a safe way to read a plan from a file.
+   (static or server), a gap for a host that cannot run the framework, and a safe way to read a plan from a file. All of these
+   were added on the same day (P4 and P6).
 3. **Stack coverage:** three frameworks. Astro (6 example plans), Next.js (4, one of them blocked) and SvelteKit (1).
 4. **Interfaces of the generator:** a verified plan in; an isolated project and a result a program can read out. It decides
    nothing about the requirements ([ADR-0005](architecture/adr/0005-project-generator.md)).

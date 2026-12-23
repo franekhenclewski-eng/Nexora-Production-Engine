@@ -37,7 +37,7 @@ function checkHosting({ stack: { cmsId, hostingId, runtime }, gaps }: ProjectPla
   // "Wix" as the CMS and the hosting: the plan does not ask, as the site may be built there. Which hosting the brief names is not in the ids.
   const mayHostOnlyItsOwn = has("hosting-conflict") || (cmsId !== null && SITE_HOSTS.some(({ name }) => platformId(name).startsWith(cmsId)));
   // It may be a host of any kind, several, or no hosting at all: nothing is concluded from it.
-  if (hostingId === null && runtime === "static" && !mayHostOnlyItsOwn) {
+  if (runtime === "static" && !mayHostOnlyItsOwn) {
     return { status: "unknown", hostingId, message: `The brief settles on no hosting that the engine knows; the site needs ${needs}` };
   }
   return { status: "unconfirmed", hostingId, message: `It is not certain that the client's hosting runs the site, which needs ${needs}: confirm it before the deployment` };
