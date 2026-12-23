@@ -28,7 +28,7 @@ describe("loadPlanFile", () => {
     ["with a byte order mark", `\uFEFF${text}`],
     ["with CRLF line ends", text.replaceAll("\n", "\r\n")],
     // Harmless: the plan returned is the engine's own, whatever the first value was.
-    ["with a repeated key whose last value is the true one", text.replace("{", '{"readiness":"blocked","brief":{"notes":"other"},')],
+    ["with a repeated key whose last value is the true one", `{"readiness":"blocked","brief":{"notes":"other"},${text.slice(1)}`],
   ])("accepts a plan %s and returns the engine's own", (_, content) => {
     expect(loadPlanFile(file(content))).toStrictEqual({ ok: true, plan });
   });

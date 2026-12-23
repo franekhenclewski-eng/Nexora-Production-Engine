@@ -398,10 +398,11 @@ describe("running a program", { timeout: 60_000 }, () => {
   /** Runs a program that prints what the expression gives; the sizes are those of a real run. */
   const print = async (expression: string): Promise<string> => (await run("node", ["-e", `process.stdout.write(${expression})`])).output;
 
-  it("does not show the rest of a private key where the output was cut", async () => {
-    const key = `["-----BEGIN", "-----END"].map((line) => line + " PRIVATE" + " KEY-----\\n").join(("QUJDx1y2".repeat(8) + "\\n").repeat(26))`;
-    const output = await print(`"m".repeat(100000) + "\\n" + ${key} + "a line\\n".repeat(9214)`);
-    expect(output).toBe(`[the beginning was left out]\n${"a line\n".repeat(9214)}`);
+  // Of the second one only the end is kept, which is longer than any limit of the pattern for a whole key.
+  it.each([[26, 9214], [2000, 100]])("does not show the rest of a private key of %i lines where the output was cut", async (length, after) => {
+    const key = `["-----BEGIN", "-----END"].map((line) => line + " PRIVATE" + " KEY-----\\n").join(("QUJDx1y2".repeat(8) + "\\n").repeat(${length}))`;
+    const output = await print(`"m".repeat(100000) + "\\n" + ${key} + "a line\\n".repeat(${after})`);
+    expect(output).toBe(`[the beginning was left out]\n${"a line\n".repeat(after)}`);
   });
 
   it("keeps the end of a long last line", async () => {

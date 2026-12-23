@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadBriefFile, MAX_BRIEF_FILE_BYTES, parseBrief } from "../src/brief/load.js";
+import { readTextFile } from "../src/input/text-file.js";
 import { MAX_LIST_ITEMS, MAX_NOTES_LENGTH, MAX_STRING_LENGTH, validateBrief } from "../src/brief/schema.js";
 import { EXIT_ERROR, main } from "../src/cli.js";
 
@@ -341,6 +342,16 @@ describe("brief size limits (finding 018)", () => {
     const run = await cli("validate", overLimit);
     expect(run.code).toBe(EXIT_ERROR);
     expect(run.stderr).toMatch(/^Cannot load brief:\n.*too large/);
+  });
+
+  // The size of a file of /proc is 0, as if everything had been written after it was asked for.
+  it.runIf(process.platform === "linux")("a file that outgrows the limit while it is read is refused, without a size it does not know", () => {
+    const what = "Brief file";
+    expect(readTextFile("/proc/self/status", { what, maxBytes: 100 })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/ is too large: more than 100 bytes, the limit is 100 bytes /),
+    });
+    expect(readTextFile("/proc/self/status", { what, maxBytes: 1024 * 1024 })).toMatchObject({ ok: true });
   });
 });
 

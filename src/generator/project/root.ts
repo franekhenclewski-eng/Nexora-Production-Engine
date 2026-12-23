@@ -199,7 +199,8 @@ export function readMetadata(folder: string): { slug: string; planDigest: string
 
 /**
  * Refuses every place for a project but a free one and an empty folder. The projects folder is itself the record of the
- * slugs in use. Names are compared without case: on macOS and Windows "Acme" and "acme" are one folder.
+ * slugs in use. Names are compared without case: on macOS and Windows "Acme" and "acme" are one folder. An empty folder
+ * is free only under the slug itself, as the project would not get its own name from "Acme".
  */
 export function assertFree(root: string, slug: string, planDigest: string): void {
   assertSlug(slug);
