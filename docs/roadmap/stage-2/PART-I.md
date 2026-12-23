@@ -41,7 +41,7 @@ production secrets (Stage IV).
 | --- | --- | --- |
 | A | Completion gate of Stage I and the assessment of Stage II | Done (§1); recorded in P1 |
 | B | Prerequisites: Node version, shared constants, stack ids, policy check | In progress |
-| C | Generator: plan loading, isolated workspace, resolver, pipeline, command | Planned |
+| C | Generator: plan loading, isolated workspace, resolver, pipeline, command | In progress |
 | D | Scaffolds with harness and guard rails; every example brief | Planned |
 | E | Final report and verdict | Planned |
 
@@ -54,9 +54,9 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P1 | Assessment, this document, ADR-0005 to 0007 | — | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007, 118, 121). Own: it changes CI | P1 | Merged on 2026-12-23 as PR #25 (fb7313c) |
 | P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | Merged on 2026-12-23 as PR #24 (8fb859a) |
-| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | In progress |
+| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Merged on 2026-12-23 as PR #28 (3af49f3) |
 | P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | Merged on 2026-12-23 as PR #26 (0ddae32) |
-| P6 | Loading a plan file; the isolated project workspace | P3 | Planned |
+| P6 | Loading a plan file; the isolated project workspace | P3 | In progress |
 | P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Planned |
 | P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Planned |
 | P9 | The Next.js and SvelteKit scaffolds | P8 | Planned |
@@ -107,7 +107,7 @@ workflows are valid references too; this Part does not need them, orchestration 
 They are the client's words: a name can hold a line break or `${…}`, so it reaches code only as a JSON string.
 
 `readPlan` alone is not enough: it accepts the slug `con` and one of 300 characters when the brief agrees; `verifyPlan`
-refuses both. No function reads a plan from a file yet.
+refuses both. No function read a plan from a file at the assessment; `loadPlanFile` does since P6.
 
 **Stack coverage.** All eleven example briefs were planned again; each result is that of its golden plan. "Runtime", `static` files
 or a `server`, was not in the plan at the assessment: it was derived in the trial, and P4 added it.
@@ -179,7 +179,7 @@ of it with an error. Outside the checkout the projects installed and built, two 
 away. Hence the location in the decisions; `out/projects/<slug>/` keeps what it holds today: the brief and the plan.
 
 The design is in [ADR-0006](../../architecture/adr/0006-project-isolation.md). A prototype passed 150 tests, two runs at the
-same moment among them. The review then changed three points, which P6 has to test: the temporary folder of a run is short and
+same moment among them. The review then changed three points, which the tests of P6 cover: the temporary folder of a run is short and
 lies outside the projects folder (the browser refused a long path), the browser setting is passed on, and a failed project is
 removed, not kept.
 

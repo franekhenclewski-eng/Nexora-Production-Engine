@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { stripBom } from "../brief/load.js";
+import { stripBom } from "../input/text-file.js";
 import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { ClientDocumentTemplate, DocumentsRegistry, PlannedWorkflow } from "../types.js";

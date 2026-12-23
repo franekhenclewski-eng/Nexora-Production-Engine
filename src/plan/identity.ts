@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { RESERVED_FOLDER_NAME } from "../brief/schema.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { slugify } from "../knowledge/identifiers.js";
+import type { ProjectPlan } from "../types.js";
 
 /**
  * Version of the engine, written into every plan (`engineVersion`). Equal to the version in package.json
@@ -39,6 +40,8 @@ function withSortedKeys(value: unknown): unknown {
 /** The value as JSON with sorted keys and no whitespace: equal content gives equal text. */
 export const canonicalJson = (value: unknown): string => JSON.stringify(withSortedKeys(value)) ?? "undefined";
 
+const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+
 /**
  * Digest of a validated brief (as validateBrief returns it, or `plan.brief`): the SHA-256, in lower-case
  * hex, of its canonical JSON (object keys sorted, no whitespace, absent fields left out, UTF-8). Two
@@ -46,5 +49,11 @@ export const canonicalJson = (value: unknown): string => JSON.stringify(withSort
  * normalizes; an edited value gives another digest.
  */
 export function digestBrief(brief: ProjectBrief): string {
-  return createHash("sha256").update(canonicalJson(brief), "utf8").digest("hex");
+  return sha256(canonicalJson(brief));
 }
+
+/**
+ * Digest of a plan, made like that of a brief: a generated project records which plan it was made from. Compute it on the
+ * plan that verifyPlan returns.
+ */
+export const digestPlan = (plan: ProjectPlan): string => sha256(canonicalJson(plan));

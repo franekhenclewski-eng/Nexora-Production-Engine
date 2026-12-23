@@ -14,9 +14,9 @@ Git repository without an error.
   exists. Names are compared without regard to case.
 - **Creation:** everything is built in a temporary folder next to the destination and moved there in one step. An existing project,
   file, link or foreign folder is never replaced, and there is no option to do so; an empty folder is used. After a failure
-  the temporary folder is removed; only the result and logs without secrets stay.
+  the temporary folder is removed; only the result and redacted logs stay.
 - **Paths:** the slug and every path are checked again at the file system: no absolute path, no `..`, no link that leaves the
-  project.
+  project or leads to nothing.
 - **Programs:** a project's commands get an environment made from an allow list without secrets. Only the install also
   gets the network settings, whose proxy address may hold a password, and it runs no package script.
 - **Repository:** each project gets its own, with `main` and one first commit by the tool, not in the user's name.

@@ -27,7 +27,7 @@ const WINDOW = 300;
  * npm, Shopify, Brevo, Mailchimp, Mailgun, Telegram, Facebook, Atlassian and others with a telling prefix; HTTP headers;
  * JWT. No "_" or "-" in the value after a word-like prefix: "secret_garden_2026_photos" is a name.
  */
-const KNOWN_FORMATS = new RegExp(
+export const KNOWN_FORMATS = new RegExp(
   `(?<![A-Za-z0-9_])(?:${[
     "(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{8}",
     "whsec_[A-Za-z0-9+/=]{8}",

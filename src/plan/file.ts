@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { accessSync, closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { constants as system } from "node:os";
 import { dirname } from "node:path";
-import { stripBom } from "../brief/load.js";
+import { stripBom } from "../input/text-file.js";
 import { PLAN_HEADING, renderPlanMarkdown } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 
