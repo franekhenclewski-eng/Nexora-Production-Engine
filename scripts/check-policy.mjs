@@ -21,8 +21,8 @@
  *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
  *  - a lockfile package comes from anything but a registry tarball with an integrity or its parent's bundle
  *    (a link, a local package folder or workspace, a git or directory source): npm ci runs a git, directory or
- *    link target's prepare script even with --ignore-scripts, so it could plant such a bin between CI's two
- *    policy checks;
+ *    link target's prepare script even with --ignore-scripts (npm 10, Node 22; npm 11 does not), so it could
+ *    plant such a bin between CI's two policy checks;
  *  - ci.yml's top level or its verify job has a key other than a few plain, allowed ones (no env, defaults,
  *    container or condition), or names defaults, NODE_OPTIONS, NODE_PATH, BASH_ENV or PATH as a key anywhere;
  *  - CI's verify job does not run this check with plain node before anything that could run such a bin: right
@@ -1198,7 +1198,8 @@ const lockfileBinNames = (key, entry) => {
   return [...new Set(raw.map(linkedBinName))].filter(Boolean);
 };
 // 9e. Where each package comes from (NEXORA-OP-1 §2.5). `--ignore-scripts` does not keep npm ci from running
-//     code: npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
+//     code with npm 10 (Node 22; npm 11 skips the scripts named here, but this rule holds for every npm):
+//     npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
 //     hosted repository) and a directory dependency that is packed rather than linked (file:<dir>, install-links)
 //     by running its prepare script, whatever ignore-scripts says; and npm ci runs a link target's prepare script
 //     (a local package folder linked by file:<dir> or a workspace; npm 10 logs "run <pkg> prepare <folder>", with

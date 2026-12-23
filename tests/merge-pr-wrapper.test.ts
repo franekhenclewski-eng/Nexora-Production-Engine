@@ -1333,7 +1333,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     const result = editCi((t) => {
       // Only the verify job's steps (the first steps: in the file); the jobs after it keep their layout.
       const at = t.indexOf("    steps:\n") + "    steps:\n".length;
-      const jobEnd = t.indexOf("\n  dev-audit:\n", at);
+      const jobEnd = t.indexOf("\n  node-compatibility:\n", at);
       expect(jobEnd).toBeGreaterThan(at);
       return `${t.slice(0, at)}${t.slice(at, jobEnd).replace(/^ {2}(?=\s)/gm, "")}${t.slice(jobEnd)}`;
     });
@@ -2095,8 +2095,8 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(result.output).not.toContain("node_modules/.bin/tsx");
   });
 
-  // `npm ci --ignore-scripts` still runs a git (or packed directory) dependency's prepare script (pacote prepares
-  // it whatever ignore-scripts says), between CI's first and second policy check: that script can plant
+  // With npm 10 `npm ci --ignore-scripts` still runs a git (or packed directory) dependency's prepare script (pacote
+  // prepares it whatever ignore-scripts says), between CI's first and second policy check: that script can plant
   // node_modules/.bin/sh after the install, and npm run starts every later script with it. So the first check,
   // which reads only the lockfile, refuses every package npm would fetch from anything but a registry tarball.
   const SOURCE = "not a registry tarball";
@@ -2144,9 +2144,20 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     expect(policy(root)).toMatchObject({ status: 0 });
   });
 
+  /**
+   * npm 10 (Node 22) runs a link target's and a git dependency's prepare script despite --ignore-scripts; npm 11
+   * (Node 24 and 26) skips both. check:policy refuses such a lockfile entry whatever npm is used.
+   */
+  const expectPrepareWithNpm10Only = (marker: string): void => {
+    const npmMajor = Number.parseInt(spawnSync("npm", ["--version"], { encoding: "utf8" }).stdout, 10);
+    expect(npmMajor).toBeGreaterThanOrEqual(10);
+    if (npmMajor === 10) expect(readFileSync(marker, "utf8")).toContain("prepare ran");
+    else expect(existsSync(marker)).toBe(false);
+  };
+
   // The premise, with the real npm: offline, a file:<dir> dependency (locked as a link) whose target's prepare
   // script records that it ran, under npm ci --ignore-scripts, with install-links false (a symlink) and true.
-  it.each([["false"], ["true"]])("npm ci --ignore-scripts runs a link target's prepare script (install-links=%s), and check:policy refuses its lockfile entries", (installLinks) => {
+  it.each([["false"], ["true"]])("npm ci --ignore-scripts runs a link target's prepare script with npm 10 only (install-links=%s), and check:policy refuses its lockfile entries", (installLinks) => {
     const base = mkdtempSync(join(tmpdir(), "nexora-linkdep-"));
     try {
       const app = join(base, "app");
@@ -2163,7 +2174,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       const r = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: app, env, encoding: "utf8", timeout: 60000 });
       expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
       expect(existsSync(join(app, "node_modules/local/package.json"))).toBe(true);
-      expect(readFileSync(marker, "utf8")).toContain("prepare ran");
+      expectPrepareWithNpm10Only(marker);
 
       const root = copy();
       withPackages(root, "package-lock.json", packages);
@@ -2177,7 +2188,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   }, 90000);
 
   // The premise, with the real npm: offline, a git+file dependency whose prepare script records that it ran.
-  it("npm ci --ignore-scripts runs a git dependency's prepare script, and check:policy refuses its lockfile entry", () => {
+  it("npm ci --ignore-scripts runs a git dependency's prepare script with npm 10 only, and check:policy refuses its lockfile entry", () => {
     const base = mkdtempSync(join(tmpdir(), "nexora-gitdep-"));
     try {
       const run = (command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): void => {
@@ -2204,7 +2215,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       const env: NodeJS.ProcessEnv = { ...process.env, NEXORA_PREPARE_MARKER: marker, npm_config_offline: "true", npm_config_update_notifier: "false", npm_config_cache: join(base, "cache") };
       run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], app, env);
       expect(existsSync(join(app, "node_modules/gitdep/package.json"))).toBe(true);
-      expect(readFileSync(marker, "utf8")).toContain("prepare ran");
+      expectPrepareWithNpm10Only(marker);
 
       const root = copy();
       withPackages(root, "package-lock.json", { [key]: entry });
