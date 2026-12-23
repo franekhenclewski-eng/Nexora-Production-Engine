@@ -106,7 +106,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on four good pages and on five that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on five good pages and on five that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -121,6 +121,7 @@ const bodies = {
   "/flexible": '<style>html { display: flex } html, body { overflow-x: hidden }</style><body><pre style="overflow-x: auto">' + "x".repeat(900) + "</pre>",
   "/leftwards": '<style>html { direction: rtl }</style><body><div style="width: 2000px">x</div>',
   "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
+  "/sends-on-twice": '<body><script>addEventListener("load", () => location.replace("/sends-on"))</script>',
   "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
 const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';

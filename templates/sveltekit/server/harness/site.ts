@@ -24,7 +24,8 @@ export async function startSite(): Promise<Site> {
   // This server answers a built page without the ".html" of its file, unless that belongs to its address.
   const built: string[] = [];
   for (const page of pagesIn("build/prerendered")) {
-    built.push(!page.endsWith(".html") || (await fetch(origin + page)).ok ? page : page.slice(0, -".html".length));
+    const address = page.replace(/\.html$/, "");
+    built.push((await fetch(origin + address, { signal: AbortSignal.timeout(30_000) })).ok ? address : page);
   }
   return { origin, pages: [...built, ...pagesIn("build/client")] };
 }

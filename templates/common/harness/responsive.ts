@@ -1,8 +1,15 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Browser, chromium, type LaunchOptions } from "playwright-core";
+import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from "playwright-core";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
+
+interface Measurement {
+  missing: string[];
+  excess: number;
+  elements: string[];
+  hidden: boolean;
+}
 
 /** Opens every page at every width. Returns a line for each one that is wider than the window, or lacks what a page declares. */
 export async function checkPages(origin: string, pages: readonly string[]): Promise<string[]> {
@@ -14,15 +21,9 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
     for (const page of pages) {
-      // A tab of its own: one that has failed to open a page disturbs the next page.
-      const tab = await context.newPage();
       try {
         for (const width of WIDTHS) {
-          await tab.setViewportSize({ width, height: 900 });
-          await tab.goto(origin + page);
-          // Once more after a failure: a page that sends its visitors on by script can be left during the measurement.
-          const measured = tab.evaluate(measure).catch(() => tab.evaluate(measure));
-          const { missing, excess, elements, hidden } = await Promise.race([measured, tooLong()]);
+          const { missing, excess, elements, hidden } = await measureAt(context, origin + page, width);
           for (const what of missing) problems.add(`${page}: ${what}`);
           const which = elements.join(", ") || "the body";
           if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
@@ -30,11 +31,33 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
       } catch (error) {
         problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
       }
-      await tab.close();
     }
     return [...problems];
   } finally {
     await browser.close();
+  }
+}
+
+/** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
+async function measureAt(context: BrowserContext, url: string, width: number): Promise<Measurement> {
+  const tab = await context.newPage();
+  try {
+    await tab.setViewportSize({ width, height: 900 });
+    await tab.goto(url);
+    return await Promise.race([tryToMeasure(tab), tooLong()]);
+  } finally {
+    await tab.close();
+  }
+}
+
+/** Tries again after a failure: a page that sends its visitors on by script can be left during the measurement. */
+async function tryToMeasure(tab: Page, attempts = 5): Promise<Measurement> {
+  try {
+    return await tab.evaluate(measure);
+  } catch (error) {
+    if (attempts === 1) throw error;
+    await sleep(200);
+    return tryToMeasure(tab, attempts - 1);
   }
 }
 
@@ -64,7 +87,7 @@ async function launch(): Promise<Browser> {
 }
 
 /** Runs in the page: what it lacks, how much wider than the window it is, and the first elements that stick out. */
-async function measure(): Promise<{ missing: string[]; excess: number; elements: string[]; hidden: boolean }> {
+async function measure(): Promise<Measurement> {
   await document.fonts.ready;
   const root = document.documentElement;
   const { scrollWidth, clientWidth } = root;

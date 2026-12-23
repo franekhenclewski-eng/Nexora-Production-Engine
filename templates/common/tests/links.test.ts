@@ -305,6 +305,7 @@ it("reads the addresses in styles and in <noscript>", () => {
   // As the build minifies them.
   const minified = String.raw`a{b:url(/a\(1\).png)}c{d:url("data:,<a b=\"url(#c)\">")}e{f:image-set(url(/g\(1\).png) 1x,"/h\"i.png" 2x)}`;
   expect(readStylesheet(minified)).toEqual(["/a(1).png", 'data:,<a b="url(#c)">', "/g(1).png", '/h"i.png']);
+  expect(readStylesheet(String.raw`a{b:url(/zdj\119 cia.png)}`)).toEqual(["/zdjęcia.png"]);
   expect(readStylesheet(String.raw`.a\"b:before{content:"/*"}c{d:url("/e f.png")}`)).toEqual(["/e f.png"]);
   expect(readStylesheet(`/* url(/no.png) */a{b:url("/*.png")}/* url(/no.png)`)).toEqual(["/*.png"]);
 });

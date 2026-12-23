@@ -244,7 +244,7 @@ const SINGLE_QUOTED = /'([^'\\\n]*(?:\\.[^'\\\n]*)*)'/.source;
 const STYLE_PARTS = new RegExp(
   [
     /\/\*.*?(?:\*\/|$)|\\./.source,
-    String.raw`url\(\s*(?:${DOUBLE_QUOTED}|${SINGLE_QUOTED}|(?=[^\s)])([^"'()\s\\]*(?:\\.[^"'()\s\\]*)*))\s*\)`,
+    String.raw`url\(\s*(?:${DOUBLE_QUOTED}|${SINGLE_QUOTED}|(?=[^\s)])([^"'()\s\\]*(?:\\(?:[\da-fA-F]{1,6}\s|.)[^"'()\s\\]*)*))\s*\)`,
     String.raw`@import\s*(?:${DOUBLE_QUOTED}|${SINGLE_QUOTED})`,
     `(?<text>${DOUBLE_QUOTED}|${SINGLE_QUOTED})`,
     /image-set\(|[()]/.source,
