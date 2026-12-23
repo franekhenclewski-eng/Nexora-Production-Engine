@@ -291,11 +291,25 @@ const isGeneratedPlan = (text) => /^# NEXORA project plan: /m.test(text) || /"br
 // A brief is recognized by its field names (src/brief/schema.ts), whatever its file is called: `primaryOutcome`, the
 // engine's own word, with at least five of the seven other names that every brief has, each as a key of YAML or JSON.
 // So a draft that lacks up to two of them counts too, and prose or a table that names the fields does not.
-/** `name` as a key: after "{" or ",", or at the start of a line (indented, a list item, a comment, a mail quote, a patch). */
-const briefKey = (name) => new RegExp(`(?:^[ \\t>*+#/-]*|[{,]\\s*)(["']?)${name}\\1[ \\t]*:`, "m");
+/**
+ * `name` as a key: after "{" or ",", or at the start of a line (indented, a list item, a comment, a mail quote, a patch).
+ * Only the colon of a quoted key may stand on a later line, as JSON allows.
+ */
+const briefKey = (name) => new RegExp(`(?:^[ \\t>*+#/-]*|[{,]\\s*)(?:(["'])${name}\\1\\s*|${name}[ \\t]*):`, "m");
+/** JSON as JSON.stringify writes it, without the escapes and white space that can hide a key; other text as it is. */
+function plainJson(text) {
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}
 const PRIMARY_OUTCOME = briefKey("primaryOutcome");
 const OTHER_BRIEF_KEYS = ["project", "name", "purpose", "goals", "audience", "primary", "features"].map(briefKey);
-const isBrief = (text) => PRIMARY_OUTCOME.test(text) && OTHER_BRIEF_KEYS.filter((key) => key.test(text)).length >= 5;
+function isBrief(file) {
+  const text = plainJson(file);
+  return PRIMARY_OUTCOME.test(text) && OTHER_BRIEF_KEYS.filter((key) => key.test(text)).length >= 5;
+}
 /**
  * Where a brief may stand: in the code of the tests, in these files (the README's example, two fixtures and the two
  * schemas that name the fields), and as an example whose golden plan exists, so that one saved in examples/briefs/ by
