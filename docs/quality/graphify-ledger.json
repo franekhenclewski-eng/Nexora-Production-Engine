@@ -4011,19 +4011,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct, and it had an effect: \"No Strapi like Sanity\" and \"Instead of Strapi like Sanity\" settled on Sanity, because the \"i\" at the end of \"Strapi\" was read as \"I\". The words before \"like\" now start at the start of a word, and both texts leave the CMS open and are asked about. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-ids.test.ts › names an example: no id, and the plan asks"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0134",
@@ -4047,10 +4047,10 @@
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
       "resolution": "A blank hosting cannot reach clientHosting: the schema of the brief refuses an empty text or one of blanks only, and buildPlan validates every brief it is given, also one made in code. A second check would be code that never runs. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
-      "severityLevel": "medium",
       "evidence": [
         "test:tests/stack-ids.test.ts › never reaches the plan: the brief is refused"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0135",
@@ -4066,19 +4066,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "medium",
       "resolution": "No list had such a spelling, but nothing said so. nameReader now throws when two names share one, which happens as soon as the module of the list is loaded, so a mistake in a list fails every test instead of choosing the first name or asking for ever. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-ids.test.ts › a spelling two names share is refused when the list is read"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0136",
@@ -4102,10 +4102,10 @@
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
       "resolution": "Intended: every dependency of a plan has a providerId. Nothing outside the engine builds one: the package is private and the only maker is buildPlan, which writes every id (null when it settles on none). Optional fields would let the engine forget one unnoticed. For a stored plan the contract says it: a field the engine always writes is required within the same schemaVersion, and an older plan is refused with the path of the missing field and planned again. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
-      "severityLevel": "medium",
       "evidence": [
         "doc:docs/architecture/OVERVIEW.md › a field added within a version is required by the schema when the engine always writes"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0137",
@@ -4129,10 +4129,10 @@
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
       "resolution": "The check of the site builder settles only when the text names nothing else, and \"Django\" is something else, so \"Wix with Django\" goes on to the check of the server: on GitHub Pages the plan says that the hosting cannot run the planned site, which needs a Python server. A test now holds it. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/stack-ids.test.ts › a site builder beside a server framework does not hide what the server needs"
-      ]
+      ],
+      "severityLevel": "low"
     },
     {
       "id": "GF-0138",
@@ -4148,19 +4148,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "Correct: a backslash in a brief stands as two in JSON, and the second one took the next n or t with it, so \"D:\\netlify\" did not count as a place named elsewhere. Pairs of backslashes are now read as one mark. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-ids.test.ts › only asks when the need for a server is not certain or may be met elsewhere"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0139",
@@ -4176,19 +4176,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "b24d643333fcd899fac23a3c990ac2cd282e7471d69a96641a33d4023be71d1e"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "documentation",
-      "severityLevel": "low",
       "resolution": "The behaviour was right (a hosted platform is asked for by `hosted`, and unsettledNeeds reads it first), the comment was not: it did not say that the field is left out for a hosted platform and for one the engine says nothing about. It does now, and a test holds that no hosted platform has the field. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/stack-ids.test.ts › a platform that hosts itself says nothing about a server"
-      ]
+      ],
+      "rootCauseCategory": "documentation",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0140",
@@ -4212,9 +4212,36 @@
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
       "resolution": "Intended: the ids and the runtime are what the generator reads, so every stack has them. Nothing outside the engine builds one: the package is private and the only maker is buildPlan, which writes every id (null when it settles on none). Optional fields would let the engine forget one unnoticed. For a stored plan the contract says it: a field the engine always writes is required within the same schemaVersion, and an older plan is refused with the path of the missing field and planned again. Graphify's gate for this review (review_status for PR #28 at b24d643): advisory, blocking_count 0.",
-      "severityLevel": "medium",
       "evidence": [
         "doc:docs/architecture/OVERVIEW.md › a field added within a version is required by the schema when the engine always writes"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0141",
+      "title": "A line break in a brief's text glues onto the next word and hides a named host from the elsewhere check",
+      "aliases": [],
+      "graphifyKeys": [
+        "aeda190dead6474adc89ac80edb7b40831e4cb604e5e75af54054611138bcbf4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/28#discussion_r5031576517"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "86304b5fe59be03679bcaff18daa6dbdab649e015bfc44436f71771cd14c620c"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "The expression was read with its backslashes counted twice: /\\\\[\\\\nt]/ matches one backslash with the mark after it, so the line break that JSON writes as \\n was replaced, and the test with \"Handmade mugs.\\nShopify\" held it. As the line was easy to misread, every text is now normalized before JSON.stringify, which leaves no line break to escape and no expression; a line break in a feature and one with a tab are tested, too. Graphify's gate for this review (review_status for PR #28 at 86304b5): advisory, blocking_count 0; its investigation did not finish, so the next head is reviewed again.",
+      "evidence": [
+        "test:tests/stack-ids.test.ts › only asks when the need for a server is not certain or may be met elsewhere"
       ]
     }
   ]
