@@ -15,6 +15,7 @@ npm run nexora -- plan examples/briefs/en-blog-cms.json --today 2026-12-01   # J
 npm run nexora -- validate examples/briefs/saas-landing-minimal.yaml
 npm run nexora -- workflows
 npm run nexora -- documents
+npm run nexora -- generate out/projects/<slug>/plan.json --dry-run     # project from a plan; no scaffold is built in yet
 npm run verify                                                       # full quality gate
 ```
 
@@ -78,6 +79,29 @@ A plan is as confidential as its brief: the Markdown plan quotes parts of the br
 Plan a real client's brief only in the git-ignored `out/projects/<slug>/` and never commit it or its plan
 ([ADR-0003](docs/architecture/adr/0003-client-documents-in-microsoft-365.md)); `examples/briefs/` is for
 briefs written as examples only.
+
+## Generating a project
+
+`nexora generate <plan.json>` makes a website project from a JSON plan of the same engine version. **No scaffold is built in
+yet, so today every plan is refused**; Astro, Next.js and SvelteKit follow in Stage II Part I.
+
+```bash
+npm run nexora -- plan out/projects/<slug>/brief.yaml --format json --out out/projects/<slug>/plan.json
+npm run nexora -- generate out/projects/<slug>/plan.json [--projects-root <dir>] [--dry-run] [--format md|json]
+```
+
+- **Place:** `~/nexora-projects/<slug>/`, or `<dir>/<slug>/`. A folder inside a checkout of the engine or another project is
+  refused, and nothing that exists is replaced.
+- **What it does:** it plans the embedded brief again and compares, chooses the scaffold, writes the files, installs the exact
+  packages of the lockfile, runs the project's own checks and commits. Only then does the project get its place.
+- **`--dry-run`** checks the plan, the stack, the Node.js version and the place, and writes and runs nothing.
+- **Output:** the report, or with `--format json` the result, goes to stdout; the steps and the problem go to stderr. The
+  result and the redacted logs also stay in `.nexora/results/<slug>/` of the projects folder. `npm run` prints its own lines
+  first; `npm run -s` leaves them out.
+- **Exit codes:** 0 made (or a dry run without a problem), 2 the plan is blocked or its stack is refused, 1 anything else.
+- **Needs:** Linux or macOS (on Windows WSL), Git, Node.js 24 from 24.16 on, and a browser for the project's width check.
+
+How it works: [OVERVIEW, Generator](docs/architecture/OVERVIEW.md#generator).
 
 ## Documentation
 

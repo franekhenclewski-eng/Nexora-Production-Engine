@@ -6,7 +6,8 @@ const TOOL = { name: "NEXORA Production Engine", email: "nexora@generated.invali
 /** Folder of the project's own Git hooks; tracked, so a review sees a change to them. */
 const HOOKS_FOLDER = ".githooks";
 
-async function git(workspace: ProjectWorkspace, args: readonly string[], input?: string): Promise<string> {
+/** Runs Git in the project and returns its output. `answers`: the exit codes that are an answer, not a failure. */
+async function git(workspace: ProjectWorkspace, args: readonly string[], { input, answers = [0] }: { input?: string; answers?: readonly number[] } = {}): Promise<string> {
   const result = await workspace.run("git", args, {
     timeoutMs: 60_000,
     input,
@@ -21,7 +22,7 @@ async function git(workspace: ProjectWorkspace, args: readonly string[], input?:
       GIT_COMMITTER_EMAIL: TOOL.email,
     },
   });
-  if (!result.ok) throw new Error(`git ${args[0]} failed (${result.reason === "exit" ? `exit code ${result.exitCode}` : result.reason}):\n${result.output}`);
+  if (!answers.includes(result.exitCode ?? -1) || result.reason !== "exit") throw new Error(`git ${args[0]} failed (${result.reason === "exit" ? `exit code ${result.exitCode}` : result.reason}):\n${result.output}`);
   return result.output.trimEnd();
 }
 
@@ -33,7 +34,12 @@ export async function stageProject(workspace: ProjectWorkspace): Promise<void> {
   await git(workspace, ["init", "--quiet", "--initial-branch=main", "--template="]);
   await git(workspace, ["config", "core.hooksPath", HOOKS_FOLDER]);
   // By name, not --all: a file that is ignored by mistake makes it fail, and one the scaffold did not write stays out.
-  await git(workspace, ["add", "--pathspec-from-file=-", "--pathspec-file-nul"], workspace.files.map((file) => `:(literal)${file}`).join("\0"));
+  await git(workspace, ["add", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: workspace.files.map((file) => `:(literal)${file}`).join("\0") });
+}
+
+/** Whether the project's own .gitignore covers a path; that of the user or the machine does not count. */
+export async function isIgnored(workspace: ProjectWorkspace, path: string): Promise<boolean> {
+  return (await git(workspace, ["check-ignore", "--no-index", path], { answers: [0, 1] })) !== "";
 }
 
 /**

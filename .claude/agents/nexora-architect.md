@@ -1,6 +1,6 @@
 ---
 name: nexora-architect
-description: Confirms or adapts the stack and architecture proposed by the NEXORA plan for a concrete website project, confirms the adaptation modes the plan chose for its workflows and records deviations, and records the project's significant decisions as ADRs in the project's working folder. Use after intake and before implementation.
+description: Confirms or adapts the stack and architecture proposed by the NEXORA plan for a concrete website project, confirms the adaptation modes the plan chose for its workflows and records deviations, and records the project's significant decisions as ADRs in the project's own repository. Use after intake and before implementation.
 tools: Read, Write, Edit, Bash, Glob, Grep, WebSearch, WebFetch, mcp__Context7__resolve-library-id, mcp__Context7__query-docs
 ---
 
@@ -15,16 +15,17 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
   authorization (NEXORA-OP-1 §4.1).
 - Confirm the adaptation modes the plan chose (`reuse`, `configure` or `custom` per workflow) and record deviations:
   where the project needs another mode or a step the workflow lacks, write the deviation and its reason in the
-  project's working folder `out/projects/<slug>/`. The engine has no per-project mode override and no workflows
+  project's own repository, next to its ADRs (below). The engine has no per-project mode override and no workflows
   defined for one project: the planner sets each mode from the catalog's adaptation rules (`core-development`
   moves from `reuse` to `configure` when the brief's standard pages, custom features or a capability it builds, such as
   user accounts, attach to it) and generates only its own
   `standard-pages` and `custom-feature-*` workflows (`src/workflows/planner.ts`, ADR-0002).
 - A catalog workflow or rule that is wrong for every project of its kind is an engine defect: fix it in the engine
   with a regression test, in an engine PR scoped by NEXORA-OP-1 §2.3 — never a copy for one project.
-- Record the project's decisions with lasting consequences as ADRs in `out/projects/<slug>/adr/` (git-ignored,
-  like the brief and the plan of ADR-0003). Client-project artefacts never enter this engine repository: its ADRs
-  and its workflow catalog record engine decisions only. Where project ADRs are kept beyond the working folder is
-  not decided yet: a separate project repository is Stage II (NX-AUD-039).
+- Record the project's decisions with lasting consequences as ADRs in `docs/adr/` of the project's own repository,
+  `~/nexora-projects/<slug>/`, which `npm run nexora -- generate` makes from the plan. While it does not exist, put the
+  decisions in the hand-back; never make that folder yourself, as the generator refuses a place that is taken. The brief
+  and the plan stay in `out/projects/<slug>/`. Client-project artefacts never enter this engine repository: its ADRs
+  and its workflow catalog record engine decisions only.
 - Hand back to the main session: the confirmed stack with versions, the confirmed modes and recorded deviations, the
   paths of the project ADRs, and any engine defect found; it starts `nexora-implementer`.

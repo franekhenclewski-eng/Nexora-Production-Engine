@@ -16,9 +16,9 @@ const FALLBACK_PROJECT_SLUG = "project";
 /**
  * The project's slug: `project.slug` when the brief sets it, otherwise derived from the project name
  * ("Piekarnia Złoty Kłos" -> "piekarnia-zloty-klos"), with "-project" added to a name that no folder can have
- * ("Con" -> "con-project"). It names the project's working folder (out/projects/<slug>/) and its Microsoft
- * 365 subfolder (Clients/<slug>/). It is not checked for uniqueness: when another project already uses the
- * slug, the brief sets `project.slug`.
+ * ("Con" -> "con-project"). It names the working folder of the brief and the plan (out/projects/<slug>/), the
+ * project's own repository (~/nexora-projects/<slug>/) and its Microsoft 365 subfolder (Clients/<slug>/). It is not
+ * checked for uniqueness here: when another project already uses the slug, the brief sets `project.slug`.
  */
 export function projectSlug(brief: ProjectBrief): string {
   if (brief.project.slug !== undefined) return brief.project.slug;

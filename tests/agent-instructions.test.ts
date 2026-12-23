@@ -51,7 +51,7 @@ describe("the instructions found the agents and Skills", () => {
 
 describe("NX-AUD-014: client-project artefacts never go to the engine repository", () => {
   it.each(INSTRUCTIONS)("%s does not point anything at the engine's ADR folder", (file) => {
-    // The engine's ADRs record engine decisions; a client project's ADRs go to out/projects/<slug>/adr/.
+    // The engine's ADRs record engine decisions; a client project's ADRs go to its own repository.
     expect(read(file), file).not.toMatch(/docs\/architecture\/adr/);
   });
 
@@ -64,29 +64,34 @@ describe("NX-AUD-014: client-project artefacts never go to the engine repository
     expect(norm(read(file)), file).not.toMatch(/project-specific workflow|define a project workflow/i);
   });
 
-  it("the architect records project ADRs in the project's working folder, and says the engine's records are engine-only", () => {
+  it("the architect records project ADRs in the project's own repository, and says the engine's records are engine-only", () => {
     const text = norm(read(".claude/agents/nexora-architect.md"));
-    expect(text).toMatch(/as ADRs in `out\/projects\/<slug>\/adr\/` \(git-ignored, like the brief and the plan of ADR-0003\)/);
+    expect(text).toMatch(/as ADRs in `docs\/adr\/` of the project's own repository, `~\/nexora-projects\/<slug>\/`/);
+    expect(text).toMatch(/While it does not exist, put the decisions in the hand-back; never make that folder yourself/);
     // ADR-0003 keeps only the brief and the plan in Microsoft 365; the architect claims no Microsoft 365 home for ADRs.
     expect(text).not.toMatch(/keeps them in the client's subfolder/);
-    expect(text).toMatch(/Where project ADRs are kept beyond the working folder is not decided yet/);
     expect(norm(read("docs/architecture/adr/0003-client-documents-in-microsoft-365.md"))).toMatch(
       /Client briefs and generated plans are client data as well: they are produced in the git-ignored `out\/projects\/<slug>\/` and kept in the client's subfolder/,
     );
     expect(text).toMatch(/Client-project artefacts never enter this engine repository: its ADRs and its workflow catalog record engine decisions only/);
   });
 
-  it("the implementer keeps client-project code in the working folder and engine changes on an engine branch", () => {
+  it("the implementer keeps client-project code in the project's own repository and engine changes on an engine branch", () => {
     const text = norm(read(".claude/agents/nexora-implementer.md"));
-    expect(text).toMatch(/Client-project code and artefacts live in the project's working folder `out\/projects\/<slug>\/` \(git-ignored, like the brief and the plan of ADR-0003\)[^.]*never in this engine repository/);
+    expect(text).toMatch(/Client-project code and artefacts live in the project's own repository `~\/nexora-projects\/<slug>\/`[^.]*never in this engine repository, its git-ignored `out\/` included/);
     expect(text).toMatch(/Engine changes \(a rule, a catalog workflow, a test\) go on a feature branch of this repository/);
+  });
+
+  it.each([...INSTRUCTIONS, "docs/integrations/MICROSOFT-365.md", "docs/architecture/OVERVIEW.md"])("%s puts no code and no ADR of a project into this checkout", (file) => {
+    for (const part of norm(read(file)).split(/(?<=[.;|])\s+/).filter((text) => text.includes("out/projects/")))
+      if (/\b(?:code|tests|ADRs?)\b/i.test(part.replace(/ADR-\d+|exit code \d/g, ""))) expect(part, file).toMatch(/never|own repository/);
   });
 
   it("the architecture-and-stack catalog workflow records the project's ADRs outside the engine repository", () => {
     const yaml = read("workflows/catalog/architecture-and-stack.yaml");
     const adrSteps = yaml.split("\n").filter((line) => /^\s+- .*\bADRs?\b/.test(line));
     expect(adrSteps).toHaveLength(1);
-    expect(adrSteps[0]).toMatch(/the project's architecture decisions .* as ADRs in the project's own working folder, never in the NEXORA engine repository/);
+    expect(adrSteps[0]).toMatch(/the project's architecture decisions .* as ADRs in the project's own repository, never in the NEXORA engine repository/);
   });
 });
 
@@ -241,11 +246,11 @@ describe("NX-AUD-068: OVERVIEW §7 Execution layer names the orchestrator and ev
     expect(listed.sort()).toEqual(AGENTS);
   });
 
-  it("says that client-project workflows naming the PR steward publish no PR before Stage II", () => {
+  it("says that client-project workflows naming the PR steward publish no PR yet", () => {
     const naming = readdirSync(join(ROOT, "workflows/catalog"))
       .filter((f) => f.endsWith(".yaml") && /^\s+- nexora-pr-steward$/m.test(read(`workflows/catalog/${f}`)));
     expect(naming.length).toBeGreaterThan(0);
-    expect(text).toMatch(/Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and some catalog workflows name `nexora-pr-steward`\. Until a client project has its own repository \(Stage II\) nothing of it is published as a pull request/);
+    expect(text).toMatch(/Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and some catalog workflows name `nexora-pr-steward`\. A client project's repository is local, and nothing of it is published as a pull request yet: the steward drives only this engine repository's PRs/);
   });
 
   it.each(AGENT_FILES)("%s has a hand-back line saying what it hands back", (file) => {

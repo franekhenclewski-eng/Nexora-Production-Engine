@@ -51,6 +51,8 @@ export interface ProjectWorkspace {
   readonly files: readonly string[];
   /** Writes a new file. Refuses a path that leaves the project, one that exists, and one that differs only in case. */
   write(path: string, content: string | Uint8Array, options?: { executable?: boolean }): void;
+  /** Keeps a text, redacted, as `<name>.log` in the results of the run. */
+  keepLog(name: string, text: string): void;
   /** Runs a program (npm, node, git or one of the system) in the project's folder with an environment of its own. */
   run(file: string, args: readonly string[], options: RunOptions): Promise<ChildResult>;
 }
@@ -61,6 +63,8 @@ export interface CreateProjectOptions<T> {
   planDigest: string;
   /** The projects folder the user asked for; `~/nexora-projects` without it. */
   projectsRoot?: string;
+  /** Names the folders of the run: 12 hexadecimal digits. */
+  runId?: string;
   /** Stops the run and the program it runs. */
   signal?: AbortSignal;
   /** Writes, installs, checks and commits the project. Must write METADATA_FILE; throws when the project is not good. */
@@ -207,7 +211,7 @@ function keepResults(from: string, state: string, slug: string): string | undefi
  * nothing of the project is left, only the redacted logs in `results`.
  */
 export async function createProject<T>(options: CreateProjectOptions<T>): Promise<CreatedProject<T>> {
-  const { slug, planDigest, signal, source = process.env, home = homedir() } = options;
+  const { slug, planDigest, signal, runId = randomBytes(6).toString("hex"), source = process.env, home = homedir() } = options;
   assertSlug(slug);
   const root = openProjectsRoot(options.projectsRoot, { create: true, home });
   assertFree(root.path, slug, planDigest);
@@ -215,7 +219,6 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   const secrets = knownSecrets(source);
   const state = makeFolder(join(root.path, STATE_FOLDER));
   const runs = makeFolder(join(state, "tmp"));
-  const runId = randomBytes(6).toString("hex");
   const own = join(runs, runId);
   const folder = runFolder(runId);
   const project = join(own, "project");
@@ -248,10 +251,13 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       }
       files.push(path);
     },
+    keepLog(name, text) {
+      writeFileSync(join(logs, `${name}.log`), redact(text, secrets));
+    },
     async run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
       const environment = { ...childEnvironment({ folder, source, home, network }), ...env };
       const result = await runChild(file, args, { cwd: project, env: environment, timeoutMs, signal, secrets, input });
-      if (log !== undefined) writeFileSync(join(logs, `${log}.log`), result.output);
+      if (log !== undefined) workspace.keepLog(log, result.output);
       return result;
     },
   };

@@ -1,0 +1,338 @@
+/**
+ * The parts of the generator that run nothing (ADR-0005): which plans it refuses and in what order, what it writes into the
+ * files of a project, the metadata, the formats of the results and the report. Whole runs: generator.test.ts.
+ */
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { afterAll, describe, expect, it } from "vitest";
+import { ProjectMetadataSchema, projectMetadata } from "../src/generator/metadata.js";
+import { renderScaffold } from "../src/generator/render.js";
+import { renderGenerationReport } from "../src/generator/report.js";
+import { GenerationResultSchema, HARNESS_CHECKS, HarnessResultSchema, PROJECT_CHECKS, readHarnessResult } from "../src/generator/result.js";
+import type { GenerationResult } from "../src/generator/result.js";
+import { SCAFFOLDS } from "../src/generator/scaffold.js";
+import { resolveStack } from "../src/generator/stack.js";
+import type { ProjectBrief, ProjectPlan } from "../src/index.js";
+import { buildPlan, digestPlan, loadBriefFile, validateBrief } from "../src/index.js";
+import { COMMON_FILES, testScaffold } from "./generator-scaffold.js";
+
+const base = mkdtempSync(join(tmpdir(), "nexora-parts-"));
+afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+const astro = testScaffold(join(base, "astro"));
+const next = { ...astro, id: "next-js", name: "Next.js" };
+const svelte = { ...astro, id: "sveltekit", name: "SvelteKit", runtimes: ["static"] as const };
+const scaffolds = [astro, next, svelte];
+
+function planOf(brief: { name?: string; features?: string[]; locales?: string[]; constraints?: ProjectBrief["constraints"] } = {}): ProjectPlan {
+  const { name = "Acme", features = ["Contact form"], locales, constraints } = brief;
+  const valid = validateBrief({ project: { name, purpose: "Company site", locales }, goals: { primaryOutcome: "More calls" }, audience: { primary: "Local clients" }, features, constraints });
+  if (!valid.ok) throw new Error(valid.errors.join("\n"));
+  return buildPlan(valid.brief, { today: "2026-12-23" });
+}
+
+const outcome = (plan: ProjectPlan, among = scaffolds): string => {
+  const resolution = resolveStack(plan, among);
+  return resolution.ok ? `${resolution.scaffold.id} ${plan.stack.runtime}` : resolution.code;
+};
+
+describe("resolveStack", () => {
+  const EXAMPLES = fileURLToPath(new URL("../examples/briefs/", import.meta.url));
+
+  it("gives every example plan its scaffold, or refuses it", () => {
+    const found = readdirSync(EXAMPLES).map((file) => {
+      const brief = loadBriefFile(join(EXAMPLES, file));
+      if (!brief.ok) throw new Error(brief.pretty);
+      const plan = buildPlan(brief.brief, { today: "2026-12-23" });
+      expect(outcome(plan, [...SCAFFOLDS])).toBe(plan.readiness === "blocked" ? "plan-blocked" : "framework-unsupported");
+      return [file.replace(/\.\w+$/, ""), outcome(plan)];
+    });
+    expect(Object.fromEntries(found)).toEqual({
+      "clinic-modernization": "astro static",
+      "en-blog-cms": "astro static",
+      "en-outdoor-shop": "next-js server",
+      "eshop-handmade": "next-js server",
+      "eshop-missing-payment": "plan-blocked",
+      "member-portal": "next-js server",
+      "pl-architecture-portfolio": "sveltekit static",
+      "pl-bakery-website": "astro static",
+      "pl-foundation-donations": "astro server",
+      "pl-restaurant-booking": "astro static",
+      "saas-landing-minimal": "astro static",
+    });
+  });
+
+  it("refuses for the first reason that applies, and never takes another framework", () => {
+    const plan = planOf();
+    const stack = { ...plan.stack, frameworkId: "sveltekit", runtime: "server" as const, hostingId: "github-pages" };
+    const at = (changes: Partial<ProjectPlan["stack"]>, readiness: ProjectPlan["readiness"] = "ready-with-assumptions"): string => outcome({ ...plan, readiness, stack: { ...stack, ...changes } });
+    expect(at({ frameworkId: null, backendId: "django" }, "blocked")).toBe("plan-blocked");
+    expect(at({ frameworkId: null, backendId: "django" })).toBe("framework-unrecognized");
+    expect(at({ frameworkId: "wix", backendId: "django" })).toBe("backend-unsupported");
+    expect(at({ frameworkId: "wix" })).toBe("framework-unsupported");
+    expect(at({})).toBe("runtime-unsupported");
+    expect(at({ frameworkId: "next-js" })).toBe("hosting-incompatible");
+    expect(at({ frameworkId: "next-js", hostingId: "vercel" })).toBe("next-js server");
+  });
+
+  it("refuses what real briefs ask for and no scaffold has", () => {
+    const login = ["Member login"];
+    expect(outcome(planOf({ constraints: { preferredStack: "TYPO3" } }))).toBe("framework-unrecognized");
+    expect(outcome(planOf({ constraints: { preferredStack: "WordPress" } }))).toBe("framework-unsupported");
+    expect(outcome(planOf({ features: login, constraints: { preferredStack: "Astro with Django" } }))).toBe("backend-unsupported");
+    expect(outcome(planOf({ features: login, constraints: { preferredStack: "SvelteKit" } }))).toBe("runtime-unsupported");
+    // The plan only asks about it, as the text leaves a way out.
+    const plan = planOf({ features: login, constraints: { preferredStack: "Next.js", hosting: "GitHub Pages for now" } });
+    expect(plan.readiness).toBe("ready-with-assumptions");
+    const resolution = resolveStack(plan, scaffolds);
+    expect(resolution).toMatchObject({ ok: false, code: "hosting-incompatible", hosting: { status: "incompatible", hostingId: "github-pages" } });
+  });
+
+  it("hands on the questions of a blocked plan and names the scaffolds there are", () => {
+    const blocked: ProjectPlan = { ...planOf(), readiness: "blocked", blockingQuestions: ["Which provider?"] };
+    expect(resolveStack(blocked, scaffolds)).toMatchObject({ questions: ["Which provider?"], hosting: null });
+    const unsupported = resolveStack(planOf({ constraints: { preferredStack: "WordPress" } }), scaffolds);
+    expect(unsupported).toMatchObject({ message: 'The engine has no scaffold for the framework "wordpress"; it has: astro, next-js, sveltekit', questions: [] });
+  });
+
+  it.each([
+    ["no hosting", "Contact form", undefined, "not-chosen"],
+    ["static files on a host the engine does not know", "Contact form", "home.pl", "compatible"],
+    ["static files on a known host", "Contact form", "GitHub Pages", "compatible"],
+    ["a server on a host that runs one", "Member login", "Vercel", "compatible"],
+    ["a server on a host the engine does not know", "Member login", "home.pl", "unconfirmed"],
+    ["a server on shared hosting", "Member login", "Shared hosting", "unconfirmed"],
+  ])("judges the hosting: %s", (_name, feature, hosting, status) => {
+    const resolution = resolveStack(planOf({ features: [feature], constraints: { hosting } }), scaffolds);
+    expect(resolution.hosting?.status).toBe(status);
+    expect(resolution.ok).toBe(true);
+  });
+});
+
+describe("renderScaffold", () => {
+  const rendered = (plan: ProjectPlan, scaffold = astro): Map<string, string> => new Map(renderScaffold(scaffold, plan).files.map(({ path, content }) => [path, content.toString()]));
+  /** What a program that imports src/site.ts gets. */
+  const siteOf = (files: Map<string, string>): unknown => {
+    const { outputText, diagnostics } = ts.transpileModule(files.get("src/site.ts") ?? "", { reportDiagnostics: true, compilerOptions: { module: ts.ModuleKind.CommonJS } });
+    expect(diagnostics).toEqual([]);
+    const site = {};
+    new Function("exports", outputText)(site);
+    return site;
+  };
+
+  it("gives the stored files their names, later folders the last word and the hooks their mode", () => {
+    const own = testScaffold(join(base, "own"), { "src/page.txt": "own", "harness/behaviour.json": '{"own":true}', "nested/_gitignore": "kept" });
+    const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
+    expect(files.map(({ path }) => path)).toEqual([
+      ".env.example", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
+      "package-lock.json", "package.json", "public/robots.txt", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
+    ]);
+    expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
+    const text = (name: string) => files.find(({ path }) => path === name)?.content;
+    expect(text("harness/behaviour.json")?.toString()).toBe('{"own":true}');
+    expect(text("vendor/test-framework.tgz")).toEqual(COMMON_FILES["vendor/test-framework.tgz"]);
+    expect({ frameworkVersion, variables }).toEqual({ frameworkVersion: "1.2.3", variables: ["CONTENT_KEY"] });
+  });
+
+  it("names the package after the slug, in both files, and changes nothing else in them", () => {
+    const files = rendered(planOf({ name: "Piekarnia Złoty Kłos" }));
+    const slug = "piekarnia-zloty-klos";
+    const lock = JSON.parse(COMMON_FILES["package-lock.json"] as string) as { packages: Record<string, object> };
+    expect(JSON.parse(files.get("package.json") ?? "")).toEqual({ ...JSON.parse(COMMON_FILES["package.json"] as string), name: slug });
+    expect(JSON.parse(files.get("package-lock.json") ?? "")).toEqual({ ...lock, name: slug, packages: { ...lock.packages, "": { ...lock.packages[""], name: slug } } });
+  });
+
+  it.each([
+    "\"; process.exit(1); //",
+    "`${process.env.HOME}`",
+    "A $& B $1 $` $' $$",
+    "{{slug}} {{name}}",
+    "*/ </script><script>alert(1)</script>",
+    "[x](javascript:alert(1)) ![y](https://example.com/z.png)",
+    "Line one\nLine two\\",
+    "Łódź \u2028 日本 🥐 'single' \\u0041",
+    'name: string = "Example site"',
+  ])("keeps the name %j a text, in the code and in the README", (name) => {
+    const files = rendered(planOf({ name, locales: ["pl", "en", "zh-Hant"] }));
+    expect(siteOf(files)).toEqual({ name, locales: ["pl", "en", "zh-Hant"] });
+    const readme = (files.get("README.md") ?? "").split("\n");
+    expect(readme).toHaveLength(4);
+    expect(readme[0]).toMatch(/^# \S/);
+    // No link, no picture, no element, no code and no second token.
+    expect(files.get("README.md")).not.toMatch(/(?<!\\)[[\]`]|<|\{\{example/);
+  });
+
+  it("takes nothing of the brief but the name and the languages, and writes the name into two files", () => {
+    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau"] }))];
+    for (const other of ["Company site", "More calls", "Local clients", "Musterfrau"]) expect(JSON.stringify(files)).not.toContain(other);
+    expect(files.filter(([, content]) => content.includes("Studio Nord")).map(([path]) => path)).toEqual(["README.md", "src/site.ts"]);
+  });
+
+  it.each([
+    ["src/site.ts", "export const name = 1;\n", "exactly once"],
+    ["src/site.ts", `${COMMON_FILES["src/site.ts"]}${COMMON_FILES["src/site.ts"]}`, "exactly once"],
+    ["README.md", "# {{nmae}}\n", "unknown placeholder {{nmae}}"],
+    ["package.json", "{}", "lacks test-framework"],
+  ])("refuses a defect in a template: %s with %j", (path, content, message) => {
+    const broken = testScaffold(mkdtempSync(join(base, "broken-")), { [path]: content });
+    expect(() => renderScaffold(broken, planOf())).toThrow(message);
+  });
+});
+
+describe("the metadata of a project", () => {
+  const made = { frameworkVersion: "7.5.3", generatedAt: "2026-12-23T10:00:00.000Z" };
+
+  it("states what the project is and what it was made from, and nothing else of the brief", () => {
+    const plan = planOf({ name: "Studio", locales: ["pl"], features: ["Contact form"], constraints: { preferredStack: "SvelteKit", mustUse: ["Sanity"], hosting: "Vercel" } });
+    expect(projectMetadata(plan, svelte, made)).toEqual({
+      schemaVersion: 1,
+      slug: "studio",
+      name: "Studio",
+      framework: { id: "sveltekit", version: "7.5.3" },
+      runtime: "static",
+      hostingId: "vercel",
+      cmsId: "sanity",
+      commerceId: null,
+      locales: ["pl"],
+      plan: { schemaVersion: 1, digest: digestPlan(plan) },
+      engineVersion: plan.engineVersion,
+      scaffold: { id: "sveltekit", version: 7 },
+      generatedAt: made.generatedAt,
+    });
+  });
+
+  it("needs an exact version of the framework", () => {
+    for (const frameworkVersion of ["^7.5.3", "latest", "file:x", "7.5"]) expect(() => projectMetadata(planOf(), astro, { ...made, frameworkVersion })).toThrow();
+  });
+
+  it("is refused by its schema when a part is missing or of another kind", () => {
+    const good = projectMetadata(planOf(), astro, made);
+    expect(ProjectMetadataSchema.safeParse(good).success).toBe(true);
+    for (const change of [{ schemaVersion: 2 }, { slug: "../x" }, { locales: [] }, { runtime: "edge" }, { plan: { schemaVersion: 1, digest: "0" } }, { generatedAt: "today" }, { cmsId: undefined }]) {
+      expect(ProjectMetadataSchema.safeParse({ ...good, ...change }).success, JSON.stringify(change)).toBe(false);
+    }
+  });
+});
+
+describe("the result of the harness", () => {
+  const passed = { schemaVersion: 1, status: "passed", startedAt: "2026-12-23T10:00:00.000Z", node: "v24.22.3", checks: HARNESS_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1, details: [] as string[] })) };
+  const problems = (value: unknown): string[] => {
+    const result = HarnessResultSchema.safeParse(value);
+    return result.success ? [] : result.error.issues.map(({ path }) => path.join("."));
+  };
+
+  it("holds every check once", () => {
+    expect(problems(passed)).toEqual([]);
+    expect(problems({ ...passed, checks: passed.checks.slice(1) })).toEqual(["checks"]);
+    expect(problems({ ...passed, checks: [] })).toEqual(["checks"]);
+    expect(problems({ ...passed, checks: [...passed.checks, passed.checks[0]] })).toEqual(["checks"]);
+    expect(problems({ ...passed, checks: [passed.checks[1], ...passed.checks.slice(1)] })).toEqual(["checks"]);
+    expect(problems({ ...passed, checks: [{ ...passed.checks[0], id: "install" }, ...passed.checks.slice(1)] })).toEqual(["checks.0.id"]);
+  });
+
+  it("agrees with its checks: a skipped one has not passed", () => {
+    for (const status of ["failed", "skipped"]) {
+      const checks = [...passed.checks.slice(0, 6), { ...passed.checks[6], status }];
+      expect(problems({ ...passed, checks })).toEqual(["status"]);
+      expect(problems({ ...passed, checks, status: "failed" })).toEqual([]);
+    }
+    expect(problems({ ...passed, status: "failed" })).toEqual(["status"]);
+  });
+
+  it("counts only when the exit code agrees with it, and a wrong file is not quoted", () => {
+    const failed = { ...passed, status: "failed", checks: [{ ...passed.checks[0], status: "failed" }, ...passed.checks.slice(1)] };
+    expect(readHarnessResult(JSON.stringify(passed), 0)).toMatchObject({ ok: true, checks: passed.checks });
+    expect(readHarnessResult(JSON.stringify(failed), 1)).toMatchObject({ ok: true });
+    for (const code of [1, 3, null]) expect(readHarnessResult(JSON.stringify(passed), code)).toEqual({ ok: false, problems: [`it says "passed", but the exit code is ${code}`] });
+    expect(readHarnessResult(JSON.stringify(failed), 0)).toEqual({ ok: false, problems: ['it says "failed", but the exit code is 0'] });
+    for (const text of ["", "{ private words", "null", "[]", '{"schemaVersion":1}']) {
+      const result = readHarnessResult(text, 0);
+      expect(result.ok, text).toBe(false);
+      expect(JSON.stringify(result), text).not.toContain("private words");
+    }
+  });
+});
+
+const GENERATED: GenerationResult = {
+  schemaVersion: 1,
+  generationId: "0123456789ab",
+  status: "generated",
+  dryRun: false,
+  startedAt: "2026-12-23T10:00:00.000Z",
+  durationMs: 21_340,
+  engineVersion: "0.2.0",
+  node: "v24.22.3",
+  project: { slug: "acme", name: "Acme" },
+  plan: { schemaVersion: 1, digest: "a".repeat(64), engineVersion: "0.2.0", planningDate: null },
+  stack: { frameworkId: "astro", frameworkVersion: "7.5.3", runtime: "static", cmsId: null, commerceId: null, hosting: { status: "not-chosen", hostingId: null, message: "No hosting is chosen yet" } },
+  scaffold: { id: "astro", version: 1 },
+  destination: { path: "/home/me/nexora_projects/acme", created: true },
+  files: ["README.md", "package.json"],
+  commit: "b".repeat(40),
+  secrets: { exampleFile: ".env.example", ignored: true, variables: ["CONTENT_KEY"] },
+  checks: PROJECT_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1000, details: [], log: null })),
+  results: "/home/me/nexora_projects/.nexora/results/acme",
+  problem: null,
+  warnings: [],
+  limitations: ["Nothing is finished"],
+};
+
+describe("the result of a generation", () => {
+  it("is a generated project only with a commit, a place, every check passed and no problem", () => {
+    const valid = (change: Partial<GenerationResult>): boolean => GenerationResultSchema.safeParse({ ...GENERATED, ...change }).success;
+    expect(valid({})).toBe(true);
+    const failed = GENERATED.checks.map((check, index) => (index === 3 ? { ...check, status: "failed" as const } : check));
+    const problem = { code: "x", message: "y", details: [] };
+    for (const change of [{ checks: failed }, { checks: GENERATED.checks.slice(1) }, { commit: null }, { destination: null }, { destination: { path: "/x", created: false } }, { problem }]) {
+      expect(valid(change), JSON.stringify(change)).toBe(false);
+      expect(valid({ ...change, status: "failed" }), JSON.stringify(change)).toBe(true);
+    }
+    for (const status of ["failed", "blocked", "would-generate"] as const) expect(valid({ status })).toBe(false);
+  });
+});
+
+describe("renderGenerationReport", () => {
+  it("shows a generated project with its place, commit and checks", () => {
+    const report = renderGenerationReport(GENERATED);
+    expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
+    for (const part of ["`/home/me/nexora_projects/acme`", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "21.3 s"]) expect(report).toContain(part);
+    expect(report).not.toMatch(/## (?:Problem|Warnings)/);
+  });
+
+  it("never shows a failed or blocked run as a project", () => {
+    const problem = { code: "checks-failed", message: "Not every check passed", details: [] };
+    const checks = GENERATED.checks.map((check) => (check.id === "build" ? { ...check, status: "failed" as const, details: ["error in page"] } : check));
+    const failed = renderGenerationReport({ ...GENERATED, status: "failed", problem, checks, commit: null, destination: { path: "/p/acme", created: false } });
+    expect(failed).toContain("> **FAILED** — no project was made.");
+    for (const part of ["Place it would have: `/p/acme`", "| build | failed |", "build:\n\n- error in page", "Not every check passed (`checks-failed`)"]) expect(failed).toContain(part);
+    expect(renderGenerationReport({ ...GENERATED, status: "blocked" })).toContain("> **BLOCKED**");
+    expect(renderGenerationReport({ ...GENERATED, status: "would-generate", dryRun: true, commit: null })).toContain("> **DRY RUN**");
+    expect(failed).not.toContain("GENERATED");
+  });
+
+  it("escapes what comes from outside: the name, a path, output of a program", () => {
+    const hostile = "# <img src=x> [a](b)\n## Problem `c`";
+    const report = renderGenerationReport({
+      ...GENERATED,
+      status: "failed",
+      project: { slug: "acme", name: hostile },
+      destination: { path: "/a`b\n# c", created: false },
+      problem: { code: "checks-failed", message: hostile, details: [hostile] },
+      checks: [{ id: "build", status: "failed", durationMs: 1, details: [hostile], log: null }],
+      warnings: [hostile],
+      limitations: [hostile],
+    });
+    expect(report.match(/^#+ .*/gm)).toEqual([expect.stringMatching(/^# NEXORA project generation: \\# &lt;img/), "## Problem", "## Checks", "## Warnings", "## Limitations"]);
+    expect(report).not.toMatch(/<img|(?<!\\)\[a|(?<!\\)`c(?!hecks-failed)/);
+  });
+
+  it("can be made of a run that ended before it knew anything", () => {
+    const nothing = { project: null, plan: null, stack: null, scaffold: null, destination: null, files: [], commit: null, secrets: null, checks: [], results: null, limitations: [] };
+    const report = renderGenerationReport({ ...GENERATED, ...nothing, status: "failed", problem: { code: "plan-invalid", message: "No plan", details: ["it is empty"] } });
+    expect(report).toContain("## Problem\n\nNo plan (`plan-invalid`)\n\n- it is empty\n");
+    expect(report).not.toMatch(/null|undefined/);
+  });
+});

@@ -7,9 +7,10 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 You are a NEXORA implementer. Operate under `NEXORA-OP-1`; follow docs/standards/DEVELOPMENT-STANDARDS.md. The main
 Claude Code session starts you and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
 
-- Client-project code and artefacts live in the project's working folder `out/projects/<slug>/` (git-ignored,
-  like the brief and the plan of ADR-0003) until Stage II provides a project repository (NX-AUD-039) — never in
-  this engine repository.
+- Client-project code and artefacts live in the project's own repository `~/nexora-projects/<slug>/`, which
+  `npm run nexora -- generate` makes from the plan — never in this engine repository, its git-ignored `out/` included:
+  there they would use the engine's packages, configuration and Git. While that repository does not exist, stop and hand
+  back; never make the folder yourself. Only the brief and the plan are in `out/projects/<slug>/`.
 - Engine changes (a rule, a catalog workflow, a test) go on a feature branch of this repository (NEXORA-OP-1 §2.2):
   commit logically separated changes; push when verified.
 - Write tests with the code (unit + e2e for user-facing flows). Respect the project's quality bars
