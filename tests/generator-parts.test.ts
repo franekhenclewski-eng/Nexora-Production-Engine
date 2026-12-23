@@ -49,7 +49,7 @@ describe("resolveStack", () => {
       const brief = loadBriefFile(join(EXAMPLES, file));
       if (!brief.ok) throw new Error(brief.pretty);
       const plan = buildPlan(brief.brief, { today: "2026-12-23" });
-      expect(outcome(plan, [...SCAFFOLDS])).toBe(plan.readiness === "blocked" ? "plan-blocked" : "framework-unsupported");
+      expect(outcome(plan, [...SCAFFOLDS]), file).toBe(outcome(plan));
       return [file.replace(/\.\w+$/, ""), outcome(plan)];
     });
     expect(Object.fromEntries(found)).toEqual({
@@ -232,7 +232,7 @@ describe("renderScaffold", () => {
       return templateFiles(folder).filter((path) => !tracked.includes(path));
     };
     for (const scaffold of SCAFFOLDS) for (const runtime of scaffold.runtimes) for (const folder of scaffold.templates(runtime)) expect(untracked(folder), folder).toEqual([]);
-    // The look itself works, also while there is no scaffold: an ignored file counts.
+    // The look itself works: an ignored file counts.
     const folder = writeTemplates(join(base, "tracked"), { ".gitignore": ".env\n", "src/a.ts": "" });
     for (const args of [["init", "-q"], ["add", "."]]) execFileSync("git", ["-C", folder, ...args]);
     writeTemplates(folder, { ".env": "", "src/.DS_Store": "" });

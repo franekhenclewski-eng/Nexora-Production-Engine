@@ -664,8 +664,9 @@ describe("nexora generate", RUNS, () => {
     const question = await run(planFile(blocked), "--projects-root", root);
     expect(question.code).toBe(EXIT_BLOCKED);
     expect(question.stderr).toContain(`  - ${blocked.blockingQuestions[0]}\n`);
-    // The engine's own list of scaffolds is still empty.
-    expect((await run(planFile(), "--projects-root", root)).code).toBe(EXIT_BLOCKED);
+    const unsupported = await run(planFile(examplePlan("pl-bakery-website.yaml", (brief) => void (brief.constraints = { preferredStack: "WordPress" }))), "--projects-root", root);
+    expect(unsupported.code).toBe(EXIT_BLOCKED);
+    expect(unsupported.stderr).toBe('The engine has no scaffold for the framework "wordpress"; it has: astro, next-js, sveltekit\n');
     const { code, stdout } = await run(planFile({ ...bakery, readiness: "ready-to-start" }), "--projects-root", root, "--format=json");
     expect(code).toBe(EXIT_ERROR);
     expect(JSON.parse(stdout)).toMatchObject({ status: "failed", problem: { code: "plan-invalid" } });

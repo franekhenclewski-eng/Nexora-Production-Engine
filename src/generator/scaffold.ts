@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { SiteRuntime } from "../types.js";
 
 /** The Node.js the scaffolds need: this major version, from this minor one on, as `engines` in their package.json says. */
@@ -25,5 +27,38 @@ export interface Scaffold {
   templates(runtime: SiteRuntime): readonly string[];
 }
 
-/** The scaffolds of the engine. None yet: each comes with its templates. */
-export const SCAFFOLDS: readonly Scaffold[] = [];
+/** templates/ of the package, seen from src/ as from dist/. */
+const TEMPLATES = fileURLToPath(new URL("../../templates/", import.meta.url));
+const templates = (id: string): Scaffold["templates"] => (runtime) => ["common", `${id}/files`, `${id}/${runtime}`].map((folder) => join(TEMPLATES, folder));
+
+/** The scaffolds of the engine. After a change of a template, tests/scaffolds.test.ts asks for a new version. */
+export const SCAFFOLDS: readonly Scaffold[] = [
+  {
+    id: "astro",
+    name: "Astro",
+    version: 1,
+    frameworkPackage: "astro",
+    runtimes: ["static", "server"],
+    runsAsBuiltOn: [],
+    templates: templates("astro"),
+  },
+  {
+    id: "next-js",
+    name: "Next.js",
+    version: 1,
+    frameworkPackage: "next",
+    runtimes: ["static", "server"],
+    // Both take the project as it is and add their own adapter when they build it (Netlify: its documentation, 2026-12-23).
+    runsAsBuiltOn: ["vercel", "netlify"],
+    templates: templates("next-js"),
+  },
+  {
+    id: "sveltekit",
+    name: "SvelteKit",
+    version: 1,
+    frameworkPackage: "@sveltejs/kit",
+    runtimes: ["static", "server"],
+    runsAsBuiltOn: [],
+    templates: templates("sveltekit"),
+  },
+];
