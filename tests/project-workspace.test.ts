@@ -49,7 +49,7 @@ vi.mock("node:fs", async (original) => {
       if (stuck.fleeting.startsWith(`${String(args[0])}/`)) fs.rmSync(stuck.fleeting, { recursive: true });
       return names;
     }) as typeof fs.readdirSync,
-    readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => (refuse(args[0], stuck.unreadable), fs.readFileSync(...args))) as typeof fs.readFileSync,
+    openSync: ((...args: Parameters<typeof fs.openSync>) => (refuse(args[0], stuck.unreadable), fs.openSync(...args))) as typeof fs.openSync,
     renameSync: (from: string, to: string) => {
       const { run } = beforeRename;
       if (run !== undefined && to === beforeRename.to) {
@@ -245,7 +245,7 @@ describe("the place of a project", () => {
   it("is a new folder or an empty one, and nothing of the run stays", async () => {
     mkdirSync(join(root, "empty"));
     for (const slug of ["acme", "empty"]) {
-      expect(await makeGood(slug)).toMatchObject({ path: join(root, slug), files: [METADATA_FILE, "src/pages/index.astro"], value: "built" });
+      expect(await makeGood(slug)).toMatchObject({ path: join(root, slug), value: "built" });
       expect(readFileSync(join(root, slug, "src/pages/index.astro"), "utf8")).toBe("<h1>Hi</h1>\n");
     }
     expect(leftovers()).toEqual([]);
@@ -321,16 +321,17 @@ describe("what a run writes", () => {
     expect(await writing(names)).toEqual(names.map(() => "done"));
   });
 
-  it("never replaces a file, goes through a link or makes two names that differ only in case", async () => {
+  it("never replaces a file, names one twice, goes through a link or makes two names that differ only in case", async () => {
     const outside = join(base, "outside");
     mkdirSync(outside);
     writeFileSync(join(outside, "victim"), "safe");
-    const codes = await writing([METADATA_FILE, "linked/file", "victim", "new", "SRC/other", "src/Pages/a", "src/pages/Index.astro"], ({ path }) => {
+    const codes = await writing(["there", "linked/file", "victim", "new", METADATA_FILE, METADATA_FILE + "/below", "src/pages", "SRC/other", "src/Pages/a", "src/pages/Index.astro"], ({ path }) => {
+      writeFileSync(join(path, "there"), "first");
       symlinkSync(outside, join(path, "linked"));
       symlinkSync(join(outside, "victim"), join(path, "victim"));
       symlinkSync(join(outside, "new"), join(path, "new"));
     });
-    expect(codes).toEqual(["FILE_SYSTEM", "FILE_SYSTEM", "FILE_SYSTEM", "FILE_SYSTEM", "PATH_INVALID", "PATH_INVALID", "PATH_INVALID"]);
+    expect(codes).toEqual([...Array<string>(4).fill("FILE_SYSTEM"), ...Array<string>(6).fill("PATH_INVALID")]);
     expect(tree(outside)).toEqual(["victim safe"]);
   });
 
@@ -510,6 +511,11 @@ describe("a run that fails", () => {
     expect([slower.code, slower.results]).toEqual(["PROJECT_EXISTS", undefined]);
     expect(tree(join(root, ".nexora/results/acme"))).toEqual(["faster.log faster\n"]);
     expect(leftovers()).toEqual([]);
+    // A project that cannot be read is one, too.
+    rmSync(join(root, "acme"), { recursive: true });
+    const unreadable = await refusal(run("slower", () => run("faster", () => Promise.resolve()).then(() => (stuck.unreadable = join(root, "acme", METADATA_FILE)))));
+    expect([unreadable.code, unreadable.results]).toEqual(["FILE_SYSTEM", undefined]);
+    expect(readdirSync(join(root, ".nexora/results/acme"))).toEqual(["faster.log"]);
   });
 
   it("says why without a secret, also when the reason did not come from a program", async () => {
@@ -522,6 +528,8 @@ describe("a run that fails", () => {
     expect(failed.cause).toMatch(/^Error: cannot use \[redacted\] here\n\s+at .*project-workspace\.test\.ts/);
     // For the caller that looks at its type and code.
     expect(failed.thrown).toBe(thrown);
+    const named = new ProjectError("FILES_CHANGED", "The files are not the same", { details: [`left: ${secret}`] });
+    expect((await refusal(make("acme", () => Promise.reject(named), { source: { SOME_PASSWORD: secret } }))).details).toEqual(["left: [redacted]"]);
   });
 
   it("removes a link in its folders without following it", async () => {
@@ -736,14 +744,21 @@ describe("a whole project", { timeout: 120_000 }, () => {
     expect(existsSync(join(path, "hook-ran"))).toBe(false);
   });
 
-  it.each<[string, string, RegExp]>([
-    ["a check fails", "echo broken page; exit 1", /verify failed \(exit\):[\s\S]*broken page/],
-    ["a check changes a file", "echo '{}' > package.json", /changed generated files[\s\S]* M package\.json/],
-    ["a check leaves a file that is not ignored", "echo x > report.txt", /left files that \.gitignore does not cover:\n\?\? report\.txt/],
-    ["a check changes a file and stages it", "echo '{}' > package.json; echo x > report.txt; git add package.json report.txt", /changed generated files[\s\S]*\nM\tpackage\.json\nA\treport\.txt/],
-    ["a check leaves a file and has Git not show such files", "git config status.showUntrackedFiles no; echo x > report.txt", /\?\? report\.txt/],
-  ])("is not made when %s", async (_name, check, reason) => {
-    expect((await refusal(make("acme", async (workspace) => (scaffold(workspace, check), whole(workspace))))).message).toMatch(reason);
+  it("is not made when a check fails", async () => {
+    const error = await refusal(make("acme", async (workspace) => (scaffold(workspace, "echo broken page; exit 1"), whole(workspace))));
+    expect(error.message).toMatch(/verify failed \(exit\):[\s\S]*broken page/);
+    expect(existsSync(join(root, "acme"))).toBe(false);
+  });
+
+  it.each<[string, string, string]>([
+    ["changes a file", "echo '{}' > package.json", "changed: package.json"],
+    ["leaves a file that is not ignored", "echo x > report.txt", "left: report.txt"],
+    ["changes a file and stages it", "echo '{}' > package.json; git add package.json", "changed: package.json"],
+    ["leaves a file and stages it", "echo x > report.txt; git add report.txt", "left: report.txt"],
+    ["leaves a file and has Git not show such files", "git config status.showUntrackedFiles no; echo x > report.txt", "left: report.txt"],
+  ])("is not made when a check %s", async (_name, check, detail) => {
+    const error = await refusal(make("acme", async (workspace) => (scaffold(workspace, check), whole(workspace))));
+    expect(error).toMatchObject({ code: "FILES_CHANGED", details: [detail] });
     expect(existsSync(join(root, "acme"))).toBe(false);
   });
 
@@ -760,7 +775,7 @@ describe("a whole project", { timeout: 120_000 }, () => {
       await commitProject(watched, await stageProject(watched));
     });
     expect(environments.length).toBeGreaterThan(5);
-    for (const env of environments) expect(env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+    for (const env of environments) expect(env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1", XDG_CONFIG_HOME: "/dev/null" });
   });
 
   it("says which signal ended Git", async () => {
@@ -776,12 +791,12 @@ describe("a whole project", { timeout: 120_000 }, () => {
       writeFileSync(join(workspace.path, "src/A.ts"), "");
       return whole(workspace);
     });
-    expect((await refusal(failed)).message).toMatch(/\?\? src\/A\.ts/);
+    expect((await refusal(failed)).details).toEqual(["left: src/A.ts"]);
   });
 
   it("is not made when its own .gitignore hides a file the scaffold wrote", async () => {
     const error = await refusal(make("acme", async (workspace) => (scaffold(workspace), workspace.write(".harness/kept.ts", ""), stageProject(workspace))));
-    expect(error.message).toMatch(/git add failed[\s\S]*\.harness/);
+    expect(error).toMatchObject({ code: "FILES_IGNORED", details: [".harness/kept.ts"] });
   });
 
   it("cannot write to another project or to this repository, whatever the engine's environment points to", async () => {

@@ -306,7 +306,8 @@ export interface ProjectPlan {
     name: string;
     /**
      * Stable kebab-case id: `project.slug` of the brief, or derived from the name. It names
-     * out/projects/<slug>/ and the Microsoft 365 subfolder Clients/<slug>/.
+     * the working folder of the brief and the plan (out/projects/<slug>/), the project's own repository
+     * (~/nexora-projects/<slug>/) and the Microsoft 365 subfolder Clients/<slug>/.
      */
     slug: string;
     purpose: string;

@@ -100,7 +100,7 @@ function cell(value: Cell): string {
 }
 
 /** A Markdown table; the headers are the engine's own text, so they are not escaped beyond pipes. */
-function table(headers: string[], rows: Cell[][]): string[] {
+export function table(headers: string[], rows: Cell[][]): string[] {
   return [
     `| ${headers.map((header) => cell(markdown(header))).join(" | ")} |`,
     `| ${headers.map(() => "---").join(" | ")} |`,
@@ -108,7 +108,15 @@ function table(headers: string[], rows: Cell[][]): string[] {
   ];
 }
 
-function bullets(items: string[], empty: string): string[] {
+/** The first lines of a list and, when there are more, how many. */
+export function firstOf(lines: readonly string[], max: number): string[] {
+  return [...lines.slice(0, max), ...(lines.length > max ? [`and ${lines.length - max} more`] : [])];
+}
+
+/** A text, cut after `max` characters with "…"; half a character, as such a cut can leave one, becomes the replacement character. */
+export const shorten = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text).replace(/\p{Surrogate}/gu, "\ufffd");
+
+export function bullets(items: string[], empty: string): string[] {
   return items.length > 0 ? items.map((item) => `- ${inline(item)}`) : [`_${empty}_`];
 }
 

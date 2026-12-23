@@ -1,12 +1,12 @@
 /** The programs of a project: their environment, their output and their end (ADR-0006). */
 import { createHash } from "node:crypto";
 import { getEventListeners } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { childEnvironment, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
+import { childEnvironment, findProgram, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
 import type { ChildOptions } from "../src/generator/project/child.js";
 
 let base = "";
@@ -135,6 +135,25 @@ describe("the environment of a project's programs", () => {
     const result = await runChild("/bin/sh", ["-c", script], { cwd: project, env, timeoutMs: 60_000 });
     expect(result).toMatchObject({ ok: true, output: expect.stringMatching(/^v\d+\.\d+\.\d+\n\d+\.\d+\.\d+\n\d+\.\d+\.\d+\ngit version .+\n$/) as string });
   }, 60_000);
+});
+
+describe("the programs of the engine", () => {
+  const beside = dirname(process.execPath);
+
+  /** A folder on the PATH with a program of that name. */
+  const onPath = (name: string): string => {
+    writeFileSync(join(base, name), "#!/bin/sh\n");
+    chmodSync(join(base, name), 0o755);
+    return base;
+  };
+
+  it.skipIf(!existsSync(join(beside, "npm")))("npm is the one next to node, not another one on the PATH: that may be of another version", () => {
+    expect(findProgram("npm", { PATH: onPath("npm") })).toBe(join(beside, "npm"));
+  });
+
+  it("one that does not stand next to node comes from the PATH, before those of the system", () => {
+    expect(findProgram("env", { PATH: onPath("env") })).toBe(join(base, "env"));
+  });
 });
 
 describe("the secrets of the engine's environment", () => {
@@ -403,6 +422,14 @@ describe("running a program", { timeout: 60_000 }, () => {
     const key = `["-----BEGIN", "-----END"].map((line) => line + " PRIVATE" + " KEY-----\\n").join(("QUJDx1y2".repeat(8) + "\\n").repeat(${length}))`;
     const output = await print(`"m".repeat(100000) + "\\n" + ${key} + "a line\\n".repeat(${after})`);
     expect(output).toBe(`[the beginning was left out]\n${"a line\n".repeat(after)}`);
+  });
+
+  it("does not show the last lines of a private key whose beginning a program has cut off", () => {
+    const end = `    ${["-----END", "PRIVATE", "KEY-----"].join(" ")}`;
+    const lines = Array.from({ length: 30 }, () => `    ${"QUJDx1y2".repeat(8)}`);
+    expect(redact(["the test failed", ...lines, "    QUJDx1==", end, "at line 7"].join("\n"), [])).toBe(`the test failed\n    [redacted]${end.trim()}\nat line 7`);
+    // Without key text above it, the line alone tells nothing and hides nothing.
+    expect(redact(`no key\n${end}`, [])).toBe(`no key\n${end}`);
   });
 
   it("keeps the end of a long last line", async () => {

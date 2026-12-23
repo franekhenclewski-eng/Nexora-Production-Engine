@@ -2,14 +2,17 @@
 
 ## 1. System shape
 
-NEXORA has two layers:
+NEXORA has three layers:
 
 1. **Deterministic planning engine** (this repository, TypeScript) — turns a minimal brief into a reproducible
    `ProjectPlan`. Rule-based and fully tested; deterministic: the same brief, catalog, registry and planning date
    (`today`) always produce the same plan (`buildPlan`, `src/plan/build.ts`). It is not pure I/O-free code: unless
    the caller passes them, `buildPlan` reads the bundled workflow catalog and the client-document registry from disk
    ([ADR-0001](adr/0001-deterministic-planning-engine.md)).
-2. **Execution layer** — Claude Code agents and Skills (`.claude/`) that read the plan and execute the selected
+2. **Project generator** (`src/generator/`, TypeScript) — turns a plan that the engine has checked into a website project in a
+   folder and a Git repository of its own ([ADR-0005](adr/0005-project-generator.md); [§2, Generator](#generator)). Its
+   scaffolds are not built yet, so today it refuses every plan.
+3. **Execution layer** — Claude Code agents and Skills (`.claude/`) that read the plan and execute the selected
    workflows under the operating policy [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md). The layer is defined but run
    manually today: a Claude Code session starts the agents and Skills, and nothing executes a plan automatically
    ([STATUS](../STATUS.md), "Known limitations"); automated orchestration is Stage III of
@@ -34,7 +37,8 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
           └──► documentsForWorkflows (Microsoft 365 registry) ──────────────────────────────────────────────┤
                                                                                                             ▼
      ProjectPlan (assumptions from the gaps and the stack, readiness from the gaps)
-          └──► renderPlanMarkdown / JSON (CLI) ──► execution layer (agents & Skills, run manually today)
+          ├──► renderPlanMarkdown / JSON (CLI) ──► execution layer (agents & Skills, run manually today)
+          └──► plan file (JSON) ──► nexora generate ──► project in ~/nexora-projects/<slug>/ (§2, Generator)
 ```
 
 `buildPlan` normalizes the brief's features once and hands the result to every step that reads them
@@ -64,7 +68,7 @@ import it.
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
@@ -73,10 +77,11 @@ import it.
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
-| `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`). The rest of the generator and its command come next; nothing calls the workspace yet but tests |
-| `src/report/` | Markdown rendering |
-| `src/cli.ts` | `nexora plan | validate | workflows | documents` |
-| `src/index.ts` | Re-exports the planning-engine API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `readPlan`, `verifyPlan`, `loadPlanFile`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `digestPlan`, `ENGINE_VERSION`, `renderPlanMarkdown`, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
+| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), what is known of a framework (`scaffold.ts`; the list is still empty), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
+| `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`) |
+| `src/report/` | Markdown rendering of a plan, and the escaping that every report uses |
+| `src/cli.ts` | `nexora plan | generate | validate | workflows | documents` |
+| `src/index.ts` | Re-exports the engine's API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `readPlan`, `verifyPlan`, `loadPlanFile`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `digestPlan`, `ENGINE_VERSION`, `renderPlanMarkdown`, `generateProject` with the schemas of its result and metadata and its report, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`); registry tooling (`ledger-registry.ts`: recurrences, transition check `check:ledger -- --since`, `npm run ledger:lookup`, `npm run ledger:metrics`), which the merge gate does not import — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
@@ -151,7 +156,7 @@ and returns the plan it made itself, never the file's. It refuses, with the name
 
 The answer is the same each time: plan the brief again. A refused plan is not repaired. `verifyPlan` does not show who
 edited a plan, because whoever can edit the brief can plan it. A blocked plan passes, as it is a true one: the program
-checks `readiness` and builds nothing from a plan that is `blocked`. The generator of Stage II calls `verifyPlan` directly
+checks `readiness` and builds nothing from a plan that is `blocked`. The generator (below) calls `verifyPlan` directly
 before it writes, so nothing stands between the check and the use.
 
 `loadPlanFile` (`src/plan/load.ts`) does this for a file: it reads a regular file of at most 16 MiB as UTF-8 JSON and lists at
@@ -170,7 +175,7 @@ The plan records what it was made from and which project it belongs to:
 | --- | --- |
 | `engineVersion` | Version of the engine package (`ENGINE_VERSION`, equal to `package.json`). It is not raised for each rule change, so two commits with the same version can plan differently |
 | `planningDate` | The date the deadline was checked against (`today`, `--today`); `null` when the caller gave none |
-| `project.slug` | The project's stable id: the brief's optional `project.slug`, otherwise derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`; `project` when no letter or digit of the name can be kept; `con-project` for "Con", as OneDrive and Windows reserve `con`, `prn`, `aux`, `nul`, `com0`-`com9` and `lpt0`-`lpt9`, which the brief's own slug may not be). It names `out/projects/<slug>/` and `Clients/<project>/` in Microsoft 365. The engine does not check that it is unique: when two projects would share it, one brief sets `project.slug` |
+| `project.slug` | The project's stable id: the brief's optional `project.slug`, otherwise derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`; `project` when no letter or digit of the name can be kept; `con-project` for "Con", as OneDrive and Windows reserve `con`, `prn`, `aux`, `nul`, `com0`-`com9` and `lpt0`-`lpt9`, which the brief's own slug may not be). It names the working folder `out/projects/<slug>/`, the project's repository `~/nexora-projects/<slug>/` and `Clients/<project>/` in Microsoft 365. Planning does not check that it is unique; the generator refuses a slug that is in use. When two projects would share it, one brief sets `project.slug` |
 | `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
 
@@ -225,6 +230,82 @@ misread it:
   plan.
 - A change that raises the version updates the type, `buildPlan`, the schema, the golden plans and this section in one
   PR. The engine writes one version only.
+
+### Generator
+
+`nexora generate <plan.json>` (`generateProject`, `src/generator/generate.ts`) makes a project from a plan. It decides nothing
+that the plan has decided ([ADR-0005](adr/0005-project-generator.md)). Until the first scaffold is added, every plan that is
+not refused for another reason is refused as `framework-unsupported`.
+
+1. `loadPlanFile` reads the file and `verifyPlan` plans the embedded brief again and compares.
+2. `resolveStack` finds the scaffold, or refuses the plan (below).
+3. The Node.js version, Git, the projects folder and the place of the project are checked, `renderScaffold` makes the files
+   in memory, and their paths are checked as the workspace checks them. **A dry run ends here; nothing was written.**
+4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
+   files, `npm ci`.
+5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
+6. Remove `.git`, which the checks could write to, and compare the generated files with what they were: their size, their
+   executable bit and their bytes, whose line ends Git may even out. Only then make and stage the repository again and compare
+   the ids of the two trees: Git would wait for a pipe in the place of a file it reads. Commit, check that no file is left
+   over, also none that Git does not list (one named `.git` in a folder, a pipe, a socket), and move the project to its place
+   in one step. The engine starts the Git it found before the install, without hooks, and only the `.gitignore` in the root of
+   the project says what may be left: the checks could have replaced the first, or added to the others.
+
+`resolveStack` reads only ids and closed values of the plan. The first reason that applies refuses it:
+
+| Code | When |
+| --- | --- |
+| `plan-blocked` | `readiness` is `blocked`; the result lists the blocking questions |
+| `framework-unrecognized` | `frameworkId` is `null` |
+| `backend-unsupported` | There is a `backendId`: no scaffold has a separate back end |
+| `framework-unsupported` | No scaffold has the `frameworkId`; another framework is never taken instead |
+| `runtime-unsupported` | The scaffold has no variant for `runtime` |
+| `hosting-incompatible` | The site needs a server and the `hostingId` is that of a host that certainly runs none (`hostRuns` says `no`: GitHub Pages, GitLab Pages, Amazon S3, static hosting), also where the `hosting-conflict` gap of the plan only asks. The result gives the question of that gap. Where the gap blocks, `plan-blocked` comes first, with the same question |
+
+Any other hosting lets the project be made, and the result says what is known of it:
+
+| Hosting | When | Shown as |
+| --- | --- | --- |
+| `compatible` | The engine knows the host, and it runs the project as it is built | — |
+| `adapter-needed` | A site with a server on Vercel, Netlify or Cloudflare, which run no plain Node.js server: the adapter of the framework has to be exchanged before the deployment. Where the framework needs none, its scaffold says so (`runsAsBuiltOn`) | limitation |
+| `unknown` | The brief gives a text that settles on no host the engine knows ("home.pl", "Vercel or Netlify"), and the site is static; not with a CMS that also hosts sites (next row but one) | limitation |
+| `not-chosen` | The brief gives no hosting | limitation |
+| `unconfirmed` | The hosting may not run the server the site needs, the brief does not settle on one for it, or it names a platform that only hosts what is built in it ("Wix"). Also any text that settles on no known host when the CMS belongs to such a platform (Wix, Webflow, Squarespace, or WordPress for WordPress.com): the plan then does not ask, and its ids do not say which hosting is meant | warning |
+
+The answer does not depend on the machine: the Node.js version (24, from 24.16 on) and Git are looked at only afterwards.
+
+**A scaffold** (`src/generator/scaffold.ts`) is an id, a version and lists of template folders, of which a later one wins.
+Every file in these folders goes into every project, so a test compares them with what Git tracks.
+The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
+name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
+code only as a JSON string and the README only escaped. Three files have another name in the templates: `_gitignore`, `_npmrc`
+and `_eslint.config.js`.
+
+**A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
+all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
+result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
+failed check are the last lines of its redacted log, or what the harness says where the check has no log or its last lines are
+longer than what is kept of it. They are redacted as one text, as a private key covers several lines. The engine follows no
+link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
+does not contradict itself: its schema ties the status to the other fields.
+
+**The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
+digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
+details and log, the names of the development secrets, the problem, warnings and limitations:
+
+| Status | Meaning | Exit code |
+| --- | --- | --- |
+| `generated`, `generated-with-warnings` | The project is in its place and every check passed | 0 |
+| `would-generate` | A dry run met nothing that stops it. No check has run | 0 |
+| `blocked` | The plan is blocked or its stack is refused. Nothing was written | 2 |
+| `failed` | Anything else: an invalid plan, a place that is taken, a failed check, a stop. No project was made | 1 |
+
+`nexora.project.json` (`ProjectMetadataSchema`) stands in the project and is committed: its name, languages, framework and
+scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
+brief, its notes or a secret value. The result of a refused plan can hold the plan's questions, which quote the brief; it is
+only printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number, and of
+something the client requires and the plan has not settled (`must-use-unplanned`) only that there is such a thing. With a site
+builder as the CMS they say that it is still open whether the site is built in it instead of this project.
 
 ### Credentials and private data
 
@@ -294,31 +375,31 @@ with an `.env.example` that has names only (Stage II Part I), for production in 
 One project must never read, change or publish the files of another, or of this repository. The engine plans one brief at a
 time and knows no other project; the workspace of the generator (`src/generator/project/`,
 [ADR-0006](adr/0006-project-isolation.md)) keeps the generated projects apart. **Enforcing it is a prerequisite of the first
-generated project, and part of the completion condition of Stage II Part I.** No command uses the workspace yet.
+generated project, and part of the completion condition of Stage II Part I.**
 
 | Requirement | Exists today | To be met by Stage II Part I |
 | --- | --- | --- |
 | Identity | `project.slug`, a valid folder name. The projects folder, `~/nexora-projects/`, is the record of the slugs in use, for every checkout of this machine and user: a slug in use is refused, also when it differs only in case, and nothing is written | — |
-| Workspace | A project is made next to its place in `~/nexora-projects/<slug>/` and moved there in one step. The folder can be another one, but not inside a checkout of the engine, below a `package.json` that cannot be read (it may be the engine's) or in another project. What exists is never replaced, except an empty folder. The brief and the plan stay in `out/projects/<slug>/` | The command; the scaffolds, which install and build without this repository |
+| Workspace | `nexora generate` makes a project next to its place in `~/nexora-projects/<slug>/` and moves it there in one step. The folder can be another one (`--projects-root`), but not inside a checkout of the engine, below a `package.json` that cannot be read (it may be the engine's) or in another project. What exists is never replaced, except an empty folder. The brief and the plan stay in `out/projects/<slug>/` | The scaffolds, which install and build without this repository |
 | Artifacts | `plan --out` replaces only a plan of the same project. The workspace writes only new files below the project; an absolute path, `..`, a link on the way, `.git`, a secret file, and a project with a link that leaves it or leads to nothing, are refused | — |
 | Access across projects | A run for one project cannot write to another or to this repository; a test shows it for the files the generator writes and for npm and Git with an environment that points there. This is no sandbox: the code of a project runs as the same user. The agents' file tools and Bash are not limited to a folder | — |
-| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote: a file that the install or a check changed, also one it staged, or left and `.gitignore` does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
+| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks: what they did to `.git` does not count, and no hook runs. A file that the install or a check changed, or left and the `.gitignore` of the scaffold does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
 | Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name, the logins in addresses, keys of a known form, and in one line the value after a telling name with `=` or `:` (the rest of the line, where its end is not clear) | Each project has its own ignored `.env` and a committed `.env.example` without values |
-| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/` | — |
+| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. Of the brief only the name and the languages of the site reach a project | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
+| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it | — |
 | Guard rails | They cover this repository only (NX-AUD-008); a project's Git uses the hooks in its own `.githooks/` | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of
 slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds; the same
 holds for programs that still run when the work on the project has ended, well or not. A program that leaves its process
 group outlives the run unless the one that started it ends it in that time, and so do the programs of a run that is killed
-with SIGKILL or ended at once by a second Ctrl-C. The checks of a project can write to its `.git` folder: what they do only
-there (a commit, a branch or an ignore rule of their own) is not looked for yet. The programs of a run are the project's
-templates and npm packages from its lockfile: one that leaves its process group on purpose and races the engine is not
-guarded against. Unless the engine's environment holds the same value (of six characters or more), a log keeps a secret on another
-line than its name, a password that nothing introduces, a value of a few characters, one in JSON inside JSON or after a type
-of the project's own, one after a bare word such as `PASS` or `KEY`, and after `token:`, `cookie:` or `jwt:` a word without a
-digit that is shorter than 20 characters.
+with SIGKILL or ended at once by a second Ctrl-C. The programs of a run are the project's templates and npm packages from its
+lockfile: one that leaves its process group on purpose and races the engine is not guarded against. Of the generated files
+only the content and the executable bit are compared: an empty folder, another mode or a second hard link that a check
+leaves is not noticed; the project's folder itself is closed to other users. Unless the engine's environment holds the same
+value (of six characters or more), a log keeps a secret on another line than its name, a password that nothing introduces, a
+value of a few characters, one in JSON inside JSON or after a type of the project's own, one after a bare word such as
+`PASS` or `KEY`, and after `token:`, `cookie:` or `jwt:` a word without a digit that is shorter than 20 characters.
 
 ### Assessment of `buildPlan`
 
@@ -380,7 +461,9 @@ briefs gave the same plans.
   web-application type, or the e-commerce, user-accounts or payments capability). Used by stack selection, the
   hosting gap and the `dynamic` workflow condition, so they never disagree.
 - `hostRuns` (`src/knowledge/hosting.ts`) — whether a host, by its id, runs a site with a given runtime and language: `yes`,
-  `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`.
+  `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`. Read by the
+  `hosting-conflict` gap and by the generator, which refuses a `no` whatever the severity of the gap. Beside it,
+  `OWN_PLATFORM_HOSTS` names the hosts that run server code only in a form of their own: only the generator needs it.
 - `clientHosting` (`src/stack/hosting.ts`) — the hosting the client gives and the id of the known host it settles on:
   `constraints.hosting`, unless it is one of a few whole texts that give none ("none", "do ustalenia"), else the one entry of
   `constraints.mustUse` that is a hosting and nothing else ("VPS", not "Cloudflare", which may mean its DNS). Read by the stack,
@@ -451,9 +534,9 @@ briefs gave the same plans.
 | [0002](adr/0002-adaptive-workflow-catalog.md) | YAML workflow catalog with condition DSL and reuse/configure/custom adaptation modes |
 | [0003](adr/0003-client-documents-in-microsoft-365.md) | Client document templates live in Microsoft 365; repository holds only a registry |
 | [0004](adr/0004-toolchain-pinning.md) | Toolchain pinned to TypeScript 6.0.x for typescript-eslint compatibility |
-| [0005](adr/0005-project-generator.md) | The generator is a layer of its own that reads only verified plans; one scaffold per framework (Stage II Part I, not built yet) |
-| [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails (not built yet) |
-| [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read (not built yet) |
+| [0005](adr/0005-project-generator.md) | The generator is a layer of its own that reads only verified plans; one scaffold per framework (the scaffolds are not built yet) |
+| [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails (the guard rails come with the scaffolds) |
+| [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read (the generator reads it; the harness comes with the scaffolds) |
 
 ## 4. Readiness model
 
@@ -474,6 +557,8 @@ briefs gave the same plans.
   nearest selected dependencies, so the plan keeps every ordering the catalog implies, and makes the first workflows
   after the development phase (`responsive-implementation` in the bundled catalog) wait for the generated
   `custom-feature-*` and `standard-pages` workflows.
+- New framework for generated projects → its template folders and an entry in `SCAFFOLDS` (`src/generator/scaffold.ts`);
+  every change of its templates raises the scaffold's `version`.
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 
 ## 6. Glossary: "stage" and "phase"
@@ -499,24 +584,24 @@ which starts the next one. Each workflow in the plan names its agents and Skills
 of the layer this is run manually today (§1); automated orchestration is Stage III of
 [`NEXORA-RM-1`](../roadmap/MASTER-ROADMAP.md).
 
-Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
-`out/projects/<slug>/` (`<slug>` is the plan's `project.slug`, §2); the brief and the plan are also kept in the
-client's subfolder of the Microsoft 365 "Nexora documents" folder
-([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). A project's code and ADRs get a repository of their own
-outside this checkout ([ADR-0006](adr/0006-project-isolation.md)); until the generator that creates it exists (Stage II
-Part I), they stay in the working folder. This repository's ADRs
+A client project has two folders (`<slug>` is the plan's `project.slug`, §2). The brief, the plan and the filled client
+documents stay in the git-ignored working folder `out/projects/<slug>/`; the brief and the plan are also kept in the client's
+subfolder of the Microsoft 365 "Nexora documents" folder ([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). The
+code, tests and ADRs are in the project's own repository `~/nexora-projects/<slug>/`, which `nexora generate` makes
+([ADR-0006](adr/0006-project-isolation.md)), never in this checkout: there they would use this repository's packages,
+configuration and Git. This repository's ADRs
 (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
 Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and
-some catalog workflows name `nexora-pr-steward`. Until a client project has its own repository (Stage II) nothing of
-it is published as a pull request: the steward drives only this engine repository's PRs, and for a client project
+some catalog workflows name `nexora-pr-steward`. A client project's repository is local, and nothing of it
+is published as a pull request yet: the steward drives only this engine repository's PRs, and for a client project
 the main session reports.
 
 | Agent | Runs when | Input | Output, handed back to the main session | Next |
 | --- | --- | --- | --- | --- |
 | `nexora-intake-analyst` | A new brief, or a changed one | The client's brief; it follows the `nexora-intake` Skill | `out/projects/<slug>/brief.yaml`, `PLAN.md` and `plan.json`, the readiness verdict, the blocking questions, one consolidated request for the dependencies that need the user, the target subfolder `Clients/<project>/`; or, when a required brief field is missing, only the question for it | The main session writes the brief and plan to Microsoft 365 and asks the blocking questions; when the plan is not blocked, `nexora-architect` |
-| `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `out/projects/<slug>/adr/`, any engine defect found | `nexora-implementer` |
-| `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in `out/projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
+| `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `docs/adr/` of the project's repository, any engine defect found | `nexora-implementer` |
+| `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in the project's repository `~/nexora-projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
 | `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
 | `nexora-pr-steward` | An engine branch is ready to publish, or a PR needs attention | The branch; it follows the `nexora-pr-lifecycle` Skill | The PR with one §7 status, the §8/§8a report, the gated merge (`npm run merge-pr`), the Graphify steps it could not run (delegated to the main session) | The main session reports to the user |
 

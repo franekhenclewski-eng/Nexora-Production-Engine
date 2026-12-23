@@ -68,6 +68,7 @@ development lifecycle proceeds autonomously.
 ```bash
 npm run verify          # lint + typecheck + tests + policy integrity + build (run before pushing)
 npm run nexora -- plan examples/briefs/pl-bakery-website.yaml   # brief → project plan (markdown)
+npm run nexora -- generate <plan.json> [--dry-run]             # verified plan → project in ~/nexora-projects/<slug>/
 npm run nexora -- workflows                                    # adaptive workflow catalog
 npm run nexora -- documents                                    # Microsoft 365 client-document registry
 npm run graphify:triage -- /tmp/review.json [--update]         # Graphify review vs findings ledger

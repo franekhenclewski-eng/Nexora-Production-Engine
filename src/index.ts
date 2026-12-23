@@ -22,6 +22,8 @@ export { readPlan } from "./plan/read.js";
 export type { PlanReadResult } from "./plan/read.js";
 export { verifyPlan } from "./plan/verify.js";
 export { ProjectPlanSchema } from "./plan/schema.js";
+export { generateProject, GenerationResultSchema, METADATA_FILE, ProjectMetadataSchema, renderGenerationReport } from "./generator/index.js";
+export type { GenerateOptions, GenerationResult, GenerationStatus, ProjectMetadata } from "./generator/index.js";
 export { renderPlanMarkdown } from "./report/markdown.js";
 export { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "./workflows/catalog.js";
 export { planWorkflows } from "./workflows/planner.js";

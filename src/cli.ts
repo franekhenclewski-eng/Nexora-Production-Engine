@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { loadBriefFile } from "./brief/load.js";
+import { abortOnSignals, generateProject, renderGenerationReport } from "./generator/index.js";
 import { loadDocumentsRegistry } from "./integrations/documents.js";
 import { buildPlan } from "./plan/build.js";
 import { projectSlug } from "./plan/identity.js";
@@ -18,7 +19,7 @@ export interface CliIo {
   stderr(text: string): void;
 }
 
-/** Exit codes: 0 success / ready plan, 1 usage or validation error, 2 plan is blocked. */
+/** Exit codes: 0 success / ready plan / project made or a dry run without a problem, 1 any error, 2 the plan is blocked or its stack is refused. */
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_BLOCKED = 2;
@@ -30,6 +31,11 @@ Usage:
       Analyse a brief and print the project plan (default: Markdown to stdout).
       The deadline is checked against --today (default: the current date, UTC).
       Exit code 0 when ready, 2 when blocked (the plan is still printed), 1 on errors.
+  nexora generate <plan.json> [--projects-root <dir>] [--dry-run] [--format md|json]
+      Make a website project from a plan written with "plan --format json --out": install it, check it, commit it.
+      It gets the folder <slug> in ~/nexora-projects or --projects-root; nothing that exists is replaced.
+      --dry-run checks the plan, the stack and the folder and writes nothing. The report goes to stdout.
+      Exit code 0 when made or when a dry run finds no problem, 2 when the plan is blocked or its stack is refused, 1 on any other problem.
   nexora validate <brief>
       Validate a brief and print its project slug. Exit code 0 when valid, 1 when invalid (errors on stderr).
   nexora workflows [--json]
@@ -136,6 +142,38 @@ function runPlan(args: string[], io: CliIo): number {
   return EXIT_OK;
 }
 
+async function runGenerate(args: string[], io: CliIo): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { format: { type: "string", default: "md" }, "projects-root": { type: "string" }, "dry-run": { type: "boolean", default: false } },
+  });
+  const [planPath, ...extra] = positionals;
+  if (planPath === undefined || extra.length > 0) {
+    io.stderr(`generate expects exactly one plan file.\n\n${USAGE}`);
+    return EXIT_ERROR;
+  }
+  if (values.format !== "md" && values.format !== "json") {
+    io.stderr(`Unknown --format "${values.format}" (use md or json).\n`);
+    return EXIT_ERROR;
+  }
+  const { signal, dispose } = abortOnSignals();
+  try {
+    const result = await generateProject(planPath, {
+      projectsRoot: values["projects-root"],
+      dryRun: values["dry-run"],
+      signal,
+      onProgress: (step) => io.stderr(`${step} ...\n`),
+    });
+    io.stdout(values.format === "json" ? `${JSON.stringify(result, null, 2)}\n` : renderGenerationReport(result));
+    const { status, problem } = result;
+    if (problem !== null) io.stderr([problem.message, ...problem.details.map((detail) => `  - ${detail}`), ""].join("\n"));
+    return status === "blocked" ? EXIT_BLOCKED : status === "failed" ? EXIT_ERROR : EXIT_OK;
+  } finally {
+    dispose();
+  }
+}
+
 function runValidate(args: string[], io: CliIo): number {
   const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
   const [briefPath, ...extra] = positionals;
@@ -200,6 +238,8 @@ export async function main(argv: string[], io: CliIo = defaultIo): Promise<numbe
     switch (command) {
       case "plan":
         return runPlan(rest, io);
+      case "generate":
+        return await runGenerate(rest, io);
       case "validate":
         return runValidate(rest, io);
       case "workflows":
@@ -242,6 +282,7 @@ function ignoreClosedPipe(error: NodeJS.ErrnoException): void {
 
 if (isEntryModule()) {
   process.stdout.on("error", ignoreClosedPipe);
-  process.stderr.on("error", ignoreClosedPipe);
+  // Nothing can be said there any more, for example when its terminal is gone: the command goes on and cleans up.
+  process.stderr.on("error", () => undefined);
   process.exitCode = await main(process.argv.slice(2));
 }

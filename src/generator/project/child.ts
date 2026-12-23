@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readSync, symlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { KNOWN_FORMATS } from "../../brief/credentials.js";
@@ -13,9 +13,15 @@ const NETWORK = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_P
 /** Places of certificates, also only for the install: a company's own for its proxy or its mirror. */
 const CERTIFICATES = ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR", "npm_config_cafile"];
 
-/** The first program of that name on the PATH, not from a node_modules folder: npm puts those of the engine there. */
-function findProgram(name: string, path = ""): string | undefined {
-  for (const folder of path.split(delimiter)) {
+/** Folders of the system's own programs, which every program of a project finds. */
+const SYSTEM_PATH = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter);
+
+/**
+ * The first program of that name next to node, on the engine's PATH or among those of the system. Not from a node_modules
+ * folder: npm puts those of the engine there.
+ */
+export function findProgram(name: string, source: Env): string | undefined {
+  for (const folder of [dirname(process.execPath), source["PATH"] ?? "", SYSTEM_PATH].join(delimiter).split(delimiter)) {
     if (!isAbsolute(folder) || /\/node_modules\//.test(`${folder}/`)) continue;
     try {
       accessSync(join(folder, name), constants.X_OK);
@@ -36,7 +42,7 @@ export function makeRunFolder(folder: string, source: Env): void {
   for (const path of [folder, join(folder, "home"), join(folder, "tmp"), join(folder, "bin")]) mkdirSync(path, { mode: 0o700 });
   symlinkSync(process.execPath, join(folder, "bin", "node"));
   for (const name of ["npm", "npx", "git"]) {
-    const program = findProgram(name, `${dirname(process.execPath)}${delimiter}${source["PATH"] ?? ""}`);
+    const program = findProgram(name, source);
     if (program !== undefined) symlinkSync(program, join(folder, "bin", name));
   }
 }
@@ -97,7 +103,7 @@ export function childEnvironment({ folder, source, home, network }: ChildEnviron
   const registry = source["npm_config_registry"] ?? "";
   const env: Env = {
     ...Object.fromEntries([...PASSED, ...(network ? NETWORK : [])].map((name) => [name, source[name]])),
-    PATH: [join(folder, "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter),
+    PATH: [join(folder, "bin"), SYSTEM_PATH].join(delimiter),
     HOME: join(folder, "home"),
     TMPDIR: join(folder, "tmp"),
     PLAYWRIGHT_BROWSERS_PATH: place("PLAYWRIGHT_BROWSERS_PATH") ?? (browsers !== undefined && existsSync(browsers) ? browsers : undefined),
@@ -158,6 +164,8 @@ const setting = (words: string, bare: string): RegExp =>
 const SECRET_FORMS: readonly [RegExp, string][] = [
   // With its last line, or with the lines below the first one that can only be a part of it.
   [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:(?:\s|\\n)+[A-Za-z0-9+/=]{40,})*)/g, REDACTED],
+  // The last lines of one whose beginning a program has cut off. Its end mark stays: REST_OF_KEY looks for it.
+  [/(?<![A-Za-z0-9+/=])(?:[A-Za-z0-9+/=]{40,100}\s{1,16}){1,200}(?:[A-Za-z0-9+/=]{1,100}\s{1,16})?(?=-----END [A-Z ]{0,40}PRIVATE KEY)/g, REDACTED],
   [new RegExp(`${KNOWN_FORMATS.source}[A-Za-z0-9._~+/=-]*`, "g"), REDACTED],
   // A password can hold blanks, so the rest of the line goes.
   [setting("passw(?:or)?d|passphrase|authorization", String.raw`[^\s"'][^\n]{3,}`), `$1${REDACTED}`],
@@ -193,14 +201,33 @@ const UNSURE = 4096;
  */
 const REST_OF_KEY = /^[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 
-/** The end of an output as a redacted text; `cut` says that its beginning is gone already. */
+/** The first line of an output whose beginning is gone. */
+export const BEGINNING_LEFT_OUT = "[the beginning was left out]";
+
+/** The end of an output as a redacted text, whatever its bytes are; `cut` says that its beginning is gone already. */
 function endOf(output: Buffer, maxBytes: number, cut: boolean, secrets: readonly string[]): string {
   // First redacted: only then goes what stands at the cut, so that the cut hides no more from the patterns.
   const text = redact(output.subarray(-maxBytes).toString("utf8"), secrets);
   if (!cut && output.length <= maxBytes) return text;
   const [first = "", ...rest] = text.replace(REST_OF_KEY, "").split("\n");
   const unsure = Math.max(UNSURE, ...secrets.map(({ length }) => length));
-  return `[the beginning was left out]\n${[first.slice(unsure), ...rest].join("\n").replace(/^\n/, "")}`;
+  return `${BEGINNING_LEFT_OUT}\n${[first.slice(unsure), ...rest].join("\n").replace(/^\n/, "")}`;
+}
+
+/** The redacted end of a log that a program of a project wrote; or why it cannot be read, as a log that is missing says nothing. */
+export function readLog(path: string, maxBytes: number, secrets: readonly string[]): string {
+  try {
+    const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const start = Math.max(0, fstatSync(file).size - maxBytes);
+      const bytes = Buffer.alloc(maxBytes);
+      return endOf(bytes.subarray(0, readSync(file, bytes, 0, maxBytes, start)), maxBytes, start > 0, secrets);
+    } finally {
+      closeSync(file);
+    }
+  } catch (error) {
+    return redact(`[the log cannot be read: ${error instanceof Error ? error.message : String(error)}]`, secrets);
+  }
 }
 
 export interface ChildResult {

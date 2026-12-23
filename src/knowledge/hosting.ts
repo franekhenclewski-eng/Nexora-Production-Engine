@@ -89,3 +89,6 @@ export function hostRuns(hostingId: string, runtime: SiteRuntime, language: stri
   if (language === null ? host.runs.length > 0 : host.runs.includes(language)) return "yes";
   return host.noOther === true ? "no" : "unknown";
 }
+
+/** Hosts (by id) that run server code only on a platform of their own: what an adapter of the framework builds, no plain Node.js server. */
+export const OWN_PLATFORM_HOSTS: ReadonlySet<string> = new Set(["vercel", "netlify", "cloudflare"]);

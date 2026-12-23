@@ -323,14 +323,14 @@
       "notes": [],
       "steps": [
         "Confirm the recommended stack against constraints, budget and must-use technologies",
-        "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own working folder, never in the NEXORA engine repository",
+        "Record the project's architecture decisions (rendering strategy, CMS, data, hosting) as ADRs in the project's own repository, never in the NEXORA engine repository",
         "Define the sitemap and information architecture",
         "Scaffold the repository with TypeScript strict mode, linting and formatting",
         "Configure CI (lint, typecheck, tests, build) and preview deployments",
         "Create environment configuration templates without secrets"
       ],
       "outputs": [
-        "Project architecture decision records (in the project's working folder)",
+        "Project architecture decision records (in the project's own repository)",
         "Sitemap / information architecture",
         "Scaffolded repository with CI"
       ],
