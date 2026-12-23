@@ -6,6 +6,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 // Made up, and in two parts, so that the check does not find it in this file.
 const VALUE = ["Zk3q9XvT", "7mL2pR8w"].join("");
+/** A made-up app password, in its four groups. */
+const LETTERS = ["qzvk", "hwtr", "mxbn", "cjdp"];
 // In parts for the same reason: tools that know fewer exceptions take them for keys.
 const CODE = ["process", "env", "API_KEY1"].join(".");
 const PREFIX = ["s", "k-"].join("");
@@ -65,6 +67,15 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       `REDIS_URL: redis://:${VALUE}@cache.example.com:6379/0`,
       `https://user:${VALUE}@sha256:443/`,
       `//npm.example.com/:_auth=${VALUE}`,
+      `https://user:example${VALUE}@db.internal`,
+      `postgres://app:Tq7$${VALUE}@db.example.com/x`,
+      `Authorization: "Bearer ${PREFIX}${"0a1b2c3d".repeat(4)}"`,
+      `const router = "${PREFIX}or-v1-${"0a1b2c3d".repeat(8)}";`,
+      ...["", " ", "-"].map((gap) => `{ user, pass: "${LETTERS.join(gap)}" }`),
+      `SMTP_PASSWORD=${LETTERS.join("")}\r\n`,
+      ...["example", "your-", "change", "replace_", "<", "{"].map((start) => `{ token: "${start}${VALUE}" }`),
+      `API_KEY=example${VALUE}`,
+      `DB_PASSWORD: \${DB_PASSWORD:-${VALUE}}`,
       `//npm.example.com/:_password=${VALUE}`,
       ["-----BEGIN PGP", "PRIVATE KEY BLOCK-----"].join(" "),
     ];
@@ -82,6 +93,11 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       "interface Login { password: string; token?: string }\nconst SECRET_KEY: Uint8Array = read();",
       "token: ${{ secrets.TOKEN1 }}\nCONTENT_TOKEN: ${{ secrets.CONTENT_TOKEN1 }}\nAPI_KEY=$OTHER_KEY1 npm start",
       'password: "Password", hint: { password: "Use at least 12 characters" }, token: "your-token-1234", API_KEY: "placeholder-12"',
+      "DB_PASSWORD: ${DB_PASSWORD:-example-key-1}\nAPI_KEY=${API_KEY:=changeme123}\nif (API_TOKEN == otherToken12) refuse();",
+      "mysql://$user:$pass1@host https://x:$TOKEN1@example.com postgres://u:${PASS1}@h",
+      `PASSWORD=${"mysecret"}password\nDB_PASSWORD=${"example"}passwords\n{ password: "Forgot your password?", pass: "abcd" }`,
+      `/img/${PREFIX}${"0a1b2c3d".repeat(4)}.webp`,
+      `API_KEY=your_key_123456\n{ apiKey: "<your-key-2b>", token: "{token2b}", password: "changeme123" }`,
       `{ token: "gray-900", apiKey: "/api/v1/keys", accessToken: "https://example.com/oauth2/v2.0/token" }`,
       "# Reads the content\nCONTENT_TOKEN=\nOTHER_THING_1=\nAPI_KEY:\n  next_value_1: x",
       '{token:"a1",password:"b2",secret:"c3"}',
@@ -94,7 +110,7 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       'API_KEY="$OTHER_KEY1" CONTENT_TOKEN="$(get-token-v2)" npm start',
       "CONTENT_TOKEN: config.keys.content2,\nAPI_KEY: import.meta.env.API_KEY_V2,\nMAP_TOKEN: env?.MAP_TOKEN1",
       "CONTENT_TOKEN: env.get('CONTENT_TOKEN1')",
-      "# postgres://user:password@localhost:5432/db or mysql://USER:PASSWORD@HOST/db or redis://me:example-1@host",
+      "# postgres://user:password@localhost:5432/db or mysql://USER:PASSWORD@HOST/db or redis://me:example-1@host or redis://me:example_password12@host",
     ];
     expect(refused(texts)).toEqual([]);
   });

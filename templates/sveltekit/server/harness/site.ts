@@ -28,6 +28,7 @@ export async function startSite(): Promise<Site> {
   for (const page of pagesIn("build/prerendered")) {
     // SvelteKit keeps "%25" and the characters that decodeURI() does not decode, such as "%23", escaped in the names of its files.
     const name = page.replace(/%25(?=2[3-6BCF]|3[ABDF]|40)/gi, "%");
+    // The check of the links asks every page again, so one that answers under neither address is reported there.
     const address = name.replace(/\.html$/, "");
     built.push((await fetch(origin + address, { method: "HEAD", signal: AbortSignal.timeout(30_000) })).ok ? address : name);
   }

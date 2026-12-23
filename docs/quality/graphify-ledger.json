@@ -4896,20 +4896,20 @@
       "symbol": "SECRETS",
       "category": "bug",
       "severity": "bug",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "low",
       "resolution": "Correct: the exception for a Docker image that is pinned by its digest also let a password through whose host is called sha256. It now asks for the 64 characters of a digest after \"@sha256:\". Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › refuses a value under a secret name, however it is written",
         "test:tests/harness-parts.test.ts › accepts code, labels, stand-ins and ordinary names"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0166",
@@ -4925,19 +4925,19 @@
       "symbol": "measureAt",
       "category": "bug",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "Correct: after the time limit the closed tab was asked up to four more times, for less than a second in all; the result was right. A closed tab is no longer asked. The timer of the limit does not keep the process alive. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0167",
@@ -4960,11 +4960,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "low",
       "resolution": "The harness is a process of its own, and run.ts ends it with process.exit() after the last check, because every site's server would keep it alive; its comment says so. A start that fails becomes a failed check \"links\". A test starts a server, fails after it, and expects the end of the run and its result. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-run.test.ts › ends when the site has started its server and then fails"
-      ]
+      ],
+      "severityLevel": "low"
     },
     {
       "id": "GF-0168",
@@ -4987,11 +4987,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "low",
       "resolution": "loadEnv() of Vite puts the variables of the process over those of the files before it returns, so Object.assign() writes the same values back. A test sets a variable in both places and reads that of the process in the built server. A comment says so now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
-      ]
+      ],
+      "severityLevel": "low"
     },
     {
       "id": "GF-0169",
@@ -5007,19 +5007,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "performance",
-      "severityLevel": "low",
       "resolution": "Correct: with 203 pages, 199 connections stayed open. The addresses are now asked with HEAD, whose answers have no body, and none stays open. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
-      ]
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0170",
@@ -5038,10 +5038,66 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "low",
       "resolution": "\"build\" would break the check: where a project keeps relative addresses, as SvelteKit does by default, Vite then answers \"./\", whatever the path is, so a project without a path would be refused and one with a path could not be told from it (tried with paths.relative true and false, with and without paths.base). A path that is set only for the build is not seen here, but with the absolute addresses of the template it does not pass either: the pages point into that path, and the check of the links reports what is missing there. The mode and NODE_ENV of the call are those of a build, and a comment gives the reason now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
       "evidence": [
         "doc:templates/sveltekit/static/harness/site.ts › Not \"build\" itself: where addresses are relative, its base is \"./\", whatever the path is."
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0171",
+      "title": "A password starting with the word example is never reported, so a real credential in a URL can be committed",
+      "aliases": [],
+      "graphifyKeys": [
+        "5af4a3575a58ed2e8abea8afb681afc4ea6bc69fc5e4974fbfb32bdd68257cce"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5035183833"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "8f66898a1be445015505cb6e857791feabb8aed35b278e38c79e8f04e3f46725"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "security",
+      "severityLevel": "low",
+      "resolution": "Correct, and the values under a secret name had the same gap for \"your\", \"change\", \"replace\", \"<\" and \"{\". A value that begins with such a word is a stand-in only while no letter follows a digit in it, as in random text, and a bracket has to be closed. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › refuses a value under a secret name, however it is written",
+        "test:tests/harness-parts.test.ts › accepts code, labels, stand-ins and ordinary names"
+      ]
+    },
+    {
+      "id": "GF-0172",
+      "title": "A prerendered page that fails both probes is still listed as a valid page, so broken pages pass silently",
+      "aliases": [],
+      "graphifyKeys": [
+        "15464db0f4e1c8e5e813a6abf41c852d8825b93f1d1586e568d210f7532c6b5b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5035183874"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "8f66898a1be445015505cb6e857791feabb8aed35b278e38c79e8f04e3f46725"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "low",
+      "resolution": "startSite() only lists the pages. checkLinks() starts from every page of that list, linked or not, and reports one that does not answer as \"the build\", so the check fails with its address and status. A test shows it, and a comment says so now. An error in startSite(), as proposed, would hide every other broken page. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › finds a built page that does not answer, even when nothing links to it"
       ]
     }
   ]

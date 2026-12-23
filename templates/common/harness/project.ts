@@ -14,11 +14,13 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/],
   ["a GitHub token", /\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{50,}/],
   ["an npm token", /\bnpm_[A-Za-z0-9]{36}\b|(?:_authToken|:_(?:auth|password))\s*=\s*(?!["'\\]*\$)\S{8,}/],
-  ["an API key", /\bsk-(?=[\w-]{0,200}\d)(?=[\w-]{0,200}[A-Z])[\w-]{20}|(?<![\w+/])sk[A-Za-z0-9]{100,}(?![\w+/=])|\bAKIA[0-9A-Z]{16}\b|\bAIza[A-Za-z0-9_-]{35}/],
+  ["an API key", /(?<![\w/-])sk-(?:or-v1-)?[\da-f]{32}|\bsk-(?=[\w-]{0,200}\d)(?=[\w-]{0,200}[A-Z])[\w-]{20}|(?<![\w+/])sk[A-Za-z0-9]{100,}(?![\w+/=])|\bAKIA[0-9A-Z]{16}\b|\bAIza[A-Za-z0-9_-]{35}/],
   ["a payment key", /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{24,}/],
   ["a Slack token", /\bxox[abpr]-[A-Za-z0-9-]{10,}/],
   ["a signed token", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
-  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!password@|example|[\w.-]+@sha256:[\da-f]{64})[^\s/@"'<>${}]{3,}@/i],
+  // Google and Apple make them of 16 small letters, often in four groups. Without quotes the value ends its line.
+  ["an app password", /(?:PASS|[Pp]ass)(?:WORD|word)?["'`]?[ \t]*[:=][ \t]*(["'`]?)(?![a-z -]*(?:password|example))[a-z]{4}([ -]?)(?:[a-z]{4}\2){2}[a-z]{4}\1(?:(?<=["'`])|[ \t]*$)/m],
+  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]*:(?!\$|password@|example(?:[^\d\s/@]|\d(?![a-z]))*@|[\w.-]+@sha256:[\da-f]{64})[^\s/@"'<>{}]{3,}@/i],
 ];
 /**
  * A value in quotes under a name that ends like that of a secret: apiKey: "…", "API_TOKEN": "…", db_password = '…',
@@ -26,15 +28,15 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
  */
 const QUOTED =
   /(?<![\w-])[\w-]*(?:secret|token|password|(?:api|secret|private|access)[_-]?key)["'`]?[ \t]*(?::[ \w|]{1,40})?[:=]\s*(["'`])(?<value>(?:(?!\1)\S){8,})\1/gi;
-/** A value without quotes: only under a name in capitals, as variables of the environment have it. A call is code. */
+/** A value without quotes: only under a name in capitals, as variables of the environment have it, also as ${API_KEY:-value}. A call is code. */
 const PLAIN =
-  /(?<!\w)[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|(?:API|SECRET|PRIVATE|ACCESS)_?KEY)["'`]?[ \t]*[:=][ \t]*(?!\w*(?:[?!]?\.\w+)*[([<])(?<value>[^\s"'`$<>{}()[\],;]{8,})/g;
+  /(?<!\w)[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|(?:API|SECRET|PRIVATE|ACCESS)_?KEY)["'`]?[ \t]*(?::[-=]|[:=])[ \t]*(?!\w*(?:[?!]?\.\w+)*[([<])(?<value>[^\s"'`$<>{}()[\],;]{8,})/g;
 /** Code that reads a value from elsewhere, such as process.env.API_KEY1; random text has small letters behind its digits. */
 const REFERENCE = /^(?!.*\d[a-z])[a-z]\w*(?:[?!]?\.\w+)+!?$/;
 /** A part of a name such as text-2xl, x-csrf-token-v2 or /api/v1/keys: a word with a short number before or behind it. */
 const WORD = /^\d{0,4}[a-z]*(?:\d{1,4}[a-z]{0,2})?$/;
-/** A stand-in that says so, a text with a value put into it, or a type such as Uint8Array. */
-const HARMLESS = /^(?:your|example|change|replace|[<{])|placeholder|\$\{|^\w+Array$/i;
+/** A stand-in that says so (one with letters behind its digits may be random), a text with a value put into it, or a type such as Uint8Array. */
+const HARMLESS = /^(?:your|example|change|replace)(?:\D|\d(?![a-z]))*$|^<[^>]*>|^\{[^}]*\}|placeholder|\$\{|^\w+Array$/i;
 /** What code, a shell or CSS puts a value in for, and a colour: "$OTHER_KEY1", "$(read-key 1)", "var(--gray-900)", "#1a2b3c4d". */
 const INSERTED = /^\$(?:[A-Z_][A-Z\d_]*$|\()|^[a-z-]+\(.*\)$|^#[\da-f]{8}$/;
 
@@ -117,7 +119,7 @@ function checkText(file: string, text: string): void {
   }
   for (const [what, form] of SECRETS) if (form.test(text)) problems.push(`${file}: seems to hold ${what}`);
   // The packages in it are named like secrets too, next to hashes that look like anything.
-  if (name !== "package-lock.json" && holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example", and rename what is no secret`);
+  if (name !== "package-lock.json" && holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; write a made-up one like "example-key-1", and rename what is no secret`);
 }
 
 function holdsNamedSecret(text: string): boolean {
