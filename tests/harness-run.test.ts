@@ -83,6 +83,20 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(readChecks()[2]).toMatchObject({ id: "lint", status: "failed", details: ['Error: package.json has no script "lint".'] });
   });
 
+  it("starts the site once, and ends although its server still listens", () => {
+    write({
+      "harness/site.ts": `import { appendFileSync } from "node:fs"; import { createServer } from "node:http"; import { once } from "node:events";
+        export const buildFolders = [];
+        export const startSite = async () => {
+          appendFileSync("log", "started ");
+          await once(createServer().listen(0, "127.0.0.1"), "listening");
+          return { origin: "", pages: ["/"] };
+        };`,
+    });
+    expect(run().status).toBe(0);
+    expect(readFileSync(join(folder, "log"), "utf8")).toBe("started ");
+  });
+
   it("ends when the site has started its server and then fails", () => {
     write({
       "harness/site.ts": `import { createServer } from "node:http"; export const buildFolders = [];
