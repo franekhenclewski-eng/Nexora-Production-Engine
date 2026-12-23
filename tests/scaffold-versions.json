@@ -1,0 +1,14 @@
+{
+  "astro": {
+    "version": 1,
+    "digest": "c65e166a60cf39ff8c30ffb517d5ed8737d71013573ed07f25482e7d8c6fb737"
+  },
+  "next-js": {
+    "version": 1,
+    "digest": "4dfe8ece6f6bda63b54a57e796df41bf706a96d58130ed467eea05548a135c21"
+  },
+  "sveltekit": {
+    "version": 1,
+    "digest": "1e64ccd7436e104228dae6878eadefc67aec4ab190698dfecdae80d714538d18"
+  }
+}

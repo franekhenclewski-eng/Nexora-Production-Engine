@@ -99,6 +99,13 @@ jobs:
               const plan = JSON.parse(readFileSync("/tmp/plan.json", "utf8"));
               deepStrictEqual(ProjectPlanSchema.parse(plan), plan);
             '
+            # A dry run of the generator takes exactly the plans that are ready, and writes nothing
+            set +e
+            node dist/cli.js generate /tmp/plan.json --dry-run --projects-root "$RUNNER_TEMP/projects" > /tmp/generation.md
+            generated=$?
+            set -e
+            if [ "$generated" -ne "$code" ]; then cat /tmp/generation.md; echo "dry run: exit $generated, not $code, for $brief"; exit 1; fi
+            if [ -e "$RUNNER_TEMP/projects" ]; then echo "the dry run for $brief wrote a folder"; exit 1; fi
             echo "✓ $brief → exit $code"
           done
 
@@ -155,6 +162,59 @@ jobs:
         run: |
           node -e 'if (new Intl.NumberFormat().resolvedOptions().locale !== "tr-TR") throw new Error("the locale is not Turkish")'
           npm test -- tests/golden-plans.test.ts
+
+  # Stage II Part I: makes a project of every example brief, and of the briefs in tests/example-projects.ts for the
+  # variants that no example selects, with the built CLI: packages, types, lint, tests, build, links and widths. One part
+  # for each scaffold; tests/scaffolds.test.ts pins the whole job. It is not a required check, as node-compatibility is
+  # not, and the gated merge refuses a head with a failed check. The policy checks stand around the install as in the
+  # verify job.
+  generated-projects:
+    name: Generated projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [astro, next-js, sveltekit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            templates/${{ matrix.framework }}/**/package-lock.json
+
+      - name: Policy integrity
+        run: node scripts/check-policy.mjs
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Policy integrity (installed node_modules/.bin)
+        run: node scripts/check-policy.mjs
+
+      # The browser belongs to the playwright-core version of the templates, so the template's own lockfile and script
+      # install it, outside the checkout: node_modules in templates/ would go into every project. It is not cached, as
+      # Playwright's documentation advises: restoring it takes as long as the download.
+      - name: Browser of the harness
+        env:
+          FRAMEWORK: ${{ matrix.framework }}
+        run: |
+          set -euo pipefail
+          lockfile="$(find "templates/$FRAMEWORK" -name package-lock.json -print -quit)"
+          mkdir "$RUNNER_TEMP/browser"
+          cp "$lockfile" "$(dirname "$lockfile")/package.json" "$RUNNER_TEMP/browser"
+          cd "$RUNNER_TEMP/browser"
+          npm ci --ignore-scripts
+          npm run harness:browser -- --with-deps
+
+      - name: Every example project of the framework
+        run: npm run check:projects -- --framework ${{ matrix.framework }}
 
   # Part I finding 010: the verify job audits production dependencies only, but tsx, a devDependency, runs the
   # merge gate. This job audits every dependency, dev included. It is a separate job, not a required check, so an
