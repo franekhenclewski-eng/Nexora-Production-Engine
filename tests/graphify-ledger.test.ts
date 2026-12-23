@@ -1662,8 +1662,8 @@ describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, ()
       const result = runPolicyAfter((root) => plant(root, at, "tracked"));
       expect(result.status, at).toBe(1);
       expect(result.output).toContain(`${at}/creds.txt: possible secret`);
-      // Untracked build output stays out of the scan.
-      expect(runPolicyAfter((root) => plant(root, at, "untracked")).status, at).toBe(0);
+      // Untracked build output stays out of the scan; a nested out/ is none, because git ignores only the root's.
+      expect(runPolicyAfter((root) => plant(root, at, "untracked")).status, at).toBe(at === "src/out" ? 1 : 0);
     }
     // R-other-3: a directory whose name starts with ':' is not read as pathspec magic, so a .git entry in it
     // cannot hide its tracked files (GF-0043).
