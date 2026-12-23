@@ -1,0 +1,87 @@
+# {{name}}
+
+A website built with [SvelteKit](https://svelte.dev/docs/kit), TypeScript and Tailwind CSS. NEXORA generated this
+project; from here on it stands on its own. Project id: {{slug}}
+
+## First steps
+
+You need Git and Node.js 24.
+
+```bash
+npm run setup   # turns on the Git hooks; once in every clone
+npm ci          # installs the exact versions of package-lock.json
+npm run dev     # http://localhost:5173
+```
+
+Then start a branch, change something, and run `npm run verify` before you push.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Builds the site into `build/` |
+| `npm run preview` | Serves the last build on this computer |
+| `npm run verify` | All checks; the result is in `.harness/result.json` |
+| `npm run types`, `npm run lint`, `npm test` | One check on its own |
+| `npm run harness:browser` | Downloads the browser for the width check |
+
+`npm run verify` looks for committed secrets, checks types, code style and unit tests, and builds the site. Then it checks
+the built site:
+
+- It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000 addresses.
+  Forms that send data are not tried. Links to other sites are listed, never opened. A link to an address of this computer
+  (`localhost`) is an error.
+- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
+  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
+  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+
+The site has to stand at the root of its address; a base path is not supported.
+
+## Where things are
+
+| Path | What it holds |
+| --- | --- |
+| `src/site.ts` | Name and languages of the site |
+| `src/locales.ts` | Address, name and writing direction of each language |
+| `src/routes/` | Pages, their common frame (`+layout.svelte`), the page for errors |
+| `src/lib/` | Components and code that several pages share, imported as `#lib/…` |
+| `src/app.html`, `src/app.css` | The HTML around every page; styles |
+| `src/hooks.server.ts`, `src/params.ts` | Language of each page; which addresses are languages |
+| `src/env.ts`, `.env.example` | Environment variables |
+| `static/` | Files served as they are |
+| `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
+| `nexora.project.json` | The plan and the versions this project was generated from |
+
+## Secrets
+
+Copy `.env.example` to `.env` and fill in the values there. Git ignores `.env`; no value belongs in any other file. To add
+a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Import it from `$app/env/private`;
+SvelteKit refuses that in code for the browser.
+
+A variable of `src/env.ts` that is missing stops the build and the start of a server; the development server starts, and
+answers with an error. The message names it and never shows a value. So set it also where `npm run verify` runs without
+`.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at its host.
+
+In `.env`, SvelteKit replaces `$NAME` by the value of the variable `NAME`. Write a dollar sign as `\$`.
+
+## Guard rails
+
+- `.githooks/pre-commit` refuses `.env` files and secrets it recognizes by their form or name.
+- `.githooks/pre-push` lets the first push create `main` and then refuses to push to it or to delete it. Changes go
+  through a branch and a pull request.
+- `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
+- `.github/workflows/ci.yml` runs `npm run verify` for every pull request.
+- `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
+  Rulesets > New ruleset > Import a ruleset**.
+
+What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The
+hook knows forms and names only: the usual forms of keys, and a value under a name that ends in token, secret or
+password, or in a kind of key such as `apiKey`. Any other secret gets through. Begin a made-up value with `example`. The
+rules for Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported
+ruleset protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A
+secret that was committed or pushed has to be replaced at its provider.
+
+## Packages
+
+All versions are fixed. One package of the build has a copyleft licence and is used unchanged: `lightningcss` (MPL-2.0).
