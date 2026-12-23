@@ -5,7 +5,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores([".next/", "out/", "next-env.d.ts", ".harness/", "public/"]),
+  globalIgnores([".next/", "out/", ".netlify/", ".vercel/", "next-env.d.ts", ".harness/", "public/"]),
   js.configs.recommended,
   tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,

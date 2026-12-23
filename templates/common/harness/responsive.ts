@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { type Browser, chromium, type LaunchOptions } from "playwright-core";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
@@ -19,7 +20,9 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
         for (const width of WIDTHS) {
           await tab.setViewportSize({ width, height: 900 });
           await tab.goto(origin + page);
-          const { missing, excess, elements, hidden } = await tab.evaluate(measure);
+          // Once more after a failure: a page that sends its visitors on by script can be left during the measurement.
+          const measured = tab.evaluate(measure).catch(() => tab.evaluate(measure));
+          const { missing, excess, elements, hidden } = await Promise.race([measured, tooLong()]);
           for (const what of missing) problems.add(`${page}: ${what}`);
           const which = elements.join(", ") || "the body";
           if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
@@ -33,6 +36,12 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
   } finally {
     await browser.close();
   }
+}
+
+/** Unlike goto(), evaluate() has no limit of its own: a page can compute, or wait for a font, without end. */
+async function tooLong(): Promise<never> {
+  await sleep(30_000, undefined, { ref: false });
+  throw new Error("no answer within 30 s; does its code compute, or a font load, without end?");
 }
 
 const HIDDEN =

@@ -65,9 +65,8 @@ if (options.framework !== undefined && !frameworks.includes(options.framework)) 
 }
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-examples-")));
+// Not after a signal: that ends the process without this event, and the folder stays.
 process.once("exit", () => rmSync(base, { recursive: true, force: true }));
-// A signal ends the process without the event above.
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => process.exit(1));
 
 /** The environment of a developer: without what `npm run` adds, which would lend a clone the tools of the engine. */
 const developer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CI|INIT_CWD|npm_.*|GIT_.*)$/i.test(name)));
@@ -107,7 +106,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on three good pages and on four that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on four good pages and on five that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -120,6 +119,8 @@ const bodies = {
   "/both": '<style>html, body { overflow-x: hidden }</style><body><div style="width: 2000px">x</div>',
   "/pseudo": '<style>html, body { overflow-x: hidden } p::before { content: "x"; display: block; width: 2000px }</style><body><p>x</p>',
   "/flexible": '<style>html { display: flex } html, body { overflow-x: hidden }</style><body><pre style="overflow-x: auto">' + "x".repeat(900) + "</pre>",
+  "/leftwards": '<style>html { direction: rtl }</style><body><div style="width: 2000px">x</div>',
+  "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
   "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
 const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
@@ -129,7 +130,7 @@ server.listen(0, "127.0.0.1", async () => {
   console.log(problems.map((problem) => problem.split(" px:")[0]).join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `

@@ -66,8 +66,9 @@ describe("the pre-push hook of a project", () => {
       push(`refs/heads/main ${some} refs/heads/main ${none}`),
       push(`refs/heads/main ${some} refs/heads/main ${some}`),
       push(`(delete) ${none} refs/heads/main ${some}`),
+      push(`HEAD^{/two fix} ${some} refs/heads/main ${some}`),
       push(`refs/heads/x ${some} refs/heads/x ${some}`),
-    ]).toEqual([0, 1, 1, 0]);
+    ]).toEqual([0, 1, 1, 1, 0]);
   });
 });
 

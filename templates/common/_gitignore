@@ -4,6 +4,7 @@ node_modules/
 /.astro/
 /.next/
 /.svelte-kit/
+/.netlify/
 /.vercel/
 /build/
 /dist/
