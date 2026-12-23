@@ -185,6 +185,24 @@ describe("the files of a project", { timeout: 60_000 }, () => {
     for (const name of ["Acme", "\"; `${process.exit(1)}` $& */ </script> Łódź"]) checkFiles(planFor(scaffold, runtime, name), scaffold);
   });
 
+  // The other tests, and the runs of whole projects, take the files of a runtime as the scaffold gives them; only this table
+  // says what they must be. The packages count as well as the configuration, because a template can lose either.
+  it("are those of the runtime: a server project has its server, a static one has none", () => {
+    const madeWith = ([name, scaffold, runtime]: (typeof variants)[number]): [string, string[]] => {
+      const text = textOf(renderScaffold(scaffold, planFor(scaffold, runtime)).files);
+      const marks = (path: string): string[] => (text.get(path) ?? "").match(/@astrojs\/node\b|@sveltejs\/adapter-\w+|^ *output: "\w+"/gm)?.map((mark) => mark.trim()) ?? [];
+      return [name, ["package.json", "astro.config.ts", "next.config.ts", "vite.config.ts"].flatMap(marks)];
+    };
+    expect(Object.fromEntries(variants.map(madeWith))).toEqual({
+      "astro static": [],
+      "astro server": ["@astrojs/node", "@astrojs/node"],
+      "next-js static": ['output: "export"'],
+      "next-js server": [],
+      "sveltekit static": ["@sveltejs/adapter-static", "@sveltejs/adapter-static"],
+      "sveltekit server": ["@sveltejs/adapter-node", "@sveltejs/adapter-node"],
+    });
+  });
+
   it("says of the hosts with a platform of their own which of them run the server of Next.js as it is", () => {
     const adapterNeeded = (scaffold: Scaffold): string[] =>
       ["Vercel", "Netlify", "Cloudflare"].filter((hosting) => {

@@ -40,13 +40,16 @@ const Update = z
   .passthrough();
 const Config = z.object({ version: z.literal(2), updates: z.array(Update).min(1) }).passthrough();
 
-/** Every problem with a dependabot.yml text against the P21 requirements; empty when it meets them. */
+/** The folders of an update entry. */
 const foldersOf = (update: z.infer<typeof Update>): string[] => [...(update.directory === undefined ? [] : [update.directory]), ...(update.directories ?? [])];
 
 /** The template folders that hold a lockfile, as Dependabot names folders. */
 const TEMPLATE_FOLDERS = execFileSync("git", ["ls-files", "templates/**/package-lock.json"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean).map((path) => `/${dirname(path)}`);
 
-/** `templates`: the template folders with a lockfile, of which the second part is the framework. */
+/**
+ * Every problem with a dependabot.yml text against the P21 requirements; empty when it meets them. `templates`: the
+ * template folders with a lockfile, of which the second part is the framework.
+ */
 function dependabotProblems(text: string, templates: readonly string[] = []): string[] {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) return doc.errors.map((e) => `YAML: ${e.message}`);
