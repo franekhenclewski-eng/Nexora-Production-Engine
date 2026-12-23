@@ -772,7 +772,7 @@ export function mustUseGap(
   const chosen = [framework, language, styling, cms ?? "", data ?? "", ...testing, ...constraintNotes];
   const asText = (texts: readonly string[]): string => ` ${wordsOf(texts.join("\n")).join(" ")} `;
   const clientHost = clientHosting(brief);
-  const hostedByClient = brief.constraints?.hosting !== undefined;
+  const hostedByClient = clientHost?.field === "constraints.hosting";
   const settled = [
     ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
     ...(hostedByClient ? [hosting] : []),

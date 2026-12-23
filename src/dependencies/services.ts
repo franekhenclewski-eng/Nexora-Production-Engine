@@ -206,34 +206,104 @@ export function servicesNamed(named: readonly string[]): string[] {
   return PROVIDER_SERVICES.filter((term) => clauses.some((clause) => containsTerm(clause, [term])));
 }
 
-/** What stands right before a name that is only suggested, or offered next to something else, in normalized text. */
-const SUGGESTED =
-  /(?<![a-z0-9])(?:or|lub|albo|czy|e\.?g|np|for example|for instance|na przyklad|such as|like|takich jak|maybe|perhaps|possibly|probably|preferably|ideally|moze|ewentualnie|najlepiej)[ .,]+(?:(?:via|through|by|with|using|przez|z) )?$/;
-/** What follows a name that is one of several: an "or" in its clause, or after a list of short names. */
-const WITH_ALTERNATIVE = /^[^,]*(?: , [^ ,]+(?: [^ ,]+)?)*(?: ,)? +(?:or|lub|albo)(?![a-z0-9])/;
-/** Ways to pay offered together ("by card or BLIK"), which leave the provider alone. */
-const PAYMENT_METHODS = /(?<![a-z0-9])(?:cards?|kart[a-z]+|blik(?:iem)?|(?:bank )?transfers?|przelew(?:em)?)(?: (?:or|lub|albo) (?:cards?|kart[a-z]+|blik(?:iem)?|(?:bank )?transfers?|przelew(?:em)?))+(?![a-z0-9])/g;
+/** A pattern part for whole words of a normalized text. */
+const word = (list: string): string => `(?<![a-z0-9])(?:${list})(?![a-z0-9])`;
 
-/** Whether a text settles on the service it names, not as in "e.g. Stripe", "Stripe or another provider" or "Stripe?". */
-function settlesOn(text: string, term: string): boolean {
-  const found = cachedTerm(term).exec(text);
-  if (found === null) return false;
-  return !SUGGESTED.test(text.slice(0, found.index)) && !WITH_ALTERNATIVE.test(text.slice(found.index + found[0].length));
+/** What the client refuses, leaves or has not decided, wherever it stands in an entry: the entry settles nothing. */
+const LEAVES_OPEN = new RegExp(
+  "\\?|" +
+    word(
+      [
+        "but|except|excluding|avoid|unless|neither|other than|apart from|aside from|besides|not only|reject[a-z]*|phas(?:ed|ing) out|problems?",
+        "ale|lecz|oprocz|poza|wyjatkiem|unika[a-z]*|ani|nie tylko|odrzuc[a-z]*|odpada|problem(?:y|ow|ami)",
+        "too (?:expensive|costly)|is too|jest zbyt|za drog[a-z]*|elsewhere|gdzie indziej",
+        "leaving|dropping|stop using|get rid|replaced|(?:migrated|moved|switched) (?:away )?from|(?:change|new) provider",
+        "z?rezygn[a-z]*|odchodz[a-z]*|porzuc[a-z]*|przesta[a-z]*|wycof[a-z]*|koniec|przejscie z|przesiad[a-z]*",
+        "(?:now|zmian)[a-z]* (?:operator|dostawc)[a-z]*",
+        "currently|previously|formerly|for now|for the (?:time being|moment)|temporar(?:y|ily)|start with",
+        "obecnie|aktualnie|dotychczas[a-z]*|na razie|tymczasow[a-z]*",
+        "(?:looking|searching) for|something else|(?:an)?other (?:provider|tool|service|system|one)s?",
+        "alternative[a-z]*|similar|equivalent|comparable|compatible",
+        "szuka[a-z]*|(?:cos|kogos) innego|inn[a-z]*(?: (?:operator|dostawc|narzedzi|system|uslug)[a-z]*|(?= ?(?:[,.;)]|$)))",
+        "zamiennik[a-z]*|alternatyw[a-z]*|podobn[a-z]*|zblizon[a-z]*|zgodn[a-z]* z",
+        "maybe|perhaps|possibly|probably|undecided|unsure|not (?:yet )?(?:sure|decided)|consider[a-z]*|(?:an|one) option|nice to have",
+        "chyba|ewentualnie|prawdopodobnie|raczej|nie wiem|rozwaz[a-z]*|jako opcja|mile widzian[a-z]*",
+        "tb[acd]|to be (?:confirmed|decided|determined|agreed|chosen)|do (?:ustalenia|potwierdzenia|uzgodnienia|decyzji|rozwazenia)",
+        "prefer(?:s|ably)?|preferred(?! (?:date|day|time|slot|hour|language|contact))|ideally|najlepiej|preferuj[a-z]*|preferowan[a-z]*",
+      ].join("|"),
+    ),
+);
+/** Words that name the role of a provider beside its name ("Stripe payments", "czat Tidio"). */
+const ROLE = [
+  "online|live|zywo|payments?|platnosc[a-z]*|platnicz[a-z]*|checkout|gateway|bramk[a-z]*|operator[a-z]*|provider|dostawc[a-z]*|newsletter[a-z]*",
+  "chat|czat[a-z]*|analytics|analityk[a-z]*|statystyk[a-z]*|tracking|bookings?|rezerwacj[a-z]*|scheduling|calendar|kalendarz[a-z]*",
+  "contact|kontaktow[a-z]*|forms?|formularz[a-z]*|systems?|system(?:u|em)|engine|silnik|accounts?|kont(?:o|a|em)|widget|tool|narzedzi[a-z]*",
+  "service|integrat[a-z]*|integracj[a-z]*",
+].join("|");
+/** Words that may stand before the name of a provider the brief settles on. "From" and "z" need a word before them. */
+const LEADS_TO = [
+  "via|through|by|with|using|use|to|on|in|into|przez|poprzez|w|we|na|do|od|pod|(?<=[a-z0-9] )(?:from|z|ze)",
+  "the|an?|our|own|nasz[a-z]*|client['’]?s|klienta|existing|istniejac[a-z]*|only|just|tylko",
+  "want|need|connect|embed(?:ded)?|have|must be|required|chcemy|uzywamy|mamy|musi byc|wymagan[a-z]*",
+  ROLE,
+].join("|");
+/** Words beside a name, or behind one that leads to it, that only suggest it or offer it next to something else. */
+const SUGGESTS = [
+  "(?:and )?or|either|one of|vs|versus|lub|albo|czy|jeden z",
+  "e\\.?g|np|for (?:example|instance)|na przyklad|przykladowo|such as|like|jak|takich jak|type|style|typu",
+  "moze|(?:only )?if(?: possible)?|(?:tylko )?(?:jesli|jezeli)(?: (?:to )?mozliwe)?|w miare mozliwosci|optional(?:ly)?|opcjonaln[a-z]*",
+  "initially|at first|until|later|eventually|(?:tylko )?na (?:poczatek|start)|pozniej|docelowo|w przyszlosci",
+].join("|");
+const LED_TO = new RegExp(`(?:^|[^a-z0-9 ] ?|(?<![a-z0-9])(?:${LEADS_TO}) )$`);
+/** Such a word, or data that is only taken over from the provider ("import from Mailchimp"). */
+const SUGGESTED_BEFORE = new RegExp(
+  `${word(SUGGESTS)}[ .,]+(?:(?:${LEADS_TO}) ){0,2}$|${word("import[a-z]*|histor[a-z]*")} (?:[^ ,]+ ){0,4}$`,
+);
+const SUGGESTED_AFTER = new RegExp(`^[ .,-]*(?:(?:${ROLE})[ .,]+)?${word(SUGGESTS)}`);
+/** A refusal later in the clause of a name ("Stripe się nie sprawdził"); before it REFUSED_AFTER reads one. */
+const REFUSED_LATER = `[^,;:.()]*${word("no|not|nie|never")}`;
+/** Ways to pay, whose names look like those of providers in a list of alternatives. */
+const PAYMENT_METHOD_NAMES = /(?:apple|google) pay|blik|visa|mastercard/gi;
+/** A list of names to choose from, as written: "Stripe, Acme Pay or Foo Pay", not "Cal.com, cancel or reschedule". */
+const NAMES_TO_CHOOSE = /[,/]\s*\p{Lu}[\p{L}\p{N}.]*(?: [\p{L}\p{N}.]+)?(?:\s*,\s*[\p{L}\p{N}.]+(?: [\p{L}\p{N}.]+)?)*,?\s+(?:or|lub|albo)\s/u;
+
+/** The clauses of an entry in one text, in which "/" between words stands for "or", but not in an address. */
+const readable = (entry: string): string =>
+  wantedClauses(entry.replace(/https?:\/\/|www\.|(?<=\.[a-z]{2,4})\/\S*/gi, "").replaceAll("/", " or "))
+    .filter((clause) => clause !== "")
+    .join(" , ");
+
+/** Whether an entry settles on the service that one of the terms names: the words beside the name decide. */
+function settlesOn(entry: string, terms: readonly string[]): boolean {
+  const written = normalizeText(entry);
+  if (LEAVES_OPEN.test(written) || NAMES_TO_CHOOSE.test(entry.replace(PAYMENT_METHOD_NAMES, "card"))) return false;
+  const nameOf = (term: string): string => cachedTerm(term).source + (term.endsWith("*") ? "[a-z0-9]*" : "");
+  if (terms.some((term) => new RegExp(nameOf(term) + REFUSED_LATER).test(written))) return false;
+  const text = readable(entry);
+  const beside = terms.flatMap((term) =>
+    [...text.matchAll(new RegExp(nameOf(term), "g"))].map((found) => ({
+      name: found[0],
+      before: text.slice(0, found.index),
+      after: text.slice(found.index + found[0].length),
+    })),
+  );
+  return (
+    beside.some(({ name, before }) => LED_TO.test(before) || /^(?:via|przez) /.test(name)) &&
+    !beside.some(({ before, after }) => SUGGESTED_BEFORE.test(before) || SUGGESTED_AFTER.test(after))
+  );
 }
 
 /**
  * Canonical id of the one provider that the quoted entries of the brief settle on for a capability; null for none,
- * several, an unknown one, or one that every entry naming it leaves open.
+ * several, an unknown one, or one that every entry naming it leaves open. It is a reading of free text by short lists
+ * of words, so the integration step confirms the provider before it is used.
  */
 export function providerIdOf(named: readonly string[], capability: ProviderCapability): string | null {
-  const texts = named.map((entry) => {
-    const clauses = wantedClauses(entry.replace(/[/?]/g, " or ")).filter((clause) => clause !== "");
-    return clauses.join(" , ").replace(PAYMENT_METHODS, "");
-  });
+  const texts = named.map(readable);
   const terms = PROVIDER_TERMS[capability].filter((term) => texts.some((text) => cachedTerm(term).test(text)));
   const [id, ...others] = new Set(terms.map(providerTermId));
   if (id === undefined || others.length > 0) return null;
-  return texts.some((text) => terms.some((term) => settlesOn(text, term))) ? id : null;
+  return named.some((entry) => settlesOn(entry, terms)) ? id : null;
 }
 
 const COVERED_ALWAYS = [...KNOWN_PLATFORMS.map(({ term }) => term), "cms", "blog", "newsletter"];
