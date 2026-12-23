@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { PROJECT_CHECKS } from "../src/generator/result.js";
+import type { ProjectPlan } from "../src/types.js";
 
 // NEXORA-RM-1 (docs/roadmap/MASTER-ROADMAP.md) since version 1.2: Stage 0 (closed) and Stages I–V, each open stage with
 // measurable exit criteria, a "Depends on" line and Parts that settle those criteria; a Part's detailed tasks live in
@@ -833,5 +835,30 @@ describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or ha
     const assessment = status.slice(status.indexOf("### Stage II assessment"), status.indexOf("**Dependencies between stages:**"));
     expect(assessment).toContain("`readPlan`");
     expect(assessment).toContain("PART-II.md#52-stage-ii-dependency-register");
+  });
+});
+
+describe("docs/roadmap/stage-2/PART-I.md: the recorded matrix of the example plans", () => {
+  // The table that `npm run check:projects` prints: the seconds of a check that passed, the state of any other, "—" for none.
+  const rows = tableRows(sectionOf(read("docs/roadmap/stage-2/PART-I.md"), /^### 3\.6 Matrix of the example plans$/));
+  const recorded = rows.filter(([brief = ""]) => !brief.startsWith("scenario-"));
+
+  it("names every example brief with the framework, the runtime and the outcome that its plan asks for", () => {
+    const expected = readdirSync(join(ROOT, "examples/briefs")).map((file) => {
+      const brief = file.replace(/\.\w+$/, "");
+      const { readiness, stack } = JSON.parse(read(`tests/golden/${brief}.plan.json`)) as ProjectPlan;
+      return [brief, stack.frameworkId, stack.runtime, readiness === "blocked" ? "blocked" : "generated"];
+    });
+    const found = recorded.map(([brief, framework = "", runtime, result = ""]) => [brief, framework.split(" ")[0], runtime, result.replace(/-with-warnings$/, "")]);
+    expect(found.sort()).toEqual(expected.sort());
+  });
+
+  it("shows a pass of the install and of every check for each project, and no check for a blocked plan", () => {
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [brief, , , result, ...cells] of rows) {
+      const checks = cells.slice(0, PROJECT_CHECKS.length);
+      expect(checks, brief).toHaveLength(PROJECT_CHECKS.length);
+      for (const check of checks) expect(check, brief).toMatch(result === "blocked" ? /^—$/ : /^\d+\.\d$/);
+    }
   });
 });

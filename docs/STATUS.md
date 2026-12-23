@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-23_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I in progress (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I @@PART-STATE@@ (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.5 since 2026-12-23). Under its execution rules (§4), every stage starts with an assessment of
@@ -11,8 +11,9 @@ records the current position, those assessments and that evidence; a Part's deta
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
 merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is complete**
 (closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
-below. **Stage II — Website Production Engine is in progress:** its assessment is done, and its Part I
-([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) has started.
+below. **Stage II — Website Production Engine is in progress:** its Part I
+([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is @@PART-STATE@@, with the verdict @@VERDICT@@; its Part II has
+not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -121,11 +122,21 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
 - **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II — Website Production Engine: in progress (Part I in progress)
+### Stage II — Website Production Engine: in progress (Part I @@PART-STATE@@)
 
-Part I, project scaffolding, builds the generator that turns an approved plan into a website project. Its packages, findings and
-completion criteria are in [its document](roadmap/stage-2/PART-I.md). `npm run nexora -- generate` exists and is tested with a
-scaffold made for the tests; no scaffold of a framework is built in yet, so it still refuses every plan.
+**Part I** (production architecture and project scaffolding) built the generator: `npm run nexora -- generate` turns an approved
+plan into a project of its own with Astro, Next.js or SvelteKit, installs and checks it, and refuses what it cannot build. The
+projects are a start without content: the design system, the pages and the features come with the next Parts. The matrix of the
+example plans, the limitations and the verdict are in the
+[final engineering report](roadmap/stage-2/PART-I.md#3-final-engineering-report).
+
+**Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
+
+| Exit criterion | Evidence | State |
+| --- | --- | --- |
+| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds: [`PART-I.md` §3.6](roadmap/stage-2/PART-I.md#36-matrix-of-the-example-plans), from the CI run on `main` at @@MAIN-SHA@@. The projects have no pages or features of their plans yet | @@EXIT-1@@ |
+| 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Nothing yet: a project has a start page in each language and a page for a missing address. The result of each run names what is still to be built | Met, except the pages and capabilities, of which none is built yet: open until Part III |
+| 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness). The generator makes no project without a passed result of every check | @@EXIT-3@@ |
 
 ### Stage II assessment (2026-12-23)
 
@@ -167,8 +178,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage II**, in four Parts: project scaffolding for Astro, Next.js and SvelteKit, the frameworks the example plans
-   select (Part I, the current one); then the design system, the pages, and the qualification of the generated projects.
+1. **Stage II**: the design system and the components (Part II, the next one), then the pages with their content and
+   integrations, and the qualification of the generated projects. What each takes over from Part I is in
+   [`PART-I.md` §3.7](roadmap/stage-2/PART-I.md#37-findings-and-limitations).
 2. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
    Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
    (`nexora-client-documents` Skill).
