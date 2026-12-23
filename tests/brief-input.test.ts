@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadBriefFile, MAX_BRIEF_FILE_BYTES, parseBrief } from "../src/brief/load.js";
 import { readTextFile } from "../src/input/text-file.js";
 import { MAX_LIST_ITEMS, MAX_NOTES_LENGTH, MAX_STRING_LENGTH, validateBrief } from "../src/brief/schema.js";
@@ -342,6 +342,16 @@ describe("brief size limits (finding 018)", () => {
     const run = await cli("validate", overLimit);
     expect(run.code).toBe(EXIT_ERROR);
     expect(run.stderr).toMatch(/^Cannot load brief:\n.*too large/);
+  });
+
+  it("a small file takes no memory for the whole limit", () => {
+    const alloc = vi.spyOn(Buffer, "alloc");
+    const result = readTextFile(tempFile("small.json", "{}"), { what: "Plan file", maxBytes: 16 * 1024 * 1024 });
+    const sizes = alloc.mock.calls.map(([size]) => size);
+    alloc.mockRestore();
+    expect(result).toEqual({ ok: true, text: "{}" });
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(64 * 1024);
   });
 
   // The size of a file of /proc is 0, as if everything had been written after it was asked for.

@@ -4238,10 +4238,149 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "The expression was read with its backslashes counted twice: /\\\\[\\\\nt]/ matches one backslash with the mark after it, so the line break that JSON writes as \\n was replaced, and the test with \"Handmade mugs.\\nShopify\" held it. As the line was easy to misread, every text is now normalized before JSON.stringify, which leaves no line break to escape and no expression; a line break in a feature and one with a tab are tested, too. Graphify's gate for this review (review_status for PR #28 at 86304b5): advisory, blocking_count 0; its investigation did not finish, so the next head is reviewed again.",
       "evidence": [
         "test:tests/stack-ids.test.ts › only asks when the need for a server is not certain or may be met elsewhere"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0142",
+      "title": "The unstaged-changes check runs after the commit, so a failed check still leaves the first commit in the repository",
+      "aliases": [],
+      "graphifyKeys": [
+        "330e9a259ca48818ca2bc9e1e836285abed7db5de82c340b17f2bded273c056b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031548741"
+      ],
+      "file": "src/generator/project/git.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "high",
+      "resolution": "No repository is left: commitProject runs only while createProject builds the project in a folder of its own run, and when it throws, that folder goes with everything in it and nothing reaches the projects folder. The proposed order would refuse every project, because before the first commit git status lists every staged file as new. Five ways to change the tree are tested, each with no project left. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-workspace.test.ts › is not made when a check changes a file",
+        "test:tests/project-workspace.test.ts › is not made when a check leaves a file that is not ignored"
+      ]
+    },
+    {
+      "id": "GF-0143",
+      "title": "A long private key can leak into saved command logs",
+      "aliases": [],
+      "graphifyKeys": [
+        "b594bc0e7d6a651c17673e44ffc9c7ba1f91f2cadb71159e477b8264a670240f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031548783"
+      ],
+      "file": "src/generator/project/child.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "security",
+      "severityLevel": "high",
+      "resolution": "Correct for a key block of more than 16,384 characters whose beginning was cut off: the pattern looked for its end only so far. It now looks in the whole kept output, whatever the length of the key; it is anchored at the start, so it stays one scan. A block longer than the kept output is tested and fails without the fix. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-child.test.ts › does not show the rest of a private key of 2000 lines where the output was cut"
+      ]
+    },
+    {
+      "id": "GF-0144",
+      "title": "An empty folder whose name differs only in case from the slug is refused as foreign instead of being treated as free",
+      "aliases": [],
+      "graphifyKeys": [
+        "17a3026abeaffeddcfca7173ce5f356a389eebe75e2a83a236fe48774f745018"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031548824"
+      ],
+      "file": "src/generator/project/root.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "Intended: on macOS and Windows a project moved onto an empty \"Acme\" would not be named by its slug, and on Linux the two folders would stand side by side, so such a folder is refused and nothing changes. The comment of assertFree now says so, and the case has been tested from the start. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-workspace.test.ts › is refused when it is a folder that differs only in case, and nothing changes"
+      ]
+    },
+    {
+      "id": "GF-0145",
+      "title": "The too-large message can report a size smaller than the file really is when the file grows during the read",
+      "aliases": [],
+      "graphifyKeys": [
+        "87f5d627865052b886a64c265a3137c9d422b94fb662283ccccc0bbc3bd4ef30"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031548839"
+      ],
+      "file": "src/input/text-file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Correct: only a lower bound of the size is known then. The message now says \"more than\" the limit; tested with a file of /proc, whose size is unknown before it is read. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/brief-input.test.ts › a file that outgrows the limit while it is read is refused, without a size it does not know"
+      ]
+    },
+    {
+      "id": "GF-0146",
+      "title": "Every read allocates the full size limit up front, even for a tiny file, so a large configured limit costs memory on each call",
+      "aliases": [],
+      "graphifyKeys": [
+        "73977ffc7b3e284d8deac933a589dc77c4dbe4535f5ae5fbc9cf50558605e2ee"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031548850"
+      ],
+      "file": "src/input/text-file.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "performance",
+      "severityLevel": "medium",
+      "resolution": "The limits are 1 and 16 MiB and a command reads one file, so it cost little, but nothing needed it: the file is now read in pieces of 64 KiB, still with at most one byte more than the limit. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/brief-input.test.ts › a small file takes no memory for the whole limit"
       ]
     }
   ]
