@@ -3,7 +3,7 @@ import { isDynamicProfile } from "../knowledge/capabilities.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform, type PlatformLayer } from "../knowledge/platforms.js";
 import { containsTerm, escapeRegExp } from "../knowledge/text.js";
 import type { Capability, ProjectProfile, SiteRuntime, StackRecommendation } from "../types.js";
-import { clientHosting, clientHostId } from "./hosting.js";
+import { clientHosting } from "./hosting.js";
 
 /**
  * Rule-based technology stack selection.
@@ -668,7 +668,8 @@ const STACK_WORDS: readonly (readonly [kind: string, words: string])[] = [
   ["V", "any\\s?more|any\\s+longer|at\\s+all|już"],
   /** Limits what follows it ("just Next.js"); anything else it limits is not plain ("WordPress only for the blog"). */
   ["Q", "only|just|tylko"],
-  ["L", "but|ale|lecz|us(?:e|ing)|u[żz]yj\\p{L}*|(?:we\\s+|we['’]d\\s+|i\\s+)?(?:want|like|prefer(?:red|ably)?|need)(?:\\s+to)?|chcemy|preferujemy|wolimy|najlepiej|ideally|please|proszę"],
+  /** Wishes. "Like" alone names an example ("a CMS like Sanity"), except in "No-code tool like Webflow". */
+  ["L", "but|ale|lecz|us(?:e|ing)|u[żz]yj\\p{L}*|(?:we\\s+|we['’]d\\s+|i\\s+)?(?:want|(?<=(?:we|we['’]d|i|no[\\s-]code\\s+tool)\\s+)like|prefer(?:red|ably)?|need)(?:\\s+to)?|chcemy|preferujemy|wolimy|najlepiej|ideally|please|proszę"],
   ["O", "or|nor|lub|albo|ani"],
   ["A", "and|i|oraz"],
   ["W", "with|z|ze"],
@@ -1023,50 +1024,50 @@ export const PLATFORM_NAMES: readonly string[] = [
 ];
 
 /**
- * The language a server for the stack's framework runs: that of its server back end, or of the site framework when it
- * renders on a server itself. Null when it is not settled: a static site generator (Hugo) with a back end still to be
+ * The languages the servers of the stack's framework run: that of its server back end first, or of the site framework
+ * when it renders on a server itself. A front end that does so next to a back end in another language adds its own
+ * ("Next.js with Laravel"). Empty when it is not settled: a static site generator (Hugo) with a back end still to be
  * chosen, or no framework the engine knows.
  */
-export function serverLanguage(stack: StackFramework): string | null {
-  const named = frameworkProfiles(stack);
-  const owner = named.find((profile) => profile.server) ?? named[0];
-  return owner !== undefined && (owner.server || owner.language === "TypeScript") ? owner.language : null;
-}
-
-/** The wanted alternative of a stack's framework that is built: the first that names a framework, else the first. */
-function builtAlternative(stack: StackFramework): string {
-  return firstNamingFramework(stack.framework) ?? readStack(stack.framework).alternatives[0] ?? "";
-}
-
-/**
- * The platform that hosts the site itself, when the site is built in it: a site builder ("Wix") without a server back
- * end, or a hosted shop ("Shopify") that the client names without a framework, a headless use or an unknown word.
- */
-export function hostingPlatform(stack: StackFramework): KnownPlatform | undefined {
+export function serverLanguages(stack: StackFramework): string[] {
   const [site, ...others] = frameworkProfiles(stack);
-  if (others.some(({ server }) => server)) return undefined;
-  if (site === undefined && /[?Y]/.test(stackWords(stack.framework).kinds)) return undefined;
-  return platformsIn([builtAlternative(stack)]).find(({ hosted, name }) => hosted === true && (site === undefined || name === site.name));
+  const backend = others.find(({ server }) => server);
+  const rendering = site !== undefined && (site.server || site.language === "TypeScript") && !isHosted(site.name);
+  return [...new Set([...(backend === undefined ? [] : [backend.language]), ...(rendering ? [site.language] : [])])];
 }
 
+const isHosted = (name: string): boolean => KNOWN_PLATFORMS.some((platform) => platform.name === name && platform.hosted === true);
+
+/** The languages a client may name instead of a framework, by the words for them. */
+const NAMED_LANGUAGES: ReadonlyMap<string, string> = new Map([
+  ...FRAMEWORK_PROFILES.filter(({ server }) => server).map(({ language }) => [language.toLowerCase(), language] as const),
+  ["node", "TypeScript"],
+]);
+
 /**
- * Whether the engine cannot tell what the client's framework needs from a hosting: it names something unknown
- * ("TYPO3"), only the language of a server ("PHP and MySQL"), or only a shop or CMS that does not host
- * itself ("PrestaShop"). Not one of other known tools ("TypeScript and Tailwind CSS"), nor one that the preferred-stack-unclear gap asks about.
+ * What a hosting must run where the plan has no framework that says so: the language the client names ("PHP and MySQL"),
+ * the one a shop or CMS runs on ("PrestaShop") or its own name ("Strapi"), and, where the site needs a server, the whole
+ * text when it names something unknown ("TYPO3"). Empty for other known tools ("TypeScript and Tailwind CSS"), for a CMS
+ * that needs no server ("Sanity"), and for a text that the preferred-stack-unclear gap asks about.
  */
-export function hasUnknownNeeds(stack: StackFramework): boolean {
-  const { asks, refusedTools } = readStack(stack.framework);
-  if (asks || frameworkProfiles(stack).length > 0) return false;
-  return (
-    stackWords(stack.framework).kinds.includes("?") ||
-    [...SERVER_LANGUAGES, "node", "node.js"].some((tool) => containsTerm(stack.framework, [tool]) && !refusedTools.includes(tool)) ||
-    platformsIn([builtAlternative(stack)]).some(({ hosted }) => hosted !== true)
-  );
+export function unsettledNeeds(stack: StackFramework & Pick<StackRecommendation, "runtime">): string[] {
+  const { alternatives, asks, refusedTools } = readStack(stack.framework);
+  if (asks || frameworkProfiles(stack).length > 0) return [];
+  return [
+    ...(stack.runtime === "server" && stackWords(stack.framework).kinds.includes("?") ? [stack.framework] : []),
+    ...[...NAMED_LANGUAGES]
+      .filter(([word]) => containsTerm(stack.framework, [word]) && !refusedTools.some((tool) => containsTerm(tool, [word])))
+      .map(([, language]) => language),
+    ...platformsIn(alternatives.slice(0, 1)).flatMap(({ name, hosted, server = name }) =>
+      hosted === true || server === null ? [] : [server],
+    ),
+  ];
 }
 
 /**
  * Id of the one platform of a layer the client settles on: the one constraints.mustUse requires plainly, else the
- * `preferred` one (preferredCms, preferredCommerce), which of alternatives is the first, as for frameworks (NX-AUD-093). Null when the text of the stack (`chosen`) names another one.
+ * `preferred` one (preferredCms, preferredCommerce), which of alternatives is the first, as for frameworks
+ * (NX-AUD-093). Null when the text of the stack (`chosen`) names another one.
  */
 function settledPlatform(
   brief: ProjectBrief,
@@ -1089,9 +1090,12 @@ function stackIds(draft: Draft, brief: ProjectBrief, profile: ProjectProfile): S
   return {
     frameworkId: site === undefined ? null : platformId(site.name),
     backendId: server === undefined || server === site ? null : platformId(server.name),
-    cmsId: cms !== undefined && draft.cms?.includes(cms.name) === true ? platformId(cms.name) : settledPlatform(brief, ["cms", "builder"], preferredCms(brief), draft.cms),
+    cmsId:
+      cms !== undefined && draft.cms?.includes(cms.name) === true
+        ? platformId(cms.name)
+        : settledPlatform(brief, ["cms", "builder"], preferredCms(brief), draft.cms),
     commerceId: settledPlatform(brief, ["commerce"], preferredCommerce(brief), draft.data),
-    hostingId: clientHostId(clientHosting(brief)),
+    hostingId: clientHosting(brief)?.hostId ?? null,
     runtime,
   };
 }

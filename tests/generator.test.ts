@@ -279,7 +279,7 @@ describe("a project that is made", RUNS, () => {
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
     ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
     ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
-      "The brief names no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
+      "The brief settles on no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
     ]],
     ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [
       'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its pages, features (user-accounts) and 1 custom feature are still to be built",
@@ -523,7 +523,7 @@ describe("refused before anything is written", () => {
       expect(await refused(plan, { node: "v22.23.5" })).toMatchObject({ status: "blocked", problem: { code } });
     }
     const hosted = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "GitHub Pages", preferredStack: "Astro with a headless CMS" }));
-    expect(await refused(hosted)).toMatchObject({ status: "blocked", problem: { code: "hosting-incompatible" }, stack: { hosting: { status: "incompatible" } } });
+    expect(await refused(hosted)).toMatchObject({ status: "blocked", problem: { code: "hosting-incompatible", details: [expect.stringContaining("cannot run the planned site") as string] }, stack: { hosting: { status: "incompatible" } } });
   });
 
   it("a Node.js that the scaffolds do not support", async () => {

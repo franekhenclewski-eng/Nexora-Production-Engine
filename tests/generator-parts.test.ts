@@ -86,11 +86,33 @@ describe("resolveStack", () => {
     expect(outcome(planOf({ constraints: { preferredStack: "WordPress" } }))).toBe("framework-unsupported");
     expect(outcome(planOf({ features: login, constraints: { preferredStack: "Astro with Django" } }))).toBe("backend-unsupported");
     expect(outcome(planOf({ features: login, constraints: { preferredStack: "SvelteKit" } }))).toBe("runtime-unsupported");
-    // The plan only asks about it, as the other part of a headless site may stand elsewhere; this part cannot run there.
-    const plan = planOf({ features: login, constraints: { preferredStack: "Next.js with a headless CMS", hosting: "GitHub Pages" } });
+  });
+
+  /** The known hosts that run no server at all, by a name that means nothing else. */
+  const STATIC_ONLY = KNOWN_HOSTS.filter(({ runs }) => runs.length === 0);
+
+  it("knows hosts that run no server", () => expect(STATIC_ONLY.map(hostId)).toEqual(["github-pages", "gitlab-pages", "amazon-s3", "static-hosting"]));
+
+  it.each(STATIC_ONLY.map((host) => [host.name, hostId(host)]))("refuses %s for a server also where the plan only asks about it, and gives its question; static files are fine there", (hosting, hostingId) => {
+    const plan = planOf({ features: ["Member login"], constraints: { preferredStack: "Astro", hosting } });
     expect(plan.readiness).toBe("ready-with-assumptions");
-    const resolution = resolveStack(plan, scaffolds);
-    expect(resolution).toMatchObject({ ok: false, code: "hosting-incompatible", hosting: { status: "incompatible", hostingId: "github-pages" } });
+    const question = plan.gaps.find(({ id }) => id === "hosting-conflict")?.question ?? "";
+    expect(question).toContain(`("${hosting}") cannot run the planned site`);
+    const message = `The hosting "${hostingId}" cannot run the site, which needs a host that runs Node.js`;
+    expect(resolveStack(plan, scaffolds)).toEqual({
+      ok: false,
+      code: "hosting-incompatible",
+      message: `${message}. Change constraints.hosting of the brief, or what needs the server, and plan it again`,
+      questions: [question],
+      hosting: { status: "incompatible", hostingId, message },
+    });
+    expect(resolveStack(planOf({ constraints: { preferredStack: "Astro", hosting } }), scaffolds).hosting?.status).toBe("compatible");
+  });
+
+  it("refuses such a hosting as a blocked plan where the plan itself is sure, with the same question", () => {
+    const resolution = resolveStack(planOf({ features: ["Online shop"], constraints: { preferredStack: "Next.js", hosting: "GitHub Pages" } }), scaffolds);
+    expect(resolution).toMatchObject({ ok: false, code: "plan-blocked" });
+    expect(resolution.ok ? [] : resolution.questions).toContainEqual(expect.stringContaining('The hosting ("GitHub Pages") cannot run the planned site.'));
   });
 
   it("hands on the questions of a blocked plan and names the scaffolds there are", () => {
@@ -104,6 +126,8 @@ describe("resolveStack", () => {
     ["no hosting", "Contact form", undefined, "not-chosen"],
     ["static files on a host the engine does not know", "Contact form", "home.pl", "unknown"],
     ["static files, with a text that names no host", "Contact form", "Our own machine", "unknown"],
+    ["static files, with several hosts", "Contact form", "Vercel or Netlify", "unknown"],
+    ["static files on a platform that only hosts what is built in it", "Contact form", "Wix", "unconfirmed"],
     ["a server, with a text that names no host", "Member login", "Our own machine", "unconfirmed"],
     ["static files on a known host", "Contact form", "GitHub Pages", "compatible"],
     ["static files on a host with a platform of its own", "Contact form", "Cloudflare", "compatible"],
@@ -112,7 +136,7 @@ describe("resolveStack", () => {
     ["a server on a host the engine does not know", "Member login", "home.pl", "unconfirmed"],
     ["a server on shared hosting", "Member login", "Shared hosting", "unconfirmed"],
     ["a hosting that is not settled", "Member login", "GitHub Pages for now", "unconfirmed"],
-    ["one that is not settled, also for static files", "Contact form", "Vercel or Netlify", "unconfirmed"],
+    ["a server, with several hosts", "Member login", "Vercel or Netlify", "unconfirmed"],
   ])("judges the hosting: %s", (_name, feature, hosting, status) => {
     const resolution = resolveStack(planOf({ features: [feature], constraints: { hosting } }), scaffolds);
     expect(resolution.hosting?.status).toBe(status);
@@ -122,10 +146,10 @@ describe("resolveStack", () => {
     expect(/Node\.js/.test(resolution.hosting?.message.replace(/^The hosting "[^"]*"/, "") ?? "")).toBe(feature === "Member login");
   });
 
-  it("says of no hosting that it runs the site while the plan still asks about it", () => {
-    const plan = planOf({ constraints: { hosting: "Vercel or Netlify" } });
-    expect(plan.gaps.map(({ id }) => id)).toContain("hosting-conflict");
-    expect(resolveStack({ ...plan, stack: { ...plan.stack, hostingId: "vercel" } }, scaffolds).hosting?.status).toBe("unconfirmed");
+  it("warns of a site builder as the hosting of a server also where the plan asks nothing, as the site may be built in it", () => {
+    const plan = planOf({ features: ["Member login"], constraints: { preferredStack: "Astro", mustUse: ["Webflow"], hosting: "Webflow" } });
+    expect(plan.gaps.filter(({ id }) => id.startsWith("hosting"))).toEqual([]);
+    expect(resolveStack(plan, scaffolds).hosting?.status).toBe("unconfirmed");
   });
 
   it("says where a server needs another adapter; whether the framework does is a fact of its scaffold", () => {

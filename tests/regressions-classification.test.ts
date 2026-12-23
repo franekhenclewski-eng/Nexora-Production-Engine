@@ -146,6 +146,81 @@ describe("classification#1: a bank account number is not user accounts", () => {
   });
 });
 
+describe("an account on a social network is not a user account of the site", () => {
+  it.each<[string, Kind | Capability[]]>([
+    ["Social media accounts", "page"],
+    ["Our accounts on social media", "page"],
+    ["Social accounts", "custom"],
+    ["Konto w mediach społecznościowych", "custom"],
+    ["Konta w mediach społecznościowych", "custom"],
+    ["Konta społecznościowe", "custom"],
+    ["Konto na Instagramie", "custom"],
+    ["Konta na Facebooku i Instagramie", "custom"],
+    ["Konto Instagram", "custom"],
+    ["Instagram account", "custom"],
+    ["Facebook and Instagram accounts", "custom"],
+    ["Our accounts on LinkedIn, YouTube & TikTok", "custom"],
+    ["Account on Pinterest", "custom"],
+    ["Nasze konta w social mediach", "page"],
+    ["Konto firmowe na Facebooku", "custom"],
+    ["Footer with Facebook and Instagram accounts", "custom"],
+    ["Konta social media", "page"],
+    ["Link do konta Instagram", "custom"],
+    ["Follow us via our social media accounts", "page"],
+    ["Photos via our Instagram account", "custom"],
+    ["Photos by our Instagram account", "custom"],
+    ["News through our Facebook account", ["blog"]],
+    ["Feed using our Instagram account", "custom"],
+    ["Contact us via our Facebook account", ["contact-form"]],
+    ["Kontakt przez nasze konta w mediach społecznościowych", ["contact-form"]],
+    // Accounts of the site beside or through one stay.
+    ["Login with Facebook account", ["user-accounts"]],
+    ["Rejestracja przez konto Facebook", ["user-accounts"]],
+    ["Konto klienta i konto na Facebooku", ["user-accounts"]],
+    ["Accounts and social media links", ["user-accounts"]],
+    ["Create an account with Facebook", ["user-accounts"]],
+    ["Authentication via Facebook account", ["user-accounts"]],
+    ["Uwierzytelnianie przez konto Facebook", ["user-accounts"]],
+    ["Access to materials with a LinkedIn account", ["user-accounts"]],
+    ["Comments with an Instagram account", ["user-accounts"]],
+    ["Members vote with their Facebook account", ["user-accounts"]],
+    ["Comment with your Facebook account", ["user-accounts"]],
+    ["Access through LinkedIn account", ["user-accounts"]],
+    ["Comments using Facebook account", ["user-accounts"]],
+    ["Users can use their Facebook account", ["user-accounts"]],
+    ["Comment by Facebook account", ["user-accounts"]],
+    ["Facebook account required to comment", ["user-accounts"]],
+    ["Do komentowania wymagane konto na Facebooku", ["user-accounts"]],
+    ["Use a LinkedIn account", ["user-accounts"]],
+    ["Comments with Facebook account", ["user-accounts"]],
+    ["Single sign-on with social accounts", ["user-accounts"]],
+    ["Konta i social media", ["user-accounts"]],
+    // Accounts that the visitors connect.
+    ["Dashboard for multiple Instagram accounts", ["user-accounts"]],
+    ["Linking Instagram accounts", ["user-accounts"]],
+    ["Artists link Instagram accounts", ["user-accounts"]],
+    ["Uczestnicy dodają konta Instagram", ["user-accounts"]],
+    ["Users can add social media accounts", ["user-accounts"]],
+    ["Members link Instagram accounts", ["user-accounts"]],
+    ["Customers link Instagram accounts", ["user-accounts"]],
+    ["Clients link social media accounts", ["user-accounts"]],
+    ["Add their Instagram accounts", ["user-accounts"]],
+    ["Add your Instagram account", ["user-accounts"]],
+    ["Użytkownicy dodają konta na Instagramie", ["user-accounts"]],
+    ["Klienci dodają konta na Instagramie", ["user-accounts"]],
+    ["Dodaj swoje konto na Instagramie", ["user-accounts"]],
+    ["Połącz konto na Facebooku", ["user-accounts"]],
+    ["Connect social media accounts", ["user-accounts"]],
+    ["Manage social media accounts", ["user-accounts"]],
+  ])("%s -> %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it("plans no server for it", () => {
+    expect(buildPlan(brief(["Galeria", "Konto na Instagramie"])).stack.runtime).toBe("static");
+  });
+});
+
 describe("classification#2 / plans#1: online ordering, tickets, vouchers and subscriptions are sales", () => {
   it.each<[string, Capability[]]>([
     ["Order online", ["e-commerce", "payments"]],

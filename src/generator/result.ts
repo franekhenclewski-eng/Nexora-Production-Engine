@@ -61,7 +61,7 @@ export type GenerationStatus = (typeof GENERATION_STATUSES)[number];
 /**
  * - `compatible`: a host the engine knows runs the project as it is built.
  * - `adapter-needed`: it runs the site once the adapter of the framework is exchanged.
- * - `unknown`: the brief gives a text in which the engine knows no host; the site needs only a host for static files.
+ * - `unknown`: the brief gives a text that settles on no host the engine knows; the site needs only a host for static files.
  * - `unconfirmed`: the hosting may not run the server the site needs, or the brief does not settle on one.
  * - `not-chosen`: the brief gives none.
  * - `incompatible`: it cannot run the site, so the plan is refused.
@@ -83,7 +83,7 @@ export type CheckResult = z.infer<typeof CheckResultSchema>;
 
 /**
  * The outcome of a run of the generator. A part is null when the run ended before it was known. It holds the project's name,
- * but neither the brief nor its notes nor a secret value; the questions of a blocked plan can quote the brief.
+ * but neither the brief nor its notes nor a secret value; the questions of a refused plan can quote the brief.
  */
 export const GenerationResultSchema = z
   .object({

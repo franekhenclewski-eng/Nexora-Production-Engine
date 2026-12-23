@@ -326,17 +326,17 @@
 - id: 34-en-shop-on-github-pages
   kind: hosting against the stack
   code: 2
-  expect: {type: e-commerce, locales: [en], capabilities: [e-commerce, payments, contact-form], stack: {frameworkId: next-js, hostingId: github-pages, runtime: server}, blocking: [hosting-conflict], named: ["GitHub Pages only serves static files"]}
+  expect: {type: e-commerce, locales: [en], capabilities: [e-commerce, payments, contact-form], stack: {frameworkId: next-js, hostingId: github-pages, runtime: server}, blocking: [hosting-conflict], named: ["cannot run the planned site"]}
   brief:
     project: {name: Larch & Loam, purpose: Online shop for garden pots.}
     goals: {primaryOutcome: More online orders}
     audience: {primary: Hobby gardeners, regions: [Ireland]}
-    features: [Online shop with card payments, Contact form]
+    features: [Online shop, Online payments, Contact form]
     constraints: {hosting: GitHub Pages, mustUse: [Stripe]}
 - id: 35-pl-logowanie-na-hostingu-wspoldzielonym
   kind: hosting against the stack
   code: 0
-  expect: {type: web-application, locales: [pl], capabilities: [user-accounts, file-downloads], stack: {frameworkId: next-js, hostingId: shared-hosting, runtime: server}, gaps: [hosting-conflict], named: ["run a Node.js server"]}
+  expect: {type: web-application, locales: [pl], capabilities: [user-accounts, file-downloads], stack: {frameworkId: next-js, hostingId: shared-hosting, runtime: server}, gaps: [hosting-conflict], named: ["needs a Node.js server"]}
   brief:
     project: {name: Chór Pogodna, purpose: Portal z logowaniem dla członków chóru.}
     goals: {primaryOutcome: Nuty dostępne dla wszystkich}

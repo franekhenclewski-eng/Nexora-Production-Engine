@@ -1,8 +1,16 @@
 import type { ProjectBrief } from "../brief/schema.js";
+import { nameReader, wordSet } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS } from "../knowledge/platforms.js";
-import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, PROVIDER_TERMS, providerTermId, type ProviderCapability } from "../knowledge/providers.js";
+import {
+  BOOKING_PROVIDER_TERMS,
+  PAYMENT_PROVIDER_TERMS,
+  PROVIDER_TERMS,
+  providerIds,
+  providerTermId,
+  type ProviderCapability,
+} from "../knowledge/providers.js";
 import { SERVICES, SUITES, type ServiceCapability } from "../knowledge/services.js";
-import { cachedTerm, containsTerm, escapeRegExp, normalizeText } from "../knowledge/text.js";
+import { containsTerm, escapeRegExp, normalizeText } from "../knowledge/text.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 
 /**
@@ -206,34 +214,45 @@ export function servicesNamed(named: readonly string[]): string[] {
   return PROVIDER_SERVICES.filter((term) => clauses.some((clause) => containsTerm(clause, [term])));
 }
 
-/** What stands right before a name that is only suggested, or offered next to something else, in normalized text. */
-const SUGGESTED =
-  /(?<![a-z0-9])(?:or|lub|albo|czy|e\.?g|np|for example|for instance|na przyklad|such as|like|takich jak|maybe|perhaps|possibly|probably|preferably|ideally|moze|ewentualnie|najlepiej)[ .,]+(?:(?:via|through|by|with|using|przez|z) )?$/;
-/** What follows a name that is one of several: an "or" in its clause, or after a list of short names. */
-const WITH_ALTERNATIVE = /^[^,]*(?: , [^ ,]+(?: [^ ,]+)?)*(?: ,)? +(?:or|lub|albo)(?![a-z0-9])/;
-/** Ways to pay offered together ("by card or BLIK"), which leave the provider alone. */
-const PAYMENT_METHODS = /(?<![a-z0-9])(?:cards?|kart[a-z]+|blik(?:iem)?|(?:bank )?transfers?|przelew(?:em)?)(?: (?:or|lub|albo) (?:cards?|kart[a-z]+|blik(?:iem)?|(?:bank )?transfers?|przelew(?:em)?))+(?![a-z0-9])/g;
+/** Words that add nothing beside the name of a provider. Not "na" or "on": "Płatności na konto Revolut" is a transfer. */
+export const PROVIDER_WORDS = wordSet(
+  "the a an our nasz nasze via by with using przez w we only tylko must use want chcemy online account konto",
+);
+/** The words for what a provider does, which add nothing beside its name for that purpose. */
+export const ROLE_WORDS: Readonly<Record<ProviderCapability, ReadonlySet<string>>> = {
+  payments: wordSet("payment payments platnosci checkout gateway bramka operator provider"),
+  booking: wordSet("booking bookings rezerwacja rezerwacje scheduling"),
+  "contact-form": wordSet("contact form formularz kontaktowy"),
+  newsletter: wordSet("newsletter"),
+  "live-chat": wordSet("live chat czat na zywo"),
+  analytics: wordSet("analytics analityka statystyki"),
+};
 
-/** Whether a text settles on the service it names, not as in "e.g. Stripe", "Stripe or another provider" or "Stripe?". */
-function settlesOn(text: string, term: string): boolean {
-  const found = cachedTerm(term).exec(text);
-  if (found === null) return false;
-  return !SUGGESTED.test(text.slice(0, found.index)) && !WITH_ALTERNATIVE.test(text.slice(found.index + found[0].length));
-}
+const providerReader = (capability: ProviderCapability): ((text: string) => string | null) =>
+  nameReader(
+    providerIds(capability).map((id) => ({
+      id,
+      terms: PROVIDER_TERMS[capability].filter((term) => providerTermId(term) === id),
+    })),
+    new Set([...PROVIDER_WORDS, ...ROLE_WORDS[capability]]),
+  );
+const PROVIDER_READERS: Readonly<Record<ProviderCapability, (text: string) => string | null>> = {
+  payments: providerReader("payments"),
+  booking: providerReader("booking"),
+  "contact-form": providerReader("contact-form"),
+  newsletter: providerReader("newsletter"),
+  "live-chat": providerReader("live-chat"),
+  analytics: providerReader("analytics"),
+};
 
 /**
- * Canonical id of the one provider that the quoted entries of the brief settle on for a capability; null for none,
- * several, an unknown one, or one that every entry naming it leaves open.
+ * Canonical id of the provider that every quoted entry of the brief settles on for a capability; null when there is none
+ * or one of them says more, names several or an unknown one. It is a reading of free text, so the integration step
+ * confirms the provider before it is used.
  */
 export function providerIdOf(named: readonly string[], capability: ProviderCapability): string | null {
-  const texts = named.map((entry) => {
-    const clauses = wantedClauses(entry.replace(/[/?]/g, " or ")).filter((clause) => clause !== "");
-    return clauses.join(" , ").replace(PAYMENT_METHODS, "");
-  });
-  const terms = PROVIDER_TERMS[capability].filter((term) => texts.some((text) => cachedTerm(term).test(text)));
-  const [id, ...others] = new Set(terms.map(providerTermId));
-  if (id === undefined || others.length > 0) return null;
-  return texts.some((text) => terms.some((term) => settlesOn(text, term))) ? id : null;
+  const [id = null, ...others] = new Set(named.map(PROVIDER_READERS[capability]));
+  return others.length === 0 ? id : null;
 }
 
 const COVERED_ALWAYS = [...KNOWN_PLATFORMS.map(({ term }) => term), "cms", "blog", "newsletter"];

@@ -32,7 +32,8 @@ production secrets (Stage IV).
 | 2026-12-23 | A generator reads a plan with `verifyPlan`, not only with `ProjectPlanSchema`, which `verifyPlan` applies | Stage I Part II (107); [ADR-0005](../../architecture/adr/0005-project-generator.md) |
 | 2026-12-23 | A host that is known not to run the site (static files or a server) is refused by the generator, also where the plan only asks about it | The assignment §6.3; the assessment (§1.2) |
 | 2026-12-23 | One harness for all scaffolds, with types, lint and a check for secrets added to the five checks of the assignment. Types and lint are there because a build can pass with type errors (shown with SvelteKit) | [ADR-0007](../../architecture/adr/0007-minimal-quality-harness.md) |
-| 2026-12-23 | The split of `features.ts` (078) waits for Part III: this Part adds no feature rule | The assessment (§1.3) |
+| 2026-12-23 | Hosts and providers are read with closed lists of harmless words: any other word leaves the text open, which costs a question and never a wrong id. Lists of the words that refuse a name grew in every review round and still gave wrong ids | The agent's decision in P4; [OVERVIEW](../../architecture/OVERVIEW.md) ("Shared predicates") |
+| 2026-12-23 | The split of `features.ts` (078) waits for Part III: this Part adds no capability, only one correction (P4: an account on a social network is no user account of the site) | The assessment (§1.3) |
 
 ## Phases
 
@@ -53,7 +54,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P1 | Assessment, this document, ADR-0005 to 0007 | — | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007, 118, 121). Own: it changes CI | P1 | Merged on 2026-12-23 as PR #25 (fb7313c) |
 | P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | Merged on 2026-12-23 as PR #24 (8fb859a) |
-| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Planned |
+| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | In progress |
 | P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | Merged on 2026-12-23 as PR #26 (0ddae32) |
 | P6 | Loading a plan file; the isolated project workspace | P3 | In progress |
 | P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Planned |
@@ -109,7 +110,7 @@ They are the client's words: a name can hold a line break or `${…}`, so it rea
 refuses both. No function read a plan from a file at the assessment; `loadPlanFile` does since P6.
 
 **Stack coverage.** All eleven example briefs were planned again; each result is that of its golden plan. "Runtime", `static` files
-or a `server`, is not in the plan yet: it was derived in the trial, and P4 adds it.
+or a `server`, was not in the plan at the assessment: it was derived in the trial, and P4 added it.
 
 | Example plan | Readiness | Framework | CMS | Hosting | Runtime | Capabilities, standard pages and custom features | Scaffold |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -125,8 +126,10 @@ or a `server`, is not in the plan yet: it was derived in the trial, and P4 adds 
 | eshop-missing-payment | **Blocked** | Next.js | None | Not chosen | server | e-commerce, payments | None: refused |
 | pl-architecture-portfolio | With assumptions | SvelteKit | Sanity | Not chosen | static | contact-form, cms, gallery; pages "O nas" and "Oferta" | SvelteKit |
 
-**Hosting against framework.** Today a shop on GitHub Pages, or a Django site there, is planned as "ready with assumptions".
-The plan gets a gap for it (P4), which blocks only when the brief plainly names a host that cannot run the site.
+**Hosting against framework.** At the assessment a shop on GitHub Pages, or a Django site there, was planned as "ready with
+assumptions". Since P4 the plan has a gap for it (`hosting-conflict`), which blocks only when the brief plainly names a host
+that runs no server and the client himself needs one; otherwise it asks one question. The generator refuses such a hosting in
+either case (P7).
 
 ### 1.3 Dispositions of what Stage I handed over
 

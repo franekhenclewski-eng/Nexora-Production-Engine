@@ -106,17 +106,30 @@ export interface StackRecommendation {
    * rationale line and a plan assumption.
    */
   constraintNotes: string[];
-  /** The site framework, the first one of `framework` ("astro"); a server framework or a CMS when the site is built in it alone ("wordpress"). */
+  /**
+   * The site framework, the first one of `framework` ("astro"); a server framework or a CMS when the site is built in it
+   * alone ("wordpress").
+   */
   frameworkId: string | null;
   /** The server framework behind a separate front end ("django" in "Astro with Django"). */
   backendId: string | null;
-  /** The CMS or site builder the brief settles on, or the framework that is itself the CMS; of preferred alternatives the first, as for the framework. Null for several required ones and while the plan only recommends some, also the one option left. */
+  /**
+   * The CMS or site builder the brief settles on, or the framework that is itself the CMS; of preferred alternatives the
+   * first, as for the framework. Null for several required ones and while the plan only recommends some, also the one
+   * option left.
+   */
   cmsId: string | null;
   /** The commerce platform the brief settles on; null as for `cmsId`. */
   commerceId: string | null;
-  /** The host or kind of hosting that constraints.hosting or constraints.mustUse settles on ("vercel", "vps"); one in constraints.preferredStack is not read. */
+  /**
+   * The host or kind of hosting that constraints.hosting or constraints.mustUse settles on ("vercel", "vps"), a reading
+   * of free text: null means "not settled". One in constraints.preferredStack is not read.
+   */
   hostingId: string | null;
-  /** What the site needs from its hosting. "static" when it can be delivered as files, also with a framework that could do more; with a null `frameworkId` that is only what the brief asks for. */
+  /**
+   * What the site needs from its hosting. "static" when it can be delivered as files, also with a framework that could do
+   * more; with a null `frameworkId` that is only what the brief asks for.
+   */
   runtime: SiteRuntime;
 }
 
@@ -137,9 +150,9 @@ export interface ExternalDependency {
   /** Policy reference when user authorization is required, e.g. "NEXORA-OP-1 §4.1". */
   policyRef?: string;
   /**
-   * Canonical id of the one provider the brief settles on ("przelewy24"), like the ids of StackRecommendation; null
-   * when it names none, several or one the engine does not know, only suggests one ("e.g. Stripe"), or when the
-   * dependency has no provider.
+   * Canonical id of the one provider the brief settles on ("przelewy24"), like the ids of StackRecommendation. It is a
+   * reading of free text: null means "not settled" (none, several, an unknown one, an entry that says more than the name,
+   * as "e.g. Stripe", or a dependency without a provider), and the integration step confirms the provider before use.
    */
   providerId: string | null;
 }
