@@ -281,7 +281,7 @@ generated project, and part of the completion condition of Stage II Part I.** No
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of
 slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds. A program
 that leaves its process group outlives the run unless the one that started it ends it in that time, and so do the programs of
-a run that is killed with SIGKILL. A secret without a known form, a telling name or a place in the engine's
+a run that is killed with SIGKILL or ended at once by a second Ctrl-C. A secret without a known form, a telling name or a place in the engine's
 environment is not recognized in a log.
 
 ### Assessment of `buildPlan`
