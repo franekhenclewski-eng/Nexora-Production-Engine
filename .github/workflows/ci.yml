@@ -106,7 +106,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
   # Part I finding 007: Verify runs on the Node version of .nvmrc; this job runs the tests and the build on the other
-  # versions package.json supports ("engines"; tests/node-versions.test.ts compares them). It is not a required
+  # versions package.json supports ("engines"). tests/node-versions.test.ts pins the whole job. It is not a required
   # check: a matrix job reports one check per version ("Node compatibility (22)") and the ruleset names Verify only;
   # the gated merge (npm run merge-pr) still refuses a head with a failed check. The policy checks stand around the
   # install as in the verify job.

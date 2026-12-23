@@ -30,7 +30,7 @@ prohibitions are defined **only** in the policy; this file describes *how*.
 
 | Signal | Where |
 | --- | --- |
-| CI (`ci.yml`): lint, typecheck, tests, policy integrity, ledger evidence (`check:ledger`), build, ledger transitions, CLI smoke test, production dependency audit; the separate jobs `node-compatibility` (tests and build on Node 22 and 26) and `dev-audit` (all dependencies, dev included), not required checks, but `npm run merge-pr` refuses a head with any failed check | GitHub Actions |
+| CI (`ci.yml`): lint, typecheck, tests, policy integrity, ledger evidence (`check:ledger`), build, ledger transitions, CLI smoke test, production dependency audit; the separate jobs `node-compatibility` (policy check, tests, build, CLI smoke test and golden plans in a Turkish locale, on Node 22 and 26) and `dev-audit` (all dependencies, dev included), not required checks, but `npm run merge-pr` refuses a head with any failed check | GitHub Actions |
 | Required status checks / branch protection | PR checks tab / `gh api repos/{owner}/{repo}/commits/{sha}/check-runs` |
 | Graphify review **of the current head SHA** (once it arrives; before a merge, a settled review made for this PR with every finding resolved: of the head, or of an older commit that is an ancestor of the head with only the ledger changed since — otherwise wait for Graphify's review of the head — §8) | Graphify MCP (`review_status`, `graphify_pr_changes`, `graphify_impact`); triage against the ledger (§4a) |
 | Automated and human review comments | `gh api --paginate repos/{owner}/{repo}/pulls/{n}/comments` and `/reviews` |
@@ -171,7 +171,7 @@ nothing was merged; the log says which.
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | push, pull_request | `verify` (Node 24, from `.nvmrc`: policy check, lint, typecheck, test, `check:ledger`, build, ledger transitions (`check:ledger -- --since origin/main`), CLI smoke test, production dependency audit; the required check); `node-compatibility` (Node 22 and 26: policy check, test, build, golden plans in a Turkish locale; not required); `dev-audit` (`npm audit --include=dev --audit-level=high` over the lockfile, no install; not required). Every actions/checkout step sets `persist-credentials: false`. |
+| `.github/workflows/ci.yml` | push, pull_request | `verify` (Node 24, from `.nvmrc`: policy check, lint, typecheck, test, `check:ledger`, build, ledger transitions (`check:ledger -- --since origin/main`), CLI smoke test, production dependency audit; the required check); `node-compatibility` (Node 22 and 26: policy check, test, build, CLI smoke test, golden plans in a Turkish locale; not required); `dev-audit` (`npm audit --include=dev --audit-level=high` over the lockfile, no install; not required). Every actions/checkout step sets `persist-credentials: false`. |
 
 Web and Apple pipelines are kept separate: Apple (Xcode/simulator) jobs, if ever needed, go into their own
 workflow on `macos-*` runners and must not block Web validation. Paid runners or external CI services require

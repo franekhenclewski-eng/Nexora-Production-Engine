@@ -2116,14 +2116,14 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["a bundled package whose version is a spec", "node_modules/a/node_modules/dep", { version: "git+file:///tmp/dep", inBundle: true }, "is bundled with a version"],
     ["a registry tarball without an integrity", "node_modules/dep", { version: "1.0.0", resolved: REGISTRY }, "has no valid integrity"],
     ["a link to a git URL", "node_modules/dep", { link: true, resolved: "git+file:///tmp/dep" }, 'is a link to "git+file:///tmp/dep"'],
-    // npm ci runs a link target's prepare script too (round-3 probe: file:pkgs/evil-local planted .bin/sh).
-    ["a link to a local folder (file:<dir>)", "node_modules/local", { link: true, resolved: "pkgs/local" }, 'is a link to "pkgs/local", whose target\'s prepare script npm ci runs'],
+    // npm 10 runs a link target's prepare script too (round-3 probe: file:pkgs/evil-local planted .bin/sh).
+    ["a link to a local folder (file:<dir>)", "node_modules/local", { link: true, resolved: "pkgs/local" }, 'is a link to "pkgs/local", whose target\'s prepare script npm 10 runs'],
     ["a link without a resolved path", "node_modules/local", { link: true }, "is a link to null"],
     ["a link target (local package folder)", "pkgs/local", { version: "1.0.0" }, "is a local package folder (a link target or a workspace)"],
     ["a workspace folder", "packages/app", { name: "app", version: "0.0.0" }, "is a local package folder (a link target or a workspace)"],
     ["a local package folder with a resolved source", "packages/dep", { version: "1.0.0", resolved: "git+file:///tmp/dep" }, "is a local package folder (a link target or a workspace)"],
     ["an entry that is not an object", "node_modules/dep", "git+file:///tmp/dep" as unknown as Record<string, unknown>, "is not an object"],
-  ])("refuses a lockfile package from %s (its prepare script would run despite --ignore-scripts)", (_label, key, entry, expected) => {
+  ])("refuses a lockfile package from %s (npm 10 would run its prepare script despite --ignore-scripts)", (_label, key, entry, expected) => {
     const problem = expected === SOURCE ? `resolves to ${JSON.stringify(entry.resolved ?? null)}, ${SOURCE}` : expected;
     for (const file of ["package-lock.json", "npm-shrinkwrap.json"]) {
       const root = copy();
@@ -2131,7 +2131,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       const result = policy(root);
       expect(result.status).toBe(1);
       expect(result.output).toContain(`${file}: ${JSON.stringify(key)} ${problem}`);
-      expect(result.output).toContain("npm ci runs a git, directory or link target's prepare script even with --ignore-scripts");
+      expect(result.output).toContain("npm 10 runs a git, directory or link target's prepare script even with --ignore-scripts");
     }
   });
 

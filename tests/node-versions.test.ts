@@ -32,16 +32,19 @@ const admits = (range: string, version: Version): boolean =>
 
 const Package = z.object({ version: z.string().optional(), engines: z.union([z.object({ node: z.string().optional() }), z.array(z.string())]).optional() });
 const Lockfile = z.object({ packages: z.record(z.string(), Package) });
-const Step = z.object({ uses: z.string().optional(), run: z.string().optional(), with: z.record(z.string(), z.unknown()).optional(), env: z.record(z.string(), z.string()).optional() });
-const Workflow = z.object({
-  jobs: z.record(z.string(), z.object({ strategy: z.object({ matrix: z.object({ node: z.array(z.string()) }) }).optional(), steps: z.array(Step) })),
-});
+// Only the two jobs this file is about, with every key they have: other jobs may take any form.
+const Verify = z.looseObject({ steps: z.array(z.looseObject({ uses: z.string().optional() })) });
+const Workflow = z.object({ jobs: z.object({ verify: Verify, "node-compatibility": z.unknown() }) });
 
 const nvmrc = read(".nvmrc").trim();
 const engines = z.object({ engines: z.object({ node: z.string() }) }).parse(JSON.parse(read("package.json"))).engines.node;
 const packages = Lockfile.parse(JSON.parse(read("package-lock.json"))).packages;
 const jobs = Workflow.parse(parse(read(".github/workflows/ci.yml"))).jobs;
 const lowest = parseRange(engines).map(({ min }) => min);
+const majors = lowest.map(([major]) => String(major));
+// The action's major version is Dependabot's to raise.
+const CHECKOUT: unknown = expect.stringMatching(/^actions\/checkout@v\d+$/);
+const SETUP_NODE: unknown = expect.stringMatching(/^actions\/setup-node@v\d+$/);
 const nodeEngine = (entry: z.infer<typeof Package> | undefined): string | undefined =>
   entry?.engines !== undefined && !Array.isArray(entry.engines) ? entry.engines.node : undefined;
 
@@ -72,20 +75,44 @@ describe("supported Node versions (finding 007)", () => {
     expect(refusing([22, 13, 0], needsNewer)).toEqual(["node_modules/a: >=22.18"]);
   });
 
-  it("Verify runs on .nvmrc's version and node-compatibility on every other supported one", () => {
-    const setupInputs = (job: string) => jobs[job]?.steps.find((s) => s.uses?.startsWith("actions/setup-node@"))?.with;
-    expect(setupInputs("verify")).toMatchObject({ "node-version-file": ".nvmrc" });
-    expect(setupInputs("node-compatibility")).toMatchObject({ "node-version": "${{ matrix.node }}" });
-    const majors = lowest.map(([major]) => String(major));
-    expect(majors).toContain(nvmrc);
-    expect(jobs["node-compatibility"]?.strategy?.matrix.node).toEqual(majors.filter((major) => major !== nvmrc));
+  it("engines admits no major that CI does not test", () => {
+    expect(parseRange(engines).filter(({ caret }) => !caret)).toEqual([]);
+    for (const major of [23, 25, 27]) expect(admits(engines, [major, 99, 0]), String(major)).toBe(false);
   });
 
-  it("node-compatibility checks the policy around the install, then runs the tests, the build and a Turkish locale", () => {
-    const steps = jobs["node-compatibility"]?.steps ?? [];
-    const runs = steps.flatMap((s) => (s.run === undefined ? [] : [s.run]));
-    expect(runs.slice(0, 5)).toEqual(["node scripts/check-policy.mjs", "npm ci --ignore-scripts", "node scripts/check-policy.mjs", "npm test", "npm run build"]);
-    expect(steps.find((s) => s.env?.LC_ALL === "tr_TR.UTF-8")?.run).toContain("npm test -- tests/golden-plans.test.ts");
+  // A `node-version` beside `node-version-file` would win over it, so the inputs are compared whole.
+  it("Verify runs on .nvmrc's version, a supported one", () => {
+    const setupNode = jobs.verify.steps.filter((s) => s.uses?.startsWith("actions/setup-node@"));
+    expect(setupNode).toStrictEqual([{ uses: SETUP_NODE, with: { "node-version-file": ".nvmrc", cache: "npm" } }]);
+    expect(majors).toContain(nvmrc);
+  });
+
+  // check:policy does not hold this job to anything, so it is compared whole: an `if`, a `continue-on-error`, a
+  // matrix `exclude` or a changed command would leave a version untested while its check is green or skipped.
+  it("node-compatibility runs the policy check, the tests, the build and a Turkish locale on every other supported version", () => {
+    expect(jobs["node-compatibility"]).toStrictEqual({
+      name: "Node compatibility",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 15,
+      strategy: { "fail-fast": false, matrix: { node: majors.filter((major) => major !== nvmrc) } },
+      steps: [
+        { uses: CHECKOUT, with: { "persist-credentials": false } },
+        { uses: SETUP_NODE, with: { "node-version": "${{ matrix.node }}", cache: "npm" } },
+        { name: "Policy integrity", run: "node scripts/check-policy.mjs" },
+        { name: "Install", run: "npm ci --ignore-scripts" },
+        { name: "Policy integrity (installed node_modules/.bin)", run: "node scripts/check-policy.mjs" },
+        { name: "Unit and integration tests", run: "npm test" },
+        { name: "Build", run: "npm run build" },
+        { name: "CLI smoke test", run: "node dist/cli.js workflows" },
+        {
+          name: "Golden plans in a Turkish locale",
+          env: { LC_ALL: "tr_TR.UTF-8" },
+          run: `node -e 'if (new Intl.NumberFormat().resolvedOptions().locale !== "tr-TR") throw new Error("the locale is not Turkish")'
+npm test -- tests/golden-plans.test.ts
+`,
+        },
+      ],
+    });
   });
 
   it("@types/node has the lowest supported major", () => {
