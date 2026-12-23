@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { getEventListeners } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { childEnvironment, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
@@ -112,14 +112,15 @@ describe("the environment of a project's programs", () => {
   it("finds node, npm, npx and git, but no tool that is installed next to node or in the engine", async () => {
     const bin = join(base, "x/node_modules/.bin");
     const global = join(base, "global");
-    for (const path of [bin, global]) {
+    const other = join(base, "other");
+    for (const path of [bin, global, other]) {
       mkdirSync(path, { recursive: true });
       writeFileSync(join(path, "nx-tool"), "#!/bin/sh\n", { mode: 0o755 });
     }
-    // Where npm puts the programs of the engine's packages: none of them stands in for the real one.
-    for (const name of ["npm", "npx", "git"]) writeFileSync(join(bin, name), "#!/bin/sh\necho engine\n", { mode: 0o755 });
+    // Where npm puts the programs of the engine's packages, and a folder by its relative path: none of them stands in for the real one.
+    for (const path of [bin, other]) for (const name of ["npm", "npx", "git"]) writeFileSync(join(path, name), "#!/bin/sh\necho engine\n", { mode: 0o755 });
     const own = join(base, "own");
-    makeRunFolder(own, { PATH: `${bin}:${global}:${process.env["PATH"] ?? ""}` });
+    makeRunFolder(own, { PATH: `${bin}:${relative(process.cwd(), other)}:${global}:${process.env["PATH"] ?? ""}` });
     const script = 'for name in node npm npx git; do $name --version || exit 9; done; nx-tool 2>/dev/null && exit 8; exit 0';
     const env = childEnvironment({ folder: own, source: {}, home: base, network: false });
     const result = await runChild("/bin/sh", ["-c", script], { cwd: project, env, timeoutMs: 60_000 });
@@ -217,6 +218,11 @@ describe("redaction", () => {
     }
   });
 
+  it.each(["Passwords", "Passphrases", "Passcodes", "Hasła", "Keys", "Klucze", "Tokens", "Secrets", "Credentials", "Creds", "Dane logowania", "Dane do logowania", "Dane dostępowe", "Dostępy", "Loginy", "Logins"])(
+    "takes out the whole list that begins beside the label %j",
+    (label) => expect(redact(`${label}: jan / ${["Zima", "2026!"].join("")}\nola / ${["Lato", "2026!"].join("")}\nbuilt in 3 s`, [])).toBe("[redacted]\n[redacted]\nbuilt in 3 s"),
+  );
+
   it("takes out every password of a table", () => {
     expect(redact("Service\tPassword\nFTP\tZima2026!\nWWW\tLato2026!\n\nend", [])).toBe("Service\tPassword\n[redacted]\n[redacted]\n\nend");
   });
@@ -239,6 +245,9 @@ describe("redaction", () => {
     [["token", "abcdefghijklmnopqrst"].join(": "), "token: [redacted]"],
     [["token", "abcdefgh"].join("="), "token=[redacted]"],
     [["token", "abcdefgh"].join(":"), "token:[redacted]"],
+    [["//registry.example/:_auth", "bWFkZXVwOnZhbHVl"].join("="), "//registry.example/:_auth=[redacted]"],
+    [["Proxy-Authorization", "Digest-Like abc123, next"].join(": "), "Proxy-Authorization: [redacted], next"],
+    [["mysql -u root --password", "hunter2222"].join("="), "mysql -u root --password=[redacted]"],
     ["curl -u user:hunter2222 https://x.example", "[redacted]"],
     ["sshpass -p hunter2222 ssh x", "[redacted]"],
     [`{"password":"abc123xyz","port":1} refused: port 1 is in use`, `{"password":[redacted],"port":1} refused: port 1 is in use`],
@@ -262,13 +271,27 @@ describe("redaction", () => {
     expect(redact(`must begin with "${begin}"\n${rest}\n${[begin, ...body, end].join("\n")}\nb`, [])).toBe(`must begin with "[redacted]"\n${rest}\n[redacted]\nb`);
   });
 
+  it("takes out the lines of a private key without its end, also behind a number or a time and in strings", () => {
+    const [begin, line, last] = [`-----BEGIN ${"PRIVATE"} KEY-----`, "QUJDx1y2".repeat(8), "QUJDx1y2".repeat(3)];
+    const rest = "UnhandledPromiseRejection: x\n    at Object.loadPrivateKeyFromFile (a.js)";
+    const frame = [`  2 | const key = \`${begin}`, `  3 | ${line}`, `> 4 | ${line}`, "    |     ^", `  5 | ${last}\`;`, "  6 | const x = 1;"].join("\n");
+    expect(redact(`${frame}\n${rest}`, [])).toBe(`  2 | const key = \`[redacted]\`;\n  6 | const x = 1;\n${rest}`);
+    for (const time of ["2026-12-23T07:00:00.123Z ", "2026-12-23 07:00:00,123 ", "[07:00:00] "]) {
+      expect(redact([begin, line, last, "error: x"].map((text) => time + text).join("\n"), [])).toBe(`${time}[redacted]\n${time}error: x`);
+    }
+    expect(redact(`const key = "${begin}\\n" +\n  "${line}\\n" +\n  "${last}\\n";\n${rest}`, [])).toBe(`const key = "[redacted]";\n${rest}`);
+    // Something else in the same line, after more characters than a word or a path has.
+    expect(redact(`${begin}\n${line} (cut)\n${rest}`, [])).toBe(`[redacted] (cut)\n${rest}`);
+    expect(redact(`${begin}\n${rest}`, [])).toBe(`[redacted]\n${rest}`);
+  });
+
   it.each([" ", " RSA ", " OPENSSH ", " PGP "])("takes out a private key of the kind %j, whole or without its beginning", (kind) => {
     const end = kind === " PGP " ? " BLOCK-----" : "-----";
     const body = [...Array<string>(3).fill("QUJDx1y2".repeat(9).slice(0, kind === " OPENSSH " ? 70 : 64)), "QUJDx1y2"];
     const key = [`-----BEGIN${kind}${"PRIVATE"} KEY${end}`, ...body, `-----END${kind}${"PRIVATE"} KEY${end}`];
     expect(redact(["a", ...key, "b"].join("\n"), [])).toBe("a\n[redacted]\nb");
     for (const cut of [key.slice(1), key.slice(2), key.slice(1, 3)]) {
-      for (const before of ["", "    ", "\t", "  | ", "> ", "npm error ", "npm ERR!   "]) expect(redact([...cut.map((line) => before + line), "b"].join("\n"), []), before).not.toContain("QUJD");
+      for (const before of ["", "    ", "\t", "  | ", "> ", "npm error ", "npm ERR!   ", "  12 | ", "> 3 | ", "[07:00:00] ", "2026-12-23T07:00:00.123Z "]) expect(redact([...cut.map((line) => before + line), "b"].join("\n"), []), before).not.toContain("QUJD");
     }
   });
 
@@ -297,7 +320,7 @@ describe("redaction", () => {
   });
 
   it("takes no long time for a line without an end", () => {
-    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer ", "/", "/a", "/token", "hasło1\n", "hasło:\n- a1!b\n", "hasła: a: b1!\n", "hasło:\n  a1!b\n", "- a1!\n\n", "  a\n a\n", "a.ts", "a.ts:1:2", "- a: b1!\n", "a / ", "npm error "]) {
+    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer ", "/", "/a", "/token", "hasło1\n", "hasło:\n- a1!b\n", "hasła: a: b1!\n", "hasło:\n  a1!b\n", "- a1!\n\n", "  a\n a\n", "a.ts", "a.ts:1:2", "- a: b1!\n", "a / ", "npm error ", "1 ", "1 | ", "1 | QUJD\n", "1 1 1 QUJD", "1 a\n ~\n", "~", "npm error   a", `-----BEGIN A ${"PRIVATE"} KEY-----\n1 | ${"QUJD".repeat(5)}\n`]) {
       // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.
       const start = process.cpuUsage();
       redact(part.repeat(131_072 / part.length), []);
@@ -316,6 +339,10 @@ describe("redaction", () => {
       "  at async file:///home/jan/p/node_modules/@astrojs/check/dist/index.js:12:3",
       "  at http://localhost:4321/@fs/home/jan/p/src/x.ts:3:1",
       "GET http://localhost:4321/login?next=/account 404",
+      "GET http://[::1]:4321/@vite/client 404",
+      "browserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell",
+      "browserType.launch: Failed to launch chromium because executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1200/chrome-linux/headless_shell",
+      "[pid=123][err] /opt/pw-browsers/chromium_headless_shell-1243/chrome-linux/headless_shell: error while loading shared libraries: libnspr4.so",
       `npm error sha512-${hash("sha512", "base64")} integrity checksum failed`,
       "npm error 404 Not Found - GET https://registry.npmjs.org/@acme%2flogin - Not found",
       "npm error path /home/jan/nexora-projects/.nexora/tmp/1a2b3c4d5e6f/project/package.json",
@@ -344,6 +371,18 @@ describe("redaction", () => {
       "dist/_astro/password.CkT9aB2x.js   4.51 kB | gzip: 2.10 kB",
     ].join("\n");
     expect(redact(text, [])).toBe(text);
+  });
+
+  it("leaves the errors of 'astro check' below a line with the word password, and the list that such a frame shows goes", () => {
+    const errors = [
+      "src/form.ts:8:3 - error ts(2322): Type 'number' is not assignable to type 'string'.", "", "8   password:", "    ~~~~~~~~",
+      "src/form.ts:3:3 - error ts(2322): Type '{ a: number; }' is not assignable to type 'string'.", "", "3   password: {", "    ~~~~~~~~", "",
+      "src/form.ts:12:3 - error ts(2322): Type 'number' is not assignable to type 'string'.", "", "12   password:", "     ~~~~~~~~", "",
+      "src/total.ts:1:22 - error ts(2304): Cannot find name 'countOf'.", "", "1 export const total = countOf(3);", "                       ~~~~~~~", "", "Result (2 files): ", "- 4 errors",
+    ].join("\n");
+    expect(redact(errors, [])).toBe(errors);
+    const list = ["3   passwords: [", "    ~~~~~~~~~~~~", `4     "${["Zima", "2026!"].join("")}",`, "  ~~~~~~~~~~~~~~", `5     "${["Lato", "2026!"].join("")}",`].join("\n");
+    expect(redact(`${list}\n\nerror: x`, [])).toBe(`${Array(5).fill("[redacted]").join("\n")}\n\nerror: x`);
   });
 
   it("leaves an ordinary error readable, and takes out colours and control characters", () => {
@@ -412,6 +451,8 @@ describe("running a program", { timeout: 60_000 }, () => {
     expect(output).toMatch(/^\[the beginning was left out\]\nz? ?z /);
     expect(output).toMatch(/z \nthe end\n$/);
     expect(output.length).toBeLessThan(65_600);
+    // Its beginning stays marked as left out, also when the last line alone fits once its middle is gone.
+    expect(await print('"first\\n" + ("z ".repeat(20000) + "\\n").repeat(9) + "y ".repeat(500000)')).toMatch(/^\[the beginning was left out\]\nz? ?z /);
   });
 
   it("does not show half a secret where the middle of a line or its beginning was left out", async () => {
@@ -495,6 +536,21 @@ describe("running a program", { timeout: 60_000 }, () => {
     expect(await sh("sleep 600", { signal: AbortSignal.abort() })).toMatchObject({ ok: false, reason: "stopped" });
   });
 
+  it.each(["stopped", "timeout"])("keeps the first reason when a stop and the time limit come one after the other: %s", async (first) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const controller = new AbortController();
+      const running = sh(DEAF, { signal: controller.signal, graceMs: 300 });
+      while (!existsSync(join(project, "pids"))) await delay(10);
+      const steps = [() => controller.abort(), () => vi.advanceTimersByTime(50_000)];
+      for (const step of first === "stopped" ? steps : steps.reverse()) step();
+      expect(await running).toMatchObject({ ok: false, reason: first });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await gone()).toBe(true);
+  });
+
   it("leaves no listener on the signal once it has ended", async () => {
     const { signal } = new AbortController();
     await sh("exit 0", { signal });
@@ -516,8 +572,14 @@ describe("running a program", { timeout: 60_000 }, () => {
 
   it("does not wait for a program that left the group and holds the output open", async () => {
     const script = 'const c = require("node:child_process").spawn("sleep", ["600"], { stdio: "inherit", detached: true }); require("node:fs").writeFileSync("pids", String(c.pid)); c.unref()';
+    const pipes = (): number => process.getActiveResourcesInfo().filter((name) => name === "PipeWrap").length;
+    const before = pipes();
     const result = await run("node", ["-e", script]);
+    // Nor does it keep its own end of the output open: that would keep the engine from ending.
+    for (let i = 0; i < 100 && pipes() > before; i += 1) await delay(10);
+    const after = pipes();
     process.kill(Number(readFileSync(join(project, "pids"), "utf8")), "SIGKILL");
+    expect(after).toBe(before);
     expect(result).toMatchObject({ ok: true });
     expect(result.durationMs).toBeLessThan(40_000);
   });

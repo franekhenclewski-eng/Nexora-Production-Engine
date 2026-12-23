@@ -214,7 +214,7 @@ describe("ordinary texts are no credentials", () => {
     "Token: ERC-20", "Token price: 120.00", "Token sale: 2026-Q1", "Token: 10.00PLN", "Klucz udarowy: 1200Nm/18V", "Klucz oczkowy: 299.99zł", "Klucz: rozmiar M12x1.5", "Klucz do sukcesu: B2B-marketing",
     "Key dates: 1 May, 3 June", "Key features: 3D tour, 24h booking", "Season pass: 2025/2026", "Day pass: 120PLN/day", "Enamel pin: 2026", "Pin: 1500 PLN", ["Kurs sk", "learn-podstawy-programowania"].join("-"),
     "API key: required (RFC-6749)", "Credentials: ISO-27001", "Credentials: PhD, MBA2020", "Dostęp do kursów: 12 miesięcy", "Dostęp: ul. Długa 12, parking", "Konto: PL61 1090 1014 0000 0712 1981 2874", "Panel: rezerwacje, kalendarz, B2B",
-    "WordPress: wersja 6.4", "Access for people with disabilities: WCAG2.2", "Kontakt: jan.kowalski:biuro@firma.pl", "https://medium.com/@name:post", "https://example.com:8080/@user", "https://maps.google.com/maps/@52.1,21.0,15z",
+    "WordPress: wersja 6.4", "Access for people with disabilities: WCAG2.2", "Kontakt: jan.kowalski:biuro@firma.pl", "https://medium.com/@name:post", "https://example.com:8080/@user", "http://[::1]:4321/@vite/client", "password: {\n\nBuild: x1y2z3a4", "https://maps.google.com/maps/@52.1,21.0,15z",
     // What a careful client writes instead of the password.
     "Domena w OVH, hasło: przekażę.", "Hosting: home.pl, login: przekażę, hasło: przekażę", "Hasło do hostingu: dostarczę", "Hasło do hostingu: mam", "Hasło: poufne", "Hasło do hostingu: tel. 600 100 200",
     "Hasło: podane osobno", "Hasło: podawane przez klienta", "Password: TBC", "Password: provided separately", "Password: in 1Password", "API key: pending", "Klucz API: przekażemy",
@@ -272,7 +272,7 @@ describe("ordinary texts are no credentials", () => {
 
 it.each([
   "password ", "password: ", "password: a", "password", "hasło do ", "login: a ", "token: ", "://a:", "://a:b@", "%3a%40", "-----BEGIN ", "eyJ-", "eyJaaaaaaaa.", "sk-", "Bearer ", "Basic a", "A_", "A_KEY", "a:", "PIN ", "1 ", "/", "\n", "password:\n", " ",
-  "https://", "https://a ", "https://a,", "login.php?", "https://a:", "https://a).:", "Token ", "Login a ", "a@b.c:", "a@b.c - ", "Hasło do ftp, ", "Hasło - ", "FTP\n", "Hasło (", "aB1", "aPass", "aPassword", "/admin/", "a.b/user/", "a,", "Hasło,", "hasło|a\n", "--p", "curl ", "x@y.z ", "authorization: a ", "define( ", "hooks.slack.com/services/a/",
+  "https://", "https://a ", "https://a,", "login.php?", "https://a:", "https://a).:", "Token ", "Login a ", "a@b.c:", "a@b.c - ", "Hasło do ftp, ", "Hasło - ", "FTP\n", "Hasło (", "aB1", "aPass", "aPassword", "/admin/", "a.b/user/", "~", "~\n", "{ ", "a: {\n", "Map(3) ", "a   a   ", "://[:", "a,", "Hasło,", "hasło|a\n", "--p", "curl ", "x@y.z ", "authorization: a ", "define( ", "hooks.slack.com/services/a/",
 ])("the time to read %j repeated to 200,000 characters stays short", (piece) => {
   const text = piece.repeat(Math.ceil(200_000 / piece.length));
   // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.

@@ -140,16 +140,24 @@ const setting = (name: string, bare: string, flags: string): RegExp =>
 const NO_PAGE = String.raw`(?!(?<=(?:^|[\s"'(:])/(?:\S{0,200}/)?)[\w-]{1,100}:\s)`;
 /** A name in any writing that has one of the words in it. */
 const named = (words: string): string => `(?<![A-Za-z0-9_-])${NO_PAGE}[A-Za-z0-9_-]{0,64}?(?:${words})[A-Za-z0-9_-]{0,32}`;
-/** What stands before the characters of a private key in a line: an indentation, a mark, or how npm begins its lines. */
-const KEY_INDENT = String.raw`(?:npm \S{4,5} )?[^A-Za-z0-9+/=\n]{0,16}`;
+/** What stands before the characters of a private key in a line: how npm begins it, its time or number, an indentation, a mark. */
+const KEY_INDENT = String.raw`(?:npm \S{4,5} )?(?:[^A-Za-z0-9+/=\n]{0,16}\d[\dT:.,Z/+-]{0,30}(?=[\s|\]])){0,3}[^A-Za-z0-9+/=\n]{0,16}`;
+/**
+ * The characters of a private key without its last line: beside its first one, and in lines that hold nothing else or have
+ * too many for a word or a path. The line of a string ends with its own characters, and a tool can draw a mark below it.
+ */
+const KEY_LINE_END = String.raw`(?:\\n)?[^\w\n]{0,8}`;
+const KEY_WITHOUT_END =
+  String.raw`(?:[^\S\n]*[A-Za-z0-9+/=\\]{16,})*` +
+  String.raw`(?:${KEY_LINE_END}\n(?:[ \t|^~]{0,300}\n)?${KEY_INDENT}(?:[A-Za-z0-9+/=\\]{40,}|[A-Za-z0-9+/=\\]{16,}(?=${KEY_LINE_END}(?:\n|$))))*`;
 /** Secrets whose end is known, so that the rest of the line stays. Lengths are bounded: a line can be as long as the whole output. */
 const SECRET_FORMS: readonly [RegExp, string][] = [
-  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/=\\]{16,})*)/g, REDACTED],
+  [new RegExp(String.raw`-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|${KEY_WITHOUT_END})`, "g"), REDACTED],
   // The rest of a private key whose first line was cut off: up to its last line, and lines as long as the tools make them.
   [new RegExp(`^(?:${KEY_INDENT}[A-Za-z0-9+/=]{1,76}\\n){1,200}(?=${KEY_INDENT}-----END [A-Z ]{0,40}PRIVATE KEY)`, "gm"), `${REDACTED}\n`],
   [new RegExp(`^${KEY_INDENT}(?![0-9a-f]+$)(?:[A-Za-z0-9+/]{64}|[A-Za-z0-9+/]{70}|[A-Za-z0-9+/]{76})$`, "gm"), REDACTED],
   [new RegExp(`${KNOWN_FORMATS.source}[A-Za-z0-9._~+/=-]*`, "g"), REDACTED],
-  [/\b((?:proxy-)?authorization["']?\s{0,4}[:=]\s{0,4}["']?)(?:[\w-]{1,20} {1,3})?[^\s"',]+/gi, `$1${REDACTED}`],
+  [/\b(authorization["']?\s{0,4}[:=]\s{0,4}["']?)(?:[\w-]{1,20} {1,3})?[^\s"',]+/gi, `$1${REDACTED}`],
   // A password can hold spaces.
   [setting(named("passw(?:or)?d|passphrase"), String.raw`[^\n]{4,}`, "gi"), `$1${REDACTED}`],
   [setting(named("secret|api[_-]?key|private[_-]?key|access[_-]?key|_auth"), String.raw`[^\s"']{6,}`, "gi"), `$1${REDACTED}`],
@@ -164,6 +172,16 @@ const SECRET_FORMS: readonly [RegExp, string][] = [
  */
 const FILE_NAME =
   /(?<![^\s:=,("'])[^\s:=,("']{1,300}\.(?:[a-z]{1,6}[:(]\d{1,6}[:,]\d{1,6}\)?|(?:astro|svelte|vue|css|[cm]?[jt]sx?)(?::\d{1,6})?(?=[\s"')]|$))/gi;
+/**
+ * What the check of a brief takes for a label or a value in the output of a tool, and the word it gets instead: a file, the
+ * folder of Playwright's browsers in a path, and the underline that ends a frame of tsc or "astro check". Below the frame
+ * comes the next error, not the value of its line.
+ */
+const NO_CREDENTIAL: readonly [RegExp, string][] = [
+  [FILE_NAME, "file"],
+  [/(?<=\/)pw-browsers(?=\/)/g, "browsers"],
+  [/^( *\d{1,6} .*\n *)~+$(?!\n *\d+ )/gm, "$1…"],
+];
 
 /**
  * Takes out what the check of a brief takes for a credential. It does not say where that ends, so whole lines go. With
@@ -171,19 +189,16 @@ const FILE_NAME =
  */
 function withoutCredentials(text: string, lists: boolean): string {
   const lines = text.split("\n");
-  let done = 0;
-  for (const { line, last } of credentialsIn(text.replaceAll(REDACTED, "…").replace(FILE_NAME, "file"))) {
-    if (last <= done || (lists && last === line)) continue;
-    lines.fill(REDACTED, Math.max(line - 1, done), last);
-    done = last;
-  }
+  // A value that is out already is none: "--password=[redacted]" costs no line.
+  const checked = NO_CREDENTIAL.reduce((before, [form, word]) => before.replace(form, word), text.replaceAll(REDACTED, "…"));
+  for (const { line, last } of credentialsIn(checked)) if (!lists || last > line) lines.fill(REDACTED, line - 1, last);
   return lines.join("\n");
 }
 
 /** A text fit for a log or a report: known values and known forms of secrets, colours and control characters taken out. */
 export function redact(text: string, secrets: readonly string[]): string {
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  let clean = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "").replaceAll("\r\n", "\n");
+  let clean = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "");
   // eslint-disable-next-line no-control-regex -- as above
   clean = clean.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
   // First: once an entry of a list is taken out, its label may no longer say what the others are.
@@ -325,7 +340,6 @@ export function runChild(file: string, args: readonly string[], options: ChildOp
     child.stdout?.on("data", take);
     child.stderr?.on("data", take);
     child.on("error", (error: NodeJS.ErrnoException) => {
-      if (child.pid !== undefined) return;
       reason = "not-started";
       settle();
       finish(null, null, `${basename(file)} could not be started (${error.code ?? "unknown error"})`);

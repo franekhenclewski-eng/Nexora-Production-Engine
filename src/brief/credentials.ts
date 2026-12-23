@@ -84,11 +84,11 @@ const SECRET_ADDRESS =
 
 /**
  * "user:password" at the start of what follows the "://" of an address, also with "/" or "@" in the password. The colon
- * stands before any slash; "example.com:8080/@name" is a port and a path.
+ * stands before any slash; "example.com:8080/@name" and "[::1]:4321/@name" are a port and a path.
  */
 export function loginWithPassword(rest: string): string | undefined {
   const login = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
-  return /^[^/:]{0,200}:./.test(login) && !/^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d{1,5}(?:[/?#,;]|$)/.test(login) ? login : undefined;
+  return /^[^/:]{0,200}:./.test(login) && !/^(?:localhost|\[[\da-f]*:[\da-f:.]+\]|[\w-]+(?:\.[\w-]+)+):\d{1,5}(?:[/?#,;]|$)/.test(login) ? login : undefined;
 }
 
 /** "https://user:password@host", also with a slash, a comma or an "@" in the password, and with an e-mail address as the user. */
@@ -272,13 +272,14 @@ const NO_SYMBOL = /^\p{L}+\d{1,2}(?:\.\d{1,2}|FA)?\?$|^\p{Lu}{1,4}#\d+\P{L}?$/u;
 const HANDLE = /^@[\p{L}\d._]{2,40}[,;]?$/u;
 const NETWORK = /(?<![\p{L}\d])x(?![\p{L}\d])|github|threads|twitch|discord|telegram|spotify|instagram|facebook|tiktok|youtube|linkedin|twitter|pinterest|allegro|olx|vinted|etsy|booksy|booking|behance|dribbble|vimeo|soundcloud|bandcamp|patreon|steam|snapcha|mastodon|gitlab|substack|medium|whatsapp|messenger|skype|figma/iu;
 
+/** A value of which only the beginning stands beside its label: "{", "string[] = [", "Map(3) {", or "|" in YAML. */
+const OPENING = /^(?:\p{L}+(?:(?:\(\d{1,6}\)|\[\]){1,3}\s*|\s+)(?:=\s*)?)?[{[\s]+$|^[|>][+-]?\d?\s*$/u;
 const LIST_MARK = /^\s*(?:[-*•]|\d+[.)])\s+/;
 
 /** Whether what stands after a label is a credential. `next`, `afterNext`: the lines after it, for a label that ends its line. */
 function follows(groups: Record<string, string | undefined>, before: string, after: string, next: string, afterNext: string): boolean {
   const joined = JOINED.exec(after);
-  // After "passwords": { the value is below, too.
-  const value = joined === null ? undefined : (joined[2]?.replace(/^[{[\s]+$/, "") || next.replace(LIST_MARK, ""));
+  const value = joined === null ? undefined : (joined[2]?.replace(OPENING, "") || next.replace(LIST_MARK, ""));
   if (groups["password"] !== undefined || groups["key"] !== undefined) {
     const label = groups["password"] ?? groups["key"] ?? "";
     if (SLOGAN.test(after)) return false;
@@ -436,13 +437,16 @@ function passwordCells(lines: readonly string[]): number[] {
 
 /** Entries of a list without a mark: "jan: …" or "jan / …"; up to two words and one that looks like a password. */
 const ENTRY_FORMS = [
-  /^\s*[^\s:=]{1,60}(?: [^\s:=]{1,60}){0,2}(?:\s?[:=]|\s[/|–-]\s)\s*\S/,
+  /^\s*[^\s:=]{1,60}(?: {1,8}[^\s:=]{1,60}){0,2}(?:\s?[:=]|\s[/|–-]\s)\s*\S/,
   /^\s*(?:\S{1,60}\s+){0,2}(?=\S*[\d!@#$%^&*?+=])\S{4,}\s*$/,
 ];
 
 /** A label of several values, and what stands after it: the list can begin in its line. */
 const LIST_LABEL =
   /(?<![\p{L}\p{N}])(?:pass(?:word|phrase|code)s|has[lł]a|keys|klucze|tokens|secrets|credentials|creds|dane (?:do )?logowania|dane dost[eę]powe|dost[eę]py|loginy|logins)(?![\p{L}\p{N}])[^:=]{0,100}[:=]\s*(\S.*)$/iu;
+
+/** An empty line, or what a tool draws below a line of code: "~~~~", "  |   ^". It is no value, and no end of a list. */
+const UNDERLINE = /^[\s~^|]*$/;
 
 const isMarked = (line: string): boolean => /^\s*(?:[-*•+–—]|\d+[.)])\s/.test(line);
 const indentOf = (line: string): number => line.length - line.trimStart().length;
@@ -469,6 +473,8 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
   let afterNext = "";
   let nextAt = 0;
   let afterNextAt = 0;
+  /** Whether the next line follows directly, without an empty one. */
+  let isNext = false;
   /** For each form the last line of the list that begins in the next line; 0 when none does. */
   let lists = ENTRY_FORMS.map(() => 0);
   /** For each line the last one of the list that begins there with a mark or an indentation, and the next that is not empty. */
@@ -476,7 +482,12 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
   const below: number[] = [];
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index] ?? "";
-    if (line.trim() === "") continue;
+    if (UNDERLINE.test(line)) {
+      isNext &&= line.trim() !== "";
+      continue;
+    }
+    // Below a bracket that opens the value directly follows.
+    const [value, afterValue] = isNext || !/[{[]\s*$/.test(line) ? [next, afterNext] : ["", ""];
     let above = index - 1;
     while (above > 0 && (lines[above] ?? "").trim() === "") above--;
     const kind: CredentialKind | undefined = PRIVATE_KEY.test(line)
@@ -485,12 +496,11 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
         ? "a key in a known format"
         : addressWithPassword(line)
           ? "a web address with a password or a key"
-          : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || passOfLogin(line, [lines[above] ?? "", next])
+          : SETTING.test(line) || COMMAND.test(line) || labelled(line, value, afterValue) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
-    const isNext = nextAt === index + 2;
     if (kind !== undefined) {
-      const isBelow = kind === "a password or a key" && labelled(line, next, afterNext) && !labelled(line, "", "");
+      const isBelow = kind === "a password or a key" && labelled(line, value, afterValue) && !labelled(line, "", "");
       const own = LIST_LABEL.exec(line)?.[1] ?? "";
       const like = lists.filter((_, at) => ENTRY_FORMS[at]?.test(own));
       const end = ends[nextAt] ?? 0;
@@ -509,6 +519,7 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
     next = line;
     afterNextAt = nextAt;
     nextAt = index + 1;
+    isNext = true;
   }
   found.push(...passwordCells(lines).map((row) => ({ line: row + 1, kind: "a password or a key" as const, last: row + 1 })));
   return found.sort((a, b) => a.line - b.line);

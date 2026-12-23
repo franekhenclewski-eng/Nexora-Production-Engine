@@ -19,7 +19,6 @@ function projectPathParts(path: string): string[] {
   const refuse = (why: string): never => {
     throw new ProjectError("PATH_INVALID", `Refusing to write ${JSON.stringify(path)}: ${why}`);
   };
-  if (isAbsolute(path)) refuse("it is absolute");
   const parts = path.split("/");
   for (const part of parts) {
     if (part === "" || part === "." || part === "..") refuse("it is not a plain relative path");

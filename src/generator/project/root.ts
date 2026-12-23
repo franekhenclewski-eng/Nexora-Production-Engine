@@ -129,7 +129,7 @@ export function openProjectsRoot(requested: string | undefined, { create, home =
   }
   if (requested === undefined && !isAbsolute(home)) throw new ProjectError("ROOT_INVALID", "The home folder is not known (HOME is empty or relative, or the user has none): choose a projects folder");
   const wanted = requested ?? join(home, DEFAULT_PROJECTS_FOLDER);
-  if (wanted.trim() === "" || wanted.includes("\0")) throw new ProjectError("ROOT_INVALID", "The projects folder is an empty or impossible path");
+  if (wanted.trim() === "") throw new ProjectError("ROOT_INVALID", "The projects folder is an empty path");
   const absolute = resolve(wanted);
   let path: string;
   let exists = true;
@@ -205,7 +205,7 @@ export function assertFree(root: string, slug: string, planDigest: string): void
   assertSlug(slug);
   let names: string[];
   try {
-    names = readdirSync(root).filter((name) => name.normalize("NFC").toLowerCase() === slug);
+    names = readdirSync(root).filter((name) => name.toLowerCase() === slug);
   } catch (error) {
     if (errnoOf(error) === "ENOENT") return;
     throw new ProjectError("FILE_SYSTEM", `Cannot read the projects folder ${root} (${errnoOf(error)})`, { cause: error });

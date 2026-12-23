@@ -286,7 +286,8 @@ group outlives the run unless the one that started it ends it in that time, and 
 with SIGKILL or ended at once by a second Ctrl-C. The checks of a project can write to its `.git` folder: what they do only
 there (a commit, a branch or an ignore rule of their own) is not looked for yet. A secret without a known form, a telling
 name or a place in the engine's environment is not recognized in a log. A list of passwords is recognized by its first value,
-so not when that is a plain word after a name; and its entries without a mark ("jan: …") end at an empty line.
+so not when that is a plain word after a name or an object of its own; and its entries without a mark ("jan: …") end at
+an empty line.
 
 ### Assessment of `buildPlan`
 

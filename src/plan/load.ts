@@ -1,4 +1,4 @@
-import { jsonSyntaxError, readTextFile, stripBom } from "../input/text-file.js";
+import { jsonSyntaxError, readTextFile } from "../input/text-file.js";
 import { PLAN_HEADING } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 import { verifyPlan } from "./verify.js";
@@ -31,7 +31,7 @@ const invalid = (...problems: string[]): PlanLoadResult => ({ ok: false, reason:
 export function loadPlanFile(path: string): PlanLoadResult {
   const read = readTextFile(path, { what: "Plan file", maxBytes: MAX_PLAN_FILE_BYTES });
   if (!read.ok) return { ok: false, reason: "load", problems: [read.error] };
-  const text = stripBom(read.text);
+  const { text } = read;
   if (text.trim() === "") return invalid(`${path} is empty`);
   if (text.startsWith(PLAN_HEADING)) {
     return invalid(`${path} is the Markdown report of a plan: write the plan with "nexora plan <brief> --format json --out <file>"`);

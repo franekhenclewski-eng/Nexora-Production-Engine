@@ -19,8 +19,11 @@ import type { ChildResult } from "../src/generator/project/child.js";
 import { createProject } from "../src/generator/project/workspace.js";
 import type { CreatedProject, CreateProjectOptions, ProjectWorkspace } from "../src/generator/project/workspace.js";
 
-/** A path that cannot be removed, one that cannot be read and a file name that cannot be written, also not by root, whom no mode keeps out. */
-const stuck = vi.hoisted(() => ({ path: "", unreadable: "", unwritable: "" }));
+/**
+ * A path that cannot be removed, one that cannot be read and a file name that cannot be written, also not by root, whom no mode
+ * keeps out; and one that is gone as soon as its folder was listed.
+ */
+const stuck = vi.hoisted(() => ({ path: "", unreadable: "", unwritable: "", fleeting: "" }));
 /** What the system says of the user's home. */
 const system = vi.hoisted(() => ({ homeless: false, home: "" }));
 vi.mock("node:os", async (original) => {
@@ -40,7 +43,12 @@ vi.mock("node:fs", async (original) => {
   };
   return {
     ...fs,
-    readdirSync: ((...args: Parameters<typeof fs.readdirSync>) => (refuse(args[0], stuck.unreadable), fs.readdirSync(...args))) as typeof fs.readdirSync,
+    readdirSync: ((...args: Parameters<typeof fs.readdirSync>) => {
+      refuse(args[0], stuck.unreadable);
+      const names = fs.readdirSync(...args);
+      if (stuck.fleeting.startsWith(`${String(args[0])}/`)) fs.rmSync(stuck.fleeting, { recursive: true });
+      return names;
+    }) as typeof fs.readdirSync,
     readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => (refuse(args[0], stuck.unreadable), fs.readFileSync(...args))) as typeof fs.readFileSync,
     renameSync: (from: string, to: string) => {
       const { run } = beforeRename;
@@ -76,7 +84,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   beforeRename.run = undefined;
-  Object.assign(stuck, { path: "", unreadable: "", unwritable: "" });
+  Object.assign(stuck, { path: "", unreadable: "", unwritable: "", fleeting: "" });
   Object.assign(system, { homeless: false, home: "" });
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
@@ -266,6 +274,13 @@ describe("the place of a project", () => {
     expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: `Cannot read ${stuck.unreadable} (EACCES)` });
   });
 
+  it("is free when what stood there is gone before it was looked at", () => {
+    stuck.fleeting = join(root, "acme");
+    mkdirSync(stuck.fleeting);
+    writeFileSync(join(stuck.fleeting, "work.txt"), "mine");
+    expect(codeOf(() => assertFree(root, "acme", "d1"))).toBe("done");
+  });
+
   it("is refused when another project has it, and says when it is the same plan", async () => {
     await makeGood("acme");
     const before = tree(root);
@@ -316,6 +331,10 @@ describe("what a run writes", () => {
     });
     expect(codes).toEqual(["FILE_SYSTEM", "FILE_SYSTEM", "FILE_SYSTEM", "FILE_SYSTEM", "PATH_INVALID", "PATH_INVALID", "PATH_INVALID"]);
     expect(tree(outside)).toEqual(["victim safe"]);
+  });
+
+  it("never has one name in two spellings of a letter with an accent: macOS takes them for one", async () => {
+    expect(await writing(["public/caf\u00e9.svg", "public/cafe\u0301.svg"])).toEqual(["done", "PATH_INVALID"]);
   });
 
   it("keeps the mode of a program, and folders that others can read once the project is copied", async () => {
@@ -555,6 +574,16 @@ describe("a run that fails", () => {
     expect(leftovers()).toEqual([]);
   });
 
+  it("is one that cannot be moved to its place for another reason, and says which", async () => {
+    const move = (): never => {
+      throw Object.assign(new Error("cross-device link not permitted"), { code: "EXDEV" });
+    };
+    Object.assign(beforeRename, { to: join(root, "acme"), run: move });
+    expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: expect.stringContaining(`Cannot move the project to ${join(root, "acme")} (EXDEV)`) as string });
+    expect(readdirSync(root)).toEqual([".nexora"]);
+    expect(leftovers()).toEqual([]);
+  });
+
   it("is one whose projects folder was replaced meanwhile", async () => {
     await refusal(makeThen(() => (renameSync(root, `${root}-old`), mkdirSync(root))));
     expect(readdirSync(root)).toEqual([]);
@@ -712,6 +741,8 @@ describe("a whole project", { timeout: 120_000 }, () => {
     expect(await git(path, "ls-files")).toBe([".githooks/pre-commit", ".gitignore", METADATA_FILE, "package-lock.json", "package.json"].join("\n"));
     expect(await git(path, "status", "--porcelain")).toBe("");
     expect(await git(path, "config", "core.hooksPath")).toBe(".githooks");
+    // Nothing of the machine's Git template, which can hold hooks and ignore rules.
+    expect(["hooks", "info"].filter((name) => existsSync(join(path, ".git", name)))).toEqual([]);
     // Whoever commits next does so in their own name.
     expect(readFileSync(join(path, ".git/config"), "utf8")).not.toMatch(/user|NEXORA/);
     expect(existsSync(join(path, "ran"))).toBe(false);
