@@ -40,11 +40,11 @@ jobs:
       #   1. the check with the runner's node (setup-node's, not through npm run) before any npm command: it reads
       #      the lockfile, and needs no node_modules (scripts/check-policy.mjs uses node: built-ins only);
       #   2. the install with --ignore-scripts, so no dependency's preinstall/install/postinstall script runs.
-      #      --ignore-scripts does NOT stop npm from running a git or packed directory dependency's prepare script
-      #      (npm prepares such a source whatever ignore-scripts says), nor a link target's (a file:<dir> or
-      #      workspace folder), which could plant a bin after step 1; so step 1 also refuses every lockfile package
-      #      that is not a registry tarball with an integrity or part of its parent's bundle (links and local
-      #      package folders included), and this install runs no dependency's script;
+      #      --ignore-scripts does NOT stop npm 10 (Node 22) from running a git or packed directory dependency's
+      #      prepare script, nor a link target's (a file:<dir> or workspace folder), which could plant a bin after
+      #      step 1; npm 11 (Node 24 and 26) skips them. So step 1 also refuses every lockfile package that is not a
+      #      registry tarball with an integrity or part of its parent's bundle (links and local package folders
+      #      included), and this install runs no dependency's script;
       #   3. the check again, now also over the installed node_modules/.bin, before any npm run or other step
       #      that runs dependency code.
       # No dependency needs its install script here: esbuild's (used by tsx and vite) only checks and copies the
@@ -104,6 +104,57 @@ jobs:
 
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+
+  # Part I finding 007: Verify runs on the Node version of .nvmrc; this job runs the tests and the build on the other
+  # versions package.json supports ("engines"). tests/node-versions.test.ts pins the whole job. It is not a required
+  # check: a matrix job reports one check per version ("Node compatibility (22)") and the ruleset names Verify only;
+  # the gated merge (npm run merge-pr) still refuses a head with a failed check. The policy checks stand around the
+  # install as in the verify job.
+  node-compatibility:
+    name: Node compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "26"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Policy integrity
+        run: node scripts/check-policy.mjs
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Policy integrity (installed node_modules/.bin)
+        run: node scripts/check-policy.mjs
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: CLI smoke test
+        run: node dist/cli.js workflows
+
+      # Numbers and dates written in Node's default locale (toLocaleString) follow the system's, so a rule that used
+      # it would give another plan here. The first line fails if Node does not take the locale: the test would then
+      # say nothing.
+      - name: Golden plans in a Turkish locale
+        env:
+          LC_ALL: tr_TR.UTF-8
+        run: |
+          node -e 'if (new Intl.NumberFormat().resolvedOptions().locale !== "tr-TR") throw new Error("the locale is not Turkish")'
+          npm test -- tests/golden-plans.test.ts
 
   # Part I finding 010: the verify job audits production dependencies only, but tsx, a devDependency, runs the
   # merge gate. This job audits every dependency, dev included. It is a separate job, not a required check, so an
