@@ -173,7 +173,7 @@ never reads a platform out of a text:
 | --- | --- |
 | `stack.frameworkId` | The site framework (`astro`, `next-js`, `sveltekit`); also a server framework or a CMS when the site is built in it alone (`django`, `wordpress`). `null` when the client's text names no framework the engine knows ("TYPO3", "TypeScript and Tailwind CSS") or is not plain: a program then builds nothing and asks for the framework |
 | `stack.backendId` | The server framework behind a separate front end (`django` in "Astro with Django") |
-| `stack.cmsId` | The CMS or site builder the brief settles on, or the framework that is itself the CMS (`wordpress`); of alternatives in `constraints.preferredStack` the first, as for the framework (NX-AUD-093). `null` without one, for several in `constraints.mustUse`, and while the plan only recommends some, also the one option left ("No Keystatic") |
+| `stack.cmsId` | The CMS or site builder the brief settles on, or the framework that is itself the CMS (`wordpress`); of alternatives in `constraints.preferredStack` the first, as for the framework (NX-AUD-093). `null` without one, for several in `constraints.mustUse`, and while the plan only recommends some, also the one option left ("No Keystatic"). A CMS that `constraints.mustUse` requires has its id also where the plan still lists it among its options and asks how it is used |
 | `stack.commerceId` | The commerce platform the brief settles on; the first of alternatives and `null` as for `stack.cmsId` |
 | `stack.hostingId` | The host (`vercel`) or kind of hosting (`vps`) the client gives; `null` when the rules only recommend, and for an unknown host ("home.pl"), several ("VPS with S3") or a text that says more ("GitHub Pages for now"). Only `constraints.hosting` and `constraints.mustUse` are read, not a host in `constraints.preferredStack` |
 | `stack.runtime` | `static` when the site can be delivered as files, `server` when it needs a server or serverless functions (`isDynamicProfile`, or a server framework). With a `null` `frameworkId`, `static` is only what the brief asks for: the framework may need a server |
@@ -373,9 +373,9 @@ briefs gave the same plans.
   `constraints.preferredStack` that is no payment provider or front-end framework; a shop, login or payment feature that says
   more than the plain thing ("Shop via Ecwid", "Card payments"); a custom feature; notes that are not empty; and, in any other
   field of the brief, a word such as "back end", "API" or "server" or the name of a known host, platform, marketplace or
-  social network ("More orders in our Shopify store", "Website for our Allegro shop", "Landing page for our Facebook shop"). Still missed, so it blocks, is a service the engine does not
-  know that only the purpose, the goal or another such field names, or a feature that needs no server ("Shop built with Snipcart",
-  "Gallery of our Ecwid products").
+  social network ("More orders in our Shopify store", "Website for our Allegro shop", "Landing page for our Facebook shop").
+  Still missed, so it blocks, is a service the engine does not know that only the purpose, the goal or another such field
+  names, or a feature that needs no server ("Shop built with Snipcart", "Gallery of our Ecwid products").
   In every other case where the hosting may not run a planned server it asks one question: about logins and payments, which
   may be links, about a host it does not know or that a text leaves open, about a back end in another language and about a
   platform whose needs the engine does not know ("Strapi"). For a static site it asks nothing, unless the client names a server
