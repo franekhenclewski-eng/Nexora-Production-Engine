@@ -1,14 +1,24 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { childEnvironment, knownSecrets, makeRunFolder, redact, runChild } from "./child.js";
+import { childEnvironment, findProgram, knownSecrets, makeRunFolder, redact, runChild } from "./child.js";
 import type { ChildResult, Env } from "./child.js";
 import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, makeFolder, METADATA_FILE, openProjectsRoot, plainFile, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
 
 /** Age after which the folders of a run count as left behind when its process cannot be looked up from here. */
 const LEFT_BEHIND_MS = 24 * 3_600_000;
+
+/**
+ * Git by its path, found before any code of a project runs: the folder of programs that a project gets is one it can write
+ * to, and what it puts there in the place of Git would vouch for the project.
+ */
+export function findGit(source: Env): string {
+  const git = findProgram("git", source);
+  if (git === undefined) throw new ProjectError("GIT_MISSING", "Git is needed to make a project and was not found");
+  return git;
+}
 
 /** Characters and names that some file system refuses, or reads as another path. */
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
@@ -78,7 +88,10 @@ export interface ProjectWorkspace {
   write(path: string, content: string | Uint8Array, options?: { executable?: boolean }): void;
   /** Keeps a text, redacted, as `<name>.log` in the results of the run. */
   keepLog(name: string, text: string): void;
-  /** Runs a program (npm, node, git or one of the system) in the project's folder with an environment of its own. */
+  /**
+   * Runs a program (npm, node, git or one of the system) in the project's folder with an environment of its own. "git" is
+   * the engine's, whatever the project's programs have put into their folders.
+   */
   run(file: string, args: readonly string[], options: RunOptions): Promise<ChildResult>;
 }
 
@@ -99,7 +112,6 @@ export interface CreateProjectOptions<T> {
 
 export interface CreatedProject<T> {
   path: string;
-  files: readonly string[];
   warnings: readonly string[];
   /** Folder with the logs of the run; undefined when it wrote none or they could not be kept. */
   results: string | undefined;
@@ -276,6 +288,16 @@ function keepResults(logs: ReadonlyMap<string, string>, state: string, slug: str
   }
 }
 
+/** Tells a folder from one that was made in its place: a new one can have the inode of the old one, but is changed later. */
+function identityOf(folder: string): string | undefined {
+  try {
+    const { dev, ino, ctimeMs } = lstatSync(folder);
+    return `${dev} ${ino} ${ctimeMs}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Makes a project in a temporary folder next to its place and moves it there in one step, only when `build` has
  * finished. Whatever stands at the place is never changed; an empty folder is used. Rejects with a ProjectError, and then
@@ -286,6 +308,7 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   assertSlug(slug);
   const root = openProjectsRoot(options.projectsRoot, { create: true, home });
   assertFree(root.path, slug, planDigest);
+  const git = findGit(source);
 
   const secrets = knownSecrets(source);
   const state = makeFolder(join(root.path, STATE_FOLDER));
@@ -322,7 +345,7 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
     async run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
       assertInPlace(project);
       const environment = { ...childEnvironment({ folder, source, home, network }), ...env };
-      const result = await runChild(file, args, { cwd: project, env: environment, timeoutMs, signal, secrets, input });
+      const result = await runChild(file === "git" ? git : file, args, { cwd: project, env: environment, timeoutMs, signal, secrets, input });
       if (log !== undefined) logs.set(log, result.output);
       return result;
     },
@@ -347,10 +370,13 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
     error = thrown;
   }
   // When another run has made the project meanwhile, the last results are and stay those of that run.
-  const results = made === undefined && isGenerated(join(root.path, slug)) ? undefined : keepResults(logs, state, slug);
+  const kept = made === undefined && isGenerated(join(root.path, slug)) ? undefined : keepResults(logs, state, slug);
+  const identity = kept === undefined ? undefined : identityOf(kept);
   // The record goes last: without it nobody would find the other folder.
   const left = remove(folder) && remove(own) ? [] : [`Not everything of the run could be removed: ${folder}, ${own}`];
-  if (made !== undefined) return { ...made, files, warnings: [...root.warnings, ...left], results };
+  // Removing the packages takes seconds, in which another run can have put its results there.
+  const results = kept !== undefined && identity !== undefined && identityOf(kept) === identity ? kept : undefined;
+  if (made !== undefined) return { ...made, warnings: [...root.warnings, ...left], results };
 
   const stopped = signal?.aborted === true;
   const code = stopped ? "STOPPED" : error instanceof ProjectError ? error.code : "BUILD_FAILED";

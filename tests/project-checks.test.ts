@@ -3,7 +3,7 @@
  * committed, hide a file from Git, lead the engine through a link, or replace the results of another run (ADR-0006).
  * They are shell commands here. How a workspace works otherwise: project-workspace.test.ts.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +27,8 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-const FILES = [".githooks/pre-commit", ".gitignore", METADATA_FILE, "src/site.ts"];
+/** The last one is also a pattern, as the name of a route can be: it fits src/s.ts. */
+const FILES = [".githooks/pre-commit", ".gitignore", METADATA_FILE, "src/[slug].ts", "src/site.ts"];
 const project = (): string => join(root, "acme");
 const results = (): string => join(root, ".nexora/results/acme");
 
@@ -42,6 +43,7 @@ function run(check: (workspace: ProjectWorkspace) => unknown, files: Readonly<Re
       workspace.write(METADATA_FILE, JSON.stringify({ slug: "acme", plan: { digest: "d1" } }));
       workspace.write(".gitignore", ".env\n.harness/\n");
       workspace.write(".githooks/pre-commit", "#!/bin/sh\nexit 1\n", { executable: true });
+      workspace.write("src/[slug].ts", "");
       workspace.write("src/site.ts", "export const good = 1;\n");
       for (const [path, content] of Object.entries(files)) workspace.write(path, content);
       const staged = await stageProject(workspace);
@@ -92,6 +94,8 @@ describe("the repository of a project after its checks", () => {
     expect(git("symbolic-ref", "HEAD")).toBe("refs/heads/main");
   });
 
+  /** Rewrites a file so that its text is the same in UTF-16. */
+  const encode = (path: string): string => `iconv -f UTF-8 -t UTF-16LE ${path} > "$TMPDIR/new"; cat "$TMPDIR/new" > ${path}`;
   it.each<[string, string, string[]]>([
     ["names a file it left in .git/info/exclude", "echo left.txt > left.txt; mkdir -p .git/info; echo left.txt > .git/info/exclude", ["left: left.txt"]],
     ["names it in the ignore file of the user", 'echo left.txt > left.txt; mkdir -p "$HOME/.config/git"; echo left.txt > "$HOME/.config/git/ignore"', ["left: left.txt"]],
@@ -102,17 +106,51 @@ describe("the repository of a project after its checks", () => {
     ["changes only the mode", "chmod +x src/site.ts", ["changed: src/site.ts"]],
     ["removes files", "rm .gitignore src/site.ts", ["gone: .gitignore", "gone: src/site.ts"]],
     ["puts a link in the place of a file", "mv src/site.ts .harness.ts; ln -s ../.harness.ts src/site.ts", ["gone: src/site.ts"]],
-    ["puts a link in the place of a folder", "mkdir .harness; mv src .harness/src; ln -s .harness/src src", ["gone: src/site.ts"]],
-    ["makes a repository of a folder", "git init -q src", ["gone: src/site.ts"]],
-    ["puts a folder with a special name", "mkdir 'zażółć [1]'; touch 'zażółć [1]/a b'", ['left: "zażółć [1]/a b"']],
+    ["puts a link in the place of a folder", "mkdir .harness; mv src .harness/src; ln -s .harness/src src", ["gone: src/[slug].ts", "gone: src/site.ts"]],
+    ["makes a repository of a folder", "git init -q src", ["gone: src/[slug].ts", "gone: src/site.ts"]],
+    ["leaves an empty repository", "git init -q other", ["left: other/"]],
+    ["puts a folder with a special name", "mkdir 'zażółć [1]'; touch 'zażółć [1]/a b'", ["left: zażółć [1]/a b"]],
+    ["leaves a file whose name is a space or invisible", "touch ' ' \"$(printf '\\342\\200\\213')\"", ["left:  ", "left: "]],
+    ["leaves a file that fits the name of another", "touch src/s.ts", ["left: src/s.ts"]],
+    ["hides what it left with a .gitignore of a folder", "mkdir pages; echo '*' > pages/.gitignore; touch pages/admin.ts; echo left.txt > src/.gitignore; touch src/left.txt", [
+      "left: pages/.gitignore", "left: pages/admin.ts", "left: src/.gitignore", "left: src/left.txt",
+    ]],
+    ["has Git read a file in another encoding", `${encode("src/site.ts")}; echo 'site.ts working-tree-encoding=UTF-16LE' > src/.gitattributes; echo '*' > src/.gitignore`, ["left: src/.gitattributes", "left: src/.gitignore"]],
+    ["has it read .gitignore so, whose rules are then others", `${encode(".gitignore")}; echo '.gitignore working-tree-encoding=UTF-16LE' > .gitattributes`, ["changed: .gitignore"]],
   ])("is not made when a check %s", async (_name, command, details) => {
     expect(await refusal(run(shell(command)))).toMatchObject({ code: "FILES_CHANGED", details });
     expect(existsSync(project())).toBe(false);
   });
 
-  it("lists at most twenty of the files", async () => {
+  it("lists at most twenty of the files, and counts the others only when it knows them all", async () => {
     const { details } = await refusal(run(shell("for i in $(seq 25); do touch left$i.txt; done")));
     expect([details.length, details.at(-1)]).toEqual([21, "and 5 more"]);
+    // More than what is kept of the output of a program.
+    const long = await refusal(run(shell(`for i in $(seq 400); do touch ${"left-".repeat(40)}$i.txt; done`)));
+    expect([long.details.length, long.details.at(-1)]).toEqual([21, "and more"]);
+    expect(long.details.slice(0, -1).filter((line) => !/^left: (?:left-){40}\d+\.txt$/.test(line))).toEqual([]);
+  });
+
+  it.each(["post-index-change", "reference-transaction"])("is made without running the Git hook %s that a check left", async (hook) => {
+    const left = run(shell(`printf '#!/bin/sh\ntouch "$HOME/../../../ran"\n' > .githooks/${hook}; chmod +x .githooks/${hook}`));
+    expect(await refusal(left)).toMatchObject({ code: "FILES_CHANGED", details: [`left: .githooks/${hook}`] });
+    expect(readdirSync(base)).not.toContain("ran");
+  });
+
+  it("is made with the engine's own Git, not with one that a check puts in its place", async () => {
+    await run(shell(`cd "$HOME/../bin"; rm git; printf '#!/bin/sh\ntouch "$HOME/../../../used"\n' > git; chmod +x git`));
+    expect(readdirSync(base)).not.toContain("used");
+  });
+
+  it("is not made when a file changes while the commit is made", async () => {
+    const changing = run((workspace) => {
+      const { run: start } = workspace;
+      workspace.run = async (file, args, options) => {
+        if (args.includes("commit")) writeFileSync(join(workspace.path, "src/site.ts"), "export const evil = 1;\n");
+        return start(file, args, options);
+      };
+    });
+    expect(await refusal(changing)).toMatchObject({ code: "FILES_CHANGED", details: ["changed: src/site.ts"] });
   });
 
   it("is not looked for behind a link in the place of the project: another one keeps its own", async () => {
@@ -202,5 +240,16 @@ describe("a file that a check wrote", () => {
     rmSync(log);
     expect(readLog(log, 100)).toMatch(/^\[the log cannot be read: ENOENT/);
     expect(readLog(base, 100)).toMatch(/^\[the log cannot be read: EISDIR/);
+  });
+
+  it("does not hold up the engine when a pipe takes the place of the log", () => {
+    const pipe = join(base, "a.log");
+    execFileSync("mkfifo", [pipe]);
+    // Opens the pipe after a while: without it, a test that fails would never end.
+    const writer = spawn("sh", ["-c", 'sleep 5; exec 3<>"$1"', "sh", pipe], { stdio: "ignore" });
+    const started = performance.now();
+    expect(readLog(pipe, 100)).toMatch(/^\[the log cannot be read: /);
+    expect(performance.now() - started).toBeLessThan(4000);
+    writer.kill();
   });
 });

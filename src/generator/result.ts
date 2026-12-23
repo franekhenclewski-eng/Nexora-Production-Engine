@@ -123,12 +123,13 @@ export const GenerationResultSchema = z
     ({ status, dryRun, problem, commit, destination, checks, warnings }) => {
       const checked = eachOnce(checks, PROJECT_CHECKS) && checks.every((check) => check.status === "passed");
       const made = !dryRun && problem === null && commit !== null && destination?.created === true && checked;
+      const none = commit === null && destination?.created !== true;
       const agrees: Record<GenerationStatus, boolean> = {
         generated: made && warnings.length === 0,
         "generated-with-warnings": made && warnings.length > 0,
-        "would-generate": dryRun && problem === null,
-        blocked: problem !== null,
-        failed: problem !== null,
+        "would-generate": none && dryRun && problem === null,
+        blocked: none && problem !== null,
+        failed: none && problem !== null,
       };
       return agrees[status];
     },

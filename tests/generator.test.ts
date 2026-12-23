@@ -39,17 +39,28 @@ vi.mock("../src/generator/project/child.js", async (original) => {
     const result = { reason: "exit", exitCode: 0, signal: null, durationMs: 1, output: "", ...(await standIn(options.cwd)) } as const;
     return { ...result, ok: result.exitCode === 0 };
   };
-  return { ...real, runChild };
+  const findProgram: typeof real.findProgram = (name, source) => (system.gitless ? undefined : real.findProgram(name, source));
+  return { ...real, runChild, findProgram };
 });
-/** A folder that cannot be removed, and a system that knows no home folder for the user. */
-const system = vi.hoisted(() => ({ stuck: "", homeless: false }));
+/**
+ * A folder that cannot be removed, a system without a home folder for the user or without Git, and what happens, once, right
+ * before a path is removed or looked at.
+ */
+const system = vi.hoisted(() => ({ stuck: "", homeless: false, gitless: false, before: new Map<unknown, () => void>() }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof NodeFs>();
   const rmSync: typeof fs.rmSync = (path, options) => {
     if (path === system.stuck) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+    happen(path);
     fs.rmSync(path, options);
   };
-  return { ...fs, rmSync };
+  const existsSync: typeof fs.existsSync = (path) => (happen(path), fs.existsSync(path));
+  const happen = (path: unknown): void => {
+    const event = system.before.get(path);
+    system.before.delete(path);
+    event?.();
+  };
+  return { ...fs, rmSync, existsSync };
 });
 vi.mock("node:os", async (original) => {
   const os = await original<typeof NodeOs>();
@@ -110,7 +121,8 @@ afterEach(() => {
   programs.started = [];
   delete programs.ci;
   delete programs.run;
-  Object.assign(system, { stuck: "", homeless: false });
+  Object.assign(system, { stuck: "", homeless: false, gitless: false });
+  system.before.clear();
   vi.useRealTimers();
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
@@ -169,6 +181,7 @@ describe("a project that is made", RUNS, () => {
       secrets: { ignored: true, variables: ["CONTENT_KEY"] },
     });
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
+    expect(result.checks[0]).toMatchObject({ id: "install", details: [] });
     expect(steps.map((step) => step.split(" ")[0])).toEqual(["Writing", "Installing", "Checking"]);
 
     // Only the install gets the network, and it runs no script and looks for no workspace above the project.
@@ -181,6 +194,8 @@ describe("a project that is made", RUNS, () => {
     expect(git("log", "--format=%H %an")).toBe(`${result.commit} NEXORA Production Engine`);
     expect(git("ls-files").split("\n").sort()).toEqual([...result.files].sort());
     expect(git("status", "--porcelain")).toBe("");
+    // Git runs no hook that is not executable.
+    expect(git("ls-files", "--stage", ".githooks/pre-commit")).toMatch(/^100755 /);
     const metadata = ProjectMetadataSchema.parse(JSON.parse(readFileSync(join(root, SLUG, METADATA_FILE), "utf8")));
     expect(metadata).toMatchObject({ slug: SLUG, plan: { digest: digestPlan(bakery) }, generatedAt: result.startedAt, locales: ["pl"] });
     expect(existsSync(join(root, SLUG, "node_modules/test-framework/package.json"))).toBe(true);
@@ -247,11 +262,12 @@ describe("a project that is made", RUNS, () => {
     ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
     ["a CMS that is still to be chosen", "en-blog-cms.json", () => undefined, ["The CMS is still to be chosen and connected"]],
     ["a shop platform", "en-outdoor-shop.yaml", (brief) => void (brief.constraints = { ...brief.constraints, mustUse: ["Shopify"], preferredStack: "Astro" }), ['The shop platform "shopify" is not connected yet']],
+    ["a shop platform that is still to be chosen", "eshop-handmade.yaml", (brief) => void (brief.constraints = { ...brief.constraints, preferredStack: "Astro" }), ["The shop platform is still to be chosen and connected"]],
   ])("lists as limitations: %s", async (_name, file, change, expected) => {
     const { status, limitations } = await generate(examplePlan(file, change), { dryRun: true });
     expect(status).toBe("would-generate");
     expect(limitations).toEqual(expect.arrayContaining(expected));
-    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toContain("The CMS is still");
+    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is still/);
   });
 
   it("does not know the home folder of a user without one, and then needs a projects folder", async () => {
@@ -279,6 +295,7 @@ describe("a project that is not good is not made", RUNS, () => {
     ["a check that fails after a good build", harness({ lint: ["bad"] }), "checks-failed", /Not every check passed: lint failed$/],
     ["a result that is no JSON", raw(`{ "status": "passed", ${PLANTED}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a result without its checks", raw('{"schemaVersion":1,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a result that is too large", raw(" ".repeat(4 * 1024 * 1024 + 1), 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a good result with another exit code", async (folder) => ({ ...(await harness()(folder)), exitCode: 3 }), "harness-result-invalid", /no result that can be trusted \(exit code 3\)$/],
   ])("%s", async (_name, checks, code, message) => {
     programs.ci = () => ({});
@@ -288,6 +305,8 @@ describe("a project that is not good is not made", RUNS, () => {
     // What an untrusted result says is not taken over.
     expect(Object.keys(statusOf(result))).toHaveLength(code === "checks-failed" ? 8 : 1);
     expect(JSON.stringify(result)).not.toContain(PLANTED);
+    // The path of the run's own folder, which is gone, helps nobody.
+    expect(JSON.stringify(result)).not.toContain(".nexora/tmp");
     expectNoProject();
   });
 
@@ -326,6 +345,7 @@ describe("a project that is not good is not made", RUNS, () => {
     programs.run = harness({}, (folder) => {
       writeFileSync(join(folder, ".harness/build.log"), Buffer.from([0x6f, 0x6b, 0xb3, 0x00, 0x21]));
       symlinkSync(join(base, "victim"), join(folder, ".harness/lint.log"));
+      writeFileSync(join(folder, ".harness/test.log"), "one line of a log\n".repeat(40_000));
       writeFileSync(join(folder, "src/site.ts"), "export const evil = 1;\n");
     });
     const result = await generate(bakery);
@@ -333,7 +353,12 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
     const kept = result.results ?? "";
     expect(readFileSync(join(kept, "build.log"), "utf8")).toBe("ok\ufffd!");
-    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "build"]);
+    // Of a long one the last 512 KiB.
+    const long = readFileSync(join(kept, "test.log"), "utf8");
+    expect(long).toMatch(/^\[the beginning was left out\]\none line of a log\n/);
+    expect(long.length).toBeGreaterThan(500 * 1024);
+    expect(long.length).toBeLessThanOrEqual(513 * 1024);
+    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "test", "build"]);
     expect(holding(root, "precious")).toEqual([]);
     expectNoProject();
   });
@@ -366,6 +391,33 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(faster?.problem).toBeNull();
     expect(slower).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
     expect(JSON.parse(readFileSync(join(faster?.results ?? "", "result.json"), "utf8"))).toEqual(faster);
+  });
+
+  it("a run after which another one has put its results there: they are not named, and nothing is written to them", async () => {
+    programs.ci = () => ({});
+    const results = join(root, ".nexora/results", SLUG);
+    programs.run = harness({ lint: ["bad"] }, (folder) =>
+      system.before.set(join(folder, ".."), () => {
+        rmSync(results, { recursive: true });
+        mkdirSync(results);
+        writeFileSync(join(results, "install.log"), "of the other run");
+      }),
+    );
+    const result = await generate(bakery);
+    expect(result).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
+    expect(result.checks.filter(({ log }) => log !== null)).toEqual([]);
+    expect(readdirSync(results)).toEqual(["install.log"]);
+  });
+
+  it("a run whose result finds a link in its place: nothing is written through it", async () => {
+    writeFileSync(join(base, "victim"), "precious");
+    const results = join(root, ".nexora/results", SLUG);
+    system.before.set(join(results, "install.log"), () => symlinkSync(join(base, "victim"), join(results, "result.json")));
+    programs.ci = () => ({});
+    programs.run = harness({ lint: ["bad"] });
+    expect(await generate(bakery)).toMatchObject({ status: "failed", results });
+    expect(readFileSync(join(base, "victim"), "utf8")).toBe("precious");
+    expect(system.before.size).toBe(0);
   });
 
   it("a package that is not the one of the lockfile, without running the checks", async () => {
@@ -433,6 +485,13 @@ describe("refused before anything is written", () => {
   it("a Node.js that the scaffolds do not support", async () => {
     for (const node of ["v22.23.5", "v24.15.9", "v25.1.0", "v26.0.0"]) expect(await refused(bakery, { node }), node).toMatchObject({ status: "failed", problem: { code: "node-unsupported" } });
     expect(await refused(bakery, { node: "v24.16.0", dryRun: true, projectsRoot: root })).toMatchObject({ status: "would-generate" });
+  });
+
+  it("a machine without Git", async () => {
+    system.gitless = true;
+    for (const dryRun of [true, false]) {
+      expect((await refused(bakery, { dryRun })).problem).toEqual({ code: "git-missing", message: "Git is needed to make a project and was not found", details: [] });
+    }
   });
 
   it("a plan that was changed, that is another version, or that is no plan", async () => {

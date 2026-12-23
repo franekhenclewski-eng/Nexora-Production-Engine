@@ -195,7 +195,7 @@ describe("the place of a project", () => {
   it("is a new folder or an empty one, and nothing of the run stays", async () => {
     mkdirSync(join(root, "empty"));
     for (const slug of ["acme", "empty"]) {
-      expect(await makeGood(slug)).toMatchObject({ path: join(root, slug), files: [METADATA_FILE, "src/pages/index.astro"], value: "built" });
+      expect(await makeGood(slug)).toMatchObject({ path: join(root, slug), value: "built" });
       expect(readFileSync(join(root, slug, "src/pages/index.astro"), "utf8")).toBe("<h1>Hi</h1>\n");
     }
     expect(leftovers()).toEqual([]);

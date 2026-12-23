@@ -228,13 +228,15 @@ not refused for another reason is refused as `framework-unsupported`.
 
 1. `loadPlanFile` reads the file and `verifyPlan` plans the embedded brief again and compares.
 2. `resolveStack` finds the scaffold, or refuses the plan (below).
-3. The Node.js version, the projects folder and the place of the project are checked, `renderScaffold` makes the files in
-   memory, and their paths are checked as the workspace checks them. **A dry run ends here; nothing was written.**
+3. The Node.js version, Git, the projects folder and the place of the project are checked, `renderScaffold` makes the files
+   in memory, and their paths are checked as the workspace checks them. **A dry run ends here; nothing was written.**
 4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
    files, `npm ci`.
 5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
 6. Remove `.git`, which the checks could write to, make and stage it again, and compare the ids of the two trees. Commit, check
-   that no file is left over, and move the project to its place in one step.
+   that no file is left over, and move the project to its place in one step. The engine starts the Git it found before the
+   install, without hooks, and only the `.gitignore` in the root of the project says what may be left: the checks could have
+   replaced the first, or added to the others.
 
 `resolveStack` reads only ids and closed values of the plan. The first reason that applies refuses it:
 
@@ -257,7 +259,7 @@ Any other hosting lets the project be made, and the result says what is known of
 | `not-chosen` | The brief gives no hosting | limitation |
 | `unconfirmed` | The hosting may not run the server the site needs, or the brief does not settle on one | warning |
 
-The answer does not depend on the machine: the Node.js version (24, from 24.16 on) is looked at only afterwards.
+The answer does not depend on the machine: the Node.js version (24, from 24.16 on) and Git are looked at only afterwards.
 
 **A scaffold** (`src/generator/scaffold.ts`) is an id, a version and lists of template folders, of which a later one wins.
 Every file in these folders goes into every project, so a test compares them with what Git tracks.
@@ -269,7 +271,8 @@ and `_eslint.config.js`.
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The engine follows no
-link in what the checks wrote. A result does not contradict itself: its schema ties the status to the other fields.
+link in what the checks wrote, and keeps at most the last 512 KiB of each of their logs. A result does not contradict itself:
+its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
@@ -363,10 +366,10 @@ generated project, and part of the completion condition of Stage II Part I.**
 | Workspace | `nexora generate` makes a project next to its place in `~/nexora-projects/<slug>/` and moves it there in one step. The folder can be another one (`--projects-root`), but not inside a checkout of the engine, below a `package.json` that cannot be read (it may be the engine's) or in another project. What exists is never replaced, except an empty folder. The brief and the plan stay in `out/projects/<slug>/` | The scaffolds, which install and build without this repository |
 | Artifacts | `plan --out` replaces only a plan of the same project. The workspace writes only new files below the project; an absolute path, `..`, a link on the way, `.git`, a secret file, and a project with a link that leaves it at any step or leads to nothing, are refused | — |
 | Access across projects | A run for one project cannot write to another or to this repository; a test shows it for the files the generator writes and for npm and Git with an environment that points there. This is no sandbox: the code of a project runs as the same user. The agents' file tools and Bash are not limited to a folder | — |
-| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks, so nothing they did to `.git` or in the run's home counts: a file that the install or a check changed, or left and `.gitignore` does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
+| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks, so nothing they did to `.git`, to the hooks or in the folders of the run counts: a file that the install or a check changed, or left and the `.gitignore` of the scaffold does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
 | Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name or in an address, and whatever a brief would be refused for; where the end of a secret is not clear, its whole line goes | Each project has its own ignored `.env` and a committed `.env.example` without values |
 | Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. Of the brief only the name and the languages of the site reach a project | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that wrote one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it | — |
+| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that wrote one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it. A result names them only while they are its own | — |
 | Guard rails | They cover this repository only (NX-AUD-008); a project's Git uses the hooks in its own `.githooks/` | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of

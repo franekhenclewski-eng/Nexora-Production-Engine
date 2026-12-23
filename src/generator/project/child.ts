@@ -12,9 +12,15 @@ const PASSED = ["LANG", "LC_ALL", "LC_CTYPE", "TZ", "HARNESS_BROWSER"];
 /** Only for the install: a proxy's address may hold a password, and the install runs no code of a package. */
 const NETWORK = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR"];
 
-/** The first program of that name on the PATH, not from a node_modules folder: npm puts those of the engine there. */
-function findProgram(name: string, path = ""): string | undefined {
-  for (const folder of path.split(delimiter)) {
+/** Folders of the system's own programs, which every program of a project finds. */
+const SYSTEM_PATH = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter);
+
+/**
+ * The first program of that name next to node, on the engine's PATH or among those of the system. Not from a node_modules
+ * folder: npm puts those of the engine there.
+ */
+export function findProgram(name: string, source: Env): string | undefined {
+  for (const folder of [dirname(process.execPath), source["PATH"] ?? "", SYSTEM_PATH].join(delimiter).split(delimiter)) {
     if (!isAbsolute(folder) || /\/node_modules\//.test(`${folder}/`)) continue;
     try {
       accessSync(join(folder, name), constants.X_OK);
@@ -35,7 +41,7 @@ export function makeRunFolder(folder: string, source: Env): void {
   for (const path of [folder, join(folder, "home"), join(folder, "tmp"), join(folder, "bin")]) mkdirSync(path, { mode: 0o700 });
   symlinkSync(process.execPath, join(folder, "bin", "node"));
   for (const name of ["npm", "npx", "git"]) {
-    const program = findProgram(name, `${dirname(process.execPath)}${delimiter}${source["PATH"] ?? ""}`);
+    const program = findProgram(name, source);
     if (program !== undefined) symlinkSync(program, join(folder, "bin", name));
   }
 }
@@ -85,7 +91,7 @@ export function childEnvironment({ folder, source, home, network }: ChildEnviron
   const registry = source["npm_config_registry"] ?? "";
   const env: Env = {
     ...Object.fromEntries([...PASSED, ...(network ? NETWORK : [])].map((name) => [name, source[name]])),
-    PATH: [join(folder, "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter),
+    PATH: [join(folder, "bin"), SYSTEM_PATH].join(delimiter),
     HOME: join(folder, "home"),
     TMPDIR: join(folder, "tmp"),
     PLAYWRIGHT_BROWSERS_PATH: isAbsolute(chosen) ? chosen : browsers !== undefined && existsSync(browsers) ? browsers : undefined,
@@ -166,13 +172,16 @@ export function redact(text: string, secrets: readonly string[]): string {
   return lines.join("\n");
 }
 
+/** The first line of an output whose beginning is gone. */
+export const BEGINNING_LEFT_OUT = "[the beginning was left out]";
+
 /**
  * The end of an output as text, whatever its bytes are. When the beginning is left out, the rest of its line is, too: it
  * may begin in the middle of a secret that is then not recognized.
  */
 function endOf(output: Buffer, maxBytes: number, cut: boolean): string {
   const text = output.subarray(-maxBytes).toString("utf8");
-  return cut ? `[the beginning was left out]\n${text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : text.slice(4096)}` : text;
+  return cut ? `${BEGINNING_LEFT_OUT}\n${text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : text.slice(4096)}` : text;
 }
 
 /** The end of a log that a program of a project wrote, not redacted; or why it cannot be read, as a log that is missing says nothing. */

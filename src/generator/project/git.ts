@@ -1,7 +1,7 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { firstOf } from "../../report/markdown.js";
-import { howItEnded } from "./child.js";
+import { BEGINNING_LEFT_OUT, howItEnded } from "./child.js";
 import { atFileSystem, plainFile, ProjectError } from "./root.js";
 import { assertInPlace } from "./workspace.js";
 import type { ProjectWorkspace } from "./workspace.js";
@@ -15,9 +15,12 @@ const HOOKS_FOLDER = ".githooks";
 /** Most files that a problem names. */
 const MAX_LISTED_FILES = 20;
 
-/** Runs Git in the project and returns its output. `answers`: exit codes besides 0 that are an answer, not a failure. */
+/**
+ * Runs Git in the project and returns its output. No hook runs, as a check can leave one in the project's own folder of
+ * hooks. `answers`: exit codes besides 0 that are an answer, not a failure.
+ */
 async function git(workspace: ProjectWorkspace, args: readonly string[], { input, answers = [] }: { input?: string; answers?: readonly number[] } = {}): Promise<string> {
-  const result = await workspace.run("git", ["-c", "core.quotePath=false", ...args], {
+  const result = await workspace.run("git", ["-c", "core.quotePath=false", "-c", "core.hooksPath=/dev/null", ...args], {
     timeoutMs: 60_000,
     input,
     env: {
@@ -38,10 +41,14 @@ async function git(workspace: ProjectWorkspace, args: readonly string[], { input
   return result.output.trimEnd();
 }
 
-/** What is staged: the id of its tree, which decides, and a line per file with its mode, id and path, to name what differs. */
+/** What is staged. */
 export interface Staged {
+  /** The id of its tree, which decides. */
   readonly tree: string;
+  /** A line per file with its mode, id and path, to name what differs. */
   readonly files: readonly string[];
+  /** The project's .gitignore as it stands in the folder; undefined without one. Git may stage a file in another encoding. */
+  readonly rules: string | undefined;
 }
 
 /** Makes a new repository on `main`, with the project's own hooks, and stages those files of the scaffold that still stand. */
@@ -52,7 +59,8 @@ async function stage(workspace: ProjectWorkspace): Promise<Staged> {
   // By name, so that a file the scaffold did not write stays out; by force, so that a changed .gitignore hides nothing.
   await git(workspace, ["add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: standing.map((file) => `:(literal)${file}`).join("\0") });
   const files = (await git(workspace, ["ls-files", "--stage"])).split("\n");
-  return { tree: await git(workspace, ["write-tree"]), files };
+  const rules = standing.includes(".gitignore") ? readFileSync(join(workspace.path, ".gitignore"), "latin1") : undefined;
+  return { tree: await git(workspace, ["write-tree"]), files, rules };
 }
 
 /** Those of the paths that the project's own .gitignore covers; that of the user or the machine does not count. */
@@ -72,6 +80,15 @@ export async function stageProject(workspace: ProjectWorkspace): Promise<Staged>
   return staged;
 }
 
+/** The files that are neither staged nor covered by the .gitignore in the root; one in a folder is itself a file that is left. */
+async function leftFiles(workspace: ProjectWorkspace, { rules }: Staged): Promise<string[]> {
+  // The tag "?" before each path, so that the line of a name that is not printed is not empty.
+  const output = await git(workspace, ["ls-files", "-t", "--others", ...(rules === undefined ? [] : ["--exclude-from=.gitignore"])]);
+  if (output === "") return [];
+  const lines = output.split("\n").map((line) => line.replace(/^\? ?/, "left: "));
+  return lines[0] === BEGINNING_LEFT_OUT ? [...lines.slice(1, MAX_LISTED_FILES + 1), "and more"] : firstOf(lines, MAX_LISTED_FILES);
+}
+
 /**
  * Makes the first commit and returns its id. The checks could write to the .git folder, so it goes, with every commit,
  * setting, branch and ignore rule they left in it, and the repository is made again. Fails when the install or the checks
@@ -79,7 +96,7 @@ export async function stageProject(workspace: ProjectWorkspace): Promise<Staged>
  */
 export async function commitProject(workspace: ProjectWorkspace, before: Staged): Promise<string> {
   const refuse = (details: string[]): never => {
-    throw new ProjectError("FILES_CHANGED", "The install or a check changed generated files, or left files that .gitignore does not cover", { details: firstOf(details, MAX_LISTED_FILES) });
+    throw new ProjectError("FILES_CHANGED", "The install or a check changed generated files, or left files that .gitignore does not cover", { details });
   };
   assertInPlace(workspace.path);
   atFileSystem("Cannot remove the .git folder that the checks could write to", () => rmSync(join(workspace.path, ".git"), { recursive: true, force: true }));
@@ -87,10 +104,13 @@ export async function commitProject(workspace: ProjectWorkspace, before: Staged)
   if (now.tree !== before.tree) {
     const lineOf = ({ files }: Staged, path: string): string | undefined => files.find((line) => line.endsWith(`\t${path}`));
     const different = workspace.files.filter((path) => lineOf(before, path) !== lineOf(now, path));
-    refuse(different.map((path) => `${lineOf(now, path) === undefined ? "gone" : "changed"}: ${path}`));
+    refuse(firstOf(different.map((path) => `${lineOf(now, path) === undefined ? "gone" : "changed"}: ${path}`), MAX_LISTED_FILES));
   }
-  await git(workspace, ["commit", "--quiet", "--no-verify", "-m", "Initial scaffold generated by NEXORA"]);
-  const status = await git(workspace, ["status", "--porcelain", "--untracked-files=all"]);
-  if (status !== "") refuse(status.split("\n").map((line) => `${line.startsWith("??") ? "left" : "changed"}: ${line.slice(3)}`));
+  if (now.rules !== before.rules) refuse(["changed: .gitignore"]);
+  await git(workspace, ["commit", "--quiet", "-m", "Initial scaffold generated by NEXORA"]);
+  const status = await git(workspace, ["status", "--porcelain", "--untracked-files=no"]);
+  if (status !== "") refuse(firstOf(status.split("\n").map((line) => `changed: ${line.slice(3)}`), MAX_LISTED_FILES));
+  const left = await leftFiles(workspace, now);
+  if (left.length > 0) refuse(left);
   return git(workspace, ["rev-parse", "HEAD"]);
 }

@@ -12,7 +12,7 @@ import { howItEnded, knownSecrets, readLog, redact } from "./project/child.js";
 import type { ChildResult, Env } from "./project/child.js";
 import { commitProject, ignoredFiles, stageProject } from "./project/git.js";
 import { assertFree, METADATA_FILE, openProjectsRoot, plainFile, ProjectError } from "./project/root.js";
-import { createProject, projectPaths } from "./project/workspace.js";
+import { createProject, findGit, projectPaths } from "./project/workspace.js";
 import type { ProjectWorkspace } from "./project/workspace.js";
 import { renderScaffold } from "./render.js";
 import type { RenderedFile } from "./render.js";
@@ -24,8 +24,10 @@ import { resolveStack } from "./stack.js";
 
 const INSTALL_LIMIT_MS = 10 * 60_000;
 const HARNESS_LIMIT_MS = 10 * 60_000;
-/** Largest result of the harness that is read, and how much of the end of a log. */
-const MAX_HARNESS_FILE_BYTES = 4 * 1024 * 1024;
+/** Largest result of the harness that is read. */
+const MAX_HARNESS_RESULT_BYTES = 4 * 1024 * 1024;
+/** How much of the end of a log of the harness is kept: to redact a MiB of short lines takes seconds. */
+const MAX_HARNESS_LOG_BYTES = 512 * 1024;
 /** Longest detail in a result, which is printed: a line of a program can be as long as its whole output. */
 const MAX_DETAIL_LENGTH = 500;
 /** Where the harness of a project writes, relative to the project. */
@@ -89,7 +91,9 @@ function limitationsOf({ features, stack: { cms, cmsId, commerceId }, profile: {
   return [
     `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
     ...(cmsId !== null ? [`The CMS "${cmsId}" is not connected yet`] : cms !== null ? ["The CMS is still to be chosen and connected"] : []),
-    ...(commerceId !== null ? [`The shop platform "${commerceId}" is not connected yet`] : []),
+    ...(commerceId !== null
+      ? [`The shop platform "${commerceId}" is not connected yet`]
+      : capabilities.includes("e-commerce") ? ["The shop platform is still to be chosen and connected"] : []),
   ];
 }
 
@@ -104,7 +108,7 @@ function harnessResult(workspace: ProjectWorkspace, exitCode: number | null): Re
   const name = `${HARNESS_FOLDER}/result.json`;
   const at = plainFile(workspace.path, name);
   if (at === undefined) return { ok: false, problems: [`${name} is missing, or a link stands in its place`] };
-  const file = readTextFile(at, { what: "Harness result", maxBytes: MAX_HARNESS_FILE_BYTES });
+  const file = readTextFile(at, { what: "Harness result", maxBytes: MAX_HARNESS_RESULT_BYTES });
   return file.ok ? readHarnessResult(file.text, exitCode) : { ok: false, problems: [file.error.replace(at, name)] };
 }
 
@@ -119,7 +123,7 @@ async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgr
   const verify = await workspace.run("npm", ["run", "verify"], { timeoutMs: HARNESS_LIMIT_MS, log: "verify" });
   for (const id of HARNESS_CHECKS) {
     const at = plainFile(workspace.path, `${HARNESS_FOLDER}/${id}.log`);
-    if (at !== undefined) workspace.keepLog(id, readLog(at, MAX_HARNESS_FILE_BYTES));
+    if (at !== undefined) workspace.keepLog(id, readLog(at, MAX_HARNESS_LOG_BYTES));
   }
   const how = endingOf(verify, HARNESS_LIMIT_MS);
   if (verify.reason !== "exit") throw new GenerationProblem("checks-not-finished", `The checks did not finish (${how})`, lastLines(verify));
@@ -193,6 +197,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     const { scaffold, hosting } = resolution;
     result.scaffold = { id: scaffold.id, version: scaffold.version };
     assertNode(node);
+    findGit(source);
 
     const root = openProjectsRoot(projectsRoot, { create: false, home });
     result.destination = { path: join(root.path, slug), created: false };

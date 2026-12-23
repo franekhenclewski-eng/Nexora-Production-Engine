@@ -162,6 +162,11 @@ describe("renderScaffold", () => {
     expect({ frameworkVersion, variables }).toEqual({ frameworkVersion: "1.2.3", variables: ["CONTENT_KEY"] });
   });
 
+  it("reads the version of the framework also from the dependencies", () => {
+    const manifest = JSON.stringify({ dependencies: { "test-framework": "4.5.6" }, devDependencies: { other: "1.0.0" } });
+    expect(renderScaffold(testScaffold(join(base, "runtime"), { "package.json": manifest }), planOf()).frameworkVersion).toBe("4.5.6");
+  });
+
   it("names the package after the slug, in both files, and changes nothing else in them", () => {
     const files = rendered(planOf({ name: "Piekarnia Złoty Kłos" }));
     const slug = "piekarnia-zloty-klos";
@@ -335,7 +340,6 @@ describe("the result of a generation", () => {
     const problem = { code: "x", message: "y", details: [] };
     for (const change of [{ checks: failed }, { checks: GENERATED.checks.slice(1) }, { commit: null }, { destination: null }, { destination: { path: "/x", created: false } }, { problem }]) {
       expect(valid(change), JSON.stringify(change)).toBe(false);
-      expect(valid({ ...change, problem, status: "failed" }), JSON.stringify(change)).toBe(true);
     }
     for (const status of ["failed", "blocked", "would-generate"] as const) expect(valid({ status })).toBe(false);
   });
@@ -351,6 +355,8 @@ describe("the result of a generation", () => {
       { ...nothing, status: "would-generate", dryRun: true, warnings },
       { ...nothing, status: "blocked", dryRun: true, problem },
       { ...nothing, status: "failed", problem, warnings },
+      // Every check passed, and then Git or the place refused it.
+      { ...nothing, status: "failed", problem, checks: GENERATED.checks },
     ];
     const bad: Partial<GenerationResult>[] = [
       { warnings },
@@ -361,6 +367,10 @@ describe("the result of a generation", () => {
       { ...nothing, status: "blocked" },
       { ...nothing, status: "would-generate" },
       { ...nothing, status: "would-generate", dryRun: true, problem },
+      ...[{ status: "failed", problem }, { status: "blocked", problem }, { status: "would-generate", dryRun: true }].flatMap((change) => [
+        { ...nothing, ...change, commit: GENERATED.commit } as Partial<GenerationResult>,
+        { ...nothing, ...change, destination: GENERATED.destination } as Partial<GenerationResult>,
+      ]),
     ];
     expect(good.filter((change) => !valid(change))).toEqual([]);
     expect(bad.filter(valid)).toEqual([]);
@@ -371,8 +381,15 @@ describe("renderGenerationReport", () => {
   it("shows a generated project with its place, commit and checks", () => {
     const report = renderGenerationReport(GENERATED);
     expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
-    for (const part of ["`/home/me/nexora_projects/acme`", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "21.3 s", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
+    for (const part of ["- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "21.3 s", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
     expect(report).not.toMatch(/## (?:Problem|Warnings)/);
+  });
+
+  it("shows the warnings, the planning date, secrets that Git does not ignore and why a check was skipped", () => {
+    const checks = GENERATED.checks.map((check) => (check.id === "links" ? { ...check, status: "skipped" as const, details: ["there is no build"] } : check));
+    const plan = GENERATED.plan && { ...GENERATED.plan, planningDate: "2026-12-23" };
+    const report = renderGenerationReport({ ...GENERATED, status: "generated-with-warnings", warnings: ["careful"], plan, checks, secrets: { exampleFile: ".env.example", ignored: false, variables: [] } });
+    for (const part of ["> **GENERATED WITH WARNINGS** — ", "## Warnings\n\n- careful\n", "planned on 2026-12-23", "which Git does **not** ignore; it needs none yet (`.env.example`)", "links:\n\n- there is no build\n"]) expect(report).toContain(part);
   });
 
   it("never shows a failed or blocked run as a project", () => {
@@ -382,7 +399,8 @@ describe("renderGenerationReport", () => {
     expect(failed).toContain("> **FAILED** — no project was made.");
     for (const part of ["Place it would have: `/p/acme`", "| build | failed |", "build:\n\n- error in page", "Not every check passed (`checks-failed`)"]) expect(failed).toContain(part);
     expect(renderGenerationReport({ ...GENERATED, status: "blocked" })).toContain("> **BLOCKED**");
-    expect(renderGenerationReport({ ...GENERATED, status: "would-generate", dryRun: true, commit: null })).toContain("> **DRY RUN**");
+    const dry = renderGenerationReport({ ...GENERATED, status: "would-generate", dryRun: true, commit: null });
+    for (const part of ["> **DRY RUN**", "- Files it would write: 2\n"]) expect(dry).toContain(part);
     expect(failed).not.toContain("GENERATED");
   });
 

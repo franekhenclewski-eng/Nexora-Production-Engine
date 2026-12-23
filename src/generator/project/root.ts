@@ -18,6 +18,7 @@ const ENGINE_PACKAGE = "nexora-production-engine";
 
 export type ProjectErrorCode =
   | "SYSTEM_UNSUPPORTED"
+  | "GIT_MISSING"
   | "ROOT_INVALID"
   | "ROOT_IN_ENGINE"
   | "ROOT_IN_PROJECT"
