@@ -1,12 +1,18 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import type { Capability, Classification, ProjectType } from "../src/types.js";
 import { collectCapabilities, normalizeFeatures } from "../src/analysis/features.js";
-import { containsTerm, normalizeText } from "../src/knowledge/text.js";
+import { KNOWN_PLATFORMS } from "../src/knowledge/platforms.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../src/knowledge/providers.js";
+import { anyTerm, containsTerm, normalizeText, remembered } from "../src/knowledge/text.js";
 import { classifyProject } from "../src/analysis/classify.js";
 import { detectPolish, resolveLocales } from "../src/analysis/locale.js";
 import { buildProfile } from "../src/analysis/profile.js";
 import { analyzeGaps } from "../src/analysis/gaps.js";
+import { buildPlan } from "../src/plan/build.js";
 
 type BriefOverrides = Partial<Omit<ProjectBrief, "project">> & { project?: Partial<ProjectBrief["project"]> };
 
@@ -36,6 +42,76 @@ describe("normalizeText / containsTerm", () => {
     expect(containsTerm("Google Maps", ["map"])).toBe(true);
     expect(containsTerm("data mapping", ["map"])).toBe(false);
     expect(containsTerm("newsletter", ["news"])).toBe(false);
+  });
+});
+
+describe("products named by an ordinary word", () => {
+  const PRODUCTS = [...KNOWN_PLATFORMS.map(({ term }) => term), ...PAYMENT_PROVIDER_TERMS, ...BOOKING_PROVIDER_TERMS];
+  /** The product keywords found in a text, looked up one by one and as one list (which compiles another pattern). */
+  const productsIn = (text: string): string[] => {
+    const found = PRODUCTS.filter((term) => containsTerm(text, [term]));
+    expect(anyTerm(PRODUCTS).test(normalizeText(text)), text).toBe(found.length > 0);
+    return found;
+  };
+
+  it.each([
+    "Add sanity checks on form input",
+    "Sanity-test the contact form",
+    "Keep the request payload under 1 MB",
+    "Small JSON payloads",
+    "Payload size below 100 kB",
+    "Photos of the town square",
+    "Prices per square metre",
+    "Square logo and square thumbnails",
+    "Event in the square",
+    "A grid of squares",
+    "Mews house in London",
+    "Homes in a cobbled mews",
+    "Paddle tennis court",
+    "Stand-up paddle lessons",
+    "Visual acuity test",
+    "Hugo Boss collection",
+  ])("%s names no product", (text) => {
+    expect(productsIn(text)).toEqual([]);
+  });
+
+  it.each([
+    ["Sanity", "sanity"],
+    ["Sanity CMS, tested by the client", "sanity"],
+    ["Payload", "payload"],
+    ["Next.js with Payload CMS", "payload"],
+    ["Square", "square"],
+    ["Card payments with Square", "square"],
+    ["Square Point of Sale", "square"],
+    ["Mews", "mews"],
+    ["Integration with the Mews booking system", "mews"],
+    ["Paddle", "paddle"],
+    ["Acuity Scheduling", "acuity*"],
+    ["Hugo", "hugo"],
+  ])("%s still names its product", (text, term) => {
+    expect(productsIn(text)).toContain(term);
+  });
+
+  it("a constraint in ordinary words settles no CMS and no provider", () => {
+    const constraints = { mustUse: ["Sanity checks on form input", "Request payload under 1 MB", "Photos of the town square", "Mews house style"] };
+    const plan = buildPlan(makeBrief({ features: ["Blog", "Contact form"], constraints }));
+    expect(plan.stack.cms).not.toMatch(/Sanity|Payload/);
+    expect(plan.profile.capabilities).not.toEqual(expect.arrayContaining(["payments"]));
+    expect(plan.profile.capabilities).not.toEqual(expect.arrayContaining(["booking"]));
+  });
+});
+
+describe("remembered", () => {
+  it("computes each text once, and no module keeps one for longer than a call", () => {
+    const seen: string[] = [];
+    const length = remembered((text) => seen.push(text));
+    expect([length("a"), length("b"), length("a")]).toEqual([1, 2, 1]);
+    expect(seen).toEqual(["a", "b"]);
+    const src = fileURLToPath(new URL("../src/", import.meta.url));
+    const atModuleLevel = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
+      (path) => path.endsWith(".ts") && /^\S.*\bremembered\((?!compute)/m.test(readFileSync(join(src, path), "utf8")),
+    );
+    expect(atModuleLevel).toEqual([]);
   });
 });
 
