@@ -30,7 +30,6 @@ async function git(workspace: ProjectWorkspace, args: readonly string[], { input
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_ATTR_NOSYSTEM: "1",
       XDG_CONFIG_HOME: "/dev/null",
-      GIT_TERMINAL_PROMPT: "0",
       GIT_AUTHOR_NAME: TOOL.name,
       GIT_AUTHOR_EMAIL: TOOL.email,
       GIT_COMMITTER_NAME: TOOL.name,

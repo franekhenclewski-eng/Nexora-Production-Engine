@@ -2,8 +2,7 @@ import { spawn } from "node:child_process";
 import { accessSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readSync, symlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { credentialsIn, KNOWN_FORMATS, loginWithPassword, SETTING_NAMES } from "../../brief/credentials.js";
-import { FORBIDDEN_CHARACTER } from "../../brief/schema.js";
+import { KNOWN_FORMATS } from "../../brief/credentials.js";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -56,8 +55,15 @@ const decode = (text: string): string => {
   }
 };
 
-/** "user:password" or only the user, at the start of what follows the "://" of an address. */
-const loginOf = (rest: string): string | undefined => loginWithPassword(rest) ?? /^[^/@]{1,1000}(?=@)/.exec(rest)?.[0];
+/**
+ * "user:password" or only the user, at the start of what follows the "://" of an address, also with "/" or "@" in the
+ * password. "localhost:4321/@name" and "[::1]:4321/@name" are a port and a path.
+ */
+function loginOf(rest: string): string | undefined {
+  const login = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
+  if (/^[^/:]{0,200}:./.test(login) && !/^(?:\[[\da-f:.]+\]|[\w.-]+):\d{1,5}[/?#]/.test(login)) return login;
+  return /^[^/?#@]{1,1000}(?=@)/.exec(rest)?.[0];
+}
 
 /**
  * The passwords in the addresses of a value, also as they are before the encoding. The user only when no password stands
@@ -124,7 +130,7 @@ export function childEnvironment({ folder, source, home, network }: ChildEnviron
   return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== ""));
 }
 
-const SECRET_NAME = new RegExp(`token|secret|passw|passphrase|credential|cookie|jwt|(?:api|private|access)_?key|(?:^|_)(?:${SETTING_NAMES}|PAT|AUTH|DSN)(?:$|_)`, "i");
+const SECRET_NAME = /token|secret|passw|passphrase|credential|cookie|jwt|(?:api|private|access)_?key|(?:^|_)(?:pass|pwd|key|pat|auth|dsn)(?:$|_)/i;
 /** Whether a value is the place of a secret, not the secret: many secrets, too, begin with "/". */
 const isPlace = (name: string, value: string): boolean => isAbsolute(value) && (/(?:sock|file|path|dir)$/i.test(name) || existsSync(value));
 
@@ -139,117 +145,68 @@ export function knownSecrets(source: Env): string[] {
 }
 
 const REDACTED = "[redacted]";
-/** A setting: its name up to the value, which stands in quotation marks or is what `bare` matches. */
-const setting = (name: string, bare: string, flags: string): RegExp =>
-  // A value that is out already is left, so that a log inside a message, redacted again, loses no more.
-  new RegExp(String.raw`(${name}["']?[^\S\n]{0,4}[:=][^\S\n]{0,4})(?![^\S\n]{0,4}\[redacted\](?:[\s"',;)\]}]|$))(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|${bare})`, flags);
-/** The path of a page before a message, as in "/reset-password: broken link", is no name of a setting. */
-const NO_PAGE = String.raw`(?!(?<=(?:^|[\s"'(:])/(?:\S{0,200}/)?)[\w-]{1,100}:\s)`;
-/** A name in any writing that has one of the words in it. */
-const named = (words: string): string => `(?<![A-Za-z0-9_-])${NO_PAGE}[A-Za-z0-9_-]{0,64}?(?:${words})[A-Za-z0-9_-]{0,32}`;
-/** What stands before the characters of a private key in a line: an indentation, a mark, or how npm begins its lines. */
-const KEY_INDENT = String.raw`(?:npm \S{4,5} )?[^A-Za-z0-9+/=\n]{0,16}`;
-/** Secrets whose end is known, so that the rest of the line stays. Lengths are bounded: a line can be as long as the whole output. */
+/** A type of TypeScript, also "FormDataEntryValue | null", or true or false: compiler messages are full of them. */
+const TYPE = String.raw`[^\S\n]{0,16}(?:\w{1,60} \| ){0,3}(?:string|number|boolean|true|false|null|undefined|unknown|any)[^\S\n]{0,16}`;
+/** After a name: "=", ":" or a type and "=". Before ":" the end of a path is no name ("/reset-password: broken link"). */
+const INTRODUCED = String.raw`(?:=(?![=>])|(?<!/[^\s"',:;(){}=]{0,200}):(?:${TYPE}=(?![=>])|(?!${TYPE}(?:[=;,})|[\]\n]|$))))`;
+/**
+ * A name with one of the words in it, directly followed by "=" or ":" and a value in the same line: the value stands in
+ * quotation marks or is what `bare` matches. A value that is out already is left, so that a message that quotes a log
+ * loses no more when it is redacted again; not when only its beginning is out.
+ */
+const setting = (words: string, bare: string): RegExp =>
+  new RegExp(
+    String.raw`((?:${words})[A-Za-z0-9_-]{0,32}["']?[^\S\n]{0,16}${INTRODUCED}[^\S\n]{0,16})` +
+      String.raw`(?!\[redacted\](?:[\s"',;)}\]]|$))(?:"(?:[^"\\\n]|\\.)+"|'(?:[^'\\\n]|\\.)+'|["']?${bare})`,
+    "gi",
+  );
+/** Secrets by their form, each with what stays of it. Lengths are bounded: a line can be as long as the whole output. */
 const SECRET_FORMS: readonly [RegExp, string][] = [
-  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/=\\]{16,})*)/g, REDACTED],
-  // The rest of a private key whose first line was cut off: up to its last line, and lines as long as the tools make them.
-  [new RegExp(`^(?:${KEY_INDENT}[A-Za-z0-9+/=]{1,76}\\n){1,200}(?=${KEY_INDENT}-----END [A-Z ]{0,40}PRIVATE KEY)`, "gm"), `${REDACTED}\n`],
-  [new RegExp(`^${KEY_INDENT}(?![0-9a-f]+$)(?:[A-Za-z0-9+/]{64}|[A-Za-z0-9+/]{70}|[A-Za-z0-9+/]{76})$`, "gm"), REDACTED],
+  // With its last line, or with the lines below the first one that can only be a part of it.
+  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN)[\s\S]){0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|(?:(?:\s|\\n)+[A-Za-z0-9+/=]{40,})*)/g, REDACTED],
   [new RegExp(`${KNOWN_FORMATS.source}[A-Za-z0-9._~+/=-]*`, "g"), REDACTED],
-  [/\b((?:proxy-)?authorization["']?\s{0,4}[:=]\s{0,4}["']?)(?:[\w-]{1,20} {1,3})?[^\s"',]+/gi, `$1${REDACTED}`],
-  // A password can hold spaces.
-  [setting(named("passw(?:or)?d|passphrase"), String.raw`[^\n]{4,}`, "gi"), `$1${REDACTED}`],
-  [setting(named("secret|api[_-]?key|private[_-]?key|access[_-]?key|_auth"), String.raw`[^\s"']{6,}`, "gi"), `$1${REDACTED}`],
-  // A parser says "Unexpected token: name", a build "design-tokens: compiled": after ": " a token has a digit or is long.
-  [setting(`(?<!unexpected )${named("token")}`, String.raw`(?:(?<!:[^\S\n]{1,4})|(?=[^\s"']{0,200}\d)|(?=[^\s"']{20}))[^\s"']{6,}`, "gi"), `$1${REDACTED}`],
-  [setting(`(?<![A-Za-z0-9])[A-Z][A-Z0-9_]{0,64}_(?:${SETTING_NAMES})`, String.raw`[^\s"']{4,}`, "g"), `$1${REDACTED}`],
+  // A password can hold blanks, so the rest of the line goes.
+  [setting("passw(?:or)?d|passphrase|authorization", String.raw`[^\s"'][^\n]{3,}`), `$1${REDACTED}`],
+  [setting(String.raw`secret|credential|(?:api|private|access)[_-]?key|_(?:pass|pwd|key|pat|auth|dsn)(?![a-z0-9])`, String.raw`[^\s"']\S{5,}`), `$1${REDACTED}`],
+  // A parser says "Unexpected token: name", a build "design-tokens: compiled": after ":" the value has a digit or is long.
+  [setting("(?<!unexpected )token|cookie|jwt", String.raw`(?:(?<==\s{0,16})|(?=[^\s"']{0,200}\d)|(?=[^\s"']{20}))[^\s"']\S{5,}`), `$1${REDACTED}`],
 ];
 
-/** What a brief must not contain, wherever it stands. */
-const FORBIDDEN_CHARACTERS = new RegExp(FORBIDDEN_CHARACTER, "gu");
-
 /**
- * "src/lib/password.ts:12:3", "password.ts(12,3)", "password.mjs:12" or, of a build, "password.Ck9aB2x.js": the name of a
- * file is no label, and the place in it no password.
+ * A text fit for a log or a report: known values and known forms of secrets, colours and control characters taken out. It
+ * does not find a value on another line than its name, nor a password that nothing introduces.
  */
-const FILE_NAME =
-  /(?<![^\s:=,("'])[^\s:=,("']{1,300}\.(?:[a-z]{1,6}[:(]\d{1,6}[:,]\d{1,6}\)?|(?:astro|svelte|vue|css|[cm]?[jt]sx?)(?::\d{1,6})?(?=[\s"')]|$))/gi;
-
-/**
- * Takes out what the check of a brief takes for a credential. It does not say where that ends, so whole lines go. With
- * `lists` only the values below a label.
- */
-function withoutCredentials(text: string, lists: boolean): string {
-  const lines = text.split("\n");
-  let done = 0;
-  for (const { line, last } of credentialsIn(text.replaceAll(REDACTED, "…").replace(FILE_NAME, "file"))) {
-    if (last <= done || (lists && last === line)) continue;
-    lines.fill(REDACTED, Math.max(line - 1, done), last);
-    done = last;
-  }
-  return lines.join("\n");
-}
-
-/** A text fit for a log or a report: known values and known forms of secrets, colours, control and invisible characters taken out. */
 export function redact(text: string, secrets: readonly string[]): string {
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  let clean = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "").replaceAll("\r\n", "\n");
-  clean = clean.replace(FORBIDDEN_CHARACTERS, "");
-  // First: once an entry of a list is taken out, its label may no longer say what the others are.
-  clean = withoutCredentials(clean, true);
+  let clean = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "");
+  // eslint-disable-next-line no-control-regex -- as above
+  clean = clean.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
   for (const secret of secrets) clean = clean.replaceAll(secret, REDACTED);
-  clean = clean.replace(/:\/\/((?:(?!:\/\/)\S){1,2000})/g, (address, rest: string) => {
+  // An apostrophe ends an address only where a quotation can end: it can stand in a password.
+  clean = clean.replace(/:\/\/((?:(?!:\/\/)(?:[^\s"']|'(?=[^\s"',;:)\]}]))){1,2000})/g, (address, rest: string) => {
     const login = loginOf(rest);
     return login === undefined ? address : `://${REDACTED}${rest.slice(login.length)}`;
   });
   for (const [form, replacement] of SECRET_FORMS) clean = clean.replace(form, replacement);
-  return withoutCredentials(clean, false);
+  return clean;
 }
 
-/** What stays of a line that is too long for the output, in bytes: a report on one line must not push out what stands before it. */
-const LINE_START = 8 * 1024;
-const LINE_END = 16 * 1024;
-/** Characters that go at a place where output was cut: they may be half of a secret, which nothing recognizes. */
+/** The least that goes where output was cut: it may be half of a secret, which nothing recognizes. */
 const UNSURE = 4096;
-const LEFT_OUT = "[a part of this line was left out]";
-/** The same in the raw output, where it has to stay inside its line. */
-const LEFT_OUT_RAW = `\0${LEFT_OUT}\0`;
-
-/** Takes the middle out of every line that is too long. A line that grows afterwards can be shortened again. */
-function shortenLines(output: Buffer): Buffer<ArrayBuffer> {
-  const longest = LINE_START + LEFT_OUT_RAW.length + LINE_END;
-  const parts: Buffer[] = [];
-  for (let at = 0; at < output.length; ) {
-    // As many whole lines as are within reach of the longest one.
-    let end = output.length - at <= longest ? output.length : output.lastIndexOf("\n", at + longest - 1) + 1;
-    if (end > at) parts.push(output.subarray(at, end));
-    else {
-      end = output.indexOf("\n", at) + 1 || output.length;
-      parts.push(output.subarray(at, at + LINE_START), Buffer.from(LEFT_OUT_RAW), output.subarray(end - LINE_END, end));
-    }
-    at = end;
-  }
-  return Buffer.concat(parts);
-}
+/** Up to the last line of a private key: where output was cut, and a whole key is out already, the rest of one. */
+const REST_OF_KEY = /^[\s\S]{0,16384}?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 
 /** The first line of an output whose beginning is gone. */
 export const BEGINNING_LEFT_OUT = "[the beginning was left out]";
 
 /** The end of an output as a redacted text, whatever its bytes are; `cut` says that its beginning is gone already. */
 function endOf(output: Buffer, maxBytes: number, cut: boolean, secrets: readonly string[]): string {
-  const short = output.length > maxBytes ? shortenLines(output) : output;
-  const isCut = cut || short.length > maxBytes;
-  const pieces = short.subarray(-maxBytes).toString("utf8").split(LEFT_OUT_RAW);
-  const text = pieces
-    .map((piece, index) => {
-      // First redacted: only then goes what stands at a cut, so that no cut hides a secret from the patterns.
-      const lines = redact(piece, secrets).split("\n");
-      if (index < pieces.length - 1) lines.push((lines.pop() ?? "").slice(0, -UNSURE));
-      if (index > 0 || isCut) lines.unshift((lines.shift() ?? "").slice(UNSURE));
-      return lines.join("\n");
-    })
-    .join(`\n${LEFT_OUT}\n`);
-  return isCut ? `${BEGINNING_LEFT_OUT}\n${text.replace(/^\n/, "")}` : text;
+  // First redacted: only then goes what stands at the cut, so that the cut hides no more from the patterns.
+  const text = redact(output.subarray(-maxBytes).toString("utf8"), secrets);
+  if (!cut && output.length <= maxBytes) return text;
+  const [first = "", ...rest] = text.replace(REST_OF_KEY, "").split("\n");
+  const unsure = Math.max(UNSURE, ...secrets.map(({ length }) => length));
+  return `${BEGINNING_LEFT_OUT}\n${[first.slice(unsure), ...rest].join("\n").replace(/^\n/, "")}`;
 }
 
 /** The redacted end of a log that a program of a project wrote; or why it cannot be read, as a log that is missing says nothing. */
@@ -346,14 +303,12 @@ export function runChild(file: string, args: readonly string[], options: ChildOp
     const take = (chunk: Buffer): void => {
       output = Buffer.concat([output, chunk]);
       if (output.length <= 2 * maxOutputBytes) return;
-      output = shortenLines(output);
-      cut ||= output.length > maxOutputBytes;
+      cut = true;
       output = output.subarray(-maxOutputBytes);
     };
     child.stdout?.on("data", take);
     child.stderr?.on("data", take);
     child.on("error", (error: NodeJS.ErrnoException) => {
-      if (child.pid !== undefined) return;
       reason = "not-started";
       settle();
       finish(null, null, `${basename(file)} could not be started (${error.code ?? "unknown error"})`);

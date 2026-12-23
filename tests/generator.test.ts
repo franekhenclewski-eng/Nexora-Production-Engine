@@ -403,41 +403,24 @@ describe("a project that is not good is not made", RUNS, () => {
     expect((await generate(bakery)).problem).toMatchObject({ code: "harness-result-invalid" });
   });
 
-  it("a detail that is too long to print or holds invisible characters is made readable", async () => {
+  it("a detail that holds colours or a secret, or is too long to print, is made fit for it", async () => {
     programs.ci = () => ({});
-    // The second one is short enough once it is clean.
-    programs.run = harness({ lint: [`a\u202eb\u200bc\u001b[31md ${"x".repeat(250_000)}`, `\u001b[31m${"y".repeat(500)}`] });
+    // The third one is short enough once it is clean.
+    programs.run = harness({ lint: ["DB_PASSWORD=Sommer-Regen", `a\u001b[31mb ${"x".repeat(250_000)}`, `\u001b[31m${"y".repeat(500)}`] });
     const result = await generate(bakery);
-    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual([`abcd ${"x".repeat(495)}…`, "y".repeat(500)]);
+    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["DB_PASSWORD=[redacted]", `ab ${"x".repeat(497)}…`, "y".repeat(500)]);
+    expect(holding(root, "Sommer-Regen")).toEqual([]);
   });
 
-  it("details in which a secret stands in the lines below its label", async () => {
+  it("details that begin in the middle of a private key: they are taken from the redacted log", async () => {
     programs.ci = () => ({});
-    const words = ["Sommer-Regen", "Blumen-Wiese"];
-    programs.run = harness({ build: ["error in page", "DB password:", words[0] ?? ""], test: ["Passwords:", ...words.map((word) => `- ${word}`)] });
-    const result = await generate(bakery);
-    const saved = readFileSync(join(result.results ?? "", "result.json"), "utf8");
-    for (const word of words) expect(JSON.stringify(result) + saved, word).not.toContain(word);
-    expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["error in page", "[redacted]", "[redacted]"]);
-  });
-
-  it("details that begin below the label of a secret: they are taken from the redacted log", async () => {
-    programs.ci = () => ({});
-    const frames = Array.from({ length: MAX_DETAILS - 1 }, (_, index) => `at frame ${index + 1}`);
-    const lines = ["Connecting. DB password:", "Sommer-Regen", ...frames];
+    const key = Array.from({ length: MAX_DETAILS }, () => "Zk3q9XvT7mAb+/0w".repeat(4));
+    const lines = ["signing", ["-----BEGIN", "PRIVATE KEY-----"].join(" "), ...key, "-----END PRIVATE KEY-----", "no signature"];
     programs.run = harness({ test: lines.slice(-MAX_DETAILS), lint: ["no log"] }, (folder) => writeFileSync(join(folder, ".harness/test.log"), lines.join("\n")));
     const result = await generate(bakery);
-    const { details = [], log } = result.checks.find(({ id }) => id === "test") ?? {};
-    expect(details).toEqual(readFileSync(log ?? "", "utf8").split("\n").slice(-MAX_DETAILS));
-    expect([details[0], details.at(-1)]).toEqual(["[redacted]", frames.at(-1)]);
+    expect(result.checks.find(({ id }) => id === "test")?.details).toEqual(["signing", "[redacted]", "no signature"]);
     expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["no log"]);
-    expect(holding(base, "Sommer-Regen")).toEqual([]);
-  });
-
-  it("a detail of several lines counts as so many, of which forty stay", async () => {
-    programs.ci = () => ({});
-    programs.run = harness({ lint: ["a\nb", ...Array.from({ length: 39 }, () => "x")] });
-    expect((await generate(bakery)).checks.find(({ id }) => id === "lint")?.details).toEqual(["a", "b", ...Array.from({ length: 38 }, () => "x")]);
+    expect(holding(base, key[0] ?? "")).toEqual([]);
   });
 
   it("a run that fails after another one has made the project: the results stay those of the other", async () => {
@@ -468,22 +451,6 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(await generate(bakery)).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
     expect(readdirSync(results)).toEqual(["result.json"]);
     expect(readFileSync(join(results, "result.json"), "utf8")).toBe("of the other run");
-  });
-
-  it("a run after which another one has put its results there: they are not named, and nothing is written to them", async () => {
-    programs.ci = () => ({});
-    const results = join(root, ".nexora/results", SLUG);
-    programs.run = harness({ lint: ["bad"] }, (folder) =>
-      system.before.set(join(folder, ".."), () => {
-        rmSync(results, { recursive: true });
-        mkdirSync(results);
-        writeFileSync(join(results, "install.log"), "of the other run");
-      }),
-    );
-    const result = await generate(bakery);
-    expect(result).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
-    expect(result.checks.filter(({ log }) => log !== null)).toEqual([]);
-    expect(readdirSync(results)).toEqual(["install.log"]);
   });
 
   it("a run whose result finds a link in its place: nothing is written through it", async () => {

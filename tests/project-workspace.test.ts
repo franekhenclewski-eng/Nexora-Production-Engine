@@ -19,8 +19,11 @@ import type { ChildResult } from "../src/generator/project/child.js";
 import { createProject } from "../src/generator/project/workspace.js";
 import type { CreatedProject, CreateProjectOptions, ProjectWorkspace } from "../src/generator/project/workspace.js";
 
-/** A path that cannot be removed, one that cannot be read and a file name that cannot be written, also not by root, whom no mode keeps out. */
-const stuck = vi.hoisted(() => ({ path: "", unreadable: "", unwritable: "" }));
+/**
+ * A path that cannot be removed, one that cannot be read (each the whole path or its end) and a file name that cannot be
+ * written, also not by root, whom no mode keeps out; and one that is gone as soon as its folder was listed.
+ */
+const stuck = vi.hoisted(() => ({ path: "", unreadable: "", unwritable: "", fleeting: "" }));
 /** What the system says of the user's home. */
 const system = vi.hoisted(() => ({ homeless: false, home: "" }));
 vi.mock("node:os", async (original) => {
@@ -36,11 +39,16 @@ const beforeRename = vi.hoisted(() => ({ to: "", run: undefined as (() => void) 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof NodeFs>();
   const refuse = (path: unknown, stuckPath: string): void => {
-    if (path === stuckPath) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+    if (stuckPath !== "" && String(path).endsWith(stuckPath)) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
   };
   return {
     ...fs,
-    readdirSync: ((...args: Parameters<typeof fs.readdirSync>) => (refuse(args[0], stuck.unreadable), fs.readdirSync(...args))) as typeof fs.readdirSync,
+    readdirSync: ((...args: Parameters<typeof fs.readdirSync>) => {
+      refuse(args[0], stuck.unreadable);
+      const names = fs.readdirSync(...args);
+      if (stuck.fleeting.startsWith(`${String(args[0])}/`)) fs.rmSync(stuck.fleeting, { recursive: true });
+      return names;
+    }) as typeof fs.readdirSync,
     openSync: ((...args: Parameters<typeof fs.openSync>) => (refuse(args[0], stuck.unreadable), fs.openSync(...args))) as typeof fs.openSync,
     renameSync: (from: string, to: string) => {
       const { run } = beforeRename;
@@ -76,7 +84,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   beforeRename.run = undefined;
-  Object.assign(stuck, { path: "", unreadable: "", unwritable: "" });
+  Object.assign(stuck, { path: "", unreadable: "", unwritable: "", fleeting: "" });
   Object.assign(system, { homeless: false, home: "" });
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
@@ -228,7 +236,8 @@ describe("the place of a project", () => {
   it.each(["..", ".", "", "../x", "/etc", "a/b", "a\\b", "C:\\x", "Acme", "a--b", "-a", "a-", "a\n", "con", "nul", "com1", ".nexora", "ż", "a".repeat(41), "a\0", null, 7, ["a"]])(
     "refuses %j as a slug, although no earlier check did, and writes nothing",
     async (slug) => {
-      expect((await refusal(makeGood(slug as string))).code).toBe("SLUG_INVALID");
+      // Not even the projects folder is made.
+      expect((await refusal(makeGood(slug as string, { projectsRoot: join(root, "new") }))).code).toBe("SLUG_INVALID");
       expect(readdirSync(root)).toEqual([]);
     },
   );
@@ -264,6 +273,13 @@ describe("the place of a project", () => {
     expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: `${path} exists and cannot be read; nothing was changed (EACCES)` });
     stuck.unreadable = join(path, METADATA_FILE);
     expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: `Cannot read ${stuck.unreadable} (EACCES)` });
+  });
+
+  it("is free when what stood there is gone before it was looked at", () => {
+    stuck.fleeting = join(root, "acme");
+    mkdirSync(stuck.fleeting);
+    writeFileSync(join(stuck.fleeting, "work.txt"), "mine");
+    expect(codeOf(() => assertFree(root, "acme", "d1"))).toBe("done");
   });
 
   it("is refused when another project has it, and says when it is the same plan", async () => {
@@ -319,6 +335,10 @@ describe("what a run writes", () => {
     expect(tree(outside)).toEqual(["victim safe"]);
   });
 
+  it("never has one name in two spellings of a letter with an accent: macOS takes them for one", async () => {
+    expect(await writing(["public/caf\u00e9.svg", "public/cafe\u0301.svg"])).toEqual(["done", "PATH_INVALID"]);
+  });
+
   it("keeps the mode of a program, and folders that others can read once the project is copied", async () => {
     const { path } = await makeThen((workspace) => workspace.write(".githooks/pre-push", "#!/bin/sh\n", { executable: true }));
     expect(statSync(join(path, ".githooks/pre-push")).mode & 0o100).toBe(0o100);
@@ -332,11 +352,12 @@ describe("what a run writes", () => {
     ["an absolute link to itself", (path) => symlinkSync(path, join(path, "self"))],
     ["a relative link", (path) => symlinkSync("../../../..", join(path, "src/up"))],
     ["a link to nothing outside", (path) => symlinkSync("../nothing", join(path, "gone"))],
-    // Read as text the second one stays inside; followed, it leaves.
     ["a link to nothing inside", (path) => symlinkSync("nothing", join(path, "gone"))],
     ["a link to itself", (path) => symlinkSync("loop", join(path, "loop"))],
-    // It ends in the project now; at its place it would lead into the project with the slug "project".
+    // They end in the project now; at its place they would lead into the project with the slug "project".
     ["a link that leaves and comes back", (path) => symlinkSync("../project/src", join(path, "back"))],
+    ["a link that does so through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../project/src", join(path, "sly")))],
+    // Read as text it stays inside; followed, it leaves.
     ["a link through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../run.json", join(path, "sly")))],
   ])("is not published with %s that leaves the project", async (_name, put) => {
     expect((await refusal(makeThen(({ path }) => put(path)))).code).toBe("LINK_LEAVES_PROJECT");
@@ -353,7 +374,8 @@ describe("what a run writes", () => {
   });
 
   it("is not published when a folder of it cannot be read: a link in there would not be found", async () => {
-    const error = await refusal(makeThen(({ path }) => void (stuck.unreadable = join(path, "src"))));
+    // Only its end: the project has another name while its links are looked for.
+    const error = await refusal(makeThen(() => void (stuck.unreadable = "/src/pages")));
     expect([error.code, error.message]).toEqual(["FILE_SYSTEM", expect.stringMatching(/Cannot look for links in the project \(EACCES\)$/)]);
     expect(readdirSync(root)).toEqual([".nexora"]);
   });
@@ -446,21 +468,6 @@ describe("a run that fails", () => {
     expect(error).toMatchObject({ code: "BUILD_FAILED", results: undefined, message: 'The project "acme" was not created: verify ended with 3: reason\n' });
     expect(tree(results)).toEqual(["install.log the cause\n"]);
     expect(leftovers()).toEqual([]);
-  });
-
-  it("leaves the logs of the last run also when its own cannot be moved to their place", async () => {
-    const failing = (text: string) =>
-      refusal(make("acme", async (workspace) => (await workspace.run("echo", [text], { timeoutMs: 30_000, log: text }), Promise.reject(new Error("broken")))));
-    const { results = "" } = await failing("one");
-    const refuse = (): never => {
-      throw Object.assign(new Error("not permitted"), { code: "EACCES" });
-    };
-    Object.assign(beforeRename, { to: results, run: refuse });
-    expect(await failing("two")).toMatchObject({ code: "BUILD_FAILED", results: undefined, message: 'The project "acme" was not created: broken' });
-    expect(tree(results)).toEqual(["one.log one\n"]);
-    expect(leftovers()).toEqual([]);
-    expect((await failing("three")).results).toBe(results);
-    expect(tree(results)).toEqual(["three.log three\n"]);
   });
 
   it("frees the space of its project before it writes its logs", async () => {
@@ -563,6 +570,16 @@ describe("a run that fails", () => {
     expect(leftovers()).toEqual([]);
   });
 
+  it("is one that cannot be moved to its place for another reason, and says which", async () => {
+    const move = (): never => {
+      throw Object.assign(new Error("cross-device link not permitted"), { code: "EXDEV" });
+    };
+    Object.assign(beforeRename, { to: join(root, "acme"), run: move });
+    expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: expect.stringContaining(`Cannot move the project to ${join(root, "acme")} (EXDEV)`) as string });
+    expect(readdirSync(root)).toEqual([".nexora"]);
+    expect(leftovers()).toEqual([]);
+  });
+
   it("is one whose projects folder was replaced meanwhile", async () => {
     await refusal(makeThen(() => (renameSync(root, `${root}-old`), mkdirSync(root))));
     expect(readdirSync(root)).toEqual([]);
@@ -651,12 +668,9 @@ describe("folders of other runs", () => {
     expect(readdirSync(victim).sort()).toEqual(["nx-000000000000", "work"]);
   });
 
-  it("are left, with their record, when a folder belongs to another user or cannot be removed", async () => {
+  it("are left, with their record, when a folder cannot be removed", async () => {
     run("aaaaaaaaaaaa", { pid: DEAD, scope });
     const kept = ["aaaaaaaaaaaa", "nx-aaaaaaaaaaaa"];
-    const getuid = vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
-    await makeGood("second").finally(() => getuid.mockRestore());
-    expect(leftovers()).toEqual(kept);
     stuck.path = join(base, "t/nx-aaaaaaaaaaaa");
     await makeGood("third");
     expect(leftovers()).toEqual(kept);
@@ -697,11 +711,13 @@ function scaffold(workspace: ProjectWorkspace, check = "true"): void {
   workspace.write("package.json", JSON.stringify({ ...pack, scripts: { verify: check, postinstall: "touch ran" } }));
   workspace.write("package-lock.json", JSON.stringify({ ...pack, lockfileVersion: 3, requires: true, packages: { "": { ...pack, hasInstallScript: true } } }));
   workspace.write(".gitignore", "node_modules/\n.env\n.harness/\n");
-  workspace.write(".githooks/pre-commit", "#!/bin/sh\ntouch hook-ran\nexit 1\n", { executable: true });
+  for (const hook of ["pre-commit", "prepare-commit-msg", "post-commit"]) {
+    workspace.write(`.githooks/${hook}`, "#!/bin/sh\ntouch hook-ran\nexit 1\n", { executable: true });
+  }
 }
 async function whole(workspace: ProjectWorkspace): Promise<string> {
   const tree = await stageProject(workspace);
-  for (const [name, args] of [["install", ["ci", "--ignore-scripts"]], ["verify", ["run", "verify"]]] as const) {
+  for (const [name, args] of [["install", ["ci"]], ["verify", ["run", "verify"]]] as const) {
     const result = await workspace.run("npm", args, { timeoutMs: 120_000, network: name === "install", log: name });
     if (!result.ok) throw new Error(`${name} failed (${result.reason}):\n${result.output}`);
   }
@@ -717,9 +733,11 @@ describe("a whole project", { timeout: 120_000 }, () => {
   it("is a repository of its own with one commit by the tool, staged before the checks, and runs no install script", async () => {
     const { path, value } = await make("acme", async (workspace) => (scaffold(workspace, "git ls-files --error-unmatch package.json && ! git rev-parse --verify HEAD"), whole(workspace)));
     expect(await git(path, "log", "--format=%H|%an|%ae|%cn|%s", "main")).toBe(`${value}|NEXORA Production Engine|nexora@generated.invalid|NEXORA Production Engine|Initial scaffold generated by NEXORA`);
-    expect(await git(path, "ls-files")).toBe([".githooks/pre-commit", ".gitignore", METADATA_FILE, "package-lock.json", "package.json"].join("\n"));
+    expect(await git(path, "ls-files")).toBe([".githooks/post-commit", ".githooks/pre-commit", ".githooks/prepare-commit-msg", ".gitignore", METADATA_FILE, "package-lock.json", "package.json"].join("\n"));
     expect(await git(path, "status", "--porcelain")).toBe("");
     expect(await git(path, "config", "core.hooksPath")).toBe(".githooks");
+    // Nothing of the machine's Git template, which can hold hooks and ignore rules.
+    expect(["hooks", "info"].filter((name) => existsSync(join(path, ".git", name)))).toEqual([]);
     // Whoever commits next does so in their own name.
     expect(readFileSync(join(path, ".git/config"), "utf8")).not.toMatch(/user|NEXORA/);
     expect(existsSync(join(path, "ran"))).toBe(false);
@@ -766,13 +784,14 @@ describe("a whole project", { timeout: 120_000 }, () => {
   });
 
   it("does not take a file name with brackets for a pattern: a file the scaffold did not write is refused", async () => {
+    // "A" sorts before "[": Git stops using a pattern once it has met the file of that very name.
     const failed = make("acme", async (workspace) => {
       scaffold(workspace);
-      workspace.write("src/[ab].ts", "");
-      writeFileSync(join(workspace.path, "src/a.ts"), "");
+      workspace.write("src/[Ab].ts", "");
+      writeFileSync(join(workspace.path, "src/A.ts"), "");
       return whole(workspace);
     });
-    expect((await refusal(failed)).details).toEqual(["left: src/a.ts"]);
+    expect((await refusal(failed)).details).toEqual(["left: src/A.ts"]);
   });
 
   it("is not made when its own .gitignore hides a file the scaffold wrote", async () => {

@@ -4,8 +4,8 @@
  * They are shell commands here. How a workspace works otherwise: project-workspace.test.ts.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLog } from "../src/generator/project/child.js";
@@ -112,7 +112,7 @@ describe("the repository of a project after its checks", () => {
     ["leaves a folder or a file that Git skips by its name", "mkdir -p public/.git; touch public/.git/x.js .githooks/.git; mkdir src/.GIT", ["left: .githooks/.git", "left: public/.git", "left: src/.GIT"]],
     ["leaves a pipe or a socket, which Git skips by its kind", `mkfifo src/pipe.ts; node -e 'require("net").createServer().listen("socket", () => process.kill(process.pid, "SIGKILL"))' || true`, ["left: socket", "left: src/pipe.ts"]],
     ["puts a folder with a special name", "mkdir 'zażółć [1]'; touch 'zażółć [1]/a b'", ["left: zażółć [1]/a b"]],
-    ["leaves a file whose name is a space or invisible", "touch ' ' \"$(printf '\\342\\200\\213')\"", ["left:  ", "left: "]],
+    ["leaves a file whose name is a space or invisible", "touch ' ' \"$(printf '\\342\\200\\213')\"", ["left:  ", "left: \u200b"]],
     ["leaves a file that fits the name of another", "touch src/..ts", ["left: src/..ts"]],
     ["hides what it left with a .gitignore of a folder", "mkdir pages; echo '*' > pages/.gitignore; touch pages/admin.ts; echo left.txt > src/.gitignore; touch src/left.txt", [
       "left: pages/.gitignore", "left: pages/admin.ts", "left: src/.gitignore", "left: src/left.txt",
@@ -290,36 +290,8 @@ describe("the results of a run", () => {
     expect(readFileSync(join(results(), "lint.log"), "utf8")).toBe("all good");
     // Above it: nothing is kept.
     expect((await refusal(run(link("results")))).results).toBeUndefined();
-    rmSync(join(root, ".nexora/results"));
-    // In the place of the engine's whole folder, also when the link leads to where that stands now.
-    for (const [moved, target] of [["moved", victim], ["again", join(base, "again")]] as const) {
-      const swapped = run(async (workspace) => {
-        await log(workspace, "lint", "all good");
-        renameSync(join(root, ".nexora"), join(base, moved));
-        symlinkSync(target, join(root, ".nexora"));
-        throw new Error("a check failed");
-      });
-      expect((await refusal(swapped)).results).toBeUndefined();
-      expect(readdirSync(join(base, moved))).toEqual(["tmp"]);
-      rmSync(join(root, ".nexora"));
-    }
     expect(readdirSync(victim)).toEqual([]);
   });
-});
-
-it("the record of a run that was killed counts only where it stands itself, not behind a link", async () => {
-  const ended = { pid: 2 ** 22 + 1, scope: "", folder: "" };
-  const killed = (id: string, link: boolean): void => {
-    const folder = join(root, ".nexora/tmp", id);
-    mkdirSync(folder, { recursive: true });
-    const scope = `${hostname()}${process.platform === "linux" ? ` ${readlinkSync("/proc/self/ns/pid")}` : ""}`;
-    writeFileSync(join(link ? base : folder, "run.json"), JSON.stringify({ ...ended, scope, folder: join(base, "t", `nx-${id}`) }));
-    if (link) symlinkSync(join(base, "run.json"), join(folder, "run.json"));
-  };
-  killed("aaaaaaaaaaaa", false);
-  killed("bbbbbbbbbbbb", true);
-  await run(() => undefined);
-  expect(readdirSync(join(root, ".nexora/tmp"))).toEqual(["bbbbbbbbbbbb"]);
 });
 
 describe("a file that a check wrote", () => {

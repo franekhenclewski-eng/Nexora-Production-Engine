@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { childEnvironment, findProgram, knownSecrets, makeRunFolder, readLog, redact, runChild } from "./child.js";
 import type { ChildResult, Env } from "./child.js";
@@ -11,7 +11,7 @@ import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, homeFolder, mak
 /** Age after which the folders of a run count as left behind when its process cannot be looked up from here. */
 const LEFT_BEHIND_MS = 24 * 3_600_000;
 
-/** How much of the end of a log of the project's programs is kept: to redact a MiB of short lines takes seconds. */
+/** How much of the end of a log of the project's programs is kept. */
 const MAX_LOG_BYTES = 256 * 1024;
 
 /**
@@ -33,7 +33,6 @@ function projectPathParts(path: string): string[] {
   const refuse = (why: string): never => {
     throw new ProjectError("PATH_INVALID", `Refusing to write ${JSON.stringify(path)}: ${why}`);
   };
-  if (isAbsolute(path)) refuse("it is absolute");
   const parts = path.split("/");
   for (const part of parts) {
     if (part === "" || part === "." || part === "..") refuse("it is not a plain relative path");
@@ -149,11 +148,10 @@ function processScope(): string {
 const RunRecordSchema = z.object({ pid: z.int().positive(), scope: z.string(), folder: z.string() });
 type RunRecord = z.infer<typeof RunRecordSchema>;
 
-/** The record of a run; undefined when it cannot be read or a link stands in its place. */
+/** The record of a run; undefined when it cannot be read. */
 function recordOf(run: string): RunRecord | undefined {
   try {
-    const path = plainFile(run, "run.json");
-    return path === undefined ? undefined : RunRecordSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    return RunRecordSchema.parse(JSON.parse(readFileSync(join(run, "run.json"), "utf8")));
   } catch {
     return undefined;
   }
@@ -175,12 +173,12 @@ function isAlive(pid: number): boolean {
  */
 const runFolder = (runId: string): string => resolve(tmpdir(), `nx-${runId}`);
 
-/** Removes the folder that a record names. False when it is still there: it cannot be removed, or is no folder of this user with the run's name. */
+/** Removes the folder that a record names. False when it is still there: it cannot be removed, or is no folder with the run's name. */
 function removeRunFolder(path: string, runId: string): boolean {
   if (!isAbsolute(path) || basename(path) !== `nx-${runId}`) return false;
   try {
     const entry = entryAt(path);
-    return entry === undefined || (entry.isDirectory() && entry.uid === process.getuid?.() && remove(path));
+    return entry === undefined || (entry.isDirectory() && remove(path));
   } catch {
     return false;
   }
@@ -205,32 +203,14 @@ export function entriesIn(folder: string): Dirent[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? [entry, ...entriesIn(join(folder, entry.name))] : [entry]));
 }
 
-/**
- * Whether every step of a link stays in the project; the link must lead to something. Step by step, because its end alone
- * proves nothing: a link that leaves the project and comes back leads into another one after the move. The steps are the
- * system's: ".." after a link is the folder above its target.
- */
+/** Whether a link leads to something in the project. */
 function staysInside(project: string, link: string): boolean {
-  /** Where a link leads; undefined when it leaves the project. */
-  const follow = (path: string): string | undefined => {
-    const target = readlinkSync(path);
-    if (isAbsolute(target)) return undefined;
-    let at: string | undefined = dirname(path);
-    for (const part of target.split("/").filter((name) => name !== "" && name !== ".")) {
-      if (part === ".." && at === project) return undefined;
-      at = part === ".." ? dirname(at) : join(at, part);
-      if (entryAt(at)?.isSymbolicLink() === true) at = follow(at);
-      if (at === undefined) return undefined;
-    }
-    return at;
-  };
   try {
-    // Fails for a link to nothing and for a loop, which follow() would not leave.
-    realpathSync.native(link);
+    return `${realpathSync.native(link)}/`.startsWith(`${project}/`);
   } catch {
+    // It leads to nothing or to itself.
     return false;
   }
-  return follow(link) !== undefined;
 }
 
 /** Refuses a project whose folder is not the one the run made: a link in its place would lead every write elsewhere. */
@@ -251,9 +231,10 @@ function isGenerated(path: string): boolean {
 
 /**
  * Gives the finished project its place in one step. The rename replaces nothing but an empty folder: of two runs one
- * wins, and what someone has put there meanwhile stays.
+ * wins, and what someone has put there meanwhile stays. The links are checked at `checked`, a name that no link can hold:
+ * one that needs the project's path, or leaves the project and comes back, leads to nothing there as after the move.
  */
-function publish(root: string, slug: string, planDigest: string, project: string): string {
+function publish(root: string, slug: string, planDigest: string, project: string, checked: string): string {
   assertInPlace(project);
   // Closed to other users again, whatever the checks did to it: the modes of what is in it then do not matter.
   atFileSystem("Cannot set the mode of the project's folder", () => chmodSync(project, 0o700));
@@ -261,13 +242,14 @@ function publish(root: string, slug: string, planDigest: string, project: string
   if (metadata?.slug !== slug || metadata.planDigest !== planDigest) {
     throw new ProjectError("NOT_COMPLETE", `The project has no ${METADATA_FILE} of its own`);
   }
-  const links = atFileSystem("Cannot look for links in the project", () => entriesIn(project)).filter((entry) => entry.isSymbolicLink());
-  const leaving = links.map(({ parentPath, name }) => join(parentPath, name)).find((link) => !staysInside(project, link));
-  if (leaving !== undefined) throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(project, leaving)} is a link that leaves the project or leads to nothing`);
+  atFileSystem(`Cannot rename ${project}`, () => renameSync(project, checked));
+  const links = atFileSystem("Cannot look for links in the project", () => entriesIn(checked)).filter((entry) => entry.isSymbolicLink());
+  const leaving = links.map(({ parentPath, name }) => join(parentPath, name)).find((link) => !staysInside(checked, link));
+  if (leaving !== undefined) throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(checked, leaving)} is a link that leaves the project or leads to nothing`);
   assertFree(root, slug, planDigest);
   const target = join(root, slug);
   try {
-    renameSync(project, target);
+    renameSync(checked, target);
   } catch (error) {
     if (!["ENOTEMPTY", "EEXIST", "ENOTDIR"].includes(errnoOf(error) ?? "")) {
       throw new ProjectError("FILE_SYSTEM", `Cannot move the project to ${target} (${errnoOf(error)})`, { cause: error });
@@ -279,40 +261,22 @@ function publish(root: string, slug: string, planDigest: string, project: string
 
 /**
  * Puts the logs of a run in place of those of the last run of the slug. Those stay when the run has no log, and also when
- * its logs cannot all be written or moved: they are written to a new folder in `own` first, and the earlier ones wait there.
- * When a program of the project has put a link on the way there, nothing is kept. Nor is it for a run that has `made` no
- * project when another one has: the results are and stay those of that run.
+ * its logs cannot all be written: they are written to a new folder in `own` first. Nothing is kept for a run that has `made`
+ * no project when another one has: the results are and stay those of that run.
  */
 function keepResults(logs: ReadonlyMap<string, string>, own: string, root: string, slug: string, made: boolean): string | undefined {
   if (logs.size === 0) return undefined;
   try {
-    if (realpathSync.native(own) !== own) return undefined;
     const written = mkdtempSync(join(own, "logs-"));
     for (const [name, text] of logs) writeFileSync(join(written, `${name}.log`), text);
     const target = join(makeFolder(join(root, STATE_FOLDER, "results")), slug);
     // Only now: while the logs were written another run can have made the project.
     if (!made && isGenerated(join(root, slug))) return undefined;
-    const earlier = entryAt(target) === undefined ? undefined : join(own, "earlier");
-    if (earlier !== undefined) renameSync(target, earlier);
-    try {
-      renameSync(written, target);
-    } catch (error) {
-      if (earlier !== undefined) renameSync(earlier, target);
-      throw error;
-    }
+    remove(target);
+    renameSync(written, target);
     return target;
   } catch {
     // They only help to find a cause; the outcome of the run is the same without them.
-    return undefined;
-  }
-}
-
-/** Tells a folder from one that was made in its place: a new one can have the inode of the old one, but is changed later. */
-function identityOf(folder: string): string | undefined {
-  try {
-    const { dev, ino, ctimeMs } = lstatSync(folder);
-    return `${dev} ${ino} ${ctimeMs}`;
-  } catch {
     return undefined;
   }
 }
@@ -336,10 +300,8 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   const own = join(runs, runId);
   const folder = runFolder(runId);
   const project = join(own, "project");
-  /**
-   * Kept here until the run is over: in a folder the project's programs could change them, or put links in their place, and
-   * one that cannot be written would cost the result of its program.
-   */
+  const checked = join(own, randomBytes(6).toString("hex"));
+  /** Kept here until the run is over, so that a log that cannot be written costs no result of a program. */
   const logs = new Map<string, string>();
   /** The runs of programs so far; `ended` stops those that `build` leaves behind. */
   const programs: Promise<unknown>[] = [];
@@ -409,18 +371,15 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       await Promise.allSettled(programs);
     }
     signal?.throwIfAborted();
-    made = { path: publish(root.path, slug, planDigest, project), value };
+    made = { path: publish(root.path, slug, planDigest, project, checked), value };
   } catch (thrown) {
     error = thrown;
   }
   // First, because on a full disk the logs need the space of the project.
-  remove(project);
-  const kept = keepResults(logs, own, root.path, slug, made !== undefined);
-  const identity = kept === undefined ? undefined : identityOf(kept);
+  for (const path of [project, checked]) remove(path);
+  const results = keepResults(logs, own, root.path, slug, made !== undefined);
   // The record goes last: without it nobody would find the other folder.
   const left = remove(folder) && remove(own) ? [] : [`Not everything of the run could be removed: ${folder}, ${own}`];
-  // Removing the folders takes time, in which another run can have put its results there.
-  const results = kept !== undefined && identity !== undefined && identityOf(kept) === identity ? kept : undefined;
   if (made !== undefined) return { ...made, warnings: [...root.warnings, ...left], results };
 
   const stopped = signal?.aborted === true;
