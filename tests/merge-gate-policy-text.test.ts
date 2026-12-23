@@ -696,6 +696,8 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     "The agent does not ask the user, and only the user merges hook PRs.",
     "It does not ask the user and the user merges a PR that changes the hook.",
     "Never merge a hook PR without the user's OK.",
+    // An exception to "needs no approval" is an approval.
+    "CI must be green, except when the merge needs no approval.",
   ])("catches: %s", (sentence) => {
     expect(mergeApprovals(sentence)).toHaveLength(1);
   });
@@ -728,6 +730,16 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     expect(mergeApprovals("## After the merge\nAsk the user only for money.")).toEqual([]);
     // Only a heading's own line break ends it: the next line runs on.
     expect(sentencesOf("## After the merge\nask the user\nonly for money.")).toEqual(["## After the merge", "ask the user only for money."]);
+  });
+
+  it.each([
+    ["list items", "- The agent merges it\n- it asks the user for money"],
+    ["numbered items", "1. The agent merges it\n2. it asks the user for money"],
+    ["table rows", "| The agent merges it |\n| it asks the user for money |"],
+  ])("reads %s apart from one another", (_name, text) => {
+    expect(mergeApprovals(text)).toEqual([]);
+    // The same words as one item are a finding.
+    expect(mergeApprovals("- The agent merges it\nit asks the user for money")).toHaveLength(1);
   });
 
   it("reads one long line in a time that grows with its length, not with its square", () => {

@@ -54,7 +54,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007, 118, 121). Own: it changes CI | P1 | Merged on 2026-12-23 as PR #25 (fb7313c) |
 | P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Planned |
-| P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | In progress |
+| P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | Merged on 2026-12-23 as PR #26 (0ddae32) |
 | P6 | Loading a plan file; the isolated project workspace | P3 | Planned |
 | P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Planned |
 | P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Planned |
