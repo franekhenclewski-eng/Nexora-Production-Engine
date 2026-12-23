@@ -27,8 +27,8 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-/** The last one is also a pattern, as the name of a route can be: it fits src/s.ts. */
-const FILES = [".githooks/pre-commit", ".gitignore", METADATA_FILE, "src/[slug].ts", "src/site.ts"];
+/** One name is also a pattern for Git, as that of a route can be: it fits src/..ts. */
+const FILES = [".githooks/pre-commit", ".gitignore", METADATA_FILE, "src/[...slug].ts", "src/site.ts"];
 const project = (): string => join(root, "acme");
 const results = (): string => join(root, ".nexora/results/acme");
 
@@ -43,7 +43,7 @@ function run(check: (workspace: ProjectWorkspace) => unknown, files: Readonly<Re
       workspace.write(METADATA_FILE, JSON.stringify({ slug: "acme", plan: { digest: "d1" } }));
       workspace.write(".gitignore", ".env\n.harness/\n");
       workspace.write(".githooks/pre-commit", "#!/bin/sh\nexit 1\n", { executable: true });
-      workspace.write("src/[slug].ts", "");
+      workspace.write("src/[...slug].ts", "");
       workspace.write("src/site.ts", "export const good = 1;\n");
       for (const [path, content] of Object.entries(files)) workspace.write(path, content);
       const staged = await stageProject(workspace);
@@ -106,12 +106,12 @@ describe("the repository of a project after its checks", () => {
     ["changes only the mode", "chmod +x src/site.ts", ["changed: src/site.ts"]],
     ["removes files", "rm .gitignore src/site.ts", ["gone: .gitignore", "gone: src/site.ts"]],
     ["puts a link in the place of a file", "mv src/site.ts .harness.ts; ln -s ../.harness.ts src/site.ts", ["gone: src/site.ts"]],
-    ["puts a link in the place of a folder", "mkdir .harness; mv src .harness/src; ln -s .harness/src src", ["gone: src/[slug].ts", "gone: src/site.ts"]],
-    ["makes a repository of a folder", "git init -q src", ["gone: src/[slug].ts", "gone: src/site.ts"]],
+    ["puts a link in the place of a folder", "mkdir .harness; mv src .harness/src; ln -s .harness/src src", ["gone: src/[...slug].ts", "gone: src/site.ts"]],
+    ["makes a repository of a folder", "git init -q src", ["gone: src/[...slug].ts", "gone: src/site.ts"]],
     ["leaves an empty repository", "git init -q other", ["left: other/"]],
     ["puts a folder with a special name", "mkdir 'zażółć [1]'; touch 'zażółć [1]/a b'", ["left: zażółć [1]/a b"]],
     ["leaves a file whose name is a space or invisible", "touch ' ' \"$(printf '\\342\\200\\213')\"", ["left:  ", "left: "]],
-    ["leaves a file that fits the name of another", "touch src/s.ts", ["left: src/s.ts"]],
+    ["leaves a file that fits the name of another", "touch src/..ts", ["left: src/..ts"]],
     ["hides what it left with a .gitignore of a folder", "mkdir pages; echo '*' > pages/.gitignore; touch pages/admin.ts; echo left.txt > src/.gitignore; touch src/left.txt", [
       "left: pages/.gitignore", "left: pages/admin.ts", "left: src/.gitignore", "left: src/left.txt",
     ]],
