@@ -327,7 +327,7 @@ browser is a failure is in [ADR-0007](../../architecture/adr/0007-minimal-qualit
   `HarnessResultSchema` and trusts it only when every check is there once and the exit code agrees.
 - **That it can fail:** tests/generator.test.ts ("a project that is not good is not made") for the install, the build and the
   checks; tests/harness-run.test.ts for the program that runs the checks; `templates/common/tests/`, in every project, for links
-  and secrets. For the widths, `npm run check:projects` gives the check two good pages and four that are too wide, three
+  and secrets. For the widths, `npm run check:projects` gives the check three good pages and four that are too wide, three
   of them with their overflow hidden, in a clone of each variant, and it must report exactly those four at all four widths.
 - **Results of the example projects:** the columns of §3.6.
 
