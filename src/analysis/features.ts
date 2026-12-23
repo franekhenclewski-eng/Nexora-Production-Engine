@@ -1173,17 +1173,17 @@ const CONTACT_DETAILS_TERMS = [
 /** "Contact lenses" / "Soczewki kontaktowe" are an optician's products, not a contact form. */
 const LENS_TERMS = ["lens", "lenses", "soczewk*"] as const;
 
+const SOCIAL_NETWORKS = ["facebook", "instagram", "linkedin", "tiktok", "youtube", "twitter", "pinterest"] as const;
 /** Social-media links ("Find us on Facebook") are a standard page, not the maps capability. */
-const SOCIAL_TERMS = [
-  "facebook",
-  "instagram",
-  "linkedin",
-  "tiktok",
-  "youtube",
-  "twitter",
-  "pinterest",
-  "social*",
-  "socjal*",
+const SOCIAL_TERMS = [...SOCIAL_NETWORKS, "social*", "socjal*"] as const;
+/** The client's accounts on social networks ("Konto na Instagramie") are pages elsewhere, not user accounts of the site. */
+const SOCIAL_ACCOUNT_TERMS = [
+  ...["social", "social media", ...SOCIAL_NETWORKS].map((network) => `${network} account*`),
+  ...["social media", ...SOCIAL_NETWORKS].flatMap((network) => [`account on ${network}`, `accounts on ${network}`]),
+  ...SOCIAL_NETWORKS.flatMap((network) => [`konto ${network}*`, `konto na ${network}*`, `konta na ${network}*`]),
+  "konto w mediach spolecznosciowych",
+  "konta w mediach spolecznosciowych",
+  "konta spolecznosciowe",
 ] as const;
 
 /**
@@ -3023,6 +3023,13 @@ function matchCapabilities(feature: string): Capability[] {
     ) {
       matched.delete("payments");
     }
+  }
+
+  if (
+    matched.has("user-accounts") &&
+    !containsTerm(removeTerms(feature, SOCIAL_ACCOUNT_TERMS), CAPABILITY_KEYWORDS["user-accounts"])
+  ) {
+    matched.delete("user-accounts");
   }
 
   // Blood and plasma donations are not payments ("Donate blood", "Donate to the blood bank"); a

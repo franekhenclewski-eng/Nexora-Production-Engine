@@ -1,988 +1,262 @@
-# Wordings of briefs, and what they settle on (tests/wordings.test.ts). Every word in the lists of src/stack/hosting.ts
-# and src/dependencies/services.ts has an entry here that fails without it: a word added there gets one as well.
-
-# The provider that an entry settles on, by capability; "open" are those that settle on none.
-providers:
+# What the wordings of a brief settle on (tests/wordings.test.ts). `settles`: the texts of each id, which use every harmless
+# word and every spelling of a host at least once. `open`: texts that settle on nothing, mostly wrong ids and wrong blocks
+# that were found in review.
+settles:
+  hosting:
+    github-pages: [GitHub Pages, only GitHub Pages, tylko GitHub Pages]
+    gitlab-pages: [GitLab Pages]
+    amazon-s3: [S3, AWS S3, Amazon S3 (Frankfurt)]
+    static-hosting: [static hosting, static website hosting, hosting statyczny, na hostingu statycznym, statyczny hosting]
+    vercel: [Vercel.com, Must use Vercel, "Vercel, free plan", hosted by Vercel, Konto na Vercelu, "Vercel: Vercel Pro", Vercel Hobby., via Vercel, hosting w Vercelu]
+    netlify: [Netlify, netlify.com, Hosting on Netlify, darmowy Netlify]
+    cloudflare: [Cloudflare, Cloudflare Pages, Cloudflare Workers]
+    node-js-hosting: [Node.js hosting, Node hosting, hosting Node.js]
+    shared-hosting: [shared hosting with PHP – MySQL, PHP hosting, hosting PHP, hosting współdzielony, współdzielony hosting (MariaDB), "shared hosting, Python", hosting współdzielony nazwa.pl, az.pl PHP hosting, lh.pl shared hosting, shared hosting Hostinger, shared hosting IONOS]
+    vps: [VPS, na VPS-ie, own VPS, własny VPS w OVH, VPS server Hetzner, serwer VPS home.pl, virtual private server (Linux), "VPS with Docker, Node.js, PostgreSQL", VPS Ubuntu, VPS OVHcloud, DigitalOcean VPS, Contabo VPS]
+    own-server: [own server, dedicated server, własny serwer, na serwerze własnym, serwer dedykowany, dedykowany serwer]
+    container-hosting: [container hosting, Kubernetes]
+    aws: [AWS, AWS EC2, AWS Cloud, Amazon Web Services, AWS account (EU region), AWS Europe]
+    azure: [Azure, Microsoft Azure, Azure Cloud]
   payments:
-    stripe:
-      - Płatności kartą przez Stripe
-      - Płatności poprzez Stripe
-      - Payments go through Stripe
-      - Payments handled by Stripe
-      - Checkout with Stripe
-      - Payments using Stripe
-      - Must use Stripe
-      - Payments linked to Stripe
-      - Payments on Stripe
-      - Payments in Stripe
-      - Payments built into Stripe
-      - Płatności w Stripe
-      - Wpłaty we Stripe
-      - Opieramy płatności na Stripe
-      - Kierujemy płatności do Stripe
-      - Płatności podpięte pod Stripe
-      - Payments go to the Stripe checkout
-      - Payments go to a Stripe page
-      - Payments go to our Stripe account
-      - Payments go to their own Stripe account
-      - Płatności na nasze Stripe
-      - the client's Stripe account
-      - Płatności na konto klienta Stripe
-      - Payments go to the existing Stripe account
-      - Płatności na istniejące konto Stripe
-      - Płatności na istniejący Stripe
-      - only Stripe
-      - just Stripe
-      - tylko Stripe
-      - We want Stripe
-      - We need Stripe
-      - Connect Stripe
-      - Embed Stripe
-      - Embedded Stripe checkout
-      - We have Stripe
-      - Must be Stripe
-      - "Payments: required Stripe"
-      - Chcemy Stripe
-      - Używamy Stripe
-      - Mamy Stripe
-      - Operator musi być Stripe
-      - Wymagany Stripe
-      - Pay online Stripe
-      - Payments Stripe
-      - Płatności Stripe
-      - Bramka płatnicza Stripe
-      - Checkout Stripe
-      - Gateway Stripe
-      - Bramka Stripe
-      - Operator Stripe
-      - Payments with provider Stripe
-      - Dostawca Stripe
-      - System Stripe
-      - Płatności systemu Stripe
-      - Płatności systemem Stripe
-      - Konto Stripe klienta
-      - Konta Stripe klientów
-      - Płatności kontem Stripe
-      - Płatności na konta Stripe
-      - Account Stripe
-      - Accounts Stripe
-      - Integration Stripe
-      - Integracja Stripe
-      - Zintegrowany Stripe
-      - The Stripe engine and service Stripe
-      # "From" and "z" after a role.
-      - Payments from Stripe
-      - Integracja ze Stripe
-      - Umowa ze Stripe
-      - Korzystamy ze Stripe
-      - Połączone ze Stripe
-      - Sklep ze Stripe
-      - Sklep internetowy ze Stripe
-      # Another way to pay beside it.
-      - Online payment (Stripe) or cash on delivery
-      - Stripe or cash
-      - Stripe or by bank transfer
-      - Stripe or transfer
-      - Stripe or by phone
-      - Stripe lub gotówka
-      - Płatność przez Stripe albo przelewem
-      - Stripe lub przelew
-      - Płatność Stripe lub za pobraniem
-      - Stripe lub pobranie
-      - Stripe lub telefonicznie
-      - Stripe lub telefon
-      - Cash or Stripe
-      - Cash on delivery or Stripe
-      - Bank transfer or Stripe
-      - Pay by phone or via Stripe
-      - Gotówką lub przez Stripe
-      - Przelew albo Stripe
-      - Za pobraniem lub Stripe
-      - Telefonicznie lub przez Stripe
-      - Telefonem lub przez Stripe
-      - Płatność przelewem lub przez Stripe
-      # Statements that do not speak against it.
-      - Stripe is a must
-      - Stripe is required
-      - Stripe is mandatory
-      - Stripe is needed
-      - Stripe is our provider
-      - Stripe is already set up
-      - Stripe jest wymagany
-      - Stripe jest obowiązkowy
-      - Stripe jest konieczny
-      - Stripe jest potrzebny
-      - Stripe jest nasz
-      - Stripe jest już skonfigurowany
-      - Stripe ma być na stronie
-      - Stripe required
-      - Stripe hosted checkout
-      - Stripe-based payments
-      - Stripe embedded checkout
-      - Stripe integrated with our site
-      - Stripe connected to our ERP
-      - Stripe linked to our bank account
-      - Stripe synced with our ERP
-      - Stripe-powered donations
-      # A button, not the provider of today.
-      - Buy now via Stripe
-      - Pay now with Stripe
-      - Kup teraz przez Stripe
-      - Zapłać teraz przez Stripe
-      # Moved to it.
-      - Migrate from PayU to Stripe
-      - nie PayU, tylko Stripe
-      - Stripe, nie PayU
-    paypal:
-      - Donate now via PayPal
-      - Donations via PayPal button
-    payu:
-      - Mamy umowę z PayU
-      - Migration from Stripe to PayU
-      - PayU (raty albo BLIK)
-    przelewy24:
-      - Płatność przez Przelewy24 lub gotówką
-      - "Przelewy24: karta, BLIK lub przelew"
-    open:
-      # Refused, or left out of the choice.
-      - Anything but via Stripe
-      - Any provider except via Stripe
-      - Payments via Stripe, excluded by the bank
-      - Avoid payments via Stripe
-      - Payments via Stripe, unless it costs more
-      - Neither via PayPal nor via Stripe
-      - neither via Stripe
-      - Payments cannot go via Stripe
-      - Unable to pay via Stripe
-      - Payments shouldn't go via Stripe
-      - Payments mustn't go via Stripe
-      - Payments couldn't go via Stripe
-      - Other than via Stripe
-      - Apart from payments via Stripe
-      - Aside from payments via Stripe
-      - Besides payments via Stripe
-      - Not only via Stripe
-      - Dowolna bramka, ale przez Stripe drogo
-      - Dowolna bramka, lecz przez Stripe drogo
-      - Dowolnie, oprócz płatności przez Stripe
-      - Dowolnie, poza płatnościami przez Stripe
-      - Dowolnie, z wyjątkiem płatności przez Stripe
-      - Unikamy płatności przez Stripe
-      - Ani przelewem, ani przez Stripe
-      - Nie tylko przez Stripe
-      - Płatności przez Stripe, wniosek odrzucony
-      - Płatności przez Stripe, odmowa banku
-      - Płatności przez Stripe odpadają
-      - Płatności przez Stripe wykluczone
-      - Płatności przez Stripe zakazane
-      - Płatności przez Stripe zabronione
-      - Payments via Stripe, forbidden by our DPO
-      - Payments via Stripe, declined
-      - Payments via Stripe, refused
-      - Payments via Stripe, rejected
-      - Payments via Stripe, banned
-      - Payments (via Stripe, banned)
-      - Stripe not allowed
-      - Stripe does not work for us
-      - "Payments (Stripe: no)"
-      - Stripe is excluded
-      - Stripe is banned
-      - Stripe wykluczony
-      - "Stripe: no"
-      - "Stripe: nie"
-      - Stripe nie wchodzi w grę
-      - Stripe has never worked for us
-      # Something speaks against it.
-      - Payments via Stripe, problems with payouts
-      - Płatności przez Stripe, problem z wypłatami
-      - Płatności przez Stripe, problemy z wypłatami
-      - Płatności przez Stripe, dużo problemów
-      - Płatności przez Stripe z problemami
-      - Payments via Stripe, too slow
-      - Payments via Stripe, expensive
-      - Płatności przez Stripe, zbyt wolne
-      - Płatności przez Stripe, za drogie
-      - Płatności przez Stripe, za wysoka prowizja
-      - Płatności przez Stripe, za droga bramka
-      - Płatności przez Stripe, za trudne
-      - Płatności przez Stripe, drogi operator
-      - Płatności przez Stripe, drogie w obsłudze
-      - Payments via Stripe, cheaper elsewhere
-      - Płatności przez Stripe, taniej gdzie indziej
-      # Left.
-      - Payments via Stripe, leaving it in March
-      - Payments via Stripe, dropping it in March
-      - Stop using payments via Stripe
-      - Payments via Stripe, phased out in March
-      - Payments via Stripe, phasing out in March
-      - Get rid of payments via Stripe
-      - Payments via Stripe, to be replaced
-      - Payments via Stripe, change provider in March
-      - Payments via Stripe, new provider from March
-      - Payments via Stripe, contract expires in May
-      - Payments via Stripe, the contract with them ends in May
-      - Rezygnujemy z płatności przez Stripe
-      - Płatności przez Stripe, rezygnujemy w maju
-      - Płatności przez Stripe, odchodzimy w maju
-      - Zrezygnowaliśmy z płatności przez Stripe
-      - Odchodzimy od płatności przez Stripe
-      - Porzucamy płatności przez Stripe
-      - Przestajemy brać płatności przez Stripe
-      - Wycofujemy płatności przez Stripe
-      - Koniec płatności przez Stripe
-      - Płatności przez Stripe, przesiadamy się w maju
-      - Płatności przez Stripe, umowa wygasa w maju
-      - Płatności przez Stripe, umowa wypowiedziana
-      - Płatności przez Stripe, kończymy współpracę
-      - Płatności przez Stripe, od marca nowy operator
-      - Płatności przez Stripe, od marca nowy dostawca
-      - Płatności przez Stripe, od marca zmiana operatora
-      # Only for now, or until now.
-      - Payments go currently via Stripe
-      - Payments went previously via Stripe
-      - Payments went formerly via Stripe
-      - We used to take payments via Stripe
-      - We now take payments via Stripe
-      - Payments via Stripe, for now
-      - Payments via Stripe, for the time being
-      - Payments via Stripe, for the moment
-      - Payments via Stripe, a temporary solution
-      - Payments via Stripe, temporarily
-      - Start with payments via Stripe
-      - Obecnie płatności przez Stripe
-      - Aktualnie płatności przez Stripe
-      - Dotychczasowe płatności przez Stripe
-      - Na razie płatności przez Stripe
-      - Tymczasowo płatności przez Stripe
-      # Another one is looked for.
-      - Payments via Stripe, looking for a cheaper one
-      - Payments via Stripe, searching for a cheaper one
-      - Payments via Stripe, we want something else
-      - Payments via Stripe, open to another provider
-      - Payments via Stripe, open to other tools
-      - Payments via Stripe, open to another service
-      - Payments via Stripe, open to another system
-      - Payments via Stripe, open to other ones
-      - Payments via Stripe, alternatives welcome
-      - Payments via Stripe, a similar one will do
-      - Payments via Stripe, an equivalent will do
-      - Payments via Stripe, compare the fees first
-      - Płatności przez Stripe, szukamy tańszego
-      - Płatności przez Stripe, od maja coś innego i tańszego
-      - Płatności przez Stripe, od maja kogoś innego i tańszego
-      - Płatności przez Stripe, whatever is cheapest
-      - Płatności przez Stripe, cokolwiek tańszego
-      - Płatności przez Stripe, wolimy inny
-      - Płatności (przez Stripe, wolimy inny)
-      - Płatności przez Stripe, inny operator tańszy
-      - Płatności przez Stripe, inny dostawca tańszy
-      - Płatności przez Stripe, inne narzędzie tańsze
-      - Płatności przez Stripe, inny system tańszy
-      - Płatności przez Stripe, inna usługa tańsza
-      - Płatności przez Stripe, potrzebny zamiennik
-      - Płatności przez Stripe, są alternatywy
-      - Płatności przez Stripe, podobne też
-      - Płatności przez Stripe, zbliżone też
-      - Bramka zgodna z API, jak przez Stripe
-      - Bramka zgodna z tą przez Stripe
-      - A gateway compatible with Stripe
-      # Not certain.
-      - Payments via Stripe?
-      - Payments via Stripe, maybe
-      - Payments via Stripe, perhaps
-      - We may take payments via Stripe
-      - The client hates payments via Stripe
-      - A trial of payments via Stripe
-      - Test payments via Stripe
-      - We might take payments via Stripe
-      - Payments via Stripe, possibly
-      - Payments via Stripe, probably
-      - Payments via Stripe, undecided
-      - Payments via Stripe, unsure
-      - Payments via Stripe, not sure yet
-      - Payments via Stripe, not yet decided
-      - Payments via Stripe, not final
-      - Payments via Stripe, draft
-      - Consider payments via Stripe
-      - Payments via Stripe, an option
-      - Payments via Stripe, one option
-      - Payments via Stripe, nice to have
-      - Płatności chyba przez Stripe
-      - Ewentualnie płatności przez Stripe
-      - Prawdopodobnie płatności przez Stripe
-      - Raczej płatności przez Stripe
-      - Płatności przez Stripe, nie wiem
-      - Płatności przez Stripe, do rozważenia
-      - Rozważamy płatności przez Stripe
-      - Płatności przez Stripe jako opcja
-      - Płatności przez Stripe, mile widziane
-      - Payments via Stripe, tbc
-      - Payments via Stripe, tba
-      - Payments via Stripe, tbd
-      - Payments via Stripe, decision pending
-      - Payments via Stripe, awaiting approval
-      - Payments via Stripe, subject to approval
-      - Payments via Stripe, to be confirmed
-      - Payments via Stripe, to be decided
-      - Payments via Stripe, to be determined
-      - Payments via Stripe, to be agreed
-      - Payments via Stripe, to be chosen
-      - Payments via Stripe, to be verified
-      - Payments via Stripe, to be checked
-      - Payments via Stripe, to be approved
-      - Payments via Stripe, to check
-      - Payments via Stripe, to confirm
-      - Payments via Stripe, to verify
-      - Payments (via Stripe, to check)
-      - Płatności przez Stripe, do ustalenia
-      - Płatności przez Stripe, do potwierdzenia
-      - Płatności przez Stripe, do uzgodnienia
-      - Płatności przez Stripe, do decyzji
-      - Płatności przez Stripe, do akceptacji
-      - Płatności przez Stripe, do weryfikacji
-      - Płatności przez Stripe, do sprawdzenia
-      - Płatności przez Stripe, do zatwierdzenia
-      - Płatności przez Stripe, do wymiany
-      - Płatności przez Stripe, do zmiany
-      - We prefer payments via Stripe
-      - The client prefers payments via Stripe
-      - Payments preferably via Stripe
-      - Preferred payments via Stripe
-      - Ideally payments via Stripe
-      - We suggest payments via Stripe
-      - Recommended payments via Stripe
-      - Najlepiej płatności przez Stripe
-      - Dobrze by było brać płatności przez Stripe
-      - "Do wyboru: płatności przez Stripe"
-      - Preferujemy płatności przez Stripe
-      - Preferowane płatności przez Stripe
-      - Proponujemy płatności przez Stripe
-      - "Propozycja: płatności przez Stripe"
-      - Rekomendowane płatności przez Stripe
-      # One of several, or only an example.
-      - Acme Pay or via Stripe
-      - Stripe and/or Acme Pay
-      - Stripe payments or Acme Pay
-      - Stripe or PhonePe
-      - Stripe or Cashfree
-      - Stripe or cash, or Acme Pay
-      - Stripe or cash or Acme Pay
-      - Stripe lub gotówka lub Acme Pay
-      - Stripe albo gotówka albo Acme Pay
-      - Acme Pay or cash or Stripe
-      - Acme Pay lub za pobraniem lub przez Stripe
-      - Acme Pay albo gotówka albo Stripe
-      - Acme Pay or by phone or via Stripe
-      - Acme Pay lub przez Stripe
-      - Acme Pay albo przez Stripe
-      - Either via Stripe, either by card
-      - "One of: Stripe, Acme Pay"
-      - Stripe vs Acme Pay
-      - Stripe versus Acme Pay
-      - Acme Pay czy przez Stripe
-      - "Jeden z: Stripe, Acme Pay"
-      - Payments e.g. via Stripe
-      - Payments eg via Stripe
-      - Płatności np. przez Stripe
-      - Payments, for example via Stripe
-      - Payments, for instance via Stripe
-      - Płatności na przykład przez Stripe
-      - Płatności przykładowo przez Stripe
-      - A gateway such as Stripe
-      - A gateway like Stripe
-      - A checkout like the Stripe one
-      - Płatności jak przez Stripe
-      - Bramka takich jak Stripe
-      - Stripe type gateway
-      - Stripe-style gateway
-      - Bramka typu Stripe
-      - Among others via Stripe
-      - Online payments (incl. Stripe)
-      - Płatności online (m.in. Stripe)
-      - Payment gateway (Stripe etc.)
-      - Stripe itp.
-      - Stripe itd.
-      - Stripe and others
-      - Stripe and the like
-      - Stripe, Acme Pay or Foo Pay
-      # Under a condition, or later.
-      - Płatności może przez Stripe
-      - Płatności może być przez Stripe
-      - Payments could be via Stripe
-      - Payments can be via Stripe
-      - Payments might be via Stripe
-      - Stripe if possible
-      - Stripe only if cheap
-      - Payments, if possible via Stripe
-      - Stripe jeśli możliwe
-      - Stripe tylko jeśli tani
-      - Stripe tylko na start
-      - Płatności, jeśli to możliwe przez Stripe
-      - Płatności, jeżeli możliwe przez Stripe
-      - Płatności w miarę możliwości przez Stripe
-      - Stripe (optional)
-      - Payments optionally via Stripe
-      - Płatności opcjonalnie przez Stripe
-      - Stripe when the budget allows
-      - Stripe depending on fees
-      - Stripe depends on fees
-      - Stripe zależnie od prowizji
-      - Payments initially via Stripe
-      - Payments at first via Stripe
-      - Until now with Stripe
-      - Stripe later
-      - Stripe eventually
-      - Stripe until May
-      - Płatności na początek przez Stripe
-      - Płatności na start przez Stripe
-      - Stripe później
-      - Docelowo przez Stripe
-      - W przyszłości przez Stripe
-      - Stripe in the second phase
-      - Stripe w drugim etapie
-      - Stripe w fazie 1
-      # Compared with it.
-      - Cheaper than via Stripe
-      - Taniej niż przez Stripe
-      - As good as Stripe
-      - A checkout same as in Stripe
-      - A gateway inspired by Stripe
-      - Bramka inspirowana przez Stripe
-      - A gateway to compete with Stripe
-      - Bramka konkurencyjna do Stripe
-      - Konkurencja Stripe
-      - Płatności online tańsze od Stripe
-      - operator z niższą prowizją od Stripe
-      # It is ended, or it ended the contract.
-      - Stop with Stripe
-      - Unhappy with Stripe
-      - Issues with Stripe
-      - An issue with Stripe
-      - Bad experience with Stripe
-      - Poor experience with Stripe
-      - Close our Stripe account
-      - Closing our Stripe account
-      - Cancel our Stripe account
-      - Delete our Stripe account
-      - Remove our Stripe account
-      - Disable our Stripe account
-      - Zamknąć konto Stripe
-      - Zamykamy konto Stripe
-      - Usunąć konto Stripe
-      - Wyłączyć konto Stripe
-      - Wyłączamy konto Stripe
-      - declined by Stripe
-      - refused by Stripe
-      - rejected by Stripe
-      - banned by Stripe
-      - blocked by Stripe
-      - account closed by Stripe
-      - suspended by Stripe
-      - Zablokowani przez Stripe
-      - Zbanowani przez Stripe
-      # The one of today or of the past.
-      - Online payments, now via Stripe
-      - Online payments, today via Stripe
-      - Płatności online, teraz przez Stripe
-      - Płatności online, dziś przez Stripe
-      - Płatności online, dzisiaj przez Stripe
-      - Online payments, so far via Stripe
-      - Online payments, in the past via Stripe
-      - Online payments, earlier via Stripe
-      - Online payments, before via Stripe
-      - Online payments, last year via Stripe
-      - Płatności online, dotąd przez Stripe
-      - Płatności online, do tej pory przez Stripe
-      - Płatności online, wcześniej przez Stripe
-      - Płatności online, dawniej przez Stripe
-      - Płatności online, kiedyś przez Stripe
-      - Płatności online, poprzednio przez Stripe
-      - Płatności online, ostatnio przez Stripe
-      - "Current provider: Stripe"
-      - "Previous provider: Stripe"
-      - "Former provider: Stripe"
-      - Past payments in Stripe
-      - Old Stripe account
-      - "Obecny operator: Stripe"
-      - Obecna bramka Stripe
-      - Obecne konto Stripe
-      - "Aktualny operator: Stripe"
-      - Aktualna bramka Stripe
-      - Aktualne konto Stripe
-      - "Poprzedni operator: Stripe"
-      - Stary operator Stripe
-      - Stara bramka Stripe
-      - stare konto Stripe
-      # Statements about it.
-      - Stripe is expensive
-      - Stripe is slow
-      - Stripe account was closed
-      - Stripe are slow
-      - Stripe was slow
-      - Stripe has high fees
-      - Stripe had high fees
-      - Stripe would be fine
-      - Stripe jest drogi
-      - Stripe jest wolny
-      - Stripe był wolny
-      - Stripe ma zniknąć
-      - Stripe miał awarie
-      - Stripe blocked our account
-      - Stripe ended our contract
-      - Stripe out, Acme Pay in
-      - Stripe unavailable in our country
-      - Stripe clone
-      - Stripe takes 3%
-      - Stripe costs a lot
-      - Stripe charges a lot
-      - Stripe limits exceeded
-      - Stripe pobiera prowizję
-      - Stripe kosztuje sporo
-      - Stripe data export
-      - Stripe history import
-      - Stripe zablokował nam konto
-      - Stripe nas zablokował
-      - Stripe nam zamknął konto
-      - Stripe zawiesił konto
-      - Stripe zawiódł
-      - Stripe niedostępny
-      - Stripe niedozwolony
-      # Data taken over from it, or a move away from it.
-      - Import orders from payments in Stripe
-      - History of payments in Stripe
-      - Moving payments from Stripe
-      - Migrate payments from Stripe
-      - Switch payments from Stripe
-      - Transfer from Stripe to Acme Pay
-      - Transfer payments from Stripe
-      - Moving payments from our Stripe account
-      - Przenosimy płatności z PayU
-      - Exported payments from Stripe
-      - We are changing payments from Stripe
-      - Przeniesienie płatności ze Stripe do Acme Pay
-      - Przenosimy płatności ze Stripe do Acme Pay
-      - Migracja płatności ze Stripe
-      - Migrujemy płatności ze Stripe
-      - Przejście z konta ze Stripe
-      - Płatności, przechodzimy z bramki ze Stripe
-      - Eksport płatności ze Stripe
-      - Wyeksportowane płatności ze Stripe
-      - Zmieniamy konto ze Stripe
-      - Zmiana konta ze Stripe
-      # A word that no list knows.
-      - client dislikes Stripe
-      - transactions from Stripe
-  newsletter:
-    mailchimp:
-      - Newsletter Mailchimp
-      - Newsletter tool Mailchimp
-      - Narzędzie Mailchimp
-      - Newsletter via Mailchimp with single or double opt-in
-      - Newsletter z aktualnymi promocjami przez Mailchimp
-      - Newsletter with current offers via Mailchimp
-      - Newsletter form from Mailchimp
-    open:
-      - Newsletter tańszy od Mailchimpa
-      - Newsletter prostszy niż Mailchimp
-      - Newsletter cheaper than Mailchimp
-      - "Newsletter (current provider: Mailchimp)"
-      - "Newsletter, previous tool: Mailchimp"
-      - "Newsletter, former provider: Mailchimp"
-      - Newsletter, old list in Mailchimp
-      - Newsletter, stara lista w Mailchimpie
-      - Newsletter, stare listy w Mailchimpie
-      - "Newsletter, obecne narzędzie: Mailchimp"
-      - "Newsletter, aktualne narzędzie: Mailchimp"
-      - "Newsletter, poprzednie narzędzie: Mailchimp"
-      - Newsletter, dotychczasowy Mailchimp
-      - Newsletter, dotąd w Mailchimpie
-      - Newsletter, dawniej w Mailchimpie
-      - Newsletter, wcześniej przez Mailchimp
-      - Newsletter, teraz przez Mailchimp
-      - Newsletter, so far with Mailchimp
-      - Newsletter, in the past via Mailchimp
-      - Newsletter, do tej pory w Mailchimp
-      - Newsletter, przeniesienie bazy z Mailchimpa
-      - Newsletter with list transfer from Mailchimp
-      - Newsletter, contacts exported from Mailchimp
-      - Newsletter, list from Mailchimp
-      - Newsletter, import subscribers from Mailchimp
+    stripe: [Stripe, "Payments: Stripe", Payment gateway Stripe., We want Stripe checkout, Must use Stripe, use the Stripe account, a Stripe account, an online payment via Stripe, only by Stripe, Stripe (Stripe)]
+    przelewy24: [chcemy Przelewy24 (P24), "Płatności online przez Przelewy24", tylko P24]
+    payu: [Bramka PayU, "Operator: PayU", nasz PayU, nasze konto PayU, Płatności na PayU]
+    paypal: [Our payment provider – PayPal, payments using PayPal]
+    autopay: [Autopay (Blue Media)]
+    paddle: [Paddle]
+    square: [Payments with Square]
+    checkout-com: [Checkout com]
   booking:
-    booksy:
-      - Rezerwuj teraz przez Booksy
-      - Umów się teraz przez Booksy
-      - Rezerwacja Booksy
-      - Rezerwacja wizyt z Booksy
-      - Rezerwacja przez Booksy z możliwością rezygnacji
-      - Rezerwacje telefonicznie lub przez Booksy
-    calendly:
-      - Book now via Calendly
-      - Booking Calendly
-      - Bookings Calendly
-      - Scheduling Calendly
-      - Calendar Calendly
-      - Kalendarz Calendly
-      - Booking widget Calendly
-      - Booking engine Calendly
-      - Booking service Calendly
-      - Booking via Calendly with preferred time selection
-      - Booking via Calendly, preferred date and hour
-      - Booking via Calendly, preferred day
-      - Booking via Calendly, preferred slot
-      - Booking via Calendly, preferred hour
-      - Booking via Calendly in the preferred language
-      - Booking via Calendly with the preferred contact
-    opentable:
-      - Table reservation via OpenTable or phone
-    profitroom:
-      - Silnik Profitroom
-      - Rezerwacja noclegów z Profitroom
-    open:
-      - Rezerwacje online niezależne od Booksy
-      - Rezerwacje online, prostsze od Calendly
-      - Rezerwacje online, teraz przez Booksy
-      - Rezerwacja online, wcześniej przez Booksy
-      - Online booking, we used to work with Calendly
-      - Booking, Booksy takes a commission
-  live-chat:
-    tidio:
-      - Czat na żywo Tidio
-      - Live Tidio
-      - Live chat Tidio
-      - Czat Tidio
-    open:
-      - Czat na żywo tańszy od Tidio
-      - Live chat, cannot use Tidio
-      - Czat na żywo, Intercom zbyt drogi
-  analytics:
-    google-analytics:
-      - Tracking Google Analytics
-      - Analityka Google Analytics
-      - Statystyki Google Analytics
-      - Analytics GA4
-    open:
-      - Analytics, cannot use Google Analytics
-      - Analytics, Google Analytics forbidden by our DPO
-      - Analityka, Google Analytics zakazane
+    calendly: [Online booking with Calendly, Scheduling on Calendly, Bookings via Calendly]
+    cal-com: [Booking via Cal.com]
+    booksy: [Rezerwacja online przez Booksy, Rezerwacje w Booksy]
   contact-form:
-    formspree:
-      - Contact Formspree
-      - Formularz kontaktowy Formspree
-      - Form Formspree
-      - Formularz Formspree
-    typeform:
-      - Formularz kontaktowy z Typeform
-    open:
-      - Contact form as good as Typeform
-
-# The host that a text settles on.
-hosting:
-  vercel:
-    - Vercel with our custom domain
-    - Vercel z własną domeną
-    - Vercel, our own domain
-    - Vercel with a domain
-    - our Vercel account
-    - our Vercel accounts
-    - konto Vercel
-    - konta Vercel
-    - own Vercel
-    - nasz Vercel
-    - hosting klienta na Vercel
-    - nasz hosting to Vercel
-    - na stronie Vercel
-    - na koncie Vercel
-    - Vercel, na naszym koncie
-    - only Vercel
-    - tylko Vercel
-    - existing Vercel account
-    - istniejące konto Vercel
-    - already Vercel
-    - już Vercel
-    - we use Vercel
-    - używamy Vercel
-    - korzystamy z Vercel
-    - please Vercel
-    - proszę Vercel
-    - the site is on Vercel
-    - strona jest na Vercel
-    - strona stoi na Vercel
-    - deploy to Vercel
-    - deployed on Vercel
-    - deployment to Vercel
-    - wdrożenie na Vercel
-    - we have Vercel
-    - we already have Vercel
-    - the client has Vercel
-    - klient ma Vercel
-    - mamy Vercel
-    - posiadamy Vercel
-    - we want Vercel
-    - chcemy Vercel
-    - managed Vercel
-    - Vercel plan
-    - pakiet Vercel
-    - Vercel free
-    - darmowy Vercel
-    - Vercel tier
-    - Vercel Pro
-    - Vercel paid
-    - Vercel Hobby
-    - Vercel starter
-    - Vercel basic
-    - Vercel standard
-    - Vercel premium
-    - Vercel business
-    - Vercel enterprise
-    - Vercel team
-    - Vercel, region Frankfurt
-    - Vercel EU
-    - Vercel Europe
-    - Vercel, Ireland
-    - Vercel, Irlandia
-    - Vercel, Poland
-    - Vercel, Polska
-    - Vercel, w Polsce
-    - Vercel, Germany
-    - Vercel, Niemcy
-    - Vercel, w Niemczech
-    - Vercel website
-    - Vercel site
-    - Vercel web
-    - strony na Vercel
-    - a site on Vercel
-    - in Vercel
-    - at Vercel
-    - u Vercel
-    - we Vercel
-    - Vercel hosting
-    - webhosting Vercel
-    - hostingu Vercel
-    - hostingiem Vercel
-    - hosted on Vercel
-    - "host: Vercel"
-    - "hosting: Vercel"
-    - Vercel (hosting)
-    - hosting with Vercel
-    - hosting via Vercel
-    - hosting z Vercel
-    - hosted by our own Vercel
-    - Vercel with SSL
-    - Vercel, our client's
-    - https://vercel.com/klient
-    - Vercel (vercel.com)
-  netlify:
-    - Static site on Netlify
-    - static website on Netlify
-    - static web site on Netlify
-  github-pages:
-    - Static site (GitHub Pages)
-    - deploy to GitHub Pages
-    - GitHub Pages, SSL
-  static-hosting:
-    - static hosting with SSL
-    - hosting statyczny z SSL
-    - static hosting (OVH)
-  amazon-s3:
-    - S3 bucket
-    - S3 buckets
-  aws:
-    - AWS, eu-west-1
-    - AWS, eu-central-1
-    - an AWS account
-    - server on an AWS account
-    - server on the AWS account
-    - server at the client's AWS
-    - server at client’s AWS
-    - server at a client AWS
-    - EC2
-    - AWS EC2
-    - AWS Lightsail
-    - AWS server
-    - servers at AWS
-    - serwer AWS
-    - serwery AWS
-    - na serwerze AWS
-    - serwera AWS
-    - serwerem AWS
-    - AWS cloud
-    - chmura AWS
-    - host on AWS
-  azure:
-    - Azure cloud
-    - hosting w chmurze Azure
-    - cloud hosting (Azure)
-  shared-hosting:
-    - tani hosting współdzielony
-    - cheap shared hosting
-    - shared hosting with Node.js
-    - hosting z PHP i Node.js
-    - hosting PHP 8.2 + MySQL
-    - hosting PHP + MySQL
-    - shared hosting with Python
-    - shared hosting with cPanel
-    - shared hosting, DirectAdmin
-    - shared hosting on Plesk
-    - shared hosting oraz MariaDB
-    - hosting współdzielony, panel DirectAdmin
-    - hosting współdzielony z panelem DirectAdmin
-    - shared hosting at home.pl
-    - shared hosting at nazwa.pl
-    - shared hosting at az.pl
-    - shared hosting at LH.pl
-    - shared hosting, cyberfolks
-    - shared hosting, cyber folks
-    - shared hosting, cyber_folks.pl
-    - shared hosting, Hostinger
-    - hosting współdzielony od Hostingera
-    - shared hosting, Ionos
-  own-server:
-    - our own server
-    - własny serwer
-    - serwer dedykowany z Dockerem
-  vps:
-    - własny VPS
-    - mały VPS
-    - małego VPS
-    - na małym VPS
-    - small VPS
-    - VPS with Docker
-    - VPS z Dockerem
-    - VPS + Docker
-    - VPS, Docker
-    - VPS with PHP
-    - VPS with MySQL
-    - VPS with Postgres
-    - VPS with PostgreSQL
-    - VPS with Python
-    - VPS with Node
-    - VPS with Node.js
-    - VPS with Node.js 20.x
-    - VPS with PHP and MySQL
-    - VPS z PHP i MySQL
-    - VPS ze SSD
-    - VPS na Dockerze
-    - VPS with OVH
-    - VPS od OVH
-    - VPS with Ubuntu
-    - VPS with Debian
-    - VPS with Linux
-    - VPS with Nginx
-    - VPS with Apache
-    - VPS, 40 GB SSD
-    - VPS, 4 GB RAM
-    - VPS, 1 TB SSD
-    - VPS, 2 vCPU
-    - VPS, 2 CPU
-    - VPS from OVH
-    - VPS by OVHcloud
-    - VPS z OVH
-    - VPS ze Hetznera
-    - VPS w Hetznerze
-    - VPS at Hetzner
-    - VPS at Digital Ocean
-    - VPS (Contabo)
-    - VPS at OVH.com
-  open:
-    # The site stands on another machine than the host that is named.
+    formspree: [Contact form via Formspree]
+    typeform: [Formularz kontaktowy Typeform]
+  newsletter:
+    mailchimp: [Newsletter via Mailchimp, Newsletter w Mailchimpie]
+  live-chat:
+    crisp-chat: [Live chat via Crisp, crisp.chat]
+    tidio: ["Czat na żywo: Tidio"]
+  analytics:
+    google-analytics: [GA4 analytics, "Analityka: Google Analytics"]
+    matomo: ["Statystyki, Matomo"]
+open:
+  hosting:
+    # Refused, left, or only the present one.
+    - No GitHub Pages
+    - not Vercel
+    - non-Vercel hosting
+    - "Vercel: no"
+    - anything but Netlify
+    - any host except Vercel
+    - avoid Vercel
+    - leaving Vercel
+    - Moving away from GitHub Pages
+    - Currently on Netlify, need something new
+    - GitHub Pages for now
+    - Obecnie GitHub Pages
+    - zamiast Netlify
+    - wszystko oprócz Vercel
+    - rezygnujemy z Netlify, szukamy nowego hostingu
+    - z Vercela na Netlify
+    - z VPS na home.pl
+    - The existing website is on GitHub Pages
+    - istniejąca strona jest na GitHub Pages
+    - GitHub Pages is free, we want paid
+    - We have GitHub Pages, we want a managed plan
+    - GitHub Pages, we want our own hosting
+    - Mamy darmowy GitHub Pages, chcemy tani plan
+    # Not certain, several, or another service.
+    - GitHub Pages?
+    - Vercel?
+    - Vercel...
+    - Vercel / hosting
+    - GitHub Pages or Vercel
+    - GitHub Pages / GitLab Pages
+    - VPS or OVH
+    - VPS / OVH
+    - Vercel, Netlify
+    - Vercel + AWS
+    - AWS, S3
+    - S3 on AWS
+    - S3 / AWS
+    - AWS EC2 S3
+    - AWS Lambda
+    - AWS Amplify
+    - Cloudflare DNS
+    - Our domain is on Cloudflare
+    - Nasza domena jest w Cloudflare
+    - Our own domain at AWS
+    - Custom domain on Vercel
+    - SSL w Cloudflare
+    - home.pl, DNS at Cloudflare
+    - home.pl + Cloudflare
+    # A server beside a host that is no part of it.
+    - VPS with S3
+    - Docker with S3
+    - VPS with static hosting
+    - static hosting on own server
+    - static hosting OVH
+    - static hosting with PHP
+    - VPS (Cloudflare)
+    - Cloudflare VPS
+    - AWS Cloudflare
+    - Own server with Vercel
+    - GitHub Pages with own server
+    - GitHub Pages, our hosting
+    - GitHub Pages, server
+    - GitHub Pages, OVH
+    - GitHub Pages with Docker
+    - S3 with PHP
+    - Vercel with PHP
     - static hosting on our server
-    - static hosting (our server)
-    - statyczny hosting na naszym serwerze
+    - GitHub Pages. Our server
     - statyczny hosting (nasz serwer)
-    - hosting statyczny na naszym serwerze
     - hosting statyczny na serwerze klienta
-    - static hosting on the client's web server
     - static hosting on client's cloud
     - S3 on our server
-    - S3 na serwerze klienta
-    - Cloudflare on our server
-    - Cloudflare (our server)
     - Cloudflare w naszym hostingu
-    - GitHub Pages - our server
-    - GitHub Pages. Our server
-    - Vercel, serwer
-    - S3 server
-    - Cloudflare (server)
-    - "server: GitHub Pages"
-    - mamy GitHub Pages, chcemy własny
-    # Another service of the company, or functions beside the host.
-    - AWS Amplify
-    - AWS Lambda
-    - Cloudflare CDN
-    - Cloudflare DNS
-    - EC2 and S3
-    # Docker is software on a machine of one's own only.
-    - S3 with Docker
-    - AWS with Docker
-
-# Texts that give no hosting.
-none:
-  - hosting none
-  - brak hostingu
-  - no host yet
-  - no server yet
-  - brak serwera
-  - brak, serwer później
-  - none
-  - "no"
-  - nothing yet
-  - any
-  - unknown
-  - open
-  - undecided
-  - n/a
-  - tba
-  - tbc
-  - TBD
-  - not decided yet
-  - not yet chosen
-  - not yet
-  - not sure
-  - not known
-  - to be decided
-  - to be chosen
-  - to be confirmed
-  - to be determined
-  - to be agreed
-  - to be defined
-  - no preference
-  - we have none
-  - we don't have one
-  - we don't know
-  - I don't know yet
-  - don't have
-  - you decide
-  - none, please propose
-  - brak
-  - dowolny
-  - obojętnie
-  - bez preferencji
-  - bez znaczenia
-  - bez hostingu
-  - nieznany
-  - nieznane
-  - proszę o propozycję
-  - nie wiem
-  - nie wiemy
-  - nie wiadomo
-  - nie ma
-  - nie mam
-  - nie mamy
-  - nie wybrano
-  - nie wybrany
-  - nie ustalono
-  - nie ustalony
-  - nieustalony
-  - do ustalenia
-  - do wyboru
-  - do uzgodnienia
-  - do decyzji
-  - do potwierdzenia
-  - none for now
-  - later
-  - jeszcze nie mamy
-  - na razie brak
-  - później
-  - to be agreed with the client
-  - to be decided by the client
-  - brak, do ustalenia z klientem
+    - static hosting AWS Netlify
+    # Names no known host.
+    - home.pl
+    - Docker
+    - we have hosting
+    - our server
+    - only
+    - hosting
+  payments:
+    - Payments
+    - Stripe or another provider
+    - Stripe or Acme Pay
+    - Acme Pay, Stripe
+    - Stripe and Acme Pay
+    - Stripe / PayU
+    - Stripe, PayU
+    - Stripe?
+    - Payments, e.g. Stripe
+    - Płatności np. przez Stripe
+    - Stripe (example)
+    - PayU jako przykład
+    - Stripe (or similar)
+    - Payment gateway (Stripe etc.)
+    - Stripe itp.
+    - Stripe and more
+    - Stripe, other
+    - Stripe-like provider
+    - Preferably Stripe
+    - client dislikes Stripe
+    # Refused.
+    - anything but Stripe
+    - cannot use Stripe
+    - Stripe, no
+    - avoid Stripe
+    - wszystko oprócz Stripe
+    - zamiast Stripe
+    - Stripe nie wchodzi w grę
+    - Stripe is excluded
+    - Stripe wykluczony
+    - Stripe is expensive
+    - Stripe jest drogi
+    - Stripe must go
+    - Stripe wymienić
+    - Stripe do likwidacji
+    - Stripe zastąpiony
+    - Stripe fees must be avoided
+    - Payments with Stripe fail
+    - "Payments: disappointed with Stripe"
+    - "Payments: we had trouble with Stripe"
+    - banned by Stripe
+    - zablokowani przez Stripe
+    - Stripe blocked our account
+    - Prowizja maks. 1% (PayU chce 2%)
+    # Compared with.
+    - Płatności online tańsze od Stripe
+    - operator z niższą prowizją od Stripe
+    - Płatności online, operator lepszy od PayU
+    - payments cheaper than Stripe
+    # Left, past or only the present one.
+    - "Current provider: Stripe"
+    - "Previous provider: Stripe"
+    - "Obecny operator: Stripe"
+    - Płatności online, dotąd przez PayU
+    - Online payments, so far through PayPal
+    - obecnie przez Stripe
+    - używamy Stripe
+    - stare konto Stripe
+    - Stripe legacy account
+    - We had payments through Stripe
+    - Mieliśmy płatności przez Stripe
+    - Przenosimy płatności ze Stripe do Acme Pay
+    - Migrate from PayU to Stripe
+    - Transfer from Stripe to Acme Pay
+    - Płatności online, przeniesienie z PayU
+    - Płatności online, umowa z PayU wygasa w maju
+    - "Płatności: rozwiązaliśmy umowę z PayU"
+    - "Płatności: na obecnej stronie mamy PayU"
+    - "Payments: on the current site we use Stripe"
+    - at the moment via Stripe
+    - do niedawna przez PayU
+    - póki co przez PayU
+    - w tej chwili przez PayU
+    - Payments by Stripe till June
+    - Stripe do marca
+    - Refund old orders in Stripe
+    # Later, or not decided.
+    - Stripe for now
+    - Stripe after launch
+    - Stripe od przyszłego roku
+    - Stripe (phase 1)
+    - Stripe 2027
+    - Stripe as a fallback
+    - Stripe jako zapasowy
+    - Stripe as a second choice
+    - Stripe (tbc)
+    - Stripe, pending client approval
+    - Stripe do akceptacji
+    - PayU (wstępnie)
+    - Payments via Stripe (waiting for verification)
+    # Another meaning of the name, or a mark that is no word.
+    - Shop with square tables and card payments
+    - Shop with paddle rackets and card payments
+    - Online paddle booking, payments
+    - ❌ Stripe
+    - "!Stripe"
+    - Stripe → PayU
+    - Stripe...
+  booking:
+    - Rezerwacje online niezależne od Booksy
+    - Rezerwacje online, prostsze od Calendly
+    - Rezerwacje online, teraz przez Booksy
+    - Rezerwacja online, wcześniej przez Booksy
+    - Rezerwacja wizyt online i link do ZnanyLekarz
+    - Own booking system plus link to Booksy
+    - Online booking, we used to work with Calendly
+  newsletter:
+    - Newsletter tańszy od Mailchimpa
+    - Newsletter, wcześniej przez Mailchimp
+    - Newsletter, in the past via Mailchimp
+    - Newsletter with list transfer from Mailchimp
+    - Newsletter, przeniesienie bazy z Mailchimpa
+    - Newsletter, contacts exported from Mailchimp
+    - Newsletter; we have 2000 contacts in Mailchimp
+    - Newsletter, do tej pory w Mailchimp
+    - Newsletter, konto w Mailchimp do zamknięcia
+    - Newsletter, Mailchimp podrożał
+    - Newsletter (Mailchimp servers are in the US, so something European)
+  contact-form:
+    - Contact form, Formspree goes to spam
+    - Contact form with Formspree?
+  live-chat:
+    - Live chat, currently Intercom
+    - Live chat, Intercom subscription cancelled
+    - Live chat, Intercom contract terminated
+    - Live chat, cannot use Tidio
+    - Czat na żywo tańszy od Tidio
+    - Czat na żywo, Intercom zbyt drogi
+    - Czat na żywo, konto Tidio usunięte
+  analytics:
+    - Analytics, Google Analytics forbidden by our DPO
+    - Analityka, Google Analytics zakazane
+    - Analityka bez ciasteczek (Google Analytics wymaga zgody)
+    - Analytics (Plausible preferred)

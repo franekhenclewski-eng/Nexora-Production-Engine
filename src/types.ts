@@ -151,8 +151,8 @@ export interface ExternalDependency {
   policyRef?: string;
   /**
    * Canonical id of the one provider the brief settles on ("przelewy24"), like the ids of StackRecommendation. It is a
-   * reading of free text: null means "not settled" (none, several, an unknown one, one that is refused or only suggested,
-   * as in "e.g. Stripe", or a dependency without a provider), and the integration step confirms the provider before use.
+   * reading of free text: null means "not settled" (none, several, an unknown one, an entry that says more than the name,
+   * as "e.g. Stripe", or a dependency without a provider), and the integration step confirms the provider before use.
    */
   providerId: string | null;
 }

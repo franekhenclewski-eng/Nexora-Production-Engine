@@ -1,7 +1,9 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
-import { DYNAMIC_CAPABILITIES, isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
+import { isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
+import { hostRuns } from "../knowledge/hosting.js";
+import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, SITE_HOSTS, type KnownPlatform } from "../knowledge/platforms.js";
-import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
 import type {
@@ -16,16 +18,13 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { classifyProject } from "./classify.js";
-import { collectCapabilities, excludedCapabilities, normalizeFeatures } from "./features.js";
+import { excludedCapabilities, normalizeFeatures } from "./features.js";
 import {
   frameworksUsedWithPreferred,
-  hostingPlatform,
   isServerFramework,
   migrationSourcePlatforms,
   missingFrameworks,
   mustUsePlatforms,
-  nonJavaScriptOwner,
   plainMustUsePlatforms,
   prefersCms,
   preferredStack,
@@ -33,7 +32,7 @@ import {
   serverLanguages,
   unsettledNeeds,
 } from "../stack/select.js";
-import { clientHosting, hostingFit, isPlatformHosting, namesHosting, otherHosting } from "../stack/hosting.js";
+import { clientHosting } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
@@ -514,8 +513,10 @@ export function unrecognizedMustUse(
     !hintsPayments(entry) &&
     !hintsBooking(entry) &&
     !containsTerm(entry, SHOP_HINT_TERMS);
+  const hosting = clientHosting(brief);
+  const isHosting = (entry: string): boolean => hosting?.field === "constraints.mustUse" && hosting.text === entry;
   const unrecognized = (brief.constraints?.mustUse ?? []).filter(
-    (entry) => !containsTerm(entry, known) && !isKnownTool(entry) && !namesHosting(entry),
+    (entry) => !containsTerm(entry, known) && !isKnownTool(entry) && !isHosting(entry),
   );
   if (capability === undefined) return unrecognized;
   return unrecognized.filter((entry) =>
@@ -829,25 +830,15 @@ const LINK_BY_MESSAGE = [
   /(?<![a-z0-9])logowania (?:przez |w |na )?(?:e ?mail|mail|sms)/,
 ] as const;
 
-const SOCIAL_NETWORK = "(?:facebook|instagram|linkedin|tiktok|tik tok|youtube|pinterest|twitter)[a-z]*";
-const SOCIAL_NETWORKS = `${SOCIAL_NETWORK}(?:(?: (?:and|i|oraz) |, ?| ?& ?)${SOCIAL_NETWORK})*`;
-const MARKETPLACE = "(?:allegro|etsy|amazon|ebay|olx)";
-/** A page elsewhere, linked or not: "Konto na Instagramie", "Facebook and Instagram accounts", "Sklep na Allegro", "Customer portal link". */
-const PAGE_ELSEWHERE = new RegExp(
-  `^(?:(?:our|nasz[ae]?|firmow[ae]) )?(?:(?:accounts?|kont[oa]) (?:on|na) ${SOCIAL_NETWORKS}|${SOCIAL_NETWORKS} accounts?|` +
-    `(?:shop|store|sklep) (?:on|na) ${MARKETPLACE}|${MARKETPLACE} (?:shop|store)|(?:[a-z]+ ){0,3}(?:portal|shop|store) (?:link|button)|` +
-    "(?:button|przycisk) (?:to|do) (?:[a-z]+ ){0,2}(?:portal|shop|store|portalu|sklepu)(?: [a-z]+)?)$",
-);
-
-/** True when the feature names these capabilities only as the target of a link to a login or a page in another system. */
-function isLinkOnly(feature: NormalizedFeature, capabilities: readonly Capability[]): boolean {
+/** True when the feature names accounts only as the target of a link to a login in another system. */
+function isLoginLinkOnly(feature: NormalizedFeature): boolean {
   if (containsTerm(feature.source, ACCOUNT_LINK_TERMS)) return false;
   const clauses = feature.source.split(/[,;()]/).map(normalizeText);
   if (clauses.some((clause) => LINK_BY_MESSAGE.some((pattern) => pattern.test(clause)))) return false;
   const source = feature.source.normalize("NFC");
   const rest = source.replace(LOGIN_LINK, " ");
   if (rest === source) return false;
-  return !/[\p{L}\p{N}]/u.test(rest) || !normalizeFeatures([rest]).some((part) => capabilities.some((capability) => part.capabilities.includes(capability)));
+  return !/[\p{L}\p{N}]/u.test(rest) || !normalizeFeatures([rest]).some((part) => part.capabilities.includes("user-accounts"));
 }
 
 /**
@@ -967,7 +958,7 @@ function conflictGaps(
     const loginLinkOnly =
       !required.includes("user-accounts") &&
       accounts.length > 0 &&
-      accounts.every((feature) => isLinkOnly(feature, ["user-accounts"]));
+      accounts.every(isLoginLinkOnly);
     const signals = TYPE_DECIDING_CAPABILITIES.filter(
       ([capability]) => profile.capabilities.includes(capability) && !(capability === "user-accounts" && loginLinkOnly),
     );
@@ -1505,9 +1496,6 @@ export function analyzeGaps(
   return sortGaps(gaps);
 }
 
-const unconfirmedHosting = (hosting: string): string =>
-  `The site is built as the recommended stack says. It is not assumed that "${hosting}" runs it: before the deployment the client confirms that, or a hosting that does is agreed. Any purchase remains the client's decision.`;
-
 /** How a question names a server of a language: "a Node.js server", "an Elixir server". */
 function serverOf(language: string | null): string {
   if (language === null) return "a server";
@@ -1515,109 +1503,80 @@ function serverOf(language: string | null): string {
   return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} server`;
 }
 
+/** Reads names that say nothing about a back end or another place: payment providers and frameworks of a front end. */
+const nameInPlan = nameReader(
+  [
+    ...PAYMENT_PROVIDER_TERMS.map((term) => ({ id: providerTermId(term), terms: [term] })),
+    ...KNOWN_PLATFORMS.filter((platform) => platform.layer === "framework" && !isServerFramework(platform)).map(
+      ({ name, term }) => ({ id: platformId(name), terms: [term] }),
+    ),
+  ],
+  new Set(),
+);
+
 /**
- * What to ask when the site needs no server but for payments, which a link to the provider's page takes without one,
- * and for features that may only link to a page elsewhere ("Link to the customer portal"); empty when more needs it.
+ * True when the client himself makes the need for a server certain: the brief gives the type of a shop or a web
+ * application, or a feature is plainly a shop. Not when anything else that the brief requires (also the hosting itself, in
+ * constraints.mustUse), or a platform that it names anywhere, may be what serves that part.
  */
-function linksInDoubt(brief: ProjectBrief, features: readonly NormalizedFeature[], stack: StackRecommendation): string[] {
-  const links = features.filter(
-    (feature) =>
-      DYNAMIC_CAPABILITIES.some((capability) => feature.capabilities.includes(capability)) &&
-      (isLinkOnly(feature, DYNAMIC_CAPABILITIES) || PAGE_ELSEWHERE.test(normalizeText(feature.source))),
+function certainlyNeedsServer({ project, features, notes = "", constraints = {} }: ProjectBrief): boolean {
+  const { mustUse = [], preferredStack } = constraints;
+  const required = [...mustUse, ...(preferredStack === undefined ? [] : [preferredStack])];
+  const isShop = project.type === "e-commerce" || features.some((feature) => requiresPlainly(feature, "e-commerce"));
+  return (
+    (isShop || project.type === "web-application") &&
+    required.every((entry) => nameInPlan(entry) !== null) &&
+    platformsIn([project.purpose, ...features, notes]).length === 0
   );
-  const built = collectCapabilities(features.filter((feature) => !links.includes(feature)));
-  const { type } = classifyProject(brief, built);
-  const needed = [...built, ...constraintCapabilities(brief)];
-  if (nonJavaScriptOwner(stack)?.server === true || isDynamicProfile({ type, capabilities: needed.filter((entry) => entry !== "payments") })) {
-    return [];
-  }
-  return [
-    ...links.map(({ source }) => `Is "${source}" only a link to a page outside the website?`),
-    ...(needed.includes("payments") ? ["Is the payment only a link or a button that opens the provider's own page?"] : []),
-  ];
 }
 
 /**
- * Gap for a client's hosting that does not run the planned site (hostingFit): blocking when it certainly cannot, as the
- * hosting and what needs the server are both the client's requirements. In every other uncertain case it asks: when the
- * text settles on no host, when it names a platform that hosts only what is built in it or the site is built in such a
- * one, when a back end or a headless part may stand elsewhere, when constraints.mustUse names another hosting, when
- * only payments or features that may be links to a page elsewhere need the server (linksInDoubt), when the engine
- * does not know that the hosting runs what the framework or a second server needs, and about a host that may or may
- * not run the site ("home.pl", shared hosting for a Node.js site).
- * Made after the stack, whose framework and runtime it checks. Without a hosting from the client the `hosting` gap asks.
+ * Gap for a client's hosting that may not run the planned site: blocking when constraints.hosting certainly cannot and the
+ * client himself needs a server (certainlyNeedsServer), otherwise one question. Static files run anywhere, so there is none
+ * for them, unless the hosting is a platform that only hosts what is built in it ("Wix") and the site is not. Made after
+ * the stack, whose framework and runtime it checks. Without a hosting from the client the `hosting` gap asks.
  */
 export function hostingConflictGap(
   brief: ProjectBrief,
   profile: ProjectProfile,
-  features: readonly NormalizedFeature[],
   stack: StackRecommendation,
 ): RequirementGap | undefined {
   const hosting = clientHosting(brief);
   if (hosting === undefined) return undefined;
   const gap = { id: "hosting-conflict", field: hosting.field };
-  const ask = (question: string, assumption = unconfirmedHosting(hosting.text)): RequirementGap => ({
+  const ask = (question: string): RequirementGap => ({
     ...gap,
     severity: "important",
     question,
-    assumption,
+    assumption: `The site is built as the recommended stack says. It is not assumed that "${hosting.text}" runs it: before the deployment the client confirms that, or a hosting that does is agreed. Any purchase remains the client's decision.`,
   });
-  const platform = hostingPlatform(stack);
-  const builtIn = platform ?? KNOWN_PLATFORMS.find(({ name }) => platformId(name) === stack.frameworkId);
-  if (builtIn !== undefined && isPlatformHosting(hosting.text, builtIn)) return undefined;
-  if (platform !== undefined) {
-    return ask(
-      `${platform.name} hosts the site itself, so what is the given hosting ("${hosting.text}") for?`,
-      `The site runs on ${platform.name}. "${hosting.text}" is not used for it until the client says what it is for.`,
-    );
-  }
   const siteHost = SITE_HOSTS.find(({ term }) => containsTerm(hosting.text, [term]));
   if (siteHost !== undefined) {
+    // WordPress.com hosts WordPress; without a framework the engine knows, the text of the stack names the platform.
+    const { framework, frameworkId } = stack;
+    if (frameworkId === null ? containsTerm(framework, [siteHost.term]) : siteHost.term.startsWith(frameworkId)) return undefined;
     return ask(
       `Which hosting is meant by "${hosting.text}"? ${siteHost.name} only hosts what is built in it, and the plan builds ${stack.framework}.`,
     );
   }
 
-  const [language = null, ...further] = serverLanguages(stack);
-  const result = hostingFit(hosting, stack.runtime, language);
-  const needs = serverNeeds(profile);
-  const site = needs.length === 0 ? stack.framework : `${stack.framework} with ${needs.join(", ")}`;
-  const need = `the plan builds ${site}, which needs ${serverOf(language)}`;
-  const statement = `${need.charAt(0).toUpperCase()}${need.slice(1)}.`;
+  const languages = serverLanguages(stack);
+  const servers = stack.runtime === "static" ? [] : languages.length === 0 ? [null] : languages;
   const unsettled = unsettledNeeds(stack);
-  const mayNotRun = (wanted: readonly string[]): boolean => wanted.some((entry) => hostingFit(hosting, "server", entry).fit !== "runs");
-  if (result.fit === "unsettled") {
-    const wanted =
-      stack.runtime === "server" ? statement : unsettled.length > 0 ? `The plan builds ${site}.` : `The plan builds ${site} as static files.`;
-    return ask(`Which hosting is meant by "${hosting.text}"? ${wanted}`);
+  const answers = [...servers, ...unsettled].map((language) =>
+    hosting.hostId === null ? "unknown" : hostRuns(hosting.hostId, "server", language),
+  );
+  if (answers.every((answer) => answer === "yes")) return undefined;
+  const needs = serverNeeds(profile);
+  const site =
+    `The plan builds ${stack.framework}${needs.length === 0 ? "" : ` with ${needs.join(", ")}`}, which ` +
+    (unsettled.length > 0 ? "may need a server of its own." : `needs ${servers.map(serverOf).join(" and ")}.`);
+  if (!answers.includes("no")) return ask(`Does the hosting ("${hosting.text}") run the planned site? ${site}`);
+  const cannot = `The hosting ("${hosting.text}") cannot run the planned site. ${site}`;
+  if (certainlyNeedsServer(brief)) {
+    return { ...gap, severity: "blocking", question: `${cannot} Which applies: this hosting, or what needs the server?` };
   }
-  if (result.fit !== "cannot-run" && mayNotRun(unsettled)) {
-    return ask(`Does the hosting ("${hosting.text}") run "${stack.framework}"? The engine does not know what it needs from a hosting.`);
-  }
-  if (result.fit === "runs") {
-    if (!mayNotRun(further)) return undefined;
-    const servers = [language, ...further].map(serverOf).join(" and ");
-    return ask(`Does the hosting ("${hosting.text}") run both ${servers}? The plan builds ${site}, and each part may need its own.`);
-  }
-  const mayStandElsewhere = stack.backendId !== null || containsTerm(stack.framework, ["headless"]);
-  if (result.fit === "cannot-run" && !mayStandElsewhere) {
-    const { name, runs } = result.host;
-    const limit = runs.length === 0 ? `${name} only serves static files` : `${name} does not run one`;
-    const other = otherHosting(brief, stack.runtime, language);
-    if (other !== undefined) {
-      return ask(`Which hosting is meant, "${hosting.text}" or "${other}" (constraints.mustUse)? ${statement} ${limit}.`);
-    }
-    const doubts = linksInDoubt(brief, features, stack);
-    if (doubts.length > 0) {
-      return ask(`${doubts.join(" ")} Otherwise the hosting ("${hosting.text}") cannot run it: ${need}, and ${limit}.`);
-    }
-    return {
-      ...gap,
-      severity: "blocking",
-      question: `The hosting ("${hosting.text}") cannot run the planned site: ${need}, and ${limit}. Which applies: this hosting, or what needs the server?`,
-    };
-  }
-  return ask(`Does the hosting ("${hosting.text}") run ${serverOf(language)}? ${statement}`);
+  return ask(`${cannot} Does that part stand elsewhere, is it only a link, or is another hosting meant?`);
 }
 
 /** Blocking, important, optional; Array.prototype.sort is stable, so the order is kept within each severity. */

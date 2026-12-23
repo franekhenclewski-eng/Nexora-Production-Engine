@@ -3,7 +3,7 @@ import { isDynamicProfile } from "../knowledge/capabilities.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform, type PlatformLayer } from "../knowledge/platforms.js";
 import { containsTerm, escapeRegExp } from "../knowledge/text.js";
 import type { Capability, ProjectProfile, SiteRuntime, StackRecommendation } from "../types.js";
-import { clientHosting, clientHostId } from "./hosting.js";
+import { clientHosting } from "./hosting.js";
 
 /**
  * Rule-based technology stack selection.
@@ -1038,22 +1038,6 @@ export function serverLanguages(stack: StackFramework): string[] {
 
 const isHosted = (name: string): boolean => KNOWN_PLATFORMS.some((platform) => platform.name === name && platform.hosted === true);
 
-/** The wanted alternative of a stack's framework that is built: the first that names a framework, else the first. */
-function builtAlternative(stack: StackFramework): string {
-  return firstNamingFramework(stack.framework) ?? readStack(stack.framework).alternatives[0] ?? "";
-}
-
-/**
- * The platform that hosts the site itself, when the site is built in it: a site builder ("Wix") without a server back
- * end, or a hosted shop ("Shopify") that the client names without a framework, a headless use or an unknown word.
- */
-export function hostingPlatform(stack: StackFramework): KnownPlatform | undefined {
-  const [site, ...others] = frameworkProfiles(stack);
-  if (others.some(({ server }) => server)) return undefined;
-  if (site === undefined && /[?Y]/.test(stackWords(stack.framework).kinds)) return undefined;
-  return platformsIn([builtAlternative(stack)]).find(({ hosted, name }) => hosted === true && (site === undefined || name === site.name));
-}
-
 /** The languages a client may name instead of a framework, by the words for them. */
 const NAMED_LANGUAGES: ReadonlyMap<string, string> = new Map([
   ...FRAMEWORK_PROFILES.filter(({ server }) => server).map(({ language }) => [language.toLowerCase(), language] as const),
@@ -1067,14 +1051,14 @@ const NAMED_LANGUAGES: ReadonlyMap<string, string> = new Map([
  * ("Sanity"), and for a text that the preferred-stack-unclear gap asks about.
  */
 export function unsettledNeeds(stack: StackFramework): string[] {
-  const { asks, refusedTools } = readStack(stack.framework);
+  const { alternatives, asks, refusedTools } = readStack(stack.framework);
   if (asks || frameworkProfiles(stack).length > 0) return [];
   return [
     ...(stackWords(stack.framework).kinds.includes("?") ? [stack.framework] : []),
     ...[...NAMED_LANGUAGES]
       .filter(([word]) => containsTerm(stack.framework, [word]) && !refusedTools.some((tool) => containsTerm(tool, [word])))
       .map(([, language]) => language),
-    ...platformsIn([builtAlternative(stack)]).flatMap(({ name, hosted, server = name }) =>
+    ...platformsIn(alternatives.slice(0, 1)).flatMap(({ name, hosted, server = name }) =>
       hosted === true || server === null ? [] : [server],
     ),
   ];
@@ -1111,7 +1095,7 @@ function stackIds(draft: Draft, brief: ProjectBrief, profile: ProjectProfile): S
         ? platformId(cms.name)
         : settledPlatform(brief, ["cms", "builder"], preferredCms(brief), draft.cms),
     commerceId: settledPlatform(brief, ["commerce"], preferredCommerce(brief), draft.data),
-    hostingId: clientHostId(clientHosting(brief)),
+    hostingId: clientHosting(brief)?.hostId ?? null,
     runtime,
   };
 }

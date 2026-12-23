@@ -146,6 +146,36 @@ describe("classification#1: a bank account number is not user accounts", () => {
   });
 });
 
+describe("an account on a social network is not a user account of the site", () => {
+  it.each<[string, Kind | Capability[]]>([
+    ["Social media accounts", "page"],
+    ["Our accounts on social media", "page"],
+    ["Social accounts", "custom"],
+    ["Konto w mediach społecznościowych", "custom"],
+    ["Konta w mediach społecznościowych", "custom"],
+    ["Konta społecznościowe", "custom"],
+    ["Konto na Instagramie", "custom"],
+    ["Konta na Facebooku i Instagramie", "custom"],
+    ["Konto Instagram", "custom"],
+    ["Instagram account", "custom"],
+    ["Facebook and Instagram accounts", "custom"],
+    ["Our accounts on LinkedIn, YouTube & TikTok", "custom"],
+    ["Account on Pinterest", "custom"],
+    // Accounts of the site beside or through one stay.
+    ["Login with Facebook account", ["user-accounts"]],
+    ["Rejestracja przez konto Facebook", ["user-accounts"]],
+    ["Konto klienta i konto na Facebooku", ["user-accounts"]],
+    ["Accounts and social media links", ["user-accounts"]],
+    ["Create an account with Facebook", ["user-accounts"]],
+  ])("%s -> %j", (source, expected) => {
+    expect(kindOf(classify(source))).toEqual(expected);
+  });
+
+  it("plans no server for it", () => {
+    expect(buildPlan(brief(["Galeria", "Konto na Instagramie"])).stack.runtime).toBe("static");
+  });
+});
+
 describe("classification#2 / plans#1: online ordering, tickets, vouchers and subscriptions are sales", () => {
   it.each<[string, Capability[]]>([
     ["Order online", ["e-commerce", "payments"]],

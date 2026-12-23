@@ -1,7 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { platformsIn } from "../knowledge/platforms.js";
 import { containsTerm, NEGATORS, normalizeText, removeTerms } from "../knowledge/text.js";
-import { clientHosting, repeatsHosting } from "../stack/hosting.js";
+import { clientHosting } from "../stack/hosting.js";
 import type {
   Capability,
   ExternalDependency,
@@ -771,8 +771,7 @@ export function mustUseGap(
   const { framework, language, styling, cms, data, testing, constraintNotes, hosting } = stack;
   const chosen = [framework, language, styling, cms ?? "", data ?? "", ...testing, ...constraintNotes];
   const asText = (texts: readonly string[]): string => ` ${wordsOf(texts.join("\n")).join(" ")} `;
-  const clientHost = clientHosting(brief);
-  const hostedByClient = clientHost?.field === "constraints.hosting";
+  const hostedByClient = clientHosting(brief) !== undefined;
   const settled = [
     ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
     ...(hostedByClient ? [hosting] : []),
@@ -787,7 +786,6 @@ export function mustUseGap(
   const withOffers = asText([...settled, ...mayOffer]);
   const names = (words: readonly string[]): boolean => planned.includes(` ${words.join(" ")} `);
   const missing = entries.filter((entry) => {
-    if (clientHost !== undefined && repeatsHosting(entry, clientHost.text)) return false;
     const words = wordsOf(entry);
     // An entry that offers a choice itself ("Stripe / PayU") is met by the same choice in the plan.
     if (entry.includes("/") && withOffers.includes(` ${words.join(" ")} `)) return false;

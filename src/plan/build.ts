@@ -76,7 +76,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const profile = buildProfile(brief, classification, features, locales, constraintCapabilities(brief));
   const requirementGaps = analyzeGaps(brief, profile, classification, features, { today: options.today });
   const stack = selectStack(brief, profile);
-  const hostingConflict = hostingConflictGap(brief, profile, features, stack);
+  const hostingConflict = hostingConflictGap(brief, profile, stack);
   if (hostingConflict) requirementGaps.push(hostingConflict);
   const workflows = adaptWorkflowsToStack(
     filterWorkflowDocuments(planWorkflows(options.catalog === undefined ? loadCatalog() : checkedCatalog(options.catalog), profile, features), profile),
