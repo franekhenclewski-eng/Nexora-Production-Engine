@@ -668,7 +668,8 @@ const STACK_WORDS: readonly (readonly [kind: string, words: string])[] = [
   ["V", "any\\s?more|any\\s+longer|at\\s+all|już"],
   /** Limits what follows it ("just Next.js"); anything else it limits is not plain ("WordPress only for the blog"). */
   ["Q", "only|just|tylko"],
-  ["L", "but|ale|lecz|us(?:e|ing)|u[żz]yj\\p{L}*|(?:we\\s+|we['’]d\\s+|i\\s+)?(?:want|like|prefer(?:red|ably)?|need)(?:\\s+to)?|chcemy|preferujemy|wolimy|najlepiej|ideally|please|proszę"],
+  /** Wishes. "Like" alone names an example ("a CMS like Sanity"), except in "No-code tool like Webflow". */
+  ["L", "but|ale|lecz|us(?:e|ing)|u[żz]yj\\p{L}*|(?:we\\s+|we['’]d\\s+|i\\s+)?(?:want|(?<=(?:we|we['’]d|i|no[\\s-]code\\s+tool)\\s+)like|prefer(?:red|ably)?|need)(?:\\s+to)?|chcemy|preferujemy|wolimy|najlepiej|ideally|please|proszę"],
   ["O", "or|nor|lub|albo|ani"],
   ["A", "and|i|oraz"],
   ["W", "with|z|ze"],

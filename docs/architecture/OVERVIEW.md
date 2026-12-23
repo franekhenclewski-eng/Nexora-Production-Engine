@@ -177,11 +177,12 @@ never reads a platform out of a text:
 | `stack.commerceId` | The commerce platform the brief settles on; the first of alternatives and `null` as for `stack.cmsId` |
 | `stack.hostingId` | The host (`vercel`) or kind of hosting (`vps`) the client gives; `null` when the rules only recommend, and for an unknown host ("home.pl"), several ("VPS with S3"), or a text that leaves it in doubt ("home.pl, DNS at Cloudflare", "GitHub Pages for now"). Only `constraints.hosting` and `constraints.mustUse` are read, not a host in `constraints.preferredStack` |
 | `stack.runtime` | `static` when the site can be delivered as files, `server` when it needs a server or serverless functions (`isDynamicProfile`, or a server framework). With a `null` `frameworkId`, `static` is only what the brief asks for: the framework may need a server |
-| `dependencies[].providerId` | The one provider the brief settles on (`przelewy24`); `null` for none, several ("Stripe / PayU"), an unknown one, one that is refused, left or only suggested ("anything but Stripe", "Stripe for now", "e.g. Stripe"), and for a dependency without a provider; the `reason` quotes the brief |
+| `dependencies[].providerId` | The one provider the brief settles on (`przelewy24`); `null` for none, several ("Stripe / PayU"), an unknown one, one that is refused, left, compared with or only suggested ("anything but Stripe", "Stripe for now", "tańsze od Stripe", "e.g. Stripe"), and for a dependency without a provider; the `reason` quotes the brief |
 
 `hostingId` and `providerId` are readings of free text by short word lists, and `null` means "not settled", not "none
-wanted". No list knows every wording, so the integration step confirms the provider with the client before it is used, as
-the deployment step confirms the hosting.
+wanted". No list knows every wording, so the integration step confirms the provider with the client before it is used,
+as the deployment step confirms the hosting. A word added to the lists gets an entry in
+`tests/fixtures/hosting-and-provider-wordings.yaml` that fails without it.
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
 keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
@@ -360,17 +361,21 @@ briefs gave the same plans.
   names one and its other words are known to add nothing ("OVH VPS", "Vercel, free tier", "shared hosting with PHP 8 and
   MySQL"). Two hosts settle only for the pairs of `HOST_PAIRS`, where one is a product of the other or a kind of hosting it
   offers, and only side by side, in brackets or with the narrower one "on" the wider one ("S3 on AWS", "static hosting
-  (Netlify)"). Every other text that names a known host ("anything but Netlify", "GitHub Pages?", "Vercel or Netlify", "VPS
-  with Cloudflare", "home.pl, DNS at Cloudflare") gives no id and a question, also for a static site.
+  (Netlify)"). Docker is software on a VPS or an own server ("VPS with Docker"), and a hosting anywhere else. A server or a
+  cloud beside a host is its own only as its noun ("AWS server"); "static hosting on our server" names another machine. Every
+  other text that names a known host ("anything but Netlify", "GitHub Pages?", "Vercel or Netlify", "VPS with Cloudflare",
+  "home.pl, DNS at Cloudflare") gives no id and a question, also for a static site.
 
-  The gap blocks only when the text settles on a host whose documentation leaves no way to run the site ("GitHub Pages" for a
-  shop, "Netlify" for WordPress). When only payments need the server it asks whether they are a link to the provider's own
-  page. In every other uncertain case it asks as well, for example about "home.pl" or shared hosting for a Node.js site,
-  WordPress on Vercel, a back end or a headless CMS that may stand elsewhere, a front end and a back end in two languages,
-  and a framework whose needs the engine does not know ("TYPO3", "Strapi"), unless the table says that the hosting runs it. A
-  platform that hosts only what is built in it has a question of its own: what another hosting is for when the site is built
-  there, and which hosting is meant when "Wix" or "WordPress.com" is given for a site that is not. Without such a doubt the
-  static site of a known framework is taken to run anywhere.
+  The gap blocks only when the text settles on a host whose documentation leaves no way to run the site ("GitHub Pages" for
+  a shop, "Netlify" for WordPress). When `constraints.mustUse` names another hosting that may run it ("VPS"), the gap asks
+  which one is meant. When only payments need the server it asks whether they are a link to the provider's own page, and the
+  same for a feature that may only link to a page elsewhere ("Link to the customer portal", "Konto na Instagramie"). In
+  every other uncertain case it asks as well, for example about "home.pl" or shared hosting for a Node.js site (unless the
+  text says "with Node.js"), WordPress on Vercel, a back end or a headless CMS that may stand elsewhere, a front end and a
+  back end in two languages, and a framework whose needs the engine does not know ("TYPO3", "Strapi"), unless the table says
+  that the hosting runs it. A platform that hosts only what is built in it has a question of its own: what another hosting
+  is for when the site is built there, and which hosting is meant when "Wix" or "WordPress.com" is given for a site that is
+  not. Without such a doubt the static site of a known framework is taken to run anywhere.
 
   Not checked: a host named in `constraints.preferredStack` ("Next.js on Vercel"), also when it differs from
   `constraints.hosting`; the hosting of a separate CMS or shop back end (Strapi or a required PrestaShop behind Next.js); and

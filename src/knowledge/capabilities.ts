@@ -18,7 +18,7 @@ export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
 ];
 
 /** Capabilities that need server-side endpoints whatever the project type. */
-const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];
+export const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];
 
 /** The part of a ProjectProfile that says whether the project needs a server. */
 interface DynamicProfile {

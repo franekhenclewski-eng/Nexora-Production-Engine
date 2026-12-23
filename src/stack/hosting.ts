@@ -14,30 +14,52 @@ import type { SiteRuntime } from "../types.js";
 /** A pattern for whole words of a normalized text. A host found in it is marked "<vercel>" and matches none. */
 const words = (list: string): RegExp => new RegExp(`(?<![a-z0-9<-])(?:${list})(?![a-z0-9>-])`, "g");
 
-/** Words that say nothing about a host beside them, but may stand for another one alone ("GitHub Pages, our hosting"). */
-const HOSTING_WORDS = words("hosting(?:u|iem)?|hosted|host|servers?|serwer(?:a|em|ze|y)?|cloud|chmur[a-z]*");
-/** Words that add nothing: whose it is, the plan, the region, the site. */
+/** Whose it is: cut last, as "our server" may be another host, which "server" beside this one is not (see besideHost). */
+const WHOSE = "a|an|the|our|own|wlasn[a-z]*|nasz[a-z]*|client(?:['’]?s)?|klienta?";
+/** The same where nothing is left out: "we have GitHub Pages, we want our own" is about another one. */
+const OWNERS = words(`(?:our|own|wlasn[a-z]*|nasz[a-z]*)(?= [a-z<(])|a|an|the|client(?:['’]?s)?|klienta?`);
+/** Words that add nothing: the plan, the region, the site. */
 const FILLERS = words(
   [
-    "(?:with |z )?(?:(?:a|an|the|our) )?(?:custom|own|our|wlasn[a-z]*) dom(?:ain|en[a-z]*)",
-    "the|a|an|our|own|nasz[a-z]*|client(?:['’]?s)?|klienta?|only|tylko|existing|istniejac[a-z]*|already|juz|use|deploy(?:ed)?",
-    "we(?: already)? have|client has|ma|mamy|posiadamy|we want|chcemy|please|prosze",
-    "managed|cheap|tani|accounts?|kont(?:o|a|em|cie)|koncie|plan[a-z]*|pakiet|free|darmow[a-z]*|tier|pro|paid|hobby|starter|basic|standard",
-    "premium|business|enterprise|teams?|v?\\d+(?:\\.(?:\\d+|x))*\\+?",
+    `(?:with |z )?(?:(?:${WHOSE}) )*(?:custom|(?:${WHOSE})) dom(?:ain|en[a-z]*)`,
+    `(?:(?:${WHOSE}) )*(?:accounts?|kont[oa]|koncie)`,
+    "only|tylko|existing|istniejac[a-z]*|already|juz|use|uzywamy|korzystamy z|please|prosze|is|jest|stoi",
+    "deploy(?:ed|ment)?(?: to)?|wdrozeni[a-z]*",
+    "we(?: already)? have|client has|ma|mamy|posiadamy|we want|chcemy",
+    "managed|cheap|tani|small|mal(?:y|ego|ym)|plan[a-z]*|pakiet|free|darmow[a-z]*|tier|pro|paid|hobby",
+    "starter|basic|standard|premium|business|enterprise|teams?|v?\\d+(?:\\.x)?\\+?",
     "region[a-z]*|eu|europ[a-z]*|frankfurt|ireland|irlandi[a-z]*|central|west|poland|pols(?:ka|ce)|germany|niem(?:cy|czech)",
-    "web ?sites?|site|web|buckets?|stron[ay]?|stronie",
+    "static (?:web ?)?sites?|web ?sites?|site|web|buckets?|stron[ay]?|stronie",
   ].join("|"),
 );
 /** "on" and the like: harmless before a host or a region. "With", "from" and "z" are not here: they may add or leave one. */
 const PLACE = "on|na|w|we|in|at|u";
+/** Words for a hosting, and those that name a server or a cloud: they say nothing only beside a host that is one. */
+const HOSTING = "(?:web)?hosting(?:u|iem)?|hosted|host";
+const SERVER = `${HOSTING}|servers?|serwer(?:a|em|ze|y)?|cloud|chmur[a-z]*`;
+
+/** Matches such words where they are the noun of a host: "Vercel hosting", "our server at AWS", not "Vercel on our server". */
+function besideHost(list: string, hosts: readonly KnownHost[]): RegExp {
+  const mark = `<(?:${hosts.map(hostId).join("|")})>`;
+  const before = `(?:(?:${list})(?: (?:${WHOSE}))*[ (:–—]+(?:(?:${PLACE}|to) )?(?:(?:${WHOSE}) )*)+(?=${mark})`;
+  return new RegExp(`(?<![a-z0-9<-])${before}|(?<=${mark})(?: \\(?(?:${list})(?![a-z0-9>-]| klient))+`, "g");
+}
+
+const AND = "(?:(?:with|z|ze|and|i|oraz|panel(?:em)?|\\+) ?){0,3}";
+/** What every host has. */
+const EXTRAS = words(`${AND}(ssl)`);
 /** Software and size of a server. They unsettle a host that can block a plan: "S3 with PHP" may run something beside it. */
 const SERVER_DETAILS = words(
-  "(?:(?:with|z|ze|and|i|oraz|on|na|panel(?:em)?) ){0,3}(php|mysql|mariadb|postgres(?:ql)?|python|node(?:\\.js)?|" +
-    "ubuntu|debian|linux|nginx|apache|cpanel|directadmin|plesk|ssl|ssd|ram|[gt]b|v?cpu|ec2|lightsail|lambda|amplify)",
+  `${AND}(php|mysql|mariadb|postgres(?:ql)?|python|node(?:\\.js)?|ubuntu|debian|linux|nginx|apache|cpanel|directadmin|plesk|` +
+    "ssd|ram|[gt]b|v?cpu|ec2|lightsail)",
 );
+/** Docker is a hosting for containers alone or at a company, and software on a server of one's own ("VPS with Docker"). */
+const DOCKER = words(`${AND}(docker)(?:em|ze)?`);
+/** The languages that software names. */
+const LANGUAGES: Readonly<Record<string, string>> = { node: "TypeScript", "node.js": "TypeScript", php: "PHP", python: "Python" };
 /** Companies that sell several kinds of hosting: next to a kind they add nothing ("OVH VPS"), alone they are unknown. */
 const COMPANIES = words(
-  `(?:(?:${PLACE}|with|from|by|z|ze|od) )?((?:home|nazwa|az|lh)\\.pl|(?:ovh(?: ?cloud)?|cyber ?folks|hetzner(?:a|ze)?|digital ?ocean|` +
+  "(?:(?:with|from|by|z|ze|od) )?((?:home|nazwa|az|lh)\\.pl|(?:ovh(?: ?cloud)?|cyber ?folks|hetzner(?:a|ze)?|digital ?ocean|" +
     "contabo|hostingera?|ionos)(?:\\.[a-z]{2,5})?)",
 );
 
@@ -52,13 +74,17 @@ interface HostingText {
 
 /** A text that only says there is no hosting yet, or that any will do: the client gives none. */
 const NOT_GIVEN = new RegExp(
-  "^(?:(?:hosting|hostingu|host|server|serwera?|none|no|nothing|any|unknown|open|undecided|n a|tb[acd]|not decided|not chosen|not sure|not known|" +
-    "to be (?:decided|chosen|confirmed|determined|agreed|defined)|no preference|we have|brak|dowolny|obojetnie|bez (?:preferencji|znaczenia)|" +
-    "nie (?:wiem|wiadomo|ma|mamy|wybrano|wybrany|ustalono|ustalony)|nieustalony|do (?:ustalenia|wyboru|uzgodnienia|decyzji|potwierdzenia)|" +
-    "yet|for now|later|jeszcze|na razie|pozniej|(?:with|by) the client|z klientem)(?: |$))*$",
+  "^(?:(?:hosting|hostingu|host|server|serwera?|none|no|nothing|any|unknown|open|undecided|n a|tb[acd]|not (?:yet )?(?:decided|chosen|sure|known)|" +
+    "to be (?:decided|chosen|confirmed|determined|agreed|defined)|no preference|we have|(?:(?:we|i) )?don t (?:have|know)(?: one)?|you decide|please propose|" +
+    "brak|dowolny|obojetnie|bez (?:preferencji|znaczenia|hostingu)|nieznan[ye]|prosze o propozycj[a-z]*|" +
+    "nie (?:wiem|wiemy|wiadomo|ma|mam|mamy|wybrano|wybrany|ustalono|ustalony)|nieustalony|do (?:ustalenia|wyboru|uzgodnienia|decyzji|potwierdzenia)|" +
+    "(?:not )?yet|for now|later|jeszcze|na razie|pozniej|(?:with|by) the client|z klientem)(?: |$))*$",
 );
 
 const termsOf = (host: KnownHost): string[] => [...host.terms, ...(host.ambiguousTerms ?? [])];
+
+/** Matches the names of a server of one's own, on which Docker is software. */
+const OWN_MACHINE = anyTerm(KNOWN_HOSTS.filter((host) => ["vps", "own-server"].includes(hostId(host))).flatMap(termsOf));
 
 /** Matches where any known host is named: most entries of a long constraints.mustUse name none. */
 const ANY_HOST = anyTerm(KNOWN_HOSTS.flatMap(termsOf));
@@ -85,7 +111,7 @@ function joinPairs(text: string): string {
       joined = joined.replace(together, `<${settles === "narrow" ? narrow : other}>`);
     }
   }
-  return joined === text ? text : joinPairs(joined);
+  return joined;
 }
 
 /** Whether HOST_PAIRS allows two hosts together. */
@@ -94,28 +120,29 @@ const isPair = (one: string, other: string): boolean =>
 
 /** Reads a hosting text by a table of hosts: which one it settles on, and what it says beside that. */
 function readHosting(text: string, hosts: readonly KnownHost[] = KNOWN_HOSTS): HostingText {
-  const address = text.replace(/https?:\/\/|www\.|(?<=\.[a-z]+)\/(?=\s|$)/gi, " ").replace(/\n/g, ", ");
+  const address = text.replace(/https?:\/\/(?:www\.)?([^\s/,;()]+)[^\s,;()]*|www\.|(?<=\.[a-z]+)\/(?=\s|$)/gi, " $1 ").replace(/\n/g, ", ");
   let rest = normalizeText(address.replaceAll("/", " or "))
     .replace(/^host(?:ing|ed) (?:by|with|via|z|ze) /, "hosting ")
     // It is a server of AWS, not the whole of it: "AWS EC2 S3" names two.
     .replace(/(?:(?:aws|amazon) )?ec2/g, "aws ec2");
   if (hosts === KNOWN_HOSTS && !ANY_HOST.test(rest)) return { named: false, details: [] };
-  for (const host of hosts) rest = rest.replace(namesOf(host), `<${hostId(host)}>`);
-  const named = [...rest.matchAll(/<([a-z0-9-]+)>/g)].map(([, id = ""]) => id);
-  rest = rest
-    .split(/(?=[,;])/)
-    .map((part) => (part.includes("<") ? cut(part, HOSTING_WORDS) : part))
-    .join("");
-  rest = joinPairs(cut(rest, FILLERS));
   const details: string[] = [];
   const note = (pattern: RegExp): void => {
     details.push(...[...rest.matchAll(pattern)].map(([, name = ""]) => name));
     rest = cut(rest, pattern);
   };
+  if (OWN_MACHINE.test(rest)) note(DOCKER);
+  for (const host of hosts) rest = rest.replace(namesOf(host), `<${hostId(host)}>`);
+  const named = [...rest.matchAll(/<([a-z0-9-]+)>/g)].map(([, id = ""]) => id);
+  note(EXTRAS);
+  if (hosts.every((host) => host.kind === true || !named.includes(hostId(host)))) note(COMPANIES);
+  rest = cut(rest, FILLERS);
+  rest = cut(rest, besideHost(HOSTING, hosts));
+  rest = cut(rest, besideHost(SERVER, hosts.filter(({ runs }) => runs === "any")));
+  rest = joinPairs(cut(rest, OWNERS));
   const [, id] = /<([a-z0-9-]+)>/.exec(rest) ?? [];
   const host = hosts.find((entry) => hostId(entry) === id);
   if (host?.noOther !== true) note(SERVER_DETAILS);
-  if (host?.kind === true) note(COMPANIES);
   const plain =
     new RegExp(`^[ .:()'"’!–—,;]*<${id}>[ .:()'"’!–—,;]*$`).test(cut(rest, words(PLACE))) &&
     // Of three hosts, the pairs read above may have left out one that does not go with the last.
@@ -166,6 +193,18 @@ export function clientHosting(brief: ProjectBrief): ClientHosting | undefined {
   return { text: fullest.text, field: "constraints.mustUse" };
 }
 
+/** A word for a hosting that names no known one ("our server", "OVH hosting"). */
+const A_HOSTING = words("hosting(?:u|iem)?|servers?|serwer(?:a|em|ze|y)?");
+
+/** The constraints.mustUse entry that names another hosting beside one that cannot run the site, and may run it. */
+export function otherHosting(brief: ProjectBrief, runtime: SiteRuntime, language: string | null): string | undefined {
+  return brief.constraints?.mustUse?.find((text) => {
+    const entry = normalizeText(text);
+    const names = readHosting(text).named || [A_HOSTING, COMPANIES].some((pattern) => entry.search(pattern) !== -1);
+    return names && hostingFit({ text, field: "constraints.mustUse" }, runtime, language).fit !== "cannot-run";
+  });
+}
+
 /** Id of the one known host the client's hosting settles on; null for an unknown one, several, or a text that says more. */
 export function clientHostId(hosting: ClientHosting | undefined): string | null {
   const host = hosting && readHosting(hosting.text).host;
@@ -183,9 +222,11 @@ export type HostingFit =
  * host that certainly does not. Static files are taken to run on a host the engine does not know.
  */
 export function hostingFit(hosting: ClientHosting, runtime: SiteRuntime, language: string | null): HostingFit {
-  const { host, named } = readHosting(hosting.text);
+  const { host, named, details } = readHosting(hosting.text);
   if (host === undefined) return { fit: named ? "unsettled" : runtime === "static" ? "runs" : "unclear" };
   const answer = hostRuns(hostId(host), runtime, language);
   if (answer === "no") return { fit: "cannot-run", host };
-  return { fit: answer === "yes" ? "runs" : "unclear" };
+  // What a kind of hosting runs differs between companies, so the text may add it ("shared hosting with Node.js").
+  const added = host.kind === true && details.some((detail) => LANGUAGES[detail] === language);
+  return { fit: answer === "yes" || added ? "runs" : "unclear" };
 }

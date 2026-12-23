@@ -159,6 +159,20 @@ describe("stack ids", () => {
     expect(plan(constraints).stack).toMatchObject({ frameworkId, backendId });
   });
 
+  it.each(["headless CMS like Sanity", "like Shopify", "Shopify-like shop", "WordPress-like CMS"])(
+    "%s names an example: no id, and the plan asks",
+    (preferredStack) => {
+      const made = plan({ preferredStack }, [...SHOP, "Blog"]);
+      expect(made.stack).toMatchObject({ cmsId: null, commerceId: null });
+      expect(made.stack.frameworkId).not.toBe("wordpress");
+      expect(gap(made, "preferred-stack-unclear")?.question).toContain(preferredStack);
+    },
+  );
+
+  it.each(["We like Sanity", "We'd like Sanity", "I like Sanity"])("%s is a wish", (preferredStack) => {
+    expect(plan({ preferredStack }, ["Blog"]).stack.cmsId).toBe("sanity");
+  });
+
   it.each<[Constraints, string | null]>([
     [{}, null], // Decap CMS / Keystatic: chosen in the architecture workflow
     [{ mustUse: ["Decap CMS"] }, "decap-cms"],
@@ -499,6 +513,14 @@ describe("the id of the hosting", () => {
     "GitHub Pages and server",
     "S3 with PHP",
     "z VPS na home.pl",
+    // The host is on another machine, which may be anything.
+    "static hosting on our server",
+    "GitHub Pages - our server",
+    "GitHub Pages. Our server",
+    "statyczny hosting (nasz serwer)",
+    "hosting statyczny na serwerze klienta",
+    "static hosting on client's cloud",
+    "Cloudflare w naszym hostingu",
     // Three, of which two would do.
     "static hosting AWS Netlify",
     "Netlify static hosting on AWS",
@@ -561,6 +583,34 @@ describe("the id of the hosting", () => {
     }
     expect(wrong).toEqual([]);
     expect(checked).toBeGreaterThan(6000);
+  });
+
+  it("a host on or beside a machine or a cloud of the client's settles nothing, whatever joins them", () => {
+    const joints = ["on", "na", "w", "in", "at", "(#)", "-", ",", ".", "/", "with", "z", "and", "i", "or", "lub", "+"];
+    const settling: string[] = [];
+    for (const host of KNOWN_HOSTS) {
+      for (const name of [host.terms[0], host.ambiguousTerms?.at(-1)].filter((term) => term !== undefined).map((term) => term.replaceAll("*", ""))) {
+        for (const other of ["our server", "naszym serwerze", "serwerze klienta", "our cloud"]) {
+          for (const joint of joints) {
+            const text = joint === "(#)" ? `${name} (${other})` : `${name} ${joint} ${other}`;
+            if (clientHostId({ text, field: "constraints.hosting" }) !== null) settling.push(text);
+          }
+        }
+      }
+    }
+    expect(settling).toEqual([]);
+  });
+
+  // A reading of the pair rule that the lead still confirms: Docker is no second host there, but software of the server.
+  it("Docker is software on a VPS and on an own server only, and a hosting anywhere else", () => {
+    const settling = ["with", "z", "and", "i", "oraz", "+", ","].flatMap((joint) =>
+      KNOWN_HOSTS.filter((host) => hostId(host) !== "container-hosting").flatMap((host) => {
+        const name = (host.terms[0] ?? host.ambiguousTerms?.at(-1) ?? "").replaceAll("*", "");
+        const id = clientHostId({ text: `${name} ${joint} docker`, field: "constraints.hosting" });
+        return id === null ? [] : [`${joint} ${id}`];
+      }),
+    );
+    expect(settling).toEqual(["with", "z", "and", "i", "oraz", "+", ","].flatMap((joint) => [`${joint} vps`, `${joint} own-server`]));
   });
 
   it.each(["none", "brak", "n/a", "TBD", "to be decided", "do ustalenia", "brak, do ustalenia z klientem", "No hosting yet", "nie wiem", "any"])(
@@ -674,9 +724,16 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "OVH shared hosting" }, SHOP], // PHP; some plans run Node.js as well
     [{ hosting: "hosting współdzielony" }, ACCOUNTS],
     [{ hosting: "Vercel", preferredStack: "WordPress" }, ["Contact form"]],
+    // What a kind of hosting runs may differ, what a provider runs is known.
+    [{ hosting: "Vercel with PHP", preferredStack: "WordPress" }, ["Contact form"]],
     [{ hosting: "home.pl", preferredStack: "WordPress" }, ["Contact form"]],
     [{ hosting: "No GitHub Pages" }, SHOP],
     [{ hosting: "GitHub Pages for now" }, SHOP],
+    [{ hosting: "S3 on our server", mustUse: ["Django"] }, ["Contact form"]],
+    [{ hosting: "hosting statyczny na naszym serwerze", preferredStack: "WordPress" }, ["Contact form"]],
+    // Functions, not the servers of AWS.
+    [{ hosting: "AWS Amplify", preferredStack: "WordPress" }, ["Contact form"]],
+    [{ hosting: "AWS Lambda", preferredStack: "WordPress" }, ["Contact form"]],
     // The back end may stand elsewhere than the front end.
     [{ hosting: "Netlify", preferredStack: "Next.js with Laravel API" }, ["Contact form"]],
     [{ hosting: "Netlify", preferredStack: "Headless WordPress" }, ["Contact form"]],
@@ -792,6 +849,81 @@ describe("the hosting-conflict gap", () => {
     expect(gap(plan({ ...constraints, hosting: "GitHub Pages" }, features), "hosting-conflict")?.severity).toBe("blocking");
   });
 
+  it.each<[Constraints, string]>([
+    [{ hosting: "GitHub Pages", mustUse: ["VPS"] }, "VPS"],
+    [{ hosting: "GitHub Pages", mustUse: ["Own server"] }, "Own server"],
+    [{ hosting: "static hosting", mustUse: ["AWS"] }, "AWS"],
+    [{ hosting: "GitHub Pages", mustUse: ["Blog", "Netlify"] }, "Netlify"],
+    [{ hosting: "GitHub Pages", mustUse: ["Our server"] }, "Our server"],
+    [{ hosting: "GitHub Pages", mustUse: ["OVH"] }, "OVH"],
+  ])("asks which hosting is meant when constraints.mustUse names another one that may run the site: %j", (constraints, other) => {
+    const made = plan(constraints, ACCOUNTS);
+    expect(gap(made, "hosting-conflict")).toMatchObject({
+      severity: "important",
+      question: expect.stringContaining(`Which hosting is meant, "${constraints.hosting}" or "${other}" (constraints.mustUse)?`) as string,
+    });
+    // Asked once.
+    expect(gap(made, "must-use-unplanned")?.question ?? "").not.toContain(`"${other}"`);
+  });
+
+  it("the same for two hosts of constraints.mustUse", () => {
+    expect(gap(plan({ mustUse: ["GitHub Pages", "AWS"] }, ACCOUNTS), "hosting-conflict")).toMatchObject({
+      severity: "important",
+      field: "constraints.mustUse",
+      question: expect.stringContaining('"GitHub Pages" or "AWS"') as string,
+    });
+  });
+
+  it.each([[["GitHub Pages hosting"]], [["Static hosting"]], [["Stripe"]]])("still blocks when constraints.mustUse names none that may: %j", (mustUse) => {
+    expect(gap(plan({ hosting: "GitHub Pages", mustUse }, ACCOUNTS), "hosting-conflict")?.severity).toBe("blocking");
+  });
+
+  it.each([
+    "Link to the existing customer portal",
+    "Login link to the app",
+    "Customer portal link",
+    "Link to our online shop",
+    "Button to the online shop",
+    "Przycisk do sklepu internetowego",
+    "Konto na Instagramie",
+    "Nasze konto na Facebooku",
+    "Facebook and Instagram accounts",
+    "Our accounts on LinkedIn, YouTube & TikTok",
+    "Sklep na Allegro",
+  ])("%s may only be a link to a page elsewhere, so the plan asks", (feature) => {
+    const made = plan({ hosting: "GitHub Pages" }, ["Contact form", "Link to the terms", feature]);
+    expect(gap(made, "hosting-conflict")).toMatchObject({
+      severity: "important",
+      question: expect.stringMatching(/^Is "([^"]+)" only a link to a page outside the website\? Otherwise the hosting \("GitHub Pages"\) cannot run it: /) as string,
+    });
+    expect(gap(made, "hosting-conflict")?.question).toContain(`"${feature}"`);
+  });
+
+  it("asks about such a link and the payments together", () => {
+    const made = plan({ hosting: "GitHub Pages" }, ["Konto na Instagramie", "Online donations by card"]);
+    const question = /^Is "Konto na Instagramie" only a link .*\? Is the payment only a link or a button /;
+    expect(gap(made, "hosting-conflict")?.question).toMatch(question);
+    const required = plan({ hosting: "GitHub Pages", mustUse: ["Stripe"] }, ["Konto na Instagramie"]);
+    expect(gap(required, "hosting-conflict")?.question).toMatch(question);
+  });
+
+  it.each([
+    ["Konto na stronie"],
+    ["Login with Facebook account"],
+    ["Login link sent by e-mail"],
+    ["Konto klienta i konto na Facebooku"],
+    ["Member login area, link to the statute"],
+    ["Online shop"],
+    ["Online shop, link to the statute"],
+    ["Konto na Instagramie", "Member login area"],
+  ])("accounts and shops built here still block: %s", (...features) => {
+    expect(gap(plan({ hosting: "GitHub Pages" }, features), "hosting-conflict")?.severity).toBe("blocking");
+  });
+
+  it("a server framework blocks beside such a link", () => {
+    expect(gap(plan({ hosting: "GitHub Pages", mustUse: ["Django"] }, ["Konto na Instagramie"]), "hosting-conflict")?.severity).toBe("blocking");
+  });
+
   it("a project type that needs a server blocks beside payments as well", () => {
     const made = buildPlan(
       {
@@ -847,6 +979,13 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "własny serwer", mustUse: ["Django"] }, SHOP],
     [{ hosting: "Cloudflare" }, SHOP],
     [{ hosting: "AWS Frankfurt" }, SHOP],
+    [{ hosting: "AWS Lightsail", preferredStack: "WordPress" }, ["Contact form"]],
+    // The text itself says that the language runs there.
+    [{ hosting: "shared hosting with Node.js" }, ACCOUNTS],
+    [{ hosting: "hosting z PHP i Node.js" }, SHOP],
+    [{ hosting: "shared hosting, Node 20" }, ACCOUNTS],
+    [{ hosting: "shared hosting with Python", mustUse: ["Django"] }, ["Contact form"]],
+    [{ hosting: "Node.js hosting with PHP", preferredStack: "WordPress" }, ["Contact form"]],
     // Only known tools; the engine follows its rules for the rest.
     [{ hosting: "GitHub Pages", preferredStack: "TypeScript and Tailwind CSS" }, ["Contact form"]],
     [{ hosting: "GitHub Pages", preferredStack: "TypeScript, no PHP" }, ["Contact form"]],

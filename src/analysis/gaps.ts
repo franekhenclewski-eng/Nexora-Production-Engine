@@ -1,5 +1,5 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
-import { isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
+import { DYNAMIC_CAPABILITIES, isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, SITE_HOSTS, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
@@ -16,7 +16,8 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { excludedCapabilities, normalizeFeatures } from "./features.js";
+import { classifyProject } from "./classify.js";
+import { collectCapabilities, excludedCapabilities, normalizeFeatures } from "./features.js";
 import {
   frameworksUsedWithPreferred,
   hostingPlatform,
@@ -32,7 +33,7 @@ import {
   serverLanguages,
   unsettledNeeds,
 } from "../stack/select.js";
-import { clientHosting, hostingFit, isPlatformHosting, namesHosting } from "../stack/hosting.js";
+import { clientHosting, hostingFit, isPlatformHosting, namesHosting, otherHosting } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
@@ -828,15 +829,25 @@ const LINK_BY_MESSAGE = [
   /(?<![a-z0-9])logowania (?:przez |w |na )?(?:e ?mail|mail|sms)/,
 ] as const;
 
-/** True when the feature names accounts only as the target of a link to a login in another system. */
-function isLoginLinkOnly(feature: NormalizedFeature): boolean {
+const SOCIAL_NETWORK = "(?:facebook|instagram|linkedin|tiktok|tik tok|youtube|pinterest|twitter)[a-z]*";
+const SOCIAL_NETWORKS = `${SOCIAL_NETWORK}(?:(?: (?:and|i|oraz) |, ?| ?& ?)${SOCIAL_NETWORK})*`;
+const MARKETPLACE = "(?:allegro|etsy|amazon|ebay|olx)";
+/** A page elsewhere, linked or not: "Konto na Instagramie", "Facebook and Instagram accounts", "Sklep na Allegro", "Customer portal link". */
+const PAGE_ELSEWHERE = new RegExp(
+  `^(?:(?:our|nasz[ae]?|firmow[ae]) )?(?:(?:accounts?|kont[oa]) (?:on|na) ${SOCIAL_NETWORKS}|${SOCIAL_NETWORKS} accounts?|` +
+    `(?:shop|store|sklep) (?:on|na) ${MARKETPLACE}|${MARKETPLACE} (?:shop|store)|(?:[a-z]+ ){0,3}(?:portal|shop|store) (?:link|button)|` +
+    "(?:button|przycisk) (?:to|do) (?:[a-z]+ ){0,2}(?:portal|shop|store|portalu|sklepu)(?: [a-z]+)?)$",
+);
+
+/** True when the feature names these capabilities only as the target of a link to a login or a page in another system. */
+function isLinkOnly(feature: NormalizedFeature, capabilities: readonly Capability[]): boolean {
   if (containsTerm(feature.source, ACCOUNT_LINK_TERMS)) return false;
   const clauses = feature.source.split(/[,;()]/).map(normalizeText);
   if (clauses.some((clause) => LINK_BY_MESSAGE.some((pattern) => pattern.test(clause)))) return false;
   const source = feature.source.normalize("NFC");
   const rest = source.replace(LOGIN_LINK, " ");
   if (rest === source) return false;
-  return !/[\p{L}\p{N}]/u.test(rest) || !normalizeFeatures([rest]).some((part) => part.capabilities.includes("user-accounts"));
+  return !/[\p{L}\p{N}]/u.test(rest) || !normalizeFeatures([rest]).some((part) => capabilities.some((capability) => part.capabilities.includes(capability)));
 }
 
 /**
@@ -956,7 +967,7 @@ function conflictGaps(
     const loginLinkOnly =
       !required.includes("user-accounts") &&
       accounts.length > 0 &&
-      accounts.every(isLoginLinkOnly);
+      accounts.every((feature) => isLinkOnly(feature, ["user-accounts"]));
     const signals = TYPE_DECIDING_CAPABILITIES.filter(
       ([capability]) => profile.capabilities.includes(capability) && !(capability === "user-accounts" && loginLinkOnly),
     );
@@ -1504,16 +1515,34 @@ function serverOf(language: string | null): string {
   return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} server`;
 }
 
-/** True when nothing but payments needs the server: a link to the provider's own page would need none. */
-const onlyPaymentsNeedServer = (profile: ProjectProfile, stack: StackRecommendation): boolean =>
-  nonJavaScriptOwner(stack)?.server !== true &&
-  !isDynamicProfile({ type: profile.type, capabilities: profile.capabilities.filter((capability) => capability !== "payments") });
+/**
+ * What to ask when the site needs no server but for payments, which a link to the provider's page takes without one,
+ * and for features that may only link to a page elsewhere ("Link to the customer portal"); empty when more needs it.
+ */
+function linksInDoubt(brief: ProjectBrief, features: readonly NormalizedFeature[], stack: StackRecommendation): string[] {
+  const links = features.filter(
+    (feature) =>
+      DYNAMIC_CAPABILITIES.some((capability) => feature.capabilities.includes(capability)) &&
+      (isLinkOnly(feature, DYNAMIC_CAPABILITIES) || PAGE_ELSEWHERE.test(normalizeText(feature.source))),
+  );
+  const built = collectCapabilities(features.filter((feature) => !links.includes(feature)));
+  const { type } = classifyProject(brief, built);
+  const needed = [...built, ...constraintCapabilities(brief)];
+  if (nonJavaScriptOwner(stack)?.server === true || isDynamicProfile({ type, capabilities: needed.filter((entry) => entry !== "payments") })) {
+    return [];
+  }
+  return [
+    ...links.map(({ source }) => `Is "${source}" only a link to a page outside the website?`),
+    ...(needed.includes("payments") ? ["Is the payment only a link or a button that opens the provider's own page?"] : []),
+  ];
+}
 
 /**
  * Gap for a client's hosting that does not run the planned site (hostingFit): blocking when it certainly cannot, as the
  * hosting and what needs the server are both the client's requirements. In every other uncertain case it asks: when the
  * text settles on no host, when it names a platform that hosts only what is built in it or the site is built in such a
- * one, when a back end or a headless part may stand elsewhere, when only payments need the server, when the engine
+ * one, when a back end or a headless part may stand elsewhere, when constraints.mustUse names another hosting, when
+ * only payments or features that may be links to a page elsewhere need the server (linksInDoubt), when the engine
  * does not know that the hosting runs what the framework or a second server needs, and about a host that may or may
  * not run the site ("home.pl", shared hosting for a Node.js site).
  * Made after the stack, whose framework and runtime it checks. Without a hosting from the client the `hosting` gap asks.
@@ -1521,6 +1550,7 @@ const onlyPaymentsNeedServer = (profile: ProjectProfile, stack: StackRecommendat
 export function hostingConflictGap(
   brief: ProjectBrief,
   profile: ProjectProfile,
+  features: readonly NormalizedFeature[],
   stack: StackRecommendation,
 ): RequirementGap | undefined {
   const hosting = clientHosting(brief);
@@ -1573,10 +1603,13 @@ export function hostingConflictGap(
   if (result.fit === "cannot-run" && !mayStandElsewhere) {
     const { name, runs } = result.host;
     const limit = runs.length === 0 ? `${name} only serves static files` : `${name} does not run one`;
-    if (onlyPaymentsNeedServer(profile, stack)) {
-      return ask(
-        `Is the payment only a link or a button that opens the provider's own page? Otherwise the hosting ("${hosting.text}") cannot run it: ${need}, and ${limit}.`,
-      );
+    const other = otherHosting(brief, stack.runtime, language);
+    if (other !== undefined) {
+      return ask(`Which hosting is meant, "${hosting.text}" or "${other}" (constraints.mustUse)? ${statement} ${limit}.`);
+    }
+    const doubts = linksInDoubt(brief, features, stack);
+    if (doubts.length > 0) {
+      return ask(`${doubts.join(" ")} Otherwise the hosting ("${hosting.text}") cannot run it: ${need}, and ${limit}.`);
     }
     return {
       ...gap,
