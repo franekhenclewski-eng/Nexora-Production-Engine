@@ -62,7 +62,8 @@ export type GenerationStatus = (typeof GENERATION_STATUSES)[number];
  * - `compatible`: a host the engine knows runs the project as it is built.
  * - `adapter-needed`: it runs the site once the adapter of the framework is exchanged.
  * - `unknown`: the brief gives a text that settles on no host the engine knows; the site needs only a host for static files.
- * - `unconfirmed`: the hosting may not run the server the site needs, or the brief does not settle on one.
+ * - `unconfirmed`: the hosting may not run the server the site needs, the brief does not settle on one for it, or it may be a
+ *   platform that only hosts what is built in it.
  * - `not-chosen`: the brief gives none.
  * - `incompatible`: it cannot run the site, so the plan is refused.
  */
@@ -122,19 +123,22 @@ export const GenerationResultSchema = z
     limitations: z.array(z.string()),
   })
   .refine(
-    ({ status, dryRun, problem, commit, destination, checks, warnings }) => {
+    ({ status, dryRun, problem, stack, scaffold, commit, destination, checks, warnings }) => {
       const checked = eachOnce(checks, PROJECT_CHECKS) && checks.every((check) => check.status === "passed");
       const made = !dryRun && problem === null && commit !== null && destination?.created === true && checked;
+      // A project moves to its place as the last step of a run, so none that failed has one there.
       const none = commit === null && destination?.created !== true;
+      // The stack is given together with its scaffold or with the refusal, also of a blocked plan; nothing fails in between.
+      const refused = stack !== null && scaffold === null;
       const agrees: Record<GenerationStatus, boolean> = {
         generated: made && warnings.length === 0,
         "generated-with-warnings": made && warnings.length > 0,
         "would-generate": none && dryRun && problem === null,
-        blocked: none && problem !== null,
-        failed: none && problem !== null,
+        blocked: none && problem !== null && refused,
+        failed: none && problem !== null && !refused,
       };
       return agrees[status];
     },
-    { path: ["status"], message: "does not agree with the dry run, the problem, the commit, the destination, the checks and the warnings" },
+    { path: ["status"], message: "does not agree with the dry run, the problem, the scaffold, the commit, the destination, the checks and the warnings" },
   );
 export type GenerationResult = z.infer<typeof GenerationResultSchema>;

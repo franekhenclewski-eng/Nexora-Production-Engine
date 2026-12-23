@@ -339,7 +339,7 @@ describe("a file that a check wrote", () => {
     const pipe = join(base, "a.log");
     execFileSync("mkfifo", [pipe]);
     // Opens the pipe after a while: without it, a test that fails would never end.
-    const writer = spawn("sh", ["-c", 'sleep 5; exec 3<>"$1"', "sh", pipe], { stdio: "ignore" });
+    const writer = spawn("sh", ["-c", "sleep 5; exec 3<>a.log"], { cwd: base, stdio: "ignore" });
     const started = performance.now();
     expect(readLog(pipe, 100, [])).toMatch(/^\[the log cannot be read: /);
     expect(performance.now() - started).toBeLessThan(4000);

@@ -1,4 +1,5 @@
 import { hostRuns, OWN_PLATFORM_HOSTS } from "../knowledge/hosting.js";
+import { platformId, SITE_HOSTS } from "../knowledge/platforms.js";
 import type { ProjectPlan } from "../types.js";
 import type { HostingCheck } from "./result.js";
 import type { Scaffold } from "./scaffold.js";
@@ -20,7 +21,7 @@ export type StackResolution =
   | { ok: false; code: RefusalCode; message: string; questions: string[]; hosting: HostingCheck | null };
 
 /** Whether the client's hosting runs the project as it is built. The plan asks about a doubtful one in its `hosting-conflict` gap. */
-function checkHosting({ stack: { hostingId, runtime }, gaps }: ProjectPlan, scaffold: Scaffold): HostingCheck {
+function checkHosting({ stack: { cmsId, hostingId, runtime }, gaps }: ProjectPlan, scaffold: Scaffold): HostingCheck {
   const needs = runtime === "static" ? "a host for static files" : "a host that runs Node.js";
   const has = (id: string): boolean => gaps.some((gap) => gap.id === id);
   const runs = hostingId === null ? "unknown" : hostRuns(hostingId, runtime, LANGUAGE);
@@ -33,8 +34,10 @@ function checkHosting({ stack: { hostingId, runtime }, gaps }: ProjectPlan, scaf
     }
     return { status: "compatible", hostingId, message: `The hosting "${hostingId}" runs the site, which needs ${needs}` };
   }
+  // "Wix" as the CMS and the hosting: the plan does not ask, as the site may be built there. Which hosting the brief names is not in the ids.
+  const mayHostOnlyItsOwn = has("hosting-conflict") || (cmsId !== null && SITE_HOSTS.some(({ name }) => platformId(name).startsWith(cmsId)));
   // It may be a host of any kind, several, or no hosting at all: nothing is concluded from it.
-  if (hostingId === null && runtime === "static" && !has("hosting-conflict")) {
+  if (runtime === "static" && !mayHostOnlyItsOwn) {
     return { status: "unknown", hostingId, message: `The brief settles on no hosting that the engine knows; the site needs ${needs}` };
   }
   return { status: "unconfirmed", hostingId, message: `It is not certain that the client's hosting runs the site, which needs ${needs}: confirm it before the deployment` };

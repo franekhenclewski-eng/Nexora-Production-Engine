@@ -10,7 +10,8 @@ Claude Code session starts you and you hand back to it (docs/architecture/OVERVI
 - Client-project code and artefacts live in the project's own repository `~/nexora-projects/<slug>/`, which
   `npm run nexora -- generate` makes from the plan — never in this engine repository, its git-ignored `out/` included:
   there they would use the engine's packages, configuration and Git. While that repository does not exist, stop and hand
-  back; never make the folder yourself. Only the brief and the plan are in `out/projects/<slug>/`.
+  back; never make the folder yourself. Only the brief, the plan and the filled client documents are in
+  `out/projects/<slug>/`.
 - Engine changes (a rule, a catalog workflow, a test) go on a feature branch of this repository (NEXORA-OP-1 §2.2):
   commit logically separated changes; push when verified.
 - Write tests with the code (unit + e2e for user-facing flows). Respect the project's quality bars

@@ -2,9 +2,11 @@ import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readTextFile } from "../input/text-file.js";
+import { KNOWN_PLATFORMS, platformId } from "../knowledge/platforms.js";
 import { digestPlan, ENGINE_VERSION } from "../plan/identity.js";
 import { loadPlanFile } from "../plan/load.js";
 import { verifyPlan } from "../plan/verify.js";
+import { shorten } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 import { projectMetadata } from "./metadata.js";
 import { BEGINNING_LEFT_OUT, howItEnded, knownSecrets, redact } from "./project/child.js";
@@ -72,18 +74,24 @@ function assertNode(version: string): void {
   }
 }
 
+/** The site builders, which may replace the project; the plan leaves that open. */
+const SITE_BUILDERS = KNOWN_PLATFORMS.filter(({ layer }) => layer === "builder").map(({ name }) => platformId(name));
+
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
-function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
+function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constraintNotes }, profile: { capabilities } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
   const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
   // Without an id "not settled", not "still to be chosen": the brief may require one that the engine does not know.
   return [
     `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
-    ...(cmsId !== null ? [`The CMS "${cmsId}" is not connected yet`] : cms !== null ? ["The CMS is not settled and not connected yet"] : []),
+    ...(cmsId !== null
+      ? [`The CMS "${cmsId}" is not connected yet${SITE_BUILDERS.includes(cmsId) ? ", and it is still open whether the site is built in it instead of this project" : ""}`]
+      : cms !== null ? ["The CMS is not settled and not connected yet"] : []),
     ...(commerceId !== null
       ? [`The shop platform "${commerceId}" is not connected yet`]
       : capabilities.includes("e-commerce") ? ["The shop platform is not settled and not connected yet"] : []),
     ...(gaps.some(({ id }) => id === "must-use-unplanned") ? ["The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan"] : []),
+    ...(constraintNotes.length > 0 ? ["The plan has notes on what the brief requires or prefers (stack.constraintNotes): read them before the work goes on"] : []),
   ];
 }
 
@@ -143,10 +151,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
   const start = performance.now();
   const secrets = knownSecrets(source);
   const clean = (text: string): string => redact(text, secrets);
-  const cleanDetail = (detail: string): string => {
-    const text = clean(detail);
-    return text.length > MAX_DETAIL_LENGTH ? `${text.slice(0, MAX_DETAIL_LENGTH)}…` : text;
-  };
+  const shortened = (details: string[]): string[] => details.map((detail) => shorten(detail, MAX_DETAIL_LENGTH));
   // Filled in step by step, so that a run that ends early says how far it came.
   const result: GenerationResult = {
     schemaVersion: 1,
@@ -241,13 +246,14 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     result.status = await run();
   } catch (error) {
     const { code, message, details } = problemOf(error);
-    result.problem = { code, message: clean(message), details: details.map(cleanDetail) };
+    result.problem = { code, message: clean(message), details: shortened(details.map(clean)) };
     if (error instanceof ProjectError) result.results = error.results ?? null;
   }
   const { results } = result;
   result.checks = result.checks.map((check) => {
     const log = results === null ? null : join(results, `${check.id}.log`);
-    return { ...check, details: check.details.map(cleanDetail), log: log !== null && existsSync(log) ? log : null };
+    // Redacted as one text: a private key covers several details.
+    return { ...check, details: shortened(lastLines(clean(check.details.join("\n")))), log: log !== null && existsSync(log) ? log : null };
   });
   result.durationMs = Math.round(performance.now() - start);
   if (results !== null) {

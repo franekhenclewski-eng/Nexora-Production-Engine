@@ -1,5 +1,5 @@
 import { jsonSyntaxError, readTextFile } from "../input/text-file.js";
-import { firstOf, PLAN_HEADING } from "../report/markdown.js";
+import { firstOf, PLAN_HEADING, shorten } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 import { verifyPlan } from "./verify.js";
 
@@ -48,6 +48,5 @@ export function loadPlanFile(path: string): PlanLoadResult {
   }
   const result = verifyPlan(value);
   if (result.ok) return result;
-  const shorten = (problem: string): string => (problem.length > MAX_PROBLEM_LENGTH ? `${problem.slice(0, MAX_PROBLEM_LENGTH)}…` : problem);
-  return invalid(...firstOf(result.problems.map(shorten), MAX_LISTED_PROBLEMS));
+  return invalid(...firstOf(result.problems.map((problem) => shorten(problem, MAX_PROBLEM_LENGTH)), MAX_LISTED_PROBLEMS));
 }

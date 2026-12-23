@@ -146,10 +146,21 @@ describe("resolveStack", () => {
     expect(/Node\.js/.test(resolution.hosting?.message.replace(/^The hosting "[^"]*"/, "") ?? "")).toBe(feature === "Member login");
   });
 
-  it("warns of a site builder as the hosting of a server also where the plan asks nothing, as the site may be built in it", () => {
-    const plan = planOf({ features: ["Member login"], constraints: { preferredStack: "Astro", mustUse: ["Webflow"], hosting: "Webflow" } });
+  it.each([
+    ["Contact form", "Wix", "Wix"],
+    ["Contact form", "Webflow", "Webflow"],
+    ["Contact form", "WordPress", "WordPress.com"],
+    ["Member login", "Webflow", "Webflow"],
+  ])("%s, with %s required and %s as the hosting: warns of it also where the plan asks nothing, as the site may be built there", (feature, required, hosting) => {
+    const plan = planOf({ features: [feature], constraints: { preferredStack: "Astro", mustUse: [required], hosting } });
     expect(plan.gaps.filter(({ id }) => id.startsWith("hosting"))).toEqual([]);
-    expect(resolveStack(plan, scaffolds).hosting?.status).toBe("unconfirmed");
+    expect(resolveStack(plan, scaffolds)).toMatchObject({ ok: true, hosting: { status: "unconfirmed", hostingId: null } });
+  });
+
+  it("does not warn of an unknown host of static files for a CMS that hosts no sites, nor of a known one for a site builder", () => {
+    const status = (required: string, hosting: string): string | undefined => resolveStack(planOf({ constraints: { mustUse: [required], hosting } }), scaffolds).hosting?.status;
+    expect(status("Sanity", "home.pl")).toBe("unknown");
+    expect(status("Wix", "Vercel")).toBe("compatible");
   });
 
   it("says where a server needs another adapter; whether the framework does is a fact of its scaffold", () => {
@@ -393,8 +404,9 @@ describe("the result of a generation", () => {
       { status: "generated-with-warnings", warnings },
       { ...nothing, status: "would-generate", dryRun: true },
       { ...nothing, status: "would-generate", dryRun: true, warnings },
-      { ...nothing, status: "blocked", dryRun: true, problem },
+      { ...nothing, status: "blocked", dryRun: true, problem, scaffold: null },
       { ...nothing, status: "failed", problem, warnings },
+      { ...nothing, status: "failed", problem, stack: null, scaffold: null },
       // Every check passed, and then Git or the place refused it.
       { ...nothing, status: "failed", problem, checks: GENERATED.checks },
     ];
@@ -404,10 +416,14 @@ describe("the result of a generation", () => {
       { status: "generated-with-warnings" },
       { status: "generated-with-warnings", warnings, dryRun: true },
       { ...nothing, status: "failed" },
-      { ...nothing, status: "blocked" },
+      { ...nothing, status: "blocked", scaffold: null },
+      // Refused is a plan whose stack was read and led to no scaffold, and only that.
+      { ...nothing, status: "blocked", problem },
+      { ...nothing, status: "blocked", problem, stack: null, scaffold: null },
+      { ...nothing, status: "failed", problem, scaffold: null },
       { ...nothing, status: "would-generate" },
       { ...nothing, status: "would-generate", dryRun: true, problem },
-      ...[{ status: "failed", problem }, { status: "blocked", problem }, { status: "would-generate", dryRun: true }].flatMap((change) => [
+      ...[{ status: "failed", problem }, { status: "blocked", problem, scaffold: null }, { status: "would-generate", dryRun: true }].flatMap((change) => [
         { ...nothing, ...change, commit: GENERATED.commit } as Partial<GenerationResult>,
         { ...nothing, ...change, destination: GENERATED.destination } as Partial<GenerationResult>,
       ]),
@@ -431,9 +447,10 @@ describe("renderGenerationReport", () => {
     const plan = GENERATED.plan && { ...GENERATED.plan, planningDate: "2026-12-23" };
     // A check that passed can say something, too; that stands in result.json only.
     checks[1] = { id: "project", status: "passed", durationMs: 1, details: ["all well"], log: null };
+    checks[7] = { id: "responsive", status: "skipped", durationMs: 1, details: [], log: null };
     const report = renderGenerationReport({ ...GENERATED, status: "generated-with-warnings", warnings: ["careful"], plan, checks, secrets: { exampleFile: ".env.example", ignored: false, variables: [] } });
     for (const part of ["> **GENERATED WITH WARNINGS** — ", "## Warnings\n\n- careful\n", "planned on 2026-12-23", "which Git does **not** ignore; it needs none yet (`.env.example`)", "links:\n\n- there is no build\n"]) expect(report).toContain(part);
-    expect(report).not.toContain("all well");
+    for (const part of ["all well", "responsive:"]) expect(report).not.toContain(part);
   });
 
   it("never shows a failed or blocked run as a project", () => {

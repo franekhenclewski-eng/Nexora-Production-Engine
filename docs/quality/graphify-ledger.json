@@ -4265,12 +4265,12 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "high",
       "resolution": "No repository is left: commitProject runs only while createProject builds the project in a folder of its own run, and when it throws, that folder goes with everything in it and nothing reaches the projects folder. The proposed order would refuse every project, because before the first commit git status lists every staged file as new. Five ways to change the tree are tested, each with no project left. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-workspace.test.ts › is not made when a check changes a file",
         "test:tests/project-workspace.test.ts › is not made when a check leaves a file that is not ignored"
-      ]
+      ],
+      "severityLevel": "high"
     },
     {
       "id": "GF-0143",
@@ -4286,19 +4286,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "bug",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "resolution": "Correct for a key block of more than 16,384 characters whose beginning was cut off: the pattern looked for its end only so far. It now looks in the whole kept output, whatever the length of the key; it is anchored at the start, so it stays one scan. A block longer than the kept output is tested and fails without the fix. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-child.test.ts › does not show the rest of a private key of 2000 lines where the output was cut"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0144",
@@ -4321,11 +4321,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "Intended: on macOS and Windows a project moved onto an empty \"Acme\" would not be named by its slug, and on Linux the two folders would stand side by side, so such a folder is refused and nothing changes. The comment of assertFree now says so, and the case has been tested from the start. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-workspace.test.ts › is refused when it is a folder that differs only in case, and nothing changes"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0145",
@@ -4341,19 +4341,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct: only a lower bound of the size is known then. The message now says \"more than\" the limit; tested with a file of /proc, whose size is unknown before it is read. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/brief-input.test.ts › a file that outgrows the limit while it is read is refused, without a size it does not know"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0146",
@@ -4369,18 +4369,187 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "performance",
-      "severityLevel": "medium",
       "resolution": "The limits are 1 and 16 MiB and a command reads one file, so it cost little, but nothing needed it: the file is now read in pieces of 64 KiB, still with at most one byte more than the limit. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/brief-input.test.ts › a small file takes no memory for the whole limit"
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0147",
+      "title": "Truncated output can lose diagnostics before a private-key marker",
+      "aliases": [],
+      "graphifyKeys": [
+        "68023e207288fb162fd3266485764b9a0bba0cfd4cffd59e1a8561bbf14c5eef"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031815597"
+      ],
+      "file": "src/generator/project/child.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "63a9cd36b3fd20fe30631cd4439416357b625ea7a07a590aefc55acc37d51108"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Intended: the end mark without a begin mark is the sign that the cut took the beginning of a key, so nothing says which of the lines before it are key text, and all of them go. With the proposed expression, which asks for the begin mark, the rest of such a key would be shown: tried, both cases of the test fail. Only output longer than 64 KiB is concerned, what follows the key stays, and the comment now says it. Graphify's gate for this review (review_status for PR #29 at 63a9cd3): advisory, blocking_count 0; its investigation did not finish, so the next head is reviewed again.",
+      "evidence": [
+        "test:tests/project-child.test.ts › does not show the rest of a private key of 26 lines where the output was cut",
+        "test:tests/project-child.test.ts › does not show the rest of a private key of 2000 lines where the output was cut"
+      ],
+      "severityLevel": "high"
+    },
+    {
+      "id": "GF-0148",
+      "title": "Status `blocked` and `failed` accept exactly the same results, so a refused plan can be labelled `failed` and the schema does not catch it",
+      "aliases": [],
+      "graphifyKeys": [
+        "308fa3ccef8c0cb5610dc028bbeb59d35e733916112a2aed374b72ff0a35f81a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032268551"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the schema accepted either label for the same result, although the engine always set the right one. A refused plan is now known by its data: its stack was read and no scaffold came of it. Only such a result may be \"blocked\", and it may not be \"failed\". Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator-parts.test.ts › does not contradict itself"
+      ],
+      "rootCauseCategory": "type-or-schema",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0149",
+      "title": "A run that created its project folder and then failed matches no allowed status, so its result is rejected",
+      "aliases": [],
+      "graphifyKeys": [
+        "836a17c7bc8f704ee357071897d43cac61352c0cb4982f627a43e0a99d347cfd"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032268559"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "This result cannot occur: generateProject sets destination.created only after createProject has returned, which moves the project to its place as its last step and removes everything when it throws, and nothing after that can fail. A project that stands at its place together with a problem would be a contradiction, so the schema is right to refuse it. Every result of the tests of failing runs is checked against the schema. Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator.test.ts › a failed build",
+        "test:tests/generator-parts.test.ts › is a generated project only with a commit, a place, every check passed and no problem"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0150",
+      "title": "On Windows, nested template files get backslash paths, so the `.githooks/` executable flag is never set",
+      "aliases": [],
+      "graphifyKeys": [
+        "5994533f64efef5287d7f6ae106022e417c4325b62303121bcc20f213e4cad95"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032268572"
+      ],
+      "file": "src/generator/render.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0eebabd19690945ad5b6c55abdbc4fafa59bff49a43c69fc28cd62094390eb77"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "On Windows no file of a template is read: openProjectsRoot refuses the system before renderScaffold is called, in a dry run as well, and names WSL, where paths have forward slashes. OVERVIEW lists it as a limit. Graphify's gate for this review (review_status for PR #30 at 0eebabd): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/project-workspace.test.ts › is refused on Windows, before anything is made"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0151",
+      "title": "A failed run that already created the project folder but made no commit cannot be recorded; the whole result is rejected",
+      "aliases": [],
+      "graphifyKeys": [
+        "2199cb31087d59346450cd21a5853b9b36356144ac5e28ab1e2c88ce885fdf5c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032372646"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "f40eb193f13234a008099bc0d7a40df56ae08b38b13faf0cc8ab0b90b2b469c1"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "notes": "Possible duplicate of GF-0149 (title similarity 0.42): verify before merging.",
+      "severityLevel": "medium",
+      "resolution": "The same claim as GF-0149, and refuted in the same way: generateProject sets destination.created only once createProject has returned, which moves the project to its place as its last step and leaves none when it throws; nothing after that can fail. With the proposed expression a result could say that no project was made while it stands at its place. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator.test.ts › a failed build",
+        "test:tests/generator-parts.test.ts › does not contradict itself"
+      ]
+    },
+    {
+      "id": "GF-0152",
+      "title": "A run that failed after its stack was read is classed as blocked, and a blocked plan without a stack is classed as failed",
+      "aliases": [],
+      "graphifyKeys": [
+        "b59e3b3facb9b0d783c156c76d3f3ca2c4200020616f5fa388989428efb682ec"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/30#discussion_r5032372684"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "f40eb193f13234a008099bc0d7a40df56ae08b38b13faf0cc8ab0b90b2b469c1"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "Neither case occurs: a blocked plan is refused by resolveStack, and generateProject gives the stack of the plan together with that refusal, so a blocked result always has one; a run that is not refused gets its scaffold in the next statement, and nothing that can fail stands between them (a scaffold is a folder of the engine, nothing is downloaded). Problems before the stack is read leave both null and are failures. Every result of the generator's tests is checked against the schema. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator.test.ts › a blocked plan, with its questions",
+        "test:tests/generator.test.ts › a plan that was changed, that is another version, or that is no plan",
+        "test:tests/generator-parts.test.ts › does not contradict itself"
       ]
     }
   ]

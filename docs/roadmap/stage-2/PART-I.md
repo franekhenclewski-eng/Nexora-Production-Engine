@@ -33,6 +33,7 @@ production secrets (Stage IV).
 | 2026-12-23 | A host that is known not to run the site (static files or a server) is refused by the generator, also where the plan only asks about it | The assignment §6.3; the assessment (§1.2) |
 | 2026-12-23 | One harness for all scaffolds, with types, lint and a check for secrets added to the five checks of the assignment. Types and lint are there because a build can pass with type errors (shown with SvelteKit) | [ADR-0007](../../architecture/adr/0007-minimal-quality-harness.md) |
 | 2026-12-23 | Hosts and providers are read with closed lists of harmless words: any other word leaves the text open, which costs a question and never a wrong id. Lists of the words that refuse a name grew in every review round and still gave wrong ids | The agent's decision in P4; [OVERVIEW](../../architecture/OVERVIEW.md) ("Shared predicates") |
+| 2026-12-23 | `nexora generate` checks the whole project before it is put in its place: a failed install or check leaves no project, only its logs. A dry run ends with a status of its own, `would-generate`, so that no program takes it for a project | The agent's decision in P7; [OVERVIEW](../../architecture/OVERVIEW.md#generator) |
 | 2026-12-23 | The split of `features.ts` (078) waits for Part III: this Part adds no capability, only one correction (P4: an account on a social network is no user account of the site) | The assessment (§1.3) |
 
 ## Phases
@@ -40,7 +41,7 @@ production secrets (Stage IV).
 | Phase | Content | State |
 | --- | --- | --- |
 | A | Completion gate of Stage I and the assessment of Stage II | Done (§1); recorded in P1 |
-| B | Prerequisites: Node version, shared constants, stack ids, policy check | In progress |
+| B | Prerequisites: Node version, shared constants, stack ids, policy check | Done |
 | C | Generator: plan loading, isolated workspace, resolver, pipeline, command | In progress |
 | D | Scaffolds with harness and guard rails; every example brief | Planned |
 | E | Final report and verdict | Planned |
@@ -54,10 +55,10 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P1 | Assessment, this document, ADR-0005 to 0007 | — | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007, 118, 121). Own: it changes CI | P1 | Merged on 2026-12-23 as PR #25 (fb7313c) |
 | P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | Merged on 2026-12-23 as PR #24 (8fb859a) |
-| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | In progress |
+| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Merged on 2026-12-23 as PR #28 (3af49f3) |
 | P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | Merged on 2026-12-23 as PR #26 (0ddae32) |
-| P6 | Loading a plan file; the isolated project workspace | P3 | In progress |
-| P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Planned |
+| P6 | Loading a plan file; the isolated project workspace | P3 | Merged on 2026-12-23 as PR #29 (147d8dc) |
+| P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | In progress |
 | P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Planned |
 | P9 | The Next.js and SvelteKit scaffolds | P8 | Planned |
 | P10 | Close: the recorded matrix, final report and verdict | P9 | Planned |
@@ -201,7 +202,7 @@ Measured on 4 cores: 3 to 12 s for an install and 9 to 15 s for the checks of on
 
 | Risk | What this Part does about it |
 | --- | --- |
-| A generated project runs as the same user, so an environment list is no sandbox: its code can read the user's files | Documented; installs will run without package scripts (P7). A container belongs to Stage III |
+| A generated project runs as the same user, so an environment list is no sandbox: its code can read the user's files | Documented; installs run without package scripts (P7). A container belongs to Stage III |
 | Local hooks can be skipped; only GitHub enforces a protected branch | The project will carry the ruleset file, and its README the step for the user (P8) |
 | The register of used slugs is the projects folder, so it holds for one machine and one user | Documented; across machines the client's folder in Microsoft 365 is the record, checked at intake |
 | Three frameworks with their lockfiles need updates | Dependabot will cover the templates, and CI will build the example projects on every pull request (P8, P9) |
@@ -215,7 +216,7 @@ Numbered on from Stage I (NX-AUD-116 and later).
 | ID | Finding | Class | Disposition |
 | --- | --- | --- | --- |
 | 116 | The next steps in STATUS named two frameworks for the scaffolds; an example plan selects a third, SvelteKit | Low, documentation | Fixed in P1: STATUS and this document |
-| 117 | `OVERVIEW` §7, `MICROSOFT-365.md` and the instructions of two agents place a project's code or ADRs in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | P6 with the workspace; the documents and agents in P7 |
+| 117 | `OVERVIEW` §7, `MICROSOFT-365.md` and the instructions of two agents place a project's code or ADRs in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | Fixed: the workspace in P6, the documents and agents in P7 |
 | 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages and git dependencies when scripts are off | Low, tests | Fixed in P2: the tests expect what each npm does; the check refuses such entries with every npm |
 | 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | Fixed in P5: ESLint ignores the folder |
 | 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | Fixed in P5: every lockfile and shrinkwrap file is checked, and the npm scripts of every nested `package.json` |
