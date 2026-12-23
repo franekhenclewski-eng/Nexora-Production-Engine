@@ -1,8 +1,8 @@
 /**
- * Import boundaries of src/ (Part I finding 031): src/knowledge/ is a leaf, and neither files nor directories import
- * each other in a loop, type-only imports included. A new shared table goes into src/knowledge/, not into a consumer.
- * The generator (src/generator/, ADR-0005) reads a plan and never plans, so it reaches only the modules listed below;
- * its rules hold already while the folder does not exist.
+ * Import boundaries of src/ (Part I finding 031): src/knowledge/ and src/input/ are leaves, and neither files nor
+ * directories import each other in a loop, type-only imports included. A new shared table goes into src/knowledge/, not
+ * into a consumer.
+ * The generator (src/generator/, ADR-0005) reads a plan and never plans, so it reaches only the modules listed below.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -61,8 +61,9 @@ describe("import boundaries of src/", () => {
     expect(edges.filter(([, to]) => !files.includes(to))).toEqual([]);
   });
 
-  it("src/knowledge/ imports nothing of src/ outside itself", () => {
-    expect(edges.filter(([from, to]) => from.startsWith("knowledge/") && !to.startsWith("knowledge/"))).toEqual([]);
+  it.each(["knowledge", "input"])("src/%s/ imports nothing of src/ outside itself", (leaf) => {
+    expect(files.some((file) => directory(file) === leaf)).toBe(true);
+    expect(edges.filter(([from, to]) => directory(from) === leaf && directory(to) !== leaf)).toEqual([]);
   });
 
   it("no file imports itself through a chain", () => {

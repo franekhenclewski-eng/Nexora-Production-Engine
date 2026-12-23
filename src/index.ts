@@ -15,7 +15,9 @@ export { loadBriefFile, MAX_BRIEF_FILE_BYTES, parseBrief } from "./brief/load.js
 export type { BriefFormat, BriefLoadResult } from "./brief/load.js";
 export { buildPlan } from "./plan/build.js";
 export type { BuildPlanOptions } from "./plan/build.js";
-export { digestBrief, ENGINE_VERSION, projectSlug } from "./plan/identity.js";
+export { digestBrief, digestPlan, ENGINE_VERSION, projectSlug } from "./plan/identity.js";
+export { loadPlanFile, MAX_PLAN_FILE_BYTES } from "./plan/load.js";
+export type { PlanLoadResult } from "./plan/load.js";
 export { readPlan } from "./plan/read.js";
 export type { PlanReadResult } from "./plan/read.js";
 export { verifyPlan } from "./plan/verify.js";
