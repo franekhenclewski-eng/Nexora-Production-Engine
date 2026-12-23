@@ -2,25 +2,24 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { preview } from "astro";
+import config from "../astro.config.ts";
 import type { Site } from "./links.ts";
-import { pagesIn, refuseBasePath } from "./pages.ts";
+import { pagesIn, refuseBasePath, serveFolder } from "./pages.ts";
 
 /** What a build writes. */
 export const buildFolders = ["dist"];
 
 export async function startSite(): Promise<Site> {
+  refuseBasePath(config.base);
+  // A build with an adapter keeps the pages apart from the code of the server.
+  if (!existsSync("dist/client")) return { origin: await serveFolder("dist"), pages: pagesIn("dist") };
   const host = "127.0.0.1";
   const port = await freePort(host);
-  await preview({
-    logLevel: "error",
-    server: { host, port, open: false },
-    integrations: [{ name: "base-path", hooks: { "astro:config:done": ({ config }) => refuseBasePath(config.base) } }],
-  });
-  // A build with an adapter keeps the pages apart from the code of the server.
-  return { origin: `http://${host}:${port}`, pages: pagesIn(existsSync("dist/client") ? "dist/client" : "dist") };
+  await preview({ logLevel: "error", server: { host, port, open: false } });
+  return { origin: `http://${host}:${port}`, pages: pagesIn("dist/client") };
 }
 
-/** Asked for beforehand: with an adapter, the preview server does not say which port it took for 0. */
+/** Asked for beforehand: the preview server of an adapter does not say which port it took for 0. */
 async function freePort(host: string): Promise<number> {
   const server = createServer().listen(0, host);
   await once(server, "listening");

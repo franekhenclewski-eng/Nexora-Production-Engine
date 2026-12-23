@@ -1,4 +1,5 @@
 import { type DefaultTreeAdapterTypes, parse } from "parse5";
+import { decode } from "./pages.ts";
 
 /** The built site, running. site.ts starts it inside the harness's own process, so it always ends with it. */
 export interface Site {
@@ -139,15 +140,6 @@ function reasonOf(error: unknown): string {
   if (!(error instanceof Error)) return `no answer (${String(error)})`;
   // The message of fetch is always "fetch failed"; the cause says more.
   return error.name === "TimeoutError" ? `no answer within ${TIMEOUT_S} s` : `no answer (${String(error.cause ?? error)})`;
-}
-
-/** Undoes percent-encoding, where it is right. */
-function decode(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
 }
 
 async function loadResource(address: string): Promise<Resource> {

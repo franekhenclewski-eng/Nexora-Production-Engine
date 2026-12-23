@@ -21,7 +21,9 @@ export async function startSite(): Promise<Site> {
   const { port } = server.address() as AddressInfo;
   // Next.js keeps its own error pages under names that begin with "_".
   const built = Object.keys(readManifest<{ routes: object }>("prerender").routes).filter((route) => !route.startsWith("/_"));
-  return { origin: `http://127.0.0.1:${port}`, pages: [...built, ...pagesIn("public")] };
+  // It serves the files of public/ under their full names only.
+  const files = pagesIn("public").map((page) => page.replace(/\/$/, "/index.html"));
+  return { origin: `http://127.0.0.1:${port}`, pages: [...built, ...files] };
 }
 
 /** What the build has written down about itself. */

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkLinks, MAX_ADDRESSES, readPage, readStylesheet, type Resource, UNKNOWN } from "../harness/links.ts";
-import { pagesIn, refuseBasePath } from "../harness/pages.ts";
+import { pagesIn, refuseBasePath, serveFolder } from "../harness/pages.ts";
 
 const origin = "http://site.test";
 
@@ -218,6 +218,30 @@ it("pagesIn returns the addresses that every host serves", () => {
   const files = ["index.html", "404.html", "google1.html", "a b#1.html", "en/index.html", "x.css"];
   for (const file of files) writeFileSync(join(folder, file), "");
   expect(pagesIn(folder)).toEqual(["/", "/a%20b%231.html", "/en/", "/google1.html"]);
+  rmSync(folder, { recursive: true });
+});
+
+it("serveFolder answers as hosts of static sites do", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "served-"));
+  mkdirSync(join(folder, "site/en"), { recursive: true });
+  const files = ["secret.txt", "site/index.html", "site/404.html", "site/a b.html", "site/en/index.html", "site/x.css", "site/x.bin"];
+  for (const file of files) writeFileSync(join(folder, file), file);
+  const served = await serveFolder(join(folder, "site"));
+  const ask = async (address: string) => {
+    const { status, headers, body } = await fetch(served + address, { redirect: "manual" });
+    return [status, headers.get("location") ?? headers.get("content-type"), body && (await new Response(body).text())];
+  };
+  expect(await ask("/")).toEqual([200, "text/html", "site/index.html"]);
+  expect(await ask("/en/?x=1")).toEqual([200, "text/html", "site/en/index.html"]);
+  expect((await ask("/en")).slice(0, 2)).toEqual([308, "/en/"]);
+  expect(await ask("/a%20b.html")).toEqual([200, "text/html", "site/a b.html"]);
+  expect(await ask("/a%20b")).toEqual([200, "text/html", "site/a b.html"]);
+  expect(await ask("/x.css")).toEqual([200, "text/css", "site/x.css"]);
+  expect(await ask("/x.bin")).toEqual([200, "application/octet-stream", "site/x.bin"]);
+  const unknown = ["/gone", "/gone/", "/x.css/", "/..%2Fsecret.txt", "/%", "/%00", `/${"long".repeat(200)}`];
+  for (const address of unknown) expect([address, ...(await ask(address))]).toEqual([address, 404, "text/html", "site/404.html"]);
+  rmSync(join(folder, "site/404.html"));
+  expect(await ask("/gone")).toEqual([404, "text/html", ""]);
   rmSync(folder, { recursive: true });
 });
 
