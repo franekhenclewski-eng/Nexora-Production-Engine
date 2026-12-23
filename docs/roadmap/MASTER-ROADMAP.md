@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.4 — Stage I closed (2026-12-22; history in §7)                                                        |
+| Version    | 1.5 — Stage II started with its Part I (2026-12-23; history in §7)                                      |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -101,7 +101,7 @@ Stage I.
 **Closed against:** the four exit criteria above, with the evidence per criterion in `docs/STATUS.md` and the final report
 of each Part in its document.
 
-**Completion outcome:** A stable, verified foundation ready for website production capabilities. Closed on 2026-12-22 with
+**Completion outcome:** A stable, verified foundation ready for website production capabilities. Closed on 2026-12-23 with
 the verdict "ready with documented limitations": what Stage II has to settle, and before which of its steps, is in the
 document of Part II.
 
@@ -160,6 +160,8 @@ handles development secrets only; production credentials are Stage IV.
 **Completion outcome:** NEXORA can independently produce complete website projects from approved project plans.
 
 #### Part I — Production Architecture & Project Scaffolding
+
+**Document:** [Part I — Production Architecture & Project Scaffolding](stage-2/PART-I.md)
 
 **Objective:** Translate an approved plan into the structure of a real website project.
 
@@ -497,6 +499,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.2 | 2026-12-22 | On the user's instruction: every open stage is divided into Parts, each with its objective, scope, deliverables and completion condition, and the exit criteria it settles; an overview shows what each stage hands to the next. Objectives, exit criteria, dependencies and completion outcomes of the stages are unchanged, and so is Part I of Stage I. The former scope lists of Stages II–V are now the scopes of their Parts, or their boundaries. Four adjustments to the proposed division: the minimal quality harness and the development secret handling start in the first Part of Stage II, because an exit criterion wants them in every generated project; the modernization of existing websites is not optional, because an example brief needs it; in Stage III the criterion that all workflows run through the agents is settled with the quality workflows, not before them, so performance optimization, a step of the performance workflow, is done there too; and the final verification of security, quality and delivery stays in Stage V. |
 | 1.3 | 2026-12-22 | On the user's instruction (the update of Stage I Part II): the isolation of projects, which the scope of Stage II Part I named as a separate repository for each project, becomes part of that Part's completion condition, so that it cannot be left for later. Objectives, exit criteria, scopes and dependencies are unchanged. |
 | 1.4 | 2026-12-22 | Stage I is closed: both of its Parts are complete and its four exit criteria are met, with the evidence in `docs/STATUS.md`. Nothing else changes: the objectives, the exit criteria and the Parts of all stages stay as they are. |
+| 1.5 | 2026-12-23 | Stage II has been assessed and its Part I started, with a document of its own. The assessment confirms the four Parts and changes no objective, exit criterion, scope or dependency. The date on which Stage I closed is corrected to that of the merge that closed it, 2026-12-23 (UTC). |
 
 ## Final Product Vision
 

@@ -365,6 +365,9 @@ briefs gave the same plans.
 | [0002](adr/0002-adaptive-workflow-catalog.md) | YAML workflow catalog with condition DSL and reuse/configure/custom adaptation modes |
 | [0003](adr/0003-client-documents-in-microsoft-365.md) | Client document templates live in Microsoft 365; repository holds only a registry |
 | [0004](adr/0004-toolchain-pinning.md) | Toolchain pinned to TypeScript 6.0.x for typescript-eslint compatibility |
+| [0005](adr/0005-project-generator.md) | The generator is a layer of its own that reads only verified plans; one scaffold per framework (Stage II Part I, not built yet) |
+| [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails (not built yet) |
+| [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read (not built yet) |
 
 ## 4. Readiness model
 

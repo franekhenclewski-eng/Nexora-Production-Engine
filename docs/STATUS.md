@@ -1,18 +1,18 @@
 # NEXORA — Project Status
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-23_
 
-## Roadmap position: `NEXORA-RM-1` Stage I — Foundation & Stabilization, Part II complete (v0.1.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I in progress (v0.1.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20, version 1.4 since 2026-12-22). Under its execution rules (§4), every stage starts with an assessment of
+2026-12-20, version 1.5 since 2026-12-23). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
 merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is complete**
-(closed 2026-12-22): its Part I ([`docs/roadmap/stage-1/PART-I.md`](roadmap/stage-1/PART-I.md)) is complete, and its
-Part II ([`docs/roadmap/stage-1/PART-II.md`](roadmap/stage-1/PART-II.md)) is complete, with the verdict READY WITH
-DOCUMENTED LIMITATIONS. Stage II has not started.
+(closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
+below. **Stage II — Website Production Engine is in progress:** its assessment is done, and its Part I
+([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) has started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -73,7 +73,7 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
      the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
 
-### Stage I — Foundation & Stabilization: complete (Part I complete, Part II complete; closed 2026-12-22)
+### Stage I — Foundation & Stabilization: complete (Part I complete, Part II complete; closed 2026-12-23)
 
 **Part I** (repository audit, architectural assessment and production foundation) audited `main` at 9a6357e: 64
 components and 80 confirmed findings (NX-AUD-001 to NX-AUD-080; none critical, 20 medium, 47 low, 13 info). Its 27
@@ -120,15 +120,34 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
 - **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II assessment — next
+### Stage II — Website Production Engine: in progress (Part I in progress)
 
-The first step of Stage II (`NEXORA-RM-1` §4), not yet started. Its inputs: the plan schema (`ProjectPlan` in
-`src/types.ts`, runtime schema `ProjectPlanSchema`, produced by `buildPlan` and read with `verifyPlan` before anything is built from it (`readPlan` to show it); version policy in
-[OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract"), the minimum requirements in
-[`PART-I.md` §6.7](roadmap/stage-1/PART-I.md#67-inputs-and-minimum-requirements-for-stage-ii), the dependency register in
-[`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register), the workflow catalog (`workflows/catalog/`, 16
-workflows) and the agents and Skills (`.claude/agents/`, `.claude/skills/`). Detailed plans are written only once
-the assessment is done.
+Part I, project scaffolding, builds the generator that turns an approved plan into a website project. Its packages, findings and
+completion criteria are in [its document](roadmap/stage-2/PART-I.md). No generator exists yet: today the engine plans.
+
+### Stage II assessment (2026-12-23)
+
+The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details and evidence:
+[`PART-I.md` §1](roadmap/stage-2/PART-I.md#1-assessment).
+
+1. **Planning engine:** ready. All eleven example briefs give their golden plans, also on Node 24 and 26 and in a Turkish locale.
+2. **Plan contract:** ready with documented limitations; a generator reads a plan with `verifyPlan`;
+   `readPlan` is for showing one. Missing for a generator:
+   ids for the framework, CMS and hosting, and a safe way to read a plan from a file.
+3. **Stack coverage:** three frameworks. Astro (6 example plans), Next.js (4, one of them blocked) and SvelteKit (1).
+4. **Interfaces of the generator:** a verified plan in; an isolated project and a result a program can read out. It decides
+   nothing about the requirements ([ADR-0005](architecture/adr/0005-project-generator.md)).
+5. **Project isolation:** projects are created outside this checkout, each with its own repository and guard rails
+   ([ADR-0006](architecture/adr/0006-project-isolation.md)).
+6. **Starter templates:** plain files with a lockfile for each variant; a trial project of every framework installed, built and
+   passed its checks.
+7. **Development secrets:** an ignored `.env`, an example file without values, and no value of the engine in a project's commands.
+8. **Minimal quality harness:** the same for all frameworks ([ADR-0007](architecture/adr/0007-minimal-quality-harness.md)).
+9. **Dependencies of Stage I:** none is blocked. Nine of the fifteen requirements are implemented in Part I, one is ready, one
+   is ready with documented limitations, and four wait for a later Part of this stage
+   ([dispositions](roadmap/stage-2/PART-I.md#13-dispositions-of-what-stage-i-handed-over), with the
+   [register of Stage I](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register)).
+10. **Risks:** [`PART-I.md` §1.6](roadmap/stage-2/PART-I.md#16-risks). The division of Stage II into four Parts stands.
 
 **Dependencies between stages:** each stage's "Depends on" line in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
 
@@ -144,9 +163,8 @@ the assessment is done.
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage II**, in four Parts: the Stage II assessment (inputs above) opens Part I, project scaffolding (today the
-   example plans select Astro and Next.js); then the design system, the pages, and the qualification of the generated
-   projects.
+1. **Stage II**, in four Parts: project scaffolding for Astro, Next.js and SvelteKit, the frameworks the example plans
+   select (Part I, the current one); then the design system, the pages, and the qualification of the generated projects.
 2. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
    Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
    (`nexora-client-documents` Skill).

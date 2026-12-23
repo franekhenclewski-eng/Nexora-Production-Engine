@@ -1,0 +1,209 @@
+# NEXORA — Stage II, Part I: Production Architecture & Project Scaffolding
+
+| Field | Value |
+| --- | --- |
+| Document | `NEXORA-RM-1` Stage II Part I (Part document under the roadmap's §4 Parts rule) |
+| Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
+| Assigned | 2026-12-22, on the user's explicit instruction, to start after Stage I had been closed and reported |
+| Baseline | `main` at 36d54b5 (the close of Stage I, PR #23) |
+| Status | In progress |
+| Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
+
+## Objective
+
+Turn an approved plan into a real website project: a generator that reads a verified plan, refuses what it cannot build,
+and writes an isolated project that installs, builds and passes its own checks without a manual edit.
+
+**In scope:** the generator and its command, machine-readable ids for the stack, the check of hosting against framework, one
+scaffold for each framework the example plans select, a repository with guard rails for each project, development secrets
+and the minimal quality harness.
+
+**Out of scope:** the design system and components (Part II); pages, content, forms and integrations (Part III); the full
+qualification of generated projects (Part IV); orchestration, E2E tests, axe and Lighthouse (Stage III); deployment and
+production secrets (Stage IV).
+
+## Decisions
+
+| Date | Decision | Source |
+| --- | --- | --- |
+| 2026-12-22 | The order is fixed: close and report Stage I, assess Stage II, write this document, then implement | The user's instruction |
+| 2026-12-23 | Three scaffolds, not two: an example plan selects SvelteKit | The assignment ("every framework actually selected by the example plans"); the assessment (§1.2) |
+| 2026-12-23 | Projects are created in `~/nexora-projects/<slug>/`, outside this checkout, with `--projects-root` as the only override. The assignment proposed `out/projects/<slug>/` and asked to verify it first | The agent's decision after the experiments in §1.4; [ADR-0006](../../architecture/adr/0006-project-isolation.md) |
+| 2026-12-23 | A generator reads a plan with `verifyPlan`, not only with `ProjectPlanSchema`, which `verifyPlan` applies | Stage I Part II (107); [ADR-0005](../../architecture/adr/0005-project-generator.md) |
+| 2026-12-23 | A host that is known not to run the plan's runtime is refused by the generator, also where the plan only asks about it | The assignment §6.3; the assessment (§1.2) |
+| 2026-12-23 | One harness for all scaffolds, with types and lint added to the five checks of the assignment, because a build passes with type errors in two of the three frameworks | [ADR-0007](../../architecture/adr/0007-minimal-quality-harness.md) |
+| 2026-12-23 | The split of `features.ts` (078) waits for Part III: this Part adds no feature rule | The assessment (§1.3) |
+
+## Phases
+
+| Phase | Content | State |
+| --- | --- | --- |
+| A | Completion gate of Stage I and the assessment of Stage II | Done (§1) |
+| B | Prerequisites: Node version, shared constants, stack ids, policy check | In progress |
+| C | Generator: plan loading, isolated workspace, resolver, pipeline, command | Planned |
+| D | Scaffolds with harness and guard rails; every example brief | Planned |
+| E | Final report and verdict | Planned |
+
+## Progress
+
+Each row is one pull request, in the order of its dependencies. "Own" says why a change is not bundled (`NEXORA-OP-1` §2.3).
+
+| PR | Topic | Depends on | State |
+| --- | --- | --- | --- |
+| P1 | Assessment, this document, ADR-0005 to 0007 | — | In progress |
+| P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007). Own: it changes CI | P1 | Planned |
+| P3 | Shared constants in a leaf module (031) | P1 | Planned |
+| P4 | Ids of the stack and of providers, the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Planned |
+| P5 | The policy check finds a client's brief and checks every lockfile (112). Own: it changes a gate's check | P1 | Planned |
+| P6 | Loading a plan file; the isolated project workspace | P3 | Planned |
+| P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Planned |
+| P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Planned |
+| P9 | The Next.js and SvelteKit scaffolds | P8 | Planned |
+| P10 | Close: the recorded matrix, final report and verdict | P9 | Planned |
+
+## Completion criteria
+
+1. The generator reads a plan only through the plan contract, builds nothing from a blocked, invalid or unsupported plan, and
+   does not repeat the planning.
+2. The stack is resolved from ids, always with the same result; an unsupported framework or an incompatible host is refused,
+   never replaced.
+3. Every framework that the example plans select has a scaffold that installs reproducibly, builds and passes its harness
+   without a manual edit.
+4. Each project is isolated: two projects generated one after the other share no file, configuration or credential; a slug
+   in use is refused; a test shows that a run for one project cannot write to the other or to this repository.
+5. Every scaffold handles development secrets: they are ignored by Git, and no secret reaches a project, a report or a log.
+6. The minimal quality harness runs in every scaffold with a machine-readable result: clean install, build, unit tests, links
+   and basic responsive checks.
+7. For every example brief, a plan that is not blocked gives a project that passes criterion 3, and a blocked one gives none;
+   the results are recorded and can be reproduced.
+8. The inputs that Stage I handed over are resolved, or deferred again with a reason (§1.3).
+9. The architecture, the decisions and `docs/STATUS.md` describe what exists; every finding has a disposition.
+10. `npm run verify`, CI and the Graphify review pass, and the findings ledger has no open entry.
+
+## 1. Assessment
+
+Done on 2026-12-23 on `main` at 36d54b5, before any implementation: seven reviews (contract, stack, isolation, Node and
+constants, and a working trial project for each of the three frameworks) and one reviewer who tried to refute them and ran
+the proposals together. The trials were made outside the repository.
+
+### 1.1 Completion gate of Stage I
+
+| Condition | Evidence |
+| --- | --- |
+| Part II is formally qualified | [PART-II §6.8](../stage-1/PART-II.md): ready with documented limitations |
+| The final report has been delivered to the user | 2026-12-23, before this assessment began |
+| The exit criteria of Stage I are met | The four rows in [`docs/STATUS.md`](../../STATUS.md) |
+| The plan contract is qualified for Stage II | [PART-II §5.1](../stage-1/PART-II.md#51-qualification-of-the-plan-contract) |
+| The repository is synchronized | Local, GitHub and Graphify's index at 36d54b5; no open pull request; four of four checks passed |
+
+### 1.2 Planning output and stack coverage
+
+**What a generator may use.** After `verifyPlan`: the slug (a valid folder name of at most 40 characters), `readiness`, the
+capabilities, locales, feature marks, dependency and workflow ids, `briefDigest`, `schemaVersion` and `engineVersion`.
+**What it must not interpret:** the texts of the stack (framework, CMS, hosting), names, notes and everything under `brief`.
+They are the client's words: a name can hold a line break or `${…}`, so it reaches code only as a JSON string.
+
+`readPlan` alone is not enough: it accepts the slug `con` and one of 300 characters when the brief agrees; `verifyPlan`
+refuses both. No function reads a plan from a file yet.
+
+**Stack coverage.** All eleven example briefs were planned again; each result is that of its golden plan. "Runtime" is what the
+project needs: `static` files or a `server`.
+
+| Example plan | Readiness | Framework | CMS | Hosting | Runtime | Capabilities; standard pages | Scaffold |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| clinic-modernization | With assumptions | Astro | None | Not chosen | static | 2; 1 | Astro |
+| en-blog-cms | With assumptions | Astro | Git-based, not chosen | Not chosen | static | 4; 0 | Astro |
+| pl-bakery-website | With assumptions | Astro | None | Not chosen | static | 3; 0 | Astro |
+| pl-restaurant-booking | With assumptions | Astro | None | Not chosen | static | 3; 1 | Astro |
+| saas-landing-minimal | With assumptions | Astro | None | Not chosen | static | 1; 0 | Astro |
+| pl-foundation-donations | With assumptions | Astro | Git-based, not chosen | Not chosen | server | 4; 0 | Astro |
+| en-outdoor-shop | With assumptions | Next.js | Headless, not chosen | Not chosen | server | 9; 0 | Next.js |
+| eshop-handmade | With assumptions | Next.js | None | Not chosen | server | 3; 0 | Next.js |
+| member-portal | With assumptions | Next.js | None | Not chosen | server | 1; 0, and 1 custom feature | Next.js |
+| eshop-missing-payment | **Blocked** | Next.js | None | Not chosen | server | 2; 0 | None: refused |
+| pl-architecture-portfolio | With assumptions | SvelteKit | Sanity | Not chosen | static | 3; 2 | SvelteKit |
+
+**Hosting against framework.** Today a shop on GitHub Pages, or a Django site there, is planned as "ready with assumptions".
+The plan gets a gap for it (P4), which blocks only when the brief plainly names a host that cannot run the site.
+
+### 1.3 Dispositions of what Stage I handed over
+
+The requirements of [PART-I §6.7](../stage-1/PART-I.md#67-inputs-and-minimum-requirements-for-stage-ii):
+
+| Requirement | Class | Reason and place |
+| --- | --- | --- |
+| Runtime plan validation | READY WITH DOCUMENTED LIMITATIONS | `verifyPlan` accepts every golden plan and refused the edits it was tried on; reading a file safely is added in P6 |
+| Blocked plans | IMPLEMENT IN THIS PART | The contract carries `readiness`; the refusal is the generator's (P7) |
+| Unsupported schema versions | READY | Version 2 and "1" as a text are refused, with the path |
+| Ids for framework, CMS and hosting (030), provider ids (096) | IMPLEMENT IN THIS PART | P4, before any scaffold; `schemaVersion` stays 1, as only fields are added |
+| Hosting compatibility | IMPLEMENT IN THIS PART | The gap in P4, the refusal in P7 |
+| Project isolation (008, 039, 112) | IMPLEMENT IN THIS PART | P6 and P8 |
+| Client data isolation | IMPLEMENT IN THIS PART | Projects outside this checkout (P6); a client's brief saved here is refused (P5) |
+| Minimal quality harness | IMPLEMENT IN THIS PART | P8 |
+| Development secret handling | IMPLEMENT IN THIS PART | P8 |
+| Shared constants in a leaf module (031) | IMPLEMENT IN THIS PART | P3: a trial removed every import loop with identical plans |
+| Feature rules split (078) | DEFER TO STAGE II PART III | Assessed: this Part adds no feature rule. It comes before the first new one, which the list of pages will need |
+| Supported Node version (007) | IMPLEMENT IN THIS PART | P2: Node 24; 22 stays supported until 2027-04-30 |
+| CLI configuration, package entry (033, 040) | DEFER TO STAGE II PART III | The generator needs only its own options |
+| Better language detection (045) | DEFER TO STAGE II PART III | It matters for content; `project.locales` states the language until then |
+| Gate split (079) | DEFER TO STAGE II PART IV | The generator does not touch the gate; a pull request of its own |
+
+The other rows of the [register of Part II](../stage-1/PART-II.md#52-stage-ii-dependency-register):
+
+| Dependency | Class | Reason and place |
+| --- | --- | --- |
+| List of pages (085) | DEFER TO STAGE II PART III | Before page generation; no page is generated in this Part |
+| Planning rules: time and tentative wording, mixed features, lists, language names, rebuild wording (rests of 083, 088, 089, 091, 092) | DEFER TO STAGE II PART III | New rules come after the split of 078 |
+| Same plan on other Node versions and in a Turkish locale | IMPLEMENT IN THIS PART | Verified in the assessment on Node 22, 24 and 26 and in four locales, identical; P2 keeps the versions in CI |
+| An edited plan cannot be told from an outdated one | READY WITH DOCUMENTED LIMITATIONS | Both are refused; plan again |
+| Credentials are recognized by their form (104) | READY WITH DOCUMENTED LIMITATIONS | The generator never copies the brief into a project |
+| Order of booking and payment | READY WITH DOCUMENTED LIMITATIONS | The architecture workflow of the project confirms it |
+| TypeScript 7 (080) | READY WITH DOCUMENTED LIMITATIONS | The scaffolds stay on version 6 too; `@astrojs/check` does not accept 7 either |
+| 013, 028, 029, 032, 038, 054, 055, 057, 058; recurrence data | DEFER TO STAGE III | Unchanged |
+| Word templates (036, 037), secret scanning (005) | DEFER TO STAGE IV | User actions, needed there |
+| Actions pinned by commit (012) | DEFER TO STAGE V | Unchanged |
+
+None is BLOCKED.
+
+### 1.4 Isolation
+
+A project inside this checkout does not stand on its own. In the trials nested projects used this repository's packages, its
+TypeScript, ESLint and Vitest configuration and its Git repository, and Next.js took this repository for its workspace, none
+of it with an error. Outside the checkout the projects installed and built, two of them also after the engine had been moved
+away. Hence the location in the decisions; `out/projects/<slug>/` keeps what it holds today: the brief and the plan.
+
+The design is in [ADR-0006](../../architecture/adr/0006-project-isolation.md). Its trial passed 150 tests, two runs at the
+same moment among them.
+
+### 1.5 Templates, secrets and harness
+
+- **Templates:** plain files under `templates/`, with a lockfile for each variant, and a short list of files that change per
+  project. The starter shows the site's name and languages and no invented sentence, so it is right in every language.
+- **Secrets:** `.env` ignored, `.env.example` with names only, and a check of required variables that names a variable, never
+  its value. The commands of a project get an environment made from nothing, so no value of the engine reaches them.
+- **Harness:** the same code in all three projects; only the start of the built site differs. In the trial all three passed it on
+  Node 24, and a link to a missing page, a missing `#` target, an element that is too wide and a planted secret each made it fail.
+
+Measured on 4 cores: 3 to 12 s for an install and 9 to 15 s for the checks of one project.
+
+### 1.6 Risks
+
+| Risk | What is done |
+| --- | --- |
+| A generated project runs as the same user, so an environment list is no sandbox: its code can read the user's files | Documented; installs run without package scripts. A container belongs to Stage III |
+| Local hooks can be skipped; only GitHub enforces a protected branch | The project carries the ruleset file, and its README the step for the user |
+| The register of used slugs is the projects folder, so it holds for one machine and one user | Documented; across machines the client's folder in Microsoft 365 is the record, checked at intake |
+| Three frameworks with their lockfiles need updates | Dependabot covers the templates; the example projects are built in CI on every pull request |
+| Not verified: Windows and macOS, a real deployment, the CI of a generated project on GitHub | Stated in the final report; deployment is Stage IV |
+
+## 2. Findings register
+
+Numbered on from Stage I (NX-AUD-116 and later).
+
+| ID | Finding | Class | Disposition |
+| --- | --- | --- | --- |
+| 116 | The roadmap position and next steps named two frameworks for the scaffolds; an example plan selects a third, SvelteKit | Low, documentation | Fixed in P1: STATUS and this document |
+| 117 | `OVERVIEW` and the instructions of two agents place a project's code in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | P6 with the workspace; the documents and agents in P7 |
+| 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages when scripts are off | Low, tests | P2 |
+| 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | P5 |
+| 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | P5, before the first template |
