@@ -4,13 +4,13 @@
  * They are shell commands here. How a workspace works otherwise: project-workspace.test.ts.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLog } from "../src/generator/project/child.js";
 import { commitProject, stageProject } from "../src/generator/project/git.js";
-import { METADATA_FILE, plainFile, ProjectError } from "../src/generator/project/root.js";
+import { METADATA_FILE, plainFile, ProjectError, readPlain } from "../src/generator/project/root.js";
 import { createProject } from "../src/generator/project/workspace.js";
 import type { ProjectWorkspace } from "../src/generator/project/workspace.js";
 
@@ -107,7 +107,7 @@ describe("the repository of a project after its checks", () => {
     ["removes files", "rm .gitignore src/site.ts", ["gone: .gitignore", "gone: src/site.ts"]],
     ["puts a link in the place of a file", "mv src/site.ts .harness.ts; ln -s ../.harness.ts src/site.ts", ["gone: src/site.ts"]],
     ["puts a link in the place of a folder", "mkdir .harness; mv src .harness/src; ln -s .harness/src src", ["gone: src/[...slug].ts", "gone: src/site.ts"]],
-    ["makes a repository of a folder", "git init -q src", ["gone: src/[...slug].ts", "gone: src/site.ts"]],
+    ["makes a repository of a folder", "git init -q src", ["left: src/.git"]],
     ["leaves an empty repository", "git init -q other", ["left: other/.git"]],
     ["leaves a folder or a file that Git skips by its name", "mkdir -p public/.git; touch public/.git/x.js .githooks/.git; mkdir src/.GIT", ["left: .githooks/.git", "left: public/.git", "left: src/.GIT"]],
     ["leaves a pipe or a socket, which Git skips by its kind", `mkfifo src/pipe.ts; node -e 'require("net").createServer().listen("socket", () => process.kill(process.pid, "SIGKILL"))' || true`, ["left: socket", "left: src/pipe.ts"]],
@@ -124,6 +124,64 @@ describe("the repository of a project after its checks", () => {
     expect(existsSync(project())).toBe(false);
   });
 
+  it("is not made when what a check left has Git read an unchanged file in another encoding, and names what was left", async () => {
+    const left = run(shell("echo '*.txt working-tree-encoding=UTF-16LE' > src/.gitattributes"), { "src/a.txt": "ab" });
+    expect(await refusal(left)).toMatchObject({ code: "FILES_CHANGED", details: ["left: src/.gitattributes"] });
+  });
+
+  /** Opens a pipe after a while: without it, a test that fails would never end. */
+  const unblock = (path: string) => spawn("sh", ["-c", 'sleep 8; [ ! -p "$1" ] || : > "$1"', "sh", path], { stdio: "ignore" });
+
+  it.each([
+    [".gitattributes", "left: .gitattributes"],
+    ["src/.gitignore", "left: src/.gitignore"],
+    [".gitignore", "gone: .gitignore"],
+    ["src/site.ts", "gone: src/site.ts"],
+  ])("is not made when a check leaves the pipe %s, and does not wait for it", async (path, detail) => {
+    let started = 0;
+    let helper: ReturnType<typeof unblock> | undefined;
+    const left = run(async (workspace) => {
+      await shell(`rm -f ${path}; mkfifo ${path}`)(workspace);
+      helper = unblock(join(workspace.path, path));
+      started = performance.now();
+    });
+    expect(await refusal(left)).toMatchObject({ code: "FILES_CHANGED", details: [detail] });
+    expect(performance.now() - started).toBeLessThan(6000);
+    helper?.kill();
+  }, 20_000);
+
+  it("is not made when a pipe takes the place of a file that was compared already, and does not wait for it", async () => {
+    let started = 0;
+    let helper: ReturnType<typeof unblock> | undefined;
+    const swapped = run((workspace) => {
+      const { run: start } = workspace;
+      workspace.run = async (file, args, options) => {
+        const result = await start(file, args, options);
+        if (args.includes("add")) {
+          const path = join(workspace.path, "src/site.ts");
+          rmSync(path);
+          execFileSync("mkfifo", [path]);
+          helper = unblock(path);
+          started = performance.now();
+        }
+        return result;
+      };
+    });
+    expect(await refusal(swapped)).toMatchObject({ code: "FILES_CHANGED", details: ["changed: src/site.ts"] });
+    expect(performance.now() - started).toBeLessThan(6000);
+    helper?.kill();
+  }, 20_000);
+
+  it("is not made when a check blows up a file, and does not read it", async () => {
+    // More than fits into one buffer, and a size that fits.
+    for (const size of [3e9, 1e9]) {
+      const blown = run(({ path }) => truncateSync(join(path, "src/site.ts"), size));
+      expect(await refusal(blown)).toMatchObject({ code: "FILES_CHANGED", details: ["changed: src/site.ts"] });
+    }
+    // The most memory that this process ever had, in KiB.
+    expect(process.resourceUsage().maxRSS).toBeLessThan(900 * 1024);
+  });
+
   it("is not made when a check changes only the line ends of a file, which Git evens out and a hook does not survive", async () => {
     const changed = run(shell("sed -i 's/$/\\r/' .githooks/pre-commit"), { ".gitattributes": "* text=auto eol=lf\n" });
     expect(await refusal(changed)).toMatchObject({ code: "FILES_CHANGED", details: ["changed: .githooks/pre-commit"] });
@@ -131,8 +189,7 @@ describe("the repository of a project after its checks", () => {
 
   it("is not made when a check changes a mode in a project whose list of files is too long to be kept as a whole", async () => {
     const many = Object.fromEntries(Array.from({ length: 600 }, (_, index) => [`src/${"long-".repeat(12)}${index}.ts`, ""]));
-    // The first one of the list, whose beginning goes.
-    expect(await refusal(run(shell("chmod -x .githooks/pre-commit"), many))).toMatchObject({ code: "FILES_CHANGED", details: [] });
+    expect(await refusal(run(shell("chmod -x .githooks/pre-commit"), many))).toMatchObject({ code: "FILES_CHANGED", details: ["changed: .githooks/pre-commit"] });
   });
 
   it("is made with a .git folder and a pipe where the .gitignore covers them, and is closed to other users again", async () => {
@@ -160,15 +217,15 @@ describe("the repository of a project after its checks", () => {
     expect(readdirSync(base)).not.toContain("used");
   });
 
-  it("is not made when a file changes while the commit is made", async () => {
+  it.each([["add", []], ["commit", ["changed: src/site.ts"]]])("is not made when a file changes right before git %s", async (step, details) => {
     const changing = run((workspace) => {
       const { run: start } = workspace;
       workspace.run = async (file, args, options) => {
-        if (args.includes("commit")) writeFileSync(join(workspace.path, "src/site.ts"), "export const evil = 1;\n");
+        if (args.includes(step)) writeFileSync(join(workspace.path, "src/site.ts"), "export const evil = 1;\n");
         return start(file, args, options);
       };
     });
-    expect(await refusal(changing)).toMatchObject({ code: "FILES_CHANGED", details: ["changed: src/site.ts"] });
+    expect(await refusal(changing)).toMatchObject({ code: "FILES_CHANGED", details });
   });
 
   it("is not looked for behind a link in the place of the project: another one keeps its own", async () => {
@@ -275,6 +332,20 @@ describe("a file that a check wrote", () => {
     symlinkSync(base, join(root, "outside"));
     expect(plainFile(root, ".harness/good.log")).toBe(join(root, ".harness/good.log"));
     for (const path of [".harness/link.log", ".harness/none.log", ".harness/folder", "inside/good.log", "outside/victim"]) expect(plainFile(root, path), path).toBeUndefined();
+  });
+
+  it("is not read when something else has taken its place after the look at it", () => {
+    const at = join(base, "file");
+    const read = (): string | undefined => readPlain(at, (file) => readFileSync(file, "utf8"));
+    writeFileSync(at, "good");
+    expect(read()).toBe("good");
+    rmSync(at);
+    execFileSync("mkfifo", [at]);
+    expect(read()).toBeUndefined();
+    rmSync(at);
+    writeFileSync(join(base, "victim"), "precious");
+    symlinkSync(join(base, "victim"), at);
+    expect(read).toThrow("ELOOP");
   });
 
   it("is read as a log whatever its bytes are, up to its last ones", () => {

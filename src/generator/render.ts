@@ -82,6 +82,6 @@ export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, pr
   return {
     files: [...files].map(([path, content]) => ({ path, content, executable: path.startsWith(".githooks/") })).sort((a, b) => (a.path < b.path ? -1 : 1)),
     frameworkVersion,
-    variables: [...read(".env.example").matchAll(/^\s*([A-Za-z_]\w*)\s*=/gm)].map((match) => match[1] ?? ""),
+    variables: [...read(".env.example").matchAll(/^([A-Za-z_]\w*)=/gm)].map((match) => match[1] ?? ""),
   };
 }

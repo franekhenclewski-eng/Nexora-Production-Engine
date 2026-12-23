@@ -282,6 +282,7 @@ function ignoreClosedPipe(error: NodeJS.ErrnoException): void {
 
 if (isEntryModule()) {
   process.stdout.on("error", ignoreClosedPipe);
-  process.stderr.on("error", ignoreClosedPipe);
+  // Nothing can be said there any more, for example when its terminal is gone: the command goes on and cleans up.
+  process.stderr.on("error", () => undefined);
   process.exitCode = await main(process.argv.slice(2));
 }

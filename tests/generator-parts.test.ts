@@ -119,6 +119,7 @@ describe("resolveStack", () => {
     expect(resolution.ok).toBe(true);
     // Only a host that the engine knows is said to run the site.
     expect(/^The hosting "[a-z-]+" runs the site/.test(resolution.hosting?.message ?? "")).toBe(status === "compatible");
+    expect(/Node\.js/.test(resolution.hosting?.message.replace(/^The hosting "[^"]*"/, "") ?? "")).toBe(feature === "Member login");
   });
 
   it("says of no hosting that it runs the site while the plan still asks about it", () => {
@@ -149,10 +150,10 @@ describe("renderScaffold", () => {
   };
 
   it("gives the stored files their names, later folders the last word and the hooks their mode", () => {
-    const own = testScaffold(join(base, "own"), { "src/page.txt": "own", "harness/behaviour.json": '{"own":true}', "nested/_gitignore": "kept" });
+    const own = testScaffold(join(base, "own"), { "src/page.txt": "own", "harness/behaviour.json": '{"own":true}', "nested/_gitignore": "kept", ".githooks.md": "" });
     const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
     expect(files.map(({ path }) => path)).toEqual([
-      ".env.example", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
+      ".env.example", ".githooks.md", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
       "package-lock.json", "package.json", "public/robots.txt", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
     ]);
     expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
@@ -162,8 +163,8 @@ describe("renderScaffold", () => {
     expect({ frameworkVersion, variables }).toEqual({ frameworkVersion: "1.2.3", variables: ["CONTENT_KEY"] });
   });
 
-  it("reads the version of the framework also from the dependencies", () => {
-    const manifest = JSON.stringify({ dependencies: { "test-framework": "4.5.6" }, devDependencies: { other: "1.0.0" } });
+  it("reads the version of the framework also from the dependencies, which count before those for the development", () => {
+    const manifest = JSON.stringify({ dependencies: { "test-framework": "4.5.6" }, devDependencies: { "test-framework": "1.0.0" } });
     expect(renderScaffold(testScaffold(join(base, "runtime"), { "package.json": manifest }), planOf()).frameworkVersion).toBe("4.5.6");
   });
 
@@ -247,6 +248,11 @@ describe("the metadata of a project", () => {
     });
   });
 
+  it("names the server and the shop platform that the plan has", () => {
+    const plan = planOf({ features: ["Online shop with payments"], constraints: { preferredStack: "Next.js", mustUse: ["Shopify"] } });
+    expect(projectMetadata(plan, next, made)).toMatchObject({ runtime: "server", commerceId: "shopify", hostingId: null });
+  });
+
   it("needs an exact version of the framework", () => {
     for (const frameworkVersion of ["^7.5.3", "latest", "file:x", "7.5"]) expect(() => projectMetadata(planOf(), astro, { ...made, frameworkVersion })).toThrow();
   });
@@ -278,6 +284,12 @@ describe("the result of the harness", () => {
 
   it("is refused for the number of its checks before these are judged one by one", () => {
     expect(readHarnessResult(JSON.stringify({ ...passed, checks: Array.from({ length: 1000 }, () => ({})) }), 0)).toEqual({ ok: false, problems: [`checks: must hold each of these once: ${HARNESS_CHECKS.join(", ")}`] });
+  });
+
+  it("knows three outcomes of a check, and its time in whole milliseconds", () => {
+    const withFirst = (change: object): unknown => ({ ...passed, checks: [{ ...passed.checks[0], ...change }, ...passed.checks.slice(1)] });
+    expect(problems(withFirst({ status: "warned" }))).toEqual(["checks.0.status"]);
+    for (const durationMs of [-1, 0.5]) expect(problems(withFirst({ durationMs }))).toEqual(["checks.0.durationMs"]);
   });
 
   it("agrees with its checks: a skipped one has not passed", () => {
@@ -322,7 +334,7 @@ const GENERATED: GenerationResult = {
   engineVersion: "0.2.0",
   node: "v24.22.3",
   project: { slug: "acme", name: "Acme" },
-  plan: { schemaVersion: 1, digest: "a".repeat(64), engineVersion: "0.2.0", planningDate: null },
+  plan: { schemaVersion: 1, digest: "a".repeat(64), planningDate: null },
   stack: { frameworkId: "astro", frameworkVersion: "7.5.3", runtime: "static", cmsId: null, commerceId: null, hosting: { status: "not-chosen", hostingId: null, message: "No hosting is chosen yet" } },
   scaffold: { id: "astro", version: 1 },
   destination: { path: "/home/me/nexora_projects/acme", created: true },
@@ -393,8 +405,11 @@ describe("renderGenerationReport", () => {
   it("shows the warnings, the planning date, secrets that Git does not ignore and why a check was skipped", () => {
     const checks = GENERATED.checks.map((check) => (check.id === "links" ? { ...check, status: "skipped" as const, details: ["there is no build"] } : check));
     const plan = GENERATED.plan && { ...GENERATED.plan, planningDate: "2026-12-23" };
+    // A check that passed can say something, too; that stands in result.json only.
+    checks[1] = { id: "project", status: "passed", durationMs: 1, details: ["all well"], log: null };
     const report = renderGenerationReport({ ...GENERATED, status: "generated-with-warnings", warnings: ["careful"], plan, checks, secrets: { exampleFile: ".env.example", ignored: false, variables: [] } });
     for (const part of ["> **GENERATED WITH WARNINGS** — ", "## Warnings\n\n- careful\n", "planned on 2026-12-23", "which Git does **not** ignore; it needs none yet (`.env.example`)", "links:\n\n- there is no build\n"]) expect(report).toContain(part);
+    expect(report).not.toContain("all well");
   });
 
   it("never shows a failed or blocked run as a project", () => {
@@ -415,7 +430,9 @@ describe("renderGenerationReport", () => {
       ...GENERATED,
       status: "failed",
       project: { slug: "acme", name: hostile },
-      destination: { path: "/a`b\n# c", created: false },
+      destination: { path: "/a\n# c", created: false },
+      results: "/a`c",
+      stack: GENERATED.stack && { ...GENERATED.stack, hosting: { status: "unknown", hostingId: null, message: hostile } },
       problem: { code: "checks-failed", message: hostile, details: [hostile] },
       checks: [{ id: "build", status: "failed", durationMs: 1, details: [hostile], log: null }],
       warnings: [hostile],

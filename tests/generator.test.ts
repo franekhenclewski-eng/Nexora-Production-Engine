@@ -44,7 +44,7 @@ vi.mock("../src/generator/project/child.js", async (original) => {
 });
 /**
  * A folder that cannot be removed, a system without a home folder for the user or without Git, and what happens, once, right
- * before a path is removed or looked at.
+ * before a path is removed, looked at or made as a new folder.
  */
 const system = vi.hoisted(() => ({ stuck: "", homeless: false, gitless: false, before: new Map<unknown, () => void>() }));
 vi.mock("node:fs", async (original) => {
@@ -55,12 +55,13 @@ vi.mock("node:fs", async (original) => {
     fs.rmSync(path, options);
   };
   const existsSync: typeof fs.existsSync = (path) => (happen(path), fs.existsSync(path));
+  const mkdtempSync = ((path: string) => (happen(path), fs.mkdtempSync(path))) as typeof fs.mkdtempSync;
   const happen = (path: unknown): void => {
     const event = system.before.get(path);
     system.before.delete(path);
     event?.();
   };
-  return { ...fs, rmSync, existsSync };
+  return { ...fs, rmSync, existsSync, mkdtempSync };
 });
 vi.mock("node:os", async (original) => {
   const os = await original<typeof NodeOs>();
@@ -182,6 +183,8 @@ describe("a project that is made", RUNS, () => {
     });
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
     expect(result.checks[0]).toMatchObject({ id: "install", details: [] });
+    expect(result.checks[0]?.durationMs).toBeGreaterThan(0);
+    expect(result.durationMs).toBeGreaterThan(result.checks[0]?.durationMs ?? 0);
     expect(steps.map((step) => step.split(" ")[0])).toEqual(["Writing", "Installing", "Checking"]);
 
     // Only the install gets the network, and it runs no script and looks for no workspace above the project.
@@ -329,6 +332,7 @@ describe("a project that is not good is not made", RUNS, () => {
 
   it.each<[string, Partial<Child.ChildResult>, string, string]>([
     ["are killed", { exitCode: null, signal: "SIGKILL" }, "harness-result-invalid", "The checks left no result that can be trusted (ended by SIGKILL, perhaps for lack of memory)"],
+    ["cannot be started", { exitCode: null, reason: "not-started" }, "checks-not-finished", "The checks did not finish (not-started)"],
     ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes)"],
   ])("checks that %s", async (_name, end, code, message) => {
     programs.ci = () => ({});
@@ -356,6 +360,7 @@ describe("a project that is not good is not made", RUNS, () => {
     programs.ci = () => ({});
     programs.run = harness({}, (folder) => {
       writeFileSync(join(folder, ".harness/build.log"), Buffer.from([0x6f, 0x6b, 0xb3, 0x00, 0x21]));
+      writeFileSync(join(folder, ".harness/test.log"), "tested");
       symlinkSync(join(base, "victim"), join(folder, ".harness/lint.log"));
       writeFileSync(join(folder, "src/site.ts"), "export const evil = 1;\n");
     });
@@ -364,7 +369,7 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
     const kept = result.results ?? "";
     expect(readFileSync(join(kept, "build.log"), "utf8")).toBe("ok\ufffd!");
-    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "build"]);
+    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "test", "build"]);
     expect(holding(root, "precious")).toEqual([]);
     expectNoProject();
   });
@@ -380,9 +385,26 @@ describe("a project that is not good is not made", RUNS, () => {
 
   it("a detail that is too long to print or holds invisible characters is made readable", async () => {
     programs.ci = () => ({});
-    programs.run = harness({ lint: [`a\u202eb\u200bc\u001b[31md ${"x".repeat(250_000)}`] });
+    // The second one is short enough once it is clean.
+    programs.run = harness({ lint: [`a\u202eb\u200bc\u001b[31md ${"x".repeat(250_000)}`, `\u001b[31m${"y".repeat(500)}`] });
     const result = await generate(bakery);
-    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual([`abcd ${"x".repeat(495)}…`]);
+    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual([`abcd ${"x".repeat(495)}…`, "y".repeat(500)]);
+  });
+
+  it("details in which a secret stands in the lines below its label", async () => {
+    programs.ci = () => ({});
+    const words = ["Sommer-Regen", "Blumen-Wiese"];
+    programs.run = harness({ build: ["error in page", "DB password:", words[0] ?? ""], test: ["Passwords:", ...words.map((word) => `- ${word}`)] });
+    const result = await generate(bakery);
+    const saved = readFileSync(join(result.results ?? "", "result.json"), "utf8");
+    for (const word of words) expect(JSON.stringify(result) + saved, word).not.toContain(word);
+    expect(result.checks.find(({ id }) => id === "build")?.details).toEqual(["error in page", "[redacted]", "[redacted]"]);
+  });
+
+  it("a detail of several lines counts as so many, of which forty stay", async () => {
+    programs.ci = () => ({});
+    programs.run = harness({ lint: ["a\nb", ...Array.from({ length: 39 }, () => "x")] });
+    expect((await generate(bakery)).checks.find(({ id }) => id === "lint")?.details).toEqual(["a", "b", ...Array.from({ length: 38 }, () => "x")]);
   });
 
   it("a run that fails after another one has made the project: the results stay those of the other", async () => {
@@ -397,6 +419,22 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(faster?.problem).toBeNull();
     expect(slower).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
     expect(JSON.parse(readFileSync(join(faster?.results ?? "", "result.json"), "utf8"))).toEqual(faster);
+  });
+
+  it("a run that fails while another one makes the project: also what that one stored while the logs were written stays", async () => {
+    programs.ci = () => ({});
+    const results = join(root, ".nexora/results", SLUG);
+    programs.run = harness({ lint: ["bad"] }, (folder) =>
+      system.before.set(join(folder, "../logs-"), () => {
+        for (const [path, name, text] of [[join(root, SLUG), METADATA_FILE, JSON.stringify({ slug: SLUG, plan: { digest: "d" } })], [results, "result.json", "of the other run"]] as const) {
+          mkdirSync(path, { recursive: true });
+          writeFileSync(join(path, name), text);
+        }
+      }),
+    );
+    expect(await generate(bakery)).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
+    expect(readdirSync(results)).toEqual(["result.json"]);
+    expect(readFileSync(join(results, "result.json"), "utf8")).toBe("of the other run");
   });
 
   it("a run after which another one has put its results there: they are not named, and nothing is written to them", async () => {

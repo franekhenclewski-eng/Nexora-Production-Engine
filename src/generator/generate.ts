@@ -138,10 +138,9 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
   const start = performance.now();
   const secrets = knownSecrets(source);
   const clean = (text: string): string => redact(text, secrets);
-  const detail = (text: string): string => {
-    const cleaned = clean(text);
-    return cleaned.length > MAX_DETAIL_LENGTH ? `${cleaned.slice(0, MAX_DETAIL_LENGTH)}…` : cleaned;
-  };
+  const shorten = (text: string): string => (text.length > MAX_DETAIL_LENGTH ? `${text.slice(0, MAX_DETAIL_LENGTH)}…` : text);
+  /** The details of a check are lines of one output: only together do they show that a secret stands below its label. */
+  const cleanLines = (lines: string[]): string[] => (lines.length === 0 ? [] : clean(lines.join("\n")).split("\n").slice(0, MAX_DETAILS).map(shorten));
   // Filled in step by step, so that a run that ends early says how far it came.
   const result: GenerationResult = {
     schemaVersion: 1,
@@ -172,7 +171,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     const { slug, name } = plan.project;
     const planDigest = digestPlan(plan);
     result.project = { slug, name };
-    result.plan = { schemaVersion: plan.schemaVersion, digest: planDigest, engineVersion: plan.engineVersion, planningDate: plan.planningDate };
+    result.plan = { schemaVersion: plan.schemaVersion, digest: planDigest, planningDate: plan.planningDate };
 
     const resolution = resolveStack(plan, scaffolds);
     const { frameworkId, runtime, cmsId, commerceId } = plan.stack;
@@ -236,13 +235,13 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     result.status = await run();
   } catch (error) {
     const { code, message, details } = problemOf(error);
-    result.problem = { code, message: clean(message), details: details.map(detail) };
+    result.problem = { code, message: clean(message), details: details.map((detail) => shorten(clean(detail))) };
     if (error instanceof ProjectError) result.results = error.results ?? null;
   }
   const { results } = result;
   result.checks = result.checks.map((check) => {
     const log = results === null ? null : join(results, `${check.id}.log`);
-    return { ...check, details: check.details.map(detail), log: log !== null && existsSync(log) ? log : null };
+    return { ...check, details: cleanLines(check.details), log: log !== null && existsSync(log) ? log : null };
   });
   result.durationMs = Math.round(performance.now() - start);
   if (results !== null) {

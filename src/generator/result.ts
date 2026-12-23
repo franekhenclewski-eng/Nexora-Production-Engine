@@ -96,7 +96,7 @@ export const GenerationResultSchema = z
     engineVersion: z.string(),
     node: z.string(),
     project: z.object({ slug: z.string(), name: z.string() }).nullable(),
-    plan: z.object({ schemaVersion: z.int(), digest: z.string(), engineVersion: z.string(), planningDate: z.string().nullable() }).nullable(),
+    plan: z.object({ schemaVersion: z.int(), digest: z.string(), planningDate: z.string().nullable() }).nullable(),
     stack: z
       .object({
         frameworkId: z.string().nullable(),

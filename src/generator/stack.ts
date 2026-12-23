@@ -16,7 +16,7 @@ export type RefusalCode =
 
 export type StackResolution =
   | { ok: true; scaffold: Scaffold; hosting: HostingCheck }
-  /** `hosting` is null when the refusal comes before the hosting is judged. */
+  /** `questions` are those of a blocked plan. `hosting` is null when the refusal comes before the hosting is judged. */
   | { ok: false; code: RefusalCode; message: string; questions: string[]; hosting: HostingCheck | null };
 
 /** Whether the client's hosting runs the project as it is built. The plan asks about a doubtful one in its `hosting-conflict` gap. */
@@ -46,7 +46,7 @@ function checkHosting({ stack: { hostingId, runtime }, gaps }: ProjectPlan, scaf
 export function resolveStack(plan: ProjectPlan, scaffolds: readonly Scaffold[]): StackResolution {
   const { frameworkId, backendId, runtime } = plan.stack;
   const refuse = (code: RefusalCode, message: string, hosting: HostingCheck | null = null): StackResolution => ({
-    ok: false, code, message, hosting, questions: code === "plan-blocked" ? plan.blockingQuestions : [],
+    ok: false, code, message, hosting, questions: plan.blockingQuestions,
   });
   if (plan.readiness === "blocked") return refuse("plan-blocked", "The plan is blocked: answer its questions in the brief and plan it again");
   if (frameworkId === null) {

@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -96,6 +96,20 @@ export function plainFile(project: string, path: string): string | undefined {
     return lstatSync(at).isFile() && realpathSync.native(at) === at ? at : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Reads from the file at a path that was looked at before. What has taken its place meanwhile is not read: undefined for a
+ * pipe, which is not waited for, and for a folder; an error for a link.
+ */
+export function readPlain<T>(path: string, read: (file: number, stats: Stats) => T): T | undefined {
+  const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stats = fstatSync(file);
+    return stats.isFile() ? read(file, stats) : undefined;
+  } finally {
+    closeSync(file);
   }
 }
 
@@ -209,7 +223,8 @@ const MetadataSchema = z.object({ slug: z.string(), plan: z.object({ digest: z.s
 export function readMetadata(folder: string): { slug: string; planDigest: string } | undefined {
   const path = join(folder, METADATA_FILE);
   if (entryAt(path)?.isFile() !== true) return undefined;
-  const text = atFileSystem(`Cannot read ${path}`, () => readFileSync(path, "utf8"));
+  const text = atFileSystem(`Cannot read ${path}`, () => readPlain(path, (file) => readFileSync(file, "utf8")));
+  if (text === undefined) return undefined;
   try {
     const { slug, plan } = MetadataSchema.parse(JSON.parse(text));
     return { slug, planDigest: plan.digest };

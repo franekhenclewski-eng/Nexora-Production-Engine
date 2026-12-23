@@ -234,11 +234,12 @@ not refused for another reason is refused as `framework-unsupported`.
 4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
    files, `npm ci`.
 5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
-6. Remove `.git`, which the checks could write to, make and stage it again, and compare the ids of the two trees and the raw
-   bytes of the files, whose line ends Git may even out. Commit, check that no file is left over, also none that Git does not
-   list (one named `.git` in a folder, a pipe, a socket), and move the project to its place in one step. The engine starts the
-   Git it found before the install, without hooks, and only the `.gitignore` in the root of the project says what may be left:
-   the checks could have replaced the first, or added to the others.
+6. Remove `.git`, which the checks could write to, and compare the generated files with what they were: their size, their
+   executable bit and their bytes, whose line ends Git may even out. Only then make and stage the repository again and compare
+   the ids of the two trees: Git would wait for a pipe in the place of a file it reads. Commit, check that no file is left
+   over, also none that Git does not list (one named `.git` in a folder, a pipe, a socket), and move the project to its place
+   in one step. The engine starts the Git it found before the install, without hooks, and only the `.gitignore` in the root of
+   the project says what may be left: the checks could have replaced the first, or added to the others.
 
 `resolveStack` reads only ids and closed values of the plan. The first reason that applies refuses it:
 
@@ -379,9 +380,10 @@ Limits: projects are generated on Linux and macOS (tested on Linux only); on Win
 slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds; the same
 holds for programs that still run when the work on the project has ended, well or not. A program that leaves its process
 group outlives the run unless the one that started it ends it in that time, and so do the programs of a run that is killed
-with SIGKILL or ended at once by a second Ctrl-C. Of the generated files only the content and the executable bit are compared:
-an empty folder, another mode or a second hard link that a check leaves is not noticed; the project's folder itself is closed to
-other users. A secret without a known form, a telling name or a place in the engine's environment is not recognized in a log.
+with SIGKILL or ended at once by a second Ctrl-C. One that leaves its group on purpose, to change files between two steps of
+the engine, is not defended against: the checks are the project's own templates and the packages of its lockfile. Of the
+generated files only the content and the executable bit are compared: an empty folder, another mode or a second hard link that
+a check leaves is not noticed; the project's folder itself is closed to other users. A secret without a known form, a telling name or a place in the engine's environment is not recognized in a log.
 A list of passwords is recognized by its first value, so not when that is a plain word after a name; and its entries without a
 mark ("jan: …") end at an empty line.
 

@@ -41,7 +41,7 @@ vi.mock("node:fs", async (original) => {
   return {
     ...fs,
     readdirSync: ((...args: Parameters<typeof fs.readdirSync>) => (refuse(args[0], stuck.unreadable), fs.readdirSync(...args))) as typeof fs.readdirSync,
-    readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => (refuse(args[0], stuck.unreadable), fs.readFileSync(...args))) as typeof fs.readFileSync,
+    openSync: ((...args: Parameters<typeof fs.openSync>) => (refuse(args[0], stuck.unreadable), fs.openSync(...args))) as typeof fs.openSync,
     renameSync: (from: string, to: string) => {
       const { run } = beforeRename;
       if (run !== undefined && to === beforeRename.to) {

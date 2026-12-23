@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { firstOf } from "../../report/markdown.js";
 import { BEGINNING_LEFT_OUT, howItEnded } from "./child.js";
-import { atFileSystem, plainFile, ProjectError } from "./root.js";
+import { atFileSystem, plainFile, ProjectError, readPlain } from "./root.js";
 import { assertInPlace, entriesIn } from "./workspace.js";
 import type { ProjectWorkspace } from "./workspace.js";
 
@@ -42,26 +42,43 @@ async function git(workspace: ProjectWorkspace, args: readonly string[], { input
   return result.output.trimEnd();
 }
 
-/** What is staged. */
-export interface Staged {
-  /** The id of its tree: holds also where the list of files is too long to be kept as a whole. */
-  readonly tree: string;
-  /** A line per file with its mode, id and path, to name what differs. */
-  readonly files: readonly string[];
-  /** Path and hash of each file as it stands in the folder: Git can be told to stage it with other line ends or encoding. */
-  readonly raw: ReadonlyMap<string, string>;
+/** A file as it stands in the project's folder. */
+interface FileState {
+  readonly size: number;
+  /** All that Git keeps of the mode. */
+  readonly executable: boolean;
+  readonly hash: string;
 }
 
-/** Makes a new repository on `main`, with the project's own hooks, and stages those files of the scaffold that still stand. */
-async function stage(workspace: ProjectWorkspace): Promise<Staged> {
+/** Undefined when no plain file stands there that can be read, or one of another size than `size`: that one is not read. */
+function stateOf(project: string, path: string, size?: number): FileState | undefined {
+  const at = plainFile(project, path);
+  if (at === undefined) return undefined;
+  try {
+    return readPlain(at, (file, stats) =>
+      size !== undefined && stats.size !== size
+        ? undefined
+        : { size: stats.size, executable: (stats.mode & 0o100) !== 0, hash: createHash("sha256").update(readFileSync(file)).digest("hex") },
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** What is staged. */
+export interface Staged {
+  /** The id of its tree. */
+  readonly tree: string;
+  readonly files: ReadonlyMap<string, FileState | undefined>;
+}
+
+/** Makes a new repository on `main`, with the project's own hooks, stages the files of the scaffold and returns the id of the tree. */
+async function stage(workspace: ProjectWorkspace): Promise<string> {
   await git(workspace, ["init", "--quiet", "--initial-branch=main", "--template="]);
   await git(workspace, ["config", "core.hooksPath", HOOKS_FOLDER]);
-  const standing = workspace.files.filter((file) => plainFile(workspace.path, file) !== undefined);
   // By name, so that a file the scaffold did not write stays out; by force, so that a changed .gitignore hides nothing.
-  await git(workspace, ["add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: standing.map((file) => `:(literal)${file}`).join("\0") });
-  const files = (await git(workspace, ["ls-files", "--stage"])).split("\n");
-  const raw = new Map(standing.map((file) => [file, createHash("sha256").update(readFileSync(join(workspace.path, file))).digest("hex")]));
-  return { tree: await git(workspace, ["write-tree"]), files, raw };
+  await git(workspace, ["add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: workspace.files.map((file) => `:(literal)${file}`).join("\0") });
+  return git(workspace, ["write-tree"]);
 }
 
 /** Those of the paths that the project's own .gitignore covers; that of the user or the machine does not count. */
@@ -75,23 +92,28 @@ export async function ignoredFiles(workspace: ProjectWorkspace, paths: readonly 
  * what will be committed. The result is for commitProject. Fails when the project's .gitignore covers one of the files.
  */
 export async function stageProject(workspace: ProjectWorkspace): Promise<Staged> {
-  const staged = await stage(workspace);
+  const tree = await stage(workspace);
   const ignored = await ignoredFiles(workspace, workspace.files);
   if (ignored.length > 0) throw new ProjectError("FILES_IGNORED", "The project's .gitignore covers files of the scaffold", { details: firstOf(ignored, MAX_LISTED_FILES) });
-  return staged;
+  return { tree, files: new Map(workspace.files.map((path) => [path, stateOf(workspace.path, path)])) };
 }
 
-/**
- * What Git says nothing about: whatever is named .git below the root, and pipes, sockets and devices. In a folder that the
- * .gitignore covers they may stand: a package can have them.
- */
-async function unseenByGit(workspace: ProjectWorkspace): Promise<string[]> {
-  const unseen = atFileSystem("Cannot look through the project", () => entriesIn(workspace.path))
+/** The generated files that are not what they were, each with what became of it. */
+function changedFiles({ path: project, files }: ProjectWorkspace, before: Staged): string[] {
+  return files.flatMap((path) => {
+    const was = before.files.get(path);
+    const is = stateOf(project, path, was?.size);
+    if (is !== undefined && is.hash === was?.hash && is.executable === was.executable) return [];
+    return [`${plainFile(project, path) === undefined ? "gone" : "changed"}: ${path}`];
+  });
+}
+
+/** What Git says nothing about: whatever is named .git below the root, and pipes, sockets and devices. */
+function unseenByGit(project: string): string[] {
+  return atFileSystem("Cannot look through the project", () => entriesIn(project))
     .filter((entry) => entry.name.toLowerCase() === ".git" || !(entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()))
-    .map(({ parentPath, name }) => relative(workspace.path, join(parentPath, name)))
+    .map(({ parentPath, name }) => relative(project, join(parentPath, name)))
     .filter((path) => path !== ".git");
-  const ignored = await ignoredFiles(workspace, unseen);
-  return unseen.filter((path) => !ignored.includes(path));
 }
 
 /** The files that are neither staged nor covered by the .gitignore in the root; one in a folder is itself a file that is left. */
@@ -112,16 +134,22 @@ export async function commitProject(workspace: ProjectWorkspace, before: Staged)
   const refuse = (details: string[]): never => {
     throw new ProjectError("FILES_CHANGED", "The install or a check changed generated files, or left files that .gitignore does not cover", { details });
   };
+  const refuseLeft = (paths: readonly string[]): void => {
+    if (paths.length > 0) refuse(firstOf(paths.map((path) => `left: ${path}`), MAX_LISTED_FILES));
+  };
   assertInPlace(workspace.path);
   atFileSystem("Cannot remove the .git folder that the checks could write to", () => rmSync(join(workspace.path, ".git"), { recursive: true, force: true }));
-  const now = await stage(workspace);
-  const lineOf = ({ files }: Staged, path: string): string | undefined => files.find((line) => line.endsWith(`\t${path}`));
-  const different = workspace.files.filter((path) => lineOf(before, path) !== lineOf(now, path) || before.raw.get(path) !== now.raw.get(path));
-  if (now.tree !== before.tree || different.length > 0) {
-    refuse(firstOf(different.map((path) => `${lineOf(now, path) === undefined ? "gone" : "changed"}: ${path}`), MAX_LISTED_FILES));
-  }
-  const unseen = await unseenByGit(workspace);
-  if (unseen.length > 0) refuse(firstOf(unseen.map((path) => `left: ${path}`), MAX_LISTED_FILES));
+  // Before Git reads anything: it would wait for a pipe with one of the names that it opens, and go through a file of any size.
+  const changed = changedFiles(workspace, before);
+  if (changed.length > 0) refuse(firstOf(changed, MAX_LISTED_FILES));
+  const unseen = unseenByGit(workspace.path);
+  refuseLeft(unseen.filter((path) => /(?:^|\/)\.git(?:ignore|attributes)$/i.test(path)));
+  const tree = await stage(workspace);
+  // Where the .gitignore covers them they may stand: a package can have them.
+  const ignored = await ignoredFiles(workspace, unseen);
+  refuseLeft(unseen.filter((path) => !ignored.includes(path)));
+  // Either a file that was left has Git read the same files in another way, or one of them has changed since they were compared.
+  if (tree !== before.tree) refuse(await leftFiles(workspace));
   await git(workspace, ["commit", "--quiet", "-m", "Initial scaffold generated by NEXORA"]);
   const status = await git(workspace, ["status", "--porcelain", "--untracked-files=no"]);
   if (status !== "") refuse(firstOf(status.split("\n").map((line) => `changed: ${line.slice(3)}`), MAX_LISTED_FILES));

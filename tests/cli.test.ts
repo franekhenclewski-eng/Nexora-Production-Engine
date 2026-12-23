@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -222,6 +222,15 @@ describe("a reader that closes the pipe early", () => {
     expect(exitCode).toBe(code);
   }, 30_000);
 });
+
+it("a stderr that cannot be written to, as that of a terminal that is gone, ends no command", async () => {
+  const cwd = fileURLToPath(new URL("../", import.meta.url));
+  // Opened for reading only, so every write to it fails.
+  const stderr = openSync(example("eshop-missing-payment.yaml"), "r");
+  const child = spawn(process.execPath, ["--import", "tsx", "src/cli.ts", "plan", example("eshop-missing-payment.yaml")], { cwd, stdio: ["ignore", "ignore", stderr] });
+  closeSync(stderr);
+  expect((await once(child, "close"))[0]).toBe(EXIT_BLOCKED);
+}, 30_000);
 
 describe("summarizeCondition", () => {
   it("summarizes absent and combined conditions", () => {

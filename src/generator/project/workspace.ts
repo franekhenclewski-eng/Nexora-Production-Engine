@@ -277,15 +277,18 @@ function publish(root: string, slug: string, planDigest: string, project: string
 /**
  * Puts the logs of a run in place of those of the last run of the slug. Those stay when the run has no log, and also when
  * its logs cannot all be written or moved: they are written to a new folder in `own` first, and the earlier ones wait there.
- * When a program of the project has put a link on the way there, nothing is kept.
+ * When a program of the project has put a link on the way there, nothing is kept. Nor is it for a run that has `made` no
+ * project when another one has: the results are and stay those of that run.
  */
-function keepResults(logs: ReadonlyMap<string, string>, own: string, state: string, slug: string): string | undefined {
+function keepResults(logs: ReadonlyMap<string, string>, own: string, root: string, slug: string, made: boolean): string | undefined {
   if (logs.size === 0) return undefined;
   try {
     if (realpathSync.native(own) !== own) return undefined;
     const written = mkdtempSync(join(own, "logs-"));
     for (const [name, text] of logs) writeFileSync(join(written, `${name}.log`), text);
-    const target = join(makeFolder(join(state, "results")), slug);
+    const target = join(makeFolder(join(root, STATE_FOLDER, "results")), slug);
+    // Only now: while the logs were written another run can have made the project.
+    if (!made && isGenerated(join(root, slug))) return undefined;
     const earlier = entryAt(target) === undefined ? undefined : join(own, "earlier");
     if (earlier !== undefined) renameSync(target, earlier);
     try {
@@ -407,8 +410,7 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   }
   // First, because on a full disk the logs need the space of the project.
   remove(project);
-  // When another run has made the project meanwhile, the last results are and stay those of that run.
-  const kept = made === undefined && isGenerated(join(root.path, slug)) ? undefined : keepResults(logs, own, state, slug);
+  const kept = keepResults(logs, own, root.path, slug, made !== undefined);
   const identity = kept === undefined ? undefined : identityOf(kept);
   // The record goes last: without it nobody would find the other folder.
   const left = remove(folder) && remove(own) ? [] : [`Not everything of the run could be removed: ${folder}, ${own}`];
