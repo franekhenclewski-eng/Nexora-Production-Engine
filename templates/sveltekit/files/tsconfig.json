@@ -1,0 +1,12 @@
+{
+  "extends": "$app/tsconfig",
+  "include": ["**/*"],
+  "exclude": ["build", ".svelte-kit", ".harness", "node_modules"],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    // Node runs harness/ by removing the types, which allows only syntax that can be removed.
+    "erasableSyntaxOnly": true,
+    "types": ["$app/types", "node"]
+  }
+}

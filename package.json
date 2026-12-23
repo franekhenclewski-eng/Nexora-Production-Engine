@@ -13,6 +13,7 @@
   },
   "files": [
     "dist",
+    "templates",
     "workflows",
     "integrations"
   ],
@@ -23,6 +24,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:policy": "node scripts/check-policy.mjs",
+    "check:projects": "npm run build && tsx tests/example-projects.ts",
     "check:ledger": "tsx src/quality/graphify-triage-cli.ts --check-evidence",
     "nexora": "tsx src/cli.ts",
     "graphify:triage": "tsx src/quality/graphify-triage-cli.ts",
@@ -39,6 +41,7 @@
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.8",
     "eslint": "10.17.0",
+    "parse5": "8.1.1",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",

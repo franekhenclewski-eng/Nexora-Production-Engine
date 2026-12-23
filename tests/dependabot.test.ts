@@ -1,6 +1,8 @@
 // Stage I Part I, P21 (finding 011): .github/dependabot.yml keeps npm and GitHub Actions dependencies up to date with
 // weekly version updates and a small open-PR limit, and the PR lifecycle documents that Dependabot's PRs are left to
 // the user (the merge gate merges only PRs opened by its own account) and that security updates are a user setting.
+// Stage II Part I: the same for the packages of the generated projects, with one grouped PR for each framework.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +30,9 @@ const HELD: Record<string, string[]> = { "@types/node": ["major"], typescript: [
 const Update = z
   .object({
     "package-ecosystem": z.string().min(1),
-    directory: z.string().min(1),
+    directory: z.string().min(1).optional(),
+    directories: z.array(z.string().min(1)).min(1).optional(),
+    groups: z.record(z.string(), z.unknown()).optional(),
     schedule: z.object({ interval: z.string() }).passthrough(),
     "open-pull-requests-limit": z.number().int().optional(),
     ignore: z.array(z.object({ "dependency-name": z.string(), "update-types": z.array(z.string()).optional() }).passthrough()).optional(),
@@ -36,8 +40,17 @@ const Update = z
   .passthrough();
 const Config = z.object({ version: z.literal(2), updates: z.array(Update).min(1) }).passthrough();
 
-/** Every problem with a dependabot.yml text against the P21 requirements; empty when it meets them. */
-function dependabotProblems(text: string): string[] {
+/** The folders of an update entry. */
+const foldersOf = (update: z.infer<typeof Update>): string[] => [...(update.directory === undefined ? [] : [update.directory]), ...(update.directories ?? [])];
+
+/** The template folders that hold a lockfile, as Dependabot names folders. */
+const TEMPLATE_FOLDERS = execFileSync("git", ["ls-files", "templates/**/package-lock.json"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean).map((path) => `/${dirname(path)}`);
+
+/**
+ * Every problem with a dependabot.yml text against the P21 requirements; empty when it meets them. `templates`: the
+ * template folders with a lockfile, of which the second part is the framework.
+ */
+function dependabotProblems(text: string, templates: readonly string[] = []): string[] {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) return doc.errors.map((e) => `YAML: ${e.message}`);
   if (doc.warnings.length > 0) return doc.warnings.map((w) => `YAML: ${w.message}`);
@@ -46,15 +59,26 @@ function dependabotProblems(text: string): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const update of parsed.data.updates) {
-    const key = `${update["package-ecosystem"]} ${update.directory}`;
-    if (seen.has(key)) problems.push(`duplicate update entry: ${key}`);
-    seen.add(key);
+    for (const folder of foldersOf(update)) {
+      const key = `${update["package-ecosystem"]} ${folder}`;
+      if (seen.has(key)) problems.push(`duplicate update entry: ${key}`);
+      seen.add(key);
+    }
   }
-  for (const ecosystem of REQUIRED_ECOSYSTEMS) {
-    const update = parsed.data.updates.find((u) => u["package-ecosystem"] === ecosystem && u.directory === "/");
+  const frameworks = new Set(templates.map((folder) => folder.split("/")[2]));
+  const required = [
+    ...REQUIRED_ECOSYSTEMS.map((ecosystem) => ({ ecosystem, name: ecosystem as string, folders: ["/"] })),
+    ...[...frameworks].map((framework) => ({ ecosystem: "npm", name: `npm ${framework}`, folders: templates.filter((folder) => folder.split("/")[2] === framework) })),
+  ];
+  for (const { ecosystem: kind, name: ecosystem, folders } of required) {
+    const update = parsed.data.updates.find((u) => u["package-ecosystem"] === kind && foldersOf(u).sort().join(" ") === [...folders].sort().join(" "));
     if (!update) {
-      problems.push(`${ecosystem}: no update entry for directory "/"`);
+      problems.push(`${ecosystem}: no update entry for directory ${folders.map((folder) => JSON.stringify(folder)).join(", ")}`);
       continue;
+    }
+    // One PR for a framework: its folders have one common version, that of their scaffold.
+    if (folders[0] !== "/" && !(Object.keys(update.groups ?? {}).length === 1 && Object.values(update.groups ?? {}).every((group) => JSON.stringify(group) === '{"patterns":["*"]}'))) {
+      problems.push(`${ecosystem}: not one group with every package`);
     }
     if (update.schedule.interval !== "weekly") problems.push(`${ecosystem}: schedule.interval is not weekly`);
     const limit = update["open-pull-requests-limit"];
@@ -69,7 +93,7 @@ function dependabotProblems(text: string): string[] {
       if (entry["dependency-name"].includes("*") && everyUpdate)
         problems.push(`${ecosystem}: ignore switches off every update of ${entry["dependency-name"]}`);
     }
-    if (ecosystem !== "npm") continue;
+    if (kind !== "npm") continue;
     for (const [name, levels] of Object.entries(HELD)) {
       for (const level of levels) {
         // An ignore entry with neither update-types nor versions covers every update, majors included.
@@ -78,7 +102,7 @@ function dependabotProblems(text: string): string[] {
             i["dependency-name"] === name &&
             (i["update-types"]?.includes(`version-update:semver-${level}`) ?? !("versions" in i)),
         );
-        if (!held) problems.push(`npm: ${level} updates of ${name} are not ignored`);
+        if (!held) problems.push(`${ecosystem}: ${level} updates of ${name} are not ignored`);
       }
     }
   }
@@ -105,6 +129,23 @@ updates:
 describe(".github/dependabot.yml (finding 011)", () => {
   it("parses as YAML and covers npm and github-actions at / weekly with a small open-PR limit", () => {
     expect(dependabotProblems(read(".github/dependabot.yml"))).toEqual([]);
+  });
+
+  it("covers every template folder that holds a lockfile, with one grouped PR for each framework", () => {
+    expect(TEMPLATE_FOLDERS).toContain("/templates/astro/server");
+    expect(dependabotProblems(read(".github/dependabot.yml"), TEMPLATE_FOLDERS)).toEqual([]);
+  });
+
+  it.each([
+    ["without an entry", (text: string) => text.replaceAll("/templates/next-js/files", "/templates/next-js"), /^npm next-js: no update entry for directory "\/templates\/next-js\/files"$/],
+    ["with one variant only", (text: string) => text.replace('      - "/templates/astro/server"\n', ""), /^npm astro: no update entry/],
+    ["without its group", (text: string) => text.replace('    groups:\n      sveltekit:\n        patterns: ["*"]\n', ""), /^npm sveltekit: not one group with every package$/],
+    ["with a group for some packages", (text: string) => text.replace('astro:\n        patterns: ["*"]', 'astro:\n        patterns: ["astro"]'), /^npm astro: not one group with every package$/],
+    ["with a second entry for a folder", (text: string) => text.replace('"/templates/astro/server"\n', '"/templates/astro/server"\n      - "/templates/sveltekit/static"\n'), /^duplicate update entry: npm \/templates\/sveltekit\/static$/],
+    ["without the packages held back", (text: string) => text.replace(/( {6}sveltekit:\n.*\n) {4}ignore:\n(?: {6}.*\n)+/, "$1"), /^npm sveltekit: major updates of @types\/node are not ignored$/],
+  ])("the checker refuses a framework %s", (_name, edit, problem) => {
+    const problems = dependabotProblems(edit(read(".github/dependabot.yml")), TEMPLATE_FOLDERS);
+    expect(problems.some((p) => problem.test(p)), problems.join("\n")).toBe(true);
   });
 
   it("the checker accepts a valid fictional configuration", () => {

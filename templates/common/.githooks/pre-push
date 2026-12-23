@@ -1,0 +1,18 @@
+#!/bin/sh
+# Protects main on the remote. The first push may create it; after that it changes through pull requests.
+# Input, one line per ref: <local ref> <local commit> <remote ref> <remote commit>; a commit of zeros means "none".
+while read -r line; do
+  # Read from the end: the local ref is what was typed, and `HEAD^{/a fix}` holds a space.
+  remote_commit=${line##* }; line=${line% *}
+  remote_ref=${line##* }; line=${line% *}
+  local_commit=${line##* }
+  [ "$remote_ref" = "refs/heads/main" ] || continue
+  case "$local_commit" in
+    *[!0]*) ;;
+    *) echo "pre-push: main must not be deleted." >&2; exit 1 ;;
+  esac
+  case "$remote_commit" in
+    *[!0]*) echo "pre-push: main changes through a pull request. Push a branch instead." >&2; exit 1 ;;
+  esac
+done
+exit 0

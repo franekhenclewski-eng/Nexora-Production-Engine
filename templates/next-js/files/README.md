@@ -1,0 +1,102 @@
+# {{name}}
+
+A website built with [Next.js](https://nextjs.org/docs) (App Router), React, TypeScript and Tailwind CSS. NEXORA generated
+this project; from here on it stands on its own. Project id: {{slug}}
+
+## First steps
+
+You need Git and Node.js 24 (24.16 or later).
+
+```bash
+npm run setup   # turns on the Git hooks; once in every clone
+npm ci          # installs the exact versions of package-lock.json
+npm run dev     # http://localhost:3000
+```
+
+Then start a branch, change something, and run `npm run verify` before you push.
+
+This project sends Next.js no usage data (`next.config.ts`). When a browser opens a page of `npm run dev`, Next.js asks the
+npm registry for its newest version; it has no option to turn that off.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Builds the site into `.next/`; with `output: "export"` in `next.config.ts`, as plain files into `out/` |
+| `npm run preview` | Serves the last build on this computer and prints its address |
+| `npx next start` | With a server (no `output: "export"` in `next.config.ts`): starts the last build; `PORT` sets its port |
+| `npm run verify` | All checks; the result is in `.harness/result.json` |
+| `npm run types`, `npm run lint`, `npm test` | One check on its own |
+| `npm run harness:browser` | Downloads the browser for the width check |
+
+`npm run verify` looks for committed secrets, checks types, code style and unit tests, and builds the site. Then it checks
+the built site:
+
+- It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000
+  addresses. The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to
+  other sites are listed, never opened. A link to an address of this computer (`localhost`) is an error. So write
+  addresses inside the site without a host, also in pages that a server makes: `redirect("/en/")` of `next/navigation`,
+  not `NextResponse.redirect(new URL("/en/", request.url))`. For full addresses in metadata, set `metadataBase`.
+- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
+  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
+  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+  A page that a server makes for each request is checked only when another page leads to it.
+
+A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
+path is not supported.
+
+## Where things are
+
+| Path | What it holds |
+| --- | --- |
+| `src/site.ts` | Name and languages of the site |
+| `src/locales.ts` | Address, name and writing direction of each language |
+| `src/app/` | Pages by address; `[[...path]]` is the start page in every language. A page in another folder needs a `layout.tsx` there that returns `SiteDocument` |
+| `src/components/`, `src/styles/` | The common frame of the pages, styles |
+| `src/env.ts`, `.env.example` | Environment variables |
+| `public/` | Files served as they are |
+| `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
+| `nexora.project.json` | The plan and the versions this project was generated from |
+
+## Secrets
+
+Copy `.env.example` to `.env` and fill in the values there. Git ignores `.env`; no value belongs in any other file. To add
+a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Code that needs it calls `readEnv`.
+Call it in code that runs on the server or during the build, not in a file with `"use client"`, and pass no secret to such a
+file: what it receives reaches the browser. Next.js also writes the value of every variable named `NEXT_PUBLIC_…` into the
+code for the browser.
+
+A variable of `src/env.ts` that is missing stops the build, and every other command that reads `next.config.ts`: `dev`,
+`types`, `next start` and, with a server, `preview`. The message names it and never shows a value. So set it also where
+`npm run verify` runs without `.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at
+its host.
+
+In `.env`, Next.js replaces `$NAME` by the value of the variable `NAME`. Write a dollar sign as `\$`.
+
+## Guard rails
+
+- `.githooks/pre-commit` refuses `.env` files and secrets it recognizes by their form or name.
+- `.githooks/pre-push` lets the first push create `main` and then refuses to push to it or to delete it. Changes go
+  through a branch and a pull request.
+- `.claude/settings.json` denies Claude Code destructive Git commands and reading `.env`.
+- `.github/workflows/ci.yml` runs `npm run verify` and, as a check that is not required, `npm audit` for every pull request.
+- `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
+  Rulesets > New ruleset > Import a ruleset**.
+
+What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The hook
+knows forms and names only: the usual forms of keys, and a value of at least 8 characters with a digit and without spaces,
+under a name that ends in token, secret, password or a kind of key. Under a name in capitals (`API_TOKEN`) it finds the
+value with or without quotes, under one in small letters (`apiKey`, `password`) only in quotes. Without quotes it reads
+only up to the first `$`, comma, semicolon, quote or bracket, and that part needs the 8 characters and the digit. Words
+and short numbers joined by hyphens, dots or slashes, such as `text-2xl`, count as a name when they stand in quotes. Any
+other secret gets through. Begin a made-up value with `example`, and rename a variable that holds no secret. The rules for
+Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported ruleset
+protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A secret that
+was committed or pushed has to be replaced at its provider.
+
+## Packages
+
+All versions are fixed. Two packages have a copyleft licence and are used unchanged: `lightningcss` (MPL-2.0), which only
+the build uses, and the `libvips` library of `sharp` (LGPL-3.0-or-later), with which the server of Next.js
+resizes pictures.

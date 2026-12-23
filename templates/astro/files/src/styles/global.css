@@ -1,0 +1,2 @@
+/* The folder is named: without it, Tailwind also reads files outside src/, depending on the .gitignore of parent folders. */
+@import "tailwindcss" source("..");

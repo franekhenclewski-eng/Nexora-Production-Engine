@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit that holds a secret or a local environment file.
+exec node harness/project.ts --staged

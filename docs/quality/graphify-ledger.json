@@ -4515,13 +4515,13 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "notes": "Possible duplicate of GF-0149 (title similarity 0.42): verify before merging.",
-      "severityLevel": "medium",
       "resolution": "The same claim as GF-0149, and refuted in the same way: generateProject sets destination.created only once createProject has returned, which moves the project to its place as its last step and leaves none when it throws; nothing after that can fail. With the proposed expression a result could say that no project was made while it stands at its place. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator.test.ts › a failed build",
         "test:tests/generator-parts.test.ts › does not contradict itself"
-      ]
+      ],
+      "notes": "Possible duplicate of GF-0149 (title similarity 0.42): verify before merging.",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0152",
@@ -4544,12 +4544,644 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "Neither case occurs: a blocked plan is refused by resolveStack, and generateProject gives the stack of the plan together with that refusal, so a blocked result always has one; a run that is not refused gets its scaffold in the next statement, and nothing that can fail stands between them (a scaffold is a folder of the engine, nothing is downloaded). Problems before the stack is read leave both null and are failures. Every result of the generator's tests is checked against the schema. A comment at the condition says it now. Graphify's gate for this review (review_status for PR #30 at f40eb19): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator.test.ts › a blocked plan, with its questions",
         "test:tests/generator.test.ts › a plan that was changed, that is another version, or that is no plan",
         "test:tests/generator-parts.test.ts › does not contradict itself"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0153",
+      "title": "package-lock.json is exempt from every secret check, so credentials in its registry URLs are committed unnoticed",
+      "aliases": [],
+      "graphifyKeys": [
+        "8b0026e74dffc014b81c36434d248503454561f833bc8d85d8cffb893720bde2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033385948"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the whole lock file was left out because of its hashes, and so were its addresses, in which npm keeps the user and password of a registry or of a Git repository. Now only the search by name leaves it out, since packages are named like secrets too; the known forms are searched for in it. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › finds a password in an address of package-lock.json, and takes no hash in it for a secret"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
+    },
+    {
+      "id": "GF-0154",
+      "title": "Text in UTF-16 big-endian or BOM-less UTF-16 is treated as binary and never scanned",
+      "aliases": [],
+      "graphifyKeys": [
+        "62ce1e86028e9d2cec16837646c7220d72aa0ffbd13c7f67448a41bd47f171b4"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033385961"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: only UTF-16 with the little-endian mark was read. Both byte orders are now read, with their mark or by the zero bytes of Latin letters. A file with other zero bytes is still taken for a binary one. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads UTF-16 too, with and without its mark"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
+    },
+    {
+      "id": "GF-0155",
+      "title": "A trailing-slash address such as /a/ returns a.html with 200 instead of 404, so a link to it passes the check but fails on real hosts",
+      "aliases": [],
+      "graphifyKeys": [
+        "3742aa4242cd081fc409dc33b56d122864349caeda776fb4c3c996516a763c4f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033385974"
+      ],
+      "file": "templates/common/harness/pages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The answer to /a/ is 404. path.join keeps the slash at the end, so the second candidate is folder/a/.html, not folder/a.html; asked for real with a.html alone in the folder, /a gives 200 and /a/ gives 404. The test now asks for such an address. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › serveFolder answers as hosts of static sites do"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0156",
+      "title": "readEnv returns a required variable with its surrounding spaces, although it accepts the value only after trimming it",
+      "aliases": [],
+      "graphifyKeys": [
+        "164ba815b18f3e3fa4ef786b8743278be1898e6b5ce4528e1e47c7fe6d45a8e7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033386002"
+      ],
+      "file": "templates/common/src/env.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Intended: a value of spaces alone is taken for a missing one, and every other value is returned as it was set. A password may begin or end with a space, and the loaders of .env files already cut the spaces around a value without quotes. The comment and a test say so now. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › changes no value: a password may begin or end with a space"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0157",
+      "title": "Form controls can be checked with the wrong submission method",
+      "aliases": [],
+      "graphifyKeys": [
+        "c42493bf5206ef7aa1d82233d76459cfc2e0590e47fa17df9bef94745f702fd7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033386018"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the method was that of the last form seen, also for a button before its form, behind one, or with a form attribute. The method now comes from the form that the button belongs to, wherever that stands; a button without a form does nothing and is no link. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › takes the method of a button from its own form, wherever that stands"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0158",
+      "title": "Harness kill message blames the page for hanging even when the launcher exited, sending developers to the wrong cause",
+      "aliases": [],
+      "graphifyKeys": [
+        "669040587f2920887a1e4bddfe8d7170fdf33acf0e7cdc3eae3113bdaebe592f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033386041"
+      ],
+      "file": "templates/common/harness/watch.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the message named a page that computes without end also where the program that waited for the result had ended. It now says which of the two it was. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › ends itself when npm is killed while a page computes without end; its last message is read: true"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0159",
+      "title": "A meta refresh of 0.5 seconds is treated as an immediate redirect",
+      "aliases": [],
+      "graphifyKeys": [
+        "63346ccd965d715fab97ff8968afdc77655d16c47a825694898a21c08c14a2e9"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764591"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "A browser does the same: the HTML standard reads the whole seconds only and drops the fraction. Measured in Chromium: a refresh of 0.5 and of 0.9 seconds leaves the page at once, as 0 does, and one of 1.9 after one second. The comment and a test say so now. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads the refresh 0.9; url=/a"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0160",
+      "title": "A very long run of digits in a meta refresh makes the check slow",
+      "aliases": [],
+      "graphifyKeys": [
+        "b1046f46b07132484bffc6c5d1311f34de1001b47ee0c1f05700447a893abc93"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764625"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: \\d* and [\\d.]* shared the digits, so a run of 100,000 without an end took 14 seconds. The fraction now begins with its full stop, and the same run takes no measurable time. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads a refresh of very many digits without delay"
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0161",
+      "title": "Right-to-left pages that overflow to the left are never reported as too wide",
+      "aliases": [],
+      "graphifyKeys": [
+        "31c44d5bd5876f81affe3626d3b0cd44c3156cee5cb81480ad40f414670663d8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764639"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The scrollWidth of a page that is written from right to left counts what stands out on its left: in Chromium a box of 2000 px at a width of 360 px gives 2008, and the check reports the page. The trial of the width check now has such a page, which it must report at all four widths in a clone of each variant (npm run check:projects, in CI). Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:tests/example-projects.ts › \"/leftwards\": '<style>html { direction: rtl }</style>"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0162",
+      "title": "Address ending in \"/\" serves a sibling `.html` file (e.g. `/a/` returns `a.html`) instead of 404 or redirect",
+      "aliases": [],
+      "graphifyKeys": [
+        "b21469d6455cda651b2af6c197acad1b868f289adf8adee3c2156d890ab1fcb0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764644"
+      ],
+      "file": "templates/common/harness/pages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The same claim as GF-0155: path.join keeps the slash at the end, so /a/ never led to a.html; it was answered with 404, and a test asks for it. The two cases are now apart in the code, so that it can be seen without knowing path.join. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › serveFolder answers as hosts of static sites do"
+      ],
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0163",
+      "title": "A complete check of exactly 5,000 addresses is reported as cut short",
+      "aliases": [],
+      "graphifyKeys": [
+        "27df281d3fc11f62b69a600525d8944d8c44132d19dc85c043a45220c22ab01e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764659"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the limit counted as reached also where no address was left. The check now says that it stopped only when it has left out an address. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › does not stop at a site that has just as many addresses as the limit"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0164",
+      "title": "UTF-16 test never produces CRLF line endings, so the CRLF path it names is untested",
+      "aliases": [],
+      "graphifyKeys": [
+        "4b6ef14da8d9929f59de48ea787e6107cb28066b12d97d977695ae284b908944"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764667"
+      ],
+      "file": "templates/common/tests/project.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The text stands in a template literal with \\r\\n written with one backslash each, which JavaScript reads as a carriage return and a line feed; only String.raw or a doubled backslash would keep the letters. So the test does read lines that end with CRLF, in all four forms. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads UTF-16 too, with and without its mark"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0165",
+      "title": "Password URLs on a `sha256` host bypass the secret check",
+      "aliases": [],
+      "graphifyKeys": [
+        "c0e65016287fcd8a2ddf5315d85ab77e242c418571eec02ce5e8b80b2c47a352"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443650"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": "SECRETS",
+      "category": "bug",
+      "severity": "bug",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the exception for a Docker image that is pinned by its digest also let a password through whose host is called sha256. It now asks for the 64 characters of a digest after \"@sha256:\". Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › refuses a value under a secret name, however it is written",
+        "test:tests/harness-parts.test.ts › accepts code, labels, stand-ins and ordinary names"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0166",
+      "title": "A measurement that hits the 30 s limit keeps retrying on a closed tab, doing extra work after the page is already reported",
+      "aliases": [],
+      "graphifyKeys": [
+        "8574c754ae7050647fa4d3fc4e7b161f8051639b6877c3077f05c899efcba0bd"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443696"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": "measureAt",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: after the time limit the closed tab was asked up to four more times, for less than a second in all; the result was right. A closed tab is no longer asked. The timer of the limit does not keep the process alive. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0167",
+      "title": "A failed page fetch during startup leaves the test server running and rejects startSite without cleanup",
+      "aliases": [],
+      "graphifyKeys": [
+        "1c5b44f7fc1805bba1a47de54590352110d4813a23fe4d11fca1c43c03932ded"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443708"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": "startSite",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "The harness is a process of its own, and run.ts ends it with process.exit() after the last check, because every site's server would keep it alive; its comment says so. A start that fails becomes a failed check \"links\". A test starts a server, fails after it, and expects the end of the run and its result. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › ends when the site has started its server and then fails"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0168",
+      "title": "Values from .env files overwrite variables already set in the process environment",
+      "aliases": [],
+      "graphifyKeys": [
+        "decd1b1872c546bca5f1ce104bdf6e1fef555a203e7be5dcb058507b3904e7c7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443723"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": "startSite",
+      "category": "bug",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "loadEnv() of Vite puts the variables of the process over those of the files before it returns, so Object.assign() writes the same values back. A test sets a variable in both places and reads that of the process in the built server. A comment says so now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0169",
+      "title": "Responses from prerendered pages are never read, so their connections may stay open",
+      "aliases": [],
+      "graphifyKeys": [
+        "7ca68455abc90cb36983eed3d3852c5c653c1aa612b68bf4b062204d9b38fd31"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5034443736"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: with 203 pages, 199 connections stayed open. The addresses are now asked with HEAD, whose answers have no body, and none stays open. Since GF-0173 no page is asked for here. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0170",
+      "title": "Base-path check resolves the Vite config as a dev server, not as the build that produced the served files",
+      "aliases": [],
+      "graphifyKeys": [],
+      "sources": [],
+      "file": "templates/sveltekit/static/harness/site.ts",
+      "symbol": "startSite",
+      "category": "bug",
+      "severity": "medium",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "d7ca08be440461c4e23a38526f1fbdf768aec0426df02d56c615f8568554d644"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "\"build\" would break the check: where a project keeps relative addresses, as SvelteKit does by default, Vite then answers \"./\", whatever the path is, so a project without a path would be refused and one with a path could not be told from it (tried with paths.relative true and false, with and without paths.base). A path that is set only for the build is not seen here, but with the absolute addresses of the template it does not pass either: the pages point into that path, and the check of the links reports what is missing there. The mode and NODE_ENV of the call are those of a build, and a comment gives the reason now. Graphify's gate for this review (review_status for PR #31 at d7ca08b): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/sveltekit/static/harness/site.ts › Not \"build\" itself: where addresses are relative, its base is \"./\", whatever the path is."
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0171",
+      "title": "A password starting with the word example is never reported, so a real credential in a URL can be committed",
+      "aliases": [],
+      "graphifyKeys": [
+        "5af4a3575a58ed2e8abea8afb681afc4ea6bc69fc5e4974fbfb32bdd68257cce"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5035183833"
+      ],
+      "file": "templates/common/harness/project.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "8f66898a1be445015505cb6e857791feabb8aed35b278e38c79e8f04e3f46725"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct, and the values under a secret name had the same gap for \"your\", \"change\", \"replace\", \"<\" and \"{\". A value that begins with such a word is a stand-in only while no letter follows a digit in it, as in random text, and a bracket has to be closed. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › refuses a value under a secret name, however it is written",
+        "test:tests/harness-parts.test.ts › accepts code, labels, stand-ins and ordinary names"
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0172",
+      "title": "A prerendered page that fails both probes is still listed as a valid page, so broken pages pass silently",
+      "aliases": [],
+      "graphifyKeys": [
+        "15464db0f4e1c8e5e813a6abf41c852d8825b93f1d1586e568d210f7532c6b5b"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5035183874"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "8f66898a1be445015505cb6e857791feabb8aed35b278e38c79e8f04e3f46725"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "startSite() only lists the pages. checkLinks() starts from every page of that list, linked or not, and reports one that does not answer as \"the build\", so the check fails with its address and status. A test shows it, and a comment says so now. Since GF-0173 no page is asked for here. An error in startSite(), as proposed, would hide every other broken page. Graphify's gate for this review (review_status for PR #31 at 8f66898): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › finds a built page that does not answer, even when nothing links to it"
+      ],
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0173",
+      "title": "A page whose HEAD request fails or times out stops the whole check instead of being reported as broken",
+      "aliases": [],
+      "graphifyKeys": [
+        "825266556c46ea224bf8745b8dac95888c02b52311fc78aeef74e84ab6be60c0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5035845754"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "5005ab65b0e845f8b376bb22b498d1c69b5dbbb2f5fced73423207ac5e68683c"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "Correct: the check failed, but its message named no page and the other pages were not checked. The requests are gone, and with them the cause of GF-0169 and GF-0172: the addresses now come from the table that the built server itself looks them up in (prerendered_assets of @sveltejs/adapter-node, whose version is pinned). The check of the links then asks each page, and reports one that fails by its address. Graphify's gate for this review (review_status for PR #31 at 5005ab6): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-site.test.ts › starts the built SvelteKit server as in production, and finds the address of every built page"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0174",
+      "title": "The HTTP server started by `startSite` is never closed and no handle is returned, so the process may not exit after the check",
+      "aliases": [],
+      "graphifyKeys": [
+        "e57d121330899a8f8cd7ba258c272d45cb1d87a50ee8104eaab970e0b91867be"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5036376777"
+      ],
+      "file": "templates/next-js/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0207a45c3776c6bdd285419ef30a515a103d71d50241076fd01bd0bb16856d30"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "The process does not depend on the server: harness/run.ts, the caller, ends with process.exit() after its last check, because an open server would keep it alive. A test shows that a run ends although the server still listens. The other caller, harness/preview.ts, needs the server to stay open: it shows the site until the user stops it. Graphify's gate for this review (review_status for PR #31 at 0207a45): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › starts the site once, and ends although its server still listens"
+      ]
+    },
+    {
+      "id": "GF-0175",
+      "title": "A second `startSite` call in the same process reuses the first server's ORIGIN, because the built handler module stays cached",
+      "aliases": [],
+      "graphifyKeys": [
+        "6ba85da828b93ca8745bf1f5d0f1792752c73f4894a0c17f164407ff441ec01e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5036376787"
+      ],
+      "file": "templates/sveltekit/server/harness/site.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "0207a45c3776c6bdd285419ef30a515a103d71d50241076fd01bd0bb16856d30"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "There is no second call: harness/run.ts, the only caller in a SvelteKit project, starts the site once in a process of its own and then ends that process. A test shows both. The handler is loaded with the address of the one server that uses it. Graphify's gate for this review (review_status for PR #31 at 0207a45): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-run.test.ts › starts the site once, and ends although its server still listens"
       ]
     }
   ]

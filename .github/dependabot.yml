@@ -22,6 +22,65 @@ updates:
       # range in package-lock.json and fails when typescript-eslint supports a newer TypeScript: remove it then.
       - dependency-name: typescript
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+  # The packages of the generated projects (Stage II Part I): one PR for each framework, with every update of its
+  # lockfiles. A changed template needs a new version of its scaffold, so CI refuses such a PR as it is: take the
+  # update over into a PR that raises the version, too (docs/workflows/PR-LIFECYCLE.md §8).
+  - package-ecosystem: npm
+    directories:
+      - "/templates/astro/static"
+      - "/templates/astro/server"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps"
+    groups:
+      astro:
+        patterns: ["*"]
+    ignore:
+      # The projects run on Node 24 (engines in their package.json).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # As in the root entry: typescript-eslint excludes TypeScript 6.1 and later.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+  - package-ecosystem: npm
+    directories:
+      - "/templates/next-js/files"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps"
+    groups:
+      next-js:
+        patterns: ["*"]
+    ignore:
+      # The projects run on Node 24 (engines in their package.json).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # As in the root entry: typescript-eslint excludes TypeScript 6.1 and later.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+  - package-ecosystem: npm
+    directories:
+      - "/templates/sveltekit/static"
+      - "/templates/sveltekit/server"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps"
+    groups:
+      sveltekit:
+        patterns: ["*"]
+    ignore:
+      # The projects run on Node 24 (engines in their package.json).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # As in the root entry: typescript-eslint excludes TypeScript 6.1 and later.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

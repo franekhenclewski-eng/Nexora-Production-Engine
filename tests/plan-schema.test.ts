@@ -214,6 +214,10 @@ describe("schemaVersion policy", () => {
     const body = (/^\s*for brief in .+; do$([\s\S]*?)^\s*done$/m.exec(ci)?.[1] ?? "").split("\n").map((line) => line.trim());
     expect(body).toContain('import { ProjectPlanSchema } from "./dist/index.js";');
     expect(body).toContain("deepStrictEqual(ProjectPlanSchema.parse(plan), plan);");
+    // The dry run of the generator: the same exit code as the plan, and no folder.
+    expect(body).toContain('node dist/cli.js generate /tmp/plan.json --dry-run --projects-root "$RUNNER_TEMP/projects" > /tmp/generation.md');
+    expect(body.filter((line) => line.startsWith('if [ "$generated" -ne "$code" ]; then ') && line.endsWith("exit 1; fi"))).toHaveLength(1);
+    expect(body.filter((line) => line.startsWith('if [ -e "$RUNNER_TEMP/projects" ]; then ') && line.endsWith("exit 1; fi"))).toHaveLength(1);
   });
 });
 
