@@ -1,6 +1,6 @@
 # NEXORA — Project Status
 
-_Last updated: 2026-12-23_
+_Last updated: @@REPORT-DATE@@_
 
 ## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I @@PART-STATE@@ (v0.2.0)
 
@@ -103,8 +103,8 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
 ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
-isolation of projects and client data in its first Part (008, 039), and the split of the rules before new
-ones (031, 078). The full register is in
+isolation of projects and client data in its first Part (008, 039, done in Stage II Part I), the shared constants in a module
+of their own (031, done in Stage II Part I), and the split of the feature rules before new ones (078). The full register is in
 [`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register).
 
 ### User actions outstanding

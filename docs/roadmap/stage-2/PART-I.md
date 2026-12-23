@@ -236,7 +236,8 @@ Numbered on from Stage I (NX-AUD-116 and later).
 
 Written on @@REPORT-DATE@@ on `main` at @@MAIN-SHA@@, the merge of the last package. Sections 1 and 2 stay as the record of the
 work; this section says what came out of it. The assessment, with the stack coverage and the dispositions, is §1. The closing
-change alters only documents and the test that checks them (tests/roadmap.test.ts), which now holds the matrix (§3.6) to the plans.
+change alters only documents and two tests: tests/roadmap.test.ts holds the matrix (§3.6) to the plans of §1.2, and
+tests/scaffolds.test.ts holds the CI of a project to its audit.
 
 ### 3.1 Result against the completion criteria
 
@@ -308,11 +309,11 @@ The rules and their limits are in [OVERVIEW](../../architecture/OVERVIEW.md#proj
 | A slug in use, a foreign folder, a file or a link is never replaced; of four runs with one slug one makes the project | tests/project-workspace.test.ts ("the place of a project"), tests/project-processes.test.ts |
 | No absolute path, no `..`, no link out of the project | tests/project-workspace.test.ts ("what a run writes") |
 | A run cannot write to another project or to this repository | tests/project-workspace.test.ts ("cannot write to another project or to this repository, …") |
-| Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow with a dependency audit, and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts |
+| Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow with a dependency audit, and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts ("the CI of a project") |
 | The environment of the engine gives a project no secret; logs and messages are redacted | tests/project-child.test.ts, tests/project-workspace.test.ts ("holds no secret of the engine, …") |
 | `.env` is ignored, `.env.example` holds names only, and the check `project` finds a secret in the files | tests/generator.test.ts, tests/scaffolds.test.ts ("a secret in the files of a project") |
 | A value in a filled `.env` stands in no output of the setup, the install and the checks, and in no file that they write outside `node_modules` (there the cache of Vitest, which Git ignores, holds the variables of an Astro project) | `npm run check:projects`, in a clone of each variant |
-| A project holds no path of the engine and no link that leads out of it, and it works in a clone once its original is gone | `npm run check:projects` (§3.6) |
+| A project holds no path of the engine in its files outside `node_modules` and no link that leads out of it, and it works in a clone once its original is gone | `npm run check:projects` (§3.6) |
 | A client's brief and a generated plan are refused in this repository, within the limits that OVERVIEW names | `check:policy`; tests/policy-client-data-and-templates.test.ts |
 
 Production secrets and deployment are not implemented; they are Stage IV.
@@ -347,8 +348,8 @@ Node.js @@MATRIX-NODE@@, times in seconds
 
 **To reproduce it:** `npm run check:projects` with Node.js 24 (24.16 or later), Git, network and a browser. CI does it for every
 pull request and every push to `main`; the times differ, and so can `-with-warnings`, which depends on the machine and the date;
-the rest must not. tests/roadmap.test.ts compares the table with
-the golden plans: every example brief, its framework, runtime and expected outcome, and a pass in each of the eight checks.
+the rest must not. tests/roadmap.test.ts compares the table with §1.2:
+every example plan, its framework, runtime and expected outcome, and a pass in each of the eight checks.
 
 ### 3.7 Findings and limitations
 
@@ -358,7 +359,7 @@ check, so a new advisory shows there and stops no pull request. Of the inputs of
 **Known limitations:**
 
 - **A project is a start:** the pages, features and design of its plan are still to be built, and a CMS or shop platform is
-  recorded but not connected. The result of each run says so.
+  recorded but not connected. The result of each run says so, except for the design.
 - **Not a sandbox:** the code of a project runs as the same user. The record of slugs holds for one machine and one user.
 - **Windows:** `nexora generate` refuses to run there; it needs WSL.
 - **Not verified:** macOS, a real deployment, and the CI and the ruleset of a generated project on GitHub.

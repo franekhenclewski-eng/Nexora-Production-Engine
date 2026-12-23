@@ -297,6 +297,16 @@ describe("what else names the scaffolds", () => {
     expect(tracked.filter((path) => !paths.has(path))).toEqual([]);
   }, 60_000);
 
+  it("the CI of a project runs all its checks, and audits its dependencies in a job of its own", () => {
+    const { on, permissions, jobs } = parse(read("templates/common/.github/workflows/ci.yml")) as Record<string, Record<string, { steps: { run?: string }[] }>>;
+    expect({ on, permissions }).toEqual({ on: { pull_request: null, push: { branches: ["main"] } }, permissions: { contents: "read" } });
+    const commands = Object.entries(jobs ?? {}).map(([name, { steps }]) => [name, steps.flatMap(({ run }) => run ?? [])]);
+    expect(Object.fromEntries(commands)).toEqual({
+      verify: ["npm ci --ignore-scripts", "npm run harness:browser -- --with-deps", "npm run verify"],
+      audit: ["npm audit --audit-level=high"],
+    });
+  });
+
   // check:policy does not hold this job to anything, so it is compared whole, as node-compatibility is (node-versions.test.ts).
   it("the CI job runs every example project of every scaffold, after the policy checks and with a browser", () => {
     const { jobs } = parse(read(".github/workflows/ci.yml")) as { jobs: Record<string, unknown> };
