@@ -1,0 +1,23 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { defaultLocale, localePath } from "../../locales.ts";
+import { locales, name } from "../../site.ts";
+
+/** One start page per language; the first language has no folder. */
+export function getStaticPaths() {
+  return locales.map((locale) => ({
+    params: { locale: locale === defaultLocale ? undefined : localePath(locale).slice(1, -1) },
+    props: { locale },
+  }));
+}
+
+interface Props {
+  locale: string;
+}
+
+const { locale } = Astro.props;
+---
+
+<Layout title={name} locale={locale} start>
+  <h1 class="text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{name}</h1>
+</Layout>
