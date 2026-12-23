@@ -81,11 +81,15 @@ const OTHER_SENSES: Array<[RegExp, string]> = [
   [/\bmerg\w* into `?main`?\**,? (?:except|other than) through (?:the gated `npm run merge-pr`|§2\.5)/gi, "a raw merge"],
 ];
 
-/** The text in units a statement lives in: paragraphs, headings, each list item and each table row on its own. */
+/**
+ * The text in units a statement lives in: paragraphs, headings, each list item and each table row on its own. The
+ * heading rule looks back only from a line break it has matched: a look-behind in front of the "\n" reads back to the
+ * line start at every character, which takes Node 22 about a second on one line of 19,000 characters.
+ */
 function unitsOf(text: string): string[] {
   return text
     .split(/\n\s*\n/)
-    .flatMap((paragraph) => paragraph.split(/\n(?=\s*(?:[-*] |\d+\. |\||#{1,6} ))|(?<=^#{1,6} [^\n]*)\n/m))
+    .flatMap((paragraph) => paragraph.split(/\n(?=\s*(?:[-*] |\d+\. |\||#{1,6} ))|\n(?<=^#{1,6} [^\n]*\n)/m))
     .map((unit) => unit.replace(/\s+/g, " ").trim())
     .filter((unit) => unit.length > 0);
 }
