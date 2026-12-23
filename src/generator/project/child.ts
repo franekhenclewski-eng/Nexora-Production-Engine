@@ -187,7 +187,10 @@ export function redact(text: string, secrets: readonly string[]): string {
 
 /** The least that goes where output was cut: it may be half of a secret, which nothing recognizes. */
 const UNSURE = 4096;
-/** Up to the last line of a private key: where output was cut, and a whole key is out already, the rest of one. */
+/**
+ * Up to the last line of a private key: where output was cut, and a whole key is out already, the rest of one. Its first line
+ * is gone, so nothing says where the key begins, and what stood before it goes too.
+ */
 const REST_OF_KEY = /^[\s\S]*?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
 
 /** The end of an output as a redacted text; `cut` says that its beginning is gone already. */

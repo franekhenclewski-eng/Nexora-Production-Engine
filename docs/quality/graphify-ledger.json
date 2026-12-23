@@ -4265,12 +4265,12 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "high",
       "resolution": "No repository is left: commitProject runs only while createProject builds the project in a folder of its own run, and when it throws, that folder goes with everything in it and nothing reaches the projects folder. The proposed order would refuse every project, because before the first commit git status lists every staged file as new. Five ways to change the tree are tested, each with no project left. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-workspace.test.ts › is not made when a check changes a file",
         "test:tests/project-workspace.test.ts › is not made when a check leaves a file that is not ignored"
-      ]
+      ],
+      "severityLevel": "high"
     },
     {
       "id": "GF-0143",
@@ -4286,19 +4286,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "bug",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "resolution": "Correct for a key block of more than 16,384 characters whose beginning was cut off: the pattern looked for its end only so far. It now looks in the whole kept output, whatever the length of the key; it is anchored at the start, so it stays one scan. A block longer than the kept output is tested and fails without the fix. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-child.test.ts › does not show the rest of a private key of 2000 lines where the output was cut"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0144",
@@ -4321,11 +4321,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "Intended: on macOS and Windows a project moved onto an empty \"Acme\" would not be named by its slug, and on Linux the two folders would stand side by side, so such a folder is refused and nothing changes. The comment of assertFree now says so, and the case has been tested from the start. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-workspace.test.ts › is refused when it is a folder that differs only in case, and nothing changes"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0145",
@@ -4341,19 +4341,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct: only a lower bound of the size is known then. The message now says \"more than\" the limit; tested with a file of /proc, whose size is unknown before it is read. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/brief-input.test.ts › a file that outgrows the limit while it is read is refused, without a size it does not know"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0146",
@@ -4369,18 +4369,46 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "ce163b0f30cd8f361a468f1c3b33cb492a78eb3d2d547f17120f26b5e833da40"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "performance",
-      "severityLevel": "medium",
       "resolution": "The limits are 1 and 16 MiB and a command reads one file, so it cost little, but nothing needed it: the file is now read in pieces of 64 KiB, still with at most one byte more than the limit. Graphify's gate for this review (review_status for PR #29 at ce163b0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/brief-input.test.ts › a small file takes no memory for the whole limit"
+      ],
+      "rootCauseCategory": "performance",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0147",
+      "title": "Truncated output can lose diagnostics before a private-key marker",
+      "aliases": [],
+      "graphifyKeys": [
+        "68023e207288fb162fd3266485764b9a0bba0cfd4cffd59e1a8561bbf14c5eef"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/29#discussion_r5031815597"
+      ],
+      "file": "src/generator/project/child.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "bug",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "63a9cd36b3fd20fe30631cd4439416357b625ea7a07a590aefc55acc37d51108"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "high",
+      "resolution": "Intended: the end mark without a begin mark is the sign that the cut took the beginning of a key, so nothing says which of the lines before it are key text, and all of them go. With the proposed expression, which asks for the begin mark, the rest of such a key would be shown: tried, both cases of the test fail. Only output longer than 64 KiB is concerned, what follows the key stays, and the comment now says it. Graphify's gate for this review (review_status for PR #29 at 63a9cd3): advisory, blocking_count 0; its investigation did not finish, so the next head is reviewed again.",
+      "evidence": [
+        "test:tests/project-child.test.ts › does not show the rest of a private key of 26 lines where the output was cut",
+        "test:tests/project-child.test.ts › does not show the rest of a private key of 2000 lines where the output was cut"
       ]
     }
   ]
