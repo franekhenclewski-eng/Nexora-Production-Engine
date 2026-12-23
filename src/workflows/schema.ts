@@ -4,9 +4,6 @@ import type { WorkflowCondition, WorkflowDefinition } from "../types.js";
 
 const nonEmptyString = z.string().trim().min(1);
 
-/** Kebab-case identifier, e.g. "core-development". */
-export const KEBAB_CASE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
 /**
  * Condition DSL (see WorkflowCondition). All present keys must hold (AND).
  * List-valued keys must be non-empty: an empty list would be ambiguous ("never" vs "always").

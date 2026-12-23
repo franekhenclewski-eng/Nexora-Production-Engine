@@ -2,55 +2,21 @@
  * NEXORA shared domain contract: the cross-module types of the planning engine (the ProjectPlan
  * and its parts, features, profile, workflows, client documents).
  *
- * Not every type that crosses a module boundary is here: the brief type (ProjectBrief) is inferred
- * from its zod schema in src/brief/schema.ts; option types (BuildPlanOptions, AnalyzeGapsOptions)
- * and the results of shared helpers (BookingKind from bookingContext, KnownPlatform from
- * mustUsePlatforms) are declared in their own modules; the repository tooling in src/quality/ and
- * src/github/ defines its own. Changing a type here is an architectural change: update
+ * Not every type that crosses a module boundary is here: the closed value lists and their types
+ * (PROJECT_TYPES, Capability, ...) are declared in src/knowledge/vocabulary.ts, which imports
+ * nothing of the engine, and are re-exported below; the brief type (ProjectBrief) is inferred from
+ * its zod schema in src/brief/schema.ts; option types (BuildPlanOptions, AnalyzeGapsOptions) and
+ * the types of shared helpers and tables (BookingKind of bookingContext, KnownPlatform in
+ * src/knowledge/platforms.ts) are declared in their own modules; the repository tooling in
+ * src/quality/ and src/github/ defines its own. Changing a type here is an architectural change: update
  * docs/architecture/OVERVIEW.md accordingly.
  */
 
 import type { ProjectBrief } from "./brief/schema.js";
+import type { BudgetTier, Capability, ContentReadiness, ProjectType, WorkflowPhase } from "./knowledge/vocabulary.js";
 
-/** Website archetypes NEXORA knows how to plan for. */
-export const PROJECT_TYPES = [
-  "landing-page",
-  "marketing-site",
-  "portfolio",
-  "blog-content",
-  "e-commerce",
-  "web-application",
-  "modernization",
-] as const;
-export type ProjectType = (typeof PROJECT_TYPES)[number];
-
-/** Canonical capabilities that free-text feature descriptions are normalized into. */
-export const CAPABILITIES = [
-  "contact-form",
-  "e-commerce",
-  "payments",
-  "blog",
-  "cms",
-  "booking",
-  "newsletter",
-  "multilingual",
-  "user-accounts",
-  "search",
-  "analytics",
-  "gallery",
-  "maps",
-  "live-chat",
-  "file-downloads",
-] as const;
-export type Capability = (typeof CAPABILITIES)[number];
-
-/** Budget tiers of a project; the brief, the profile, the plan and the workflow conditions share them. */
-export const BUDGET_TIERS = ["low", "medium", "high"] as const;
-export type BudgetTier = (typeof BUDGET_TIERS)[number];
-
-/** How far the client's content (and images) is ready; shared like BUDGET_TIERS. */
-export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
-export type ContentReadiness = (typeof CONTENT_READINESS)[number];
+export { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
+export type { BudgetTier, Capability, ContentReadiness, ProjectType, WorkflowPhase } from "./knowledge/vocabulary.js";
 
 /** A feature from the brief after normalization. */
 export interface NormalizedFeature {
@@ -179,27 +145,11 @@ export interface WorkflowCondition {
   contentReadiness?: ContentReadiness[];
   /**
    * Compares against "served by a server/serverless runtime" (see isDynamicProfile in
-   * analysis/profile): e-commerce or web-application type, or the e-commerce, user-accounts or
+   * knowledge/capabilities): e-commerce or web-application type, or the e-commerce, user-accounts or
    * payments capability. One predicate shared by stack selection, hosting gap and workflow rules.
    */
   dynamic?: boolean;
 }
-
-export const WORKFLOW_PHASES = [
-  "intake",
-  "audit",
-  "architecture",
-  "design-system",
-  "content",
-  "development",
-  "responsive",
-  "seo-accessibility",
-  "testing",
-  "performance",
-  "deployment",
-  "maintenance",
-] as const;
-export type WorkflowPhase = (typeof WORKFLOW_PHASES)[number];
 
 export interface AdaptationRule {
   when: WorkflowCondition;
