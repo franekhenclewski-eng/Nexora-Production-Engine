@@ -1,0 +1,10 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist"],
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    // Node runs harness/ and src/env.ts by removing the types, which allows only syntax that can be removed.
+    "erasableSyntaxOnly": true
+  }
+}

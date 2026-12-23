@@ -1,0 +1,51 @@
+---
+import { languageName, localePath, textDirection } from "../locales.ts";
+import { locales } from "../site.ts";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  locale: string;
+  /** The page is the start page of its language. */
+  start?: boolean;
+}
+
+const { title, locale, start = false } = Astro.props;
+---
+
+<!doctype html>
+<html lang={locale} dir={textDirection(locale)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title}</title>
+  </head>
+  <body class="flex min-h-dvh flex-col bg-white text-neutral-900 antialiased">
+    <main class="mx-auto flex w-full max-w-3xl grow flex-col justify-center gap-6 px-6 py-16">
+      <slot />
+    </main>
+    {
+      locales.length > 1 && (
+        <nav class="mx-auto w-full max-w-3xl px-6 py-8">
+          <ul class="flex flex-wrap gap-x-6 gap-y-2">
+            {locales.map((other) => (
+              <li>
+                <a
+                  class="inline-block py-1 underline underline-offset-4 aria-[current]:font-semibold aria-[current]:no-underline"
+                  href={localePath(other)}
+                  hreflang={other}
+                  lang={other}
+                  dir={textDirection(other)}
+                  aria-current={start && other === locale ? "page" : undefined}
+                >
+                  {languageName(other)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+  </body>
+</html>

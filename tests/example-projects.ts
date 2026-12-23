@@ -1,0 +1,237 @@
+/**
+ * Makes a project of every example brief with the built CLI and holds the result to what Stage II Part I promises. It takes
+ * minutes, network and a browser, so it is no part of `npm test`:
+ *
+ *   npm run check:projects -- [--framework <id>] [--out <matrix.json>]
+ *
+ * A ready plan becomes a project of which the install and every check passed, with one commit and a clean Git status, that
+ * holds no path of the engine. A blocked plan becomes nothing. One project of each variant is also cloned, and works there
+ * without the original. CI runs one part for each framework (job generated-projects).
+ */
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import type { ProjectBrief } from "../src/brief/schema.js";
+import { EXIT_BLOCKED, EXIT_OK } from "../src/cli.js";
+import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.js";
+import type { GenerationResult } from "../src/generator/result.js";
+import { SCAFFOLDS } from "../src/generator/scaffold.js";
+import type { ProjectPlan } from "../src/types.js";
+
+const ROOT = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+const CLI = join(ROOT, "dist/cli.js");
+const EXAMPLES = join(ROOT, "examples/briefs");
+
+/** For the variants that no example brief selects. Both companies are made up. */
+const MORE_BRIEFS: Record<string, ProjectBrief> = {
+  "scenario-next-js-static": {
+    project: { name: "Lantern & Oak Joinery", purpose: "Present the work of a joinery" },
+    goals: { primaryOutcome: "More enquiries for fitted furniture" },
+    audience: { primary: "Home owners who renovate" },
+    features: ["Contact form", "Gallery of finished work"],
+    constraints: { preferredStack: "Next.js", hosting: "GitHub Pages" },
+  },
+  "scenario-sveltekit-server": {
+    project: { name: "Klub Żeglarski Przystań", purpose: "Strona klubu ze strefą dla członków", locales: ["pl", "en"] },
+    goals: { primaryOutcome: "Członkowie sami sprawdzają terminy rejsów" },
+    audience: { primary: "Członkowie klubu" },
+    features: ["Logowanie członków", "Kalendarz rejsów"],
+    constraints: { preferredStack: "SvelteKit", hosting: "VPS" },
+  },
+};
+
+interface Row {
+  brief: string;
+  readiness: ProjectPlan["readiness"];
+  framework: string | null;
+  frameworkVersion: string | null;
+  runtime: ProjectPlan["stack"]["runtime"];
+  status: GenerationResult["status"] | null;
+  /** Milliseconds of each check that passed; of the others the result. */
+  checks: Record<string, number | string>;
+  /** Milliseconds of `npm ci` and `npm run verify` in a clone; null where another project of the variant was cloned. */
+  clone: number | null;
+  durationMs: number;
+  problems: string[];
+}
+
+const { values: options } = parseArgs({ options: { framework: { type: "string" }, out: { type: "string" } } });
+const frameworks = SCAFFOLDS.map(({ id }) => id);
+if (options.framework !== undefined && !frameworks.includes(options.framework)) {
+  throw new Error(`Unknown --framework "${options.framework}" (use one of: ${frameworks.join(", ")})`);
+}
+
+const base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-examples-")));
+process.once("exit", () => rmSync(base, { recursive: true, force: true }));
+// A signal ends the process without the event above.
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => process.exit(1));
+
+/** The environment of a developer: without what `npm run` adds, which would lend a clone the tools of the engine. */
+const developer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:CI|INIT_CWD|npm_.*|GIT_.*)$/i.test(name)));
+developer["PATH"] = (process.env["PATH"] ?? "").split(delimiter).filter((folder) => !/[\\/]node_modules[\\/]/.test(`${folder}/`)).join(delimiter);
+
+function run(program: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = developer): { status: number | null; stdout: string; output: string } {
+  const { status, stdout, stderr, error } = spawnSync(program, args, { cwd, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  return { status, stdout: stdout ?? "", output: `${stdout ?? ""}${stderr ?? ""}${error?.message ?? ""}` };
+}
+const lastLines = (text: string): string => text.split("\n").filter((line) => line.trim() !== "").slice(-40).join("\n");
+
+/** Files that hold the path of the engine and links that lead out of the project. Of the packages only the links are looked at. */
+function tracesOfEngine(project: string, folder = project, packages = false): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (entry.isSymbolicLink()) return resolve(folder, readlinkSync(path)).startsWith(`${project}/`) ? [] : [`${path} is a link out of the project`];
+    if (entry.isDirectory()) return tracesOfEngine(project, path, packages || entry.name === "node_modules");
+    return !packages && lstatSync(path).isFile() && readFileSync(path).includes(ROOT) ? [`${path} holds the path of the engine`] : [];
+  });
+}
+
+/** What is wrong with a project that the generator says it made. */
+function checkProject(project: string, result: GenerationResult): string[] {
+  const git = (...args: string[]): string => run("git", args, project).output.trim();
+  const problems: string[] = [];
+  const passed = result.checks.filter(({ status }) => status === "passed").map(({ id }) => id);
+  if (passed.join() !== PROJECT_CHECKS.join()) problems.push(`passed only: ${passed.join(", ")}`);
+  const status = git("status", "--porcelain");
+  if (status !== "") problems.push(`Git status is not clean: ${status}`);
+  const commits = git("rev-list", "--all");
+  if (commits !== result.commit) problems.push(`the commits are not the one of the result: ${commits}`);
+  if (git("ls-files").split("\n").length !== result.files.length) problems.push("the commit does not hold the files of the result");
+  return [...problems, ...tracesOfEngine(project)];
+}
+
+/** Made up, and put together here so that no check takes it for a secret. */
+const SECRET = ["made-up", "value", "4711"].join("-");
+
+/**
+ * Runs the responsive check of a project on a good page and on two that are too wide, and prints what it reports. In a process
+ * of its own: tsx changes functions, and one of them runs in the page.
+ */
+const MEASURE = `
+import { createServer } from "node:http";
+import { checkPages } from "./harness/responsive.ts";
+const bodies = {
+  "/good": "<body>",
+  "/wide": '<body><div style="width: 2000px">x</div>',
+  "/hidden": '<body style="overflow-x: hidden"><div style="width: 2000px">x</div>',
+};
+const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
+const server = createServer(({ url }, response) => response.setHeader("content-type", "text/html").end(head + bodies[url]));
+server.listen(0, "127.0.0.1", async () => {
+  const problems = await checkPages("http://127.0.0.1:" + server.address().port, Object.keys(bodies));
+  console.log(problems.map((problem) => problem.split(" px:")[0]).join());
+  process.exit();
+});`;
+const TOO_WIDE = ["/wide", "/hidden"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+
+/**
+ * Clones the project, removes it, and does in the clone what its README says. A filled .env lies there, whose value no command
+ * may print or write.
+ */
+function checkClone(project: string, clone: string): string[] {
+  const steps: [string, string[], string][] = [
+    ["git", ["clone", "--quiet", project, clone], base],
+    ["npm", ["run", "setup"], clone],
+    ["npm", ["ci"], clone],
+    ["npm", ["run", "verify"], clone],
+  ];
+  for (const [program, args, cwd] of steps) {
+    const { status, output } = run(program, args, cwd);
+    if (output.includes(SECRET)) return [`in a clone, ${program} ${args.join(" ")} printed a value of .env`];
+    if (status !== 0) return [`in a clone, ${program} ${args.join(" ")} ended with ${status}:\n${lastLines(output)}`];
+    if (program === "git") {
+      rmSync(project, { recursive: true });
+      writeFileSync(join(clone, ".env"), `CONTENT_TOKEN=${SECRET}\n`);
+    }
+  }
+  // The logs of the harness and what the build has written.
+  const holding = run("grep", ["-rlF", "--exclude-dir=node_modules", "--exclude-dir=.git", "--exclude=.env", SECRET, "."], clone);
+  if (holding.status !== 1) return [`in a clone, a value of .env stands in:\n${holding.output}`];
+  const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
+  if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
+  return [];
+}
+
+const briefs = [
+  ...readdirSync(EXAMPLES).map((file) => ({ name: file.replace(/\.\w+$/, ""), path: join(EXAMPLES, file) })),
+  ...Object.entries(MORE_BRIEFS).map(([name, brief]) => {
+    const path = join(base, `${name}.json`);
+    writeFileSync(path, JSON.stringify(brief));
+    return { name, path };
+  }),
+];
+const planned = briefs.map(({ name, path }) => {
+  const planPath = join(base, `${name}.plan.json`);
+  const { status, output } = run(process.execPath, [CLI, "plan", path, "--format", "json", "--out", planPath], base);
+  if (status !== EXIT_OK && status !== EXIT_BLOCKED) throw new Error(`${name} cannot be planned:\n${output}`);
+  const plan = JSON.parse(readFileSync(planPath, "utf8")) as ProjectPlan;
+  // Said in every part: such a brief would otherwise be in none.
+  if (!frameworks.includes(plan.stack.frameworkId ?? "")) throw new Error(`${name} has the framework "${plan.stack.frameworkId}", for which there is no scaffold`);
+  return { name, planPath, plan };
+});
+
+const projects = join(base, "projects");
+mkdirSync(projects);
+const cloned = new Set<string>();
+const rows: Row[] = [];
+for (const { name, planPath, plan } of planned) {
+  const { frameworkId: framework, runtime } = plan.stack;
+  if (options.framework !== undefined && framework !== options.framework) continue;
+  const start = performance.now();
+  console.log(`${name} (${framework}, ${runtime}, ${plan.readiness}) ...`);
+  const row: Row = { brief: name, readiness: plan.readiness, framework, frameworkVersion: null, runtime, status: null, checks: {}, clone: null, durationMs: 0, problems: [] };
+  rows.push(row);
+
+  const { status: exitCode, stdout, output } = run(process.execPath, [CLI, "generate", planPath, "--format", "json", "--projects-root", projects], base, process.env);
+  const project = join(projects, plan.project.slug);
+  const blocked = plan.readiness === "blocked";
+  const result = stdout === "" ? undefined : GenerationResultSchema.parse(JSON.parse(stdout));
+  if (exitCode !== (blocked ? EXIT_BLOCKED : EXIT_OK)) {
+    const details = result?.checks.filter(({ status }) => status !== "passed").flatMap((check) => [`${check.id} ${check.status}`, ...check.details]);
+    row.problems.push(`nexora generate ended with ${exitCode}:\n${result === undefined ? lastLines(output) : [result.problem?.message, ...(details ?? [])].join("\n")}`);
+  }
+  if (existsSync(project) === blocked) row.problems.push(blocked ? "a blocked plan has made a folder" : "there is no project");
+  if (result !== undefined) {
+    row.status = result.status;
+    row.frameworkVersion = result.stack?.frameworkVersion ?? null;
+    row.checks = Object.fromEntries(result.checks.map(({ id, status, durationMs }) => [id, status === "passed" ? durationMs : status]));
+    if (result.warnings.length > 0) console.log(result.warnings.map((warning) => `  warning: ${warning}`).join("\n"));
+    if (row.problems.length === 0 && !blocked) {
+      row.problems.push(...checkProject(project, result));
+      const variant = `${framework} ${runtime}`;
+      if (!cloned.has(variant)) {
+        cloned.add(variant);
+        const from = performance.now();
+        row.problems.push(...checkClone(project, join(base, "clone")));
+        row.clone = Math.round(performance.now() - from);
+      }
+    }
+  }
+  for (const folder of [project, join(base, "clone")]) rmSync(folder, { recursive: true, force: true });
+  row.durationMs = Math.round(performance.now() - start);
+  console.log(row.problems.length === 0 ? `  good after ${(row.durationMs / 1000).toFixed(1)} s` : row.problems.map((problem) => `  ✖ ${problem}`).join("\n"));
+}
+
+const uncovered = SCAFFOLDS.filter(({ id }) => id === (options.framework ?? id))
+  .flatMap(({ id, runtimes }) => runtimes.map((runtime) => `${id} ${runtime}`))
+  .filter((variant) => !rows.some(({ framework, runtime, readiness }) => readiness !== "blocked" && `${framework} ${runtime}` === variant));
+
+const seconds = (value: number | string | null | undefined): string => (typeof value === "number" ? (value / 1000).toFixed(1) : (value ?? "—"));
+const table = [
+  `Node.js ${process.version}, times in seconds`,
+  "",
+  `| Brief | Framework | Runtime | Result | ${PROJECT_CHECKS.join(" | ")} | clone | Total |`,
+  `| ${Array.from({ length: PROJECT_CHECKS.length + 6 }, () => "---").join(" | ")} |`,
+  ...rows.map((row) =>
+    `| ${[row.brief, [row.framework, row.frameworkVersion].filter(Boolean).join(" "), row.runtime, row.problems.length === 0 ? row.status : `**not good** (${row.status})`, ...PROJECT_CHECKS.map((id) => seconds(row.checks[id])), seconds(row.clone), seconds(row.durationMs)].join(" | ")} |`,
+  ),
+  ...uncovered.map((variant) => `\nNo brief makes a project of the variant ${variant}.`),
+  "",
+].join("\n");
+console.log(`\n${table}`);
+if (options.out !== undefined) writeFileSync(options.out, `${JSON.stringify(rows, null, 2)}\n`);
+if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], table);
+if (uncovered.length > 0 || rows.some(({ problems }) => problems.length > 0)) process.exitCode = 1;

@@ -1,0 +1,43 @@
+{
+  "name": "example-site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.16.0"
+  },
+  "scripts": {
+    "setup": "git config core.hooksPath .githooks",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "types": "astro check",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "verify": "node harness/run.ts",
+    "harness:browser": "playwright-core install --only-shell chromium"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.2.2",
+    "astro": "7.5.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@eslint/js": "10.0.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "eslint-plugin-astro": "3.2.3",
+    "parse5": "8.1.1",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "css-select": "7.0.0",
+    "css-what": "8.1.0",
+    "domutils": "4.1.2"
+  }
+}

@@ -1,0 +1,19 @@
+# Packages, and what the tools write
+node_modules/
+/.harness/
+/.astro/
+/.next/
+/.svelte-kit/
+/.vercel/
+/build/
+/dist/
+/out/
+/next-env.d.ts
+*.tsbuildinfo
+*.log
+
+# Local development secrets. Only .env.example, which holds no values, is committed.
+.env*
+!.env.example
+
+.DS_Store

@@ -28,4 +28,5 @@ and you hand back to it (docs/architecture/OVERVIEW.md §7, Execution layer).
   and the plan stay in `out/projects/<slug>/`. Client-project artefacts never enter this engine repository: its ADRs
   and its workflow catalog record engine decisions only.
 - Hand back to the main session: the confirmed stack with versions, the confirmed modes and recorded deviations, the
-  paths of the project ADRs, and any engine defect found; it starts `nexora-implementer`.
+  paths of the project ADRs, and any engine defect found; it runs `npm run nexora -- generate`, which makes the
+  repository with its scaffold and CI, then starts `nexora-implementer`.

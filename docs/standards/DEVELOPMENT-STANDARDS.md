@@ -29,12 +29,14 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   an example plan fails that test; when the change is intended, regenerate on purpose with
   `UPDATE_GOLDEN=1 npx vitest run tests/golden-plans.test.ts` (refused in CI) and review the golden diff in the same PR.
 - **Lint/format:** ESLint (typescript-eslint recommended + `consistent-type-imports`).
-- **Template files** (`templates/`, added with the first scaffold) are type-checked, tested and linted with their
+- **Template files** (`templates/`) are type-checked, tested and linted with their
   framework's rules inside a generated project. The root `tsc` and Vitest do not read them: they need packages this
   repository does not install. The root ESLint does read their JavaScript and TypeScript files, and it knows no
   Node.js global (`console`, `process`, `URL`, `fetch`) in a template's `.js` or `.mjs` file, so a template's scripts are
   written in TypeScript. An ESLint configuration is stored as `_eslint.config.js`, because `npm run check:policy`
-  refuses a second `eslint.config.*`.
+  refuses a second `eslint.config.*`. Before a push that changes a template or the generator, run `npm run check:projects`,
+  with `--framework <id>` when only one framework is concerned; a changed template also needs a new version of its scaffold
+  (`tests/scaffolds.test.ts`).
 - **Dependencies:** free/open-source, pinned exact versions; justify each new runtime dependency in the PR.
 - **Gate:** `npm run verify` must pass locally and in CI.
 

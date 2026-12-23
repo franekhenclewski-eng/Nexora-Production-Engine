@@ -42,4 +42,5 @@ step.
    location, access and retention: docs/integrations/MICROSOFT-365.md §6).
 5. Summarize for the user: project type, key assumptions, stack, what they must provide (accounts, paid
    services, content), which client documents from "Nexora documents" will be used. Then continue with the
-   workflows in plan order without waiting for confirmation of non-blocking assumptions.
+   workflows in plan order without waiting for confirmation of non-blocking assumptions. The project's
+   repository is made after the architect's hand-back (docs/architecture/OVERVIEW.md §7).

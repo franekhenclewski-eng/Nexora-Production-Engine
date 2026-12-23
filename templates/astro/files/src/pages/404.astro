@@ -1,0 +1,10 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { defaultLocale, localePath } from "../locales.ts";
+import { name } from "../site.ts";
+---
+
+<Layout title="404" locale={defaultLocale}>
+  <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">404</h1>
+  <p><a class="inline-block py-1 underline underline-offset-4 wrap-anywhere" href={localePath(defaultLocale)}><bdi>{name}</bdi></a></p>
+</Layout>

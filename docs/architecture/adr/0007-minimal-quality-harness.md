@@ -14,7 +14,8 @@ frameworks and readable by a program. The full quality automation is Stage III.
 - **Links:** every internal link, asset and `#` target of the built and running site is followed. Links to other sites are listed,
   never opened, so a foreign server cannot fail a project.
 - **Responsive:** the site must not be wider than the window at 360, 768, 1024 and 1440 px, the widths of the
-  `responsive-implementation` workflow, measured in a real browser through `playwright-core`.
+  `responsive-implementation` workflow, measured in a real browser through `playwright-core`. Each page also needs a viewport
+  declaration, a title and a language.
 - **Honest results:** without a browser the check fails; it is not skipped. A check is skipped only when the one it needs has
   failed, and the harness then fails as well.
 - **Result:** `.harness/result.json` with each check's id, status, duration and details. The generator trusts it only when every
