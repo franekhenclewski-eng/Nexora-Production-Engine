@@ -239,13 +239,28 @@ function openPartsOf(numeral: string): Set<string> {
 }
 
 /**
- * Whether a criterion's state is unmet. Met is only: "Met"; "Met, counting <how it was read>"; "Met, except <one thing>:
- * open until Part <n>…" with a Part that is still open; or a value to be filled in after the last merge.
+ * Whether a criterion's state is unmet, that is, keeps the latest Part from being complete. It is not: "Met"; "Met, counting
+ * <how it was read>", which leaves nothing open; "Met, except <one thing>: open until Part <n>…" or exactly "Not met yet:
+ * open until Part <n>", both only while that Part is open, so never in a stage whose Parts are all complete; or a value to be
+ * filled in after the last merge.
  */
 function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean {
-  if (/^@@AFTER-MERGE:|^Met(?:, counting [^;]+)?$/.test(state)) return false;
-  const settledBy = /^Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*$/.exec(state)?.[1];
+  if (/^@@AFTER-MERGE:|^Met(?:, counting (?!.*\bopen until\b)[^:;]+)?$/.test(state)) return false;
+  const settledBy = /^(?:Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*|Not met yet: open until Part ([IVX]+))$/.exec(state)?.slice(1).find(Boolean);
   return settledBy === undefined || !openParts.has(settledBy);
+}
+
+/**
+ * The rows of a stage's table of exit criteria ("<n>. <criterion>" first, the state last) that are unmet. A criterion can be
+ * left only to an open Part that settles it, or a part of it, in the roadmap's words.
+ */
+function unmetRows(numeral: string, rows: readonly string[][], openParts: ReadonlySet<string>): string[][] {
+  const parts = roadmapParts(numeral).filter(({ part }) => openParts.has(part));
+  return rows.filter((cells) => {
+    const criterion = Number.parseInt(cells[0] ?? "", 10);
+    const settling = parts.filter(({ body }) => settledCriteria(body).some((s) => s.criterion === criterion));
+    return criterionUnmet(cells.at(-1) ?? "", new Set(settling.map(({ part }) => part)));
+  });
 }
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
 /** The Part documents of the stages after the given one: a stage has started as soon as one of its Parts has a document. */
@@ -619,18 +634,51 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(rows.map((cells) => cells[0])).toEqual(criteria);
     if (position?.[4] !== "complete") return;
     // A value still to be filled in after the last merge is reported by the test of the completed Part.
-    const states = rows.map((cells) => cells.at(-1) ?? "");
-    const openParts = openPartsOf(numeral);
-    expect(states.filter((state) => criterionUnmet(state, openParts))).toEqual([]);
+    expect(unmetRows(numeral, rows, openPartsOf(numeral))).toEqual([]);
   });
 
-  it("a criterion is met without a qualification, or with one exception that a Part still open settles", () => {
+  it("a criterion can be left only to the Part that settles it, not to any open one", () => {
+    // In the roadmap, Part I of Stage II settles criterion 3, Part III criterion 2 and Part IV criterion 1.
+    const later = new Set(["II", "III", "IV"]);
+    const right = [["1. a", "Met, except b: open until Part IV"], ["2. a", "Not met yet: open until Part III"], ["3. a", "Met"]];
+    expect(unmetRows("II", right, later)).toEqual([]);
+    const wrong = [["1. a", "Met, except b: open until Part II"], ["2. a", "Not met yet: open until Part II"], ["3. a", "Not met yet: open until Part II"]];
+    expect(unmetRows("II", wrong, later)).toEqual(wrong);
+  });
+
+  it("a complete stage has only criteria that are met: with all its Parts closed, none can be left to a later Part", () => {
+    for (const numeral of DONE) {
+      const start = STATUS.indexOf(`**Check of the Stage ${numeral} exit criteria**`);
+      if (start < 0) {
+        // Only Stage 0 was closed without such a table: its evidence is of another form.
+        expect(numeral).toBe("0");
+        continue;
+      }
+      const states = tableRows(STATUS.slice(start)).map((cells) => cells.at(-1) ?? "");
+      expect(states.length, `Stage ${numeral}`).toBeGreaterThan(0);
+      expect(states.filter((state) => criterionUnmet(state, new Set())), `Stage ${numeral}`).toEqual([]);
+    }
+  });
+
+  it("a criterion is met without a qualification, or left, in part or as a whole, to a Part that is still open", () => {
     const open = 'Met, except "that Stage II can consume": open until Part II\'s verdict on the contract';
-    for (const state of ["Met", "Met, counting a known limitation as a remaining finding", open])
+    const notYet = "Not met yet: open until Part II";
+    for (const state of ["Met", "Met, counting a known limitation as a remaining finding", open, notYet])
       expect(criterionUnmet(state, new Set(["II"])), state).toBe(false);
-    expect(criterionUnmet(open, new Set())).toBe(true);
+    for (const state of [open, notYet]) {
+      expect(criterionUnmet(state, new Set(["III"])), `${state}, which is closed`).toBe(true);
+      expect(criterionUnmet(state, new Set()), `${state}, in a stage whose Parts are all closed`).toBe(true);
+    }
     for (const state of [
       "Not met",
+      "Not met yet",
+      "Not met: open until Part II",
+      "Not met yet, open until Part II",
+      "Not met yet: open until Part II or III",
+      "Not met yet: open until Part IX",
+      "Not met yet: open until a later Part",
+      "Met, counting the ledger: open until Part II",
+      "Met, counting the ledger, open until Part II",
       "Met in part",
       "Met, but the ledger has two open entries",
       "Met, with the exception of the plan contract",
@@ -833,5 +881,35 @@ describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or ha
     const assessment = status.slice(status.indexOf("### Stage II assessment"), status.indexOf("**Dependencies between stages:**"));
     expect(assessment).toContain("`readPlan`");
     expect(assessment).toContain("PART-II.md#52-stage-ii-dependency-register");
+  });
+});
+
+describe("docs/roadmap/stage-2/PART-I.md: the recorded matrix of the example plans", () => {
+  // The record of one CI run, so it is held to the Part's own §1.2, not to the present briefs, plans and checks, which go on
+  // changing. A cell is the time in seconds of a check that passed, the state of any other, "—" for none.
+  const PART = read("docs/roadmap/stage-2/PART-I.md");
+  const matrix = sectionOf(PART, /^### 3\.6 Matrix of the example plans$/);
+  const header = (/^\| Brief \|.*$/m.exec(matrix)?.[0] ?? "").split("|").slice(1, -1).map((cell) => cell.trim());
+  const rows = tableRows(matrix);
+  const recorded = rows.filter(([brief = ""]) => !brief.startsWith("scenario-"));
+
+  it("names every example plan of §1.2 with its framework, runtime and outcome", () => {
+    const expected = tableRows(sectionOf(PART, /^### 1\.2 Planning output and stack coverage$/)).map(([brief, readiness = "", framework = "", , , runtime]) =>
+      [brief, framework.toLowerCase().replace(".", "-"), runtime, readiness.includes("Blocked") ? "blocked" : "generated"],
+    );
+    expect(expected).toHaveLength(11);
+    const found = recorded.map(([brief, framework = "", runtime, result = ""]) => [brief, framework.split(" ")[0], runtime, result.replace(/-with-warnings$/, "")]);
+    expect(found.sort()).toEqual(expected.sort());
+  });
+
+  it("shows a pass of the install and of every check for each project, and no check for a blocked plan", () => {
+    const [from, to] = [header.indexOf("install"), header.indexOf("clone")];
+    expect(header.slice(from, to)).toEqual(["install", "project", "types", "lint", "test", "build", "links", "responsive"]);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const cells = row.slice(from, to);
+      expect(cells, row[0]).toHaveLength(to - from);
+      for (const check of cells) expect(check, row[0]).toMatch(row[3] === "blocked" ? /^—$/ : /^\d+\.\d$/);
+    }
   });
 });

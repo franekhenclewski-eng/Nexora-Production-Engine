@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-23_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I in progress (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I complete (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.5 since 2026-12-23). Under its execution rules (§4), every stage starts with an assessment of
@@ -11,8 +11,9 @@ records the current position, those assessments and that evidence; a Part's deta
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
 merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is complete**
 (closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
-below. **Stage II — Website Production Engine is in progress:** its assessment is done, and its Part I
-([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) has started.
+below. **Stage II — Website Production Engine is in progress:** its Part I
+([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II has
+not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -102,8 +103,8 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
 ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
-isolation of projects and client data in its first Part (008, 039), and the split of the rules before new
-ones (031, 078). The full register is in
+isolation of projects and client data in its first Part (008, 039, done in Stage II Part I), the shared constants in a module
+of their own (031, done in Stage II Part I), and the split of the feature rules before new ones (078). The full register is in
 [`PART-II.md` §5.2](roadmap/stage-1/PART-II.md#52-stage-ii-dependency-register).
 
 ### User actions outstanding
@@ -121,12 +122,21 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
 - **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II — Website Production Engine: in progress (Part I in progress)
+### Stage II — Website Production Engine: in progress (Part I complete)
 
-Part I, project scaffolding, builds the generator that turns an approved plan into a website project. Its packages, findings and
-completion criteria are in [its document](roadmap/stage-2/PART-I.md). `npm run nexora -- generate` makes a project with Astro,
-Next.js or SvelteKit, as a static site or with a server; `npm run check:projects` makes one of every example brief and checks it.
-What is left is the close of the Part: the recorded matrix, the final report and the verdict.
+**Part I** (production architecture and project scaffolding) built the generator: `npm run nexora -- generate` turns an approved
+plan into a project of its own with Astro, Next.js or SvelteKit, installs and checks it, and refuses what it cannot build. The
+projects are a start without content: the design system, the pages and the features come with the next Parts. The matrix of the
+example plans, the limitations and the verdict are in the
+[final engineering report](roadmap/stage-2/PART-I.md#3-final-engineering-report).
+
+**Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
+
+| Exit criterion | Evidence | State |
+| --- | --- | --- |
+| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds: [`PART-I.md` §3.6](roadmap/stage-2/PART-I.md#36-matrix-of-the-example-plans), from the CI run on `main` at 843ea5c. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
+| 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Nothing yet: a project has a start page in each language and a page for a missing address. The result of each run says what is still to be built | Not met yet: open until Part III |
+| 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness). The generator makes no project without a passed result of every check | Met |
 
 ### Stage II assessment (2026-12-23)
 
@@ -168,8 +178,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage II**, in four Parts: project scaffolding for Astro, Next.js and SvelteKit, the frameworks the example plans
-   select (Part I, the current one); then the design system, the pages, and the qualification of the generated projects.
+1. **Stage II**: the design system and the components (Part II, the next one), then the pages with their content and
+   integrations, and the qualification of the generated projects. What each takes over from Part I is in
+   [`PART-I.md` §3.7](roadmap/stage-2/PART-I.md#37-findings-and-limitations).
 2. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
    Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
    (`nexora-client-documents` Skill).
@@ -253,4 +264,4 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   - Server side: the GitHub ruleset **Protect-main** binds everyone on `main`. The admin bypass was narrowed to *pull requests only* by the owner on 2026-12-20, so a direct push, force-push or deletion of `main` is rejected by GitHub for this session's credentials too. An admin can still merge a PR without meeting the rules or edit the ruleset; the policy, the hook and the gated merge (which never merges a `blocked` PR) cover those ([details](quality/GUARD-RAILS.md)).
 - NEXORA-OP-1 §2.5 (2026-12-20, on the user's instruction; full merge autonomy since the amendment of 2026-12-20): the agent merges every ready PR it opened into `main` itself, only through the gated `npm run merge-pr -- <n>` ([`src/github/`](../src/github/merge-pr-cli.ts)), permission-core PRs included (the policy, the hook, the gate, CI, `.claude` settings, `package.json` scripts), with no go-ahead from the user. PR #2 (merged into `main` on 2026-12-21 as a202181) was the last PR opened by the agent that the user merged by hand. The gate merges exactly the evaluated head SHA, and only when the PR is open, from this repository, opened by the account the gate runs as (a PR opened by anyone else is left to the user, so third-party code in this public repository does not reach `main` through the agent), judged by `main`'s own gate files (the wrapper runs them from a fresh checkout of `main`, and gate integrity compares the three gate files with `main`'s, so a PR cannot change the gate files that judge it; its CI, `check:policy`, wrapper and `merge-pr` script are not compared: its own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and `merge-pr` script would decide which gate runs, so the command runs from a checkout of `main`'s commit, never from the PR branch), with `main`'s server rules in place, every check completed, every Verify run (from the pinned app) green, no failed check, a settled Graphify review made for this PR (Graphify's own app, completed at least 5 minutes ago with its verdict — a score out of 5; "Not reviewed" and the "Review started for this commit" placeholder are not reviews — its inline findings posted, or, for a head review, only findings carried from the PR's earlier reviews, all posted and resolved, with Graphify's reviews numbered 1 to N without a gap; no re-run of it pending) of the head, or of an older commit of the PR when that commit is an ancestor of the head and the ledger is the only path that differs between their trees (GF-0047), every finding posted on the PR, on any commit, resolved in the ledger, with every commit Graphify posted it on in its entry's `heads` (NEXORA-OP-1 §11.4), and GitHub reporting it `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When more than the ledger changed after the reviewed commit, the gate waits (exit 3) while Graphify's run on the head is queued or in progress and then refuses (exit 1) until Graphify reviews the head; Graphify does not review a merged PR (PR #1's final head 6e147ee was merged while its Graphify run waited, and Graphify then completed that run as "Not reviewed: the pull request was merged first"), so nothing is triaged "after the merge". A head review that has completed — clean or with findings, made for this PR or for another — is never passed over for an older one. After the merge request the gate reads the PR again and reports merged, not merged (only after GitHub definitely refused it) or unknown — exit 0, 1 or 2 (GF-0051). Removed with the go-ahead: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger's independent-review records. The protected paths also kept the agent from merging on its own a PR that changes the CI, `check:policy`, the wrapper or the `merge-pr` script that check it; that went with them. Raw merge commands stay denied, including endpoint spellings that only GitHub's routing or the shell completes; `check:policy` (the copy in the PR's own Verify run) keeps the gate in place. Used for the merge of PR #1 into `main` (merge commit 89e2e3b).
 - NEXORA-OP-1 §11 (2026-12-20): GitHub and Graphify compatibility is verified after every push and every error is fixed. Graphify findings are recorded in [`docs/quality/graphify-ledger.json`](quality/graphify-ledger.json) and triaged with `npm run graphify:triage` ([procedure](quality/GRAPHIFY-LEDGER.md)), so a finding that recurs after it was fixed is re-verified by its evidence instead of re-worked. Ledger at 175 findings (GF-0001–GF-0175): 138 are `fixed` and 37 are `false-positive` (GF-0056, GF-0058, GF-0060, GF-0093, GF-0098, GF-0100, GF-0106, GF-0107, GF-0114, GF-0115, GF-0118, GF-0119, GF-0131, GF-0134, GF-0136, GF-0137, GF-0140, GF-0141, GF-0142, GF-0144, GF-0147, GF-0149, GF-0150, GF-0151, GF-0152, GF-0155, GF-0156, GF-0159, GF-0161, GF-0162, GF-0164, GF-0167, GF-0168, GF-0170, GF-0172, GF-0174, GF-0175, non-blocking, with test or document evidence); 0 open. The independent review of PR #1's `d06c5ce..6e147ee` (11 defects: 5 in the guard, 2 in the gate, 4 elsewhere, all fixed in PR #2) is described in [GRAPHIFY-LEDGER.md](quality/GRAPHIFY-LEDGER.md#a-head-graphify-has-not-reviewed); since P26 each defect has an ordinary entry (GF-0082–GF-0092, origin `agent-review`), which unlocks no merge. The gate refuses a merge while any entry is open; `npm run check:ledger` re-runs every cited test and checks every cited document on each `verify` and in CI, and `check:policy` keeps §11, the ledger, its tests and the evidence check wired in.
-- No website has been produced end-to-end yet; execution layer is defined (agents, Skills, workflows) but not automated beyond planning.
+- No website has been produced end-to-end yet; execution layer is defined (agents, Skills, workflows) but not automated beyond planning and the start of a project (`nexora generate`).
