@@ -40,7 +40,7 @@ export const PAYMENT_PROVIDER_TERMS = [
 
 /**
  * Scheduling/booking providers recognised in constraints.mustUse and in booking features. Calendars and
- * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS).
+ * OTA listing channels are not among them (see BOOKING_CHANNEL_TERMS in analysis/gaps.ts).
  */
 export const BOOKING_PROVIDER_TERMS = [
   "calendly",

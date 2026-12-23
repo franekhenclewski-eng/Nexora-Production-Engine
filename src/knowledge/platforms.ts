@@ -12,7 +12,7 @@ export interface KnownPlatform {
   term: string;
   name: string;
   layer: PlatformLayer;
-  /** Of a platform that is no framework, when known (FRAMEWORK_PROFILES has that of the others). */
+  /** Of a platform that is no framework, when known (FRAMEWORK_PROFILES in stack/select.ts has that of the others). */
   language?: string;
 }
 

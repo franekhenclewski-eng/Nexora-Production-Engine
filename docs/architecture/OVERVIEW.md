@@ -48,15 +48,15 @@ knowledge ◄─ brief ◄─ types.ts ◄─ stack ◄─ analysis ◄─ workf
 ```
 
 Each module imports only modules to its left (`src/github/` and `src/quality/` stand apart). `src/knowledge/` is the leaf: it
-imports nothing of the engine and holds the tables, constants and predicates that more than one step reads. A new shared one
-goes there, not into the module that uses it first; tables kept that way once tied four directories into a loop (NX-AUD-031).
+imports nothing of the engine and holds the shared tables, constants and predicates that no single step owns. A new one goes
+there, not into the module that uses it first; tables kept that way once tied four directories into a loop (NX-AUD-031).
 Functions that read a brief or a profile for one step stay with it, also when a later step uses them (`bookingContext` in
 `src/analysis/gaps.ts`, `requiredPlatforms` in `src/stack/select.ts`).
 
 `tests/import-boundaries.test.ts` refuses a loop and any import out of `src/knowledge/`. It also holds the rules of the
-generator that Stage II adds as `src/generator/` ([ADR-0005](adr/0005-project-generator.md)): it may import only `src/plan/`,
-`src/knowledge/`, `src/input/` (file reading, also still to come), `src/report/`, `src/brief/` and `src/types.ts`, and only
-`src/cli.ts` and `src/index.ts` may import it.
+generator that Stage II adds as `src/generator/` ([ADR-0005](adr/0005-project-generator.md)): it may import only `src/plan/`
+without `build.ts`, `src/knowledge/`, `src/input/` (file reading, also still to come), `src/report/`, `src/brief/` and
+`src/types.ts`, and only `src/cli.ts` and `src/index.ts` may import it.
 
 ## 2. Modules
 
@@ -312,8 +312,7 @@ calls. The debt here is the size of the rule files, not the calls (NX-AUD-078).
   the workflows before the dependencies and the documents; `mustUseGap` last, because it reads all of them.
 - **Errors:** it throws on an invalid brief, date or catalog, an unreadable bundled file, a dependency cycle and a client
   document the registry lacks. What a valid brief leaves open is returned as gaps, never thrown.
-- **Imports:** no file cycle at run time. The type-only cycle and the loop of four directories (§1) stay until Stage II
-  (NX-AUD-031): they give no wrong result, and moving the shared tables touches the largest rule files.
+- **Imports:** they run one way (§1); `tests/import-boundaries.test.ts` refuses a loop, type-only imports included.
 
 ### Planning time
 
@@ -451,8 +450,9 @@ of the layer this is run manually today (§1); automated orchestration is Stage 
 Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
 `out/projects/<slug>/` (`<slug>` is the plan's `project.slug`, §2); the brief and the plan are also kept in the
 client's subfolder of the Microsoft 365 "Nexora documents" folder
-([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). Where project ADRs and code are kept beyond the working
-folder is not decided yet: a separate project repository is Stage II. This repository's ADRs
+([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). A project's code and ADRs get a repository of their own
+outside this checkout ([ADR-0006](adr/0006-project-isolation.md)); until the generator that creates it exists (Stage II
+Part I), they stay in the working folder. This repository's ADRs
 (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
 Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and

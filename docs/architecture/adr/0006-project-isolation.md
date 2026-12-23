@@ -17,11 +17,11 @@ Git repository without an error.
   the temporary folder is removed; only the result and logs without secrets stay.
 - **Paths:** the slug and every path are checked again at the file system: no absolute path, no `..`, no link that leaves the
   project.
-- **Programs:** a project's commands get an environment made from an allow list. Only the install gets network settings, and it runs
-  no package script.
+- **Programs:** a project's commands get an environment made from an allow list without secrets. Only the install also
+  gets the network settings, whose proxy address may hold a password, and it runs no package script.
 - **Repository:** each project gets its own, with `main` and one first commit by the tool, not in the user's name.
-- **Guard rails:** Git hooks that refuse a push to `main` and a committed secret, deny rules for Claude Code, a CI workflow and a
-  ruleset file for GitHub. They are the project's own; NEXORA's hook and merge gate are not copied.
+- **Guard rails:** Git hooks that refuse a push to an existing `main` (the first push may create it) and a committed secret,
+  deny rules for Claude Code, a CI workflow and a ruleset file for GitHub. They are the project's own; NEXORA's hook and merge gate are not copied.
 - **Client data:** the brief and the plan never go into the project's repository. They stay in the ignored
   `out/projects/<slug>/` and in the client's Microsoft 365 folder (ADR-0003).
 - **Secrets:** development only, in an ignored `.env`; `.env.example` holds names without values. Production secrets are Stage IV.

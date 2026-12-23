@@ -30,15 +30,15 @@ production secrets (Stage IV).
 | 2026-12-23 | Three scaffolds, not two: an example plan selects SvelteKit | The assignment ("every framework actually selected by the example plans"); the assessment (§1.2) |
 | 2026-12-23 | Projects are created in `~/nexora-projects/<slug>/`, outside this checkout, with `--projects-root` as the only override. The assignment proposed `out/projects/<slug>/` and asked to verify it first | The agent's decision after the experiments in §1.4; [ADR-0006](../../architecture/adr/0006-project-isolation.md) |
 | 2026-12-23 | A generator reads a plan with `verifyPlan`, not only with `ProjectPlanSchema`, which `verifyPlan` applies | Stage I Part II (107); [ADR-0005](../../architecture/adr/0005-project-generator.md) |
-| 2026-12-23 | A host that is known not to run the plan's runtime is refused by the generator, also where the plan only asks about it | The assignment §6.3; the assessment (§1.2) |
-| 2026-12-23 | One harness for all scaffolds, with types and lint added to the five checks of the assignment, because a build passes with type errors in two of the three frameworks | [ADR-0007](../../architecture/adr/0007-minimal-quality-harness.md) |
+| 2026-12-23 | A host that is known not to run the site (static files or a server) is refused by the generator, also where the plan only asks about it | The assignment §6.3; the assessment (§1.2) |
+| 2026-12-23 | One harness for all scaffolds, with types, lint and a check for secrets added to the five checks of the assignment. Types and lint are there because a build can pass with type errors (shown with SvelteKit) | [ADR-0007](../../architecture/adr/0007-minimal-quality-harness.md) |
 | 2026-12-23 | The split of `features.ts` (078) waits for Part III: this Part adds no feature rule | The assessment (§1.3) |
 
 ## Phases
 
 | Phase | Content | State |
 | --- | --- | --- |
-| A | Completion gate of Stage I and the assessment of Stage II | Done (§1) |
+| A | Completion gate of Stage I and the assessment of Stage II | Done (§1); P1 records it |
 | B | Prerequisites: Node version, shared constants, stack ids, policy check | In progress |
 | C | Generator: plan loading, isolated workspace, resolver, pipeline, command | Planned |
 | D | Scaffolds with harness and guard rails; every example brief | Planned |
@@ -51,10 +51,10 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | PR | Topic | Depends on | State |
 | --- | --- | --- | --- |
 | P1 | Assessment, this document, ADR-0005 to 0007 | — | In progress |
-| P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007). Own: it changes CI | P1 | Planned |
-| P3 | Shared constants in a leaf module (031) | P1 | Planned |
-| P4 | Ids of the stack and of providers, the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Planned |
-| P5 | The policy check finds a client's brief and checks every lockfile (112). Own: it changes a gate's check | P1 | Planned |
+| P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007, 118, 121). Own: it changes CI | P1 | In progress |
+| P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | In progress |
+| P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Planned |
+| P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | In progress |
 | P6 | Loading a plan file; the isolated project workspace | P3 | Planned |
 | P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Planned |
 | P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Planned |
@@ -99,29 +99,31 @@ the proposals together. The trials were made outside the repository.
 ### 1.2 Planning output and stack coverage
 
 **What a generator may use.** After `verifyPlan`: the slug (a valid folder name of at most 40 characters), `readiness`, the
-capabilities, locales, feature marks, dependency and workflow ids, `briefDigest`, `schemaVersion` and `engineVersion`.
+capabilities, locales, the feature marks (`standardPage`, `custom`, `excluded`), `blockingQuestions`, dependency and workflow
+ids, `briefDigest`, `planningDate`, `schemaVersion` and `engineVersion`. The order, agents, Skills and outputs of the
+workflows are valid references too; this Part does not need them, orchestration does (Stage III).
 **What it must not interpret:** the texts of the stack (framework, CMS, hosting), names, notes and everything under `brief`.
 They are the client's words: a name can hold a line break or `${…}`, so it reaches code only as a JSON string.
 
 `readPlan` alone is not enough: it accepts the slug `con` and one of 300 characters when the brief agrees; `verifyPlan`
 refuses both. No function reads a plan from a file yet.
 
-**Stack coverage.** All eleven example briefs were planned again; each result is that of its golden plan. "Runtime" is what the
-project needs: `static` files or a `server`.
+**Stack coverage.** All eleven example briefs were planned again; each result is that of its golden plan. "Runtime", `static` files
+or a `server`, is not in the plan yet: it was derived in the trial, and P4 adds it.
 
-| Example plan | Readiness | Framework | CMS | Hosting | Runtime | Capabilities; standard pages | Scaffold |
+| Example plan | Readiness | Framework | CMS | Hosting | Runtime | Capabilities, standard pages and custom features | Scaffold |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| clinic-modernization | With assumptions | Astro | None | Not chosen | static | 2; 1 | Astro |
-| en-blog-cms | With assumptions | Astro | Git-based, not chosen | Not chosen | static | 4; 0 | Astro |
-| pl-bakery-website | With assumptions | Astro | None | Not chosen | static | 3; 0 | Astro |
-| pl-restaurant-booking | With assumptions | Astro | None | Not chosen | static | 3; 1 | Astro |
-| saas-landing-minimal | With assumptions | Astro | None | Not chosen | static | 1; 0 | Astro |
-| pl-foundation-donations | With assumptions | Astro | Git-based, not chosen | Not chosen | server | 4; 0 | Astro |
-| en-outdoor-shop | With assumptions | Next.js | Headless, not chosen | Not chosen | server | 9; 0 | Next.js |
-| eshop-handmade | With assumptions | Next.js | None | Not chosen | server | 3; 0 | Next.js |
-| member-portal | With assumptions | Next.js | None | Not chosen | server | 1; 0, and 1 custom feature | Next.js |
-| eshop-missing-payment | **Blocked** | Next.js | None | Not chosen | server | 2; 0 | None: refused |
-| pl-architecture-portfolio | With assumptions | SvelteKit | Sanity | Not chosen | static | 3; 2 | SvelteKit |
+| clinic-modernization | With assumptions | Astro | None | Not chosen | static | booking, multilingual; page "Doctor profiles and services list" | Astro |
+| en-blog-cms | With assumptions | Astro | Git-based, not chosen | Not chosen | static | blog, cms, newsletter, search | Astro |
+| pl-bakery-website | With assumptions | Astro | None | Not chosen | static | contact-form, gallery, maps | Astro |
+| pl-restaurant-booking | With assumptions | Astro | None | Not chosen | static | booking, gallery, maps; page "Menu z cenami i daniami sezonowymi" | Astro |
+| saas-landing-minimal | With assumptions | Astro | None | Not chosen | static | newsletter | Astro |
+| pl-foundation-donations | With assumptions | Astro | Git-based, not chosen | Not chosen | server | contact-form, payments, blog, file-downloads | Astro |
+| en-outdoor-shop | With assumptions | Next.js | Headless, not chosen | Not chosen | server | e-commerce, payments, blog, booking, newsletter, user-accounts, search, analytics, live-chat | Next.js |
+| eshop-handmade | With assumptions | Next.js | None | Not chosen | server | e-commerce, payments, newsletter | Next.js |
+| member-portal | With assumptions | Next.js | None | Not chosen | server | user-accounts; custom feature "AI-generated training plans" | Next.js |
+| eshop-missing-payment | **Blocked** | Next.js | None | Not chosen | server | e-commerce, payments | None: refused |
+| pl-architecture-portfolio | With assumptions | SvelteKit | Sanity | Not chosen | static | contact-form, cms, gallery; pages "O nas" and "Oferta" | SvelteKit |
 
 **Hosting against framework.** Today a shop on GitHub Pages, or a Django site there, is planned as "ready with assumptions".
 The plan gets a gap for it (P4), which blocks only when the brief plainly names a host that cannot run the site.
@@ -132,7 +134,7 @@ The requirements of [PART-I §6.7](../stage-1/PART-I.md#67-inputs-and-minimum-re
 
 | Requirement | Class | Reason and place |
 | --- | --- | --- |
-| Runtime plan validation | READY WITH DOCUMENTED LIMITATIONS | `verifyPlan` accepts every golden plan and refused the edits it was tried on; reading a file safely is added in P6 |
+| Runtime plan validation | READY WITH DOCUMENTED LIMITATIONS | `verifyPlan` accepts every golden plan and refused every edit it was tried on, except a changed planning date that alters nothing else (107); reading a file safely is added in P6 |
 | Blocked plans | IMPLEMENT IN THIS PART | The contract carries `readiness`; the refusal is the generator's (P7) |
 | Unsupported schema versions | READY | Version 2 and "1" as a text are refused, with the path |
 | Ids for framework, CMS and hosting (030), provider ids (096) | IMPLEMENT IN THIS PART | P4, before any scaffold; `schemaVersion` stays 1, as only fields are added |
@@ -141,7 +143,7 @@ The requirements of [PART-I §6.7](../stage-1/PART-I.md#67-inputs-and-minimum-re
 | Client data isolation | IMPLEMENT IN THIS PART | Projects outside this checkout (P6); a client's brief saved here is refused (P5) |
 | Minimal quality harness | IMPLEMENT IN THIS PART | P8 |
 | Development secret handling | IMPLEMENT IN THIS PART | P8 |
-| Shared constants in a leaf module (031) | IMPLEMENT IN THIS PART | P3: a trial removed every import loop with identical plans |
+| Shared constants in a leaf module (031) | IMPLEMENT IN THIS PART | P3: `src/knowledge/`, no import loop left, plans identical |
 | Feature rules split (078) | DEFER TO STAGE II PART III | Assessed: this Part adds no feature rule. It comes before the first new one, which the list of pages will need |
 | Supported Node version (007) | IMPLEMENT IN THIS PART | P2: Node 24; 22 stays supported until 2027-04-30 |
 | CLI configuration, package entry (033, 040) | DEFER TO STAGE II PART III | The generator needs only its own options |
@@ -153,8 +155,8 @@ The other rows of the [register of Part II](../stage-1/PART-II.md#52-stage-ii-de
 | Dependency | Class | Reason and place |
 | --- | --- | --- |
 | List of pages (085) | DEFER TO STAGE II PART III | Before page generation; no page is generated in this Part |
-| Planning rules: time and tentative wording, mixed features, lists, language names, rebuild wording (rests of 083, 088, 089, 091, 092) | DEFER TO STAGE II PART III | New rules come after the split of 078 |
-| Same plan on other Node versions and in a Turkish locale | IMPLEMENT IN THIS PART | Verified in the assessment on Node 22, 24 and 26 and in four locales, identical; P2 keeps the versions in CI |
+| Planning rules: time and tentative wording, mixed features, lists, notes and refusals, language names, rebuild wording (rests of 083, 088, 089, 091, 092); a feature that the CMS already gives is planned twice | DEFER TO STAGE II PART III | New rules come after the split of 078 |
+| Same plan on other Node versions and in a Turkish locale | IMPLEMENT IN THIS PART | Identical in the assessment: on `main` with Node 24, and on 22, 24 and 26 with the trial build of P3, each with four settings of the locale variable. P2 keeps the versions in CI |
 | An edited plan cannot be told from an outdated one | READY WITH DOCUMENTED LIMITATIONS | Both are refused; plan again |
 | Credentials are recognized by their form (104) | READY WITH DOCUMENTED LIMITATIONS | The generator never copies the brief into a project |
 | Order of booking and payment | READY WITH DOCUMENTED LIMITATIONS | The architecture workflow of the project confirms it |
@@ -162,6 +164,7 @@ The other rows of the [register of Part II](../stage-1/PART-II.md#52-stage-ii-de
 | 013, 028, 029, 032, 038, 054, 055, 057, 058; recurrence data | DEFER TO STAGE III | Unchanged |
 | Word templates (036, 037), secret scanning (005) | DEFER TO STAGE IV | User actions, needed there |
 | Actions pinned by commit (012) | DEFER TO STAGE V | Unchanged |
+| CodeQL alerts and Actions settings, destructive local git forms (006), e-mail privacy (020), auto-merge (087) | READY WITH DOCUMENTED LIMITATIONS | Settings and choices of the user, listed in STATUS under "User actions outstanding"; none blocks this Part |
 
 None is BLOCKED.
 
@@ -172,28 +175,34 @@ TypeScript, ESLint and Vitest configuration and its Git repository, and Next.js 
 of it with an error. Outside the checkout the projects installed and built, two of them also after the engine had been moved
 away. Hence the location in the decisions; `out/projects/<slug>/` keeps what it holds today: the brief and the plan.
 
-The design is in [ADR-0006](../../architecture/adr/0006-project-isolation.md). Its trial passed 150 tests, two runs at the
-same moment among them.
+The design is in [ADR-0006](../../architecture/adr/0006-project-isolation.md). A prototype passed 150 tests, two runs at the
+same moment among them. The review then changed three points, which P6 has to test: the temporary folder of a run is short and
+lies outside the projects folder (the browser refused a long path), the browser setting is passed on, and a failed project is
+removed, not kept.
 
 ### 1.5 Templates, secrets and harness
 
-- **Templates:** plain files under `templates/`, with a lockfile for each variant, and a short list of files that change per
-  project. The starter shows the site's name and languages and no invented sentence, so it is right in every language.
+The design, to be built in P8 and P9:
+
+- **Templates:** plain files under `templates/`, with a lockfile for each set of packages, and a short list of files that
+  change per project. The starter shows the site's name and languages and no invented sentence, so it is right in every language.
 - **Secrets:** `.env` ignored, `.env.example` with names only, and a check of required variables that names a variable, never
-  its value. The commands of a project get an environment made from nothing, so no value of the engine reaches them.
+  its value. The commands of a project get only a short list of named values that hold no secret. The install also gets the
+  network settings, whose proxy address may hold a password; it runs no package script.
 - **Harness:** the same code in all three projects; only the start of the built site differs. In the trial all three passed it on
-  Node 24, and a link to a missing page, a missing `#` target, an element that is too wide and a planted secret each made it fail.
+  Node 24; in the Astro project a link to a missing page, a missing `#` target, an element that is too wide and a planted secret each made it fail.
 
 Measured on 4 cores: 3 to 12 s for an install and 9 to 15 s for the checks of one project.
 
 ### 1.6 Risks
 
-| Risk | What is done |
+| Risk | What this Part does about it |
 | --- | --- |
-| A generated project runs as the same user, so an environment list is no sandbox: its code can read the user's files | Documented; installs run without package scripts. A container belongs to Stage III |
-| Local hooks can be skipped; only GitHub enforces a protected branch | The project carries the ruleset file, and its README the step for the user |
+| A generated project runs as the same user, so an environment list is no sandbox: its code can read the user's files | Documented; installs will run without package scripts (P7). A container belongs to Stage III |
+| Local hooks can be skipped; only GitHub enforces a protected branch | The project will carry the ruleset file, and its README the step for the user (P8) |
 | The register of used slugs is the projects folder, so it holds for one machine and one user | Documented; across machines the client's folder in Microsoft 365 is the record, checked at intake |
-| Three frameworks with their lockfiles need updates | Dependabot covers the templates; the example projects are built in CI on every pull request |
+| Three frameworks with their lockfiles need updates | Dependabot will cover the templates, and CI will build the example projects on every pull request (P8, P9) |
+| Two packages in the dependency trees have copyleft licences: libvips (LGPL-3.0, with Next.js) and lightningcss (MPL-2.0) | Used unmodified, as separate packages; the README of a project will name them (P8, P9) |
 | Not verified: Windows and macOS, a real deployment, the CI of a generated project on GitHub | Stated in the final report; deployment is Stage IV |
 
 ## 2. Findings register
@@ -202,8 +211,9 @@ Numbered on from Stage I (NX-AUD-116 and later).
 
 | ID | Finding | Class | Disposition |
 | --- | --- | --- | --- |
-| 116 | The roadmap position and next steps named two frameworks for the scaffolds; an example plan selects a third, SvelteKit | Low, documentation | Fixed in P1: STATUS and this document |
-| 117 | `OVERVIEW` and the instructions of two agents place a project's code in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | P6 with the workspace; the documents and agents in P7 |
-| 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages when scripts are off | Low, tests | P2 |
+| 116 | The next steps in STATUS named two frameworks for the scaffolds; an example plan selects a third, SvelteKit | Low, documentation | Fixed in P1: STATUS and this document |
+| 117 | `OVERVIEW` §7, `MICROSOFT-365.md` and the instructions of two agents place a project's code or ADRs in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | P6 with the workspace; the documents and agents in P7 |
+| 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages and git dependencies when scripts are off | Low, tests | P2 |
 | 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | P5 |
 | 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | P5, before the first template |
+| 121 | The declared Node range (from 22.13) is lower than two locked packages need (22.18), and the lockfile states another one (22.12) | Low, configuration | P2 |

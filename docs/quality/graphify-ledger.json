@@ -3448,13 +3448,13 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "A brief in which a password or a key is recognized is refused by validateBrief, in any field, before anything is planned or written, so neither the report nor the JSON plan can hold it (src/brief/credentials.ts). The first fix, a filter in the Markdown report (4a7cd3d), left the JSON plan as it was and missed forms (GF-0120 to GF-0123); it is gone. The report no longer repeats the notes either. Not every secret can be recognized; OVERVIEW, Credentials and private data, says what is and what is not. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "evidence": [
         "test:tests/brief-credentials.test.ts › a live key of a payment provider",
         "test:tests/brief-credentials.test.ts › a private key",
         "test:tests/unplanned-requirements.test.ts › the report says that there are notes and what they are read for, but does not repeat them (GF-0113)"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0114",
@@ -3531,13 +3531,13 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Reproduced: the rebuild of an authorized service station was planned as a modernization of a website. The exclusion names the words of cars, authorization and automation, so a site whose name begins with the same letters (autohandel.pl) is still a website; the first fix (4a7cd3d) excluded every word that begins with aut except those of an author. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/regressions-plans.test.ts › Przebudowa serwisu autoryzowanego is a new site",
         "test:tests/regressions-plans.test.ts › Przebudowa serwisu autorskiego",
         "test:tests/regressions-plans.test.ts › Przebudowa serwisu autohandel.pl"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0117",
@@ -3561,12 +3561,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Adding the languages the features ask for to a single explicit locale is intended, and is so on main: not adding them would drop a language the client asked for. The finding is right in that the plan did not say so. It says it now, in the assumption of the gap locales. Graphify's gate for this review (review_status for PR #22 at 3cfac17): advisory, blocking_count 0.",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/regressions-classification.test.ts › the plan says which languages it adds to the one locale the brief gives (GF-0117)",
         "test:tests/analysis.test.ts › adds a second locale for multilingual sites"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0118",
@@ -3642,12 +3642,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Reproduced on 4a7cd3d. The password of a web address is read up to its last @, with a slash, also URL-encoded and without the scheme. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "evidence": [
         "test:tests/brief-credentials.test.ts › a slash in the password of a web address",
         "test:tests/brief-credentials.test.ts › percent-encoded password"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0121",
@@ -3671,12 +3671,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Reproduced on 4a7cd3d. Nothing has to be cut out of a text any more, so no part of a value can be left over. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "evidence": [
         "test:tests/brief-credentials.test.ts › a comma in a key",
         "test:tests/brief-credentials.test.ts › a semicolon in a password"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0122",
@@ -3700,12 +3700,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Reproduced on 4a7cd3d. A single word after password, haslo and the like counts as one, except words that describe a requirement (required, reset). A password that nothing introduces is still not recognized; OVERVIEW says so. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "evidence": [
         "test:tests/brief-credentials.test.ts › a password that is a plain word",
         "test:tests/brief-credentials.test.ts › a plain word in a sentence"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0123",
@@ -3729,11 +3729,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Reproduced on 4a7cd3d. The length of a value no longer matters, as the text is refused whole. The filter in the report is gone; validateBrief refuses a brief with a recognized credential in any field, so nothing is planned or written. Graphify's gate for this review (review_status for PR #22 at 4a7cd3d): advisory, blocking_count 0.",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "evidence": [
         "test:tests/brief-credentials.test.ts › a password of 300 characters"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0124",
@@ -3757,12 +3757,12 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "publish renamed the finished file when a hard link failed for any reason but EEXIST, and renaming replaces what another run had written there meanwhile. The first fix (abe975a), an empty file that takes the name and a plan renamed over it, left a moment in which two runs could still replace each other (GF-0126). Now the plan is written straight to a file opened with the flag wx, which only one run can make; nothing is renamed to a new name. Graphify's suggestion, to throw the error, would refuse every new plan on a file system without hard links. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/plan-file-race.test.ts › the plan of another project that came first is not replaced",
         "test:tests/plan-file-race.test.ts › a plan is written whole and is readable by its owner only"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0125",
@@ -3786,11 +3786,11 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "An error met while the file at the path was opened or read went to the user as Node wrote it. writePlanFile now says that the plan cannot be written to that path, the code of the error, and that the path cannot be read, so nothing was written. No file was replaced or lost before either. Graphify's gate for this review (review_status for PR #22 at aaf5e74): advisory, blocking_count 0.",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/plan-file-race.test.ts › nothing is written where the path cannot be read, and the message names the path and the reason"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0126",
@@ -3814,14 +3814,14 @@
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
       "resolution": "Reproduced on abe975a, where OVERVIEW named it as a limit. An empty file counted as free, so a second run could replace the file that held the name for the first, and the first then renamed its plan over that of the second. An empty file is no plan any more and is not replaced, and without hard links the plan is written straight to the file that only this run can have made, its first byte last, so that it is no plan in either format until it is whole. A second run that meets it before that is refused. A run that is killed there leaves a part of a plan, which OVERVIEW says. Graphify's gate for this review (review_status for PR #22 at abe975a): advisory, blocking_count 0.",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "evidence": [
         "test:tests/plan-file-race.test.ts › a run of another project that meets the file still empty is refused, and the plan is kept whole",
         "test:tests/plan-file-race.test.ts › a run of the same project that meets the file whole but for its first byte is refused, and the plan is kept whole",
         "test:tests/plan-file-race.test.ts › a write that fails when the text is stored removes only its own file, which no other run has replaced",
         "test:tests/plan-file-race.test.ts › an empty file is not replaced, as another run may be writing it"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0127",
@@ -3844,12 +3844,12 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "Reproduced on 8e03dcb: a write that failed removed whatever stood at the path by its name. It takes someone who removes the unfinished file and puts another there while the run is still writing, on a file system without hard links, and then an error of that run. The file is now removed only when it is still the one this run holds open (same device and file number, which cannot be given to another file while it is open). No system call removes a file by its open handle, so the instant between that look and the removal stays. Graphify's gate for this review (review_status for PR #22 at 8e03dcb): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/plan-file-race.test.ts › a write that fails does not remove a file that someone has put in the place of its own"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0128",
@@ -3872,14 +3872,100 @@
       ],
       "firstSeenAt": "2026-12-22",
       "lastSeenAt": "2026-12-22",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "Correct: every error of the file system ended in the advice to look at the folder. The advice now follows the code: no room left (ENOSPC, and a used-up quota, which Node gives only as the number of the system), a folder that is missing or not writable, a path that names a folder, or, for any other code, that the file system refused to write. An error of the clean-up no longer takes the place of the first one. Graphify's gate for this review (review_status for PR #22 at 8e03dcb): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/plan-file-race.test.ts › the message of a write that fails with ENOSPC says what to look at, and nothing is left behind",
         "test:tests/plan-file-race.test.ts › a temporary file that cannot be removed changes neither a success nor the reason of a failure",
         "test:tests/plan-file-race.test.ts › an unfinished plan that cannot be removed does not change the reason of the failure",
         "test:tests/plan-file-race.test.ts › a path that names a folder is refused with that reason, and nothing is left behind"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0129",
+      "title": "Ordinary words \"sanity\" and \"payload\" make platformsIn report Sanity or Payload CMS for unrelated text",
+      "aliases": [],
+      "graphifyKeys": [
+        "3527f7509bdf49a665f3a87dc237202cb424e5bb415e53f5687a984ffcdac72f"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/24#discussion_r5026536883"
+      ],
+      "file": "src/knowledge/platforms.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "178d6625ebfc14e6edd2fcccfb5926d7b6480c6e212e96fbac7dfa293c5e86dd"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Correct, and older than this PR, which moved the table: an entry of constraints.mustUse such as \"Sanity checks on form input\" chose Sanity as the CMS. The keyword notation (src/knowledge/text.ts) now knows the ordinary uses of a product's name, so every rule table reads them the same way; such an entry is asked about as not settled by the plan. The list of uses is not complete, and its comment says so. Graphify's gate for this review (review_status for PR #24 at 178d662): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/analysis.test.ts › Add sanity checks on form input names no product",
+        "test:tests/analysis.test.ts › Keep the request payload under 1 MB names no product",
+        "test:tests/analysis.test.ts › a constraint in ordinary words settles no CMS and no provider"
+      ]
+    },
+    {
+      "id": "GF-0130",
+      "title": "\"square\" and \"mews\" are common English words, so substring matching could flag ordinary text as a payment or booking provider",
+      "aliases": [],
+      "graphifyKeys": [
+        "3cada97a1492f951ac2e3bf06adab9d8f8df81859df8273d89afe53c1c669359"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/24#discussion_r5026536886"
+      ],
+      "file": "src/knowledge/providers.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "178d6625ebfc14e6edd2fcccfb5926d7b6480c6e212e96fbac7dfa293c5e86dd"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "Correct for whole words (\"town square\", \"mews house\"); words that only contain them never matched. Fixed with GF-0129 in the keyword notation, together with the other provider and platform names that are likely in ordinary text (Paddle, Acuity, Hugo). Graphify's gate for this review (review_status for PR #24 at 178d662): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/analysis.test.ts › Photos of the town square names no product",
+        "test:tests/analysis.test.ts › Mews house in London names no product",
+        "test:tests/analysis.test.ts › Visual acuity test names no product"
+      ]
+    },
+    {
+      "id": "GF-0131",
+      "title": "Memoized helper keeps every distinct input text forever, so memory grows without limit in long-running use",
+      "aliases": [],
+      "graphifyKeys": [
+        "b2a4316d3cdc3d41a8388e4457461076a07fb9d3cfced1eece9d367e33f3ebc8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/24#discussion_r5026536894"
+      ],
+      "file": "src/knowledge/text.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "178d6625ebfc14e6edd2fcccfb5926d7b6480c6e212e96fbac7dfa293c5e86dd"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "resolution": "No long-running use exists: the three callers make the function inside one call (excludedCapabilities twice, the reading of one feature once), so it is dropped with that call and holds at most the texts of one brief, whose size the schema limits. A size limit would only add code. The comment of the function now says where it may be made, and a test refuses one at module level. Graphify's gate for this review (review_status for PR #24 at 178d662): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/analysis.test.ts › computes each text once, and no module keeps one for longer than a call"
       ]
     }
   ]
