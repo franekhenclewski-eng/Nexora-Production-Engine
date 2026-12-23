@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
@@ -196,12 +197,9 @@ function removeLeftBehind(runs: string): void {
   }
 }
 
-/** The links below a folder. Its own walk, because Node's recursive one goes through links to folders. */
-function linksIn(folder: string): string[] {
-  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(folder, entry.name);
-    return entry.isSymbolicLink() ? [path] : entry.isDirectory() ? linksIn(path) : [];
-  });
+/** Everything below a folder. Its own walk, because Node's recursive one goes through links to folders. */
+export function entriesIn(folder: string): Dirent[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? [entry, ...entriesIn(join(folder, entry.name))] : [entry]));
 }
 
 /**
@@ -254,11 +252,14 @@ function isGenerated(path: string): boolean {
  */
 function publish(root: string, slug: string, planDigest: string, project: string): string {
   assertInPlace(project);
+  // Closed to other users again, whatever the checks did to it: the modes of what is in it then do not matter.
+  atFileSystem("Cannot set the mode of the project's folder", () => chmodSync(project, 0o700));
   const metadata = readMetadata(project);
   if (metadata?.slug !== slug || metadata.planDigest !== planDigest) {
     throw new ProjectError("NOT_COMPLETE", `The project has no ${METADATA_FILE} of its own`);
   }
-  const leaving = atFileSystem("Cannot look for links in the project", () => linksIn(project)).find((link) => !staysInside(project, link));
+  const links = atFileSystem("Cannot look for links in the project", () => entriesIn(project)).filter((entry) => entry.isSymbolicLink());
+  const leaving = links.map(({ parentPath, name }) => join(parentPath, name)).find((link) => !staysInside(project, link));
   if (leaving !== undefined) throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(project, leaving)} is a link that leaves the project or leads to nothing`);
   assertFree(root, slug, planDigest);
   const target = join(root, slug);

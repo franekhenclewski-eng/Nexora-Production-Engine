@@ -17,6 +17,7 @@ const CheckFields = {
   details: z.array(z.string()).max(MAX_DETAILS),
 };
 
+const ONCE = `must hold each of these once: ${HARNESS_CHECKS.join(", ")}`;
 const eachOnce = (checks: readonly { id: string }[], ids: readonly string[]): boolean =>
   checks.length === ids.length && ids.every((id) => checks.some((check) => check.id === id));
 
@@ -27,9 +28,10 @@ export const HarnessResultSchema = z
     status: z.enum(["passed", "failed"]),
     startedAt: z.iso.datetime(),
     node: z.string(),
-    checks: z.array(z.object({ id: z.enum(HARNESS_CHECKS), ...CheckFields })),
+    // Counted first: to judge a long list of wrong entries one by one takes seconds.
+    checks: z.array(z.unknown()).length(HARNESS_CHECKS.length, { error: ONCE, abort: true }).pipe(z.array(z.object({ id: z.enum(HARNESS_CHECKS), ...CheckFields }))),
   })
-  .refine(({ checks }) => eachOnce(checks, HARNESS_CHECKS), { path: ["checks"], message: `must hold each of these once: ${HARNESS_CHECKS.join(", ")}` })
+  .refine(({ checks }) => eachOnce(checks, HARNESS_CHECKS), { path: ["checks"], message: ONCE })
   .refine(({ checks, status }) => (status === "passed") === checks.every((check) => check.status === "passed"), { path: ["status"], message: "does not agree with the checks" });
 export type HarnessResult = z.infer<typeof HarnessResultSchema>;
 

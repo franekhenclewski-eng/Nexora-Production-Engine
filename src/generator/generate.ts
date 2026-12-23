@@ -23,8 +23,8 @@ import { resolveStack } from "./stack.js";
 
 const INSTALL_LIMIT_MS = 10 * 60_000;
 const HARNESS_LIMIT_MS = 10 * 60_000;
-/** Largest result of the harness that is read. */
-const MAX_HARNESS_RESULT_BYTES = 4 * 1024 * 1024;
+/** Largest result of the harness that is read: room for all its checks may say, and little enough to be redacted at once. */
+const MAX_HARNESS_RESULT_BYTES = 256 * 1024;
 /** Longest detail in a result, which is printed: a line of a program can be as long as its whole output. */
 const MAX_DETAIL_LENGTH = 500;
 /** Where the harness of a project writes, relative to the project. */
@@ -73,15 +73,17 @@ function assertNode(version: string): void {
 }
 
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
-function limitationsOf({ features, stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
+function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
   const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
+  // Without an id "not settled", not "still to be chosen": the brief may require one that the engine does not know.
   return [
     `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
-    ...(cmsId !== null ? [`The CMS "${cmsId}" is not connected yet`] : cms !== null ? ["The CMS is still to be chosen and connected"] : []),
+    ...(cmsId !== null ? [`The CMS "${cmsId}" is not connected yet`] : cms !== null ? ["The CMS is not settled and not connected yet"] : []),
     ...(commerceId !== null
       ? [`The shop platform "${commerceId}" is not connected yet`]
-      : capabilities.includes("e-commerce") ? ["The shop platform is still to be chosen and connected"] : []),
+      : capabilities.includes("e-commerce") ? ["The shop platform is not settled and not connected yet"] : []),
+    ...(gaps.some(({ id }) => id === "must-use-unplanned") ? ["The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan"] : []),
   ];
 }
 

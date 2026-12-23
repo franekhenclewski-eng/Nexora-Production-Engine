@@ -4,7 +4,7 @@
  * They are shell commands here. How a workspace works otherwise: project-workspace.test.ts.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,18 +108,36 @@ describe("the repository of a project after its checks", () => {
     ["puts a link in the place of a file", "mv src/site.ts .harness.ts; ln -s ../.harness.ts src/site.ts", ["gone: src/site.ts"]],
     ["puts a link in the place of a folder", "mkdir .harness; mv src .harness/src; ln -s .harness/src src", ["gone: src/[...slug].ts", "gone: src/site.ts"]],
     ["makes a repository of a folder", "git init -q src", ["gone: src/[...slug].ts", "gone: src/site.ts"]],
-    ["leaves an empty repository", "git init -q other", ["left: other/"]],
+    ["leaves an empty repository", "git init -q other", ["left: other/.git"]],
+    ["leaves a folder or a file that Git skips by its name", "mkdir -p public/.git; touch public/.git/x.js .githooks/.git; mkdir src/.GIT", ["left: .githooks/.git", "left: public/.git", "left: src/.GIT"]],
+    ["leaves a pipe or a socket, which Git skips by its kind", `mkfifo src/pipe.ts; node -e 'require("net").createServer().listen("socket", () => process.kill(process.pid, "SIGKILL"))' || true`, ["left: socket", "left: src/pipe.ts"]],
     ["puts a folder with a special name", "mkdir 'zażółć [1]'; touch 'zażółć [1]/a b'", ["left: zażółć [1]/a b"]],
     ["leaves a file whose name is a space or invisible", "touch ' ' \"$(printf '\\342\\200\\213')\"", ["left:  ", "left: "]],
     ["leaves a file that fits the name of another", "touch src/..ts", ["left: src/..ts"]],
     ["hides what it left with a .gitignore of a folder", "mkdir pages; echo '*' > pages/.gitignore; touch pages/admin.ts; echo left.txt > src/.gitignore; touch src/left.txt", [
       "left: pages/.gitignore", "left: pages/admin.ts", "left: src/.gitignore", "left: src/left.txt",
     ]],
-    ["has Git read a file in another encoding", `${encode("src/site.ts")}; echo 'site.ts working-tree-encoding=UTF-16LE' > src/.gitattributes; echo '*' > src/.gitignore`, ["left: src/.gitattributes", "left: src/.gitignore"]],
+    ["has Git read a file in another encoding", `${encode("src/site.ts")}; echo 'site.ts working-tree-encoding=UTF-16LE' > src/.gitattributes; echo '*' > src/.gitignore`, ["changed: src/site.ts"]],
     ["has it read .gitignore so, whose rules are then others", `${encode(".gitignore")}; echo '.gitignore working-tree-encoding=UTF-16LE' > .gitattributes`, ["changed: .gitignore"]],
   ])("is not made when a check %s", async (_name, command, details) => {
     expect(await refusal(run(shell(command)))).toMatchObject({ code: "FILES_CHANGED", details });
     expect(existsSync(project())).toBe(false);
+  });
+
+  it("is not made when a check changes only the line ends of a file, which Git evens out and a hook does not survive", async () => {
+    const changed = run(shell("sed -i 's/$/\\r/' .githooks/pre-commit"), { ".gitattributes": "* text=auto eol=lf\n" });
+    expect(await refusal(changed)).toMatchObject({ code: "FILES_CHANGED", details: ["changed: .githooks/pre-commit"] });
+  });
+
+  it("is not made when a check changes a mode in a project whose list of files is too long to be kept as a whole", async () => {
+    const many = Object.fromEntries(Array.from({ length: 600 }, (_, index) => [`src/${"long-".repeat(12)}${index}.ts`, ""]));
+    // The first one of the list, whose beginning goes.
+    expect(await refusal(run(shell("chmod -x .githooks/pre-commit"), many))).toMatchObject({ code: "FILES_CHANGED", details: [] });
+  });
+
+  it("is made with a .git folder and a pipe where the .gitignore covers them, and is closed to other users again", async () => {
+    await run(shell("mkdir -p .harness/package/.git; mkfifo .harness/pipe; chmod 0777 ."));
+    expect(statSync(project()).mode & 0o777).toBe(0o700);
   });
 
   it("lists at most twenty of the files, and counts the others only when it knows them all", async () => {

@@ -167,7 +167,7 @@ async function runGenerate(args: string[], io: CliIo): Promise<number> {
     });
     io.stdout(values.format === "json" ? `${JSON.stringify(result, null, 2)}\n` : renderGenerationReport(result));
     const { status, problem } = result;
-    if (problem !== null) io.stderr([`No project was made: ${problem.message}`, ...problem.details.map((detail) => `  - ${detail}`), ""].join("\n"));
+    if (problem !== null) io.stderr([problem.message, ...problem.details.map((detail) => `  - ${detail}`), ""].join("\n"));
     return status === "blocked" ? EXIT_BLOCKED : status === "failed" ? EXIT_ERROR : EXIT_OK;
   } finally {
     dispose();

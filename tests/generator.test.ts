@@ -29,11 +29,11 @@ vi.mock("../src/generator/generate.js", async (original) => {
 
 /** The programs a run started, and what stands in for "npm ci" and for "npm run verify"; without one the real program runs. */
 type Program = (folder: string) => Partial<Child.ChildResult> | Promise<Partial<Child.ChildResult>>;
-const programs = vi.hoisted((): { started: { args: readonly string[]; env: Record<string, string> }[]; ci?: Program; run?: Program } => ({ started: [] }));
+const programs = vi.hoisted((): { started: { args: readonly string[]; env: Record<string, string>; timeoutMs: number }[]; ci?: Program; run?: Program } => ({ started: [] }));
 vi.mock("../src/generator/project/child.js", async (original) => {
   const real = await original<typeof Child>();
   const runChild: typeof real.runChild = async (file, args, options) => {
-    if (file === "npm") programs.started.push({ args, env: options.env });
+    if (file === "npm") programs.started.push({ args, env: options.env, timeoutMs: options.timeoutMs });
     const standIn = file === "npm" ? programs[args[0] as "ci" | "run"] : undefined;
     if (standIn === undefined) return real.runChild(file, args, options);
     const result = { reason: "exit", exitCode: 0, signal: null, durationMs: 1, output: "it ran\n", ...(await standIn(options.cwd)) } as const;
@@ -187,6 +187,7 @@ describe("a project that is made", RUNS, () => {
     // Only the install gets the network, and it runs no script and looks for no workspace above the project.
     const [install, verify] = programs.started;
     expect(programs.started.map(({ args }) => args)).toEqual([["ci", "--ignore-scripts", "--no-workspaces"], ["run", "verify"]]);
+    expect(programs.started.map(({ timeoutMs }) => timeoutMs)).toEqual([600_000, 600_000]);
     expect(install?.env).toMatchObject({ HTTPS_PROXY: "http://127.0.0.1:9", npm_config_cache: join(base, "home/.npm") });
     for (const name of ["HTTPS_PROXY", "npm_config_cache"]) expect(verify?.env).not.toHaveProperty(name);
 
@@ -251,6 +252,7 @@ describe("a project that is made", RUNS, () => {
     expect(new Set(warnings).size).toBe(warnings.length);
   });
 
+  const UNSETTLED = "The brief requires something that the plan has not settled (constraints.mustUse): see the open questions of the plan";
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
     ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
     ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
@@ -259,15 +261,21 @@ describe("a project that is made", RUNS, () => {
     ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [
       'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its pages, features (user-accounts) and 1 custom feature are still to be built",
     ]],
+    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The project is a start without content: its pages are still to be built"]],
     ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
-    ["a CMS that is still to be chosen", "en-blog-cms.json", () => undefined, ["The CMS is still to be chosen and connected"]],
+    ["a CMS that is not settled", "en-blog-cms.json", () => undefined, ["The CMS is not settled and not connected yet"]],
     ["a shop platform", "en-outdoor-shop.yaml", (brief) => void (brief.constraints = { ...brief.constraints, mustUse: ["Shopify"], preferredStack: "Astro" }), ['The shop platform "shopify" is not connected yet']],
-    ["a shop platform that is still to be chosen", "eshop-handmade.yaml", (brief) => void (brief.constraints = { ...brief.constraints, preferredStack: "Astro" }), ["The shop platform is still to be chosen and connected"]],
+    ["a shop platform that is not settled", "eshop-handmade.yaml", (brief) => void (brief.constraints = { ...brief.constraints, preferredStack: "Astro" }), ["The shop platform is not settled and not connected yet"]],
+    ["a required CMS that the plan does not settle on", "en-blog-cms.json", (brief) => void (brief.constraints = { mustUse: ["Craft CMS"], preferredStack: "Astro" }), [UNSETTLED, "The CMS is not settled and not connected yet"]],
+    ["another product that is required", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["HubSpot"] }), [UNSETTLED]],
   ])("lists as limitations: %s", async (_name, file, change, expected) => {
     const { status, limitations } = await generate(examplePlan(file, change), { dryRun: true });
     expect(status).toBe("would-generate");
     expect(limitations).toEqual(expect.arrayContaining(expected));
-    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is still/);
+    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toMatch(/The (?:CMS|shop platform) is not settled/);
+    expect(limitations.includes(UNSETTLED)).toBe(expected.includes(UNSETTLED));
+    // Such an entry is the client's text.
+    expect(limitations.join("\n")).not.toMatch(/Craft|HubSpot/);
   });
 
   it("does not know the home folder of a user without one, and then needs a projects folder", async () => {
@@ -295,7 +303,7 @@ describe("a project that is not good is not made", RUNS, () => {
     ["a check that fails after a good build", harness({ lint: ["bad"] }), "checks-failed", /Not every check passed: lint failed$/],
     ["a result that is no JSON", raw(`{ "status": "passed", ${PLANTED}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a result without its checks", raw('{"schemaVersion":1,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
-    ["a result that is too large", raw(" ".repeat(4 * 1024 * 1024 + 1), 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a result that is too large", raw(`{"checks":[${"{},".repeat(87_380)}{}]}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
     ["a good result with another exit code", async (folder) => ({ ...(await harness()(folder)), exitCode: 3 }), "harness-result-invalid", /no result that can be trusted \(exit code 3\)$/],
   ])("%s", async (name, checks, code, message) => {
     programs.ci = () => ({});
@@ -307,7 +315,7 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(JSON.stringify(result)).not.toContain(PLANTED);
     // The path of the run's own folder, which is gone, helps nobody.
     expect(JSON.stringify(result)).not.toContain(".nexora/tmp");
-    if (name === "a result that is too large") expect(result.problem?.details[0]).toBe("Harness result .harness/result.json is too large: 4194305 bytes, the limit is 4194304 bytes (4 MiB)");
+    if (name === "a result that is too large") expect(result.problem?.details[0]).toBe("Harness result .harness/result.json is too large: 262155 bytes, the limit is 262144 bytes (0.25 MiB)");
     expectNoProject();
   });
 
@@ -332,10 +340,13 @@ describe("a project that is not good is not made", RUNS, () => {
     expectNoProject();
   });
 
-  it("an install that says much: its last forty lines are in the result", async () => {
-    programs.ci = () => ({ exitCode: 1, output: Array.from({ length: 50 }, (_, index) => `line ${index + 1}\n\n`).join("") });
+  it.each<[Partial<Child.ChildResult>, string]>([
+    [{ exitCode: 1 }, "exit code 1"],
+    [{ exitCode: null, signal: "SIGTERM", reason: "timeout" }, "ended after 10 minutes"],
+  ])("an install that says much, with %j: how it ended and its last forty lines are in the result", async (end, how) => {
+    programs.ci = () => ({ ...end, output: Array.from({ length: 50 }, (_, index) => `line ${index + 1}\n\n`).join("") });
     const result = await generate(bakery);
-    expect(result.problem).toMatchObject({ code: "install-failed", message: expect.stringMatching(/ \(exit code 1\)$/) as string });
+    expect(result.problem).toMatchObject({ code: "install-failed", message: `The project "${SLUG}" was not created: The packages could not be installed (${how})` });
     expect(result.checks[0]?.details).toEqual(Array.from({ length: 40 }, (_, index) => `line ${index + 11}`));
     expect(programs.started).toHaveLength(1);
   });
@@ -369,7 +380,7 @@ describe("a project that is not good is not made", RUNS, () => {
 
   it("a detail that is too long to print or holds invisible characters is made readable", async () => {
     programs.ci = () => ({});
-    programs.run = harness({ lint: [`a\u202eb\u200bc\u001b[31md ${"x".repeat(3000)}`] });
+    programs.run = harness({ lint: [`a\u202eb\u200bc\u001b[31md ${"x".repeat(250_000)}`] });
     const result = await generate(bakery);
     expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual([`abcd ${"x".repeat(495)}…`]);
   });
@@ -589,7 +600,7 @@ describe("nexora generate", RUNS, () => {
     const { code, stdout, stderr } = await run(planFile(), "--projects-root", root);
     expect(code).toBe(EXIT_ERROR);
     expect(stdout).toMatch(/^# NEXORA project generation: Piekarnia Pod Kłosem\n\n> \*\*FAILED\*\* — no project was made\.\n/);
-    expect(stderr).toContain(`No project was made: The project "${SLUG}" was not created: The checks left no result that can be trusted (exit code 0)\n  - .harness/result.json is missing, or a link stands in its place\n`);
+    expect(stderr).toContain(`\nThe project "${SLUG}" was not created: The checks left no result that can be trusted (exit code 0)\n  - .harness/result.json is missing, or a link stands in its place\n`);
     expect(stderr).toContain("\n  - harness started it says [redacted]\n");
     expect(stdout + stderr).not.toContain(PLANTED);
     expectNoProject();

@@ -234,10 +234,11 @@ not refused for another reason is refused as `framework-unsupported`.
 4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
    files, `npm ci`.
 5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
-6. Remove `.git`, which the checks could write to, make and stage it again, and compare the ids of the two trees. Commit, check
-   that no file is left over, and move the project to its place in one step. The engine starts the Git it found before the
-   install, without hooks, and only the `.gitignore` in the root of the project says what may be left: the checks could have
-   replaced the first, or added to the others.
+6. Remove `.git`, which the checks could write to, make and stage it again, and compare the ids of the two trees and the raw
+   bytes of the files, whose line ends Git may even out. Commit, check that no file is left over, also none that Git does not
+   list (one named `.git` in a folder, a pipe, a socket), and move the project to its place in one step. The engine starts the
+   Git it found before the install, without hooks, and only the `.gitignore` in the root of the project says what may be left:
+   the checks could have replaced the first, or added to the others.
 
 `resolveStack` reads only ids and closed values of the plan. The first reason that applies refuses it:
 
@@ -272,8 +273,8 @@ and `_eslint.config.js`.
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The engine follows no
-link in what the checks wrote, and keeps at most the last 256 KiB of each of their logs. A result does not contradict itself:
-its schema ties the status to the other fields.
+link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
+does not contradict itself: its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
@@ -289,7 +290,8 @@ details and log, the names of the development secrets, the problem, warnings and
 `nexora.project.json` (`ProjectMetadataSchema`) stands in the project and is committed: its name, languages, framework and
 scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
 brief, its notes or a secret value. The result of a blocked plan holds its questions, which can quote the brief; it is only
-printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number.
+printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number, and of
+something the client requires and the plan has not settled (`must-use-unplanned`) only that there is such a thing.
 
 ### Credentials and private data
 
@@ -377,8 +379,9 @@ Limits: projects are generated on Linux and macOS (tested on Linux only); on Win
 slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds; the same
 holds for programs that still run when the work on the project has ended, well or not. A program that leaves its process
 group outlives the run unless the one that started it ends it in that time, and so do the programs of a run that is killed
-with SIGKILL or ended at once by a second Ctrl-C. A secret without a known form, a telling name or a place in the engine's
-environment is not recognized in a log.
+with SIGKILL or ended at once by a second Ctrl-C. Of the generated files only the content and the executable bit are compared:
+an empty folder, another mode or a second hard link that a check leaves is not noticed; the project's folder itself is closed to
+other users. A secret without a known form, a telling name or a place in the engine's environment is not recognized in a log.
 
 ### Assessment of `buildPlan`
 

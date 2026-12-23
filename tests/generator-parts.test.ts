@@ -276,6 +276,10 @@ describe("the result of the harness", () => {
     expect(problems({ ...passed, checks: [{ ...passed.checks[0], id: "install" }, ...passed.checks.slice(1)] })).toEqual(["checks.0.id"]);
   });
 
+  it("is refused for the number of its checks before these are judged one by one", () => {
+    expect(readHarnessResult(JSON.stringify({ ...passed, checks: Array.from({ length: 1000 }, () => ({})) }), 0)).toEqual({ ok: false, problems: [`checks: must hold each of these once: ${HARNESS_CHECKS.join(", ")}`] });
+  });
+
   it("agrees with its checks: a skipped one has not passed", () => {
     for (const status of ["failed", "skipped"]) {
       const checks = [...passed.checks.slice(0, 6), { ...passed.checks[6], status }];
@@ -383,6 +387,7 @@ describe("renderGenerationReport", () => {
     expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
     for (const part of ["- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "21.3 s", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
     expect(report).not.toMatch(/## (?:Problem|Warnings)/);
+    expect(renderGenerationReport({ ...GENERATED, stack: GENERATED.stack && { ...GENERATED.stack, runtime: "server" } })).toContain("(framework `7.5.3`, server)");
   });
 
   it("shows the warnings, the planning date, secrets that Git does not ignore and why a check was skipped", () => {
