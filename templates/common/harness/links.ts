@@ -59,12 +59,18 @@ const addressMetadata = /^(?:og:(?:image|url)|twitter:image)$/i;
 /** Follows every internal link, starting from the pages that the build made, and reports the broken ones. */
 export async function checkLinks({ origin, pages }: Site, load = loadResource): Promise<LinkReport> {
   const resources = new Map<string, Resource>();
+  /** At its limit the check has left out an address. */
+  let isCut = false;
   const links = [...pages, UNKNOWN].map((page) => ({ from: "the build", to: page, target: URL.parse(page, origin) }));
 
   const visit = async (url: URL | null): Promise<void> => {
     if (url?.origin !== origin) return;
     const address = withoutFragment(url);
-    if (resources.has(address) || resources.size === MAX_ADDRESSES) return;
+    if (resources.has(address)) return;
+    if (resources.size === MAX_ADDRESSES) {
+      isCut = true;
+      return;
+    }
     let resource = await load(address).catch((error: unknown): Resource => ({ failure: reasonOf(error), references: [] }));
     const { status = 0 } = resource;
     // The page for unknown addresses is read once, not again at each broken link.
@@ -110,7 +116,7 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
   const found = [...resources]
     .filter(([, { ids, redirect }]) => ids && redirect === undefined)
     .map(([address]) => address.slice(origin.length));
-  if (resources.size < MAX_ADDRESSES) return { pages: found, external: [...external].sort(), problems };
+  if (!isCut) return { pages: found, external: [...external].sort(), problems };
   const last = [...resources.keys()].slice(-3).map((address) => address.slice(origin.length));
   problems.unshift({
     from: `the first ${MAX_ADDRESSES} addresses`,
@@ -128,7 +134,7 @@ function findAnswerProblem({ pathname, hash }: URL, { status = 0, failure, ids }
   // ":~:" starts a text to find, which is for the browser.
   const id = hash.slice(1).split(":~:")[0] ?? "";
   // "top" is the start of every page, whether or not an element has that id.
-  if (!id || id.toLowerCase() === "top" || !ids || ids.has(id) || ids.has(decode(id))) return undefined;
+  if (!id || id.toLowerCase() === "top" || !ids || ids.has(id) || ids.has(id.replace(/(?:%[\da-f]{2})+/gi, decode))) return undefined;
   return "no element of the page has this id";
 }
 
@@ -221,39 +227,50 @@ function asksForPage(method: string): boolean {
   return !/^(?:post|dialog)$/i.test(method);
 }
 
-/** Reads `5; url=/next/`: the seconds to wait and the address, which can stand in quotes and without "url=". */
+/** Reads `5; url=/next/`: the whole seconds to wait (a browser takes 0.9 for 0) and the address, also in quotes or without "url=". */
 function readRefresh(content: string): { delay?: string; next?: string } {
-  const [, delay, ...next] = /^\s*(\d*)[\d.]*[\s;,]+(?:url\s*=\s*)?(?:"([^"]*)|'([^']*)|(.*))/is.exec(content) ?? [];
+  const [, delay, ...next] = /^\s*(\d*)(?:\.[\d.]*)?[\s;,]+(?:url\s*=\s*)?(?:"([^"]*)|'([^']*)|(.*))/is.exec(content) ?? [];
   return delay === undefined ? {} : { delay, next: next.find(Boolean)?.trim() ?? "" };
 }
 
 /** An address ends at a space, or at a comma before one; what follows, up to the next comma, says when it is used. */
 function readSourceSet(value: string): string[] {
-  return [...value.matchAll(/([^\s,]\S*?)(?:,+(?=\s|$)|\s[^,]*|$)/g)].map(([, address = ""]) => address);
+  return [...value.matchAll(/([^\s,]+(?:,+[^\s,]+)*)(?:,+|\s[^,]*|$)/g)].map(([, address = ""]) => address);
 }
+
+const DOUBLE_QUOTED = /"([^"\\\n]*(?:\\.[^"\\\n]*)*)"/.source;
+const SINGLE_QUOTED = /'([^'\\\n]*(?:\\.[^'\\\n]*)*)'/.source;
+/** Comments, other texts and escaped characters are parts too, so that nothing inside them counts. */
+const STYLE_PARTS = new RegExp(
+  [
+    /\/\*.*?(?:\*\/|$)|\\./.source,
+    String.raw`url\(\s*(?:${DOUBLE_QUOTED}|${SINGLE_QUOTED}|(?=[^\s)])([^"'()\s\\]*(?:\\(?:[\da-fA-F]{1,6}\s|.)[^"'()\s\\]*)*))\s*\)`,
+    String.raw`@import\s*(?:${DOUBLE_QUOTED}|${SINGLE_QUOTED})`,
+    `(?<text>${DOUBLE_QUOTED}|${SINGLE_QUOTED})`,
+    /image-set\(|[()]/.source,
+  ].join("|"),
+  "gs",
+);
 
 export function readStylesheet(css: string): string[] {
-  // A comment is read first, so that an address inside it does not count.
-  const matches = css.matchAll(/\/\*.*?(?:\*\/|$)|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|@import\s*["']([^"']+)["']|image-set\(/gs);
-  return [...matches].flatMap((match) =>
-    match[0] === "image-set(" ? readImageSet(css, match.index + match[0].length) : match.slice(1).filter((address) => address !== undefined),
-  );
-}
-
-/** The addresses without "url", as minified styles have them: image-set("/a.png" 1x, "/b.avif" type("image/avif")). */
-function readImageSet(css: string, start: number): string[] {
   const addresses: string[] = [];
-  const parts = /"([^"]*)"|'([^']*)'|[()]/g;
-  parts.lastIndex = start;
-  let depth = 1;
-  while (depth > 0) {
-    const part = parts.exec(css);
-    if (!part) break;
-    if (part[0] === "(") depth += 1;
-    else if (part[0] === ")") depth -= 1;
-    else if (depth === 1) addresses.push(part[1] ?? part[2] ?? "");
+  /** How many brackets are open since that of image-set(). Directly in it a text is an address: image-set("/a.png" 1x). */
+  let depth = 0;
+  for (const part of css.matchAll(STYLE_PARTS)) {
+    if (part[0] === "image-set(" || (part[0] === "(" && depth > 0)) depth += 1;
+    else if (part[0] === ")" && depth > 0) depth -= 1;
+    if (part.groups?.text !== undefined && depth !== 1) continue;
+    const address = part.slice(1).findLast((group) => group !== undefined);
+    if (address !== undefined) addresses.push(undoEscapes(address));
   }
   return addresses;
+}
+
+/** Minified styles write "/a(1).png" as /a\(1\).png; a character can also stand as its number. */
+function undoEscapes(text: string): string {
+  return text.replace(/\\(?:([\da-f]{1,6})\s?|(.))/gis, (_, code?: string, character = "") =>
+    code ? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)) : character,
+  );
 }
 
 function withoutFragment({ origin, pathname, search }: URL): string {

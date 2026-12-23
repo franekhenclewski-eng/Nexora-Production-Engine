@@ -40,7 +40,7 @@ export async function serveFolder(folder: string): Promise<string> {
     const [address = ""] = url.split("?", 1);
     // No ".." leads out of the folder.
     const path = join(folder, join("/", decode(address)));
-    const file = [address.endsWith("/") ? join(path, "index.html") : path, `${path}.html`].find(isFile);
+    const file = (address.endsWith("/") ? [join(path, "index.html")] : [path, `${path}.html`]).find(isFile);
     if (!file && isFile(join(path, "index.html"))) {
       // From the last part alone: the whole address, such as "//en", could name another host.
       response.writeHead(308, { location: `./${address.split("/").at(-1)}/` }).end();

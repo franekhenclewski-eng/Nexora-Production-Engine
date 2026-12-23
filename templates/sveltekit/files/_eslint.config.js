@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["build/", ".svelte-kit/", ".vercel/", ".harness/", "static/"]),
+  globalIgnores(["build/", ".svelte-kit/", ".netlify/", ".vercel/", ".harness/", "static/"]),
   js.configs.recommended,
   tseslint.configs.recommended,
   svelte.configs.recommended,

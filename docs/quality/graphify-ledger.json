@@ -4566,19 +4566,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "bug",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "resolution": "Correct: the whole lock file was left out because of its hashes, and so were its addresses, in which npm keeps the user and password of a registry or of a Git repository. Now only the search by name leaves it out, since packages are named like secrets too; the known forms are searched for in it. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › finds a password in an address of package-lock.json, and takes no hash in it for a secret"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0154",
@@ -4594,19 +4594,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "bug",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "security",
-      "severityLevel": "high",
       "resolution": "Correct: only UTF-16 with the little-endian mark was read. Both byte orders are now read, with their mark or by the zero bytes of Latin letters. A file with other zero bytes is still taken for a binary one. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › reads UTF-16 too, with and without its mark"
-      ]
+      ],
+      "rootCauseCategory": "security",
+      "severityLevel": "high"
     },
     {
       "id": "GF-0155",
@@ -4629,11 +4629,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "The answer to /a/ is 404. path.join keeps the slash at the end, so the second candidate is folder/a/.html, not folder/a.html; asked for real with a.html alone in the folder, /a gives 200 and /a/ gives 404. The test now asks for such an address. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › serveFolder answers as hosts of static sites do"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0156",
@@ -4656,11 +4656,11 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "severityLevel": "medium",
       "resolution": "Intended: a value of spaces alone is taken for a missing one, and every other value is returned as it was set. A password may begin or end with a space, and the loaders of .env files already cut the spaces around a value without quotes. The comment and a test say so now. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › changes no value: a password may begin or end with a space"
-      ]
+      ],
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0157",
@@ -4676,19 +4676,19 @@
       "symbol": null,
       "category": "unknown",
       "severity": "risk",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct: the method was that of the last form seen, also for a button before its form, behind one, or with a form attribute. The method now comes from the form that the button belongs to, wherever that stands; a button without a form does nothing and is no link. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-parts.test.ts › takes the method of a button from its own form, wherever that stands"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0158",
@@ -4704,18 +4704,182 @@
       "symbol": null,
       "category": "unknown",
       "severity": "nit",
-      "blocking": false,
+      "blocking": "unknown",
       "status": "fixed",
       "heads": [
         "2543cc0ad3c9ead9d68793bbcbc10d5f73c0284ef7508e1c2f53a1eb03abb3f5"
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "Correct: the message named a page that computes without end also where the program that waited for the result had ended. It now says which of the two it was. Graphify's gate for this review (review_status for PR #31 at 2543cc0): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-run.test.ts › ends itself when npm is killed while a page computes without end; its last message is read: true"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0159",
+      "title": "A meta refresh of 0.5 seconds is treated as an immediate redirect",
+      "aliases": [],
+      "graphifyKeys": [
+        "63346ccd965d715fab97ff8968afdc77655d16c47a825694898a21c08c14a2e9"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764591"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "A browser does the same: the HTML standard reads the whole seconds only and drops the fraction. Measured in Chromium: a refresh of 0.5 and of 0.9 seconds leaves the page at once, as 0 does, and one of 1.9 after one second. The comment and a test say so now. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads the refresh 0.9; url=/a"
+      ]
+    },
+    {
+      "id": "GF-0160",
+      "title": "A very long run of digits in a meta refresh makes the check slow",
+      "aliases": [],
+      "graphifyKeys": [
+        "b1046f46b07132484bffc6c5d1311f34de1001b47ee0c1f05700447a893abc93"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764625"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "performance",
+      "severityLevel": "low",
+      "resolution": "Correct: \\d* and [\\d.]* shared the digits, so a run of 100,000 without an end took 14 seconds. The fraction now begins with its full stop, and the same run takes no measurable time. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads a refresh of very many digits without delay"
+      ]
+    },
+    {
+      "id": "GF-0161",
+      "title": "Right-to-left pages that overflow to the left are never reported as too wide",
+      "aliases": [],
+      "graphifyKeys": [
+        "31c44d5bd5876f81affe3626d3b0cd44c3156cee5cb81480ad40f414670663d8"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764639"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "The scrollWidth of a page that is written from right to left counts what stands out on its left: in Chromium a box of 2000 px at a width of 360 px gives 2008, and the check reports the page. The trial of the width check now has such a page, which it must report at all four widths in a clone of each variant (npm run check:projects, in CI). Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:tests/example-projects.ts › \"/leftwards\": '<style>html { direction: rtl }</style>"
+      ]
+    },
+    {
+      "id": "GF-0162",
+      "title": "Address ending in \"/\" serves a sibling `.html` file (e.g. `/a/` returns `a.html`) instead of 404 or redirect",
+      "aliases": [],
+      "graphifyKeys": [
+        "b21469d6455cda651b2af6c197acad1b868f289adf8adee3c2156d890ab1fcb0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764644"
+      ],
+      "file": "templates/common/harness/pages.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "medium",
+      "resolution": "The same claim as GF-0155: path.join keeps the slash at the end, so /a/ never led to a.html; it was answered with 404, and a test asks for it. The two cases are now apart in the code, so that it can be seen without knowing path.join. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › serveFolder answers as hosts of static sites do"
+      ]
+    },
+    {
+      "id": "GF-0163",
+      "title": "A complete check of exactly 5,000 addresses is reported as cut short",
+      "aliases": [],
+      "graphifyKeys": [
+        "27df281d3fc11f62b69a600525d8944d8c44132d19dc85c043a45220c22ab01e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764659"
+      ],
+      "file": "templates/common/harness/links.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "Correct: the limit counted as reached also where no address was left. The check now says that it stopped only when it has left out an address. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › does not stop at a site that has just as many addresses as the limit"
+      ]
+    },
+    {
+      "id": "GF-0164",
+      "title": "UTF-16 test never produces CRLF line endings, so the CRLF path it names is untested",
+      "aliases": [],
+      "graphifyKeys": [
+        "4b6ef14da8d9929f59de48ea787e6107cb28066b12d97d977695ae284b908944"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/31#discussion_r5033764667"
+      ],
+      "file": "templates/common/tests/project.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "nit",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "855bb3bc33f5224b83368d5f655f7d2a2ca1ef489086089755e1c670944ff706"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "severityLevel": "low",
+      "resolution": "The text stands in a template literal with \\r\\n written with one backslash each, which JavaScript reads as a carriage return and a line feed; only String.raw or a doubled backslash would keep the letters. So the test does read lines that end with CRLF, in all four forms. Graphify's gate for this review (review_status for PR #31 at 855bb3b): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-parts.test.ts › reads UTF-16 too, with and without its mark"
       ]
     }
   ]

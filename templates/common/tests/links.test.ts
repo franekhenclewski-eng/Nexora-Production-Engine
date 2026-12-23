@@ -138,6 +138,14 @@ describe("checkLinks", () => {
     expect(report.pages).toEqual(["/"]);
   });
 
+  it("does not stop at a site that has just as many addresses as the limit", async () => {
+    const pages = Array.from({ length: MAX_ADDRESSES - 1 }, (_, index) => `/${index}`);
+    const { problems } = await checkLinks({ origin, pages }, async (address) =>
+      address.endsWith(UNKNOWN) ? { status: 404, references: [] } : { status: 200, references: ["/0"], ids: new Set() },
+    );
+    expect(problems).toEqual([]);
+  });
+
   it("still returns every page of the build then, also one that sends its visitors on", async () => {
     const report = await checkLinks({ origin, pages: ["/", "/en"] }, async (address) => {
       if (address === `${origin}/en`) return sendOn("/en/");
@@ -217,9 +225,22 @@ describe("readPage", () => {
     ["0 /a", { redirect: "/a", references: [] }],
     ["5; url=/a", { redirect: undefined, references: ["/a"] }],
     ["5", { redirect: undefined, references: [] }],
+    // As in a browser: 0.9 seconds are none.
+    ["0.9; url=/a", { redirect: "/a", references: [] }],
+    ["1.5; url=/a", { redirect: undefined, references: ["/a"] }],
   ])("reads the refresh %s", (content, expected) => {
     expect(readPage(`<meta http-equiv="Refresh" content="${content}">`)).toMatchObject(expected);
   });
+});
+
+it("reads a refresh of very many digits without delay", () => {
+  expect(readPage(`<meta http-equiv="refresh" content="${"1".repeat(200_000)}">`)).toMatchObject({ redirect: undefined, references: [] });
+});
+
+it("reads very long styles and lists of pictures without delay", () => {
+  for (const part of ["url(", "url( ", "url(\\", '\\"', "image-set("]) expect(readStylesheet(part.repeat(50_000))).toEqual([]);
+  expect(readStylesheet(`url(${" ".repeat(200_000)}`)).toEqual([]);
+  expect(readPage(`<img srcset="/a.png 1x${",".repeat(200_000)}/b.png 2x">`).references).toEqual(["/a.png", "/b.png"]);
 });
 
 it("reads addresses from where <base> says", async () => {
@@ -228,8 +249,8 @@ it("reads addresses from where <base> says", async () => {
 });
 
 it("knows #TOP, and ids that hold a percent sign", async () => {
-  const links = `<a href="#TOP">x</a><a href="#a%20b">y</a><a href="#100%">z</a>`;
-  const { problems } = await check({ "/": `${links}<i id="a%20b"></i><i id="100%"></i>` });
+  const links = `<a href="#TOP">x</a><a href="#a%20b">y</a><a href="#100%">z</a><a href="#50%-żółć">w</a>`;
+  const { problems } = await check({ "/": `${links}<i id="a%20b"></i><i id="100%"></i><i id="50%-żółć"></i>` });
   expect(problems).toEqual([]);
 });
 
@@ -281,5 +302,10 @@ it("reads the addresses in styles and in <noscript>", () => {
   const pictures = `a{b:image-set("/a.png" 1x,'/b.avif' 2x type("image/avif"),url("/c.png") 3x)}@import"/d.css";e{f:"/no.png"}`;
   expect(readStylesheet(pictures)).toEqual(["/a.png", "/b.avif", "/c.png", "/d.css"]);
   expect(readStylesheet(`/* image-set("/no.png") */a{b:image-set(linear-gradient(red,blue) 1x)}c{d:image-set("/a.png"`)).toEqual(["/a.png"]);
+  // As the build minifies them.
+  const minified = String.raw`a{b:url(/a\(1\).png)}c{d:url("data:,<a b=\"url(#c)\">")}e{f:image-set(url(/g\(1\).png) 1x,"/h\"i.png" 2x)}`;
+  expect(readStylesheet(minified)).toEqual(["/a(1).png", 'data:,<a b="url(#c)">', "/g(1).png", '/h"i.png']);
+  expect(readStylesheet(String.raw`a{b:url(/zdj\119 cia.png)}`)).toEqual(["/zdjęcia.png"]);
+  expect(readStylesheet(String.raw`.a\"b:before{content:"/*"}c{d:url("/e f.png")}`)).toEqual(["/e f.png"]);
   expect(readStylesheet(`/* url(/no.png) */a{b:url("/*.png")}/* url(/no.png)`)).toEqual(["/*.png"]);
 });

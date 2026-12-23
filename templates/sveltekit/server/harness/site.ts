@@ -12,7 +12,8 @@ export const buildFolders = ["build", ".svelte-kit/output"];
 
 /** Runs the server that @sveltejs/adapter-node has written. Another adapter writes another one. */
 export async function startSite(): Promise<Site> {
-  refuseBasePath((await resolveConfig({}, "serve")).base);
+  // The last two are those of a build. Without them Vite sets NODE_ENV to "development", also for the server below.
+  refuseBasePath((await resolveConfig({}, "serve", "production", "production")).base);
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -20,7 +21,11 @@ export async function startSite(): Promise<Site> {
   Object.assign(process.env, loadEnv("production", ".", ""), { ORIGIN: origin });
   const { handler } = (await import(pathToFileURL(resolve("build/handler.js")).href)) as { handler: RequestListener };
   server.on("request", handler);
-  // This server answers a built page without the ".html" of its file.
-  const built = pagesIn("build/prerendered").map((page) => page.replace(/\.html$/, ""));
+  // This server answers a built page without the ".html" of its file, unless that belongs to its address.
+  const built: string[] = [];
+  for (const page of pagesIn("build/prerendered")) {
+    const address = page.replace(/\.html$/, "");
+    built.push((await fetch(origin + address, { signal: AbortSignal.timeout(30_000) })).ok ? address : page);
+  }
   return { origin, pages: [...built, ...pagesIn("build/client")] };
 }

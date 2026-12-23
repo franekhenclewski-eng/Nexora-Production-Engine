@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["dist/", ".astro/", ".harness/", "public/"]),
+  globalIgnores(["dist/", ".astro/", ".netlify/", ".vercel/", ".harness/", "public/"]),
   js.configs.recommended,
   tseslint.configs.recommended,
   astro.configs.recommended,
