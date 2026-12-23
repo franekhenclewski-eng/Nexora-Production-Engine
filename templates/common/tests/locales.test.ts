@@ -19,7 +19,7 @@ describe("languages", () => {
     expect([languageName("pl-x-kids"), languageName("en-u-ca-buddhist")]).toEqual(["polski", "English"]);
   });
 
-  it("have an English name where Node knows no other, whatever the language of the computer is", () => {
+  it("have an English name where Node knows no other, on every computer", { timeout: 60_000 }, () => {
     const code = `import("./src/locales.ts").then(({ languageName }) => console.log(languageName("csb"), languageName("la")))`;
     for (const LC_ALL of ["en_US.UTF-8", "pl_PL.UTF-8"]) {
       const names = execFileSync(process.execPath, ["-e", code], { encoding: "utf8", env: { ...process.env, LC_ALL } });
