@@ -221,7 +221,7 @@ describe("ordinary texts are no credentials", () => {
     // The service a key is for, a slogan that says so, requirements, steps of a form.
     "API key: Mailchimp", "API keys: Stripe, PayU", "Klucze API: Baselinker, InPost", "Klucze API:\n- Mailchimp\n- InPost", "Klucz licencyjny: Windows 11 Pro", "Access token: JWT, 15 min",
     "Nasze hasło: Świeżość", "Hasło w nagłówku: Remonty", "Hasło (slogan): Ciepło", "Rabat na hasło: Wiosna", "Hasło na stronę: #Smak2026", "Hasło główne: Smacznie", "Hasło na stronę: Otwieramy 1.03.2026!",
-    "Hasło: co najmniej 8 znaków", "Hasło: maks. 20 znaków", "Hasło: podstawowe", "Password: SSO", "Password: length 12", "Login: e-mail, hasło: PESEL", "email: string, password: string",
+    "Hasło: co najmniej 8 znaków", "Hasło: maks. 20 znaków", "Hasło: podstawowe", "Password: SSO", "Password: length 12", "Login: e-mail, hasło: PESEL", '"password": {\n  "type": "string",\n  "minLength": 8\n}', "email: string, password: string",
     "Rejestracja: e-mail → hasło → weryfikacja", "Enter e-mail → enter password → dashboard",
     "Hasło - wymagane", "Password – case-sensitive", "Password – visible/hidden", "Password - masked", "Hasło - ukryte", "Hasło do galerii - automatyczne", "Password email: automatic", "Hasło e-mail: szablon", "Hasło klienta: generowane", "Hasło serwera: KeePass", "Password - unchanged", "Password: auto-generated", "Password: any", "Password: n.d.", "Hasło do FTP: niepotrzebne", "Hasło do hostingu: mailem", "Hasło: losowe", "Nowe hasło: potwierdzenie",
     "Konto na Behance: KlonStudio24", "Konto Patreon: KlonStudio24", "Konto na GitLabie: KlonDev2026", "Rejestracja → hasło → panel klienta", "Rejestracja --> hasło --> panel klienta",

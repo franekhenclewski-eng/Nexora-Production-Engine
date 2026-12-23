@@ -448,6 +448,21 @@ describe("a run that fails", () => {
     expect(leftovers()).toEqual([]);
   });
 
+  it("leaves the logs of the last run also when its own cannot be moved to their place", async () => {
+    const failing = (text: string) =>
+      refusal(make("acme", async (workspace) => (await workspace.run("echo", [text], { timeoutMs: 30_000, log: text }), Promise.reject(new Error("broken")))));
+    const { results = "" } = await failing("one");
+    const refuse = (): never => {
+      throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+    };
+    Object.assign(beforeRename, { to: results, run: refuse });
+    expect(await failing("two")).toMatchObject({ code: "BUILD_FAILED", results: undefined, message: 'The project "acme" was not created: broken' });
+    expect(tree(results)).toEqual(["one.log one\n"]);
+    expect(leftovers()).toEqual([]);
+    expect((await failing("three")).results).toBe(results);
+    expect(tree(results)).toEqual(["three.log three\n"]);
+  });
+
   it("frees the space of its project before it writes its logs", async () => {
     let project = "";
     const existed: boolean[] = [];

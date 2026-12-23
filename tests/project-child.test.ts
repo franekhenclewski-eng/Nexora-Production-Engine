@@ -187,6 +187,36 @@ describe("redaction", () => {
     }
   });
 
+  it("takes out an indented list only up to its end, whatever the output says below it", () => {
+    const page = (label: string, button: string): string => `    Received string:    "\n      ${label}\n      ${button}\n    "`;
+    const rest = [
+      "    Timeout: 5000ms", "", "    Call log:", "      - waiting for locator('form')", "", "    > 14 |   await expect(form).toHaveText(\"x\");",
+      "        at /home/jan/p/tests/pages.spec.ts:14:38", "", "  1 failed", "  Error: 3 pages have broken links: /kontakt/ -> /oferta/",
+    ].join("\n");
+    for (const [label, button] of [["Password:", "Submit"], ["Hasło:", "Zaloguj"]] as const) {
+      expect(redact(`${page(label, button)}\n${rest}`, [])).toBe(`    Received string:    "\n[redacted]\n[redacted]\n[redacted]\n${rest}`);
+    }
+    expect(redact(`Hasła:\n  - ${["Zima", "2026!"].join("")}\n  - jan\n  - ola\n- 1 failed`, [])).toBe("[redacted]\n[redacted]\n[redacted]\n[redacted]\n- 1 failed");
+    // Indented below the label: up to an empty line, or to one that is indented less than the first entry.
+    const list = `Hasła:\n    jan\n    ${["Zima", "2026!"].join("")}\n      FTP\n    ola`;
+    for (const end of ["\n    at x (a.ts:1:2)", "  /kontakt/ is broken", "\n    - 1 failed"]) {
+      expect(redact(`${list}\n${end}\n    cause`, [])).toBe(`${Array(5).fill("[redacted]").join("\n")}\n${end}\n    cause`);
+    }
+  });
+
+  it("takes out a list that begins beside its label only where the next lines look the same", () => {
+    const [first, second] = ["Zima", "Lato"].map((season) => `${season}2026!`) as [string, string];
+    expect(redact(`Passwords: jan: ${first}\nola: ${second}\nbuilt in 3 s\nerror: x`, [])).toBe("[redacted]\n[redacted]\nbuilt in 3 s\nerror: x");
+    expect(redact(`Passwords: ${first}\nerror: x`, [])).toBe("Passwords: [redacted]\nerror: x");
+    expect(redact(`Passwords: jan: ${first}\n\nerror: x`, [])).toBe("Passwords: [redacted]\n\nerror: x");
+    expect(redact(`Passwords: jan: ${first}\nbuilt in 3 s\nerror: x`, [])).toBe("Passwords: [redacted]\nbuilt in 3 s\nerror: x");
+    expect(redact(`${["Password", first].join(": ")}\nerror: x`, [])).toBe("Password: [redacted]\nerror: x");
+    const json = (name: string, value: unknown): string => JSON.stringify({ [name]: value, port: 1 }, null, 2);
+    for (const value of [[first, second], { jan: first, ola: second }]) {
+      expect(redact(json("passwords", value), [])).toBe(`{\n[redacted]\n[redacted]\n[redacted]\n  ${Array.isArray(value) ? "]" : "}"},\n  "port": 1\n}`);
+    }
+  });
+
   it("takes out every password of a table", () => {
     expect(redact("Service\tPassword\nFTP\tZima2026!\nWWW\tLato2026!\n\nend", [])).toBe("Service\tPassword\n[redacted]\n[redacted]\n\nend");
   });
@@ -211,8 +241,25 @@ describe("redaction", () => {
     [["token", "abcdefgh"].join(":"), "token:[redacted]"],
     ["curl -u user:hunter2222 https://x.example", "[redacted]"],
     ["sshpass -p hunter2222 ssh x", "[redacted]"],
-  ])("leaves what stands around a secret whose end is known: %j", (text, clean) => {
+    [`{"password":"abc123xyz","port":1} refused: port 1 is in use`, `{"password":[redacted],"port":1} refused: port 1 is in use`],
+    [["login(password", "'abc 123') failed: port 1 is in use"].join("="), "login(password=[redacted]) failed: port 1 is in use"],
+  ])("leaves what stands around a secret whose end is known, also when it is redacted again: %j", (text, clean) => {
     expect(redact(text, [])).toBe(clean);
+    expect(redact(clean, [])).toBe(clean);
+  });
+
+  it("takes out what follows directly after a known value in a password", () => {
+    expect(redact(["password", "made-up-value-long"].join("="), ["made-up-value"])).toBe("password=[redacted]");
+  });
+
+  it("leaves what follows a message that only mentions the first line of a private key", () => {
+    const [begin, end] = ["BEGIN", "END"].map((word) => `-----${word} ${"PRIVATE"} KEY-----`) as [string, string];
+    const rest = "  at load (src/key.ts:3:1)\nnpm error code 1\nTS2304: cannot find name x";
+    expect(redact(`Error: the key must begin with "${begin}"\n${rest}`, [])).toBe(`Error: the key must begin with "[redacted]"\n${rest}`);
+    const body = ["QUJDx1y2".repeat(8), "QUJDx1y2".repeat(3)];
+    for (const lines of [body, body.map((line) => `  ${line}`)]) expect(redact([begin, ...lines, "", rest].join("\n"), [])).toBe(`[redacted]\n\n${rest}`);
+    expect(redact(`"${[begin, ...body].join("\\n")}`, [])).toBe('"[redacted]');
+    expect(redact(`must begin with "${begin}"\n${rest}\n${[begin, ...body, end].join("\n")}\nb`, [])).toBe(`must begin with "[redacted]"\n${rest}\n[redacted]\nb`);
   });
 
   it.each([" ", " RSA ", " OPENSSH ", " PGP "])("takes out a private key of the kind %j, whole or without its beginning", (kind) => {
@@ -250,7 +297,7 @@ describe("redaction", () => {
   });
 
   it("takes no long time for a line without an end", () => {
-    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer ", "/", "/a", "/token", "hasło1\n", "hasło:\n- a1!b\n", "- a: b1!\n", "a / ", "npm error "]) {
+    for (const part of ["a", "a.", "a\n", "QUJD\n", "token", "A_", "A_KEY", "https://", "://a:", "://a@", "password=\"", "password='\\", "login ", ",pwd\n", "authorization: ", `-----BEGIN A ${"PRIVATE"} KEY-----`, "\u001b[1", "\u001b]", "password= ", "sk-a", "eyJ", "bearer ", "/", "/a", "/token", "hasło1\n", "hasło:\n- a1!b\n", "hasła: a: b1!\n", "hasło:\n  a1!b\n", "- a1!\n\n", "  a\n a\n", "a.ts", "a.ts:1:2", "- a: b1!\n", "a / ", "npm error "]) {
       // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.
       const start = process.cpuUsage();
       redact(part.repeat(131_072 / part.length), []);
@@ -287,6 +334,14 @@ describe("redaction", () => {
       "SyntaxError: Unexpected token: operator (>)",
       "SyntaxError: Unexpected token: heading2",
       "design-tokens: compiled in 3 ms",
+      "src/lib/password.ts(12,3): error TS2304: Cannot find name 'x'.",
+      "src/lib/password.ts:12:3 - error TS2322: Type 'string' is not assignable to type 'number'.",
+      "src/components/Password.astro:12:3 - error ts(2322): Type x",
+      "src/api_key.ts:12:3 - error TS2304: Cannot find name 'x'.",
+      "    at reset (/p/src/lib/password.ts:12:3)",
+      "  1) [chromium] › tests/password.spec.ts:12:3 › reset › sends a mail",
+      "file:///home/jan/p/src/password.mjs:12",
+      "dist/_astro/password.CkT9aB2x.js   4.51 kB | gzip: 2.10 kB",
     ].join("\n");
     expect(redact(text, [])).toBe(text);
   });
@@ -360,13 +415,14 @@ describe("running a program", { timeout: 60_000 }, () => {
   });
 
   it("does not show half a secret where the middle of a line or its beginning was left out", async () => {
-    // At each step the cut stands at another place of the token.
+    // At each step the cut stands at another place of the token, and once below a label whose value may be on the next two lines.
     const filled = (length: number): string => "x ".repeat(length).slice(0, length);
     const lines = `${filled(999)}\n`.repeat(55);
     for (let shift = 3; shift < TOKEN.length; shift += 9) {
       const middle = `${filled(8192 - shift - 1)} ${TOKEN} ${filled(100_000)} ${TOKEN} ${filled(16_384 - TOKEN.length + shift - 2)}\n`;
       const beginning = `${TOKEN} ${filled(65_536 + shift - TOKEN.length - 2 - lines.length)}\n${lines}`;
-      for (const [text, note] of [[middle, "[a part of this line was left out]"], [beginning, "[the beginning was left out]"]] as const) {
+      const part = "[a part of this line was left out]";
+      for (const [text, note] of [[middle, part], [`Hasło:\n${["Zima", "2026!"].join("")}${middle.slice(9)}`, part], [beginning, "[the beginning was left out]"]] as const) {
         writeFileSync(join(project, "text"), text);
         const output = await print('require("node:fs").readFileSync("text")');
         expect(output.includes(note)).toBe(true);

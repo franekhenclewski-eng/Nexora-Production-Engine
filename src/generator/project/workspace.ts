@@ -276,8 +276,8 @@ function publish(root: string, slug: string, planDigest: string, project: string
 
 /**
  * Puts the logs of a run in place of those of the last run of the slug. Those stay when the run has no log, and also when
- * its logs cannot all be written: they are written to a new folder in `own` first. When a program of the project has put a
- * link on the way there, nothing is kept.
+ * its logs cannot all be written or moved: they are written to a new folder in `own` first, and the earlier ones wait there.
+ * When a program of the project has put a link on the way there, nothing is kept.
  */
 function keepResults(logs: ReadonlyMap<string, string>, own: string, state: string, slug: string): string | undefined {
   if (logs.size === 0) return undefined;
@@ -286,8 +286,14 @@ function keepResults(logs: ReadonlyMap<string, string>, own: string, state: stri
     const written = mkdtempSync(join(own, "logs-"));
     for (const [name, text] of logs) writeFileSync(join(written, `${name}.log`), text);
     const target = join(makeFolder(join(state, "results")), slug);
-    remove(target);
-    renameSync(written, target);
+    const earlier = entryAt(target) === undefined ? undefined : join(own, "earlier");
+    if (earlier !== undefined) renameSync(target, earlier);
+    try {
+      renameSync(written, target);
+    } catch (error) {
+      if (earlier !== undefined) renameSync(earlier, target);
+      throw error;
+    }
     return target;
   } catch {
     // They only help to find a cause; the outcome of the run is the same without them.
