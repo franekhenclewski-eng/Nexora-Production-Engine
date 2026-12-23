@@ -25,6 +25,7 @@ export const PAYMENT_PROVIDER_TERMS = [
   "paddle",
   "lemon squeezy",
   "lemonsqueezy",
+  "checkout.com",
   "checkout com",
   "worldpay",
   "sumup",
@@ -96,6 +97,7 @@ const SAME_PROVIDER: Readonly<Record<string, string>> = {
   "via crisp": "crisp chat",
   "przez crisp": "crisp chat",
   ga4: "google analytics",
+  "google analytics 4": "google analytics",
 };
 
 /** Canonical id of the provider a keyword stands for: "mailchimp*" gives "mailchimp". */

@@ -1046,15 +1046,15 @@ const NAMED_LANGUAGES: ReadonlyMap<string, string> = new Map([
 
 /**
  * What a hosting must run where the plan has no framework that says so: the language the client names ("PHP and MySQL"),
- * the one a shop or CMS runs on ("PrestaShop") or its own name ("Strapi"), and the whole text when it names something
- * unknown ("TYPO3"). Empty for other known tools ("TypeScript and Tailwind CSS"), for a CMS that needs no server
- * ("Sanity"), and for a text that the preferred-stack-unclear gap asks about.
+ * the one a shop or CMS runs on ("PrestaShop") or its own name ("Strapi"), and, where the site needs a server, the whole
+ * text when it names something unknown ("TYPO3"). Empty for other known tools ("TypeScript and Tailwind CSS"), for a CMS
+ * that needs no server ("Sanity"), and for a text that the preferred-stack-unclear gap asks about.
  */
-export function unsettledNeeds(stack: StackFramework): string[] {
+export function unsettledNeeds(stack: StackFramework & Pick<StackRecommendation, "runtime">): string[] {
   const { alternatives, asks, refusedTools } = readStack(stack.framework);
   if (asks || frameworkProfiles(stack).length > 0) return [];
   return [
-    ...(stackWords(stack.framework).kinds.includes("?") ? [stack.framework] : []),
+    ...(stack.runtime === "server" && stackWords(stack.framework).kinds.includes("?") ? [stack.framework] : []),
     ...[...NAMED_LANGUAGES]
       .filter(([word]) => containsTerm(stack.framework, [word]) && !refusedTools.some((tool) => containsTerm(tool, [word])))
       .map(([, language]) => language),

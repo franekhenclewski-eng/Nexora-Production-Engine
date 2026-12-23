@@ -186,7 +186,8 @@ the text open, so an unusual wording costs a question and never gives a wrong id
 that turns the meaning round in some combination ("from", "for", "current", "domain") must not be added. What such a text
 shows in everyday use may be a spelling of its own instead ("AWS S3", "own VPS"). `null` means "not settled", not "none
 wanted", and the integration step confirms the provider with the client before it is used, as the deployment step confirms
-the hosting. The lists and the wordings that need them are in `tests/fixtures/hosting-and-provider-wordings.yaml`.
+the hosting. The lists are in `src/stack/hosting.ts` and `src/dependencies/services.ts`, the wordings that need them in
+`tests/fixtures/hosting-and-provider-wordings.yaml`.
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
 keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
@@ -367,13 +368,16 @@ briefs gave the same plans.
   text open.
 
   The `hosting-conflict` gap blocks only when `constraints.hosting` settles on a host that certainly runs no server and the
-  client himself needs one: the brief gives the project type of a shop or a web application, or a feature is plainly a shop
-  ("Online shop"). It never blocks when `constraints.mustUse` or `constraints.preferredStack` names anything but payment
-  providers and front-end frameworks, or the purpose, a feature or the notes name a known platform: that may be what serves
-  the part. In every other case where the hosting may not run a planned server it asks one question: about logins and
-  payments, which may be links, about a host it does not know or that a text leaves open, about a back end in another
-  language and about a framework whose needs the engine does not know ("TYPO3", "Strapi"). For a static site it asks nothing,
-  unless the hosting is a platform that only hosts what is built in it ("Wix") and the site is not.
+  client himself needs one: the brief gives the project type of a shop or a web application, or a feature is a shop. Anything
+  that may serve that part elsewhere turns the block into a question: an entry of `constraints.mustUse` or
+  `constraints.preferredStack` that is no payment provider or front-end framework; a shop, login or payment feature that says
+  more than the plain thing ("Shop via Ecwid", "Card payments"); a custom feature; any notes; and a word such as "back end",
+  "API", "server" or the name of a known host or platform in the purpose or a feature. Still missed is a service the engine does
+  not know that only the purpose or another known feature names ("Shop built with Snipcart", "Gallery of our Ecwid products").
+  In every other case where the hosting may not run a planned server it asks one question: about logins and payments, which
+  may be links, about a host it does not know or that a text leaves open, about a back end in another language and about a
+  platform whose needs the engine does not know ("Strapi"). For a static site it asks nothing, unless the client names a server
+  language or such a platform, or the hosting is a platform that only hosts what is built in it ("Wix") and the site is not.
 
   Not checked: a host named in `constraints.preferredStack` ("Next.js on Vercel"); the hosting of a separate CMS or shop back
   end (Strapi or a required PrestaShop behind Next.js); and another hosting given for a site that is built in a site builder.

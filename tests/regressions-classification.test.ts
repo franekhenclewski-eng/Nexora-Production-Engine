@@ -161,12 +161,24 @@ describe("an account on a social network is not a user account of the site", () 
     ["Facebook and Instagram accounts", "custom"],
     ["Our accounts on LinkedIn, YouTube & TikTok", "custom"],
     ["Account on Pinterest", "custom"],
+    ["Nasze konta w social mediach", "page"],
+    ["Konto firmowe na Facebooku", "custom"],
+    ["Footer with Facebook and Instagram accounts", "custom"],
     // Accounts of the site beside or through one stay.
     ["Login with Facebook account", ["user-accounts"]],
     ["Rejestracja przez konto Facebook", ["user-accounts"]],
     ["Konto klienta i konto na Facebooku", ["user-accounts"]],
     ["Accounts and social media links", ["user-accounts"]],
     ["Create an account with Facebook", ["user-accounts"]],
+    ["Authentication via Facebook account", ["user-accounts"]],
+    ["Uwierzytelnianie przez konto Facebook", ["user-accounts"]],
+    ["Access to materials with a LinkedIn account", ["user-accounts"]],
+    ["Comments with an Instagram account", ["user-accounts"]],
+    ["Members vote with their Facebook account", ["user-accounts"]],
+    ["Comment with your Facebook account", ["user-accounts"]],
+    ["Access through LinkedIn account", ["user-accounts"]],
+    ["Comments using Facebook account", ["user-accounts"]],
+    ["Users can use their Facebook account", ["user-accounts"]],
   ])("%s -> %j", (source, expected) => {
     expect(kindOf(classify(source))).toEqual(expected);
   });

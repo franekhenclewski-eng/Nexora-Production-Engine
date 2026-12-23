@@ -331,7 +331,7 @@
     project: {name: Larch & Loam, purpose: Online shop for garden pots.}
     goals: {primaryOutcome: More online orders}
     audience: {primary: Hobby gardeners, regions: [Ireland]}
-    features: [Online shop, Card payments, Contact form]
+    features: [Online shop, Online payments, Contact form]
     constraints: {hosting: GitHub Pages, mustUse: [Stripe]}
 - id: 35-pl-logowanie-na-hostingu-wspoldzielonym
   kind: hosting against the stack

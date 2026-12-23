@@ -1181,10 +1181,12 @@ const SOCIAL_ACCOUNT_TERMS = [
   ...["social", "social media", ...SOCIAL_NETWORKS].map((network) => `${network} account*`),
   ...["social media", ...SOCIAL_NETWORKS].flatMap((network) => [`account on ${network}`, `accounts on ${network}`]),
   ...SOCIAL_NETWORKS.flatMap((network) => [`konto ${network}*`, `konto na ${network}*`, `konta na ${network}*`]),
-  "konto w mediach spolecznosciowych",
-  "konta w mediach spolecznosciowych",
+  ...SOCIAL_NETWORKS.map((network) => `konto firmowe na ${network}*`),
+  ...["w mediach spolecznosciowych", "w social media*"].flatMap((place) => [`konto ${place}`, `konta ${place}`]),
   "konta spolecznosciowe",
 ] as const;
+/** The account is a way into the site there ("Comments with a Facebook account", "Dostęp przez konto LinkedIn"). */
+const SOCIAL_SIGN_IN_TERMS = ["with a", "with an", "with their", "with your", "via", "through", "using", "use", "przez"] as const;
 
 /**
  * Social networks, marketplaces and review sites: "Find us on Etsy" or "Find us on TripAdvisor" is
@@ -3027,6 +3029,7 @@ function matchCapabilities(feature: string): Capability[] {
 
   if (
     matched.has("user-accounts") &&
+    !containsTerm(feature, SOCIAL_SIGN_IN_TERMS) &&
     !containsTerm(removeTerms(feature, SOCIAL_ACCOUNT_TERMS), CAPABILITY_KEYWORDS["user-accounts"])
   ) {
     matched.delete("user-accounts");

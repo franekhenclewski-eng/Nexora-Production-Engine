@@ -25,7 +25,7 @@ settles:
     autopay: [Autopay (Blue Media)]
     paddle: [Paddle]
     square: [Payments with Square]
-    checkout-com: [Checkout com]
+    checkout-com: [Checkout com, "Payments: Checkout.com"]
   booking:
     calendly: [Online booking with Calendly, Scheduling on Calendly, Bookings via Calendly]
     cal-com: [Booking via Cal.com]
@@ -39,7 +39,7 @@ settles:
     crisp-chat: [Live chat via Crisp, crisp.chat]
     tidio: ["Czat na żywo: Tidio"]
   analytics:
-    google-analytics: [GA4 analytics, "Analityka: Google Analytics"]
+    google-analytics: [GA4 analytics, Analytics (Google Analytics 4), "Analityka: Google Analytics"]
     matomo: ["Statystyki, Matomo"]
 open:
   hosting:
@@ -221,6 +221,7 @@ open:
     - Shop with paddle rackets and card payments
     - Online paddle booking, payments
     - ❌ Stripe
+    - S̶t̶r̶i̶p̶e̶
     - "!Stripe"
     - Stripe → PayU
     - Stripe...

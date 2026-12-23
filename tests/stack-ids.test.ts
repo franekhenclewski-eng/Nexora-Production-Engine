@@ -386,6 +386,7 @@ describe("the hosting-conflict gap", () => {
     ["the same in Polish", plan({ hosting: "hosting statyczny" }, ["Sklep internetowy"])],
     ["the project type of a shop", typed("e-commerce", { hosting: "GitLab Pages" })],
     ["the project type of a web application", typed("web-application", { hosting: "S3" })],
+    ["everything else is plain", plan({ hosting: "GitHub Pages" }, ["Online shop with checkout", "Customer accounts", "Online payments", "Blog", "About us"])],
     ["a payment provider and the framework beside it", plan({ hosting: "GitHub Pages", mustUse: ["Stripe"], preferredStack: "Next.js" }, SHOP_ONLY)],
   ])("blocks when the client himself needs a server and the hosting has none: %s", (_, made) => {
     const found = gap(made, "hosting-conflict");
@@ -406,7 +407,7 @@ describe("the hosting-conflict gap", () => {
       "Panel klienta (link)", "Logowanie do dziennika elektronicznego (link)", "Pricing with sign up button to our app",
       "Link to the existing customer portal", "Link to our online shop", "Webshop (separate Shopify store)",
       "Online shop hosted elsewhere", "Przekierowanie do sklepu internetowego", "Sklep zewnętrzny", "Sklep Allegro",
-      "Online donations by card",
+      "Online donations by card", "Online payments", "Customer accounts",
       "Donation button (PayPal)", "Stripe payment link", "Online shop with card payments",
     ].map((feature): [string, ProjectPlan] => [feature, plan({ hosting: "GitHub Pages" }, ["Contact form", feature])]),
     ...[
@@ -423,25 +424,40 @@ describe("the hosting-conflict gap", () => {
       `${preferredStack} as preferred stack`,
       plan({ hosting: "GitHub Pages", preferredStack }, SHOP_ONLY),
     ]),
-    ["a type beside a shop on another platform", typed("e-commerce", { hosting: "GitHub Pages" }, ["Webshop (separate Shopify store)"])],
-    ["a type beside a purpose with another platform", typed("e-commerce", { hosting: "GitHub Pages" }, ["Blog"], "Front end of our Shopify store")],
+    ...[
+      ["Webshop (separate Shopify store)"], ["Online shop via Ecwid"], ["Snipcart cart and checkout"],
+      ["Sklep przez Ecwid", "Galeria"], ["Product catalogue", "Link to our Allegro shop"], ["Online shop hosted elsewhere"],
+      ["Online shop", "Payments via Snipcart"], ["Sklep internetowy", "Koszyk i płatności przez Snipcart"],
+      ["Online shop", "Back end on our own server"], ["Sklep internetowy", "Backend na osobnym serwerze VPS"],
+      ["Online shop", "API hosted on Render"], ["Online shop", "Back end on Netlify"], ["Online shop", "Blog from a headless CMS"],
+    ].map((features): [string, ProjectPlan] => [`a shop with ${features.join(", ")}`, typed("e-commerce", { hosting: "GitHub Pages" }, features)]),
+    ...[
+      ["Single-page app using our existing REST API"], ["Front end for our API"], ["Dashboard with data from Supabase"],
+      ["Calculator running fully in the browser, no server"], ["Login through Firebase Auth", "Data in Firestore"],
+      ["Supabase back end", "Task list"], ["Panel klienta, API na naszym serwerze"], ["Search over our back-end"],
+    ].map((features): [string, ProjectPlan] => [`an application with ${features.join(", ")}`, typed("web-application", { hosting: "GitHub Pages" }, features)]),
+    ...[
+      "Shop built in Shopify", "Shop whose back end runs already", "Sklep, backend działa już", "Front-end of our shop",
+      "Frontend sklepu", "Headless shop", "Static site for our existing shop API", "Shop on our office server",
+      "Sklep na naszym serwerze", "Shop hosted by Ecwid", "Shop that runs on Netlify",
+    ].map((purpose): [string, ProjectPlan] => [`the purpose "${purpose}"`, typed("e-commerce", { hosting: "GitHub Pages" }, ["Blog"], purpose)]),
     ["a server framework on its own", typed("web-application", { hosting: "Netlify", preferredStack: "WordPress" })],
   ])("only asks when the need for a server is not certain or may be met elsewhere: %s", (_, made) => {
     expect(gap(made, "hosting-conflict")).toMatchObject({
       severity: "important",
       question: expect.stringMatching(
-        / cannot run the planned site\. .* Does that part stand elsewhere, is it only a link, or is another hosting meant\?$/,
+        / cannot run the planned site\. The plan builds .*, which needs .*server\. Does that part stand elsewhere, is it only a link, or is another hosting meant\?$/,
       ) as string,
       assumption: expect.stringContaining("It is not assumed that") as string,
     });
     expect(made.blockingQuestions.filter((question) => question.includes("cannot run"))).toEqual([]);
   });
 
-  it("a platform named in the notes only asks", () => {
-    const brief = plan({ hosting: "GitHub Pages" }, SHOP_ONLY).brief;
-    const severity = (notes: string) => gap(buildPlan({ ...brief, notes }, options), "hosting-conflict")?.severity;
-    expect(severity("Our store runs on Shopify.")).toBe("important");
-    expect(severity("Please keep it simple.")).toBe("blocking");
+  it("only asks when there are notes, which may say anything", () => {
+    const { brief } = plan({ hosting: "GitHub Pages" }, SHOP_ONLY);
+    for (const notes of ["Our store runs on Shopify.", "The shop itself is an Ecwid widget.", "Backend działa już na naszym serwerze."]) {
+      expect(gap(buildPlan({ ...brief, notes }, options), "hosting-conflict")?.severity, notes).toBe("important");
+    }
   });
 
   it("a host of constraints.mustUse only asks", () => {
@@ -460,7 +476,9 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "home.pl", preferredStack: "Hugo" }, ACCOUNTS, "needs a server"],
     [{ hosting: "shared hosting", preferredStack: "Next.js with Laravel" }, ACCOUNTS, "needs a PHP server and a Node.js server"],
     // The engine does not know what the framework needs, or the client names only a language, a shop or a CMS.
-    [{ hosting: "home.pl", preferredStack: "TYPO3" }, ["Contact form"], "The plan builds TYPO3, which may need a server of its own"],
+    [{ hosting: "Vercel", preferredStack: "TYPO3" }, ACCOUNTS, "The plan builds TYPO3 with user-accounts, which may need a server of its own"],
+    [{ hosting: "shared hosting", preferredStack: "Node.js" }, ["Contact form"], "may need a server of its own"],
+    [{ hosting: "GitHub Pages", preferredStack: "PHP and MySQL" }, ["Contact form"], "may need a server of its own"],
     [{ hosting: "Vercel", preferredStack: "PrestaShop" }, SHOP, "may need a server of its own"],
     [{ hosting: "Cloudflare Pages", preferredStack: "PHP and MySQL" }, ["Contact form"], "may need a server of its own"],
     [{ hosting: "Vercel", preferredStack: "Strapi" }, ["Blog"], "may need a server of its own"],
@@ -480,7 +498,7 @@ describe("the hosting-conflict gap", () => {
 
   it.each<[Constraints, string[], string]>([
     [{ hosting: "Wix" }, ["Contact form"], "Wix"],
-    [{ hosting: "Squarespace Business plan" }, ["Contact form"], "Squarespace"],
+    [{ hosting: "Hosting: Squarespace (Pro plan)" }, ["Contact form"], "Squarespace"],
     [{ hosting: "WordPress.com" }, ACCOUNTS, "WordPress.com"],
     [{ hosting: "Shopify", preferredStack: "Next.js + Shopify" }, SHOP, "Shopify"],
   ])("asks when the hosting is a platform the site is not built in: %j with %j", (constraints, features, platform) => {
@@ -507,7 +525,18 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "home.pl" }, ["Contact form"]],
     [{ hosting: "static hosting on our server" }, ["Contact form"]],
     [{ hosting: "GitHub Pages", preferredStack: "SvelteKit" }, ["Contact form"]],
+    // Also not for a stack the engine does not know, for which the generator asks.
+    ...["HTML, CSS, JS", "statyczny HTML", "HTML5 + Bootstrap", "JAMstack", "Docusaurus", "dowolny", "TYPO3"].map(
+      (preferredStack): [Constraints, string[]] => [{ hosting: "GitHub Pages", preferredStack }, ["Contact form"]],
+    ),
+    // A site builder that is left, refused or beside the hosting.
+    ...["Vercel (we are leaving Wix)", "Migrating from Wix to Netlify", "Vercel, not Webflow", "Netlify; shop on Shopify"].map(
+      (hosting): [Constraints, string[]] => [{ hosting }, ["Contact form"]],
+    ),
+    // Built in a platform that hosts it itself.
     [{ hosting: "GitHub Pages", preferredStack: "Wix" }, ["Contact form"]],
+    [{ hosting: "GitHub Pages", preferredStack: "Wix" }, ACCOUNTS],
+    [{ hosting: "home.pl", preferredStack: "Shopify" }, SHOP_ONLY],
     [{ hosting: "GitHub Pages" }, ["Contact form", "Social media accounts"]],
     [{ hosting: "GitHub Pages" }, ["Contact form", "Konto na Instagramie"]],
     [{ hosting: "Vercel" }, SHOP],

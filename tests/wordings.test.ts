@@ -98,8 +98,9 @@ describe("wordings of a brief", () => {
         constraints: { hosting },
       });
     const none = [
-      ...["None", "no", "n/a", "TBD", "unknown", "any", "Not decided.", "not decided yet", "To be decided", "no hosting"],
-      ...["No hosting yet", "brak", "brak hostingu", "Nie wiem", "jeszcze nie wiem", "nie mamy", "do ustalenia", "dowolny"],
+      ...["None", "no", "n/a", "TBD", "unknown", "any", "Undecided", "Not decided.", "not decided yet", "not sure", "To be decided"],
+      ...["To be determined", "no hosting", "No hosting yet", "no preference", "brak", "brak hostingu", "Nie wiem", "jeszcze nie wiem"],
+      ...["nie mamy", "nie mamy hostingu", "do ustalenia", "dowolny", "Bez preferencji"],
     ];
     expect(none.map(hostingOf).filter((hosting) => hosting !== undefined)).toEqual([]);
     expect(none).toHaveLength(NO_HOSTING.size);

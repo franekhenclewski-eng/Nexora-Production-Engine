@@ -14,6 +14,9 @@ export interface KnownName {
  */
 const SEPARATOR = /[,;:()–—]|\.(?= |$)/g;
 
+/** Marks that normalizing drops: a slash offers a choice ("Stripe / PayU"), a stroke through the letters refuses the name. */
+const OPEN_MARK = /\/|[\u0335-\u0338]/;
+
 const matches = (word: string | undefined, part: string): boolean =>
   part.endsWith("*")
     ? word?.startsWith(part.slice(0, -1)) === true && /^[a-z]*$/.test(word.slice(part.length - 1))
@@ -29,21 +32,27 @@ export function nameReader(names: readonly KnownName[], harmless: ReadonlySet<st
   const spellings = names
     .flatMap((name) => name.terms.map((term) => ({ name, parts: term.split(" ") })))
     .sort((a, b) => b.parts.length - a.parts.length);
+  const isHarmless = (word: string, name: KnownName | undefined): boolean =>
+    word === "," || harmless.has(word) || name?.beside?.has(word) === true;
   return (text) => {
-    // Normalizing makes it a space, but it offers a choice ("Stripe / PayU").
-    if (text.includes("/")) return null;
+    if (OPEN_MARK.test(text)) return null;
     const words = normalizeText(text).replace(SEPARATOR, " , ").split(" ").filter((word) => word !== "");
-    const found = new Set<KnownName>();
     const rest: string[] = [];
+    let found: KnownName | undefined;
     for (let at = 0; at < words.length; ) {
+      const word = words[at] ?? "";
       const known = spellings.find(({ parts }) => parts.every((part, offset) => matches(words[at + offset], part)));
-      if (known === undefined) rest.push(words[at] ?? "");
-      else found.add(known.name);
+      if (known === undefined) {
+        // Nothing after such a word can settle the text.
+        if (!names.some((name) => isHarmless(word, name))) return null;
+        rest.push(word);
+      } else {
+        if (found !== undefined && found !== known.name) return null;
+        found = known.name;
+      }
       at += known?.parts.length ?? 1;
     }
-    const [name, ...others] = found;
-    if (name === undefined || others.length > 0) return null;
-    return rest.every((word) => word === "," || harmless.has(word) || name.beside?.has(word) === true) ? name.id : null;
+    return found !== undefined && rest.every((word) => isHarmless(word, found)) ? found.id : null;
   };
 }
 
