@@ -62,7 +62,8 @@ export type GenerationStatus = (typeof GENERATION_STATUSES)[number];
  * - `compatible`: a host the engine knows runs the project as it is built.
  * - `adapter-needed`: it runs the site once the adapter of the framework is exchanged.
  * - `unknown`: the brief gives a text that settles on no host the engine knows; the site needs only a host for static files.
- * - `unconfirmed`: the hosting may not run the server the site needs, or the brief does not settle on one.
+ * - `unconfirmed`: the hosting may not run the server the site needs, the brief does not settle on one for it, or it may be a
+ *   platform that only hosts what is built in it.
  * - `not-chosen`: the brief gives none.
  * - `incompatible`: it cannot run the site, so the plan is refused.
  */

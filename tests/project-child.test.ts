@@ -1,12 +1,12 @@
 /** The programs of a project: their environment, their output and their end (ADR-0006). */
 import { createHash } from "node:crypto";
 import { getEventListeners } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { childEnvironment, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
+import { childEnvironment, findProgram, howItEnded, knownSecrets, makeRunFolder, redact, runChild } from "../src/generator/project/child.js";
 import type { ChildOptions } from "../src/generator/project/child.js";
 
 let base = "";
@@ -135,6 +135,25 @@ describe("the environment of a project's programs", () => {
     const result = await runChild("/bin/sh", ["-c", script], { cwd: project, env, timeoutMs: 60_000 });
     expect(result).toMatchObject({ ok: true, output: expect.stringMatching(/^v\d+\.\d+\.\d+\n\d+\.\d+\.\d+\n\d+\.\d+\.\d+\ngit version .+\n$/) as string });
   }, 60_000);
+});
+
+describe("the programs of the engine", () => {
+  const beside = dirname(process.execPath);
+
+  /** A folder on the PATH with a program of that name. */
+  const onPath = (name: string): string => {
+    writeFileSync(join(base, name), "#!/bin/sh\n");
+    chmodSync(join(base, name), 0o755);
+    return base;
+  };
+
+  it.skipIf(!existsSync(join(beside, "npm")))("npm is the one next to node, not another one on the PATH: that may be of another version", () => {
+    expect(findProgram("npm", { PATH: onPath("npm") })).toBe(join(beside, "npm"));
+  });
+
+  it("one that does not stand next to node comes from the PATH, before those of the system", () => {
+    expect(findProgram("env", { PATH: onPath("env") })).toBe(join(base, "env"));
+  });
 });
 
 describe("the secrets of the engine's environment", () => {

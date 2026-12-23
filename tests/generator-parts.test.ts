@@ -146,10 +146,21 @@ describe("resolveStack", () => {
     expect(/Node\.js/.test(resolution.hosting?.message.replace(/^The hosting "[^"]*"/, "") ?? "")).toBe(feature === "Member login");
   });
 
-  it("warns of a site builder as the hosting of a server also where the plan asks nothing, as the site may be built in it", () => {
-    const plan = planOf({ features: ["Member login"], constraints: { preferredStack: "Astro", mustUse: ["Webflow"], hosting: "Webflow" } });
+  it.each([
+    ["Contact form", "Wix", "Wix"],
+    ["Contact form", "Webflow", "Webflow"],
+    ["Contact form", "WordPress", "WordPress.com"],
+    ["Member login", "Webflow", "Webflow"],
+  ])("%s, with %s required and %s as the hosting: warns of it also where the plan asks nothing, as the site may be built there", (feature, required, hosting) => {
+    const plan = planOf({ features: [feature], constraints: { preferredStack: "Astro", mustUse: [required], hosting } });
     expect(plan.gaps.filter(({ id }) => id.startsWith("hosting"))).toEqual([]);
-    expect(resolveStack(plan, scaffolds).hosting?.status).toBe("unconfirmed");
+    expect(resolveStack(plan, scaffolds)).toMatchObject({ ok: true, hosting: { status: "unconfirmed", hostingId: null } });
+  });
+
+  it("does not warn of an unknown host of static files for a CMS that hosts no sites, nor of a known one for a site builder", () => {
+    const status = (required: string, hosting: string): string | undefined => resolveStack(planOf({ constraints: { mustUse: [required], hosting } }), scaffolds).hosting?.status;
+    expect(status("Sanity", "home.pl")).toBe("unknown");
+    expect(status("Wix", "Vercel")).toBe("compatible");
   });
 
   it("says where a server needs another adapter; whether the framework does is a fact of its scaffold", () => {

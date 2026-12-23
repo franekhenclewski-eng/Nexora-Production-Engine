@@ -268,9 +268,9 @@ Any other hosting lets the project be made, and the result says what is known of
 | --- | --- | --- |
 | `compatible` | The engine knows the host, and it runs the project as it is built | — |
 | `adapter-needed` | A site with a server on Vercel, Netlify or Cloudflare, which run no plain Node.js server: the adapter of the framework has to be exchanged before the deployment. Where the framework needs none, its scaffold says so (`runsAsBuiltOn`) | limitation |
-| `unknown` | The brief gives a text that settles on no host the engine knows ("home.pl", "Vercel or Netlify"), and the site is static | limitation |
+| `unknown` | The brief gives a text that settles on no host the engine knows ("home.pl", "Vercel or Netlify"), and the site is static; not with a CMS that also hosts sites (next row but one) | limitation |
 | `not-chosen` | The brief gives no hosting | limitation |
-| `unconfirmed` | The hosting may not run the server the site needs, the brief does not settle on one for it, or it names a platform that only hosts what is built in it ("Wix") | warning |
+| `unconfirmed` | The hosting may not run the server the site needs, the brief does not settle on one for it, or it names a platform that only hosts what is built in it ("Wix"). Also any text that settles on no known host when the CMS belongs to such a platform (Wix, Webflow, Squarespace, or WordPress for WordPress.com): the plan then does not ask, and its ids do not say which hosting is meant | warning |
 
 The answer does not depend on the machine: the Node.js version (24, from 24.16 on) and Git are looked at only afterwards.
 
@@ -285,9 +285,9 @@ and `_eslint.config.js`.
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
 failed check are the last lines of its redacted log, or what the harness says where the check has no log or its last lines are
-longer than what is kept of it. The engine follows no link in what the checks wrote, refuses a result of more than 256 KiB and
-keeps at most the last 256 KiB of each log. A result does not contradict itself: its schema ties the status to the other
-fields.
+longer than what is kept of it. They are redacted as one text, as a private key covers several lines. The engine follows no
+link in what the checks wrote, refuses a result of more than 256 KiB and keeps at most the last 256 KiB of each log. A result
+does not contradict itself: its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
@@ -304,7 +304,8 @@ details and log, the names of the development secrets, the problem, warnings and
 scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
 brief, its notes or a secret value. The result of a refused plan can hold the plan's questions, which quote the brief; it is
 only printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number, and of
-something the client requires and the plan has not settled (`must-use-unplanned`) only that there is such a thing.
+something the client requires and the plan has not settled (`must-use-unplanned`) only that there is such a thing. With a site
+builder as the CMS they say that it is still open whether the site is built in it instead of this project.
 
 ### Credentials and private data
 
@@ -395,7 +396,8 @@ group outlives the run unless the one that started it ends it in that time, and 
 with SIGKILL or ended at once by a second Ctrl-C. The programs of a run are the project's templates and npm packages from its
 lockfile: one that leaves its process group on purpose and races the engine is not guarded against. Of the generated files
 only the content and the executable bit are compared: an empty folder, another mode or a second hard link that a check
-leaves is not noticed; the project's folder itself is closed to other users. Unless the engine's environment holds the same
+leaves is not noticed; the project's folder itself is closed to other users. The rest of a private key stays in the details of
+a check without a log of its own when the harness has cut off its first line. Unless the engine's environment holds the same
 value (of six characters or more), a log keeps a secret on another line than its name, a password that nothing introduces, a
 value of a few characters, one in JSON inside JSON or after a type of the project's own, one after a bare word such as
 `PASS` or `KEY`, and after `token:`, `cookie:` or `jwt:` a word without a digit that is shorter than 20 characters.

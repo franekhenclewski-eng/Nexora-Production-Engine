@@ -294,6 +294,9 @@ describe("a project that is made", RUNS, () => {
     ]],
     ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The project is a start without content: its pages are still to be built"]],
     ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
+    ["a site builder", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Wix"], hosting: "Vercel" }), [
+      'The CMS "wix" is not connected yet, and it is still open whether the site is built in it instead of this project',
+    ]],
     ["a CMS that is not settled", "en-blog-cms.json", () => undefined, ["The CMS is not settled and not connected yet"]],
     ["a shop platform", "en-outdoor-shop.yaml", (brief) => void (brief.constraints = { ...brief.constraints, mustUse: ["Shopify"], preferredStack: "Astro" }), ['The shop platform "shopify" is not connected yet']],
     ["a shop platform that is not settled", "eshop-handmade.yaml", (brief) => void (brief.constraints = { ...brief.constraints, preferredStack: "Astro" }), ["The shop platform is not settled and not connected yet"]],
@@ -413,10 +416,10 @@ describe("a project that is not good is not made", RUNS, () => {
 
   it("a detail that holds colours or a secret, or is too long to print, is made fit for it", async () => {
     programs.ci = () => ({});
-    // The third one is short enough once it is clean.
-    programs.run = harness({ lint: ["DB_PASSWORD=Sommer-Regen", `a\u001b[31mb ${"x".repeat(250_000)}`, `\u001b[31m${"y".repeat(500)}`] });
+    // The third one is short enough once it is clean; the fourth one is cut in the middle of a character, the last one was so before.
+    programs.run = harness({ lint: ["DB_PASSWORD=Sommer-Regen", `a\u001b[31mb ${"x".repeat(250_000)}`, `\u001b[31m${"y".repeat(500)}`, `${"z".repeat(499)}\u{1f600}`, "cut \ud83d"] });
     const result = await generate(bakery);
-    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["DB_PASSWORD=[redacted]", `ab ${"x".repeat(497)}…`, "y".repeat(500)]);
+    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["DB_PASSWORD=[redacted]", `ab ${"x".repeat(497)}…`, "y".repeat(500), `${"z".repeat(499)}\ufffd…`, "cut \ufffd"]);
     expect(holding(root, "Sommer-Regen")).toEqual([]);
   });
 
@@ -429,6 +432,27 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(result.checks.find(({ id }) => id === "test")?.details).toEqual(["signing", "[redacted]", "no signature"]);
     expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["no log"]);
     expect(holding(base, key[0] ?? "")).toEqual([]);
+  });
+
+  it("a private key in the details of a check without a log is taken out as a whole", async () => {
+    programs.ci = () => ({});
+    const key = ["Zk3q9XvT7mAb+/0w".repeat(4), "Zk3q9XvT=="];
+    programs.run = harness({ lint: ["signing", ["-----BEGIN", "PRIVATE KEY-----"].join(" "), ...key, "-----END PRIVATE KEY-----", "no"] });
+    const result = await generate(bakery);
+    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual(["signing", "[redacted]", "no"]);
+    expect(holding(root, "Zk3q9XvT")).toEqual([]);
+  });
+
+  it("a skipped check keeps the reason that the harness gives, also when it has a log", async () => {
+    programs.ci = () => ({});
+    programs.run = (folder) => {
+      const checks = HARNESS_CHECKS.map((id) => ({ id, status: id === "links" ? "skipped" : "passed", durationMs: 1, details: id === "links" ? ["there is no build"] : [] }));
+      const end = raw(JSON.stringify({ schemaVersion: 1, status: "failed", startedAt: new Date().toISOString(), node: NODE, checks }), 1)(folder);
+      writeFileSync(join(folder, ".harness/links.log"), "nothing to look at\n");
+      return end;
+    };
+    const result = await generate(bakery);
+    expect(result.checks.find(({ id }) => id === "links")).toMatchObject({ status: "skipped", details: ["there is no build"], log: expect.stringMatching(/links\.log$/) as string });
   });
 
   it("details of a check whose last line is longer than what is kept of its log: they are what the harness says", async () => {
