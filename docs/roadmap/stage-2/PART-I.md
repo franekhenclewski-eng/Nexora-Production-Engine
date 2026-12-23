@@ -57,7 +57,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Merged on 2026-12-23 as PR #28 (3af49f3) |
 | P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | Merged on 2026-12-23 as PR #26 (0ddae32) |
-| P6 | Loading a plan file; the isolated project workspace | P3 | In progress |
+| P6 | Loading a plan file; the isolated project workspace | P3 | Merged on 2026-12-23 as PR #29 (147d8dc) |
 | P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | In progress |
 | P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Planned |
 | P9 | The Next.js and SvelteKit scaffolds | P8 | Planned |
