@@ -12,7 +12,7 @@ import { renderPlanMarkdown } from "../src/report/markdown.js";
 import { hostId, hostRuns, isHostingProvider, KNOWN_HOSTS } from "../src/knowledge/hosting.js";
 import { KEBAB_CASE_ID } from "../src/knowledge/identifiers.js";
 import { nameReader } from "../src/knowledge/names.js";
-import { platformId, SITE_HOSTS } from "../src/knowledge/platforms.js";
+import { KNOWN_PLATFORMS, platformId, SITE_HOSTS } from "../src/knowledge/platforms.js";
 import { providerIds, providerTermId } from "../src/knowledge/providers.js";
 import { PLATFORM_NAMES } from "../src/stack/select.js";
 import type { ProjectPlan, RequirementGap } from "../src/types.js";
@@ -294,6 +294,10 @@ describe("the id of the hosting", () => {
     expect(gap(made, "hosting")).toBeUndefined();
   });
 
+  it.each(["", " "])("%j never reaches the plan: the brief is refused", (hosting) => {
+    expect(() => plan({ hosting, mustUse: ["Vercel"] })).toThrow(/constraints\.hosting/);
+  });
+
   it.each(["none", "do ustalenia"])("%s is no hosting: the hosting gap asks, and constraints.mustUse may give one", (hosting) => {
     const made = plan({ hosting }, ACCOUNTS);
     expect(made.stack.hostingId).toBeNull();
@@ -517,6 +521,16 @@ describe("the hosting-conflict gap", () => {
     expect(found?.severity).toBe("important");
     expect(found?.question).toMatch(new RegExp(`^Does the hosting \\("${constraints.hosting}"\\) run the planned site\\? The plan builds `));
     expect(found?.question).toContain(`${need}.`);
+  });
+
+  it("a site builder beside a server framework does not hide what the server needs", () => {
+    expect(gap(plan({ hosting: "GitHub Pages", preferredStack: "Wix with Django" }, ACCOUNTS), "hosting-conflict")?.question).toContain(
+      "cannot run the planned site. The plan builds Wix with Django with user-accounts, which needs a Python server.",
+    );
+  });
+
+  it("a platform that hosts itself says nothing about a server", () => {
+    expect(KNOWN_PLATFORMS.filter(({ hosted, server }) => hosted === true && server !== undefined)).toEqual([]);
   });
 
   it("the platforms that only host what is built in them are pinned", () => {
