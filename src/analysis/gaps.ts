@@ -18,7 +18,7 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures } from "./features.js";
+import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures, SOCIAL_NETWORKS } from "./features.js";
 import {
   frameworksUsedWithPreferred,
   isServerFramework,
@@ -1525,6 +1525,7 @@ const ELSEWHERE_TERMS = [
     ...KNOWN_HOSTS.flatMap(({ terms, ambiguousTerms = [] }) => [...terms, ...ambiguousTerms]),
     ...KNOWN_PLATFORMS.map(({ term }) => term),
     ...MARKETPLACE_TERMS,
+    ...SOCIAL_NETWORKS,
   ].map((term) => term.replace(/\*?$/, "*")),
 ];
 
@@ -1579,7 +1580,7 @@ export function hostingConflictGap(
     // WordPress.com hosts WordPress; without a framework the engine knows, the text of the stack names the platform.
     const { framework, frameworkId, cmsId } = stack;
     // Whether the site is built in the builder the client names is decided later (the note of selectStack).
-    if (cmsId === platformId(siteHost.name)) return undefined;
+    if (cmsId !== null && platformId(siteHost.name).startsWith(cmsId)) return undefined;
     if (frameworkId === null ? containsTerm(framework, [siteHost.term]) : siteHost.term.startsWith(frameworkId)) return undefined;
     return ask(
       `Which hosting is meant by "${hosting.text}"? ${siteHost.name} only hosts what is built in it, and the plan builds ${stack.framework}.`,

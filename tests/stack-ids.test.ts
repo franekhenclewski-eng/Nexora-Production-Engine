@@ -457,7 +457,7 @@ describe("the hosting-conflict gap", () => {
       { business: { existingWebsite: "https://kubki.myshopify.com" } },
       ...[
         "Shop on Etsy", "Sklep na Amazonie", "Website for our Allegro shop", "Sklep na eBayu", "Sklep na OLX-ie", "Vinted shop",
-        "Nakładka do backendu sklepu", "Front-endy sklepu",
+        "Landing page for our Facebook shop", "Sprzedajemy przez Instagram", "Nakładka do backendu sklepu", "Front-endy sklepu",
       ].map((purpose) => ({ project: { name: "Test", purpose } })),
     ] satisfies Partial<ProjectBrief>[]).map((fields): [string, ProjectPlan] => [JSON.stringify(fields), shopWith(fields)]),
     ["a server framework on its own", typed("web-application", { hosting: "Netlify", preferredStack: "WordPress" })],
@@ -568,6 +568,8 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "Wix", preferredStack: "Wix" }, ["Contact form"]],
     [{ hosting: "Webnode", preferredStack: "Webnode" }, ["Contact form"]],
     [{ hosting: "Webflow", mustUse: ["Webflow"] }, ["Contact form", "Blog"]],
+    [{ hosting: "WordPress.com", mustUse: ["WordPress"] }, ["Blog"]],
+    [{ hosting: "GitHub Pages", preferredStack: "Shopify with Tailwind CSS" }, ["Contact form"]],
     [{ hosting: "Shopify", preferredStack: "Shopify" }, ["Contact form"]],
     [{ hosting: "Shopify", preferredStack: "Shopify" }, SHOP],
     [{ hosting: "WordPress.com", preferredStack: "WordPress" }, ["Contact form"]],

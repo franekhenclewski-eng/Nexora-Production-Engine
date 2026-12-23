@@ -32,8 +32,6 @@ export function nameReader(names: readonly KnownName[], harmless: ReadonlySet<st
   const spellings = names
     .flatMap((name) => name.terms.map((term) => ({ name, parts: term.split(" ") })))
     .sort((a, b) => b.parts.length - a.parts.length);
-  const isHarmless = (word: string, name: KnownName | undefined): boolean =>
-    word === "," || harmless.has(word) || name?.beside?.has(word) === true;
   return (text) => {
     if (OPEN_MARK.test(text)) return null;
     const words = normalizeText(text).replace(SEPARATOR, " , ").split(" ").filter((word) => word !== "");
@@ -43,8 +41,6 @@ export function nameReader(names: readonly KnownName[], harmless: ReadonlySet<st
       const word = words[at] ?? "";
       const known = spellings.find(({ parts }) => parts.every((part, offset) => matches(words[at + offset], part)));
       if (known === undefined) {
-        // Nothing after such a word can settle the text.
-        if (!names.some((name) => isHarmless(word, name))) return null;
         rest.push(word);
       } else {
         if (found !== undefined && found !== known.name) return null;
@@ -52,7 +48,8 @@ export function nameReader(names: readonly KnownName[], harmless: ReadonlySet<st
       }
       at += known?.parts.length ?? 1;
     }
-    return found !== undefined && rest.every((word) => isHarmless(word, found)) ? found.id : null;
+    const isHarmless = (word: string) => word === "," || harmless.has(word) || found?.beside?.has(word) === true;
+    return found !== undefined && rest.every(isHarmless) ? found.id : null;
   };
 }
 

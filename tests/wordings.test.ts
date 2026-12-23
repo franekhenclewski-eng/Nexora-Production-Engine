@@ -110,12 +110,14 @@ describe("wordings of a brief", () => {
   });
 
   it("of 2000 characters are read at once", () => {
-    const start = performance.now();
+    // Processor time: other programs of the machine do not count.
+    const start = process.cpuUsage();
     for (const part of ["hosting our ", "hosting ", "aws ", "s3 on ", "wlasny ", "(", ".", "- ", "vercel-", "stripe via ", "a, "]) {
       const text = `${part.repeat(2000 / part.length)}x`;
       for (const subject of SUBJECTS) read(subject, text);
       expect(read("hosting", `${text} vercel`)).toBeNull();
     }
-    expect(performance.now() - start).toBeLessThan(500);
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000).toBeLessThan(500);
   });
 });

@@ -1173,7 +1173,7 @@ const CONTACT_DETAILS_TERMS = [
 /** "Contact lenses" / "Soczewki kontaktowe" are an optician's products, not a contact form. */
 const LENS_TERMS = ["lens", "lenses", "soczewk*"] as const;
 
-const SOCIAL_NETWORKS = ["facebook", "instagram", "linkedin", "tiktok", "youtube", "twitter", "pinterest"] as const;
+export const SOCIAL_NETWORKS = ["facebook", "instagram", "linkedin", "tiktok", "youtube", "twitter", "pinterest"] as const;
 /** Social-media links ("Find us on Facebook") are a standard page, not the maps capability. */
 const SOCIAL_TERMS = [...SOCIAL_NETWORKS, "social*", "socjal*"] as const;
 /** The client's accounts on social networks ("Konto na Instagramie") are pages elsewhere, not user accounts of the site. */
@@ -1186,16 +1186,18 @@ const SOCIAL_ACCOUNT_TERMS = [
   "konta spolecznosciowe",
 ] as const;
 /**
- * Words that show the visitors' accounts there, which the site needs accounts of its own for: a way in ("Comments with a
- * Facebook account", "Dostęp przez konto LinkedIn") or accounts they connect ("Users can add their Instagram accounts").
+ * A text of nothing but the words such a page or link is told with ("Contact us via our Facebook account"). Any other word
+ * leaves the accounts to the site: the visitors may log in with theirs ("Comments with a Facebook account") or connect them
+ * ("Linking Instagram accounts").
  */
-const SOCIAL_VISITOR_TERMS = [
-  ...["with a", "with an", "by", "via", "through", "using", "use", "przez", "required", "wymagan*"],
-  ...["their", "your", "swoj*", "user*", "member*", "customer*", "client*", "uzytkowni*", "klien*"],
-  ...["connect", "manage", "polacz*"],
-] as const;
-/** The same words about the client's own account: "Contact us via our Facebook account". */
-const VIA_OWN_ACCOUNT_TERMS = ["by our", "via our", "through our", "using our", "przez nasz*"] as const;
+const SOCIAL_PAGE_WORDS = [
+  ...SOCIAL_NETWORKS.map((network) => `${network}[a-z]*`),
+  ...["social", "media", "mediach", "spolecznosciow[a-z]*", "accounts?", "konto", "konta", "firmowe"],
+  ...["our", "us", "nasz", "nasze", "we have", "mamy", "an?", "the", "and", "i", "on", "in", "na", "w"],
+  ...["via", "by", "through", "using", "przez", "with", "link do"],
+  ...["page", "footer", "news", "photos", "feed", "follow", "contact", "kontakt"],
+];
+const SOCIAL_PAGE = new RegExp(`^(?:(?:${SOCIAL_PAGE_WORDS.join("|")})(?![\\p{L}\\d])[^\\p{L}\\d]*)+$`, "u");
 
 /** Marketplaces, where a client may have a shop that is no part of the site. */
 export const MARKETPLACE_TERMS = ["etsy", "amazon", "allegro", "ebay", "olx", "vinted"] as const;
@@ -3036,8 +3038,8 @@ function matchCapabilities(feature: string): Capability[] {
 
   if (
     matched.has("user-accounts") &&
-    !containsTerm(removeTerms(feature, VIA_OWN_ACCOUNT_TERMS), SOCIAL_VISITOR_TERMS) &&
-    !containsTerm(removeTerms(feature, SOCIAL_ACCOUNT_TERMS), CAPABILITY_KEYWORDS["user-accounts"])
+    !containsTerm(removeTerms(feature, SOCIAL_ACCOUNT_TERMS), CAPABILITY_KEYWORDS["user-accounts"]) &&
+    SOCIAL_PAGE.test(normalizeText(feature))
   ) {
     matched.delete("user-accounts");
   }
