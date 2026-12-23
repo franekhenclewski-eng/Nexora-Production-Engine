@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, NormalizedFeature } from "../types.js";
-import { containsTerm, languageClauses, normalizeText, siteLanguages } from "./features.js";
+import { containsTerm, normalizeText } from "../knowledge/text.js";
+import { languageClauses, siteLanguages } from "./features.js";
 import { COUNTRY_CODES, LANGUAGE_NAMES, languageCodes } from "./languages.js";
 
 const POLISH_DIACRITICS = /[ąćęłńóśźż]/i;

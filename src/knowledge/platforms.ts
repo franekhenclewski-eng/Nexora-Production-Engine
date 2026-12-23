@@ -1,0 +1,74 @@
+import { containsTerm } from "./text.js";
+
+/**
+ * Stack layer a known platform belongs to: a CMS, a hosted site builder (which would replace the
+ * framework and hosting), a commerce platform or a site framework.
+ */
+export type PlatformLayer = "cms" | "builder" | "commerce" | "framework";
+
+export interface KnownPlatform {
+  /** Keyword (normalized notation, see containsTerm). */
+  term: string;
+  name: string;
+  layer: PlatformLayer;
+  /** Of a platform that is no framework, when known (FRAMEWORK_PROFILES has that of the others). */
+  language?: string;
+}
+
+/** Platforms recognised in constraints.mustUse and, for migrations, as the current platform. */
+export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
+  { term: "woocommerce", name: "WooCommerce", layer: "commerce" },
+  { term: "shopify", name: "Shopify", layer: "commerce" },
+  { term: "prestashop", name: "PrestaShop", layer: "commerce" },
+  { term: "magento", name: "Magento", layer: "commerce" },
+  { term: "adobe commerce", name: "Magento", layer: "commerce" },
+  { term: "bigcommerce", name: "BigCommerce", layer: "commerce" },
+  { term: "shoper", name: "Shoper", layer: "commerce" },
+  { term: "idosell", name: "IdoSell", layer: "commerce" },
+  { term: "medusa", name: "Medusa", layer: "commerce", language: "TypeScript" },
+  { term: "saleor", name: "Saleor", layer: "commerce" },
+  { term: "wordpress", name: "WordPress", layer: "cms" },
+  { term: "drupal", name: "Drupal", layer: "cms" },
+  { term: "joomla", name: "Joomla", layer: "cms" },
+  { term: "sanity", name: "Sanity", layer: "cms", language: "TypeScript" },
+  { term: "contentful", name: "Contentful", layer: "cms" },
+  { term: "strapi", name: "Strapi", layer: "cms", language: "TypeScript" },
+  { term: "payload", name: "Payload CMS", layer: "cms", language: "TypeScript" },
+  { term: "storyblok", name: "Storyblok", layer: "cms" },
+  { term: "decap", name: "Decap CMS", layer: "cms", language: "TypeScript" },
+  { term: "keystatic", name: "Keystatic", layer: "cms", language: "TypeScript" },
+  { term: "wix", name: "Wix", layer: "builder" },
+  { term: "squarespace", name: "Squarespace", layer: "builder" },
+  { term: "webflow", name: "Webflow", layer: "builder" },
+  // Not a bare "next": "Courier with next-day delivery" does not require Next.js.
+  { term: "next.js", name: "Next.js", layer: "framework" },
+  { term: "nextjs", name: "Next.js", layer: "framework" },
+  { term: "next js", name: "Next.js", layer: "framework" },
+  { term: "nuxt", name: "Nuxt", layer: "framework" },
+  { term: "nuxtjs", name: "Nuxt", layer: "framework" },
+  { term: "astro", name: "Astro", layer: "framework" },
+  { term: "sveltekit", name: "SvelteKit", layer: "framework" },
+  { term: "svelte kit", name: "SvelteKit", layer: "framework" },
+  { term: "gatsby", name: "Gatsby", layer: "framework" },
+  { term: "eleventy", name: "Eleventy", layer: "framework" },
+  { term: "11ty", name: "Eleventy", layer: "framework" },
+  // The UI libraries React, Vue and Svelte are not listed: next to the framework built on them
+  // ("Next.js", "React") they are no second platform of its layer.
+  { term: "remix", name: "Remix", layer: "framework" },
+  { term: "hugo", name: "Hugo", layer: "framework" },
+  { term: "jekyll", name: "Jekyll", layer: "framework" },
+  { term: "angular", name: "Angular", layer: "framework" },
+  { term: "laravel", name: "Laravel", layer: "framework" },
+  { term: "django", name: "Django", layer: "framework" },
+];
+
+/** Known platforms named in the texts, in KNOWN_PLATFORMS order, without duplicates. */
+export function platformsIn(texts: readonly string[]): KnownPlatform[] {
+  const found = new Map<string, KnownPlatform>();
+  for (const platform of KNOWN_PLATFORMS) {
+    if (!found.has(platform.name) && texts.some((text) => containsTerm(text, [platform.term]))) {
+      found.set(platform.name, platform);
+    }
+  }
+  return [...found.values()];
+}

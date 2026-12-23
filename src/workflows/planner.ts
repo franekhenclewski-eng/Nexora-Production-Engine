@@ -1,5 +1,5 @@
 import { siteLanguages } from "../analysis/features.js";
-import { MAX_SLUG_LENGTH } from "../brief/schema.js";
+import { slugify } from "../knowledge/identifiers.js";
 import { WORKFLOW_PHASES } from "../types.js";
 import type { NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../types.js";
 import { matchesCondition } from "./conditions.js";
@@ -300,42 +300,6 @@ function generateCustomFeatureWorkflows(
     });
   }
   return result;
-}
-
-/** Letters that Unicode NFKD does not decompose into an ASCII base letter. */
-const TRANSLITERATIONS: Record<string, string> = {
-  ł: "l",
-  đ: "d",
-  ø: "o",
-  æ: "ae",
-  œ: "oe",
-  ß: "ss",
-  þ: "th",
-  ð: "d",
-  ħ: "h",
-  ı: "i",
-};
-
-/**
- * ASCII kebab-case slug of at most MAX_SLUG_LENGTH (40) characters (e.g. "Konfigurator mebli 3D" ->
- * "konfigurator-mebli-3d"). Diacritics are stripped; `fallback` is returned when nothing remains.
- * Lower-cased after NFKD, which can give capitals ("№" is "No"). The signs ™ and ℠, which NFKD would spell as
- * letters, are dropped like ® and ©.
- */
-export function slugify(text: string, fallback = "feature"): string {
-  const ascii = text
-    .replace(/[\u2120\u2122]/g, " ")
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[łđøæœßþðħı]/g, (ch) => TRANSLITERATIONS[ch] ?? ch)
-    .replace(/[\u0300-\u036f]/g, "");
-  // The first step leaves no two hyphens in a row, so at most one stands at each end.
-  const slug = ascii
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-$/, "");
-  return slug === "" ? fallback : slug;
 }
 
 /** Append -2, -3, ... until the id is not taken. */

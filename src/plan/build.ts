@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { classifyProject } from "../analysis/classify.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
-import { analyzeGaps, constraintCapabilities, PERSONAL_DATA_CAPABILITIES, sortGaps } from "../analysis/gaps.js";
+import { analyzeGaps, constraintCapabilities, sortGaps } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
 import { buildProfile } from "../analysis/profile.js";
 import { mustUseGap } from "../analysis/unplanned.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
+import { PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
 import { selectStack, stackToolchain, TYPESCRIPT_TOOLCHAIN } from "../stack/select.js";
 import type {
   DocumentsRegistry,

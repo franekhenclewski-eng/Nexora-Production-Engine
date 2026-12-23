@@ -1,8 +1,8 @@
-import { containsTerm, escapeRegExp, normalizeText } from "../analysis/features.js";
-import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../analysis/gaps.js";
-import { SERVICES, SUITES, type ServiceCapability } from "../analysis/known-services.js";
 import type { ProjectBrief } from "../brief/schema.js";
-import { KNOWN_PLATFORMS } from "../stack/select.js";
+import { KNOWN_PLATFORMS } from "../knowledge/platforms.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
+import { SERVICES, SUITES, type ServiceCapability } from "../knowledge/services.js";
+import { containsTerm, escapeRegExp, normalizeText } from "../knowledge/text.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 
 /**
