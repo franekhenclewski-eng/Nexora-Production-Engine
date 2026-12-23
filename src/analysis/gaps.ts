@@ -1,13 +1,24 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
-import { isDynamicProfile, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
-import { KNOWN_PLATFORMS, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
-import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
+import { DYNAMIC_CAPABILITIES, isDynamicProfile, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
+import { hostRuns, KNOWN_HOSTS } from "../knowledge/hosting.js";
+import { nameReader } from "../knowledge/names.js";
+import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
 import { SERVICES, SUITES } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText, removeTerms } from "../knowledge/text.js";
-import type { Capability, Classification, GapSeverity, NormalizedFeature, ProjectProfile, ProjectType, RequirementGap } from "../types.js";
+import type {
+  Capability,
+  Classification,
+  GapSeverity,
+  NormalizedFeature,
+  ProjectProfile,
+  ProjectType,
+  RequirementGap,
+  StackRecommendation,
+} from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { excludedCapabilities, normalizeFeatures } from "./features.js";
+import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures, SOCIAL_NETWORKS } from "./features.js";
 import {
   frameworksUsedWithPreferred,
   isServerFramework,
@@ -18,7 +29,10 @@ import {
   prefersCms,
   preferredStack,
   requiredPlatforms,
+  serverLanguages,
+  unsettledNeeds,
 } from "../stack/select.js";
+import { clientHosting, siteHostOf } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
 import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
 
@@ -499,8 +513,10 @@ export function unrecognizedMustUse(
     !hintsPayments(entry) &&
     !hintsBooking(entry) &&
     !containsTerm(entry, SHOP_HINT_TERMS);
+  const hosting = clientHosting(brief);
+  const isHosting = (entry: string): boolean => hosting?.field === "constraints.mustUse" && hosting.text === entry;
   const unrecognized = (brief.constraints?.mustUse ?? []).filter(
-    (entry) => !containsTerm(entry, known) && !isKnownTool(entry),
+    (entry) => !containsTerm(entry, known) && !isKnownTool(entry) && !isHosting(entry),
   );
   if (capability === undefined) return unrecognized;
   return unrecognized.filter((entry) =>
@@ -1464,7 +1480,7 @@ export function analyzeGaps(
     });
   }
 
-  if (!brief.constraints?.hosting) {
+  if (clientHosting(brief) === undefined) {
     const hosting = isDynamicProfile(profile)
       ? "Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it"
       : "Free-tier static hosting is used where the stack allows it";
@@ -1478,6 +1494,116 @@ export function analyzeGaps(
   }
 
   return sortGaps(gaps);
+}
+
+/** How a question names a server of a language: "a Node.js server", "an Elixir server". */
+function serverOf(language: string | null): string {
+  if (language === null) return "a server";
+  const name = language === "TypeScript" ? "Node.js" : language;
+  return `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} server`;
+}
+
+/** Reads names that say nothing about a back end or another place: payment providers and frameworks of a front end. */
+const nameInPlan = nameReader(
+  [
+    // Shopify Payments works only in a shop on Shopify.
+    ...PAYMENT_PROVIDER_TERMS.filter((term) => term !== "shopify payments").map((term) => ({
+      id: providerTermId(term),
+      terms: [term],
+    })),
+    ...KNOWN_PLATFORMS.filter((platform) => platform.layer === "framework" && !isServerFramework(platform)).map(
+      ({ name, term }) => ({ id: platformId(name), terms: [term] }),
+    ),
+  ],
+  new Set(),
+);
+
+/** Words of a brief that say that part of the site may stand elsewhere, the names with any ending ("na Amazonie"). */
+const ELSEWHERE_TERMS = [
+  ...["back end*", "backend*", "front end*", "frontend*", "headless", "api", "server*", "serwer*", "host*", "myshopify*"],
+  ...[
+    ...KNOWN_HOSTS.flatMap(({ terms, ambiguousTerms = [] }) => [...terms, ...ambiguousTerms]),
+    ...KNOWN_PLATFORMS.map(({ term }) => term),
+    ...MARKETPLACE_TERMS,
+    ...SOCIAL_NETWORKS,
+  ].map((term) => term.replace(/\*?$/, "*")),
+];
+
+/**
+ * True when the client himself makes the need for a server certain: the brief gives the type of a shop or a web
+ * application, or a feature is a shop, and nothing in it may say that the part stands elsewhere. So a feature that needs
+ * a server must be plain ("Online shop", not "Shop via Ecwid"), every other one known, no field may name another place, and
+ * there are no notes.
+ */
+function certainlyNeedsServer({ notes = "", constraints = {}, ...told }: ProjectBrief): boolean {
+  const { project, features } = told;
+  const { mustUse = [], preferredStack } = constraints;
+  const required = [...mustUse, ...(preferredStack === undefined ? [] : [preferredStack])];
+  const read = normalizeFeatures(features);
+  const isShop = project.type === "e-commerce" || read.some(({ capabilities }) => capabilities.includes("e-commerce"));
+  return (
+    (isShop || project.type === "web-application") &&
+    notes.trim() === "" &&
+    required.every((entry) => nameInPlan(entry) !== null) &&
+    read.every(({ source, custom, capabilities }) => {
+      const needs = capabilities.filter((capability) => DYNAMIC_CAPABILITIES.includes(capability));
+      return !custom && (needs.length === 0 || needs.some((capability) => requiresPlainly(source, capability)));
+    }) &&
+    // JSON writes a line break as "\n", whose letter would join the word after it, and a backslash as two.
+    !containsTerm(JSON.stringify(told).replace(/\\[\\nt]/g, " "), ELSEWHERE_TERMS)
+  );
+}
+
+/**
+ * Gap for a client's hosting that may not run the planned site: blocking when constraints.hosting certainly cannot and the
+ * client himself needs a server (certainlyNeedsServer), otherwise one question. Static files run anywhere, so there is none
+ * for them, unless the hosting is a platform that only hosts what is built in it ("Wix") and the site is not. A site that
+ * is or may be built in such a platform needs no other hosting. Made after the stack, whose framework and runtime it
+ * checks. Without a hosting from the client the `hosting` gap asks.
+ */
+export function hostingConflictGap(
+  brief: ProjectBrief,
+  profile: ProjectProfile,
+  stack: StackRecommendation,
+): RequirementGap | undefined {
+  const hosting = clientHosting(brief);
+  if (hosting === undefined) return undefined;
+  const gap = { id: "hosting-conflict", field: hosting.field };
+  const ask = (question: string): RequirementGap => ({
+    ...gap,
+    severity: "important",
+    question,
+    assumption: `The site is built as the recommended stack says. It is not assumed that "${hosting.text}" runs it: before the deployment the client confirms that, or a hosting that does is agreed. Any purchase remains the client's decision.`,
+  });
+  const siteHost = siteHostOf(hosting.text);
+  if (siteHost !== undefined) {
+    // WordPress.com hosts WordPress; without a framework the engine knows, the text of the stack names the platform.
+    const { framework, frameworkId, cmsId } = stack;
+    // Whether the site is built in the builder the client names is decided later (the note of selectStack).
+    if (cmsId !== null && platformId(siteHost.name).startsWith(cmsId)) return undefined;
+    if (frameworkId === null ? containsTerm(framework, [siteHost.term]) : siteHost.term.startsWith(frameworkId)) return undefined;
+    return ask(
+      `Which hosting is meant by "${hosting.text}"? ${siteHost.name} only hosts what is built in it, and the plan builds ${stack.framework}.`,
+    );
+  }
+  if (siteHostOf(stack.framework) !== undefined) return undefined;
+
+  const languages = serverLanguages(stack);
+  const servers = stack.runtime === "static" ? [] : languages.length === 0 ? [null] : languages;
+  const unsettled = unsettledNeeds(stack);
+  const runs = (language: string | null) => (hosting.hostId === null ? "unknown" : hostRuns(hosting.hostId, "server", language));
+  if ([...servers, ...unsettled].every((language) => runs(language) === "yes")) return undefined;
+  const cannotRun = servers.some((language) => runs(language) === "no");
+  const needs = serverNeeds(profile);
+  const site =
+    `The plan builds ${stack.framework}${needs.length === 0 ? "" : ` with ${needs.join(", ")}`}, which ` +
+    (unsettled.length > 0 && !cannotRun ? "may need a server of its own." : `needs ${servers.map(serverOf).join(" and ")}.`);
+  if (!cannotRun) return ask(`Does the hosting ("${hosting.text}") run the planned site? ${site}`);
+  const cannot = `The hosting ("${hosting.text}") cannot run the planned site. ${site}`;
+  if (certainlyNeedsServer(brief)) {
+    return { ...gap, severity: "blocking", question: `${cannot} Which applies: this hosting, or what needs the server?` };
+  }
+  return ask(`${cannot} Does that part stand elsewhere, is it only a link, or is another hosting meant?`);
 }
 
 /** Blocking, important, optional; Array.prototype.sort is stable, so the order is kept within each severity. */

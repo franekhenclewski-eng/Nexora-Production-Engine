@@ -120,6 +120,12 @@ function frameworkLabel(stack: StackRecommendation): Cell {
     : markdown(`${text(stack.framework)} (client preference)`);
 }
 
+/** What the site needs from its hosting; static files are no promise for a framework the engine does not know. */
+function siteRuntime({ runtime, frameworkId }: StackRecommendation): string {
+  if (runtime === "server") return "server or serverless functions";
+  return frameworkId === null ? "static files, unless the framework needs a server" : "static files";
+}
+
 /** How a feature is delivered: catalog workflows (capabilities), a standard page, the site's language, custom, or not at all. */
 function featureHandling(feature: NormalizedFeature): string {
   if (feature.excluded) return "excluded (negated in the brief)";
@@ -328,6 +334,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
         ["CMS", stack.cms ?? "none"],
         ["Data", stack.data ?? "none"],
         ["Hosting", stack.hosting],
+        ["Site runtime", siteRuntime(stack)],
         ["Testing", stack.testing.join(", ")],
       ],
     ),

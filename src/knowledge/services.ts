@@ -49,6 +49,7 @@ export const SERVICES: Readonly<Record<ServiceCapability, readonly string[]>> = 
   ],
   analytics: [
     "google analytics",
+    "google analytics 4",
     "ga4",
     "google tag manager",
     "matomo",

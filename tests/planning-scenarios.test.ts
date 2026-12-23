@@ -13,6 +13,7 @@ import { parse } from "yaml";
 import { main } from "../src/cli.js";
 import { readPlan } from "../src/plan/read.js";
 import { verifyPlan } from "../src/plan/verify.js";
+import type { StackRecommendation } from "../src/types.js";
 
 interface Scenario {
   id: string;
@@ -26,6 +27,8 @@ interface Scenario {
     locales?: string[];
     capabilities?: string[];
     framework?: string;
+    /** Ids and runtime of the stack. */
+    stack?: Partial<StackRecommendation>;
     blocking?: string[];
     custom?: string[];
     gaps?: string[];
@@ -68,7 +71,7 @@ async function plan(scenario: Scenario): Promise<{ code: number; stdout: string;
 
 describe("planning scenarios", () => {
   it("cover the kinds of brief the assignment names, in both languages", () => {
-    expect(SCENARIOS.length).toBeGreaterThanOrEqual(33);
+    expect(SCENARIOS.length).toBeGreaterThanOrEqual(36);
     expect(new Set(SCENARIOS.map((scenario) => scenario.id)).size).toBe(SCENARIOS.length);
     expect([...new Set(SCENARIOS.map((scenario) => scenario.kind))]).toEqual(
       expect.arrayContaining([
@@ -87,10 +90,11 @@ describe("planning scenarios", () => {
         "repeated requirements",
         "sensitive information",
         "large project in two languages",
+        "hosting against the stack",
       ]),
     );
-    // The split that docs/roadmap/stage-1/PART-II.md §4 states: 17 in English, 16 in Polish.
-    const inLanguage = (tag: string): number => SCENARIOS.filter((scenario) => scenario.id.includes(tag)).length;
+    // The split of the first 33 that docs/roadmap/stage-1/PART-II.md §4 states: 17 in English, 16 in Polish.
+    const inLanguage = (tag: string): number => SCENARIOS.slice(0, 33).filter((scenario) => scenario.id.includes(tag)).length;
     expect([inLanguage("-en-"), inLanguage("-pl-")]).toEqual([17, 16]);
   });
 
@@ -121,6 +125,7 @@ describe("planning scenarios", () => {
     expect(order).toEqual(expect.arrayContaining(wanted.workflows ?? []));
     expect(value.dependencies.map((dependency) => dependency.id)).toEqual(expect.arrayContaining(wanted.dependencies ?? []));
     if (wanted.framework !== undefined) expect(value.stack.framework).toBe(wanted.framework);
+    if (wanted.stack !== undefined) expect(value.stack).toMatchObject(wanted.stack);
     if (wanted.pages !== undefined) expect(value.features.filter((feature) => feature.standardPage)).toHaveLength(wanted.pages);
     if (wanted.excluded !== undefined) expect(value.features.filter((feature) => feature.excluded)).toHaveLength(wanted.excluded);
     for (const [id, needed] of Object.entries(wanted.after ?? {})) {

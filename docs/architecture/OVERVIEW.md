@@ -27,6 +27,7 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
           │
           ├──► analyzeGaps ─────────────────────────────────────────────────────────────────────────────────┐
           ├──► selectStack ─────────────────────────────────────────────────────────────────────────────────┤
+          ├──► hostingConflictGap (the client's hosting against the stack, added to the gaps) ──────────────┤
           ├──► planWorkflows (catalog YAML, adaptation modes) ──────────────────────────────────────────────┤
           ├──► detectDependencies (reads the profile, the stack, the features and the planned workflows) ───┤
           ├──► mustUseGap (constraints.mustUse entries that no part of the plan names, added to the gaps) ──┤
@@ -62,12 +63,12 @@ import it.
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), known platforms (`platforms.ts`), payment and booking providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
-| `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
+| `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
@@ -172,6 +173,34 @@ The plan records what it was made from and which project it belongs to:
 | `project.slug` | The project's stable id: the brief's optional `project.slug`, otherwise derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`; `project` when no letter or digit of the name can be kept; `con-project` for "Con", as OneDrive and Windows reserve `con`, `prn`, `aux`, `nul`, `com0`-`com9` and `lpt0`-`lpt9`, which the brief's own slug may not be). It names `out/projects/<slug>/` and `Clients/<project>/` in Microsoft 365. The engine does not check that it is unique: when two projects would share it, one brief sets `project.slug` |
 | `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
+
+The stack and the providers have ids for programs, next to the texts for people (NX-AUD-030, NX-AUD-096). A program
+never reads a platform out of a text:
+
+| Field | Content |
+| --- | --- |
+| `stack.frameworkId` | The site framework (`astro`, `next-js`, `sveltekit`); also a server framework or a CMS when the site is built in it alone (`django`, `wordpress`). `null` when the client's text names no framework the engine knows ("TYPO3", "TypeScript and Tailwind CSS") or is not plain: a program then builds nothing and asks for the framework |
+| `stack.backendId` | The server framework behind a separate front end (`django` in "Astro with Django") |
+| `stack.cmsId` | The CMS or site builder the brief settles on, or the framework that is itself the CMS (`wordpress`); of alternatives in `constraints.preferredStack` the first, as for the framework (NX-AUD-093). `null` without one, for several in `constraints.mustUse`, and while the plan only recommends some, also the one option left ("No Keystatic"). A CMS that `constraints.mustUse` requires has its id also where the plan still lists it among its options and asks how it is used |
+| `stack.commerceId` | The commerce platform the brief settles on; the first of alternatives and `null` as for `stack.cmsId` |
+| `stack.hostingId` | The host (`vercel`) or kind of hosting (`vps`) the client gives; `null` when the rules only recommend, and for an unknown host ("home.pl"), several ("VPS with S3") or a text that says more ("GitHub Pages for now"). Only `constraints.hosting` and `constraints.mustUse` are read, not a host in `constraints.preferredStack` |
+| `stack.runtime` | `static` when the site can be delivered as files, `server` when it needs a server or serverless functions (`isDynamicProfile`, or a server framework). With a `null` `frameworkId`, `static` is only what the brief asks for: the framework may need a server |
+| `dependencies[].providerId` | The one provider that every entry quoted in the `reason` settles on (`przelewy24`); `null` for none, several ("Stripe / PayU"), an unknown one, an entry that says more ("anything but Stripe", "Stripe for now", "e.g. Stripe"), and for a dependency without a provider |
+
+`hostingId` and `providerId` are readings of free text, both by `nameReader` (`src/knowledge/names.ts`): it takes the known
+names out of the words of the text and settles only when they are one name, every other word is in a short closed list of
+harmless words ("via", "our", "payments", "free plan") and there is no question mark or slash. A word that no list has leaves
+the text open, so an unusual wording costs a question and never gives a wrong id. The order of the words is not read: a word
+that turns the meaning round in some combination ("from", "for", "current", "domain") must not be added. What such a text
+shows in everyday use may be a spelling of its own instead ("AWS S3", "own VPS"). `null` means "not settled", not "none
+wanted", and the integration step confirms the provider with the client before it is used, as the deployment step confirms
+the hosting. The lists are in `src/stack/hosting.ts` and `src/dependencies/services.ts`, the wordings that need them in
+`tests/fixtures/hosting-and-provider-wordings.yaml`.
+
+An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
+keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
+added later is no new value of a closed list and does not raise `schemaVersion`, so a reader must expect an id it does not
+know.
 
 The Markdown report shows the slug, the planning date and the engine version, but not the embedded brief: of the notes it
 says only that there are some and what they are read for, because they are where a client writes a private remark. As the JSON
@@ -350,6 +379,36 @@ briefs gave the same plans.
 - `isDynamicProfile` (`src/knowledge/capabilities.ts`) — the project needs a server/serverless runtime (e-commerce or
   web-application type, or the e-commerce, user-accounts or payments capability). Used by stack selection, the
   hosting gap and the `dynamic` workflow condition, so they never disagree.
+- `hostRuns` (`src/knowledge/hosting.ts`) — whether a host, by its id, runs a site with a given runtime and language: `yes`,
+  `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`.
+- `clientHosting` (`src/stack/hosting.ts`) — the hosting the client gives and the id of the known host it settles on:
+  `constraints.hosting`, unless it is one of a few whole texts that give none ("none", "do ustalenia"), else the one entry of
+  `constraints.mustUse` that is a hosting and nothing else ("VPS", not "Cloudflare", which may mean its DNS). Read by the stack,
+  the `hosting` gap and the `hosting-conflict` gap. Software of a server and companies that sell several kinds of hosting add
+  nothing beside a kind that runs a server ("VPS with Docker", "shared hosting OVH"); beside any other host they leave the
+  text open.
+
+  The `hosting-conflict` gap blocks only when `constraints.hosting` settles on a host that certainly runs no server and the
+  client himself needs one: the brief gives the project type of a shop or a web application, or a feature is a shop. Anything
+  that may serve that part elsewhere turns the block into a question: an entry of `constraints.mustUse` or
+  `constraints.preferredStack` that is no payment provider or front-end framework; a shop, login or payment feature that says
+  more than the plain thing ("Shop via Ecwid", "Card payments"); a custom feature; notes that are not empty; and, in any other
+  field of the brief, a word such as "back end", "API" or "server" or the name of a known host, platform, marketplace or
+  social network ("More orders in our Shopify store", "Website for our Allegro shop", "Landing page for our Facebook shop").
+  Still missed, so it blocks, is a service the engine does not know that only the purpose, the goal or another such field
+  names, or a feature that needs no server ("Shop built with Snipcart", "Gallery of our Ecwid products").
+  In every other case where the hosting may not run a planned server it asks one question: about logins and payments, which
+  may be links, about a host it does not know or that a text leaves open, about a back end in another language and about a
+  platform whose needs the engine does not know ("Strapi"). For a static site it asks nothing, unless the client names a server
+  language or such a platform, or the hosting is a platform that only hosts what is built in it ("Wix") and the site is not. It
+  does not ask when the brief also names that builder for the site ("Wix" in `constraints.mustUse`): what is built in it is
+  decided in the architecture workflow. A shop platform that is only required ("Shopify" as the hosting and in
+  `constraints.mustUse`) may be the back end of another front end, so there it asks.
+
+  Not checked: a host named in `constraints.preferredStack` ("Next.js on Vercel"); the hosting of a separate CMS or shop back
+  end (Strapi or a required PrestaShop behind Next.js); another hosting given for a site that is built in a site builder; and a
+  framework or CMS the engine does not know for a site that needs no server otherwise ("TYPO3" or "Express" with GitHub Pages):
+  its `frameworkId` is `null`, so a program asks for the framework.
 - `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).

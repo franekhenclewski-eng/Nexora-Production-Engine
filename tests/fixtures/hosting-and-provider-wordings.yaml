@@ -1,0 +1,266 @@
+# What the wordings of a brief settle on (tests/wordings.test.ts). `settles`: the texts of each id, which use every harmless
+# word and every spelling of a host at least once. `open`: texts that settle on nothing, mostly wrong ids and wrong blocks
+# that were found in review.
+settles:
+  hosting:
+    github-pages: [GitHub Pages, only GitHub Pages, tylko GitHub Pages]
+    gitlab-pages: [GitLab Pages]
+    amazon-s3: [S3, AWS S3, Amazon S3 (Frankfurt)]
+    static-hosting: [static hosting, static website hosting, hosting statyczny, na hostingu statycznym, statyczny hosting]
+    vercel: [Vercel.com, Must use Vercel, "Vercel, free plan", hosted by Vercel, Konto na Vercelu, "Vercel: Vercel Pro", Vercel Hobby., via Vercel, hosting w Vercelu]
+    netlify: [Netlify, netlify.com, Hosting on Netlify, darmowy Netlify]
+    cloudflare: [Cloudflare, Cloudflare Pages, Cloudflare Workers]
+    node-js-hosting: [Node.js hosting, Node hosting, hosting Node.js]
+    shared-hosting: [shared hosting with PHP – MySQL, PHP hosting, hosting PHP, hosting współdzielony, współdzielony hosting (MariaDB), "shared hosting, Python", hosting współdzielony nazwa.pl, az.pl PHP hosting, lh.pl shared hosting, shared hosting Hostinger, shared hosting IONOS]
+    vps: [VPS, na VPS-ie, own VPS, własny VPS w OVH, VPS server Hetzner, serwer VPS home.pl, virtual private server (Linux), "VPS with Docker, Node.js, PostgreSQL", VPS Ubuntu, VPS OVHcloud, DigitalOcean VPS, Contabo VPS]
+    own-server: [own server, dedicated server, własny serwer, na serwerze własnym, serwer dedykowany, dedykowany serwer]
+    container-hosting: [container hosting, Kubernetes]
+    aws: [AWS, AWS EC2, AWS Cloud, Amazon Web Services, AWS account (EU region), AWS Europe]
+    azure: [Azure, Microsoft Azure, Azure Cloud]
+  payments:
+    stripe: [Stripe, "Payments: Stripe", Payment gateway Stripe., We want Stripe checkout, Must use Stripe, use the Stripe account, a Stripe account, an online payment via Stripe, only by Stripe, Stripe (Stripe)]
+    przelewy24: [chcemy Przelewy24 (P24), "Płatności online przez Przelewy24", tylko P24]
+    payu: [Bramka PayU, "Operator: PayU", nasz PayU, nasze konto PayU]
+    paypal: [Our payment provider – PayPal, payments using PayPal]
+    autopay: [Autopay (Blue Media)]
+    paddle: [Paddle]
+    square: [Payments with Square]
+    checkout-com: [Checkout com, "Payments: Checkout.com"]
+  booking:
+    calendly: [Online booking with Calendly, Scheduling via Calendly, Bookings via Calendly]
+    cal-com: [Booking via Cal.com]
+    booksy: [Rezerwacja online przez Booksy, Rezerwacje w Booksy]
+  contact-form:
+    formspree: [Contact form via Formspree]
+    typeform: [Formularz kontaktowy Typeform]
+  newsletter:
+    mailchimp: [Newsletter via Mailchimp, Newsletter w Mailchimpie]
+  live-chat:
+    crisp-chat: [Live chat via Crisp, crisp.chat]
+    tidio: ["Czat na żywo: Tidio"]
+  analytics:
+    google-analytics: [GA4 analytics, Analytics (Google Analytics 4), "Analityka: Google Analytics"]
+    matomo: ["Statystyki, Matomo"]
+open:
+  hosting:
+    # Refused, left, or only the present one.
+    - No GitHub Pages
+    - not Vercel
+    - non-Vercel hosting
+    - "Vercel: no"
+    - anything but Netlify
+    - any host except Vercel
+    - avoid Vercel
+    - leaving Vercel
+    - Moving away from GitHub Pages
+    - Currently on Netlify, need something new
+    - GitHub Pages for now
+    - Obecnie GitHub Pages
+    - zamiast Netlify
+    - wszystko oprócz Vercel
+    - rezygnujemy z Netlify, szukamy nowego hostingu
+    - z Vercela na Netlify
+    - z VPS na home.pl
+    - The existing website is on GitHub Pages
+    - istniejąca strona jest na GitHub Pages
+    - GitHub Pages is free, we want paid
+    - We have GitHub Pages, we want a managed plan
+    - GitHub Pages, we want our own hosting
+    - Mamy darmowy GitHub Pages, chcemy tani plan
+    # Not certain, several, or another service.
+    - GitHub Pages?
+    - Vercel?
+    - Vercel...
+    - Vercel / hosting
+    - GitHub Pages or Vercel
+    - GitHub Pages / GitLab Pages
+    - VPS or OVH
+    - VPS / OVH
+    - Vercel, Netlify
+    - Vercel + AWS
+    - AWS, S3
+    - S3 on AWS
+    - S3 / AWS
+    - AWS EC2 S3
+    - AWS Lambda
+    - AWS Amplify
+    - Cloudflare DNS
+    - Our domain is on Cloudflare
+    - Nasza domena jest w Cloudflare
+    - Our own domain at AWS
+    - Custom domain on Vercel
+    - SSL w Cloudflare
+    - home.pl, DNS at Cloudflare
+    - home.pl + Cloudflare
+    # A server beside a host that is no part of it.
+    - VPS with S3
+    - Docker with S3
+    - VPS with static hosting
+    - static hosting on own server
+    - static hosting OVH
+    - static hosting with PHP
+    - VPS (Cloudflare)
+    - Cloudflare VPS
+    - AWS Cloudflare
+    - Own server with Vercel
+    - GitHub Pages with own server
+    - GitHub Pages, our hosting
+    - GitHub Pages, server
+    - GitHub Pages, OVH
+    - GitHub Pages with Docker
+    - S3 with PHP
+    - Vercel with PHP
+    - static hosting on our server
+    - GitHub Pages. Our server
+    - statyczny hosting (nasz serwer)
+    - hosting statyczny na serwerze klienta
+    - static hosting on client's cloud
+    - S3 on our server
+    - Cloudflare w naszym hostingu
+    - static hosting AWS Netlify
+    # Names no known host.
+    - home.pl
+    - Docker
+    - we have hosting
+    - our server
+    - only
+    - hosting
+  payments:
+    - Payments
+    - Stripe or another provider
+    - Stripe or Acme Pay
+    - Acme Pay, Stripe
+    - Stripe and Acme Pay
+    - Stripe / PayU
+    - Stripe, PayU
+    - Stripe?
+    - Payments, e.g. Stripe
+    - Płatności np. przez Stripe
+    - Stripe (example)
+    - PayU jako przykład
+    - Stripe (or similar)
+    - Payment gateway (Stripe etc.)
+    - Stripe itp.
+    - Stripe and more
+    - Stripe, other
+    - Stripe-like provider
+    - Preferably Stripe
+    - client dislikes Stripe
+    # A transfer to a bank account.
+    - Płatności na konto Revolut
+    - Payments to our Revolut account
+    # Refused.
+    - anything but Stripe
+    - cannot use Stripe
+    - Stripe, no
+    - avoid Stripe
+    - wszystko oprócz Stripe
+    - zamiast Stripe
+    - Stripe nie wchodzi w grę
+    - Stripe is excluded
+    - Stripe wykluczony
+    - Stripe is expensive
+    - Stripe jest drogi
+    - Stripe must go
+    - Stripe wymienić
+    - Stripe do likwidacji
+    - Stripe zastąpiony
+    - Stripe fees must be avoided
+    - Payments with Stripe fail
+    - "Payments: disappointed with Stripe"
+    - "Payments: we had trouble with Stripe"
+    - banned by Stripe
+    - zablokowani przez Stripe
+    - Stripe blocked our account
+    - Prowizja maks. 1% (PayU chce 2%)
+    # Compared with.
+    - Płatności online tańsze od Stripe
+    - operator z niższą prowizją od Stripe
+    - Płatności online, operator lepszy od PayU
+    - payments cheaper than Stripe
+    # Left, past or only the present one.
+    - "Current provider: Stripe"
+    - "Previous provider: Stripe"
+    - "Obecny operator: Stripe"
+    - Płatności online, dotąd przez PayU
+    - Online payments, so far through PayPal
+    - obecnie przez Stripe
+    - używamy Stripe
+    - stare konto Stripe
+    - Stripe legacy account
+    - We had payments through Stripe
+    - Mieliśmy płatności przez Stripe
+    - Przenosimy płatności ze Stripe do Acme Pay
+    - Migrate from PayU to Stripe
+    - Transfer from Stripe to Acme Pay
+    - Płatności online, przeniesienie z PayU
+    - Płatności online, umowa z PayU wygasa w maju
+    - "Płatności: rozwiązaliśmy umowę z PayU"
+    - "Płatności: na obecnej stronie mamy PayU"
+    - "Payments: on the current site we use Stripe"
+    - at the moment via Stripe
+    - do niedawna przez PayU
+    - póki co przez PayU
+    - w tej chwili przez PayU
+    - Payments by Stripe till June
+    - Stripe do marca
+    - Refund old orders in Stripe
+    # Later, or not decided.
+    - Stripe for now
+    - Stripe after launch
+    - Stripe od przyszłego roku
+    - Stripe (phase 1)
+    - Stripe 2027
+    - Stripe as a fallback
+    - Stripe jako zapasowy
+    - Stripe as a second choice
+    - Stripe (tbc)
+    - Stripe, pending client approval
+    - Stripe do akceptacji
+    - PayU (wstępnie)
+    - Payments via Stripe (waiting for verification)
+    # Another meaning of the name, or a mark that is no word.
+    - Shop with square tables and card payments
+    - Shop with paddle rackets and card payments
+    - Online paddle booking, payments
+    - ❌ Stripe
+    - S̶t̶r̶i̶p̶e̶
+    - "!Stripe"
+    - Stripe → PayU
+    - Stripe...
+  booking:
+    - Rezerwacje online niezależne od Booksy
+    - Rezerwacje online, prostsze od Calendly
+    - Rezerwacje online, teraz przez Booksy
+    - Rezerwacja online, wcześniej przez Booksy
+    - Rezerwacja wizyt online i link do ZnanyLekarz
+    - Own booking system plus link to Booksy
+    - Online booking, we used to work with Calendly
+  newsletter:
+    - Newsletter tańszy od Mailchimpa
+    - Newsletter, wcześniej przez Mailchimp
+    - Newsletter, in the past via Mailchimp
+    - Newsletter with list transfer from Mailchimp
+    - Newsletter, przeniesienie bazy z Mailchimpa
+    - Newsletter, contacts exported from Mailchimp
+    - Newsletter; we have 2000 contacts in Mailchimp
+    - Newsletter, do tej pory w Mailchimp
+    - Newsletter, konto w Mailchimp do zamknięcia
+    - Newsletter, Mailchimp podrożał
+    - Newsletter (Mailchimp servers are in the US, so something European)
+  contact-form:
+    - Contact form, Formspree goes to spam
+    - Contact form with Formspree?
+  live-chat:
+    - Live chat, currently Intercom
+    - Live chat, Intercom subscription cancelled
+    - Live chat, Intercom contract terminated
+    - Live chat, cannot use Tidio
+    - Czat na żywo tańszy od Tidio
+    - Czat na żywo, Intercom zbyt drogi
+    - Czat na żywo, konto Tidio usunięte
+  analytics:
+    - Analytics, Google Analytics forbidden by our DPO
+    - Analityka, Google Analytics zakazane
+    - Analityka bez ciasteczek (Google Analytics wymaga zgody)
+    - Analytics (Plausible preferred)

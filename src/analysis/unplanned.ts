@@ -1,6 +1,7 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { platformsIn } from "../knowledge/platforms.js";
 import { containsTerm, NEGATORS, normalizeText, removeTerms } from "../knowledge/text.js";
+import { clientHosting } from "../stack/hosting.js";
 import type {
   Capability,
   ExternalDependency,
@@ -767,16 +768,17 @@ export function mustUseGap(
   if (entries.length === 0) return undefined;
   const { gaps, stack, dependencies, workflows } = plan;
   const base = `${stack.framework} ${stack.cms ?? ""}`;
-  const { alternatives: _alternatives, rationale: _rationale, hosting, ...chosen } = stack;
+  const { framework, language, styling, cms, data, testing, constraintNotes, hosting } = stack;
+  const chosen = [framework, language, styling, cms ?? "", data ?? "", ...testing, ...constraintNotes];
   const asText = (texts: readonly string[]): string => ` ${wordsOf(texts.join("\n")).join(" ")} `;
-  const hostedByClient = brief.constraints?.hosting !== undefined;
+  const hostedByClient = clientHosting(brief) !== undefined;
   const settled = [
     ...workflows.flatMap((workflow) => [workflow.name, ...workflow.notes, ...workflow.steps, ...workflow.validation]),
     ...(hostedByClient ? [hosting] : []),
   ];
   const mayOffer = [
     ...gaps.flatMap((gap) => [gap.question, gap.assumption ?? ""]),
-    ...Object.values(chosen).flat().map(String),
+    ...chosen,
     ...dependencies.flatMap((dependency) => [dependency.title, dependency.reason]),
     ...(hostedByClient ? [] : [hosting]),
   ];
