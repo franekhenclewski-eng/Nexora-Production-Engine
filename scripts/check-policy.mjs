@@ -11,7 +11,8 @@
  *  - the Microsoft 365 registry is malformed;
  *  - client project data is stored in the repository (ADR-0003): a `projects/` folder, or a plan the engine wrote
  *    (JSON or Markdown, under any file name) that is not a golden plan (tests/golden/*.plan.json) or untracked
- *    build output (out/);
+ *    build output (out/), or a brief that is not an example with its golden plan (examples/briefs/), one of the two
+ *    test fixtures or the README's example;
  *  - the guard-rail deny rules or the git guard hook are weakened (NEXORA-OP-1 §3);
  *  - the compatibility-verification rule or the Graphify findings ledger is removed, or a file that must
  *    carry it (CI workflow, PR procedure, PR steward agent, PR lifecycle Skill) is missing (NEXORA-OP-1 §11);
@@ -22,7 +23,9 @@
  *  - a lockfile package comes from anything but a registry tarball with an integrity or its parent's bundle
  *    (a link, a local package folder or workspace, a git or directory source): npm ci runs a git, directory or
  *    link target's prepare script even with --ignore-scripts, so it could plant such a bin between CI's two
- *    policy checks;
+ *    policy checks. This and the rule on declared bins hold for every lockfile of the tree (package-lock.json,
+ *    npm-shrinkwrap.json), a template's in a subfolder included;
+ *  - a package.json below the root (a template's) declares a script that npm runs by itself at an install;
  *  - ci.yml's top level or its verify job has a key other than a few plain, allowed ones (no env, defaults,
  *    container or condition), or names defaults, NODE_OPTIONS, NODE_PATH, BASH_ENV or PATH as a key anywhere;
  *  - CI's verify job does not run this check with plain node before anything that could run such a bin: right
@@ -274,16 +277,40 @@ if (existsSync(join(root, "projects"))) {
 // is recognized by its content: the Markdown plan by its heading, the JSON plan by the digest of the brief it embeds.
 // Either may stand on any line, because npm's banner and the CLI's messages on stderr can surround a redirected plan.
 // A file is decoded only when it is text: UTF-8, or UTF-16 with a byte order mark (a PowerShell redirection).
-function isGeneratedPlan(buffer) {
+function textOf(buffer) {
   const utf16 = buffer[0] === 0xff && buffer[1] === 0xfe;
-  if (!utf16 && buffer.subarray(0, 8000).includes(0)) return false;
-  const text = buffer.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
-  return /^# NEXORA project plan: /m.test(text) || /"briefDigest"\s*:\s*"[0-9a-f]{64}"/.test(text);
+  if (!utf16 && buffer.subarray(0, 8000).includes(0)) return undefined;
+  return buffer.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
+}
+const isGeneratedPlan = (text) => /^# NEXORA project plan: /m.test(text) || /"briefDigest"\s*:\s*"[0-9a-f]{64}"/.test(text);
+// A brief is recognized by its field names (src/brief/schema.ts), whatever its file is called: `primaryOutcome`, the
+// engine's own word, with at least five of the seven other names that every brief has, each as a key of YAML or JSON.
+// So a draft that lacks up to two of them counts too, and prose or a table that names the fields does not.
+/** `name` as a key: at the start of a line (indented, quoted in a mail, after a list dash) or after "{" or ",". */
+const briefKey = (name) => new RegExp(`(?:^[ \\t>]*(?:- +)*|[{,]\\s*)(["']?)${name}\\1[ \\t]*:(?=[\\s"'\\[{&|>]|$)`, "m");
+const PRIMARY_OUTCOME = briefKey("primaryOutcome");
+const OTHER_BRIEF_KEYS = ["project", "name", "purpose", "goals", "audience", "primary", "features"].map(briefKey);
+const isBrief = (text) => PRIMARY_OUTCOME.test(text) && OTHER_BRIEF_KEYS.filter((key) => key.test(text)).length >= 5;
+/**
+ * Where a brief may stand: in program code (the tests' own briefs), in the README's example, in the two fixtures, and
+ * as an example whose golden plan exists, so that one saved in examples/briefs/ by mistake is refused too.
+ */
+const BRIEF_FILES = new Set(["README.md", "tests/fixtures/contradictory-brief.yaml", "tests/fixtures/planning-scenarios.yaml"]);
+function mayHoldBrief(path) {
+  const example = /^examples\/briefs\/([^/]+)\.(?:ya?ml|json)$/.exec(path)?.[1];
+  if (example !== undefined) return existsSync(join(root, `tests/golden/${example}.plan.json`));
+  return BRIEF_FILES.has(path) || /\.[cm]?[jt]sx?$/i.test(path);
 }
 for (const file of allFiles) {
   const path = posix(file);
-  if (/^tests\/golden\/[^/]+\.plan\.json$/.test(path) || !isGeneratedPlan(readFileSync(file))) continue;
-  errors.push(`${path}: a generated project plan holds the client's brief and must not be stored in the repository (ADR-0003) — use out/projects/`);
+  if (/^tests\/golden\/[^/]+\.plan\.json$/.test(path)) continue;
+  const text = textOf(readFileSync(file));
+  if (text === undefined) continue;
+  if (isGeneratedPlan(text)) {
+    errors.push(`${path}: a generated project plan holds the client's brief and must not be stored in the repository (ADR-0003) — use out/projects/`);
+  } else if (!mayHoldBrief(path) && isBrief(text)) {
+    errors.push(`${path}: a client's brief must not be stored in the repository (ADR-0003) — use out/projects/. A brief written as an example goes to examples/briefs/ together with its golden plan`);
+  }
 }
 
 // 8. Guard-rail deny rules (NEXORA-OP-1 §3) stay in .claude/settings.json and are not weakened.
@@ -456,7 +483,7 @@ const PINNED_CONFIGS = new Map(
         'import tseslint from "typescript-eslint";',
         '',
         'export default tseslint.config(',
-        '  { ignores: ["dist/**", "node_modules/**", "coverage/**", ".claude/worktrees/**"] },',
+        '  { ignores: ["dist/**", "node_modules/**", "coverage/**", "out/**", ".claude/worktrees/**"] },',
         '  js.configs.recommended,',
         '  ...tseslint.configs.recommended,',
         '  {',
@@ -1177,7 +1204,7 @@ if (existsSync(join(root, MERGE_PR_WRAPPER))) {
 //     it finds first on the PATH it builds, whose first entries are the local node_modules/.bin, so a dependency
 //     that links a bin named `sh` there runs instead of `npm run merge-pr`'s wrapper (and of every other
 //     script); one named node, npm, npx, git or gh stands in for that tool in any script that calls it by name.
-//     No package in the lockfile (package-lock.json, npm-shrinkwrap.json) may declare such a bin, and the local
+//     No package in a lockfile (package-lock.json, npm-shrinkwrap.json) may declare such a bin, and the local
 //     node_modules/.bin may not hold one. Names are compared case-insensitively and without a Windows shim
 //     extension (`SH`, `gh.cmd`), as a case-insensitive file system or PATHEXT would find them.
 //     A lockfile's bin names are compared as npm links them, not as written: npm (npm-normalize-package-bin)
@@ -1228,8 +1255,11 @@ function lockfileSourceProblem(key, entry) {
   if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `has no valid integrity for ${shown}`;
   return null;
 }
-for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
-  if (!existsSync(join(root, lockfile))) continue;
+// Both rules hold for every lockfile of the tree, not only the root's: a template's lockfile (templates/) is copied into
+// a generated project and installed there, in CI too. npm-shrinkwrap.json counts wherever it is, because npm reads it in
+// place of the package-lock.json beside it, and so does a stored name such as _package-lock.json.
+const LOCKFILE = /(?:package-lock|npm-shrinkwrap)\.json$/i;
+for (const lockfile of allFiles.map(posix).filter((path) => LOCKFILE.test(path))) {
   let packages;
   try {
     packages = JSON.parse(read(lockfile)).packages;
@@ -1250,6 +1280,21 @@ for (const lockfile of ["package-lock.json", "npm-shrinkwrap.json"]) {
     if (problem) {
       errors.push(`${lockfile}: ${JSON.stringify(key)} ${problem}: only registry tarballs (https://registry.npmjs.org/…/-/….tgz with an integrity) and bundled packages may be installed, because npm ci runs a git, directory or link target's prepare script even with --ignore-scripts, before CI's second policy check (NEXORA-OP-1 §2.5)`);
     }
+  }
+}
+// A package.json below the root is a template's. This repository's npm ci never runs its scripts: it is no workspace (one
+// needs links in the root lockfile, refused above, or npm ci stops). The generated project is installed with
+// --ignore-scripts (ADR-0006), so a script that npm would run by itself at an install either never runs or runs only
+// where that flag was forgotten. Scripts that are started by name (build, test) are the project's own.
+const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "predependencies", "dependencies", "postdependencies"];
+for (const manifest of allFiles.map(posix).filter((path) => path !== "package.json" && /package\.json$/i.test(path))) {
+  try {
+    const scripts = JSON.parse(read(manifest)).scripts ?? {};
+    for (const name of INSTALL_SCRIPTS.filter((script) => Object.hasOwn(scripts, script))) {
+      errors.push(`${manifest}: "${name}" must not exist: npm runs it by itself at an install, and a generated project is installed without package scripts (ADR-0006)`);
+    }
+  } catch (e) {
+    errors.push(`${manifest}: ${e.message}`);
   }
 }
 const localBin = join(root, "node_modules", ".bin");

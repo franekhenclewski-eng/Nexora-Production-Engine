@@ -28,6 +28,11 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   an example plan fails that test; when the change is intended, regenerate on purpose with
   `UPDATE_GOLDEN=1 npx vitest run tests/golden-plans.test.ts` (refused in CI) and review the golden diff in the same PR.
 - **Lint/format:** ESLint (typescript-eslint recommended + `consistent-type-imports`).
+- **Template files** (`templates/`, added with the first scaffold) are type-checked, tested and linted with their
+  framework's rules inside a generated project. The root `tsc` and Vitest do not read them: they need packages this
+  repository does not install. The root ESLint does read their JavaScript and TypeScript files, so a script uses
+  TypeScript or imports `node:process` instead of the global. An ESLint configuration is stored as `_eslint.config.js`,
+  because `npm run check:policy` refuses a second `eslint.config.*`.
 - **Dependencies:** free/open-source, pinned exact versions; justify each new runtime dependency in the PR.
 - **Gate:** `npm run verify` must pass locally and in CI.
 
@@ -60,5 +65,7 @@ Deviations are allowed when justified by the project and recorded in the project
 - A client's brief and generated plan are client data too: work on them in the git-ignored `out/projects/<slug>/`
   (`project.slug` in the plan) and keep them in the client's subfolder of "Nexora documents". The JSON plan contains the
   whole brief. `examples/briefs/` (and so `tests/golden/`) is for briefs written as examples, never a client's.
-  `npm run check:policy` fails when a `projects/` folder or a generated plan (other than
-  `tests/golden/*.plan.json`) is in the repository; it cannot recognize a client's brief.
+  `npm run check:policy` fails when the repository holds a `projects/` folder, a generated plan (other than
+  `tests/golden/*.plan.json`) or a brief that is not an example with its golden plan, a named test fixture, the example
+  in `README.md` or part of a test's code. It knows a brief by its field names, so it cannot tell a client's brief
+  from an example in those places ([GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations)).

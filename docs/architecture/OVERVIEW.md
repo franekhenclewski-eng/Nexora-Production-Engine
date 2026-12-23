@@ -259,7 +259,7 @@ the first generated project, and part of the completion condition of Stage II Pa
 | Access across projects | A rule in the intake Skill; the agents' file tools and Bash are not limited to a folder | A run for one project cannot write to another; a test with two projects shows it |
 | Configuration | None per project; the catalog and the registry are shared and only read | Settings are in the project's repository; a project changes no shared file |
 | Environment and credentials | The engine reads no environment variable; `.env` files are git-ignored here | Each project has its own ignored `.env` and a committed `.env.example` without values; no value of another project or of this repository reaches its build |
-| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` finds a root `projects/` folder and a generated plan, not a client's brief | A client's brief saved in this repository is refused by a check |
+| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
 | Temporary files | Planning writes none except the file `plan --out` puts into place | Each run uses its own temporary folder and removes it, also after a failure |
 | Guard rails | They cover this repository only (NX-AUD-008) | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 

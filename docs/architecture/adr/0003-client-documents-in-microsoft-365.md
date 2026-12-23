@@ -15,9 +15,9 @@ The user created the OneDrive folder "Nexora documents" for them.
 - Workflows reference templates by id (`clientDocuments`); plans list the documents needed per stage.
 - Client briefs and generated plans are client data as well: they are produced in the git-ignored
   `out/projects/<slug>/` and kept in the client's subfolder of "Nexora documents"; the policy check rejects a
-  `projects/` folder and a generated plan anywhere else in the repository, except the golden plans of the example
-  briefs (`tests/golden/*.plan.json`). The Markdown plan quotes parts of the brief, and a plan in JSON contains
-  the whole brief.
+  `projects/` folder and a brief or a generated plan anywhere else in the repository, except the example briefs, their
+  golden plans (`tests/golden/*.plan.json`) and the briefs of the tests. The Markdown plan quotes parts of the brief,
+  and a plan in JSON contains the whole brief.
 
 ## Consequences
 + Documents stay editable in Word and out of Git; client data never enters the repository.
