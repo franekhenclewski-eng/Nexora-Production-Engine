@@ -14,6 +14,9 @@ export function stripBom(text: string): string {
   return text.startsWith("\uFEFF") ? text.slice(1) : text;
 }
 
+/** Read at a time, so that a small file takes little memory whatever the limit is. */
+const CHUNK_BYTES = 64 * 1024;
+
 /** Byte order marks of the encodings an input file must not use (UTF-32 first: its LE mark starts like UTF-16's). */
 const FOREIGN_BOMS: ReadonlyArray<{ encoding: string; bytes: readonly number[] }> = [
   { encoding: "UTF-32 BE", bytes: [0x00, 0x00, 0xfe, 0xff] },
@@ -46,7 +49,7 @@ function decode(at: string, bytes: Buffer): TextFileResult {
 export function readTextFile(path: string, { what, maxBytes }: TextFileKind): TextFileResult {
   const at = `${what} ${path}`;
   const cannotRead = (reason: string): TextFileResult => ({ ok: false, error: `Cannot read ${what.toLowerCase()} ${path}: ${reason}` });
-  const tooLarge = (size: number): TextFileResult => ({
+  const tooLarge = (size: string): TextFileResult => ({
     ok: false,
     error: `${at} is too large: ${size} bytes, the limit is ${maxBytes} bytes (${maxBytes / 1024 / 1024} MiB)`,
   });
@@ -56,17 +59,19 @@ export function readTextFile(path: string, { what, maxBytes }: TextFileKind): Te
     try {
       const stats = fstatSync(fd);
       if (!stats.isFile()) return cannotRead("not a regular file (a directory, pipe or device)");
-      if (stats.size > maxBytes) return tooLarge(stats.size);
-      const buffer = Buffer.alloc(maxBytes + 1);
+      if (stats.size > maxBytes) return tooLarge(`${stats.size}`);
+      const chunks: Buffer[] = [];
       let length = 0;
-      while (length < buffer.length) {
-        const read = readSync(fd, buffer, length, buffer.length - length, null);
+      while (length <= maxBytes) {
+        const chunk = Buffer.alloc(Math.min(CHUNK_BYTES, maxBytes + 1 - length));
+        const read = readSync(fd, chunk);
         if (read === 0) break;
+        chunks.push(chunk.subarray(0, read));
         length += read;
       }
-      // The file grew past the limit after fstat; the length read is a lower bound of its size.
-      if (length > maxBytes) return tooLarge(length);
-      bytes = buffer.subarray(0, length);
+      // The file grew past the limit after fstat, or its size is not known before it is read (/proc).
+      if (length > maxBytes) return tooLarge(`more than ${maxBytes}`);
+      bytes = Buffer.concat(chunks);
     } finally {
       closeSync(fd);
     }

@@ -1549,8 +1549,8 @@ function certainlyNeedsServer({ notes = "", constraints = {}, ...told }: Project
       const needs = capabilities.filter((capability) => DYNAMIC_CAPABILITIES.includes(capability));
       return !custom && (needs.length === 0 || needs.some((capability) => requiresPlainly(source, capability)));
     }) &&
-    // JSON writes a line break as "\n", whose letter would join the word after it.
-    !containsTerm(JSON.stringify(told).replace(/\\[nt]/g, " "), ELSEWHERE_TERMS)
+    // Every text is normalized first, so JSON has no line break to write as "\n", whose letter would join the next word.
+    !containsTerm(JSON.stringify(told, (_, value: unknown) => (typeof value === "string" ? normalizeText(value) : value)), ELSEWHERE_TERMS)
   );
 }
 

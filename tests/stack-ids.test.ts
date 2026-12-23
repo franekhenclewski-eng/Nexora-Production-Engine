@@ -11,7 +11,8 @@ import { ProjectPlanSchema } from "../src/plan/schema.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
 import { hostId, hostRuns, isHostingProvider, KNOWN_HOSTS } from "../src/knowledge/hosting.js";
 import { KEBAB_CASE_ID } from "../src/knowledge/identifiers.js";
-import { platformId, SITE_HOSTS } from "../src/knowledge/platforms.js";
+import { nameReader } from "../src/knowledge/names.js";
+import { KNOWN_PLATFORMS, platformId, SITE_HOSTS } from "../src/knowledge/platforms.js";
 import { providerIds, providerTermId } from "../src/knowledge/providers.js";
 import { PLATFORM_NAMES } from "../src/stack/select.js";
 import type { ProjectPlan, RequirementGap } from "../src/types.js";
@@ -158,7 +159,10 @@ describe("stack ids", () => {
     expect(plan(constraints).stack).toMatchObject({ frameworkId, backendId });
   });
 
-  it.each(["headless CMS like Sanity", "like Shopify", "Shopify-like shop", "WordPress-like CMS"])(
+  it.each([
+    "headless CMS like Sanity", "like Shopify", "Shopify-like shop", "WordPress-like CMS",
+    "No Strapi like Sanity", "Instead of Strapi like Sanity", // the "i" of "Strapi" is not "I like"
+  ])(
     "%s names an example: no id, and the plan asks",
     (preferredStack) => {
       const made = plan({ preferredStack }, [...SHOP, "Blog"]);
@@ -167,6 +171,11 @@ describe("stack ids", () => {
       expect(gap(made, "preferred-stack-unclear")?.question).toContain(preferredStack);
     },
   );
+
+  it("a spelling two names share is refused when the list is read", () => {
+    const names = [{ id: "one", terms: ["php", "one"] }, { id: "two", terms: ["php"] }];
+    expect(() => nameReader(names, new Set())).toThrow('"php" is a spelling of both one and two');
+  });
 
   it.each(["We like Sanity", "We'd like Sanity", "I like Sanity"])("%s is a wish", (preferredStack) => {
     expect(plan({ preferredStack }, ["Blog"]).stack.cmsId).toBe("sanity");
@@ -283,6 +292,10 @@ describe("the id of the hosting", () => {
     expect(made.stack.hostingId).toBe(id);
     expect(gap(made, "hosting-conflict")).toBeUndefined();
     expect(gap(made, "hosting")).toBeUndefined();
+  });
+
+  it.each(["", " "])("%j never reaches the plan: the brief is refused", (hosting) => {
+    expect(() => plan({ hosting, mustUse: ["Vercel"] })).toThrow(/constraints\.hosting/);
   });
 
   it.each(["none", "do ustalenia"])("%s is no hosting: the hosting gap asks, and constraints.mustUse may give one", (hosting) => {
@@ -454,6 +467,9 @@ describe("the hosting-conflict gap", () => {
       { goals: { primaryOutcome: "Więcej zamówień", kpis: ["zamówienia w PrestaShopie"] } },
       { audience: { primary: "Customers of our Shopify store" } },
       { business: { brandContext: "Handmade mugs.\nShopify runs the shop itself." } },
+      { business: { brandContext: "Today the site is in D:\\netlify." } },
+      { features: ["Online shop\nEcwid"] },
+      { business: { brandContext: "Kubki\n\tNetlify" } },
       { business: { existingWebsite: "https://kubki.myshopify.com" } },
       ...[
         "Shop on Etsy", "Sklep na Amazonie", "Website for our Allegro shop", "Sklep na eBayu", "Sklep na OLX-ie", "Vinted shop",
@@ -507,6 +523,16 @@ describe("the hosting-conflict gap", () => {
     expect(found?.severity).toBe("important");
     expect(found?.question).toMatch(new RegExp(`^Does the hosting \\("${constraints.hosting}"\\) run the planned site\\? The plan builds `));
     expect(found?.question).toContain(`${need}.`);
+  });
+
+  it("a site builder beside a server framework does not hide what the server needs", () => {
+    expect(gap(plan({ hosting: "GitHub Pages", preferredStack: "Wix with Django" }, ACCOUNTS), "hosting-conflict")?.question).toContain(
+      "cannot run the planned site. The plan builds Wix with Django with user-accounts, which needs a Python server.",
+    );
+  });
+
+  it("a platform that hosts itself says nothing about a server", () => {
+    expect(KNOWN_PLATFORMS.filter(({ hosted, server }) => hosted === true && server !== undefined)).toEqual([]);
   });
 
   it("the platforms that only host what is built in them are pinned", () => {

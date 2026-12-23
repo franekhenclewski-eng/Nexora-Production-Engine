@@ -16,7 +16,10 @@ export interface KnownPlatform {
   language?: string;
   /** True for one that hosts what is built in it itself. */
   hosted?: true;
-  /** The language of the server it runs on; null when it needs none, as it is a service or only files. */
+  /**
+   * The language of the server it runs on; null when it needs none, as it is a service or only files. Left out when the
+   * engine does not say, and for a `hosted` one, which runs on its own.
+   */
   server?: string | null;
 }
 

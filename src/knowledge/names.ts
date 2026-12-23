@@ -26,12 +26,20 @@ const matches = (word: string | undefined, part: string): boolean =>
  * Makes the function that says which one of `names` a text settles on, by its id. It takes the known names out of the
  * words of the text, the longest first, and settles only when they are one (it may stand there twice) and every word left
  * is `harmless`. So a word nobody thought of leaves the text open (null), which costs a question, never a wrong id. No
- * order of words is read: only a word that turns the meaning round in no combination may be harmless.
+ * order of words is read: only a word that turns the meaning round in no combination may be harmless. A spelling two names
+ * share is a mistake in the lists and throws.
  */
 export function nameReader(names: readonly KnownName[], harmless: ReadonlySet<string>): (text: string) => string | null {
   const spellings = names
     .flatMap((name) => name.terms.map((term) => ({ name, parts: term.split(" ") })))
     .sort((a, b) => b.parts.length - a.parts.length);
+  const owners = new Map<string, string>();
+  for (const { name, parts } of spellings) {
+    const term = parts.join(" ");
+    const owner = owners.get(term);
+    if (owner !== undefined && owner !== name.id) throw new Error(`"${term}" is a spelling of both ${owner} and ${name.id}`);
+    owners.set(term, name.id);
+  }
   return (text) => {
     if (OPEN_MARK.test(text)) return null;
     const words = normalizeText(text).replace(SEPARATOR, " , ").split(" ").filter((word) => word !== "");
