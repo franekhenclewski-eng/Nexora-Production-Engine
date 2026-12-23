@@ -243,7 +243,7 @@ not refused for another reason is refused as `framework-unsupported`.
 | `backend-unsupported` | There is a `backendId`: no scaffold has a separate back end |
 | `framework-unsupported` | No scaffold has the `frameworkId`; another framework is never taken instead |
 | `runtime-unsupported` | The scaffold has no variant for `runtime` |
-| `hosting-incompatible` | `hostRuns` says no, also where the plan only asks about the hosting |
+| `hosting-incompatible` | `hostRuns` says no for the `hostingId`, also where the plan only asks (a headless site on GitHub Pages) |
 
 A hosting that may not run the site (`unconfirmed`) gives a warning, and one that is not chosen is listed as a limitation.
 The answer does not depend on the machine: the Node.js version (24, from 24.16 on) is looked at only afterwards.

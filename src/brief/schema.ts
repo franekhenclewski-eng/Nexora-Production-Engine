@@ -185,7 +185,7 @@ export const ProjectBriefSchema = z
       .object({
         name: briefText("project.name is required"),
         /**
-         * Stable id of the project, naming its working folder and its Microsoft 365 subfolder. Derived
+         * Stable id of the project, naming its working folder, its repository and its Microsoft 365 subfolder. Derived
          * from the name when absent (projectSlug, src/plan/identity.ts); set it when another project
          * already uses that slug, or to keep the folders when the name changes.
          */

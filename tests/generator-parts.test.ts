@@ -84,8 +84,8 @@ describe("resolveStack", () => {
     expect(outcome(planOf({ constraints: { preferredStack: "WordPress" } }))).toBe("framework-unsupported");
     expect(outcome(planOf({ features: login, constraints: { preferredStack: "Astro with Django" } }))).toBe("backend-unsupported");
     expect(outcome(planOf({ features: login, constraints: { preferredStack: "SvelteKit" } }))).toBe("runtime-unsupported");
-    // The plan only asks about it, as the text leaves a way out.
-    const plan = planOf({ features: login, constraints: { preferredStack: "Next.js", hosting: "GitHub Pages for now" } });
+    // The plan only asks about it, as the other part of a headless site may stand elsewhere; this part cannot run there.
+    const plan = planOf({ features: login, constraints: { preferredStack: "Next.js with a headless CMS", hosting: "GitHub Pages" } });
     expect(plan.readiness).toBe("ready-with-assumptions");
     const resolution = resolveStack(plan, scaffolds);
     expect(resolution).toMatchObject({ ok: false, code: "hosting-incompatible", hosting: { status: "incompatible", hostingId: "github-pages" } });
@@ -105,6 +105,8 @@ describe("resolveStack", () => {
     ["a server on a host that runs one", "Member login", "Vercel", "compatible"],
     ["a server on a host the engine does not know", "Member login", "home.pl", "unconfirmed"],
     ["a server on shared hosting", "Member login", "Shared hosting", "unconfirmed"],
+    ["a hosting that is not settled", "Member login", "GitHub Pages for now", "unconfirmed"],
+    ["one that is not settled, also for static files", "Contact form", "Vercel or Netlify", "unconfirmed"],
   ])("judges the hosting: %s", (_name, feature, hosting, status) => {
     const resolution = resolveStack(planOf({ features: [feature], constraints: { hosting } }), scaffolds);
     expect(resolution.hosting?.status).toBe(status);

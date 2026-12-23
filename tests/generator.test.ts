@@ -165,6 +165,20 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(holding(base, PLANTED)).toEqual([]);
   });
 
+  it.each<[string, Behaviour, string, RegExp]>([
+    ["a check that fails after a good build", { fail: ["lint"] }, "checks-failed", /Not every check passed: lint failed$/],
+    ["a result that is no JSON", { result: `{ "status": "passed", ${PLANTED}` }, "harness-result-invalid", /no result that can be trusted$/],
+    ["a result without its checks", { result: '{"schemaVersion":1,"status":"passed"}' }, "harness-result-invalid", /no result that can be trusted$/],
+    ["a good result with another exit code", { exit: 3 }, "harness-result-invalid", /no result that can be trusted$/],
+  ])("%s", async (_name, behaviour, code, message) => {
+    const result = await generate(bakery, {}, behaviour);
+    expect(result).toMatchObject({ status: "failed", commit: null, problem: { code, message: expect.stringMatching(message) as string } });
+    // What an untrusted result says is not taken over.
+    expect(Object.keys(statusOf(result))).toHaveLength(code === "checks-failed" ? 8 : 1);
+    expect(JSON.stringify(result)).not.toContain(PLANTED);
+    expectNoProject();
+  });
+
   it("a package that is not the one of the lockfile, without running the checks", async () => {
     const lockfile = (COMMON_FILES["package-lock.json"] as string).replace(/sha512-[^"]*/, `sha512-${"A".repeat(86)}==`);
     const result = await generate(bakery, optionsFor({ "package-lock.json": lockfile }));
@@ -213,7 +227,7 @@ describe("refused before anything is written", () => {
       const plan = examplePlan("pl-bakery-website.yaml", (brief) => void (brief.constraints = { preferredStack: stack }));
       expect(await refused(plan, { node: "v22.23.5" })).toMatchObject({ status: "blocked", problem: { code } });
     }
-    const hosted = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "GitHub Pages for now", preferredStack: "Astro" }));
+    const hosted = examplePlan("member-portal.yaml", (brief) => void (brief.constraints = { hosting: "GitHub Pages", preferredStack: "Astro with a headless CMS" }));
     expect(await refused(hosted)).toMatchObject({ status: "blocked", problem: { code: "hosting-incompatible" }, stack: { hosting: { status: "incompatible" } } });
   });
 
