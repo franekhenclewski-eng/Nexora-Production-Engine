@@ -322,14 +322,26 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   throw new ProjectError(code, message, { cause }, results, error);
 }
 
-/** Turns the first Ctrl-C or termination into an abort, so that the clean-up runs. A second one ends the process at once. */
+/** Time in which a second signal is taken for the first one again. */
+const SAME_SIGNAL_MS = 1000;
+
+/**
+ * Turns the first Ctrl-C or termination into an abort, so that the clean-up runs. A later one ends the process at once,
+ * but not one that follows within a moment: npm and tsx pass on the Ctrl-C that the terminal has sent to every program.
+ */
 export function abortOnSignals(): { signal: AbortSignal; dispose: () => void } {
   const controller = new AbortController();
   const names: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+  let first = 0;
   const dispose = (): void => names.forEach((name) => process.removeListener(name, stop));
   function stop(name: NodeJS.Signals): void {
-    dispose();
-    controller.abort(new Error(`stopped by ${name}`));
+    if (!controller.signal.aborted) {
+      first = performance.now();
+      controller.abort(new Error(`stopped by ${name}`));
+    } else if (performance.now() - first >= SAME_SIGNAL_MS) {
+      dispose();
+      process.kill(process.pid, name);
+    }
   }
   names.forEach((name) => process.on(name, stop));
   return { signal: controller.signal, dispose };
