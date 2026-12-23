@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { GATE_FILES } from "../src/github/merge-readiness.js";
-import { mergeApprovals } from "./merge-approval.js";
+import { mergeApprovals, sentencesOf } from "./merge-approval.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
@@ -721,6 +721,21 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
     "Ask the user only for money, credentials and irreversible operations.",
   ])("lets pass: %s", (sentence) => {
     expect(mergeApprovals(sentence)).toEqual([]);
+  });
+
+  it("reads a heading apart from the text on the line after it", () => {
+    expect(sentencesOf("Intro\n## After the merge\nAsk the user only for money.")).toEqual(["Intro", "## After the merge", "Ask the user only for money."]);
+    expect(mergeApprovals("## After the merge\nAsk the user only for money.")).toEqual([]);
+    // Only a heading's own line break ends it: the next line runs on.
+    expect(sentencesOf("## After the merge\nask the user\nonly for money.")).toEqual(["## After the merge", "ask the user only for money."]);
+  });
+
+  it("reads one long line in a time that grows with its length, not with its square", () => {
+    // A list item of a document on one line; on Node 22 the square took several seconds for this length.
+    const line = "The gate reads the head. ".repeat(2400);
+    const start = performance.now();
+    expect(mergeApprovals(line)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });
 
