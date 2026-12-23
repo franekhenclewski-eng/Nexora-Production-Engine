@@ -62,7 +62,7 @@ describe("the pipeline diagram of OVERVIEW section 1", () => {
     const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
     const diagram = /```text\n(brief file[\s\S]*?)```/.exec(read("docs/architecture/OVERVIEW.md"))?.[1] ?? "";
     const body = /export function buildPlan\([\s\S]*?\n}\n/.exec(read("src/plan/build.ts"))?.[0] ?? "";
-    const steps = ["analyzeGaps", "selectStack", "planWorkflows", "detectDependencies", "mustUseGap", "documentsForWorkflows"];
+    const steps = ["analyzeGaps", "selectStack", "hostingConflictGap", "planWorkflows", "detectDependencies", "mustUseGap", "documentsForWorkflows"];
     // The first call in the code; in the diagram the step at the head of its line, not a mention in a remark.
     const inOrder = (at: (step: string) => number): string[] => {
       for (const step of steps) expect(at(step), step).toBeGreaterThanOrEqual(0);

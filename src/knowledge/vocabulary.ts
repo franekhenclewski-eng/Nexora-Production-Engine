@@ -43,6 +43,10 @@ export type BudgetTier = (typeof BUDGET_TIERS)[number];
 export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
 export type ContentReadiness = (typeof CONTENT_READINESS)[number];
 
+/** What serves the finished site: plain files, or a program that runs for each request (a server or serverless functions). */
+export const SITE_RUNTIMES = ["static", "server"] as const;
+export type SiteRuntime = (typeof SITE_RUNTIMES)[number];
+
 export const WORKFLOW_PHASES = [
   "intake",
   "audit",

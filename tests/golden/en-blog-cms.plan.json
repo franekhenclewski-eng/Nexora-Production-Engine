@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.1.0",
+  "engineVersion": "0.2.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Northbound Notes",
@@ -169,7 +169,13 @@
       "Eleventy for a minimal, template-only site"
     ],
     "overridden": false,
-    "constraintNotes": []
+    "constraintNotes": [],
+    "frameworkId": "astro",
+    "backendId": null,
+    "cmsId": null,
+    "commerceId": null,
+    "hostingId": null,
+    "runtime": "static"
   },
   "dependencies": [
     {
@@ -179,7 +185,8 @@
       "reason": "NEXORA works in a Git repository; CI, previews and deployments are wired to it.",
       "cost": "free",
       "requiresUser": false,
-      "neededBy": "project-intake"
+      "neededBy": "project-intake",
+      "providerId": null
     },
     {
       "id": "cms-access",
@@ -188,7 +195,8 @@
       "reason": "Editors log in to Git-based CMS (Decap CMS / Keystatic) — free through the Git provider; editor accounts must be invited.",
       "cost": "free",
       "requiresUser": false,
-      "neededBy": "cms-integration"
+      "neededBy": "cms-integration",
+      "providerId": null
     },
     {
       "id": "newsletter-provider",
@@ -198,7 +206,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "forms-and-integrations",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "domain-and-dns",
@@ -208,7 +217,8 @@
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "hosting-account",
@@ -218,7 +228,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "legal-documents",
@@ -228,7 +239,8 @@
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.4"
+      "policyRef": "NEXORA-OP-1 §4.4",
+      "providerId": null
     }
   ],
   "workflows": [

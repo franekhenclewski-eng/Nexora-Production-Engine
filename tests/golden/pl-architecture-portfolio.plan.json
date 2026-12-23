@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "0.1.0",
+  "engineVersion": "0.2.0",
   "planningDate": "2026-12-01",
   "project": {
     "name": "Pracownia Brzoza",
@@ -195,7 +195,13 @@
     "constraintNotes": [
       "Sanity is required by constraints.mustUse and replaces the rule-based CMS (Git-based CMS (Decap CMS / Keystatic) — free); headless use or a theme is decided in the architecture workflow."
     ],
-    "frameworkSource": "preferredStack"
+    "frameworkSource": "preferredStack",
+    "frameworkId": "sveltekit",
+    "backendId": null,
+    "cmsId": "sanity",
+    "commerceId": null,
+    "hostingId": null,
+    "runtime": "static"
   },
   "dependencies": [
     {
@@ -205,7 +211,8 @@
       "reason": "NEXORA works in a Git repository; CI, previews and deployments are wired to it.",
       "cost": "free",
       "requiresUser": false,
-      "neededBy": "project-intake"
+      "neededBy": "project-intake",
+      "providerId": null
     },
     {
       "id": "cms-access",
@@ -215,7 +222,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "cms-integration",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": "sanity"
     },
     {
       "id": "form-email-delivery",
@@ -225,7 +233,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "forms-and-integrations",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "domain-and-dns",
@@ -235,7 +244,8 @@
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "hosting-account",
@@ -245,7 +255,8 @@
       "cost": "freemium",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.1"
+      "policyRef": "NEXORA-OP-1 §4.1",
+      "providerId": null
     },
     {
       "id": "legal-documents",
@@ -255,7 +266,8 @@
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "deployment-preparation",
-      "policyRef": "NEXORA-OP-1 §4.4"
+      "policyRef": "NEXORA-OP-1 §4.4",
+      "providerId": null
     }
   ],
   "workflows": [

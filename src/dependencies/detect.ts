@@ -1,7 +1,9 @@
 import { bookingChannels, bookingContext, namedProviders, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
 import { PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { isHostingProvider } from "../knowledge/hosting.js";
 import { slugify } from "../knowledge/identifiers.js";
+import { platformId } from "../knowledge/platforms.js";
 import {
   commerceExample,
   excludedPlatforms,
@@ -20,7 +22,7 @@ import type {
 } from "../types.js";
 import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
 import { customFeatureName, uniqueId } from "../workflows/planner.js";
-import { connectsBusinessSystem, namedServices, servicesNamed, usesExternalSystem } from "./services.js";
+import { connectsBusinessSystem, namedServices, providerIdOf, servicesNamed, usesExternalSystem } from "./services.js";
 
 /**
  * External dependency detection.
@@ -108,8 +110,8 @@ export function detectDependencies(
 ): ExternalDependency[] {
   const found = new Map<string, Dependency>();
   // First registration wins — guarantees no duplicate ids even if rules overlap.
-  const add = (dep: Dependency): void => {
-    if (!found.has(dep.id)) found.set(dep.id, dep);
+  const add = ({ providerId = null, ...dep }: Omit<Dependency, "providerId"> & { providerId?: string | null }): void => {
+    if (!found.has(dep.id)) found.set(dep.id, { ...dep, providerId });
   };
 
   // --- Always required -------------------------------------------------------------------------
@@ -142,6 +144,7 @@ export function detectDependencies(
     requiresUser: true,
     neededBy: "deployment-preparation",
     policyRef: POLICY_FINANCIAL,
+    providerId: isHostingProvider(stack.hostingId) ? stack.hostingId : null,
   });
 
   // Shops are served by a commerce platform (customer accounts included); payments without a shop
@@ -215,6 +218,7 @@ export function detectDependencies(
       cost: gitBased ? "free" : "freemium",
       requiresUser: !gitBased,
       neededBy: "cms-integration",
+      providerId: stack.cmsId,
       ...(gitBased ? {} : { policyRef: POLICY_FINANCIAL }),
     });
   }
@@ -222,6 +226,7 @@ export function detectDependencies(
     const named = namedServices(brief, features, "contact-form");
     add({
       id: "form-email-delivery",
+      providerId: providerIdOf(named, "contact-form"),
       kind: "account",
       title: "Form / transactional e-mail delivery",
       reason:
@@ -238,6 +243,7 @@ export function detectDependencies(
     const named = namedServices(brief, features, "newsletter");
     add({
       id: "newsletter-provider",
+      providerId: providerIdOf(named, "newsletter"),
       kind: "account",
       title: "Newsletter provider account",
       reason:
@@ -264,6 +270,7 @@ export function detectDependencies(
         : ` ${channels.join("; ")} (constraints.mustUse) ${channels.length === 1 ? "is integrated with it as a calendar or listing channel" : "are integrated with it as calendars or listing channels"}, not as the booking system.`;
     add({
       id: "booking-provider",
+      providerId: providerIdOf(named, "booking"),
       kind: "account",
       title: "Booking / scheduling provider",
       reason:
@@ -333,6 +340,7 @@ export function detectDependencies(
     const named = namedServices(brief, features, "live-chat");
     add({
       id: "live-chat-provider",
+      providerId: providerIdOf(named, "live-chat"),
       kind: "account",
       title: "Live chat provider account",
       reason: `${
@@ -352,12 +360,15 @@ export function detectDependencies(
     // constraints.mustUse or named in constraints.preferredStack is named instead, with its own cost;
     // one the client migrates away from or rules out (excludedPlatforms) never is.
     const paid = profile.budgetTier !== "high";
-    const required = requiredPlatforms(brief).find((platform) => platform.layer === "commerce");
+    const required = requiredPlatforms(brief).find(
+      (platform) => platform.layer === "commerce" && platformId(platform.name) === stack.commerceId,
+    );
     const preferred = preferredCommerce(brief);
     const named = required ?? preferred;
     const example = commerceExample(paid ? "managed" : "self-hosted", excludedPlatforms(brief, profile));
     add({
       id: "commerce-platform-account",
+      providerId: stack.commerceId,
       kind: "account",
       title: "Commerce platform account",
       reason: required
@@ -380,6 +391,7 @@ export function detectDependencies(
     const { hinted: candidates, unhinted } = providerCandidates(brief, "payments");
     add({
       id: "payment-provider-account",
+      providerId: providerIdOf(named, "payments"),
       kind: "account",
       title: "Payment provider account",
       reason:
@@ -400,6 +412,7 @@ export function detectDependencies(
     const named = namedServices(brief, features, "analytics");
     add({
       id: "analytics-account",
+      providerId: providerIdOf(named, "analytics"),
       kind: "account",
       title: named.length > 0 ? "Analytics account" : "Privacy-friendly analytics",
       reason: `Analytics via ${
@@ -467,6 +480,7 @@ function systemAccess(source: string): Omit<ExternalDependency, "id" | "neededBy
     cost: "varies",
     requiresUser: true,
     policyRef: POLICY_SECRETS,
+    providerId: null,
   };
 }
 

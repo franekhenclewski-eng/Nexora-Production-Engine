@@ -1,8 +1,9 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { isDynamicProfile } from "../knowledge/capabilities.js";
-import { KNOWN_PLATFORMS, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
+import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { containsTerm, escapeRegExp } from "../knowledge/text.js";
-import type { Capability, ProjectProfile, StackRecommendation } from "../types.js";
+import type { Capability, ProjectProfile, SiteRuntime, StackRecommendation } from "../types.js";
+import { clientHosting, clientHostId } from "./hosting.js";
 
 /**
  * Rule-based technology stack selection.
@@ -56,7 +57,7 @@ const SERVERLESS_HOSTING =
 const NEXT = "Next.js (App Router)";
 
 /** Mutable working copy of the recommendation while rules are applied. */
-type Draft = Omit<StackRecommendation, "testing" | "constraintNotes"> & {
+type Draft = Omit<StackRecommendation, "testing" | "constraintNotes" | keyof StackIds> & {
   testing: string[];
   constraintNotes: string[];
 };
@@ -1013,6 +1014,69 @@ function i18nLibrary(stack: StackFramework): string {
   return site?.i18n ?? `${site?.name ?? stack.framework}'s i18n routing (confirmed in the architecture workflow)`;
 }
 
+/** The machine-readable part of a stack. */
+type StackIds = Pick<StackRecommendation, "frameworkId" | "backendId" | "cmsId" | "commerceId" | "hostingId" | "runtime">;
+
+/** Every platform and framework that can have an id in a plan (platformId). */
+export const PLATFORM_NAMES: readonly string[] = [
+  ...new Set([...KNOWN_PLATFORMS, ...FRAMEWORK_PROFILES].map(({ name }) => name)),
+];
+
+/**
+ * The language a server for the stack's framework runs: that of its server back end, or of the site framework when it
+ * renders on a server itself. Null when it is not settled: a static site generator (Hugo) with a back end still to be
+ * chosen, a hosted site builder, or a framework the engine does not know (namesUnknownFramework).
+ */
+export function serverLanguage(stack: StackFramework): string | null {
+  const named = frameworkProfiles(stack);
+  const owner = named.find((profile) => profile.server) ?? named[0];
+  if (owner === undefined || (layerOf(owner.name) === "cms" && !owner.server)) return null;
+  return owner.server || owner.language === "TypeScript" ? owner.language : null;
+}
+
+/**
+ * Whether the framework is a text of the client's that names something the engine does not know ("TYPO3"), so it cannot
+ * tell what the site needs. Not one of known tools only ("TypeScript and Tailwind CSS"), nor one that the
+ * preferred-stack-unclear gap asks about.
+ */
+export function namesUnknownFramework(stack: StackFramework): boolean {
+  return (
+    frameworkProfiles(stack).length === 0 && !readStack(stack.framework).asks && stackWords(stack.framework).kinds.includes("?")
+  );
+}
+
+/** Whether the brief itself fixes the commerce platform of a data layer (see applyMustUsePlatforms and applyPreferredPlatforms). */
+function isFixedByBrief(data: string | null): boolean {
+  return /\((?:required by )?constraints\./.test(data ?? "");
+}
+
+/** The ids of a finished stack, from the readings its texts and its language come from. */
+function stackIds(draft: Draft, brief: ProjectBrief, profile: ProjectProfile): StackIds {
+  const single = (names: readonly string[]): string | null => {
+    const [name, ...others] = new Set(names);
+    return name === undefined || others.length > 0 ? null : platformId(name);
+  };
+  const frameworks = frameworkProfiles(draft);
+  const [site] = frameworks;
+  const server = frameworks.find((entry) => entry.server);
+  // The CMS layer names what it offers. A required one it offers next to another ("Decap CMS / Keystatic") settles it.
+  const offered = [
+    ...platformsIn([draft.cms ?? ""]).filter(({ layer }) => layer === "cms" || layer === "builder"),
+    ...knownFrameworks(draft.cms ?? "").filter((entry) => entry.cms === true),
+  ].map(({ name }) => name);
+  const required = requiredPlatforms(brief).map(({ name }) => name);
+  const commerce = isFixedByBrief(draft.data) ? platformsIn([draft.data ?? ""]).filter(({ layer }) => layer === "commerce") : [];
+  const runtime: SiteRuntime = isDynamicProfile(profile) || server !== undefined ? "server" : "static";
+  return {
+    frameworkId: site === undefined ? null : platformId(site.name),
+    backendId: server === undefined || server === site ? null : platformId(server.name),
+    cmsId: single(offered) ?? single(offered.filter((name) => required.includes(name))),
+    commerceId: single(commerce.map(({ name }) => name)),
+    hostingId: clientHostId(clientHosting(brief)),
+    runtime,
+  };
+}
+
 /** Lint/type-check and unit-test tooling of a language, in the workflow validation notation. */
 interface LanguageToolchain {
   lint: string;
@@ -1156,7 +1220,7 @@ function reconcileFramework(
   if (server !== undefined) {
     // Decided by the data layer: a commerce platform fixed by the brief replaced the self-hosted option.
     const selfHosted = selfHostedIn(draft.data);
-    const fixed = /\((?:required by )?constraints\./.test(draft.data ?? "");
+    const fixed = isFixedByBrief(draft.data);
     const shopHosting =
       selfHosted === undefined ? "" : ` (plus ${selfHostedHosting(selfHosted)}${fixed ? "" : " if it is chosen"})`;
     const front = frontEnd !== undefined ? `, with the ${frontEnd.name} front end on static or serverless hosting or served by it` : "";
@@ -1513,12 +1577,17 @@ export function selectStack(brief: ProjectBrief, profile: ProjectProfile): Stack
     );
   }
 
-  const hosting = brief.constraints?.hosting;
-  if (hosting !== undefined) {
-    draft.hosting = hosting;
-    draft.rationale.push(`Hosting set by client constraint (constraints.hosting = "${hosting}").`);
+  const hosting = clientHosting(brief);
+  if (hosting?.field === "constraints.hosting") {
+    draft.hosting = hosting.text;
+    draft.rationale.push(`Hosting set by client constraint (constraints.hosting = "${hosting.text}").`);
+  } else if (hosting !== undefined) {
+    const note = `${hosting.text} is required by constraints.mustUse and is the hosting.`;
+    draft.hosting = `${hosting.text} (required by constraints.mustUse)`;
+    draft.constraintNotes.push(note);
+    draft.rationale.push(note);
   }
 
   draft.rationale.push(...superseded);
-  return draft;
+  return { ...draft, ...stackIds(draft, brief, profile) };
 }

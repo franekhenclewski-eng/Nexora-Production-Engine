@@ -7,7 +7,7 @@ import { slugify } from "../knowledge/identifiers.js";
  * Version of the engine, written into every plan (`engineVersion`). Equal to the version in package.json
  * (checked by tests/plan-provenance.test.ts); a constant, so that planning reads no extra file.
  */
-export const ENGINE_VERSION = "0.1.0";
+export const ENGINE_VERSION = "0.2.0";
 
 /** Slug of a project whose name has no letter or digit that slugify can keep (e.g. a name in Cyrillic). */
 const FALLBACK_PROJECT_SLUG = "project";

@@ -27,6 +27,7 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
           │
           ├──► analyzeGaps ─────────────────────────────────────────────────────────────────────────────────┐
           ├──► selectStack ─────────────────────────────────────────────────────────────────────────────────┤
+          ├──► hostingConflictGap (the client's hosting against the stack, added to the gaps) ──────────────┤
           ├──► planWorkflows (catalog YAML, adaptation modes) ──────────────────────────────────────────────┤
           ├──► detectDependencies (reads the profile, the stack, the features and the planned workflows) ───┤
           ├──► mustUseGap (constraints.mustUse entries that no part of the plan names, added to the gaps) ──┤
@@ -61,11 +62,11 @@ generator that Stage II adds as `src/generator/` ([ADR-0005](adr/0005-project-ge
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), known platforms (`platforms.ts`), payment and booking providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: UTF-8 decoding, the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
-| `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
+| `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
@@ -164,6 +165,24 @@ The plan records what it was made from and which project it belongs to:
 | `project.slug` | The project's stable id: the brief's optional `project.slug`, otherwise derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`; `project` when no letter or digit of the name can be kept; `con-project` for "Con", as OneDrive and Windows reserve `con`, `prn`, `aux`, `nul`, `com0`-`com9` and `lpt0`-`lpt9`, which the brief's own slug may not be). It names `out/projects/<slug>/` and `Clients/<project>/` in Microsoft 365. The engine does not check that it is unique: when two projects would share it, one brief sets `project.slug` |
 | `brief` | The validated brief, whole, so nothing of it is lost (audience, deadline, business, notes) |
 | `briefDigest` | SHA-256 of the brief's canonical JSON (keys sorted, no whitespace): `digestBrief` of a validated brief gives the same value unless the brief was edited. Compute it on `brief` as read, not after `ProjectPlanSchema` of another engine version, which drops brief fields it does not know (`readPlan` does so) |
+
+The stack and the providers have ids for programs, next to the texts for people (NX-AUD-030, NX-AUD-096). A program
+never reads a platform out of a text:
+
+| Field | Content |
+| --- | --- |
+| `stack.frameworkId` | The site framework (`astro`, `next-js`, `sveltekit`); also a server framework or a CMS when the site is built in it alone (`django`, `wordpress`). `null` when the client's text names no framework the engine knows ("TYPO3", "TypeScript and Tailwind CSS") or is not plain: a program then builds nothing and asks for the framework |
+| `stack.backendId` | The server framework behind a separate front end (`django` in "Astro with Django") |
+| `stack.cmsId` | The CMS or site builder; `null` without one, and while `stack.cms` offers several ("Decap CMS / Keystatic") |
+| `stack.commerceId` | The commerce platform the brief fixes; `null` while the plan only recommends some |
+| `stack.hostingId` | The host (`vercel`) or kind of hosting (`vps`) the client gives; `null` when the rules only recommend, and for an unknown host ("home.pl"), several, or a text that leaves it in doubt ("home.pl, DNS at Cloudflare") |
+| `stack.runtime` | `static` when the site can be delivered as files, `server` when it needs a server or serverless functions (`isDynamicProfile`, or a server framework). With a `null` `frameworkId`, `static` is only what the brief asks for: the framework may need a server |
+| `dependencies[].providerId` | The one provider the brief settles on (`przelewy24`); `null` for none, several ("Stripe / PayU") or an unknown one, and for a dependency without a provider; the `reason` says which |
+
+An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
+keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
+added later is no new value of a closed list and does not raise `schemaVersion`, so a reader must expect an id it does not
+know.
 
 The Markdown report shows the slug, the planning date and the engine version, but not the embedded brief: of the notes it
 says only that there are some and what they are read for, because they are where a client writes a private remark. As the JSON
@@ -330,6 +349,15 @@ briefs gave the same plans.
 - `isDynamicProfile` (`src/knowledge/capabilities.ts`) — the project needs a server/serverless runtime (e-commerce or
   web-application type, or the e-commerce, user-accounts or payments capability). Used by stack selection, the
   hosting gap and the `dynamic` workflow condition, so they never disagree.
+- `hostRuns` (`src/knowledge/hosting.ts`) — whether a host, by its id, runs a site with a given runtime and language: `yes`,
+  `no` or `unknown`. A host that is not in the table is never judged, so it is always `unknown`.
+- `clientHosting` / `hostingFit` (`src/stack/hosting.ts`) — the hosting the client gives (`constraints.hosting`, or the one
+  host that `constraints.mustUse` names plainly) and whether it runs the planned site. Read by the stack, the `hosting` gap
+  and the `hosting-conflict` gap. That gap blocks only when a plain text names hosts whose documentation leaves no way to run
+  the site ("GitHub Pages" for a shop, "Netlify" for WordPress). It only asks about an unknown host, about shared hosting for a
+  Node.js site, when a back end or a headless CMS may stand elsewhere, and about a framework the engine does not know
+  ("TYPO3"). The static site of a known framework runs anywhere. The hosting of a separate CMS or shop back end (Strapi, a
+  WordPress behind Astro) is not checked.
 - `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).

@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { KNOWN_PLATFORMS } from "../knowledge/platforms.js";
-import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS } from "../knowledge/providers.js";
+import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, PROVIDER_TERMS, providerTermId, type ProviderCapability } from "../knowledge/providers.js";
 import { SERVICES, SUITES, type ServiceCapability } from "../knowledge/services.js";
 import { containsTerm, escapeRegExp, normalizeText } from "../knowledge/text.js";
 import type { Capability, NormalizedFeature } from "../types.js";
@@ -204,6 +204,16 @@ const PROVIDER_SERVICES: readonly string[] = [
 export function servicesNamed(named: readonly string[]): string[] {
   const clauses = named.flatMap(wantedClauses);
   return PROVIDER_SERVICES.filter((term) => clauses.some((clause) => containsTerm(clause, [term])));
+}
+
+/**
+ * Canonical id of the one provider that the quoted entries of the brief want for a capability; null for none, several
+ * or an unknown one.
+ */
+export function providerIdOf(named: readonly string[], capability: ProviderCapability): string | null {
+  const wanted = servicesNamed(named);
+  const [id, ...others] = new Set(PROVIDER_TERMS[capability].filter((term) => wanted.includes(term)).map(providerTermId));
+  return id === undefined || others.length > 0 ? null : id;
 }
 
 const COVERED_ALWAYS = [...KNOWN_PLATFORMS.map(({ term }) => term), "cms", "blog", "newsletter"];

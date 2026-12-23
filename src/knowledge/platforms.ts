@@ -1,3 +1,4 @@
+import { slugify } from "./identifiers.js";
 import { containsTerm } from "./text.js";
 
 /**
@@ -61,6 +62,9 @@ export const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
   { term: "laravel", name: "Laravel", layer: "framework" },
   { term: "django", name: "Django", layer: "framework" },
 ];
+
+/** Canonical id of a platform or framework, from the name the engine knows it by: "Next.js" gives "next-js". */
+export const platformId = (name: string): string => slugify(name);
 
 /** Known platforms named in the texts, in KNOWN_PLATFORMS order, without duplicates. */
 export function platformsIn(texts: readonly string[]): KnownPlatform[] {

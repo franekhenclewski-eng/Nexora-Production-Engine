@@ -388,7 +388,7 @@ describe("detectDependencies", () => {
 
   it("orderByPlannedWorkflows follows the plan, keeps ties stable, and puts unplanned workflows last (finding 026)", () => {
     const dep = (id: string, neededBy: string) =>
-      ({ id, kind: "account", title: id, reason: id, cost: "free", requiresUser: false, neededBy }) as const;
+      ({ id, kind: "account", title: id, reason: id, cost: "free", requiresUser: false, neededBy, providerId: null }) as const;
     const deps = [
       dep("a", "project-intake"),
       dep("b", "cms-integration"),
