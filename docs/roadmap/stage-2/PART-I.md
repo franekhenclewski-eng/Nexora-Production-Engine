@@ -38,7 +38,7 @@ production secrets (Stage IV).
 
 | Phase | Content | State |
 | --- | --- | --- |
-| A | Completion gate of Stage I and the assessment of Stage II | Done (§1); P1 records it |
+| A | Completion gate of Stage I and the assessment of Stage II | Done (§1); recorded in P1 |
 | B | Prerequisites: Node version, shared constants, stack ids, policy check | In progress |
 | C | Generator: plan loading, isolated workspace, resolver, pipeline, command | Planned |
 | D | Scaffolds with harness and guard rails; every example brief | Planned |
@@ -50,9 +50,9 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 
 | PR | Topic | Depends on | State |
 | --- | --- | --- | --- |
-| P1 | Assessment, this document, ADR-0005 to 0007 | — | In progress |
+| P1 | Assessment, this document, ADR-0005 to 0007 | — | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P2 | Node 24 for Verify, 22 and 26 in a compatibility job (007, 118, 121). Own: it changes CI | P1 | In progress |
-| P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | In progress |
+| P3 | Shared constants in a leaf module (031). In one pull request with P1: Graphify reviews no change that only touches documents, and the merge gate needs its review | P1 | Merged on 2026-12-23 as PR #24 (8fb859a) |
 | P4 | Ids of the framework, back end, CMS, shop platform, hosting and providers; the runtime; the gap for hosting against framework (030, 096). Own: it changes the plan contract | P3 | Planned |
 | P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | In progress |
 | P6 | Loading a plan file; the isolated project workspace | P3 | Planned |
@@ -145,7 +145,7 @@ The requirements of [PART-I §6.7](../stage-1/PART-I.md#67-inputs-and-minimum-re
 | Development secret handling | IMPLEMENT IN THIS PART | P8 |
 | Shared constants in a leaf module (031) | IMPLEMENT IN THIS PART | P3: `src/knowledge/`, no import loop left, plans identical |
 | Feature rules split (078) | DEFER TO STAGE II PART III | Assessed: this Part adds no feature rule. It comes before the first new one, which the list of pages will need |
-| Supported Node version (007) | IMPLEMENT IN THIS PART | P2: Node 24; 22 stays supported until 2027-04-30 |
+| Supported Node version (007) | IMPLEMENT IN THIS PART | P2: Verify on Node 24, the job `node-compatibility` on 22 and 26; 22 stays supported until 2027-04-30 |
 | CLI configuration, package entry (033, 040) | DEFER TO STAGE II PART III | The generator needs only its own options |
 | Better language detection (045) | DEFER TO STAGE II PART III | It matters for content; `project.locales` states the language until then |
 | Gate split (079) | DEFER TO STAGE II PART IV | The generator does not touch the gate; a pull request of its own |
@@ -156,7 +156,7 @@ The other rows of the [register of Part II](../stage-1/PART-II.md#52-stage-ii-de
 | --- | --- | --- |
 | List of pages (085) | DEFER TO STAGE II PART III | Before page generation; no page is generated in this Part |
 | Planning rules: time and tentative wording, mixed features, lists, notes and refusals, language names, rebuild wording (rests of 083, 088, 089, 091, 092); a feature that the CMS already gives is planned twice | DEFER TO STAGE II PART III | New rules come after the split of 078 |
-| Same plan on other Node versions and in a Turkish locale | IMPLEMENT IN THIS PART | Identical in the assessment: on `main` with Node 24, and on 22, 24 and 26 with the trial build of P3, each with four settings of the locale variable. P2 keeps the versions in CI |
+| Same plan on other Node versions and in a Turkish locale | IMPLEMENT IN THIS PART | Identical in the assessment: on `main` with Node 24, and on 22, 24 and 26 with the trial build of P3, each with four settings of the locale variable. P2 checks the golden plans in CI on all three versions, in a Turkish locale on 22 and 26 |
 | An edited plan cannot be told from an outdated one | READY WITH DOCUMENTED LIMITATIONS | Both are refused; plan again |
 | Credentials are recognized by their form (104) | READY WITH DOCUMENTED LIMITATIONS | The generator never copies the brief into a project |
 | Order of booking and payment | READY WITH DOCUMENTED LIMITATIONS | The architecture workflow of the project confirms it |
@@ -213,7 +213,7 @@ Numbered on from Stage I (NX-AUD-116 and later).
 | --- | --- | --- | --- |
 | 116 | The next steps in STATUS named two frameworks for the scaffolds; an example plan selects a third, SvelteKit | Low, documentation | Fixed in P1: STATUS and this document |
 | 117 | `OVERVIEW` §7, `MICROSOFT-365.md` and the instructions of two agents place a project's code or ADRs in `out/projects/<slug>/` inside this checkout, where it uses this repository's packages, configuration and Git | Medium, architecture | P6 with the workspace; the documents and agents in P7 |
-| 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages and git dependencies when scripts are off | Low, tests | P2 |
+| 118 | Three tests fail on Node 24, whose npm no longer runs the `prepare` scripts of linked packages and git dependencies when scripts are off | Low, tests | Fixed in P2: the tests expect what each npm does; the check refuses such entries with every npm |
 | 119 | `npm run lint` also checks the ignored `out/` folder, so a client's file there could fail it | Low, configuration | Fixed in P5: ESLint ignores the folder |
 | 120 | The policy check reads only the repository's own lockfile, not one in a subfolder | Low, security | Fixed in P5: every lockfile and shrinkwrap file is checked, and the npm scripts of every nested `package.json` |
-| 121 | The declared Node range (from 22.13) is lower than two locked packages need (22.18), and the lockfile states another one (22.12) | Low, configuration | P2 |
+| 121 | The declared Node range (from 22.13) is lower than two locked packages need (22.18), and the lockfile states another one (22.12) | Low, configuration | Fixed in P2: one range for Node 22, 24 and 26, checked against every locked package and the CI matrix by `tests/node-versions.test.ts` |

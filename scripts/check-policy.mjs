@@ -22,9 +22,9 @@
  *    git or gh (npm run starts scripts with the first `sh` on a PATH that begins with node_modules/.bin);
  *  - a lockfile package comes from anything but a registry tarball with an integrity or its parent's bundle
  *    (a link, a local package folder or workspace, a git or directory source): npm ci runs a git, directory or
- *    link target's prepare script even with --ignore-scripts, so it could plant such a bin between CI's two
- *    policy checks. This and the rule on declared bins hold for every lockfile of the tree (package-lock.json,
- *    npm-shrinkwrap.json), a template's in a subfolder included;
+ *    link target's prepare script even with --ignore-scripts (npm 10, Node 22; npm 11 does not), so it could
+ *    plant such a bin between CI's two policy checks. This and the rule on declared bins hold for every lockfile of
+ *    the tree (package-lock.json, npm-shrinkwrap.json), a template's in a subfolder included;
  *  - a package.json below the root (a template's) declares a script that npm runs by itself at an install;
  *  - ci.yml's top level or its verify job has a key other than a few plain, allowed ones (no env, defaults,
  *    container or condition), or names defaults, NODE_OPTIONS, NODE_PATH, BASH_ENV or PATH as a key anywhere;
@@ -702,8 +702,8 @@ else if (!read(CI_WORKFLOW).includes("check:ledger")) errors.push(`${CI_WORKFLOW
 // So the verify job must run, in this order: only actions/checkout and actions/setup-node (at a version tag, with
 // only the inputs SETUP_ACTIONS allows: no other ref, repository or path); the check; the install
 // `npm ci --ignore-scripts` (no preinstall/install/postinstall script runs; a git, directory or link target's
-// prepare script would, which section 9e refuses in the lockfile); the check again (now over the installed
-// node_modules/.bin); only then anything else.
+// prepare script would with npm 10, which section 9e refuses in the lockfile); the check again (now over the
+// installed node_modules/.bin); only then anything else.
 // ci.yml is read twice, and both readings must agree that it does so:
 //  - line by line with node: built-ins only (ciVerifySteps, ciPolicyOrderProblems), here: the reading the first,
 //    pre-install policy step relies on.
@@ -1233,7 +1233,8 @@ const lockfileBinNames = (key, entry) => {
   return [...new Set(raw.map(linkedBinName))].filter(Boolean);
 };
 // 9e. Where each package comes from (NEXORA-OP-1 §2.5). `--ignore-scripts` does not keep npm ci from running
-//     code: npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
+//     code with npm 10 (Node 22; npm 11 skips the scripts named here, but this rule holds for every npm):
+//     npm (pacote) prepares a git dependency (git+…, git:, github:, a host shorthand, an https URL of a
 //     hosted repository) and a directory dependency that is packed rather than linked (file:<dir>, install-links)
 //     by running its prepare script, whatever ignore-scripts says; and npm ci runs a link target's prepare script
 //     (a local package folder linked by file:<dir> or a workspace; npm 10 logs "run <pkg> prepare <folder>", with
@@ -1248,14 +1249,14 @@ const lockfileBinNames = (key, entry) => {
 const REGISTRY_TARBALL = /^https:\/\/registry\.npmjs\.org\/(?:@[A-Za-z0-9][\w.~-]*\/)?[A-Za-z0-9][\w.~-]*\/-\/[\w.~-]+\.tgz$/;
 const INTEGRITY = /^sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2}(?: sha(?:512|384|256|1)-[A-Za-z0-9+/]+={0,2})*$/;
 const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-/** Why npm could run a lockfile package's code at install time even with --ignore-scripts (null when it cannot). */
+/** Why npm 10 could run a lockfile package's code at install time even with --ignore-scripts (null when it cannot). */
 function lockfileSourceProblem(key, entry) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return "is not an object";
   const { resolved } = entry;
   const shown = JSON.stringify(resolved ?? null);
-  // npm ci runs a link target's prepare script even with --ignore-scripts: neither end of a link may be installed.
-  if (entry.link === true) return `is a link to ${shown}, whose target's prepare script npm ci runs`;
-  if (!/(?:^|\/)node_modules\//.test(key)) return "is a local package folder (a link target or a workspace), whose prepare script npm ci runs";
+  // npm 10 runs a link target's prepare script even with --ignore-scripts: neither end of a link may be installed.
+  if (entry.link === true) return `is a link to ${shown}, whose target's prepare script npm 10 runs`;
+  if (!/(?:^|\/)node_modules\//.test(key)) return "is a local package folder (a link target or a workspace), whose prepare script npm 10 runs";
   if (resolved === undefined && entry.inBundle === true) {
     return typeof entry.version === "string" && PLAIN_VERSION.test(entry.version) ? null : `is bundled with a version ${JSON.stringify(entry.version ?? null)} that is not a plain version`;
   }
@@ -1286,7 +1287,7 @@ for (const lockfile of allFiles.map(posix).filter((path) => LOCKFILE.test(path))
     if (key === "") continue;
     const problem = lockfileSourceProblem(key, entry);
     if (problem) {
-      errors.push(`${lockfile}: ${JSON.stringify(key)} ${problem}: only registry tarballs (https://registry.npmjs.org/…/-/….tgz with an integrity) and bundled packages may be installed, because npm ci runs a git, directory or link target's prepare script even with --ignore-scripts, before CI's second policy check (NEXORA-OP-1 §2.5)`);
+      errors.push(`${lockfile}: ${JSON.stringify(key)} ${problem}: only registry tarballs (https://registry.npmjs.org/…/-/….tgz with an integrity) and bundled packages may be installed, because npm 10 runs a git, directory or link target's prepare script even with --ignore-scripts, before CI's second policy check (NEXORA-OP-1 §2.5)`);
     }
   }
 }

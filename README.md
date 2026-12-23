@@ -8,7 +8,7 @@ configured or redesigned for the project — for Claude Code agents and Skills t
 the agents and Skills; automated orchestration is Stage III of the roadmap.
 
 ```bash
-npm ci
+npm ci                                                               # Node 24 (.nvmrc); 22 and 26 are supported too
 npm run nexora -- plan examples/briefs/pl-bakery-website.yaml        # markdown plan
 npm run nexora -- plan examples/briefs/eshop-handmade.yaml --format json
 npm run nexora -- plan examples/briefs/en-blog-cms.json --today 2026-12-01   # JSON brief, fixed planning date

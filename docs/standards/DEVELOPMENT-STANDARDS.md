@@ -6,7 +6,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 
 ## 1. NEXORA engine code
 
-- **Language:** TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node ≥ 22.13 (ESLint 10 requirement).
+- **Language:** TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node 24 (`.nvmrc`); 22 (until 2027-04-30) and 26
+  are supported and tested in CI ([ADR-0004](../architecture/adr/0004-toolchain-pinning.md)).
 - **Validation:** every external data input (briefs, catalog YAML, registry JSON) is validated with zod before use.
   CLI arguments are parsed with `node:util` `parseArgs` (unknown options are rejected) and checked by hand
   (`--format`, the `--out` path; `buildPlan` rejects an invalid `--today`), not with zod. Domain logic receives
