@@ -1,5 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
-import { platformsIn } from "../stack/select.js";
+import { platformsIn } from "../knowledge/platforms.js";
+import { containsTerm, NEGATORS, normalizeText, removeTerms } from "../knowledge/text.js";
 import type {
   Capability,
   ExternalDependency,
@@ -11,14 +12,10 @@ import type {
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
 import {
-  containsTerm,
   excludedCapabilities,
   languageClauses,
-  NEGATORS,
   normalizeFeatures,
-  normalizeText,
   refusedGenitive,
-  removeTerms,
   siteLanguages,
 } from "./features.js";
 import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } from "./languages.js";

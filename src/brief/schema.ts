@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { BUDGET_TIERS, CONTENT_READINESS, PROJECT_TYPES } from "../types.js";
-import { KEBAB_CASE_ID } from "../workflows/schema.js";
+import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../knowledge/identifiers.js";
+import { BUDGET_TIERS, CONTENT_READINESS, PROJECT_TYPES } from "../knowledge/vocabulary.js";
 import { credentialIssues, FIELD_NAME, findCredential } from "./credentials.js";
 
 /** Most items a brief list (features, KPIs, regions, competitors, mustUse, locales) may hold. */
@@ -9,8 +9,6 @@ export const MAX_LIST_ITEMS = 200;
 export const MAX_STRING_LENGTH = 2000;
 /** Most characters (Unicode code points) in the free-form `notes` field. */
 export const MAX_NOTES_LENGTH = 20000;
-/** Most characters in a slug: the brief's optional `project.slug`, and every slug the engine derives. */
-export const MAX_SLUG_LENGTH = 40;
 
 /**
  * Characters a brief string must not contain: C0 controls other than tab and newline (so also NUL and

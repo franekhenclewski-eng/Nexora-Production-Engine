@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import type { Capability, Classification, ProjectType } from "../types.js";
-import { containsTerm, normalizeText } from "./features.js";
+import { containsTerm, normalizeText } from "../knowledge/text.js";
 
 /** Modernization intent (EN + PL stems). Only counts when an existing website is referenced. */
 const MODERNIZATION_TERMS = [

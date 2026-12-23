@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { RESERVED_FOLDER_NAME } from "../brief/schema.js";
 import type { ProjectBrief } from "../brief/schema.js";
-import { slugify } from "../workflows/planner.js";
+import { slugify } from "../knowledge/identifiers.js";
 
 /**
  * Version of the engine, written into every plan (`engineVersion`). Equal to the version in package.json

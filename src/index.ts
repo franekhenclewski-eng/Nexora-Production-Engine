@@ -5,11 +5,11 @@ export * from "./types.js";
 export {
   MAX_LIST_ITEMS,
   MAX_NOTES_LENGTH,
-  MAX_SLUG_LENGTH,
   MAX_STRING_LENGTH,
   ProjectBriefSchema,
   validateBrief,
 } from "./brief/schema.js";
+export { MAX_SLUG_LENGTH } from "./knowledge/identifiers.js";
 export type { BriefValidationResult, ProjectBrief } from "./brief/schema.js";
 export { loadBriefFile, MAX_BRIEF_FILE_BYTES, parseBrief } from "./brief/load.js";
 export type { BriefFormat, BriefLoadResult } from "./brief/load.js";

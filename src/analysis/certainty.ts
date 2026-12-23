@@ -1,5 +1,6 @@
+import { NEGATORS, normalizeText } from "../knowledge/text.js";
 import type { Capability } from "../types.js";
-import { MANNER_CAPABILITIES, NEGATORS, normalizeText } from "./features.js";
+import { MANNER_CAPABILITIES } from "./features.js";
 
 /**
  * The certainty test of the conflict gaps that read free text (capability-conflict and
