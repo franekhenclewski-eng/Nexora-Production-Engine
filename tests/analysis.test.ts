@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import type { Capability, Classification, ProjectType } from "../src/types.js";
-import { collectCapabilities, containsTerm, normalizeFeatures, normalizeText } from "../src/analysis/features.js";
+import { collectCapabilities, normalizeFeatures } from "../src/analysis/features.js";
+import { containsTerm, normalizeText } from "../src/knowledge/text.js";
 import { classifyProject } from "../src/analysis/classify.js";
 import { detectPolish, resolveLocales } from "../src/analysis/locale.js";
 import { buildProfile } from "../src/analysis/profile.js";

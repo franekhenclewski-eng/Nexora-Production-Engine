@@ -1,4 +1,4 @@
-import type { Capability } from "../types.js";
+import type { Capability } from "./vocabulary.js";
 
 /**
  * The services the engine knows by name, in one list: dependencies/services.ts asks for access to those a
@@ -8,7 +8,7 @@ import type { Capability } from "../types.js";
 export type ServiceCapability = Extract<Capability, "contact-form" | "newsletter" | "live-chat" | "analytics">;
 
 /**
- * Services of each capability, as keywords over normalized text (see compileTerm in analysis/features).
+ * Services of each capability, as keywords over normalized text (see compileTerm in text.ts).
  * Names that are also ordinary words ("Crisp", "Drift", "Kit") are left out or need their context.
  */
 export const SERVICES: Readonly<Record<ServiceCapability, readonly string[]>> = {

@@ -1,5 +1,7 @@
-import { bookingChannels, bookingContext, namedProviders, PERSONAL_DATA_CAPABILITIES, providerCandidates } from "../analysis/gaps.js";
+import { bookingChannels, bookingContext, namedProviders, providerCandidates } from "../analysis/gaps.js";
 import type { ProjectBrief } from "../brief/schema.js";
+import { PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { slugify } from "../knowledge/identifiers.js";
 import {
   commerceExample,
   excludedPlatforms,
@@ -17,7 +19,7 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { WORKFLOW_LIFECYCLE_ORDER, type LifecycleWorkflowId } from "../workflows/lifecycle.js";
-import { customFeatureName, slugify, uniqueId } from "../workflows/planner.js";
+import { customFeatureName, uniqueId } from "../workflows/planner.js";
 import { connectsBusinessSystem, namedServices, servicesNamed, usesExternalSystem } from "./services.js";
 
 /**
@@ -46,13 +48,6 @@ function commercePlatformCost(name: string): CostClass {
  */
 export const DEPENDENCY_WORKFLOW_ORDER = WORKFLOW_LIFECYCLE_ORDER;
 export type DependencyWorkflowId = LifecycleWorkflowId;
-
-/**
- * Capabilities that collect or process personal data and therefore need a privacy policy and,
- * when NEXORA/the client processes data on someone's behalf, a data processing agreement. Defined
- * once in analysis/gaps so the privacy gap and the legal-documents dependency always agree.
- */
-export { PERSONAL_DATA_CAPABILITIES };
 
 const POLICY_FINANCIAL = "NEXORA-OP-1 §4.1";
 const POLICY_SECURITY = "NEXORA-OP-1 §4.3";

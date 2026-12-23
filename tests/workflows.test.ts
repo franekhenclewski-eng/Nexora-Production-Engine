@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import documentsRegistry from "../integrations/microsoft365/nexora-documents.json" with { type: "json" };
+import { slugify } from "../src/knowledge/identifiers.js";
 import { CAPABILITIES, WORKFLOW_PHASES } from "../src/types.js";
 import type { Capability, NormalizedFeature, PlannedWorkflow, ProjectProfile, WorkflowDefinition } from "../src/types.js";
 import { DEFAULT_CATALOG_DIR, loadCatalog, validateCatalog } from "../src/workflows/catalog.js";
 import { matchesCondition } from "../src/workflows/conditions.js";
 import { lifecycleOrder, WORKFLOW_LIFECYCLE_ORDER } from "../src/workflows/lifecycle.js";
-import { GENERATED_WORKFLOW_DEFAULTS, planWorkflows, slugify } from "../src/workflows/planner.js";
+import { GENERATED_WORKFLOW_DEFAULTS, planWorkflows } from "../src/workflows/planner.js";
 import { WorkflowConditionSchema, WorkflowDefinitionSchema } from "../src/workflows/schema.js";
 import { agentTools, frontMatterOf } from "./agent-tools.js";
 

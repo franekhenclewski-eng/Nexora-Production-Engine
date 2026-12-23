@@ -39,7 +39,7 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   a second directory loop, [OVERVIEW §1](architecture/OVERVIEW.md#1-system-shape)), but `src/analysis/` and
   `src/stack/` depend on each other through shared predicates: `src/analysis/gaps.ts` uses `mustUsePlatforms` and
   `migrationSourcePlatforms` from `src/stack/select.ts`, which uses `containsTerm` and `isDynamicProfile` from
-  `src/analysis/`. Recorded as a known exception (follow-up 5).
+  `src/analysis/`. Recorded then as a known exception (follow-up 5); both loops are gone since Stage II Part I (031).
 - **Repository tooling** stays outside the engine: `src/quality/` (ledger, triage, evidence) and `src/github/` (the
   gate, which reads the ledger through `src/quality/`) are not imported by the engine; `scripts/check-policy.mjs`
   (policy integrity), `scripts/hooks/guard-git.mjs` (guard rails) and `scripts/merge-pr.mjs` (runs `main`'s gate)
@@ -71,7 +71,8 @@ Checked: the module table of OVERVIEW §2 against every file in `src/` (24), `sc
   4. `src/analysis/features.ts` (about 3,400 lines of EN/PL keyword rules) has one owner but is large; split it by
      capability family if Stage II adds rules to it. The hook (about 5,800 lines) stays frozen (`NEXORA-OP-1` §2.3).
   5. `src/analysis/` and `src/stack/` import each other (see "Planning engine" above); in Stage II, move
-     the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031).
+     the shared tables into a `src/knowledge/` leaf module so imports run one way (Part I finding 031). Done in Stage II
+     Part I (P3); `tests/import-boundaries.test.ts` keeps it so.
 
 ### Stage I — Foundation & Stabilization: complete (Part I complete, Part II complete; closed 2026-12-23)
 
@@ -130,18 +131,19 @@ completion criteria are in [its document](roadmap/stage-2/PART-I.md). No generat
 The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details and evidence:
 [`PART-I.md` §1](roadmap/stage-2/PART-I.md#1-assessment).
 
-1. **Planning engine:** ready. All eleven example briefs give their golden plans, also on Node 24 and 26 and in a Turkish locale.
-2. **Plan contract:** ready with documented limitations; a generator reads a plan with `verifyPlan`;
-   `readPlan` is for showing one. Missing for a generator:
-   ids for the framework, CMS and hosting, and a safe way to read a plan from a file.
+1. **Planning engine:** ready. All eleven example briefs give their golden plans, also on Node 24 and 26 and with a Turkish locale.
+2. **Plan contract:** ready with documented limitations; a generator reads a plan with `verifyPlan`, while `readPlan` is for
+   showing one. Missing for a generator: ids for the framework, back end, CMS, shop platform, hosting and providers, the runtime
+   (static or server), a gap for a host that cannot run the framework, and a safe way to read a plan from a file.
 3. **Stack coverage:** three frameworks. Astro (6 example plans), Next.js (4, one of them blocked) and SvelteKit (1).
 4. **Interfaces of the generator:** a verified plan in; an isolated project and a result a program can read out. It decides
    nothing about the requirements ([ADR-0005](architecture/adr/0005-project-generator.md)).
 5. **Project isolation:** projects are created outside this checkout, each with its own repository and guard rails
    ([ADR-0006](architecture/adr/0006-project-isolation.md)).
-6. **Starter templates:** plain files with a lockfile for each variant; a trial project of every framework installed, built and
-   passed its checks.
-7. **Development secrets:** an ignored `.env`, an example file without values, and no value of the engine in a project's commands.
+6. **Starter templates:** plain files with a lockfile for each set of packages; a trial project of every framework installed,
+   built and passed its checks.
+7. **Development secrets:** an ignored `.env`, an example file without values, and no secret of the engine in a project's
+   environment, except a proxy password during the install.
 8. **Minimal quality harness:** the same for all frameworks ([ADR-0007](architecture/adr/0007-minimal-quality-harness.md)).
 9. **Dependencies of Stage I:** none is blocked. Nine of the fifteen requirements are implemented in Part I, one is ready, one
    is ready with documented limitations, and four wait for a later Part of this stage

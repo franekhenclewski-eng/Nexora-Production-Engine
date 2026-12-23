@@ -39,23 +39,30 @@ brief file (YAML/JSON) ──► loadBriefFile (CLI) ──► buildPlan:
 `buildPlan` normalizes the brief's features once and hands the result to every step that reads them
 (`collectCapabilities`, `resolveLocales`, `buildProfile`, `analyzeGaps`, `detectDependencies`, `planWorkflows`).
 
-The arrows are data flow, not imports. The module imports do not run one way: `src/analysis/gaps.ts` imports
-`mustUsePlatforms`, `preferredStack` and others from `src/stack/select.ts`, which imports `containsTerm` and
-`isDynamicProfile` from `src/analysis/`, so the two directories depend on each other. `src/brief/schema.ts` and
-`src/workflows/planner.ts` also take a constant from each other's directory (`KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`), which
-joins the four directories in one loop. No file imports itself through a chain at run time; counting the type-only
-import of `ProjectBrief`, `src/types.ts`, `src/brief/schema.ts` and `src/workflows/schema.ts` form a cycle. Shared
-domain tables and predicates live in the modules that use them (for example, `src/dependencies/detect.ts` imports
-five, among them `PERSONAL_DATA_CAPABILITIES` and `bookingContext`, from `src/analysis/gaps.ts`, and six, among them
-`requiredPlatforms`, from `src/stack/select.ts`). The analysis↔stack loop is follow-up 5 of the module-ownership
-review in [STATUS](../STATUS.md); Part I finding NX-AUD-031 defers the remedy to Stage II, for both loops: move the
-shared tables and constants into a `src/knowledge/` leaf module so imports run one way.
+The arrows are data flow, not imports. The module imports run one way: neither a file nor a directory of `src/` imports
+itself through others, type-only imports included.
+
+```text
+knowledge ◄─ brief ◄─ types.ts ◄─ stack ◄─ analysis ◄─ workflows, report ◄─ dependencies, integrations ◄─ plan ◄─ cli.ts, index.ts
+```
+
+Each module imports only modules to its left (`src/github/` and `src/quality/` stand apart). `src/knowledge/` is the leaf: it
+imports nothing of the engine and holds the shared tables, constants and predicates that no single step owns. A new one goes
+there, not into the module that uses it first; tables kept that way once tied four directories into a loop (NX-AUD-031).
+Functions that read a brief or a profile for one step stay with it, also when a later step uses them (`bookingContext` in
+`src/analysis/gaps.ts`, `requiredPlatforms` in `src/stack/select.ts`).
+
+`tests/import-boundaries.test.ts` refuses a loop and any import out of `src/knowledge/`. It also holds the rules of the
+generator that Stage II adds as `src/generator/` ([ADR-0005](adr/0005-project-generator.md)): it may import only `src/plan/`
+without `build.ts`, `src/knowledge/`, `src/input/` (file reading, also still to come), `src/report/`, `src/brief/` and
+`src/types.ts`, and only `src/cli.ts` and `src/index.ts` may import it.
 
 ## 2. Modules
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), known platforms (`platforms.ts`), payment and booking providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: UTF-8 decoding, the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
 | `src/stack/` | Rule-based stack recommendation with rationale and alternatives |
@@ -286,8 +293,7 @@ calls. The debt here is the size of the rule files, not the calls (NX-AUD-078).
   the workflows before the dependencies and the documents; `mustUseGap` last, because it reads all of them.
 - **Errors:** it throws on an invalid brief, date or catalog, an unreadable bundled file, a dependency cycle and a client
   document the registry lacks. What a valid brief leaves open is returned as gaps, never thrown.
-- **Imports:** no file cycle at run time. The type-only cycle and the loop of four directories (§1) stay until Stage II
-  (NX-AUD-031): they give no wrong result, and moving the shared tables touches the largest rule files.
+- **Imports:** they run one way (§1); `tests/import-boundaries.test.ts` refuses a loop, type-only imports included.
 
 ### Planning time
 
@@ -320,10 +326,10 @@ briefs gave the same plans.
 
 ### Shared predicates
 
-- `isDynamicProfile` (`src/analysis/profile.ts`) — the project needs a server/serverless runtime (e-commerce or
+- `isDynamicProfile` (`src/knowledge/capabilities.ts`) — the project needs a server/serverless runtime (e-commerce or
   web-application type, or the e-commerce, user-accounts or payments capability). Used by stack selection, the
   hosting gap and the `dynamic` workflow condition, so they never disagree.
-- `PERSONAL_DATA_CAPABILITIES` (`src/analysis/gaps.ts`) — drives the legal-documents dependency, the DPA client
+- `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
 - `mustUseCapabilities` (`src/analysis/gaps.ts`) — capabilities required by `constraints.mustUse` alone (a payment
@@ -416,8 +422,9 @@ of the layer this is run manually today (§1); automated orchestration is Stage 
 Client-project artefacts (brief, plan, project ADRs, code) stay in the git-ignored working folder
 `out/projects/<slug>/` (`<slug>` is the plan's `project.slug`, §2); the brief and the plan are also kept in the
 client's subfolder of the Microsoft 365 "Nexora documents" folder
-([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). Where project ADRs and code are kept beyond the working
-folder is not decided yet: a separate project repository is Stage II. This repository's ADRs
+([ADR-0003](adr/0003-client-documents-in-microsoft-365.md)). A project's code and ADRs get a repository of their own
+outside this checkout ([ADR-0006](adr/0006-project-isolation.md)); until the generator that creates it exists (Stage II
+Part I), they stay in the working folder. This repository's ADRs
 (`docs/architecture/adr/`) and its workflow catalog (`workflows/catalog/`) record engine decisions only.
 
 Most catalog workflows and every generated workflow of a client project name the `nexora-pr-lifecycle` Skill, and

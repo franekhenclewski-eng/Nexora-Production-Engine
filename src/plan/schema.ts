@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { ClientDocumentTemplateSchema } from "../integrations/documents.js";
+import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
 import { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, WORKFLOW_PHASES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
-import { KEBAB_CASE_ID, type AssertAssignable } from "../workflows/schema.js";
+import type { AssertAssignable } from "../workflows/schema.js";
 
 /** Plan text: never empty, and never changed by parsing (no trimming, unlike the brief and catalog schemas). */
 const text = z.string().min(1);
