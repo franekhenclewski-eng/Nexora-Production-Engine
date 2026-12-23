@@ -17,13 +17,17 @@ interface Check {
   details: string[];
 }
 const readChecks = () => (JSON.parse(readFileSync(resultFile(), "utf8")) as { checks: Check[] }).checks;
-const run = () => spawnSync(process.execPath, ["harness/run.ts"], { cwd: folder, encoding: "utf8" });
+const scripts = Object.fromEntries(["types", "lint", "test", "build"].map((id) => [id, "node -e 0"]));
+const run = () => spawnSync(process.execPath, ["harness/run.ts"], { cwd: folder, encoding: "utf8", timeout: 50_000 });
+
+/** A page that computes; not quite without end, for the case that this test fails. */
+const COMPUTING = `import { appendFileSync } from "node:fs";
+  export const checkLinks = () => { appendFileSync("log", process.pid + " "); for (const end = Date.now() + 40_000; Date.now() < end; ); };`;
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "run-"));
   for (const name of ["harness", ".harness"]) mkdirSync(join(folder, name));
-  cpSync("harness/run.ts", join(folder, "harness/run.ts"));
-  const scripts = Object.fromEntries(["types", "lint", "test", "build"].map((id) => [id, "node -e 0"]));
+  for (const file of ["harness/run.ts", "harness/watch.ts"]) cpSync(file, join(folder, file));
   write({
     "package.json": JSON.stringify({ type: "module", scripts }),
     "harness/project.ts": "",
@@ -60,6 +64,28 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(failed[0]?.details.join()).toContain("no-such-package");
   });
 
+  it("ends when the site never answers", () => {
+    write({ "harness/links.ts": "export const checkLinks = () => new Promise(() => {});" });
+    // Node's own code for a program that waits for nothing any more.
+    expect(run().status).toBe(13);
+    expect(existsSync(resultFile())).toBe(false);
+  });
+
+  it("waits for a slow command, but not for a page that computes without end", () => {
+    const watch = readFileSync(join(folder, "harness/watch.ts"), "utf8");
+    const slowly = { ...scripts, lint: 'node -e "setTimeout(() => {}, 6000)"' };
+    write({
+      "package.json": JSON.stringify({ type: "module", scripts: slowly }),
+      "harness/watch.ts": watch.replace("PATIENCE = 60", "PATIENCE = 4"),
+      "harness/links.ts": COMPUTING,
+    });
+    const { status, stdout, stderr } = run();
+    expect(status).not.toBe(0);
+    expect(stdout).toContain("passed  build");
+    expect(stderr).toContain("blocked for 4 s");
+    expect(existsSync(resultFile())).toBe(false);
+  });
+
   it("fails the build when site.ts cannot be loaded", () => {
     write({ "harness/site.ts": "export const = 1;" });
     expect(run().status).toBe(1);
@@ -74,19 +100,31 @@ describe.skipIf(process.platform === "win32")("npm run verify, when it is stoppe
     `import { appendFileSync } from "node:fs"; process.on("SIGTERM", () => { appendFileSync("log", "asked "); ${obeys ? "process.exit()" : ""} });
      appendFileSync("log", process.pid + " "); setInterval(() => {}, 1000);`;
   const log = () => (existsSync(join(folder, "log")) ? readFileSync(join(folder, "log"), "utf8") : "");
+  /** The first thing in the log: the process that runs there. */
+  async function waitForLog(): Promise<number> {
+    while (!/^\d+ /.test(log())) await sleep(50);
+    return Number(log().split(" ")[0]);
+  }
+  const node = (code: string) => [process.execPath, "-e", code];
+  /** The code of a program that starts another one, as npm does it, and waits for its end. */
+  const starting = ([program, ...args]: string[]) =>
+    `require("node:child_process").spawn(${JSON.stringify(program)}, ${JSON.stringify(args)}, { stdio: "inherit" })`;
+  const npmEnvironment = { ...process.env, npm_lifecycle_event: "verify" };
+  const throughShell = ["sh", "-c", "node harness/run.ts; exit"];
+  const start = (command: string[], env: NodeJS.ProcessEnv) =>
+    spawn(process.execPath, ["-e", starting(command)], { cwd: folder, stdio: ["ignore", "ignore", "pipe"], env });
 
   /** Starts the harness, waits until it runs the command in the given file, stops the program and waits for the command's end. */
   async function stopDuring(file: string, obeys: boolean, program: string, args: string[], signal: NodeJS.Signals): Promise<number | null> {
     const scripts = { types: "node -e 0", lint: "node lint.js" };
     write({ [file]: waiting(obeys), "package.json": JSON.stringify({ type: "module", scripts }) });
-    const child = spawn(program, args, { cwd: folder, stdio: ["ignore", "pipe", "ignore"] });
+    const child = spawn(program, args, { cwd: folder, stdio: ["ignore", "pipe", "ignore"], env: npmEnvironment });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     const ended = new Promise<number | null>((done) => child.on("exit", done));
-    while (!/^\d+ /.test(log())) await sleep(50);
+    const command = await waitForLog();
     child.kill(signal);
     const code = await ended;
-    const command = Number(log().split(" ")[0]);
     while (isRunning(command)) await sleep(50);
     expect(existsSync(resultFile())).toBe(false);
     // Nor has it reported the check, and gone on to the next one.
@@ -110,10 +148,34 @@ describe.skipIf(process.platform === "win32")("npm run verify, when it is stoppe
     expect(await stopDuring("lint.js", false, process.execPath, ["harness/run.ts"], "SIGTERM")).toBe(143);
   });
 
-  // As npm does it: a program that starts a shell, which starts the harness.
-  it("ends its command when the program that started it is killed", async () => {
-    const npm = `require("node:child_process").spawn("sh", ["-c", "node harness/run.ts; exit"], { stdio: "ignore" })`;
-    await stopDuring("lint.js", true, process.execPath, ["-e", npm], "SIGKILL");
+  it("ends its command when npm is killed", async () => {
+    await stopDuring("lint.js", true, process.execPath, ["-e", starting(throughShell)], "SIGKILL");
     expect(log()).toContain("asked");
+  });
+
+  it("ends itself when npm is killed while a page computes without end", async () => {
+    write({ "harness/links.ts": COMPUTING });
+    const npm = start(throughShell, npmEnvironment);
+    const harness = await waitForLog();
+    npm.kill("SIGKILL");
+    // Nobody reads the last message any more either.
+    npm.stderr.destroy();
+    while (isRunning(harness)) await sleep(50);
+    expect(existsSync(resultFile())).toBe(false);
+  });
+
+  // bash replaces itself by the harness, so that npm is the parent; a script has nothing to do with npm.
+  it.each([
+    ["npm", npmEnvironment, node(starting([process.execPath, "harness/run.ts"]))],
+    ["a script", { ...process.env, npm_lifecycle_event: "" }, throughShell],
+  ])("goes on when only the program has ended that started %s", async (_, env, command) => {
+    const lint = `import { appendFileSync } from "node:fs"; appendFileSync("log", process.pid + " "); setTimeout(() => {}, 3000);`;
+    const slowly = { ...scripts, lint: "node lint.js" };
+    write({ "lint.js": lint, "package.json": JSON.stringify({ type: "module", scripts: slowly }) });
+    const starter = start(command, env);
+    await waitForLog();
+    starter.kill("SIGKILL");
+    while (!existsSync(resultFile())) await sleep(50);
+    expect(readChecks().every(({ status }) => status === "passed")).toBe(true);
   });
 });

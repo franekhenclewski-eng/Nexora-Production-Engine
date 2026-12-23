@@ -49,6 +49,18 @@ describe("checkLinks", () => {
     expect(problems.map(({ to }) => to)).toEqual([UNKNOWN]);
   });
 
+  it("reads the page for unknown addresses once, at an address in a folder", async () => {
+    const notFound: Resource = { status: 404, ...readPage(`<a href="./">home</a><a href="/">home</a>`) };
+    const { pages, problems } = await checkLinks({ origin, pages: ["/"] }, async (address) =>
+      address === `${origin}/` ? { status: 200, ...readPage(`<a href="/gone/one/">x</a>`) } : notFound,
+    );
+    expect(pages).toEqual(["/", UNKNOWN]);
+    expect(problems).toEqual([
+      { from: "/", to: "/gone/one/", problem: "answered with status 404" },
+      { from: UNKNOWN, to: "./", problem: "answered with status 404" },
+    ]);
+  });
+
   it("lists other sites, and leaves mail and phone links alone", async () => {
     const { external, problems } = await check({
       "/": `<a href="https://example.org/x">x</a><a href="mailto:a@example.org">m</a><a href="tel:1">t</a>`,
@@ -111,11 +123,19 @@ describe("checkLinks", () => {
     expect(report.pages).toEqual(["/"]);
   });
 
+  it("still returns every page of the build then, also one that sends its visitors on", async () => {
+    const report = await checkLinks({ origin, pages: ["/", "/en"] }, async (address) => {
+      if (address === `${origin}/en`) return sendOn("/en/");
+      return { status: 200, references: [`${new URL(address).pathname}x/`], ids: new Set() };
+    });
+    expect(report.pages).toEqual(["/", "/en"]);
+  });
+
   const ofThisComputer = ["http://localhost:4321/x", "https://a.localhost/", "http://127.0.0.1/", "http://[::1]:3000/", "http://0.0.0.0/"];
   it.each(ofThisComputer)("refuses %s", async (address) => {
     const { external, problems } = await check({ "/": `<a href="${address}">x</a>` });
     expect(external).toEqual([]);
-    expect(problems).toEqual([{ from: "/", to: address, problem: "an address of this computer, which no visitor can open" }]);
+    expect(problems).toEqual([{ from: "/", to: address, problem: expect.stringMatching("an address of this computer") }]);
   });
 });
 
@@ -152,6 +172,15 @@ describe("readPage", () => {
     const html = `<form action="/search"><button formaction="/other">x</button><button formaction="/send" formmethod="post">y</button></form>
       <form action="/order" method="POST"><button formaction="/later">x</button><button formaction="/find" formmethod="get">y</button></form>`;
     expect(readPage(html).references).toEqual(["/search", "/other", "/find"]);
+  });
+
+  it("reads an attribute only where HTML knows it as an address", () => {
+    const html = `<object data="/a.pdf"></object><video poster="/b.png"></video><img src="/c.png">
+      <svg><use href="/d.svg#x"/></svg>
+      <my-chart data="[1,2]" src="x" href="y" srcset="z" id="chart"></my-chart><div data="1" poster="2"></div>`;
+    const { references, ids } = readPage(html);
+    expect(references).toEqual(["/a.pdf", "/b.png", "/c.png", "/d.svg#x"]);
+    expect(ids).toEqual(new Set(["chart"]));
   });
 
   it("reads the addresses for previews on other sites", () => {

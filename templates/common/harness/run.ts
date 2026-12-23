@@ -3,13 +3,14 @@
  * 0 only when every check has run and passed. A check that cannot run is "failed", or "skipped" when a check it needs did
  * not pass; neither counts as passed. A run that is ended early leaves no result.json.
  */
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
+import { Worker } from "node:worker_threads";
 // Only types: a module that needs a package is loaded inside its check, so that a missing package fails that check.
 import type { Site } from "./links.ts";
 
@@ -52,12 +53,11 @@ process.on("exit", (code) => {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(signal, () => void stop(signal, 128 + constants.signals[signal]));
 }
-// npm does not pass every signal on, so its end is a reason to stop too. It starts this process through a shell.
-const parent = process.ppid;
-const caller = Number(spawnSync("ps", ["-o", "ppid=", "-p", `${parent}`]).stdout);
-setInterval(() => {
-  if (process.ppid !== parent || !isAlive(caller)) void stop("the program that started it has ended", 1);
-}, 1000).unref();
+// It reports the end of npm, and ends this process when a page blocks it.
+const watch = new Worker(new URL("./watch.ts", import.meta.url));
+watch.on("message", () => void stop("the program that started it has ended", 1));
+setInterval(() => watch.postMessage("alive"), 1000).unref();
+watch.unref();
 
 const startedAt = new Date().toISOString();
 await check("project", () => command("project", ["harness/project.ts"]));
@@ -167,15 +167,5 @@ async function end({ pid }: ChildProcess): Promise<void> {
     process.kill(target, "SIGKILL");
   } catch {
     // Nothing of it is left.
-  }
-}
-
-/** Also true for 0, which stands for a process that is not known. */
-function isAlive(pid: number): boolean {
-  try {
-    return process.kill(pid, 0);
-  } catch (error) {
-    // It belongs to another user.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }

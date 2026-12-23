@@ -36,8 +36,11 @@ export interface LinkReport {
   problems: Problem[];
 }
 
-/** An address that no page has. A site that answers it as if it had one would hide every broken link. */
-export const UNKNOWN = "/no-such-page.html";
+/**
+ * An address that no page has. A site that answers it as if it had one would hide every broken link. It lies in a folder:
+ * there a relative address on the page for unknown addresses leads nowhere.
+ */
+export const UNKNOWN = "/no-such-folder/no-such-page.html";
 
 /** Where the check stops: pages made on request, such as those of a calendar, can link to one another without end. */
 export const MAX_ADDRESSES = 5000;
@@ -47,8 +50,9 @@ const TIMEOUT_S = 30;
 
 const THIS_COMPUTER = /^(?:(?:.+\.)?localhost\.?|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/;
 
-const addressAttributes = ["href", "src", "poster", "data"];
-const sourceSetAttributes = ["srcset", "imagesrcset"];
+/** What holds an address. An element with a hyphen in its name is one of the site's own, and so are its attributes. */
+const addressAttributes = /^(?:[^-]+ (?:href|src)|video poster|object data)$/;
+const sourceSetAttributes = /^[^-]+ (?:srcset|imagesrcset)$/;
 const addressMetadata = /^(?:og:(?:image|url)|twitter:image)$/i;
 
 /** Follows every internal link, starting from the pages that the build made, and reports the broken ones. */
@@ -60,7 +64,10 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     if (url?.origin !== origin) return;
     const address = withoutFragment(url);
     if (resources.has(address) || resources.size === MAX_ADDRESSES) return;
-    const resource = await load(address).catch((error: unknown): Resource => ({ failure: reasonOf(error), references: [] }));
+    let resource = await load(address).catch((error: unknown): Resource => ({ failure: reasonOf(error), references: [] }));
+    const { status = 0 } = resource;
+    // The page for unknown addresses is read once, not again at each broken link.
+    if (status >= 400 && url.pathname !== UNKNOWN) resource = { status, references: [] };
     resources.set(address, resource);
     for (const to of new Set(resource.references)) {
       links.push({ from: address.slice(origin.length), to, target: resolve(to, resource, address) });
@@ -76,7 +83,9 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     if (!target) return "not a valid address";
     if (target.origin !== origin) {
       if (!/^https?:$/.test(target.protocol)) return undefined;
-      if (THIS_COMPUTER.test(target.hostname)) return "an address of this computer, which no visitor can open";
+      if (THIS_COMPUTER.test(target.hostname)) {
+        return "an address of this computer, which no visitor can open; the server may have made it from the address of the request";
+      }
       external.add(target.href);
       return undefined;
     }
@@ -108,7 +117,7 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     problem: "the check stopped here; do these pages link to one another without end? If not, raise MAX_ADDRESSES in harness/links.ts",
   });
   // The pages of the build have an end.
-  return { pages: found.filter((page) => pages.includes(page)), external: [...external].sort(), problems };
+  return { pages, external: [...external].sort(), problems };
 }
 
 function findAnswerProblem({ pathname, hash }: URL, { status = 0, failure, ids }: Resource): string | undefined {
@@ -168,12 +177,13 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
       else {
         for (const [name, value] of attributes) {
           if (name === "id" || (name === "name" && tagName === "a")) ids.add(value);
-          else if (addressAttributes.includes(name)) references.push(value.trim());
-          else if (sourceSetAttributes.includes(name)) references.push(...readSourceSet(value));
+          else if (addressAttributes.test(`${tagName} ${name}`)) references.push(value.trim());
+          else if (sourceSetAttributes.test(`${tagName} ${name}`)) references.push(...readSourceSet(value));
           else if (name === "style") references.push(...readStylesheet(value));
         }
       }
-      // A form that only asks for a page is a link. One that sends data is not tried out.
+      // A form that only asks for a page is a link: the page has to answer without the fields too, as when somebody opens its
+      // address. A form that sends data is not tried out.
       if (tagName === "form") formMethod = attributes.get("method") ?? "get";
       const action = attributes.get(tagName === "form" ? "action" : "formaction");
       const method = attributes.get("formmethod") ?? formMethod;

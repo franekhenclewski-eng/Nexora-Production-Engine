@@ -70,20 +70,31 @@ async function measure(): Promise<{ missing: string[]; excess: number; elements:
       ].filter(Boolean)
     : [];
   const overflow = (element: Element): string => getComputedStyle(element).overflowX;
-  /** Something below the body scrolls or cuts it off, so it does not make the page wider. */
-  const isContained = (element: Element): boolean => {
-    for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
-      if (overflow(box) !== "visible") return true;
-    }
-    return false;
+  const position = (node: Node): string => (node instanceof HTMLElement ? getComputedStyle(node).position : "");
+  /** Something below the body scrolls or cuts it off, or it stays with the window, so it does not make the page wider. */
+  const isContained = (node: Node): boolean => {
+    if (position(node) === "fixed") return true;
+    // An absolutely placed element is cut off only by the next box that has a position, and by those around that one.
+    const box = position(node) === "absolute" ? (node as HTMLElement).offsetParent : node.parentElement;
+    return box !== null && box !== document.body && (overflow(box) !== "visible" || isContained(box));
   };
   // A page written from right to left grows to the left.
   const toLeft = getComputedStyle(root).direction === "rtl";
-  const elements = [...document.body.querySelectorAll("*")]
-    .filter((element) => {
-      const { left, right } = element.getBoundingClientRect();
-      return (toLeft ? left < 0 : right > clientWidth) && !isContained(element);
-    })
+  const sticksOut = (node: Node): boolean => {
+    const range = document.createRange();
+    range.selectNode(node);
+    const { left, right } = (node instanceof Element ? node : range).getBoundingClientRect();
+    return toLeft ? left < 0 : right > clientWidth;
+  };
+  const culprits = new Set<Element>();
+  // Texts too: a long word stands out of a paragraph that is itself no wider than the window.
+  const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  while (nodes.nextNode()) {
+    const node = nodes.currentNode;
+    const element = node instanceof Element ? node : node.parentElement;
+    if (element && sticksOut(node) && !isContained(node)) culprits.add(element);
+  }
+  const elements = [...culprits]
     .slice(0, 3)
     .map((element) => `<${element.tagName.toLowerCase()} class="${element.getAttribute("class") ?? ""}">`);
   const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));

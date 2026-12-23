@@ -18,21 +18,25 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ["a payment key", /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{24,}/],
   ["a Slack token", /\bxox[abpr]-[A-Za-z0-9-]{10,}/],
   ["a signed token", /(?<![\w-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
-  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]+:[^\s/@"'<>${}]{3,}@/i],
+  ["a password in an address", /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@"'<>${}]+:(?!password@|example)[^\s/@"'<>${}]{3,}@/i],
 ];
 /**
- * A name in capitals, as variables of the environment have it, with a value behind ":" or "=": API_TOKEN=…,
- * "API_TOKEN": "…", const API_TOKEN: string = "…". A value without quotes that goes on like an expression is code.
+ * A value in quotes under a name that ends like that of a secret: apiKey: "…", "API_TOKEN": "…", db_password = '…',
+ * const contentToken: string = "…".
  */
-const NAMED_VARIABLE =
-  /(?<!\w)[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|(?:API|SECRET|PRIVATE|ACCESS)_?KEY)["'`]?[ \t]*(?::[ \w|]{1,40})?[:=](?:\s*(["'`])(?<quoted>(?:(?!\1)\S){8,})\1|[ \t]*(?!\w*[.([<])(?<plain>[^\s"'`$<>{}()[\],;]{8,}))/g;
-/** The same for a name in any case, such as apiKey or db_password. Here only a value in quotes is one: the rest is code. */
-const NAMED_LITERAL =
-  /(?<![\w-])[\w-]*(?:secret|token|password|(?:api|secret|private|access)[_-]?key)["'`]?[ \t]*(?::[ \w|]{1,40})?[:=]\s*(["'`])(?<quoted>(?:(?!\1)\S){8,})\1/gi;
-/** Words and short numbers: the name of a colour, a path or an address, which code also calls a token or a key. */
-const SLUG = /^[a-z]*\d{0,4}(?:[-._:/][a-z]*\d{0,4})+$/;
+const QUOTED =
+  /(?<![\w-])[\w-]*(?:secret|token|password|(?:api|secret|private|access)[_-]?key)["'`]?[ \t]*(?::[ \w|]{1,40})?[:=]\s*(["'`])(?<value>(?:(?!\1)\S){8,})\1/gi;
+/** A value without quotes: only under a name in capitals, as variables of the environment have it. A call is code. */
+const PLAIN =
+  /(?<!\w)[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|(?:API|SECRET|PRIVATE|ACCESS)_?KEY)["'`]?[ \t]*[:=][ \t]*(?!\w*(?:[?!]?\.\w+)*[([<])(?<value>[^\s"'`$<>{}()[\],;]{8,})/g;
+/** Code that reads a value from elsewhere, such as process.env.API_KEY1; random text has small letters behind its digits. */
+const REFERENCE = /^(?!.*\d[a-z])[a-z]\w*(?:[?!]?\.\w+)+!?$/;
+/** A part of a name such as text-2xl, x-csrf-token-v2 or /api/v1/keys: a word with a short number before or behind it. */
+const WORD = /^\d{0,4}[a-z]*(?:\d{1,4}[a-z]{0,2})?$/;
 /** A stand-in that says so, a text with a value put into it, or a type such as Uint8Array. */
 const HARMLESS = /^(?:your|example|change|replace|[<{])|placeholder|\$\{|^\w+Array$/i;
+/** What code, a shell or CSS puts a value in for, and a colour: "$OTHER_KEY1", "$(read-key 1)", "var(--gray-900)", "#1a2b3c4d". */
+const INSERTED = /^\$(?:[A-Z_][A-Z\d_]*$|\()|^[a-z-]+\(.*\)$|^#[\da-f]{8}$/;
 
 const ENV_FILES = [".env", ".env.local", ".env.development", ".env.test", ".env.production"];
 const DENIED = ["Bash(git push --force*)", "Bash(git push * --force*)", "Bash(git reset --hard*)", ...ENV_FILES.map((file) => `Read(./${file})`)];
@@ -114,14 +118,24 @@ function checkText(file: string, text: string): void {
   // Its hashes look like anything; the addresses in it are written by npm.
   if (name === "package-lock.json") return;
   for (const [what, form] of SECRETS) if (form.test(text)) problems.push(`${file}: seems to hold ${what}`);
-  if (holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example"`);
+  if (holdsNamedSecret(text)) problems.push(`${file}: seems to hold a value under a secret name; begin a made-up one with "example", and rename what is no secret`);
 }
 
 function holdsNamedSecret(text: string): boolean {
-  const variables = [...text.matchAll(NAMED_VARIABLE)].map(({ groups }) => groups?.quoted ?? groups?.plain ?? "");
-  const literals = [...text.matchAll(NAMED_LITERAL)].map(({ groups }) => groups?.quoted ?? "").filter((value) => !SLUG.test(value));
+  const quoted = valuesOf(text, QUOTED).filter((value) => !isName(value) && !INSERTED.test(value));
+  const plain = valuesOf(text, PLAIN).filter((value) => !REFERENCE.test(value));
   // Without a digit it is a label, or a reference to something.
-  return [...variables, ...literals].some((value) => /\d/.test(value) && !HARMLESS.test(value));
+  return [...quoted, ...plain].some((value) => /\d/.test(value) && !HARMLESS.test(value));
+}
+
+function valuesOf(text: string, form: RegExp): string[] {
+  return [...text.matchAll(form)].map(({ groups }) => groups?.value ?? "");
+}
+
+/** The name of a colour, a class, a path or an address, which code also calls a token or a key. */
+function isName(value: string): boolean {
+  const words = value.split(/[-._:/]/);
+  return words.length > 1 && words.every((word) => WORD.test(word));
 }
 
 /** The text of a file; empty for a picture or another binary file. */
