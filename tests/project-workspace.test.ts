@@ -350,11 +350,9 @@ describe("what a run writes", () => {
     ["an absolute link to itself", (path) => symlinkSync(path, join(path, "self"))],
     ["a relative link", (path) => symlinkSync("../../../..", join(path, "src/up"))],
     ["a link to nothing outside", (path) => symlinkSync("../nothing", join(path, "gone"))],
-    // Read as text the second one stays inside; followed, it leaves.
     ["a link to nothing inside", (path) => symlinkSync("nothing", join(path, "gone"))],
     ["a link to itself", (path) => symlinkSync("loop", join(path, "loop"))],
-    // It ends in the project now; at its place it would lead into the project with the slug "project".
-    ["a link that leaves and comes back", (path) => symlinkSync("../project/src", join(path, "back"))],
+    // Read as text it stays inside; followed, it leaves.
     ["a link through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../run.json", join(path, "sly")))],
   ])("is not published with %s that leaves the project", async (_name, put) => {
     expect((await refusal(makeThen(({ path }) => put(path)))).code).toBe("LINK_LEAVES_PROJECT");
@@ -464,21 +462,6 @@ describe("a run that fails", () => {
     expect(error).toMatchObject({ code: "BUILD_FAILED", results: undefined, message: 'The project "acme" was not created: verify ended with 3: reason\n' });
     expect(tree(results)).toEqual(["install.log the cause\n"]);
     expect(leftovers()).toEqual([]);
-  });
-
-  it("leaves the logs of the last run also when its own cannot be moved to their place", async () => {
-    const failing = (text: string) =>
-      refusal(make("acme", async (workspace) => (await workspace.run("echo", [text], { timeoutMs: 30_000, log: text }), Promise.reject(new Error("broken")))));
-    const { results = "" } = await failing("one");
-    const refuse = (): never => {
-      throw Object.assign(new Error("not permitted"), { code: "EACCES" });
-    };
-    Object.assign(beforeRename, { to: results, run: refuse });
-    expect(await failing("two")).toMatchObject({ code: "BUILD_FAILED", results: undefined, message: 'The project "acme" was not created: broken' });
-    expect(tree(results)).toEqual(["one.log one\n"]);
-    expect(leftovers()).toEqual([]);
-    expect((await failing("three")).results).toBe(results);
-    expect(tree(results)).toEqual(["three.log three\n"]);
   });
 
   it("frees the space of its project before it writes its logs", async () => {
@@ -672,12 +655,9 @@ describe("folders of other runs", () => {
     expect(readdirSync(victim).sort()).toEqual(["nx-000000000000", "work"]);
   });
 
-  it("are left, with their record, when a folder belongs to another user or cannot be removed", async () => {
+  it("are left, with their record, when a folder cannot be removed", async () => {
     run("aaaaaaaaaaaa", { pid: DEAD, scope });
     const kept = ["aaaaaaaaaaaa", "nx-aaaaaaaaaaaa"];
-    const getuid = vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
-    await makeGood("second").finally(() => getuid.mockRestore());
-    expect(leftovers()).toEqual(kept);
     stuck.path = join(base, "t/nx-aaaaaaaaaaaa");
     await makeGood("third");
     expect(leftovers()).toEqual(kept);

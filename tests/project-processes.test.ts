@@ -86,9 +86,10 @@ describe("runs in processes of their own", { timeout: 120_000 }, () => {
     expect(readdirSync(temporary).filter((name) => name.startsWith("nx-"))).toEqual([]);
   });
 
-  it("a run that is terminated ends its programs, also deaf ones, and removes everything", async () => {
+  // SIGHUP: the terminal was closed.
+  it.each(["SIGTERM", "SIGHUP"] as const)("a run that is ended by %s ends its programs, also deaf ones, and removes everything", async (signal) => {
     const { child, done, pids } = await hanging();
-    child.kill("SIGTERM");
+    child.kill(signal);
     expect(await done).toMatchObject({ code: 1, output: expect.stringMatching(/^refused STOPPED: .*it was stopped/) as string });
     expect(readFileSync(join(root, "reason"), "utf8")).toBe("stopped");
     await until("the end of its programs", () => !pids.some(alive));

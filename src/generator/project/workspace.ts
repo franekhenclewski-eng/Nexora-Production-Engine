@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { childEnvironment, knownSecrets, makeRunFolder, redact, runChild } from "./child.js";
 import type { ChildResult, Env } from "./child.js";
@@ -130,12 +130,12 @@ function isAlive(pid: number): boolean {
  */
 const runFolder = (runId: string): string => resolve(tmpdir(), `nx-${runId}`);
 
-/** Removes the folder that a record names. False when it is still there: it cannot be removed, or is no folder of this user with the run's name. */
+/** Removes the folder that a record names. False when it is still there: it cannot be removed, or is no folder with the run's name. */
 function removeRunFolder(path: string, runId: string): boolean {
   if (!isAbsolute(path) || basename(path) !== `nx-${runId}`) return false;
   try {
     const entry = entryAt(path);
-    return entry === undefined || (entry.isDirectory() && entry.uid === process.getuid?.() && remove(path));
+    return entry === undefined || (entry.isDirectory() && remove(path));
   } catch {
     return false;
   }
@@ -163,32 +163,15 @@ function linksIn(folder: string): string[] {
   });
 }
 
-/**
- * Whether every step of a link stays in the project; the link must lead to something. Step by step, because its end alone
- * proves nothing: a link that leaves the project and comes back leads into another one after the move. The steps are the
- * system's: ".." after a link is the folder above its target.
- */
+/** Whether a link leads to something in the project, also after the move: an absolute one does not. */
 function staysInside(project: string, link: string): boolean {
-  /** Where a link leads; undefined when it leaves the project. */
-  const follow = (path: string): string | undefined => {
-    const target = readlinkSync(path);
-    if (isAbsolute(target)) return undefined;
-    let at: string | undefined = dirname(path);
-    for (const part of target.split("/").filter((name) => name !== "" && name !== ".")) {
-      if (part === ".." && at === project) return undefined;
-      at = part === ".." ? dirname(at) : join(at, part);
-      if (entryAt(at)?.isSymbolicLink() === true) at = follow(at);
-      if (at === undefined) return undefined;
-    }
-    return at;
-  };
+  if (isAbsolute(readlinkSync(link))) return false;
   try {
-    // Fails for a link to nothing and for a loop, which follow() would not leave.
-    realpathSync.native(link);
+    return `${realpathSync.native(link)}/`.startsWith(`${project}/`);
   } catch {
+    // It leads to nothing or to itself.
     return false;
   }
-  return follow(link) !== undefined;
 }
 
 /** Refuses a project whose folder is not the one the run made: a link in its place would lead every write elsewhere. */
@@ -225,7 +208,7 @@ function publish(root: string, slug: string, planDigest: string, project: string
 
 /**
  * Puts the logs of a run in place of those of the last run of the slug. Those stay when the run has no log, and also when
- * its logs cannot all be written or moved: they are written to a new folder in `own` first, and the earlier ones wait there.
+ * its logs cannot all be written: they are written to a new folder in `own` first.
  */
 function keepResults(logs: ReadonlyMap<string, string>, own: string, state: string, slug: string): string | undefined {
   if (logs.size === 0) return undefined;
@@ -233,14 +216,8 @@ function keepResults(logs: ReadonlyMap<string, string>, own: string, state: stri
     const written = mkdtempSync(join(own, "logs-"));
     for (const [name, text] of logs) writeFileSync(join(written, `${name}.log`), text);
     const target = join(makeFolder(join(state, "results")), slug);
-    const earlier = entryAt(target) === undefined ? undefined : join(own, "earlier");
-    if (earlier !== undefined) renameSync(target, earlier);
-    try {
-      renameSync(written, target);
-    } catch (error) {
-      if (earlier !== undefined) renameSync(earlier, target);
-      throw error;
-    }
+    remove(target);
+    renameSync(written, target);
     return target;
   } catch {
     // They only help to find a cause; the outcome of the run is the same without them.

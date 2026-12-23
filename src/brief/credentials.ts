@@ -8,8 +8,6 @@
  * reads like a description passes. The rule for the author stays: never write one into a brief.
  *
  * Every pattern reads a bounded window, so the time grows with the length of the text.
- *
- * The generator takes out of its logs what is found here (src/generator/project/child.ts), whole lines for the same reason.
  */
 
 /** What was found, for the message. */
@@ -67,10 +65,8 @@ const COMMAND =
 
 const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY/;
 
-/** The last word in the name of a setting that holds a credential. */
-export const SETTING_NAMES = "PASS|PASSWORD|PWD|KEY|SECRET|TOKEN|CREDENTIALS";
 /** "DB_PASSWORD=…", "STRIPE_SECRET_KEY: …", "PGPASSWORD=…": a setting with a value of four or more characters. */
-const SETTING = new RegExp(`(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,30}(?:_[A-Z0-9]{1,30}){0,6}_(?:${SETTING_NAMES})|PGPASSWORD)\\s{0,3}[=:]\\s{0,3}["']?[^\\s"'<[{$]{4}`);
+const SETTING = /(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{0,30}(?:_[A-Z0-9]{1,30}){0,6}_(?:PASS|PASSWORD|PWD|KEY|SECRET|TOKEN|CREDENTIALS)|PGPASSWORD)\s{0,3}[=:]\s{0,3}["']?[^\s"'<[{$]{4}/;
 
 /** Reserved characters written as %3A, %40 and %2F. */
 const decoded = (text: string): string => text.replace(/%3a/gi, ":").replace(/%40/g, "@").replace(/%2f/gi, "/");
@@ -82,21 +78,15 @@ const ADDRESS_KEY =
 const SECRET_ADDRESS =
   /hooks\.slack\.com\/services\/\w{1,20}\/\w{1,20}\/\w{8}|discord(?:app)?\.com\/api\/webhooks\/\d{1,30}\/[\w-]{8}|(?:Account|SharedAccess)Key=[A-Za-z0-9+/]{16}/;
 
-/**
- * "user:password" at the start of what follows the "://" of an address, also with "/" or "@" in the password. The colon
- * stands before any slash; "example.com:8080/@name" and "[::1]:4321/@name" are a port and a path.
- */
-export function loginWithPassword(rest: string): string | undefined {
-  const login = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
-  return /^[^/:]{0,200}:./.test(login) && !/^(?:localhost|\[[\da-f]*:[\da-f:.]+\]|[\w-]+(?:\.[\w-]+)+):\d{1,5}(?:[/?#,;]|$)/.test(login) ? login : undefined;
-}
-
 /** "https://user:password@host", also with a slash, a comma or an "@" in the password, and with an e-mail address as the user. */
 function addressWithPassword(line: string): boolean {
   if (ADDRESS_KEY.test(line) || SECRET_ADDRESS.test(line)) return true;
   for (const text of new Set([line, decoded(line)])) {
     for (const match of text.matchAll(/:\/\/(\S{1,2000})/g)) {
-      if (loginWithPassword(match[1] ?? "") !== undefined) return true;
+      const rest = match[1] ?? "";
+      const user = rest.slice(0, Math.max(0, rest.lastIndexOf("@")));
+      // The colon stands before any slash; "example.com:8080/@name" is a port and a path.
+      if (/^[^/:]{0,200}:./.test(user) && !/^(?:localhost|[\w-]+(?:\.[\w-]+)+):\d{1,5}(?:[/?#,;]|$)/.test(user)) return true;
     }
     // The same without "https://": the password must look like one ("mailto:", "Rezerwacje:" are no logins).
     for (const match of text.matchAll(/(?<!\S)(?!(?:mailto|e-?mail|mail|kontakt|contact|adres|address|rodo|iod|rezerwacje|bookings?):)[\w.-]{1,60}:(?!\/\/)([^\s@]{4,200})@[\w-]{1,60}\.\w/gi)) {
@@ -272,14 +262,12 @@ const NO_SYMBOL = /^\p{L}+\d{1,2}(?:\.\d{1,2}|FA)?\?$|^\p{Lu}{1,4}#\d+\P{L}?$/u;
 const HANDLE = /^@[\p{L}\d._]{2,40}[,;]?$/u;
 const NETWORK = /(?<![\p{L}\d])x(?![\p{L}\d])|github|threads|twitch|discord|telegram|spotify|instagram|facebook|tiktok|youtube|linkedin|twitter|pinterest|allegro|olx|vinted|etsy|booksy|booking|behance|dribbble|vimeo|soundcloud|bandcamp|patreon|steam|snapcha|mastodon|gitlab|substack|medium|whatsapp|messenger|skype|figma/iu;
 
-/** A value of which only the beginning stands beside its label: "{", "string[] = [", "Map(3) {", or "|" in YAML. */
-const OPENING = /^(?:\p{L}+(?:(?:\(\d{1,6}\)|\[\]){1,3}\s*|\s+)(?:=\s*)?)?[{[\s]+$|^[|>][+-]?\d?\s*$/u;
 const LIST_MARK = /^\s*(?:[-*•]|\d+[.)])\s+/;
 
 /** Whether what stands after a label is a credential. `next`, `afterNext`: the lines after it, for a label that ends its line. */
 function follows(groups: Record<string, string | undefined>, before: string, after: string, next: string, afterNext: string): boolean {
   const joined = JOINED.exec(after);
-  const value = joined === null ? undefined : (joined[2]?.replace(OPENING, "") || next.replace(LIST_MARK, ""));
+  const value = joined === null ? undefined : (joined[2] ?? next.replace(LIST_MARK, ""));
   if (groups["password"] !== undefined || groups["key"] !== undefined) {
     const label = groups["password"] ?? groups["key"] ?? "";
     if (SLOGAN.test(after)) return false;
@@ -416,78 +404,35 @@ const passOfLogin = (line: string, neighbours: readonly string[]): boolean => {
 
 const CELL_LABEL = new RegExp(`^["'*\\s]*(?:${PASSWORD})["'*\\s]*$`, "iu");
 
-/** The lines whose cell under the heading "Password" holds one, in a table or a pasted sheet. */
-function passwordCells(lines: readonly string[]): number[] {
-  const found: number[] = [];
+/** The first line whose cell under the heading "Password" holds one, in a table or a pasted sheet; undefined when none does. */
+function passwordCell(lines: readonly string[]): number | undefined {
   let column: { separator: string; index: number } | undefined;
   for (const [number, line] of lines.entries()) {
     if (line.trim() === "") {
       column = undefined;
       continue;
     }
-    if (column !== undefined && isComplex((line.split(column.separator)[column.index] ?? "").trim())) found.push(number);
+    if (column !== undefined && isComplex((line.split(column.separator)[column.index] ?? "").trim())) return number;
     for (const separator of ["\t", "|", ";", ","]) {
       const cells = line.includes(separator) ? line.split(separator) : [];
       const index = cells.findIndex((cell) => cell.length <= 40 && CELL_LABEL.test(cell));
       if (index !== -1) column = { separator, index };
     }
   }
-  return found;
+  return undefined;
 }
 
-/** Entries of a list without a mark: "jan: …" or "jan / …"; up to two words and one that looks like a password. */
-const ENTRY_FORMS = [
-  /^\s*[^\s:=]{1,60}(?: {1,8}[^\s:=]{1,60}){0,2}(?:\s?[:=]|\s[/|–-]\s)\s*\S/,
-  /^\s*(?:\S{1,60}\s+){0,2}(?=\S*[\d!@#$%^&*?+=])\S{4,}\s*$/,
-];
-
-/** A label of several values, and what stands after it: the list can begin in its line. */
-const LIST_LABEL =
-  /(?<![\p{L}\p{N}])(?:pass(?:word|phrase|code)s|has[lł]a|keys|klucze|tokens|secrets|credentials|creds|dane (?:do )?logowania|dane dost[eę]powe|dost[eę]py|loginy|logins)(?![\p{L}\p{N}])[^:=]{0,100}[:=]\s*(\S.*)$/iu;
-
-/** An empty line, or what a tool draws below a line of code: "~~~~", "  |   ^". It is no value, and no end of a list. */
-const UNDERLINE = /^[\s~^|]*$/;
-
-const isMarked = (line: string): boolean => /^\s*(?:[-*•+–—]|\d+[.)])\s/.test(line);
-const indentOf = (line: string): number => line.length - line.trimStart().length;
-
-/**
- * Whether a line belongs to the list that begins with `first`: with a mark, or indented at least as far. Only an entry with
- * a mark follows after an empty line; tools indent most of their output, and that list would not end.
- */
-function continuesList(first: string, line: string, isNext: boolean): boolean {
-  const deeper = indentOf(line) - indentOf(first);
-  if (isMarked(line)) return deeper >= 0 && (isNext || isMarked(first));
-  return isNext && (deeper > 0 || (deeper === 0 && !isMarked(first)));
-}
-
-/**
- * Every credential the text seems to hold, in the order of the lines. `last` is the last line it can stand on: a label can
- * have its value in one of the next two lines that are not empty, or a list of values that begins there or in its own line.
- */
-export function credentialsIn(text: string): (CredentialFinding & { last: number })[] {
+/** The first credential the text seems to hold, or undefined. */
+export function findCredential(text: string): CredentialFinding | undefined {
   // The same letters however they were typed: composed, with a soft hyphen inside a word, or with a full-width colon.
   const lines = text.normalize("NFC").replaceAll("\u00ad", "").replaceAll("\uff1a", ":").split("\n");
-  const found: (CredentialFinding & { last: number })[] = [];
   let next = "";
   let afterNext = "";
-  let nextAt = 0;
-  let afterNextAt = 0;
-  /** Whether the next line follows directly, without an empty one. */
-  let isNext = false;
-  /** For each form the last line of the list that begins in the next line; 0 when none does. */
-  let lists = ENTRY_FORMS.map(() => 0);
-  /** For each line the last one of the list that begins there with a mark or an indentation, and the next that is not empty. */
-  const ends: number[] = [];
-  const below: number[] = [];
+  const cell = passwordCell(lines);
+  let found: CredentialFinding | undefined = cell === undefined ? undefined : { line: cell + 1, kind: "a password or a key" };
   for (let index = lines.length - 1; index >= 0; index--) {
     const line = lines[index] ?? "";
-    if (UNDERLINE.test(line)) {
-      isNext &&= line.trim() !== "";
-      continue;
-    }
-    // Below a bracket that opens the value directly follows.
-    const [value, afterValue] = isNext || !/[{[]\s*$/.test(line) ? [next, afterNext] : ["", ""];
+    if (line.trim() === "") continue;
     let above = index - 1;
     while (above > 0 && (lines[above] ?? "").trim() === "") above--;
     const kind: CredentialKind | undefined = PRIVATE_KEY.test(line)
@@ -496,37 +441,15 @@ export function credentialsIn(text: string): (CredentialFinding & { last: number
         ? "a key in a known format"
         : addressWithPassword(line)
           ? "a web address with a password or a key"
-          : SETTING.test(line) || COMMAND.test(line) || labelled(line, value, afterValue) || passOfLogin(line, [lines[above] ?? "", next])
+          : SETTING.test(line) || COMMAND.test(line) || labelled(line, next, afterNext) || passOfLogin(line, [lines[above] ?? "", next])
             ? "a password or a key"
             : undefined;
-    if (kind !== undefined) {
-      const isBelow = kind === "a password or a key" && labelled(line, value, afterValue) && !labelled(line, "", "");
-      const own = LIST_LABEL.exec(line)?.[1] ?? "";
-      const like = lists.filter((_, at) => ENTRY_FORMS[at]?.test(own));
-      const end = ends[nextAt] ?? 0;
-      const isDeeper = indentOf(next) > indentOf(line);
-      const last = [index + 1];
-      if (isBelow) last.push(nextAt, afterNextAt, ...lists, isDeeper || isMarked(next) ? end : 0);
-      else if (isNext && like.length > 0) last.push(...like, isDeeper ? end : 0);
-      found.push({ line: index + 1, kind, last: Math.max(...last) });
-    }
-    lists = ENTRY_FORMS.map((form, at) => (form.test(line) ? Math.max(isNext ? (lists[at] ?? 0) : 0, index + 1) : 0));
-    let end = index + 1;
-    below[end] = nextAt;
-    for (let other = nextAt; other > 0 && continuesList(line, lines[other - 1] ?? "", other === end + 1); other = below[end] ?? 0) end = ends[other] ?? other;
-    ends[index + 1] = end;
+    if (kind !== undefined && index + 1 <= (found?.line ?? Infinity)) found = { line: index + 1, kind };
     afterNext = next;
     next = line;
-    afterNextAt = nextAt;
-    nextAt = index + 1;
-    isNext = true;
   }
-  found.push(...passwordCells(lines).map((row) => ({ line: row + 1, kind: "a password or a key" as const, last: row + 1 })));
-  return found.sort((a, b) => a.line - b.line);
+  return found;
 }
-
-/** The first credential the text seems to hold, or undefined. */
-export const findCredential = (text: string): CredentialFinding | undefined => credentialsIn(text)[0];
 
 export const NO_CREDENTIALS =
   "A brief must hold none, because the plan and the report repeat it: remove it, and give it only when a workflow asks for that access, never in a brief. If it is none, word it differently, for example 'slogan' instead of 'hasło'.";
