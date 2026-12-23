@@ -6,7 +6,7 @@
 | Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
 | Assigned | 2026-12-22, on the user's explicit instruction, to start after Stage I had been closed and reported |
 | Baseline | `main` at 36d54b5 (the close of Stage I, PR #23) |
-| Status | @@PART-STATUS@@ |
+| Status | Complete: every completion criterion is met (§3.1); verdict in §3.9 |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
 ## Objective
@@ -45,8 +45,8 @@ production secrets (Stage IV).
 | A | Completion gate of Stage I and the assessment of Stage II | Done (§1); recorded in P1 |
 | B | Prerequisites: Node version, shared constants, stack ids, policy check | Done |
 | C | Generator: plan loading, isolated workspace, resolver, pipeline, command | Done |
-| D | Scaffolds with harness and guard rails; every example brief | @@PHASE-D@@ |
-| E | Final report and verdict | @@PHASE-E@@ |
+| D | Scaffolds with harness and guard rails; every example brief | Done |
+| E | Final report and verdict | Done (§3) |
 
 ## Progress
 
@@ -61,8 +61,8 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P5 | The policy check finds a client's brief and checks every lockfile (112, 119, 120). Own: it changes a required check | P1 | Merged on 2026-12-23 as PR #26 (0ddae32) |
 | P6 | Loading a plan file; the isolated project workspace | P3 | Merged on 2026-12-23 as PR #29 (147d8dc) |
 | P7 | Generator core and `nexora generate`, tested with a scaffold made for the tests | P4, P6 | Merged on 2026-12-23 as PR #30 (57861b2) |
-| P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Merged on @@P8-DATE@@ as PR @@P8-PR@@ (@@P8-SHA@@) |
-| P9 | The Next.js and SvelteKit scaffolds. In one pull request with P8 | P8 | Merged on @@P8-DATE@@ as PR @@P8-PR@@ (@@P8-SHA@@) |
+| P8 | The common template (harness, guard rails, secrets), the Astro scaffold and the CI job for the example projects | P2, P5, P7 | Merged on 2026-12-23 as PR #31 (843ea5c) |
+| P9 | The Next.js and SvelteKit scaffolds. In one pull request with P8 | P8 | Merged on 2026-12-23 as PR #31 (843ea5c) |
 
 The closing change (P10: the recorded matrix, the final report and the verdict) follows them and is not listed, as a change cannot
 record its own merge.
@@ -234,7 +234,7 @@ Numbered on from Stage I (NX-AUD-116 and later).
 
 ## 3. Final engineering report
 
-Written on @@REPORT-DATE@@ on `main` at @@MAIN-SHA@@, the merge of the last package. Sections 1 and 2 stay as the record of the
+Written on 2026-12-23 on `main` at 843ea5c, the merge of the last package. Sections 1 and 2 stay as the record of the
 work; this section says what came out of it. The assessment, with the stack coverage and the dispositions, is §1. The closing
 change alters only documents and two tests: tests/roadmap.test.ts holds the matrix (§3.6) to the plans of §1.2, and
 tests/scaffolds.test.ts holds the CI of a project to its audit.
@@ -245,14 +245,14 @@ tests/scaffolds.test.ts holds the CI of a project to its audit.
 | --- | --- | --- | --- |
 | 1 | A plan only through its contract; nothing from a blocked, invalid or unsupported one; no second planning | `loadPlanFile`, `verifyPlan`, `resolveStack`; tests/plan-load.test.ts, tests/generator.test.ts ("refused before anything is written"), tests/import-boundaries.test.ts | Yes |
 | 2 | Stack from ids, always the same; unsupported or incompatible refused, never replaced | §3.2; tests/generator-parts.test.ts, tests/stack-ids.test.ts | Yes |
-| 3 | A scaffold for every framework of the example plans | §3.3, §3.6; tests/scaffolds.test.ts | @@MET-3@@ |
+| 3 | A scaffold for every framework of the example plans | §3.3, §3.6; tests/scaffolds.test.ts | Yes |
 | 4 | Projects isolated | §3.4; tests/project-workspace.test.ts, tests/generator.test.ts ("a place that is taken") | Yes |
-| 5 | Development secrets in every scaffold; none in a project, a report or a log | §3.4; tests/project-child.test.ts, tests/scaffolds.test.ts; a filled `.env` in a clone of each variant (§3.6) | @@MET-5@@ |
-| 6 | The harness in every scaffold, with a machine-readable result | §3.5, §3.6; tests/harness-run.test.ts | @@MET-6@@ |
-| 7 | Every example brief gives a project, or none when it is blocked; recorded and reproducible | §3.6 | @@MET-7@@ |
-| 8 | Inputs of Stage I resolved or deferred with a reason | §1.3, §3.7 | @@MET-8@@ |
-| 9 | Documents describe what exists; every finding has a disposition | §2; OVERVIEW, ADR-0005 to 0007, STATUS | @@MET-9@@ |
-| 10 | `npm run verify`, CI and Graphify pass; no open ledger entry | §3.8 | @@MET-10@@ |
+| 5 | Development secrets in every scaffold; none in a project, a report or a log | §3.4; tests/project-child.test.ts, tests/scaffolds.test.ts; a filled `.env` in a clone of each variant (§3.6) | Yes |
+| 6 | The harness in every scaffold, with a machine-readable result | §3.5, §3.6; tests/harness-run.test.ts | Yes |
+| 7 | Every example brief gives a project, or none when it is blocked; recorded and reproducible | §3.6 | Yes |
+| 8 | Inputs of Stage I resolved or deferred with a reason | §1.3, §3.7 | Yes |
+| 9 | Documents describe what exists; every finding has a disposition | §2; OVERVIEW, ADR-0005 to 0007, STATUS | Yes |
+| 10 | `npm run verify`, CI and Graphify pass; no open ledger entry | §3.8 | Yes |
 
 ### 3.2 Generator
 
@@ -334,17 +334,29 @@ browser is a failure is in [ADR-0007](../../architecture/adr/0007-minimal-qualit
 
 ### 3.6 Matrix of the example plans
 
-The output of `npm run check:projects` in the job `generated-projects` of the CI run @@MATRIX-RUN@@ on `main` at @@MAIN-SHA@@,
+The output of `npm run check:projects` in the job `generated-projects` of the CI run 51402190686 on `main` at 843ea5c,
 which has one part per framework; their three tables are joined here. A number is the time in seconds of a check that passed;
 `clone` is all that is done in a clone of the project, once per variant: setup, install, all checks, the search for the value of
 `.env` and the trial of the width check. The readiness of each plan is in §1.2. The two rows that begin with `scenario-` are the
 briefs of §3.3. For the blocked plan the job also checks that no folder was made.
 
-Node.js @@MATRIX-NODE@@, times in seconds
+Node.js v24.24.0, times in seconds
 
 | Brief | Framework | Runtime | Result | install | project | types | lint | test | build | links | responsive | clone | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| @@MATRIX-ROWS@@ | | | | | | | | | | | | | |
+| clinic-modernization | astro 7.5.3 | static | generated | 4.1 | 0.1 | 4.4 | 1.3 | 4.1 | 1.6 | 0.1 | 1.3 | 26.2 | 44.2 |
+| en-blog-cms | astro 7.5.3 | static | generated | 4.2 | 0.2 | 4.5 | 1.3 | 4.2 | 1.6 | 0.1 | 1.0 | — | 18.7 |
+| en-outdoor-shop | next-js 16.5.3 | server | generated | 4.6 | 0.1 | 1.8 | 1.2 | 2.2 | 4.2 | 0.3 | 1.5 | 23.1 | 39.8 |
+| eshop-handmade | next-js 16.5.3 | server | generated | 4.5 | 0.1 | 1.8 | 1.2 | 2.2 | 4.2 | 0.3 | 1.4 | — | 16.7 |
+| eshop-missing-payment | next-js | server | blocked | — | — | — | — | — | — | — | — | — | 0.3 |
+| member-portal | next-js 16.5.3 | server | generated | 4.6 | 0.1 | 1.9 | 1.3 | 2.3 | 4.2 | 0.3 | 1.0 | — | 16.5 |
+| pl-architecture-portfolio | sveltekit 3.7.0 | static | generated | 1.9 | 0.1 | 3.5 | 1.5 | 4.0 | 2.4 | 0.6 | 1.0 | 21.7 | 37.9 |
+| pl-bakery-website | astro 7.5.3 | static | generated | 4.1 | 0.1 | 4.4 | 1.3 | 4.0 | 1.6 | 0.1 | 0.9 | — | 17.7 |
+| pl-foundation-donations | astro 7.5.3 | server | generated | 4.1 | 0.2 | 4.4 | 1.3 | 4.1 | 1.7 | 0.2 | 0.9 | 24.6 | 42.5 |
+| pl-restaurant-booking | astro 7.5.3 | static | generated | 4.1 | 0.2 | 4.3 | 1.2 | 4.0 | 1.6 | 0.1 | 1.0 | — | 17.6 |
+| saas-landing-minimal | astro 7.5.3 | static | generated | 4.1 | 0.2 | 4.3 | 1.2 | 4.0 | 1.6 | 0.1 | 0.9 | — | 17.5 |
+| scenario-next-js-static | next-js 16.5.3 | static | generated | 4.5 | 0.1 | 1.8 | 1.2 | 2.1 | 4.0 | 0.1 | 1.6 | 22.4 | 38.6 |
+| scenario-sveltekit-server | sveltekit 3.7.0 | server | generated | 1.7 | 0.1 | 3.4 | 1.4 | 3.5 | 2.5 | 0.6 | 1.4 | 21.9 | 37.5 |
 
 **To reproduce it:** `npm run check:projects` with Node.js 24 (24.16 or later), Git, network and a browser. CI does it for every
 pull request and every push to `main`; the times differ, and so can `-with-warnings`, which depends on the machine and the date;
@@ -394,17 +406,17 @@ are those that Graphify posted on the pull request; those of #24 to #30 are reso
 | #28 | P4 | 3af49f3 | 9: 4 fixed, 5 false positives (GF-0133 to GF-0141) |
 | #29 | P6 | 147d8dc | 6: 3 fixed, 3 false positives (GF-0142 to GF-0147) |
 | #30 | P7 | 57861b2 | 5: 1 fixed, 4 false positives (GF-0148 to GF-0152) |
-| @@P8-PR@@ | P8, P9 | @@P8-SHA@@ | @@P8-FINDINGS@@ |
+| #31 | P8, P9 | 843ea5c | 23: 11 fixed, 12 false positives (GF-0153 to GF-0175) |
 
-The merged head of @@P8-PR@@: @@P8-CHECKS@@. #27 (57833c7) made a check of the merge approval faster; it is no package of this Part.
+The merged head of #31: every check passed, and the Graphify review gave 5/5, "Looks safe to merge". #27 (57833c7) made a check of the merge approval faster; it is no package of this Part.
 Pull request #n is at `https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/n`; its merge commit names its branch.
 
 | Check | Result |
 | --- | --- |
-| `npm run verify` at @@MAIN-SHA@@ | @@VERIFY-RESULT@@ |
-| Tests in CI at @@MAIN-SHA@@ | @@TESTS-MAIN@@ |
-| CI on `main` at @@MAIN-SHA@@ | @@CI-MAIN@@ |
-| Findings ledger | @@LEDGER@@ |
+| `npm run verify` at 843ea5c | Passed on Node.js 24: 9,509 tests passed, 2 skipped |
+| Tests in CI at 843ea5c | 9,511 of 9,511 on Node.js 24, and the same on 22 and 26 |
+| CI on `main` at 843ea5c | Every check succeeded |
+| Findings ledger | 175 entries: 138 fixed, 37 false positives, 0 open |
 | Not run | macOS, a deployment, a generated project on GitHub |
 
 A review of Graphify reads the changed files it can review, not every file; it is one piece of evidence. The packages also had
@@ -412,6 +424,6 @@ reviews of their own before the push. The closing change has its own pull reques
 
 ### 3.9 Verdict
 
-**@@VERDICT@@**
+**READY WITH DOCUMENTED LIMITATIONS**
 
-@@VERDICT-REASON@@
+Every completion criterion is met (§3.1), every finding is resolved, and no blocker is open for Part II. The limits are in §3.7: a project is a start without the pages and features of its plan, its checks are minimal, and neither a deployment nor the CI and ruleset of a generated project on GitHub has been tried.

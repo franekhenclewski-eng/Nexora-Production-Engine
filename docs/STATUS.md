@@ -1,8 +1,8 @@
 # NEXORA — Project Status
 
-_Last updated: @@REPORT-DATE@@_
+_Last updated: 2026-12-23_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I @@PART-STATE@@ (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I complete (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.5 since 2026-12-23). Under its execution rules (§4), every stage starts with an assessment of
@@ -12,7 +12,7 @@ records the current position, those assessments and that evidence; a Part's deta
 merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is complete**
 (closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
 below. **Stage II — Website Production Engine is in progress:** its Part I
-([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is @@PART-STATE@@, with the verdict @@VERDICT@@; its Part II has
+([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II has
 not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
@@ -122,7 +122,7 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
 - **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II — Website Production Engine: in progress (Part I @@PART-STATE@@)
+### Stage II — Website Production Engine: in progress (Part I complete)
 
 **Part I** (production architecture and project scaffolding) built the generator: `npm run nexora -- generate` turns an approved
 plan into a project of its own with Astro, Next.js or SvelteKit, installs and checks it, and refuses what it cannot build. The
@@ -134,9 +134,9 @@ example plans, the limitations and the verdict are in the
 
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
-| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds: [`PART-I.md` §3.6](roadmap/stage-2/PART-I.md#36-matrix-of-the-example-plans), from the CI run on `main` at @@MAIN-SHA@@. The projects have no pages or features of their plans yet | @@EXIT-1@@ |
+| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds: [`PART-I.md` §3.6](roadmap/stage-2/PART-I.md#36-matrix-of-the-example-plans), from the CI run on `main` at 843ea5c. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
 | 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Nothing yet: a project has a start page in each language and a page for a missing address. The result of each run says what is still to be built | Not met yet: open until Part III |
-| 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness). The generator makes no project without a passed result of every check | @@EXIT-3@@ |
+| 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness). The generator makes no project without a passed result of every check | Met |
 
 ### Stage II assessment (2026-12-23)
 
