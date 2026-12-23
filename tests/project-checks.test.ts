@@ -215,13 +215,19 @@ describe("the results of a run", () => {
     expect(readFileSync(join(results(), "lint.log"), "utf8")).toBe("all good");
     // Above it: nothing is kept.
     expect((await refusal(run(link("results")))).results).toBeUndefined();
-    const swapped = run(async (workspace) => {
-      await log(workspace, "lint", "all good");
-      renameSync(join(root, ".nexora"), join(base, "moved"));
-      symlinkSync(victim, join(root, ".nexora"));
-      throw new Error("a check failed");
-    });
-    expect((await refusal(swapped)).results).toBeUndefined();
+    rmSync(join(root, ".nexora/results"));
+    // In the place of the engine's whole folder, also when the link leads to where that stands now.
+    for (const [moved, target] of [["moved", victim], ["again", join(base, "again")]] as const) {
+      const swapped = run(async (workspace) => {
+        await log(workspace, "lint", "all good");
+        renameSync(join(root, ".nexora"), join(base, moved));
+        symlinkSync(target, join(root, ".nexora"));
+        throw new Error("a check failed");
+      });
+      expect((await refusal(swapped)).results).toBeUndefined();
+      expect(readdirSync(join(base, moved))).toEqual(["tmp"]);
+      rmSync(join(root, ".nexora"));
+    }
     expect(readdirSync(victim)).toEqual([]);
   });
 });
