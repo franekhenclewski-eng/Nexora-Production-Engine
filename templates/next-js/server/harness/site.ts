@@ -4,12 +4,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import next from "next";
 import type { Site } from "./links.ts";
+import { pagesIn, refuseBasePath } from "./pages.ts";
 
 /** What a build writes. */
 export const buildFolders = [".next"];
 
 /** Serves the build as `next start` does, but inside this process, and on a port that is free. */
 export async function startSite(): Promise<Site> {
+  refuseBasePath(readManifest<{ basePath: string }>("routes").basePath);
   // `next start` sets it too; packages that are not part of the build look at it.
   Object.assign(process.env, { NODE_ENV: "production" });
   const app = next({ dev: false });
@@ -17,7 +19,12 @@ export async function startSite(): Promise<Site> {
   const server = createServer(app.getRequestHandler()).listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
-  const { routes } = JSON.parse(readFileSync(".next/prerender-manifest.json", "utf8")) as { routes: object };
   // Next.js keeps its own error pages under names that begin with "_".
-  return { origin: `http://127.0.0.1:${port}`, pages: Object.keys(routes).filter((route) => !route.startsWith("/_")) };
+  const built = Object.keys(readManifest<{ routes: object }>("prerender").routes).filter((route) => !route.startsWith("/_"));
+  return { origin: `http://127.0.0.1:${port}`, pages: [...built, ...pagesIn("public")] };
+}
+
+/** What the build has written down about itself. */
+function readManifest<Content>(name: string): Content {
+  return JSON.parse(readFileSync(`.next/${name}-manifest.json`, "utf8")) as Content;
 }

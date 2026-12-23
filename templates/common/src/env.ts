@@ -1,6 +1,6 @@
 /**
- * The environment variables that this site cannot run without: the build stops when one of them is missing, and so does
- * the start of a server. A test compares them with .env.example.
+ * The environment variables that this site cannot run without: the build stops when one of them is missing, and README.md
+ * says what else does. A test compares them with .env.example.
  *
  * To add one, write its name here and in .env.example, then read it where it is used, on the server or during the build:
  *

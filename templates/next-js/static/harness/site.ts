@@ -1,10 +1,11 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import type { Site } from "./links.ts";
-import { pagesIn } from "./pages.ts";
+import { pagesIn, refuseBasePath } from "./pages.ts";
 
 /** What a build writes. */
 export const buildFolders = [".next", "out"];
@@ -22,6 +23,7 @@ const contentTypes: Record<string, string> = {
  * 404 page, and nothing else is guessed. The .txt files are what next/link asks for.
  */
 export async function startSite(): Promise<Site> {
+  refuseBasePath((JSON.parse(readFileSync(".next/routes-manifest.json", "utf8")) as { basePath: string }).basePath);
   const server = createServer(async ({ url = "/" }, response) => {
     const file = fileFor(url);
     const body = await readFile(file).catch(() => undefined);

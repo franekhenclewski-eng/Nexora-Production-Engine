@@ -1,8 +1,8 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type Plugin, preview } from "vite";
+import { type Plugin, preview, resolveConfig } from "vite";
 import type { Site } from "./links.ts";
-import { pagesIn } from "./pages.ts";
+import { pagesIn, refuseBasePath } from "./pages.ts";
 
 const folder = "build";
 
@@ -35,6 +35,7 @@ function decode(path: string): string {
 
 /** Serves the files that go to the host. `npm run preview` does not: it asks SvelteKit for every address without a page. */
 export async function startSite(): Promise<Site> {
+  refuseBasePath((await resolveConfig({}, "serve")).base);
   const server = await preview({
     configFile: false,
     appType: "mpa",

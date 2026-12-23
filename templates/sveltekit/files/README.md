@@ -26,10 +26,17 @@ Then start a branch, change something, and run `npm run verify` before you push.
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
 | `npm run harness:browser` | Downloads the browser for the width check |
 
-`npm run verify` looks for committed secrets, checks types, code style and unit tests, builds the site, follows every
-internal link of the built site, and opens every page at 360, 768, 1024 and 1440 px to see that nothing is wider than the
-window. For the last check it uses the browser of `harness:browser`, else an installed Chrome or Edge, or the program file
-named in `HARNESS_BROWSER`. Without any browser the check fails. Links to other sites are listed, never opened.
+`npm run verify` looks for committed secrets, checks types, code style and unit tests, and builds the site. Then it checks
+the built site:
+
+- It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000 addresses.
+  Forms that send data are not tried. Links to other sites are listed, never opened. A link to an address of this computer
+  (`localhost`) is an error.
+- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
+  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
+  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+
+The site has to stand at the root of its address; a base path is not supported.
 
 ## Where things are
 
@@ -50,9 +57,13 @@ named in `HARNESS_BROWSER`. Without any browser the check fails. Links to other 
 
 Copy `.env.example` to `.env` and fill in the values there. Git ignores `.env`; no value belongs in any other file. To add
 a variable, write its name in `src/env.ts` and in `.env.example`; both files show how. Import it from `$app/env/private`;
-SvelteKit refuses that in code for the browser. A missing variable stops the build and the server; it is named, and no value
-is ever shown. So a variable of `src/env.ts` must also be set where `npm run verify` runs, for example in
-`.github/workflows/ci.yml`. This covers development only: the variables of the live site are set at its host.
+SvelteKit refuses that in code for the browser.
+
+A variable of `src/env.ts` that is missing stops the build and the start of a server; the development server starts, and
+answers with an error. The message names it and never shows a value. So set it also where `npm run verify` runs without
+`.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at its host.
+
+In `.env`, SvelteKit replaces `$NAME` by the value of the variable `NAME`. Write a dollar sign as `\$`.
 
 ## Guard rails
 
@@ -64,10 +75,12 @@ is ever shown. So a variable of `src/env.ts` must also be set where `npm run ver
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 
-What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. A secret
-without a known form gets through. The rules for Claude Code match the text of a command, so another wording or another tool
-is not stopped. Only the imported ruleset protects `main` for everyone, and GitHub may offer rulesets for private
-repositories only with a paid plan. A secret that was committed or pushed has to be replaced at its provider.
+What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The
+hook knows forms and names only: the usual forms of keys, and a value under a name that ends in token, secret or
+password, or in a kind of key such as `apiKey`. Any other secret gets through. Begin a made-up value with `example`. The
+rules for Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported
+ruleset protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A
+secret that was committed or pushed has to be replaced at its provider.
 
 ## Packages
 

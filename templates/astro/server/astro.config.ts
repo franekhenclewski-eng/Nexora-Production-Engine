@@ -2,11 +2,14 @@ import { existsSync } from "node:fs";
 import node from "@astrojs/node";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { readEnv, requiredEnv } from "./src/env.ts";
 
-// Without this, Astro reports usage data from every dev, build and preview run.
+// Without these two, Astro reports usage data, and its development server asks the npm registry for a newer Astro.
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
+process.env.ASTRO_DISABLE_UPDATE_CHECK = "true";
 // src/env.ts reads process.env, which is also where a host puts its variables; those win over the file.
 if (existsSync(".env")) process.loadEnvFile(".env");
+readEnv(requiredEnv);
 
 export default defineConfig({
   // Pages are still built in advance. A route with `export const prerender = false` runs on this server for each request.

@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
+import { readEnv, requiredEnv } from "./src/env.ts";
 
 // Next.js reads this file before it decides whether to report usage data.
 process.env.NEXT_TELEMETRY_DISABLED = "1";
+// And after it has read .env.
+readEnv(requiredEnv);
 
 const nextConfig: NextConfig = {
   trailingSlash: true,
