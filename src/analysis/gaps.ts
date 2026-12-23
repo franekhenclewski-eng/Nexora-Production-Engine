@@ -18,7 +18,7 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
-import { excludedCapabilities, normalizeFeatures } from "./features.js";
+import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures } from "./features.js";
 import {
   frameworksUsedWithPreferred,
   isServerFramework,
@@ -1514,32 +1514,38 @@ const nameInPlan = nameReader(
   new Set(),
 );
 
-/** Words of a purpose or a feature after which part of the site may stand elsewhere. */
+/** Words of a brief that say that part of the site may stand elsewhere, the names with any ending ("na Amazonie"). */
 const ELSEWHERE_TERMS = [
-  ...["back end", "backend", "front end", "frontend", "headless", "api", "server*", "serwer*", "host*"],
-  ...KNOWN_HOSTS.flatMap(({ terms, ambiguousTerms = [] }) => [...terms, ...ambiguousTerms]),
-  ...KNOWN_PLATFORMS.map(({ term }) => term),
+  ...["back end*", "backend*", "front end*", "frontend*", "headless", "api", "server*", "serwer*", "host*", "myshopify*"],
+  ...[
+    ...KNOWN_HOSTS.flatMap(({ terms, ambiguousTerms = [] }) => [...terms, ...ambiguousTerms]),
+    ...KNOWN_PLATFORMS.map(({ term }) => term),
+    ...MARKETPLACE_TERMS,
+  ].map((term) => term.replace(/\*?$/, "*")),
 ];
 
 /**
  * True when the client himself makes the need for a server certain: the brief gives the type of a shop or a web
  * application, or a feature is a shop, and nothing in it may say that the part stands elsewhere. So a feature that needs
- * a server must be plain ("Online shop", not "Shop via Ecwid"), every other one known, and there are no notes.
+ * a server must be plain ("Online shop", not "Shop via Ecwid"), every other one known, no field may name another place, and
+ * there are no notes.
  */
-function certainlyNeedsServer({ project, features, notes, constraints = {} }: ProjectBrief): boolean {
+function certainlyNeedsServer({ notes = "", constraints = {}, ...told }: ProjectBrief): boolean {
+  const { project, features } = told;
   const { mustUse = [], preferredStack } = constraints;
   const required = [...mustUse, ...(preferredStack === undefined ? [] : [preferredStack])];
   const read = normalizeFeatures(features);
   const isShop = project.type === "e-commerce" || read.some(({ capabilities }) => capabilities.includes("e-commerce"));
   return (
     (isShop || project.type === "web-application") &&
-    notes === undefined &&
+    notes.trim() === "" &&
     required.every((entry) => nameInPlan(entry) !== null) &&
     read.every(({ source, custom, capabilities }) => {
       const needs = capabilities.filter((capability) => DYNAMIC_CAPABILITIES.includes(capability));
       return !custom && (needs.length === 0 || needs.some((capability) => requiresPlainly(source, capability)));
     }) &&
-    ![project.purpose, ...features].some((text) => containsTerm(text, ELSEWHERE_TERMS))
+    // JSON writes a line break as "\n", whose letter would join the word after it.
+    !containsTerm(JSON.stringify(told).replace(/\\[nt]/g, " "), ELSEWHERE_TERMS)
   );
 }
 
@@ -1547,7 +1553,7 @@ function certainlyNeedsServer({ project, features, notes, constraints = {} }: Pr
  * Gap for a client's hosting that may not run the planned site: blocking when constraints.hosting certainly cannot and the
  * client himself needs a server (certainlyNeedsServer), otherwise one question. Static files run anywhere, so there is none
  * for them, unless the hosting is a platform that only hosts what is built in it ("Wix") and the site is not. A site that
- * is built in such a platform needs no other hosting. Made after the stack, whose framework and runtime it checks. Without
+ * is or may be built in such a platform needs no other hosting. Made after the stack, whose framework and runtime it checks. Without
  * a hosting from the client the `hosting` gap asks.
  */
 export function hostingConflictGap(
@@ -1567,7 +1573,9 @@ export function hostingConflictGap(
   const siteHost = siteHostOf(hosting.text);
   if (siteHost !== undefined) {
     // WordPress.com hosts WordPress; without a framework the engine knows, the text of the stack names the platform.
-    const { framework, frameworkId } = stack;
+    const { framework, frameworkId, cmsId } = stack;
+    // Whether the site is built in the builder the client names is decided later (the note of selectStack).
+    if (cmsId === platformId(siteHost.name)) return undefined;
     if (frameworkId === null ? containsTerm(framework, [siteHost.term]) : siteHost.term.startsWith(frameworkId)) return undefined;
     return ask(
       `Which hosting is meant by "${hosting.text}"? ${siteHost.name} only hosts what is built in it, and the plan builds ${stack.framework}.`,

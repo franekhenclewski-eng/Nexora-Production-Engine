@@ -20,14 +20,14 @@ settles:
   payments:
     stripe: [Stripe, "Payments: Stripe", Payment gateway Stripe., We want Stripe checkout, Must use Stripe, use the Stripe account, a Stripe account, an online payment via Stripe, only by Stripe, Stripe (Stripe)]
     przelewy24: [chcemy Przelewy24 (P24), "Płatności online przez Przelewy24", tylko P24]
-    payu: [Bramka PayU, "Operator: PayU", nasz PayU, nasze konto PayU, Płatności na PayU]
+    payu: [Bramka PayU, "Operator: PayU", nasz PayU, nasze konto PayU]
     paypal: [Our payment provider – PayPal, payments using PayPal]
     autopay: [Autopay (Blue Media)]
     paddle: [Paddle]
     square: [Payments with Square]
     checkout-com: [Checkout com, "Payments: Checkout.com"]
   booking:
-    calendly: [Online booking with Calendly, Scheduling on Calendly, Bookings via Calendly]
+    calendly: [Online booking with Calendly, Scheduling via Calendly, Bookings via Calendly]
     cal-com: [Booking via Cal.com]
     booksy: [Rezerwacja online przez Booksy, Rezerwacje w Booksy]
   contact-form:
@@ -146,6 +146,9 @@ open:
     - Stripe-like provider
     - Preferably Stripe
     - client dislikes Stripe
+    # A transfer to a bank account.
+    - Płatności na konto Revolut
+    - Payments to our Revolut account
     # Refused.
     - anything but Stripe
     - cannot use Stripe

@@ -214,9 +214,9 @@ export function servicesNamed(named: readonly string[]): string[] {
   return PROVIDER_SERVICES.filter((term) => clauses.some((clause) => containsTerm(clause, [term])));
 }
 
-/** Words that add nothing beside the name of a provider, whatever it is for. */
+/** Words that add nothing beside the name of a provider. Not "na" or "on": "Płatności na konto Revolut" is a transfer. */
 export const PROVIDER_WORDS = wordSet(
-  "the a an our nasz nasze via by with using przez w we na on only tylko must use want chcemy online account konto",
+  "the a an our nasz nasze via by with using przez w we only tylko must use want chcemy online account konto",
 );
 /** The words for what a provider does, which add nothing beside its name for that purpose. */
 export const ROLE_WORDS: Readonly<Record<ProviderCapability, ReadonlySet<string>>> = {
@@ -224,7 +224,7 @@ export const ROLE_WORDS: Readonly<Record<ProviderCapability, ReadonlySet<string>
   booking: wordSet("booking bookings rezerwacja rezerwacje scheduling"),
   "contact-form": wordSet("contact form formularz kontaktowy"),
   newsletter: wordSet("newsletter"),
-  "live-chat": wordSet("live chat czat zywo"),
+  "live-chat": wordSet("live chat czat na zywo"),
   analytics: wordSet("analytics analityka statystyki"),
 };
 

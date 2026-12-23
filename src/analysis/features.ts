@@ -1180,13 +1180,25 @@ const SOCIAL_TERMS = [...SOCIAL_NETWORKS, "social*", "socjal*"] as const;
 const SOCIAL_ACCOUNT_TERMS = [
   ...["social", "social media", ...SOCIAL_NETWORKS].map((network) => `${network} account*`),
   ...["social media", ...SOCIAL_NETWORKS].flatMap((network) => [`account on ${network}`, `accounts on ${network}`]),
-  ...SOCIAL_NETWORKS.flatMap((network) => [`konto ${network}*`, `konto na ${network}*`, `konta na ${network}*`]),
-  ...SOCIAL_NETWORKS.map((network) => `konto firmowe na ${network}*`),
+  ...["social media", ...SOCIAL_NETWORKS].flatMap((network) => [`konto ${network}*`, `konta ${network}*`]),
+  ...SOCIAL_NETWORKS.flatMap((network) => [`konto na ${network}*`, `konta na ${network}*`, `konto firmowe na ${network}*`]),
   ...["w mediach spolecznosciowych", "w social media*"].flatMap((place) => [`konto ${place}`, `konta ${place}`]),
   "konta spolecznosciowe",
 ] as const;
-/** The account is a way into the site there ("Comments with a Facebook account", "Dostęp przez konto LinkedIn"). */
-const SOCIAL_SIGN_IN_TERMS = ["with a", "with an", "with their", "with your", "via", "through", "using", "use", "przez"] as const;
+/**
+ * Words that show the visitors' accounts there, which the site needs accounts of its own for: a way in ("Comments with a
+ * Facebook account", "Dostęp przez konto LinkedIn") or accounts they connect ("Users can add their Instagram accounts").
+ */
+const SOCIAL_VISITOR_TERMS = [
+  ...["with a", "with an", "by", "via", "through", "using", "use", "przez", "required", "wymagan*"],
+  ...["their", "your", "swoj*", "user*", "member*", "customer*", "client*", "uzytkowni*", "klien*"],
+  ...["connect", "manage", "polacz*"],
+] as const;
+/** The same words about the client's own account: "Contact us via our Facebook account". */
+const VIA_OWN_ACCOUNT_TERMS = ["by our", "via our", "through our", "using our", "przez nasz*"] as const;
+
+/** Marketplaces, where a client may have a shop that is no part of the site. */
+export const MARKETPLACE_TERMS = ["etsy", "amazon", "allegro", "ebay", "olx", "vinted"] as const;
 
 /**
  * Social networks, marketplaces and review sites: "Find us on Etsy" or "Find us on TripAdvisor" is
@@ -1195,12 +1207,7 @@ const SOCIAL_SIGN_IN_TERMS = ["with a", "with an", "with their", "with your", "v
 const LISTING_PLATFORM_TERMS = [
   ...SOCIAL_TERMS,
   "google",
-  "etsy",
-  "amazon",
-  "allegro",
-  "ebay",
-  "olx",
-  "vinted",
+  ...MARKETPLACE_TERMS,
   "tripadvisor",
   "yelp",
   "booking.com",
@@ -3029,7 +3036,7 @@ function matchCapabilities(feature: string): Capability[] {
 
   if (
     matched.has("user-accounts") &&
-    !containsTerm(feature, SOCIAL_SIGN_IN_TERMS) &&
+    !containsTerm(removeTerms(feature, VIA_OWN_ACCOUNT_TERMS), SOCIAL_VISITOR_TERMS) &&
     !containsTerm(removeTerms(feature, SOCIAL_ACCOUNT_TERMS), CAPABILITY_KEYWORDS["user-accounts"])
   ) {
     matched.delete("user-accounts");

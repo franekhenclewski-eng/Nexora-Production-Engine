@@ -381,8 +381,15 @@ describe("the hosting-conflict gap", () => {
       options,
     );
 
+  /** A shop on GitHub Pages, which blocks, with other fields of the brief changed. */
+  const shopWith = (fields: Partial<ProjectBrief>): ProjectPlan =>
+    buildPlan({ ...plan({ hosting: "GitHub Pages", mustUse: ["Stripe"] }, SHOP_ONLY).brief, ...fields }, options);
+
   it.each<[string, ProjectPlan]>([
     ["a feature that is plainly a shop", plan({ hosting: "GitHub Pages" }, SHOP_ONLY)],
+    ["empty notes", shopWith({ notes: "" })],
+    ["blank notes", shopWith({ notes: " \n" })],
+    ["other fields that name no other place", shopWith({ business: { name: "Kubki", existingWebsite: "https://kubki.pl" } })],
     ["the same in Polish", plan({ hosting: "hosting statyczny" }, ["Sklep internetowy"])],
     ["the project type of a shop", typed("e-commerce", { hosting: "GitLab Pages" })],
     ["the project type of a web application", typed("web-application", { hosting: "S3" })],
@@ -441,6 +448,18 @@ describe("the hosting-conflict gap", () => {
       "Frontend sklepu", "Headless shop", "Static site for our existing shop API", "Shop on our office server",
       "Sklep na naszym serwerze", "Shop hosted by Ecwid", "Shop that runs on Netlify",
     ].map((purpose): [string, ProjectPlan] => [`the purpose "${purpose}"`, typed("e-commerce", { hosting: "GitHub Pages" }, ["Blog"], purpose)]),
+    ...([
+      { project: { name: "Landing page for our Shopify shop", purpose: "Company website" } },
+      { goals: { primaryOutcome: "More orders in our Shopify store" } },
+      { goals: { primaryOutcome: "Więcej zamówień", kpis: ["zamówienia w PrestaShopie"] } },
+      { audience: { primary: "Customers of our Shopify store" } },
+      { business: { brandContext: "Handmade mugs.\nShopify runs the shop itself." } },
+      { business: { existingWebsite: "https://kubki.myshopify.com" } },
+      ...[
+        "Shop on Etsy", "Sklep na Amazonie", "Website for our Allegro shop", "Sklep na eBayu", "Sklep na OLX-ie", "Vinted shop",
+        "Nakładka do backendu sklepu", "Front-endy sklepu",
+      ].map((purpose) => ({ project: { name: "Test", purpose } })),
+    ] satisfies Partial<ProjectBrief>[]).map((fields): [string, ProjectPlan] => [JSON.stringify(fields), shopWith(fields)]),
     ["a server framework on its own", typed("web-application", { hosting: "Netlify", preferredStack: "WordPress" })],
   ])("only asks when the need for a server is not certain or may be met elsewhere: %s", (_, made) => {
     expect(gap(made, "hosting-conflict")).toMatchObject({
@@ -548,6 +567,7 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "AWS Frankfurt" }, SHOP],
     [{ hosting: "Wix", preferredStack: "Wix" }, ["Contact form"]],
     [{ hosting: "Webnode", preferredStack: "Webnode" }, ["Contact form"]],
+    [{ hosting: "Webflow", mustUse: ["Webflow"] }, ["Contact form", "Blog"]],
     [{ hosting: "Shopify", preferredStack: "Shopify" }, ["Contact form"]],
     [{ hosting: "Shopify", preferredStack: "Shopify" }, SHOP],
     [{ hosting: "WordPress.com", preferredStack: "WordPress" }, ["Contact form"]],
@@ -570,7 +590,7 @@ describe("the hosting-conflict gap", () => {
     [{ hosting: "GitHub Pages", preferredStack: "Decap CMS" }, ["Blog"]],
     [{ hosting: "GitHub Pages", preferredStack: "Keystatic" }, ["Blog"]],
     // Asked about by preferred-stack-unclear.
-    [{ hosting: "GitHub Pages", preferredStack: "Currently on Wix" }, ["Contact form"]],
+    [{ hosting: "GitHub Pages", preferredStack: "Currently on WordPress and PHP" }, ["Contact form"]],
   ])("does not arise: %j with %j", (constraints, features) => {
     expect(gap(plan(constraints, features), "hosting-conflict")).toBeUndefined();
   });

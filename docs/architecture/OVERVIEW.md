@@ -371,16 +371,21 @@ briefs gave the same plans.
   client himself needs one: the brief gives the project type of a shop or a web application, or a feature is a shop. Anything
   that may serve that part elsewhere turns the block into a question: an entry of `constraints.mustUse` or
   `constraints.preferredStack` that is no payment provider or front-end framework; a shop, login or payment feature that says
-  more than the plain thing ("Shop via Ecwid", "Card payments"); a custom feature; any notes; and a word such as "back end",
-  "API", "server" or the name of a known host or platform in the purpose or a feature. Still missed is a service the engine does
-  not know that only the purpose or another known feature names ("Shop built with Snipcart", "Gallery of our Ecwid products").
+  more than the plain thing ("Shop via Ecwid", "Card payments"); a custom feature; notes that are not empty; and, in any other
+  field of the brief, a word such as "back end", "API" or "server" or the name of a known host, platform or marketplace ("More
+  orders in our Shopify store", "Website for our Allegro shop"). Still missed, so it blocks, is a place the engine does not know
+  that only a field outside the constraints names, unless that is a custom feature or the shop feature itself ("Shop built with
+  Snipcart" as the purpose, "Gallery of our Ecwid products").
   In every other case where the hosting may not run a planned server it asks one question: about logins and payments, which
   may be links, about a host it does not know or that a text leaves open, about a back end in another language and about a
   platform whose needs the engine does not know ("Strapi"). For a static site it asks nothing, unless the client names a server
-  language or such a platform, or the hosting is a platform that only hosts what is built in it ("Wix") and the site is not.
+  language or such a platform, or the hosting is a platform that only hosts what is built in it ("Wix") and the site is not,
+  or not perhaps (Wix is also in `constraints.mustUse`).
 
   Not checked: a host named in `constraints.preferredStack` ("Next.js on Vercel"); the hosting of a separate CMS or shop back
-  end (Strapi or a required PrestaShop behind Next.js); and another hosting given for a site that is built in a site builder.
+  end (Strapi or a required PrestaShop behind Next.js); another hosting given for a site that is built in a site builder; and a
+  framework or CMS the engine does not know for a site that needs no server otherwise ("TYPO3" or "Express" with GitHub Pages):
+  its `frameworkId` is `null`, so a program asks for the framework.
 - `PERSONAL_DATA_CAPABILITIES` (`src/knowledge/capabilities.ts`) — drives the legal-documents dependency, the DPA client
   document (in the client-documents table and in every planned workflow) and the privacy gap (the gap additionally
   scopes the GDPR/UK GDPR regime to EU/UK, worldwide and unspecified audiences).
