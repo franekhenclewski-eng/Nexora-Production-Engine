@@ -262,7 +262,7 @@ result are in [OVERVIEW](../../architecture/OVERVIEW.md#generator), the boundary
 
 | Part | Module | What it does |
 | --- | --- | --- |
-| Reading a plan | `src/plan/load.ts`, `src/plan/verify.ts` | Reads the file with limits, plans the embedded brief again and refuses a plan that differs from the result (not a changed planning date that alters nothing else, 107); fields it does not know are dropped |
+| Reading a plan | `src/plan/load.ts`, `src/plan/verify.ts` | Reads the file with limits, plans the embedded brief again and refuses a plan that differs from the result (not a changed planning date that alters nothing else, 107); fields it does not know outside the brief are dropped |
 | Resolver | `stack.ts` | Readiness, framework, back end, runtime and hosting, from ids and closed values. The first reason that applies refuses the plan |
 | Scaffolds and files | `scaffold.ts`, `render.ts`, `metadata.ts` | Template folders per framework and runtime; the few files that differ per project; `nexora.project.json` |
 | Workspace | `project/` | The projects folder, the temporary folder, the programs and their environment, Git, the move to the place |
@@ -309,7 +309,7 @@ The rules and their limits are in [OVERVIEW](../../architecture/OVERVIEW.md#proj
 | A slug in use, a foreign folder, a file or a link is never replaced; of four runs with one slug one makes the project | tests/project-workspace.test.ts ("the place of a project"), tests/project-processes.test.ts |
 | No absolute path, no `..`, no link out of the project | tests/project-workspace.test.ts ("what a run writes") |
 | A run cannot write to another project or to this repository | tests/project-workspace.test.ts ("cannot write to another project or to this repository, …") |
-| Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow with a dependency audit, and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts ("the CI of a project") |
+| Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow with a dependency audit, and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts ("the files of a project", "the CI of a project") |
 | The environment of the engine gives a project no secret; logs and messages are redacted | tests/project-child.test.ts, tests/project-workspace.test.ts ("holds no secret of the engine, …") |
 | `.env` is ignored, `.env.example` holds names only, and the check `project` finds a secret in the files | tests/generator.test.ts, tests/scaffolds.test.ts ("a secret in the files of a project") |
 | A value in a filled `.env` stands in no output of the setup, the install and the checks, and in no file that they write outside `node_modules` (there the cache of Vitest, which Git ignores, holds the variables of an Astro project) | `npm run check:projects`, in a clone of each variant |
@@ -395,8 +395,8 @@ The user actions are in [STATUS](../../STATUS.md#user-actions-outstanding); none
 
 ### 3.8 GitHub and verification
 
-The merged heads of #24 to #30 had passed every check, and the Graphify review of each gave 5/5, "Looks safe to merge". "Findings"
-are those that Graphify posted on the pull request; those of #24 to #30 are resolved in the ledger.
+The merged heads of #24 to #31 had passed every check, and the Graphify review of each gave 5/5, "Looks safe to merge". "Findings"
+are those that Graphify reported for the pull request, all resolved in the ledger; one of #31 (GF-0170) has no comment there.
 
 | Pull request | Packages | Merge | Findings |
 | --- | --- | --- | --- |
@@ -408,7 +408,7 @@ are those that Graphify posted on the pull request; those of #24 to #30 are reso
 | #30 | P7 | 57861b2 | 5: 1 fixed, 4 false positives (GF-0148 to GF-0152) |
 | #31 | P8, P9 | 843ea5c | 23: 11 fixed, 12 false positives (GF-0153 to GF-0175) |
 
-The merged head of #31: every check passed, and the Graphify review gave 5/5, "Looks safe to merge". #27 (57833c7) made a check of the merge approval faster; it is no package of this Part.
+#27 (57833c7) made a check of the merge approval faster; it is no package of this Part.
 Pull request #n is at `https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/n`; its merge commit names its branch.
 
 | Check | Result |
