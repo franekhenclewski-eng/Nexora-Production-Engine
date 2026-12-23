@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { z } from "zod";
 import { childEnvironment, knownSecrets, makeRunFolder, redact, runChild } from "./child.js";
 import type { ChildResult, Env } from "./child.js";
-import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, makeFolder, METADATA_FILE, openProjectsRoot, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
+import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, makeFolder, METADATA_FILE, openProjectsRoot, plainFile, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
 
 /** Age after which the folders of a run count as left behind when its process cannot be looked up from here. */
 const LEFT_BEHIND_MS = 24 * 3_600_000;
@@ -30,6 +30,30 @@ function projectPathParts(path: string): string[] {
   const name = parts.at(-1) ?? "";
   if (/^\.env(?:\.|$)/i.test(name) && name !== ".env.example") refuse("a file with development secrets is made by its user, never generated");
   return parts;
+}
+
+/**
+ * Checks the paths of a project in the order in which they are written, and returns their parts. Besides what
+ * projectPathParts refuses, a name can stand in a folder once: on macOS and Windows "Page" and "page" are one name. A dry
+ * run asks the same, so it promises no more than the run can do.
+ */
+export function projectPaths(): (path: string) => string[] {
+  /** Every name so far under its key; that of a folder ends in "/". */
+  const names = new Map<string, string>();
+  return (path) => {
+    const parts = projectPathParts(path);
+    let key = "";
+    for (const [index, part] of parts.entries()) {
+      key += `/${part.normalize("NFC").toLowerCase()}`;
+      const name = index < parts.length - 1 ? `${part}/` : part;
+      const before = names.get(key);
+      if (before !== undefined && (before !== name || name === part)) {
+        throw new ProjectError("PATH_INVALID", `Refusing to write ${path}: the project has "${before}" already, and on Windows and macOS the case of a name does not count`);
+      }
+      names.set(key, name);
+    }
+    return parts;
+  };
 }
 
 export interface RunOptions {
@@ -64,8 +88,6 @@ export interface CreateProjectOptions<T> {
   planDigest: string;
   /** The projects folder the user asked for; `~/nexora-projects` without it. */
   projectsRoot?: string;
-  /** Names the folders of the run: 12 hexadecimal digits. */
-  runId?: string;
   /** Stops the run and the program it runs. */
   signal?: AbortSignal;
   /** Writes, installs, checks and commits the project. Must write METADATA_FILE; throws when the project is not good. */
@@ -107,10 +129,11 @@ function processScope(): string {
 const RunRecordSchema = z.object({ pid: z.int().positive(), scope: z.string(), folder: z.string() });
 type RunRecord = z.infer<typeof RunRecordSchema>;
 
-/** The record of a run; undefined when it cannot be read. */
+/** The record of a run; undefined when it cannot be read or a link stands in its place. */
 function recordOf(run: string): RunRecord | undefined {
   try {
-    return RunRecordSchema.parse(JSON.parse(readFileSync(join(run, "run.json"), "utf8")));
+    const path = plainFile(run, "run.json");
+    return path === undefined ? undefined : RunRecordSchema.parse(JSON.parse(readFileSync(path, "utf8")));
   } catch {
     return undefined;
   }
@@ -194,9 +217,18 @@ function staysInside(project: string, link: string): boolean {
 }
 
 /** Refuses a project whose folder is not the one the run made: a link in its place would lead every write elsewhere. */
-function assertInPlace(project: string): void {
+export function assertInPlace(project: string): void {
   if (atFileSystem(`Cannot open ${project}`, () => realpathSync.native(project)) !== project) {
     throw new ProjectError("LINK_LEAVES_PROJECT", "The project's folder was replaced by a link");
+  }
+}
+
+/** Whether a generated project stands at a path; one that cannot be read counts. */
+function isGenerated(path: string): boolean {
+  try {
+    return readMetadata(path) !== undefined;
+  } catch {
+    return true;
   }
 }
 
@@ -225,13 +257,19 @@ function publish(root: string, slug: string, planDigest: string, project: string
   return target;
 }
 
-/** Puts the logs of a run in place of those of the last run of the slug; a run without a log leaves them. */
-function keepResults(from: string, state: string, slug: string): string | undefined {
+/**
+ * Puts the logs of a run in place of those of the last run of the slug; a run without a log leaves them. The folder is made
+ * here, after the programs of the project have ended, so nothing in it is a link; when one is on the way, nothing is kept.
+ */
+function keepResults(logs: ReadonlyMap<string, string>, state: string, slug: string): string | undefined {
+  if (logs.size === 0) return undefined;
   try {
-    if (readdirSync(from).length === 0) return undefined;
-    const target = join(makeFolder(join(state, "results")), slug);
+    const all = makeFolder(join(state, "results"));
+    if (realpathSync.native(all) !== all) return undefined;
+    const target = join(all, slug);
     remove(target);
-    renameSync(from, target);
+    mkdirSync(target, { mode: 0o700 });
+    for (const [name, text] of logs) writeFileSync(join(target, `${name}.log`), text, { flag: "wx" });
     return target;
   } catch {
     // They only help to find a cause; the outcome of the run is the same without them.
@@ -245,7 +283,7 @@ function keepResults(from: string, state: string, slug: string): string | undefi
  * nothing of the project is left, only the redacted logs in `results`.
  */
 export async function createProject<T>(options: CreateProjectOptions<T>): Promise<CreatedProject<T>> {
-  const { slug, planDigest, signal, runId = randomBytes(6).toString("hex"), source = process.env, home = homedir() } = options;
+  const { slug, planDigest, signal, source = process.env, home = homedir() } = options;
   assertSlug(slug);
   const root = openProjectsRoot(options.projectsRoot, { create: true, home });
   assertFree(root.path, slug, planDigest);
@@ -253,27 +291,24 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   const secrets = knownSecrets(source);
   const state = makeFolder(join(root.path, STATE_FOLDER));
   const runs = makeFolder(join(state, "tmp"));
+  const runId = randomBytes(6).toString("hex");
   const own = join(runs, runId);
   const folder = runFolder(runId);
   const project = join(own, "project");
-  const logs = join(own, "logs");
   const files: string[] = [];
-  const spelled = new Map<string, string>();
+  /** Kept here until the run is over: in a folder the project's programs could change them, or put links in their place. */
+  const logs = new Map<string, string>();
+  const partsOf = projectPaths();
 
   const workspace: ProjectWorkspace = {
     slug,
     path: project,
     files,
     write(path, content, { executable = false } = {}) {
-      const parts = projectPathParts(path);
+      const parts = partsOf(path);
       assertInPlace(project);
       let at = project;
-      let key = "";
       for (const [index, part] of parts.entries()) {
-        key += `/${part.normalize("NFC").toLowerCase()}`;
-        const before = spelled.get(key);
-        if (before !== undefined && before !== part) throw new ProjectError("PATH_INVALID", `Refusing to write ${path}: "${before}" and "${part}" are one name on Windows and macOS`);
-        spelled.set(key, part);
         at = join(at, part);
         // Folder by folder, so that a link on the way is met before anything is written behind it.
         if (index < parts.length - 1) makeFolder(at, 0o755);
@@ -283,13 +318,13 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       files.push(path);
     },
     keepLog(name, text) {
-      writeFileSync(join(logs, `${name}.log`), redact(text, secrets));
+      logs.set(name, redact(text, secrets));
     },
     async run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
       assertInPlace(project);
       const environment = { ...childEnvironment({ folder, source, home, network }), ...env };
       const result = await runChild(file, args, { cwd: project, env: environment, timeoutMs, signal, secrets, input });
-      if (log !== undefined) workspace.keepLog(log, result.output);
+      if (log !== undefined) logs.set(log, result.output);
       return result;
     },
   };
@@ -303,7 +338,7 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
       const record: RunRecord = { pid: process.pid, scope: processScope(), folder };
       writeFileSync(join(own, "run.json"), JSON.stringify(record));
       makeRunFolder(folder, source);
-      for (const path of [project, logs]) mkdirSync(path, { mode: 0o700 });
+      mkdirSync(project, { mode: 0o700 });
     });
     signal?.throwIfAborted();
     const value = await options.build(workspace);
@@ -312,9 +347,8 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   } catch (thrown) {
     error = thrown;
   }
-  const taken = error instanceof ProjectError && error.code === "PROJECT_EXISTS";
-  // The last results are then those of the run that made the project.
-  const results = taken ? undefined : keepResults(logs, state, slug);
+  // When another run has made the project meanwhile, the last results are and stay those of that run.
+  const results = made === undefined && isGenerated(join(root.path, slug)) ? undefined : keepResults(logs, state, slug);
   // The record goes last: without it nobody would find the other folder.
   const left = remove(folder) && remove(own) ? [] : [`Not everything of the run could be removed: ${folder}, ${own}`];
   if (made !== undefined) return { ...made, files, warnings: [...root.warnings, ...left], results };
@@ -325,7 +359,8 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   const message = [`The project "${slug}" was not created: ${redact(reason, secrets)}`, ...left].join("\n");
   // Only the text of the error, redacted: whoever prints an error prints its cause, too.
   const cause = error instanceof Error ? redact(error.stack ?? "", secrets) : undefined;
-  throw new ProjectError(code, message, { cause }, results, error);
+  const details = error instanceof ProjectError ? error.details.map((detail) => redact(detail, secrets)) : [];
+  throw new ProjectError(code, message, { cause, details }, results, error);
 }
 
 /** Time in which a second signal is taken for the first one again. */

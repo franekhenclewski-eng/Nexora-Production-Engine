@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { jsonSyntaxError } from "../input/text-file.js";
+import { firstOf } from "../report/markdown.js";
 import { SITE_RUNTIMES } from "../types.js";
 
 /** The checks of the harness in every project (ADR-0007), in their order. */
@@ -7,10 +8,13 @@ export const HARNESS_CHECKS = ["project", "types", "lint", "test", "build", "lin
 /** All checks of a generated project: the engine adds the clean install. */
 export const PROJECT_CHECKS = ["install", ...HARNESS_CHECKS] as const;
 
+/** Most lines that a check, and a program that failed, have in a result. */
+export const MAX_DETAILS = 40;
+
 const CheckFields = {
   status: z.enum(["passed", "failed", "skipped"]),
   durationMs: z.int().nonnegative(),
-  details: z.array(z.string()).max(40),
+  details: z.array(z.string()).max(MAX_DETAILS),
 };
 
 const eachOnce = (checks: readonly { id: string }[], ids: readonly string[]): boolean =>
@@ -38,7 +42,7 @@ export function readHarnessResult(text: string, exitCode: number | null): { ok: 
     return { ok: false, problems: [`it is not valid JSON${error instanceof SyntaxError ? jsonSyntaxError(error, text) : ""}`] };
   }
   const result = HarnessResultSchema.safeParse(value);
-  if (!result.success) return { ok: false, problems: result.error.issues.slice(0, 20).map(({ path, message }) => `${path.join(".") || "(root)"}: ${message}`) };
+  if (!result.success) return { ok: false, problems: firstOf(result.error.issues.map(({ path, message }) => `${path.join(".") || "(root)"}: ${message}`), 20) };
   const { status, checks } = result.data;
   return (status === "passed") === (exitCode === 0) ? { ok: true, checks } : { ok: false, problems: [`it says "${status}", but the exit code is ${exitCode}`] };
 }
@@ -52,8 +56,16 @@ export function readHarnessResult(text: string, exitCode: number | null): { ok: 
 export const GENERATION_STATUSES = ["generated", "generated-with-warnings", "would-generate", "blocked", "failed"] as const;
 export type GenerationStatus = (typeof GENERATION_STATUSES)[number];
 
+/**
+ * - `compatible`: a host the engine knows runs the project as it is built.
+ * - `adapter-needed`: it runs the site once the adapter of the framework is exchanged.
+ * - `unknown`: the brief gives a text in which the engine knows no host; the site needs only a host for static files.
+ * - `unconfirmed`: the hosting may not run the server the site needs, or the brief does not settle on one.
+ * - `not-chosen`: the brief gives none.
+ * - `incompatible`: it cannot run the site, so the plan is refused.
+ */
 const HostingCheckSchema = z.object({
-  status: z.enum(["compatible", "unconfirmed", "not-chosen", "incompatible"]),
+  status: z.enum(["compatible", "adapter-needed", "unknown", "unconfirmed", "not-chosen", "incompatible"]),
   hostingId: z.string().nullable(),
   message: z.string(),
 });
@@ -69,12 +81,11 @@ export type CheckResult = z.infer<typeof CheckResultSchema>;
 
 /**
  * The outcome of a run of the generator. A part is null when the run ended before it was known. It holds the project's name,
- * but neither the brief nor its notes nor a secret value.
+ * but neither the brief nor its notes nor a secret value; the questions of a blocked plan can quote the brief.
  */
 export const GenerationResultSchema = z
   .object({
     schemaVersion: z.literal(1),
-    /** Also the name of the run's folder while it works. */
     generationId: z.string().regex(/^[0-9a-f]{12}$/),
     status: z.enum(GENERATION_STATUSES),
     dryRun: z.boolean(),
@@ -109,10 +120,18 @@ export const GenerationResultSchema = z
     limitations: z.array(z.string()),
   })
   .refine(
-    ({ status, problem, commit, destination, checks }) => {
-      const made = problem === null && commit !== null && destination?.created === true && eachOnce(checks, PROJECT_CHECKS) && checks.every((check) => check.status === "passed");
-      return made === (status === "generated" || status === "generated-with-warnings");
+    ({ status, dryRun, problem, commit, destination, checks, warnings }) => {
+      const checked = eachOnce(checks, PROJECT_CHECKS) && checks.every((check) => check.status === "passed");
+      const made = !dryRun && problem === null && commit !== null && destination?.created === true && checked;
+      const agrees: Record<GenerationStatus, boolean> = {
+        generated: made && warnings.length === 0,
+        "generated-with-warnings": made && warnings.length > 0,
+        "would-generate": dryRun && problem === null,
+        blocked: problem !== null,
+        failed: problem !== null,
+      };
+      return agrees[status];
     },
-    { path: ["status"], message: "does not agree with the problem, the commit, the destination and the checks" },
+    { path: ["status"], message: "does not agree with the dry run, the problem, the commit, the destination, the checks and the warnings" },
   );
 export type GenerationResult = z.infer<typeof GenerationResultSchema>;

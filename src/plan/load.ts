@@ -1,5 +1,5 @@
 import { jsonSyntaxError, readTextFile, stripBom } from "../input/text-file.js";
-import { PLAN_HEADING } from "../report/markdown.js";
+import { firstOf, PLAN_HEADING } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
 import { verifyPlan } from "./verify.js";
 
@@ -46,6 +46,5 @@ export function loadPlanFile(path: string): PlanLoadResult {
   }
   const result = verifyPlan(value);
   if (result.ok) return result;
-  const more = result.problems.length - MAX_LISTED_PROBLEMS;
-  return invalid(...result.problems.slice(0, MAX_LISTED_PROBLEMS), ...(more > 0 ? [`and ${more} more`] : []));
+  return invalid(...firstOf(result.problems, MAX_LISTED_PROBLEMS));
 }

@@ -68,7 +68,7 @@ import it.
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator's logs use it, too); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
@@ -228,11 +228,13 @@ not refused for another reason is refused as `framework-unsupported`.
 
 1. `loadPlanFile` reads the file and `verifyPlan` plans the embedded brief again and compares.
 2. `resolveStack` finds the scaffold, or refuses the plan (below).
-3. The Node.js version, the projects folder and the place of the project are checked, and `renderScaffold` makes the files in
-   memory. **A dry run ends here; nothing was written.**
-4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env`, `npm ci`.
+3. The Node.js version, the projects folder and the place of the project are checked, `renderScaffold` makes the files in
+   memory, and their paths are checked as the workspace checks them. **A dry run ends here; nothing was written.**
+4. In a temporary folder: write the files, `git init` with the hooks, `git add`, check that Git ignores `.env` and none of the
+   files, `npm ci`.
 5. `npm run verify`, without network settings, and its result in `.harness/result.json`.
-6. Commit, check that no file changed, and move the project to its place in one step.
+6. Remove `.git`, which the checks could write to, make and stage it again, and compare the ids of the two trees. Commit, check
+   that no file is left over, and move the project to its place in one step.
 
 `resolveStack` reads only ids and closed values of the plan. The first reason that applies refuses it:
 
@@ -245,17 +247,29 @@ not refused for another reason is refused as `framework-unsupported`.
 | `runtime-unsupported` | The scaffold has no variant for `runtime` |
 | `hosting-incompatible` | `hostRuns` says no for the `hostingId`, also where the plan only asks (a headless site on GitHub Pages) |
 
-A hosting that may not run the site (`unconfirmed`) gives a warning, and one that is not chosen is listed as a limitation.
+Any other hosting lets the project be made, and the result says what is known of it:
+
+| Hosting | When | Shown as |
+| --- | --- | --- |
+| `compatible` | The engine knows the host, and it runs the project as it is built | — |
+| `adapter-needed` | A site with a server on Vercel, Netlify or Cloudflare, which run no plain Node.js server: the adapter of the framework has to be exchanged before the deployment. Where the framework needs none, its scaffold says so (`runsAsBuiltOn`) | limitation |
+| `unknown` | The brief gives a text in which the engine knows no host ("home.pl", "to be decided"), and the site is static | limitation |
+| `not-chosen` | The brief gives no hosting | limitation |
+| `unconfirmed` | The hosting may not run the server the site needs, or the brief does not settle on one | warning |
+
 The answer does not depend on the machine: the Node.js version (24, from 24.16 on) is looked at only afterwards.
 
 **A scaffold** (`src/generator/scaffold.ts`) is an id, a version and lists of template folders, of which a later one wins.
+Every file in these folders goes into every project, so a test compares them with what Git tracks.
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
 code only as a JSON string and the README only escaped. Three files have another name in the templates: `_gitignore`, `_npmrc`
 and `_eslint.config.js`.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
-all of them passed, the exit code agrees, and the commit left no changed file. A missing or malformed result is a failure.
+all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
+result is a failure; the problem then says how the checks ended and has the last lines of their output. The engine follows no
+link in what the checks wrote. A result does not contradict itself: its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
 digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
@@ -271,7 +285,7 @@ details and log, the names of the development secrets, the problem, warnings and
 `nexora.project.json` (`ProjectMetadataSchema`) stands in the project and is committed: its name, languages, framework and
 scaffold with their versions, the ids of the stack, the digest of the plan and the engine version. Neither file holds the
 brief, its notes or a secret value. The result of a blocked plan holds its questions, which can quote the brief; it is only
-printed, never saved.
+printed, never saved. Of the custom features, whose names are the client's text, the limitations give only the number.
 
 ### Credentials and private data
 
@@ -349,10 +363,10 @@ generated project, and part of the completion condition of Stage II Part I.**
 | Workspace | `nexora generate` makes a project next to its place in `~/nexora-projects/<slug>/` and moves it there in one step. The folder can be another one (`--projects-root`), but not inside a checkout of the engine, below a `package.json` that cannot be read (it may be the engine's) or in another project. What exists is never replaced, except an empty folder. The brief and the plan stay in `out/projects/<slug>/` | The scaffolds, which install and build without this repository |
 | Artifacts | `plan --out` replaces only a plan of the same project. The workspace writes only new files below the project; an absolute path, `..`, a link on the way, `.git`, a secret file, and a project with a link that leaves it at any step or leads to nothing, are refused | — |
 | Access across projects | A run for one project cannot write to another or to this repository; a test shows it for the files the generator writes and for npm and Git with an environment that points there. This is no sandbox: the code of a project runs as the same user. The agents' file tools and Bash are not limited to a folder | — |
-| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote: a file that the install or a check changed, also one it staged, or left and `.gitignore` does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
+| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks, so nothing they did to `.git` or in the run's home counts: a file that the install or a check changed, or left and `.gitignore` does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
 | Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name or in an address, and whatever a brief would be refused for; where the end of a secret is not clear, its whole line goes | Each project has its own ignored `.env` and a committed `.env.example` without values |
 | Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. Of the brief only the name and the languages of the site reach a project | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that wrote one stay, in `.nexora/results/<slug>/` | — |
+| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that wrote one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it | — |
 | Guard rails | They cover this repository only (NX-AUD-008); a project's Git uses the hooks in its own `.githooks/` | Every scaffold has its own deny rules, hook and checks; a test looks for them |
 
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of

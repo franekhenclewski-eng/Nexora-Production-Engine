@@ -8,15 +8,15 @@ import { loadPlanFile } from "../plan/load.js";
 import { verifyPlan } from "../plan/verify.js";
 import type { ProjectPlan } from "../types.js";
 import { projectMetadata } from "./metadata.js";
-import { knownSecrets, redact } from "./project/child.js";
+import { howItEnded, knownSecrets, readLog, redact } from "./project/child.js";
 import type { ChildResult, Env } from "./project/child.js";
-import { commitProject, isIgnored, stageProject } from "./project/git.js";
-import { assertFree, METADATA_FILE, openProjectsRoot, ProjectError } from "./project/root.js";
-import { createProject } from "./project/workspace.js";
+import { commitProject, ignoredFiles, stageProject } from "./project/git.js";
+import { assertFree, METADATA_FILE, openProjectsRoot, plainFile, ProjectError } from "./project/root.js";
+import { createProject, projectPaths } from "./project/workspace.js";
 import type { ProjectWorkspace } from "./project/workspace.js";
 import { renderScaffold } from "./render.js";
 import type { RenderedFile } from "./render.js";
-import { HARNESS_CHECKS, readHarnessResult } from "./result.js";
+import { HARNESS_CHECKS, MAX_DETAILS, readHarnessResult } from "./result.js";
 import type { CheckResult, GenerationResult } from "./result.js";
 import { PROJECT_NODE, SCAFFOLDS } from "./scaffold.js";
 import type { Scaffold } from "./scaffold.js";
@@ -24,8 +24,12 @@ import { resolveStack } from "./stack.js";
 
 const INSTALL_LIMIT_MS = 10 * 60_000;
 const HARNESS_LIMIT_MS = 10 * 60_000;
-/** Largest result or log of the harness that is read. */
+/** Largest result of the harness that is read, and how much of the end of a log. */
 const MAX_HARNESS_FILE_BYTES = 4 * 1024 * 1024;
+/** Longest detail in a result, which is printed: a line of a program can be as long as its whole output. */
+const MAX_DETAIL_LENGTH = 500;
+/** Where the harness of a project writes, relative to the project. */
+const HARNESS_FOLDER = ".harness";
 
 export interface GenerateOptions {
   /** The projects folder; `~/nexora-projects` without it. */
@@ -69,36 +73,58 @@ function assertNode(version: string): void {
   }
 }
 
-/** What stays to be done, from ids and closed values of the plan. */
-function limitationsOf({ stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
+/** The user's home folder; empty when the system knows none, as in a container that runs as a user without an entry. */
+function homeFolder(): string {
+  try {
+    return homedir();
+  } catch {
+    return "";
+  }
+}
+
+/** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
+function limitationsOf({ features, stack: { cms, cmsId, commerceId }, profile: { capabilities } }: ProjectPlan): string[] {
+  const custom = features.filter((feature) => feature.custom).length;
+  const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
   return [
-    `The project is a start without content: its pages${capabilities.length === 0 ? "" : ` and features (${capabilities.join(", ")})`} are still to be built`,
+    `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
     ...(cmsId !== null ? [`The CMS "${cmsId}" is not connected yet`] : cms !== null ? ["The CMS is still to be chosen and connected"] : []),
     ...(commerceId !== null ? [`The shop platform "${commerceId}" is not connected yet`] : []),
   ];
 }
 
-const howItEnded = ({ reason, exitCode }: ChildResult, limitMs: number): string =>
-  reason === "exit" ? `exit code ${exitCode}` : reason === "timeout" ? `ended after ${limitMs / 60_000} minutes` : reason === "stopped" ? "stopped" : "npm could not be started";
+/** How a program ended, for a message; `limitMs` is the time it had. */
+const endingOf = (result: ChildResult, limitMs: number): string => (result.reason === "timeout" ? `ended after ${limitMs / 60_000} minutes` : howItEnded(result));
+
+/** The end of the output of a program, which mostly says why it failed. */
+const lastLines = ({ output }: ChildResult): string[] => output.split("\n").filter((line) => line.trim() !== "").slice(-MAX_DETAILS);
+
+/** The result that the harness wrote, or why there is none to trust. */
+function harnessResult(workspace: ProjectWorkspace, exitCode: number | null): ReturnType<typeof readHarnessResult> {
+  const name = `${HARNESS_FOLDER}/result.json`;
+  const at = plainFile(workspace.path, name);
+  if (at === undefined) return { ok: false, problems: [`${name} is missing, or a link stands in its place`] };
+  const file = readTextFile(at, { what: "Harness result", maxBytes: MAX_HARNESS_FILE_BYTES });
+  return file.ok ? readHarnessResult(file.text, exitCode) : { ok: false, problems: [file.error.replace(at, name)] };
+}
 
 /** Installs the packages from nothing and runs the project's own checks; adds each check to `checks` as soon as it is known. */
 async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgress: (step: string) => void): Promise<void> {
   onProgress("Installing the packages");
   const install = await workspace.run("npm", ["ci", "--ignore-scripts", "--no-workspaces"], { timeoutMs: INSTALL_LIMIT_MS, network: true, log: "install" });
-  const lines = install.ok ? [] : install.output.split("\n").filter((line) => line.trim() !== "").slice(-40);
-  checks.push({ id: "install", status: install.ok ? "passed" : "failed", durationMs: install.durationMs, details: lines, log: null });
-  if (!install.ok) throw new GenerationProblem("install-failed", `The packages could not be installed (${howItEnded(install, INSTALL_LIMIT_MS)})`);
+  checks.push({ id: "install", status: install.ok ? "passed" : "failed", durationMs: install.durationMs, details: install.ok ? [] : lastLines(install), log: null });
+  if (!install.ok) throw new GenerationProblem("install-failed", `The packages could not be installed (${endingOf(install, INSTALL_LIMIT_MS)})`);
 
   onProgress("Checking the project: types, lint, tests, build, links, widths");
   const verify = await workspace.run("npm", ["run", "verify"], { timeoutMs: HARNESS_LIMIT_MS, log: "verify" });
   for (const id of HARNESS_CHECKS) {
-    const log = readTextFile(join(workspace.path, ".harness", `${id}.log`), { what: "Log", maxBytes: MAX_HARNESS_FILE_BYTES });
-    if (log.ok) workspace.keepLog(id, log.text);
+    const at = plainFile(workspace.path, `${HARNESS_FOLDER}/${id}.log`);
+    if (at !== undefined) workspace.keepLog(id, readLog(at, MAX_HARNESS_FILE_BYTES));
   }
-  if (verify.reason !== "exit") throw new GenerationProblem("checks-not-finished", `The checks did not finish (${howItEnded(verify, HARNESS_LIMIT_MS)})`);
-  const file = readTextFile(join(workspace.path, ".harness/result.json"), { what: "Harness result", maxBytes: MAX_HARNESS_FILE_BYTES });
-  const harness = file.ok ? readHarnessResult(file.text, verify.exitCode) : { ok: false as const, problems: [file.error] };
-  if (!harness.ok) throw new GenerationProblem("harness-result-invalid", "The checks left no result that can be trusted", harness.problems);
+  const how = endingOf(verify, HARNESS_LIMIT_MS);
+  if (verify.reason !== "exit") throw new GenerationProblem("checks-not-finished", `The checks did not finish (${how})`, lastLines(verify));
+  const harness = harnessResult(workspace, verify.exitCode);
+  if (!harness.ok) throw new GenerationProblem("harness-result-invalid", `The checks left no result that can be trusted (${how})`, [...harness.problems, ...lastLines(verify)]);
   checks.push(...harness.checks.map((result) => ({ ...result, log: null })));
   const failed = harness.checks.filter(({ status }) => status !== "passed");
   if (failed.length > 0) throw new GenerationProblem("checks-failed", `Not every check passed: ${failed.map(({ id, status }) => `${id} ${status}`).join(", ")}`);
@@ -109,7 +135,7 @@ function problemOf(error: unknown): NonNullable<GenerationResult["problem"]> {
   const message = error instanceof Error ? error.message : String(error);
   const own = error instanceof ProjectError && error.code === "BUILD_FAILED" ? error.thrown : error;
   if (own instanceof GenerationProblem) return { code: own.code, message, details: own.details };
-  return { code: own instanceof ProjectError ? own.code.toLowerCase().replaceAll("_", "-") : "unexpected", message, details: [] };
+  return { code: own instanceof ProjectError ? own.code.toLowerCase().replaceAll("_", "-") : "unexpected", message, details: own instanceof ProjectError ? [...own.details] : [] };
 }
 
 /**
@@ -117,10 +143,14 @@ function problemOf(error: unknown): NonNullable<GenerationResult["problem"]> {
  * anything: whatever goes wrong is in the result, and then no project is left.
  */
 export async function generateProject(input: string | ProjectPlan, options: GenerateOptions = {}): Promise<GenerationResult> {
-  const { projectsRoot, dryRun = false, signal, onProgress = () => undefined, scaffolds = SCAFFOLDS, node = process.version, source = process.env, home = homedir() } = options;
+  const { projectsRoot, dryRun = false, signal, onProgress = () => undefined, scaffolds = SCAFFOLDS, node = process.version, source = process.env, home = homeFolder() } = options;
   const start = performance.now();
   const secrets = knownSecrets(source);
   const clean = (text: string): string => redact(text, secrets);
+  const detail = (text: string): string => {
+    const cleaned = clean(text);
+    return cleaned.length > MAX_DETAIL_LENGTH ? `${cleaned.slice(0, MAX_DETAIL_LENGTH)}…` : cleaned;
+  };
   // Filled in step by step, so that a run that ends early says how far it came.
   const result: GenerationResult = {
     schemaVersion: 1,
@@ -170,40 +200,43 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
 
     const rendered = renderScaffold(scaffold, plan);
     result.stack.frameworkVersion = rendered.frameworkVersion;
-    const metadata = projectMetadata(plan, scaffold, { frameworkVersion: rendered.frameworkVersion, generatedAt: result.startedAt });
+    const metadata = projectMetadata(plan, scaffold, { planDigest, frameworkVersion: rendered.frameworkVersion, generatedAt: result.startedAt });
     const files: RenderedFile[] = [...rendered.files, { path: METADATA_FILE, content: `${JSON.stringify(metadata, null, 2)}\n`, executable: false }];
+    // The paths the workspace would refuse, so that a dry run refuses them, too.
+    const assertPath = projectPaths();
+    for (const { path } of files) assertPath(path);
     result.files = files.map(({ path }) => path);
 
     const deadline = plan.brief.constraints?.deadline;
     if (hosting.status === "unconfirmed") result.warnings.push(hosting.message);
     if (deadline !== undefined && deadline < result.startedAt.slice(0, 10)) result.warnings.push(`The deadline of the brief, ${deadline}, has passed`);
     result.warnings.push(...root.warnings);
-    result.limitations = [...(hosting.status === "not-chosen" ? [hosting.message] : []), ...limitationsOf(plan)];
+    result.limitations = [...(["adapter-needed", "unknown", "not-chosen"].includes(hosting.status) ? [hosting.message] : []), ...limitationsOf(plan)];
     if (dryRun) return "would-generate";
 
     const made = await createProject({
       slug,
       planDigest,
       projectsRoot,
-      runId: result.generationId,
       signal,
       source,
       home,
       build: async (workspace) => {
         onProgress(`Writing ${files.length} files`);
         for (const { path, content, executable } of files) workspace.write(path, content, { executable });
-        const tree = await stageProject(workspace);
+        const staged = await stageProject(workspace);
         // Asked of Git, before anything can go into a commit.
-        const ignored = await isIgnored(workspace, ".env");
+        const ignored = (await ignoredFiles(workspace, [".env"])).length > 0;
         result.secrets = { exampleFile: ".env.example", ignored, variables: rendered.variables };
         if (!ignored) throw new GenerationProblem("secrets-not-ignored", "The project's .gitignore does not cover .env, where the development secrets go");
         await check(workspace, result.checks, onProgress);
-        return commitProject(workspace, tree);
+        return commitProject(workspace, staged);
       },
     });
     result.destination = { path: made.path, created: true };
     result.commit = made.value;
     result.results = made.results ?? null;
+    result.warnings = [...new Set([...result.warnings, ...made.warnings])];
     return result.warnings.length > 0 ? "generated-with-warnings" : "generated";
   };
 
@@ -211,18 +244,18 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     result.status = await run();
   } catch (error) {
     const { code, message, details } = problemOf(error);
-    result.problem = { code, message: clean(message), details: details.map(clean) };
+    result.problem = { code, message: clean(message), details: details.map(detail) };
     if (error instanceof ProjectError) result.results = error.results ?? null;
   }
   const { results } = result;
   result.checks = result.checks.map((check) => {
     const log = results === null ? null : join(results, `${check.id}.log`);
-    return { ...check, details: check.details.map(clean), log: log !== null && existsSync(log) ? log : null };
+    return { ...check, details: check.details.map(detail), log: log !== null && existsSync(log) ? log : null };
   });
   result.durationMs = Math.round(performance.now() - start);
   if (results !== null) {
     try {
-      writeFileSync(join(results, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
+      writeFileSync(join(results, "result.json"), `${JSON.stringify(result, null, 2)}\n`, { flag: "wx" });
     } catch {
       // A copy for later; the caller has the result itself.
     }

@@ -20,8 +20,8 @@ it a second time. It also creates folders and runs programs, while the planning 
   What all projects share (harness, guard rails, secret handling) is one common template. There are no conditions on the
   framework inside a template file.
 - A scaffold has a version, raised with every change of its templates.
-- `nexora generate <plan.json>` is the command: exit code 0 for a project, 2 when the plan is blocked or its
-  stack is refused, 1 for any other error.
+- `nexora generate <plan.json>` is the command: exit code 0 for a project or a dry run without a problem, 2 when the plan is
+  blocked or its stack is refused, 1 for any other error.
 
 ## Consequences
 + A new framework is its folders and an entry; the pipeline does not change.

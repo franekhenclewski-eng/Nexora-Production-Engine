@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../knowledge/identifiers.js";
-import { digestPlan, ENGINE_VERSION } from "../plan/identity.js";
+import { ENGINE_VERSION } from "../plan/identity.js";
 import { SITE_RUNTIMES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
 import type { Scaffold } from "./scaffold.js";
@@ -31,7 +31,14 @@ export const ProjectMetadataSchema = z.object({
 });
 export type ProjectMetadata = z.infer<typeof ProjectMetadataSchema>;
 
-export function projectMetadata(plan: ProjectPlan, scaffold: Scaffold, { frameworkVersion, generatedAt }: { frameworkVersion: string; generatedAt: string }): ProjectMetadata {
+export interface MetadataFacts {
+  /** digestPlan of the plan. */
+  planDigest: string;
+  frameworkVersion: string;
+  generatedAt: string;
+}
+
+export function projectMetadata(plan: ProjectPlan, scaffold: Scaffold, { planDigest, frameworkVersion, generatedAt }: MetadataFacts): ProjectMetadata {
   const { project, profile, stack } = plan;
   return ProjectMetadataSchema.parse({
     schemaVersion: 1,
@@ -43,7 +50,7 @@ export function projectMetadata(plan: ProjectPlan, scaffold: Scaffold, { framewo
     cmsId: stack.cmsId,
     commerceId: stack.commerceId,
     locales: profile.locales,
-    plan: { schemaVersion: plan.schemaVersion, digest: digestPlan(plan) },
+    plan: { schemaVersion: plan.schemaVersion, digest: planDigest },
     engineVersion: ENGINE_VERSION,
     scaffold: { id: scaffold.id, version: scaffold.version },
     generatedAt,

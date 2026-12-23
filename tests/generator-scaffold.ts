@@ -9,20 +9,21 @@ import type { Scaffold } from "../src/generator/scaffold.js";
 export interface Behaviour {
   /** Checks that fail; "build" also has the checks that need it skipped. */
   fail?: string[];
-  /** Exit code, when it is not to agree with the checks. */
-  exit?: number;
-  /** Text of the result file instead of the result; null writes none. */
-  result?: string | null;
+  /** Null writes no result. */
+  result?: null;
   /** Printed, and kept as the log and the details of the check "build". */
   print?: string;
   /** Never ends by itself. */
   hang?: boolean;
+  /** A message with which it ends before its first check. */
+  crash?: string;
 }
 
 const HARNESS = `
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-const { fail = [], exit, result, print = "", hang = false } = JSON.parse(readFileSync("harness/behaviour.json", "utf8"));
+const { fail = [], result, print = "", hang = false, crash } = JSON.parse(readFileSync("harness/behaviour.json", "utf8"));
 readFileSync("node_modules/test-framework/package.json");
+if (crash) throw new Error(crash);
 mkdirSync(".harness", { recursive: true });
 console.log("harness started", print);
 writeFileSync(".harness/build.log", print);
@@ -34,8 +35,8 @@ else {
   });
   const status = checks.every((check) => check.status === "passed") ? "passed" : "failed";
   const own = JSON.stringify({ schemaVersion: 1, status, startedAt: new Date().toISOString(), node: process.version, checks });
-  if (result !== null) writeFileSync(".harness/result.json", result ?? own);
-  process.exit(exit ?? (status === "passed" ? 0 : 1));
+  if (result !== null) writeFileSync(".harness/result.json", own);
+  process.exit(status === "passed" ? 0 : 1);
 }
 `;
 
@@ -92,7 +93,7 @@ export function writeTemplates(folder: string, files: Readonly<Record<string, st
 /** A scaffold in a new folder: the common files and, over them, `files`. */
 export function testScaffold(folder: string, files: Readonly<Record<string, string | Buffer>> = {}, more: Partial<Scaffold> = {}): Scaffold {
   const templates = [writeTemplates(join(folder, "common"), COMMON_FILES), writeTemplates(join(folder, "own"), { "public/robots.txt": "", ...files })];
-  return { id: "astro", name: "Test", version: 7, frameworkPackage: "test-framework", runtimes: ["static", "server"], templates: () => templates, ...more };
+  return { id: "astro", name: "Test", version: 7, frameworkPackage: "test-framework", runtimes: ["static", "server"], runsAsBuiltOn: [], templates: () => templates, ...more };
 }
 
 export const behaving = (behaviour: Behaviour): Record<string, string> => ({ "harness/behaviour.json": JSON.stringify(behaviour) });

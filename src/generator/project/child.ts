@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readSync, symlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { credentialsIn, KNOWN_FORMATS, loginWithPassword, SETTING_NAMES } from "../../brief/credentials.js";
+import { FORBIDDEN_CHARACTER } from "../../brief/schema.js";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -145,12 +146,14 @@ const SECRET_FORMS: readonly [RegExp, string][] = [
   [setting(`(?<![A-Za-z0-9])[A-Z][A-Z0-9_]{0,64}_(?:${SETTING_NAMES})`, String.raw`[^\s"']{4,}`, "g"), `$1${REDACTED}`],
 ];
 
-/** A text fit for a log or a report: known values and known forms of secrets, colours and control characters taken out. */
+/** What a brief must not contain, wherever it stands. */
+const FORBIDDEN_CHARACTERS = new RegExp(FORBIDDEN_CHARACTER, "gu");
+
+/** A text fit for a log or a report: known values and known forms of secrets, colours, control and invisible characters taken out. */
 export function redact(text: string, secrets: readonly string[]): string {
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
   let clean = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "").replaceAll("\r\n", "\n");
-  // eslint-disable-next-line no-control-regex -- as above
-  clean = clean.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
+  clean = clean.replace(FORBIDDEN_CHARACTERS, "");
   for (const secret of secrets) clean = clean.replaceAll(secret, REDACTED);
   clean = clean.replace(/:\/\/((?:(?!:\/\/)\S){1,2000})/g, (address, rest: string) => {
     const login = loginOf(rest);
@@ -161,6 +164,31 @@ export function redact(text: string, secrets: readonly string[]): string {
   const lines = clean.split("\n");
   for (const { line, last } of credentialsIn(clean.replaceAll(REDACTED, "…"))) lines.fill(REDACTED, line - 1, last);
   return lines.join("\n");
+}
+
+/**
+ * The end of an output as text, whatever its bytes are. When the beginning is left out, the rest of its line is, too: it
+ * may begin in the middle of a secret that is then not recognized.
+ */
+function endOf(output: Buffer, maxBytes: number, cut: boolean): string {
+  const text = output.subarray(-maxBytes).toString("utf8");
+  return cut ? `[the beginning was left out]\n${text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : text.slice(4096)}` : text;
+}
+
+/** The end of a log that a program of a project wrote, not redacted; or why it cannot be read, as a log that is missing says nothing. */
+export function readLog(path: string, maxBytes: number): string {
+  try {
+    const file = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const start = Math.max(0, fstatSync(file).size - maxBytes);
+      const bytes = Buffer.alloc(maxBytes);
+      return endOf(bytes.subarray(0, readSync(file, bytes, 0, maxBytes, start)), maxBytes, start > 0);
+    } finally {
+      closeSync(file);
+    }
+  } catch (error) {
+    return `[the log cannot be read: ${error instanceof Error ? error.message : String(error)}]`;
+  }
 }
 
 export interface ChildResult {
@@ -234,9 +262,7 @@ export function runChild(file: string, args: readonly string[], options: ChildOp
       signal?.removeEventListener("abort", onAbort);
     };
     const finish = (exitCode: number | null, endedBy: NodeJS.Signals | null, note = ""): void => {
-      let text = output.subarray(-maxOutputBytes).toString("utf8");
-      // The first line may begin in the middle of a secret that is then not recognized: it goes.
-      if (cut || output.length > maxOutputBytes) text = `[the beginning was left out]\n${text.includes("\n") ? text.slice(text.indexOf("\n") + 1) : text.slice(4096)}`;
+      const text = endOf(output, maxOutputBytes, cut || output.length > maxOutputBytes);
       done({ ok: reason === "exit" && exitCode === 0, reason, exitCode, signal: endedBy, durationMs: Math.round(performance.now() - started), output: redact(text + note, secrets) });
     };
 

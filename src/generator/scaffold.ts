@@ -16,6 +16,11 @@ export interface Scaffold {
   /** The package in package.json whose version is that of the framework. */
   frameworkPackage: string;
   runtimes: readonly SiteRuntime[];
+  /**
+   * Ids of the hosts with a platform of their own (OWN_PLATFORM_HOSTS) that run its server build as it is, as Vercel runs
+   * Next.js. For the others of them the adapter has to be exchanged.
+   */
+  runsAsBuiltOn: readonly string[];
   /** Folders with the template files; a file of a later folder replaces that of an earlier one. */
   templates(runtime: SiteRuntime): readonly string[];
 }

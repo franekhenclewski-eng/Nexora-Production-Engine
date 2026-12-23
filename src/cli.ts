@@ -19,7 +19,7 @@ export interface CliIo {
   stderr(text: string): void;
 }
 
-/** Exit codes: 0 success / ready plan / project made, 1 any error, 2 the plan is blocked or its stack is refused. */
+/** Exit codes: 0 success / ready plan / project made or a dry run without a problem, 1 any error, 2 the plan is blocked or its stack is refused. */
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_BLOCKED = 2;
@@ -35,7 +35,7 @@ Usage:
       Make a website project from a plan written with "plan --format json --out": install it, check it, commit it.
       It gets the folder <slug> in ~/nexora-projects or --projects-root; nothing that exists is replaced.
       --dry-run checks the plan, the stack and the folder and writes nothing. The report goes to stdout.
-      Exit code 0 when made, 2 when the plan is blocked or its stack is refused, 1 on any other problem.
+      Exit code 0 when made or when a dry run finds no problem, 2 when the plan is blocked or its stack is refused, 1 on any other problem.
   nexora validate <brief>
       Validate a brief and print its project slug. Exit code 0 when valid, 1 when invalid (errors on stderr).
   nexora workflows [--json]

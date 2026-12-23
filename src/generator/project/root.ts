@@ -3,7 +3,7 @@ import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
-import { RESERVED_FOLDER_NAME } from "../../brief/schema.js";
+import { FORBIDDEN_CHARACTER, RESERVED_FOLDER_NAME } from "../../brief/schema.js";
 import { readTextFile } from "../../input/text-file.js";
 import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../../knowledge/identifiers.js";
 
@@ -28,6 +28,8 @@ export type ProjectErrorCode =
   | "DESTINATION_IS_A_LINK"
   | "PATH_INVALID"
   | "LINK_LEAVES_PROJECT"
+  | "FILES_IGNORED"
+  | "FILES_CHANGED"
   | "NOT_COMPLETE"
   | "FILE_SYSTEM"
   | "STOPPED"
@@ -37,16 +39,19 @@ export type ProjectErrorCode =
 /** A project that was not created; nothing that existed was changed. `code` is stable, the message is for people. */
 export class ProjectError extends Error {
   override readonly name = "ProjectError";
+  /** The files or lines it is about, one by one. */
+  readonly details: readonly string[];
   readonly #thrown: unknown;
   constructor(
     readonly code: ProjectErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options: ErrorOptions & { details?: readonly string[] } = {},
     /** Folder with the logs of the run; undefined when it kept none. */
     readonly results?: string,
     thrown?: unknown,
   ) {
     super(message, options);
+    this.details = options.details ?? [];
     this.#thrown = thrown;
   }
 
@@ -78,6 +83,19 @@ export function entryAt(path: string): Stats | undefined {
       throw error;
     }
   });
+}
+
+/**
+ * Where a file of a project stands. Undefined when there is none, and also when a link stands there or on the way: whoever
+ * reads the file would read another one.
+ */
+export function plainFile(project: string, path: string): string | undefined {
+  const at = join(project, path);
+  try {
+    return lstatSync(at).isFile() && realpathSync.native(at) === at ? at : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function ancestorsOf(path: string): string[] {
@@ -136,6 +154,8 @@ export function openProjectsRoot(requested: string | undefined, { create, home =
     }
     exists = false;
   }
+  // It is printed in reports and warnings, where such a character would act on the terminal.
+  if (/[\t\n]/.test(path) || FORBIDDEN_CHARACTER.test(path)) throw new ProjectError("ROOT_INVALID", "The path of the projects folder has a control character or an invisible one");
   // Before anything is written: the real path is judged, so a link into the engine is found, too.
   const above = ancestorsOf(path);
   const engine = above.find(isEngineCheckout);

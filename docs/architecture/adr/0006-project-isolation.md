@@ -19,7 +19,8 @@ Git repository without an error.
   project at any step or leads to nothing.
 - **Programs:** a project's commands get an environment made from an allow list without secrets. Only the install also
   gets the network settings, whose proxy address may hold a password, and it runs no package script.
-- **Repository:** each project gets its own, with `main` and one first commit by the tool, not in the user's name.
+- **Repository:** each project gets its own, with `main` and one first commit by the tool, not in the user's name. The checks
+  see a repository with the files staged, but can write to it, so it is made again before the commit.
 - **Guard rails:** Git hooks that refuse a push to an existing `main` (the first push may create it) and a committed secret,
   deny rules for Claude Code, a CI workflow and a ruleset file for GitHub. They are the project's own; NEXORA's hook and merge gate are not copied.
 - **Client data:** the brief and the plan never go into the project's repository. They stay in the ignored

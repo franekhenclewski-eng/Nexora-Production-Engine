@@ -264,16 +264,17 @@ describe("what a run writes", () => {
     expect(await writing(names)).toEqual(names.map(() => "done"));
   });
 
-  it("never replaces a file, goes through a link or makes two names that differ only in case", async () => {
+  it("never replaces a file, names one twice, goes through a link or makes two names that differ only in case", async () => {
     const outside = join(base, "outside");
     mkdirSync(outside);
     writeFileSync(join(outside, "victim"), "safe");
-    const codes = await writing([METADATA_FILE, "linked/file", "victim", "new", "SRC/other", "src/Pages/a", "src/pages/Index.astro"], ({ path }) => {
+    const codes = await writing(["there", "linked/file", "victim", "new", METADATA_FILE, METADATA_FILE + "/below", "src/pages", "SRC/other", "src/Pages/a", "src/pages/Index.astro"], ({ path }) => {
+      writeFileSync(join(path, "there"), "first");
       symlinkSync(outside, join(path, "linked"));
       symlinkSync(join(outside, "victim"), join(path, "victim"));
       symlinkSync(join(outside, "new"), join(path, "new"));
     });
-    expect(codes).toEqual(["FILE_SYSTEM", "FILE_SYSTEM", "FILE_SYSTEM", "FILE_SYSTEM", "PATH_INVALID", "PATH_INVALID", "PATH_INVALID"]);
+    expect(codes).toEqual([...Array<string>(4).fill("FILE_SYSTEM"), ...Array<string>(6).fill("PATH_INVALID")]);
     expect(tree(outside)).toEqual(["victim safe"]);
   });
 
@@ -583,14 +584,21 @@ describe("a whole project", { timeout: 120_000 }, () => {
     expect(existsSync(join(path, "hook-ran"))).toBe(false);
   });
 
-  it.each<[string, string, RegExp]>([
-    ["a check fails", "echo broken page; exit 1", /verify failed \(exit\):[\s\S]*broken page/],
-    ["a check changes a file", "echo '{}' > package.json", /changed generated files[\s\S]* M package\.json/],
-    ["a check leaves a file that is not ignored", "echo x > report.txt", /left files that \.gitignore does not cover:\n\?\? report\.txt/],
-    ["a check changes a file and stages it", "echo '{}' > package.json; echo x > report.txt; git add package.json report.txt", /changed generated files[\s\S]*\nM\tpackage\.json\nA\treport\.txt/],
-    ["a check leaves a file and has Git not show such files", "git config status.showUntrackedFiles no; echo x > report.txt", /\?\? report\.txt/],
-  ])("is not made when %s", async (_name, check, reason) => {
-    expect((await refusal(make("acme", async (workspace) => (scaffold(workspace, check), whole(workspace))))).message).toMatch(reason);
+  it("is not made when a check fails", async () => {
+    const error = await refusal(make("acme", async (workspace) => (scaffold(workspace, "echo broken page; exit 1"), whole(workspace))));
+    expect(error.message).toMatch(/verify failed \(exit\):[\s\S]*broken page/);
+    expect(existsSync(join(root, "acme"))).toBe(false);
+  });
+
+  it.each<[string, string, string]>([
+    ["changes a file", "echo '{}' > package.json", "changed: package.json"],
+    ["leaves a file that is not ignored", "echo x > report.txt", "left: report.txt"],
+    ["changes a file and stages it", "echo '{}' > package.json; git add package.json", "changed: package.json"],
+    ["leaves a file and stages it", "echo x > report.txt; git add report.txt", "left: report.txt"],
+    ["leaves a file and has Git not show such files", "git config status.showUntrackedFiles no; echo x > report.txt", "left: report.txt"],
+  ])("is not made when a check %s", async (_name, check, detail) => {
+    const error = await refusal(make("acme", async (workspace) => (scaffold(workspace, check), whole(workspace))));
+    expect(error).toMatchObject({ code: "FILES_CHANGED", details: [detail] });
     expect(existsSync(join(root, "acme"))).toBe(false);
   });
 
@@ -607,7 +615,7 @@ describe("a whole project", { timeout: 120_000 }, () => {
       await commitProject(watched, await stageProject(watched));
     });
     expect(environments.length).toBeGreaterThan(5);
-    for (const env of environments) expect(env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+    for (const env of environments) expect(env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1", XDG_CONFIG_HOME: "/dev/null" });
   });
 
   it("says which signal ended Git", async () => {
@@ -622,12 +630,12 @@ describe("a whole project", { timeout: 120_000 }, () => {
       writeFileSync(join(workspace.path, "src/a.ts"), "");
       return whole(workspace);
     });
-    expect((await refusal(failed)).message).toMatch(/\?\? src\/a\.ts/);
+    expect((await refusal(failed)).details).toEqual(["left: src/a.ts"]);
   });
 
   it("is not made when its own .gitignore hides a file the scaffold wrote", async () => {
     const error = await refusal(make("acme", async (workspace) => (scaffold(workspace), workspace.write(".harness/kept.ts", ""), stageProject(workspace))));
-    expect(error.message).toMatch(/git add failed[\s\S]*\.harness/);
+    expect(error).toMatchObject({ code: "FILES_IGNORED", details: [".harness/kept.ts"] });
   });
 
   it("cannot write to another project or to this repository, whatever the engine's environment points to", async () => {

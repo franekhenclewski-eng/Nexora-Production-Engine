@@ -22,7 +22,7 @@ export const MAX_NOTES_LENGTH = 20000;
  * sequence (after a pictograph or skin-tone modifier, optionally with U+FE0F, and before a
  * pictograph), so emoji such as "👩‍💻" still pass.
  */
-const FORBIDDEN_CHARACTER =
+export const FORBIDDEN_CHARACTER =
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
   /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D|\u200D(?!\p{Extended_Pictographic})/u;
 

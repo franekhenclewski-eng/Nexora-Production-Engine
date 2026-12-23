@@ -29,6 +29,13 @@ interface Manifest {
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
+/** Paths of the files below a template folder, with "/". Every file counts, so a test compares them with what Git tracks. */
+export function templateFiles(folder: string): string[] {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join("/"));
+}
+
 /** The text with its one occurrence of `literal` replaced; by a function, as "$&" in a string would be read as a pattern. */
 function replaceOnce(text: string, literal: string, replacement: string): string {
   if (text.split(literal).length !== 2) throw new Error(`The template must hold this text exactly once: ${literal}`);
@@ -42,12 +49,7 @@ function replaceOnce(text: string, literal: string, replacement: string): string
 export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, profile: { locales }, stack: { runtime } }: ProjectPlan): RenderedScaffold {
   const files = new Map<string, string | Buffer>();
   for (const folder of scaffold.templates(runtime)) {
-    for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      const source = join(entry.parentPath, entry.name);
-      const path = relative(folder, source).split(sep).join("/");
-      files.set(STORED_AS.get(path) ?? path, readFileSync(source));
-    }
+    for (const path of templateFiles(folder)) files.set(STORED_AS.get(path) ?? path, readFileSync(join(folder, path)));
   }
   const read = (path: string): string => {
     const content = files.get(path);

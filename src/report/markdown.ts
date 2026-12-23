@@ -108,6 +108,11 @@ export function table(headers: string[], rows: Cell[][]): string[] {
   ];
 }
 
+/** The first lines of a list and, when there are more, how many. */
+export function firstOf(lines: readonly string[], max: number): string[] {
+  return [...lines.slice(0, max), ...(lines.length > max ? [`and ${lines.length - max} more`] : [])];
+}
+
 export function bullets(items: string[], empty: string): string[] {
   return items.length > 0 ? items.map((item) => `- ${inline(item)}`) : [`_${empty}_`];
 }

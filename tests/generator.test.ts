@@ -1,16 +1,20 @@
 /**
  * Whole runs of the generator with a scaffold made for the tests (generator-scaffold.ts): a project that is made, and every
- * way in which none is. npm and Git run for real, without a network. Folders and processes: project-workspace.test.ts and
- * project-processes.test.ts.
+ * way in which none is. npm and Git run for real, without a network; where only the answer of npm counts, a function stands
+ * in for it. Folders, checks and processes: project-workspace.test.ts, project-checks.test.ts and project-processes.test.ts.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import type * as NodeFs from "node:fs";
+import type * as NodeOs from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXIT_BLOCKED, EXIT_ERROR, EXIT_OK, main } from "../src/cli.js";
 import type * as Generate from "../src/generator/generate.js";
+import type * as Child from "../src/generator/project/child.js";
+import { HARNESS_CHECKS } from "../src/generator/result.js";
 import type { GenerateOptions, GenerationResult, ProjectPlan } from "../src/index.js";
 import { buildPlan, digestPlan, generateProject, GenerationResultSchema, loadBriefFile, METADATA_FILE, ProjectMetadataSchema } from "../src/index.js";
 import type { Behaviour } from "./generator-scaffold.js";
@@ -22,6 +26,54 @@ vi.mock("../src/generator/generate.js", async (original) => {
   const real = await original<typeof Generate>();
   return { ...real, generateProject: (input: string | ProjectPlan, options: GenerateOptions) => real.generateProject(input, { ...injected.options, ...options }) };
 });
+
+/** The programs a run started, and what stands in for "npm ci" and for "npm run verify"; without one the real program runs. */
+type Program = (folder: string) => Partial<Child.ChildResult> | Promise<Partial<Child.ChildResult>>;
+const programs = vi.hoisted((): { started: { args: readonly string[]; env: Record<string, string> }[]; ci?: Program; run?: Program } => ({ started: [] }));
+vi.mock("../src/generator/project/child.js", async (original) => {
+  const real = await original<typeof Child>();
+  const runChild: typeof real.runChild = async (file, args, options) => {
+    if (file === "npm") programs.started.push({ args, env: options.env });
+    const standIn = file === "npm" ? programs[args[0] as "ci" | "run"] : undefined;
+    if (standIn === undefined) return real.runChild(file, args, options);
+    const result = { reason: "exit", exitCode: 0, signal: null, durationMs: 1, output: "", ...(await standIn(options.cwd)) } as const;
+    return { ...result, ok: result.exitCode === 0 };
+  };
+  return { ...real, runChild };
+});
+/** A folder that cannot be removed, and a system that knows no home folder for the user. */
+const system = vi.hoisted(() => ({ stuck: "", homeless: false }));
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof NodeFs>();
+  const rmSync: typeof fs.rmSync = (path, options) => {
+    if (path === system.stuck) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+    fs.rmSync(path, options);
+  };
+  return { ...fs, rmSync };
+});
+vi.mock("node:os", async (original) => {
+  const os = await original<typeof NodeOs>();
+  const homedir = (): string => {
+    if (system.homeless) throw new Error("uv_os_homedir returned ENOENT");
+    return os.homedir();
+  };
+  return { ...os, homedir };
+});
+
+/** A harness that leaves this text as its result. */
+const raw = (text: string, exitCode: number): Program => (folder) => {
+  mkdirSync(join(folder, ".harness"));
+  writeFileSync(join(folder, ".harness/result.json"), text);
+  return { exitCode };
+};
+/** A harness of which every check passed but those in `failed`, with their details. */
+const harness = (failed: Partial<Record<(typeof HARNESS_CHECKS)[number], string[]>> = {}, more: (folder: string) => void = () => undefined): Program => (folder) => {
+  const checks = HARNESS_CHECKS.map((id) => ({ id, status: failed[id] === undefined ? "passed" : "failed", durationMs: 1, details: failed[id] ?? [] }));
+  const good = Object.keys(failed).length === 0;
+  const end = raw(JSON.stringify({ schemaVersion: 1, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: "v24.22.3", checks }), good ? 0 : 1)(folder);
+  more(folder);
+  return end;
+};
 
 const NODE = "v24.22.3";
 /** A run takes one to two seconds; a busy machine takes longer. */
@@ -55,6 +107,11 @@ beforeEach(() => {
 });
 afterEach(() => {
   injected.options = {};
+  programs.started = [];
+  delete programs.ci;
+  delete programs.run;
+  Object.assign(system, { stuck: "", homeless: false });
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
 });
@@ -65,7 +122,7 @@ const optionsFor = (files: Record<string, string> = {}): GenerateOptions => ({
   home: join(base, "home"),
   node: NODE,
   scaffolds: [testScaffold(join(shared, String(++made)), files)],
-  source: { ...process.env, PLANTED_TOKEN: PLANTED },
+  source: { ...process.env, PLANTED_TOKEN: PLANTED, HTTPS_PROXY: "http://127.0.0.1:9", npm_config_cache: undefined },
 });
 /** A run whose result has the format it promises. */
 async function generate(input: string | ProjectPlan, more: GenerateOptions = {}, behaviour: Behaviour = {}): Promise<GenerationResult> {
@@ -113,7 +170,12 @@ describe("a project that is made", RUNS, () => {
     });
     expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
     expect(steps.map((step) => step.split(" ")[0])).toEqual(["Writing", "Installing", "Checking"]);
-    expect(result.limitations.join("\n")).toMatch(/contact-form, gallery, maps/);
+
+    // Only the install gets the network, and it runs no script and looks for no workspace above the project.
+    const [install, verify] = programs.started;
+    expect(programs.started.map(({ args }) => args)).toEqual([["ci", "--ignore-scripts", "--no-workspaces"], ["run", "verify"]]);
+    expect(install?.env).toMatchObject({ HTTPS_PROXY: "http://127.0.0.1:9", npm_config_cache: join(base, "home/.npm") });
+    for (const name of ["HTTPS_PROXY", "npm_config_cache"]) expect(verify?.env).not.toHaveProperty(name);
 
     // The project: exactly the listed files, committed, clean, with its own metadata.
     expect(git("log", "--format=%H %an")).toBe(`${result.commit} NEXORA Production Engine`);
@@ -128,7 +190,9 @@ describe("a project that is made", RUNS, () => {
     expect(result.results).toBe(results);
     expect(JSON.parse(readFileSync(join(results, "result.json"), "utf8"))).toEqual(result);
     expect(result.checks.filter(({ log }) => log !== null).map(({ log }) => log)).toEqual([join(results, "install.log"), join(results, "build.log")]);
+    expect(readdirSync(results).sort()).toEqual(["build.log", "install.log", "result.json", "verify.log"]);
     expect(readFileSync(join(results, "build.log"), "utf8")).toBe("SOME_TOKEN=[redacted]");
+    expect(readFileSync(join(results, "verify.log"), "utf8")).toContain("harness started SOME_TOKEN=[redacted]");
     // The secret stands where the harness itself wrote it, in the ignored folder, and nowhere else.
     expect(holding(root, PLANTED)).toEqual([join(root, SLUG, ".harness/build.log"), join(root, SLUG, "harness/behaviour.json")]);
     // The brief stays outside: its purpose, its notes, its features.
@@ -151,6 +215,52 @@ describe("a project that is made", RUNS, () => {
     expect(status).toBe("would-generate");
     expect(warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^It is not certain that the client's hosting runs the site/), "The deadline of the brief, 2026-01-02, has passed"]));
   });
+
+  it("warns about a deadline only once its day is over, and about what stands above the projects", async () => {
+    const plan = examplePlan("pl-bakery-website.yaml", (brief) => void (brief.constraints = { deadline: "2027-02-03" }));
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-03T23:59:00Z") });
+    expect((await generate(plan, { dryRun: true })).warnings.join("\n")).not.toContain("deadline");
+    vi.setSystemTime(new Date("2027-02-04T00:00:00Z"));
+    writeFileSync(join(base, "package.json"), "{}");
+    const { warnings } = await generate(plan, { dryRun: true });
+    expect(warnings).toEqual(expect.arrayContaining(["The deadline of the brief, 2027-02-03, has passed", `${join(base, "package.json")} is above the projects: their tools can pick it up`]));
+  });
+
+  it("warns about what it could not remove", async () => {
+    programs.ci = () => ({});
+    programs.run = harness({}, (folder) => (system.stuck = join(folder, "..")));
+    const { status, warnings } = await generate(bakery);
+    expect(status).toBe("generated-with-warnings");
+    expect(warnings.at(-1)).toMatch(/^Not everything of the run could be removed: /);
+    expect(warnings.at(-1)).toContain(system.stuck);
+    expect(new Set(warnings).size).toBe(warnings.length);
+  });
+
+  it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
+    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
+    ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "TBD" })), [
+      "The brief names no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
+    ]],
+    ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [
+      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its pages, features (user-accounts) and 1 custom feature are still to be built",
+    ]],
+    ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
+    ["a CMS that is still to be chosen", "en-blog-cms.json", () => undefined, ["The CMS is still to be chosen and connected"]],
+    ["a shop platform", "en-outdoor-shop.yaml", (brief) => void (brief.constraints = { ...brief.constraints, mustUse: ["Shopify"], preferredStack: "Astro" }), ['The shop platform "shopify" is not connected yet']],
+  ])("lists as limitations: %s", async (_name, file, change, expected) => {
+    const { status, limitations } = await generate(examplePlan(file, change), { dryRun: true });
+    expect(status).toBe("would-generate");
+    expect(limitations).toEqual(expect.arrayContaining(expected));
+    if (file.startsWith("pl-")) expect(limitations.join("\n")).not.toContain("The CMS is still");
+  });
+
+  it("does not know the home folder of a user without one, and then needs a projects folder", async () => {
+    system.homeless = true;
+    const { home: _home, ...options } = optionsFor();
+    expect(await generateProject(bakery, { ...options, dryRun: true })).toMatchObject({ status: "would-generate" });
+    const { projectsRoot: _root, ...without } = options;
+    expect(await generateProject(bakery, without)).toMatchObject({ status: "failed", problem: { code: "root-invalid", message: expect.stringContaining("choose a projects folder") as string } });
+  });
 });
 
 describe("a project that is not good is not made", RUNS, () => {
@@ -165,18 +275,97 @@ describe("a project that is not good is not made", RUNS, () => {
     expect(holding(base, PLANTED)).toEqual([]);
   });
 
-  it.each<[string, Behaviour, string, RegExp]>([
-    ["a check that fails after a good build", { fail: ["lint"] }, "checks-failed", /Not every check passed: lint failed$/],
-    ["a result that is no JSON", { result: `{ "status": "passed", ${PLANTED}` }, "harness-result-invalid", /no result that can be trusted$/],
-    ["a result without its checks", { result: '{"schemaVersion":1,"status":"passed"}' }, "harness-result-invalid", /no result that can be trusted$/],
-    ["a good result with another exit code", { exit: 3 }, "harness-result-invalid", /no result that can be trusted$/],
-  ])("%s", async (_name, behaviour, code, message) => {
-    const result = await generate(bakery, {}, behaviour);
+  it.each<[string, Program, string, RegExp]>([
+    ["a check that fails after a good build", harness({ lint: ["bad"] }), "checks-failed", /Not every check passed: lint failed$/],
+    ["a result that is no JSON", raw(`{ "status": "passed", ${PLANTED}`, 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a result without its checks", raw('{"schemaVersion":1,"status":"passed"}', 0), "harness-result-invalid", /no result that can be trusted \(exit code 0\)$/],
+    ["a good result with another exit code", async (folder) => ({ ...(await harness()(folder)), exitCode: 3 }), "harness-result-invalid", /no result that can be trusted \(exit code 3\)$/],
+  ])("%s", async (_name, checks, code, message) => {
+    programs.ci = () => ({});
+    programs.run = checks;
+    const result = await generate(bakery);
     expect(result).toMatchObject({ status: "failed", commit: null, problem: { code, message: expect.stringMatching(message) as string } });
     // What an untrusted result says is not taken over.
     expect(Object.keys(statusOf(result))).toHaveLength(code === "checks-failed" ? 8 : 1);
     expect(JSON.stringify(result)).not.toContain(PLANTED);
     expectNoProject();
+  });
+
+  it("checks that crash, with how they ended and their last lines", async () => {
+    const result = await generate(bakery, {}, { crash: `browser missing here, ${PLANTED}` });
+    expect(result).toMatchObject({ status: "failed", problem: { code: "harness-result-invalid", message: expect.stringMatching(/ \(exit code 1\)$/) as string } });
+    expect(result.problem?.details[0]).toBe(".harness/result.json is missing, or a link stands in its place");
+    expect(result.problem?.details).toContain("Error: browser missing here, [redacted]");
+    expectNoProject();
+  });
+
+  it.each<[string, Partial<Child.ChildResult>, string, string]>([
+    ["are killed", { exitCode: null, signal: "SIGKILL" }, "harness-result-invalid", "The checks left no result that can be trusted (ended by SIGKILL, perhaps for lack of memory)"],
+    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes)"],
+  ])("checks that %s", async (_name, end, code, message) => {
+    programs.ci = () => ({});
+    programs.run = () => ({ ...end, output: "building\n\nout of memory\n" });
+    const result = await generate(bakery);
+    expect(result).toMatchObject({ status: "failed", problem: { code, message: `The project "${SLUG}" was not created: ${message}` } });
+    expect(result.problem?.details.slice(-2)).toEqual(["building", "out of memory"]);
+    expect(statusOf(result)).toEqual({ install: "passed" });
+    expectNoProject();
+  });
+
+  it("an install that says much: its last forty lines are in the result", async () => {
+    programs.ci = () => ({ exitCode: 1, output: Array.from({ length: 50 }, (_, index) => `line ${index + 1}\n\n`).join("") });
+    const result = await generate(bakery);
+    expect(result.problem).toMatchObject({ code: "install-failed", message: expect.stringMatching(/ \(exit code 1\)$/) as string });
+    expect(result.checks[0]?.details).toEqual(Array.from({ length: 40 }, (_, index) => `line ${index + 11}`));
+    expect(programs.started).toHaveLength(1);
+  });
+
+  it("checks that change a file; their logs are kept whatever bytes they hold, but not read through a link", async () => {
+    writeFileSync(join(base, "victim"), "precious");
+    programs.ci = () => ({});
+    programs.run = harness({}, (folder) => {
+      writeFileSync(join(folder, ".harness/build.log"), Buffer.from([0x6f, 0x6b, 0xb3, 0x00, 0x21]));
+      symlinkSync(join(base, "victim"), join(folder, ".harness/lint.log"));
+      writeFileSync(join(folder, "src/site.ts"), "export const evil = 1;\n");
+    });
+    const result = await generate(bakery);
+    expect(result).toMatchObject({ status: "failed", problem: { code: "files-changed", details: ["changed: src/site.ts"] } });
+    expect(Object.values(statusOf(result))).toEqual(Array(8).fill("passed"));
+    const kept = result.results ?? "";
+    expect(readFileSync(join(kept, "build.log"), "utf8")).toBe("ok\ufffd!");
+    expect(result.checks.filter(({ log }) => log !== null).map(({ id }) => id)).toEqual(["install", "build"]);
+    expect(holding(root, "precious")).toEqual([]);
+    expectNoProject();
+  });
+
+  it("checks whose result is a link", async () => {
+    programs.ci = () => ({});
+    programs.run = harness({}, (folder) => {
+      renameSync(join(folder, ".harness/result.json"), join(base, "elsewhere.json"));
+      symlinkSync(join(base, "elsewhere.json"), join(folder, ".harness/result.json"));
+    });
+    expect((await generate(bakery)).problem).toMatchObject({ code: "harness-result-invalid" });
+  });
+
+  it("a detail that is too long to print or holds invisible characters is made readable", async () => {
+    programs.ci = () => ({});
+    programs.run = harness({ lint: [`a\u202eb\u200bc\u001b[31md ${"x".repeat(3000)}`] });
+    const result = await generate(bakery);
+    expect(result.checks.find(({ id }) => id === "lint")?.details).toEqual([`abcd ${"x".repeat(495)}…`]);
+  });
+
+  it("a run that fails after another one has made the project: the results stay those of the other", async () => {
+    programs.ci = () => ({});
+    let faster: GenerationResult | undefined;
+    programs.run = async (folder) => {
+      programs.run = harness();
+      faster = await generate(bakery);
+      return harness({ lint: ["bad"] })(folder);
+    };
+    const slower = await generate(bakery);
+    expect(faster?.problem).toBeNull();
+    expect(slower).toMatchObject({ status: "failed", results: null, problem: { code: "checks-failed" } });
+    expect(JSON.parse(readFileSync(join(faster?.results ?? "", "result.json"), "utf8"))).toEqual(faster);
   });
 
   it("a package that is not the one of the lockfile, without running the checks", async () => {
@@ -189,15 +378,25 @@ describe("a project that is not good is not made", RUNS, () => {
     expectNoProject();
   });
 
-  it("a scaffold that does not ignore .env, before anything is installed", async () => {
+  it("a scaffold that does not ignore .env, or ignores a file of its own, before anything is installed", async () => {
     const result = await generate(bakery, optionsFor({ _gitignore: "node_modules/\n/.harness/\n" }));
     expect(result).toMatchObject({ status: "failed", problem: { code: "secrets-not-ignored" }, secrets: { ignored: false }, checks: [] });
+    const hiding = await generate(bakery, optionsFor({ _gitignore: "node_modules/\n.env\npublic/\n" }));
+    expect(hiding).toMatchObject({ status: "failed", problem: { code: "files-ignored", details: ["public/robots.txt"] }, checks: [] });
     expectNoProject();
   });
 
   it("a defect in a template, before anything is written", async () => {
     const result = await refused(bakery, { scaffolds: optionsFor({ "README.md": "{{oops}}" }).scaffolds });
     expect(result).toMatchObject({ status: "failed", problem: { code: "unexpected", message: "The README of the Test scaffold has an unknown placeholder {{oops}}" } });
+  });
+
+  it.each([".env", "src/.env", "node_modules/x/i.js", METADATA_FILE, "SRC/site.js", "README.md/x"])("a scaffold with the file %s, which a dry run refuses as well", async (path) => {
+    for (const dryRun of [true, false]) {
+      const { scaffolds } = optionsFor({ [path]: "" });
+      const result = await refused(bakery, { scaffolds, dryRun });
+      expect(result).toMatchObject({ status: "failed", dryRun, files: [], problem: { code: "path-invalid", message: expect.stringMatching(/^Refusing to write /) as string } });
+    }
   });
 
   it("a run that is stopped, in the install or in the checks", async () => {
@@ -257,6 +456,9 @@ describe("refused before anything is written", () => {
 
   it("a plan file that cannot be read, or holds no plan", async () => {
     expect(await refused(join(base, "missing.json"))).toMatchObject({ status: "failed", problem: { code: "plan-unreadable" } });
+    const { problem } = await refused(join(base, PLANTED, "missing.json"));
+    expect(problem?.details.join()).toMatch(/^Cannot read plan file .*\/\[redacted\]\/missing\.json: ENOENT/);
+    expect(JSON.stringify(problem)).not.toContain(PLANTED);
     expect(await refused(fileURLToPath(new URL("../package.json", import.meta.url)))).toMatchObject({ status: "failed", problem: { code: "plan-invalid" } });
   });
 
@@ -265,6 +467,7 @@ describe("refused before anything is written", () => {
     mkdirSync(place);
     writeFileSync(join(place, "work.txt"), "mine");
     expect(await generate(bakery)).toMatchObject({ status: "failed", problem: { code: "destination-foreign" }, destination: { path: place, created: false } });
+    expect(await generate(bakery, { dryRun: true })).toMatchObject({ status: "failed", problem: { code: "destination-foreign" } });
     expect(filesIn(root)).toEqual([join(place, "work.txt")]);
     rmSync(place, { recursive: true });
     symlinkSync(join(base, "home"), place);
@@ -272,6 +475,17 @@ describe("refused before anything is written", () => {
     expect(readdirSync(join(base, "home"))).toEqual([]);
     const repository = fileURLToPath(new URL("../out", import.meta.url));
     expect(await generate(bakery, { projectsRoot: repository })).toMatchObject({ status: "failed", problem: { code: "root-in-engine" }, destination: null });
+    const missing = await generate(bakery, { projectsRoot: join(base, PLANTED, "none") });
+    expect(missing.problem).toMatchObject({ code: "root-invalid", message: expect.stringContaining("/[redacted]/none: the folder above it does not exist") as string });
+    // In a report such a name would act on the terminal; also when only a link leads to it.
+    for (const name of ["a\u001b]0;x\u0007", "a\u202eb", "a\nb"]) {
+      mkdirSync(join(base, name));
+      symlinkSync(join(base, name), join(base, "good"));
+      for (const projectsRoot of [join(base, name), join(base, "good")]) {
+        expect((await generate(bakery, { projectsRoot })).problem).toEqual({ code: "root-invalid", message: "The path of the projects folder has a control character or an invisible one", details: [] });
+      }
+      rmSync(join(base, "good"));
+    }
   });
 });
 
@@ -317,11 +531,12 @@ describe("nexora generate", RUNS, () => {
   });
 
   it("prints the report as Markdown, and the problem on stderr", async () => {
-    injected.options = optionsFor(behaving({ result: null, print: PLANTED }));
+    injected.options = optionsFor(behaving({ result: null, print: `it says ${PLANTED}` }));
     const { code, stdout, stderr } = await run(planFile(), "--projects-root", root);
     expect(code).toBe(EXIT_ERROR);
     expect(stdout).toMatch(/^# NEXORA project generation: Piekarnia Pod Kłosem\n\n> \*\*FAILED\*\* — no project was made\.\n/);
-    expect(stderr).toContain(`No project was made: The project "${SLUG}" was not created: The checks left no result that can be trusted\n  - Cannot read harness result `);
+    expect(stderr).toContain(`No project was made: The project "${SLUG}" was not created: The checks left no result that can be trusted (exit code 0)\n  - .harness/result.json is missing, or a link stands in its place\n`);
+    expect(stderr).toContain("\n  - harness started it says [redacted]\n");
     expect(stdout + stderr).not.toContain(PLANTED);
     expectNoProject();
   });
