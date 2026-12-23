@@ -2,7 +2,7 @@
  * Import boundaries of src/ (Part I finding 031): src/knowledge/ and src/input/ are leaves, and neither files nor
  * directories import each other in a loop, type-only imports included. A new shared table goes into src/knowledge/, not
  * into a consumer.
- * The generator (src/generator/, ADR-0005) reads a plan and never plans, so it reaches only the modules listed below.
+ * The generator (src/generator/, ADR-0005) reads a plan and never plans, so it imports only the modules listed below.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -14,11 +14,27 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 type Edge = readonly [from: string, to: string];
 
 const slashed = (path: string): string => path.split(sep).join("/");
-const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".ts")).map(slashed);
+
+/** The modules a source text imports or re-exports, in any form. Read from the syntax tree: ts.preProcessFile misses some. */
+function importsOf(text: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    let target: ts.Node | undefined;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) target = node.moduleSpecifier;
+    else if (ts.isExternalModuleReference(node)) target = node.expression;
+    else if (ts.isImportTypeNode(node)) target = ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
+    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require"))
+      target = node.arguments[0];
+    if (target && ts.isStringLiteralLike(target)) found.push(target.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("source.ts", text, ts.ScriptTarget.Latest, true));
+  return found;
+}
+
+const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((path) => /\.[cm]?tsx?$/.test(path)).map(slashed);
 const edges: Edge[] = files.flatMap((from) =>
-  ts
-    .preProcessFile(readFileSync(join(SRC, from), "utf8"), true, true)
-    .importedFiles.map(({ fileName }) => fileName)
+  importsOf(readFileSync(join(SRC, from), "utf8"))
     .filter((name) => name.startsWith("."))
     .map((name): Edge => [from, slashed(relative(SRC, join(SRC, dirname(from), name))).replace(/\.js$/, ".ts")]),
 );
@@ -42,7 +58,7 @@ function inLoops(graph: readonly Edge[]): string[] {
   return [...new Set(graph.map(([from]) => from))].filter((node) => reachable(node).has(node)).sort();
 }
 
-/** What the generator may import besides itself: no planning step, and no repository tooling (github/, quality/). */
+/** What the generator may import besides itself: no planning step, and no repository tooling (github/, quality/). In plan/ that is buildPlan. */
 const GENERATOR_MAY_IMPORT = new Set(["generator", "plan", "knowledge", "input", "report", "brief", "types.ts"]);
 const MAY_IMPORT_GENERATOR = new Set(["generator", "cli.ts", "index.ts"]);
 
@@ -50,13 +66,34 @@ const MAY_IMPORT_GENERATOR = new Set(["generator", "cli.ts", "index.ts"]);
 const acrossGeneratorBoundary = (graph: readonly Edge[]): Edge[] =>
   graph.filter(
     ([from, to]) =>
-      (directory(from) === "generator" && !GENERATOR_MAY_IMPORT.has(directory(to))) ||
+      (directory(from) === "generator" && (!GENERATOR_MAY_IMPORT.has(directory(to)) || to === "plan/build.ts")) ||
       (directory(to) === "generator" && !MAY_IMPORT_GENERATOR.has(directory(from))),
   );
 
 describe("import boundaries of src/", () => {
-  it("reads the imports, type-only ones included", () => {
+  it("reads every form of import in a source text", () => {
+    const text = [
+      'import a from "./a.js";',
+      'import type { B } from "./b.js";',
+      'import "./c.js";',
+      'export { d } from "./d.js";',
+      'export * from "./e.js";',
+      'export * as f from "./f.js";',
+      'export type * from "./g.js";',
+      'import h = require("./h.js");',
+      "const TICK = /`/;",
+      'type I = import("./i.js").I;',
+      'const j = () => import("./j.js");',
+      'const k = require("./k.js");',
+      '// import l from "./l.js";',
+      "const m = 'import m from \"./m.js\"';",
+    ].join("\n");
+    expect(importsOf(text)).toEqual("abcdefghijk".split("").map((name) => `./${name}.js`));
+  });
+
+  it("reads the imports of src/, type-only ones included", () => {
     expect(files.length).toBeGreaterThan(30);
+    expect(files.filter((path) => !path.endsWith(".ts"))).toEqual([]);
     expect(edges).toContainEqual(["types.ts", "brief/schema.ts"]);
     expect(edges.filter(([, to]) => !files.includes(to))).toEqual([]);
   });
@@ -95,6 +132,7 @@ describe("import boundaries of src/", () => {
       ["generator/stack.ts", "stack/select.ts"],
       ["generator/generate.ts", "analysis/gaps.ts"],
       ["generator/generate.ts", "workflows/planner.ts"],
+      ["generator/generate.ts", "plan/build.ts"],
       ["generator/project/git.ts", "github/merge-readiness.ts"],
       ["generator/report.ts", "quality/graphify-ledger.ts"],
       ["generator/generate.ts", "cli.ts"],
