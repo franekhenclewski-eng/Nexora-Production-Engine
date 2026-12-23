@@ -90,6 +90,18 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
     expect(refused(texts)).toEqual([]);
   });
 
+  it("asks for .env in the .gitignore, not in the ignore file of this clone", () => {
+    expect(refused([])).toEqual([]);
+    mkdirSync(join(folder, ".git/info"), { recursive: true });
+    writeFileSync(join(folder, ".git/info/exclude"), ".env*\n");
+    for (const ignored of ["node_modules/\n", ".env*\n!.env\n"]) {
+      writeFileSync(join(folder, ".gitignore"), ignored);
+      const { stderr, status } = runIn(folder, process.execPath, ["harness/project.ts", "--staged"]);
+      expect(status).toBe(1);
+      expect(stderr).toMatch(/\.gitignore must cover \.env$/m);
+    }
+  });
+
   it("leaves the repository alone whose hook runs these tests", () => {
     const other = mkdtempSync(join(tmpdir(), "other-"));
     writeFileSync(join(other, "a.txt"), "a");

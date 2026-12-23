@@ -107,7 +107,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on a good page and on two that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on two good pages and on three that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -117,6 +117,8 @@ const bodies = {
   "/good": "<body>",
   "/wide": '<body><div style="width: 2000px">x</div>',
   "/hidden": '<body style="overflow-x: hidden"><div style="width: 2000px">x</div>',
+  "/both": '<style>html, body { overflow-x: hidden }</style><body><div style="width: 2000px">x</div>',
+  "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
 const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
 const server = createServer(({ url }, response) => response.setHeader("content-type", "text/html").end(head + bodies[url]));
@@ -125,13 +127,20 @@ server.listen(0, "127.0.0.1", async () => {
   console.log(problems.map((problem) => problem.split(" px:")[0]).join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+
+/** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
+const PAGES = `
+import { startSite } from "./harness/site.ts";
+const { pages } = await startSite();
+console.log(pages.includes("/"));
+process.exit();`;
 
 /**
  * Clones the project, removes it, and does in the clone what its README says. A filled .env lies there, whose value no command
  * may print or write.
  */
-function checkClone(project: string, clone: string): string[] {
+function checkClone(project: string, clone: string, variant: string): string[] {
   const steps: [string, string[], string][] = [
     ["git", ["clone", "--quiet", project, clone], base],
     ["npm", ["run", "setup"], clone],
@@ -147,11 +156,16 @@ function checkClone(project: string, clone: string): string[] {
       writeFileSync(join(clone, ".env"), `CONTENT_TOKEN=${SECRET}\n`);
     }
   }
-  // The logs of the harness and what the build has written.
-  const holding = run("grep", ["-rlF", "--exclude-dir=node_modules", "--exclude-dir=.git", "--exclude=.env", SECRET, "."], clone);
-  if (holding.status !== 1) return [`in a clone, a value of .env stands in:\n${holding.output}`];
+  // The logs of the harness and what the build has written. The cache of Vitest, which Git ignores, holds the variables of Astro.
+  const holding = run("grep", ["-rlF", SECRET, "."], clone).output.trim().split("\n").filter((file) => !file.startsWith("./node_modules/"));
+  if (holding.join() !== "./.env") return [`in a clone, a value of .env stands in:\n${holding.join("\n")}`];
   const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
   if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
+  if (variant === "astro static") {
+    mkdirSync(join(clone, "dist/client"));
+    const started = run(process.execPath, ["--input-type=module", "--eval", PAGES], clone);
+    if (started.stdout.trim() !== "true") return [`a folder dist/client hides the pages from the checks:\n${lastLines(started.output)}`];
+  }
   return [];
 }
 
@@ -194,7 +208,8 @@ for (const { name, planPath, plan } of planned) {
     row.problems.push(`nexora generate ended with ${exitCode}:\n${result === undefined ? lastLines(output) : [result.problem?.message, ...(details ?? [])].join("\n")}`);
   }
   if (existsSync(project) === blocked) row.problems.push(blocked ? "a blocked plan has made a folder" : "there is no project");
-  if (result !== undefined) {
+  if (result === undefined) row.problems.push("nexora generate printed no result");
+  else {
     row.status = result.status;
     row.frameworkVersion = result.stack?.frameworkVersion ?? null;
     row.checks = Object.fromEntries(result.checks.map(({ id, status, durationMs }) => [id, status === "passed" ? durationMs : status]));
@@ -205,7 +220,7 @@ for (const { name, planPath, plan } of planned) {
       if (!cloned.has(variant)) {
         cloned.add(variant);
         const from = performance.now();
-        row.problems.push(...checkClone(project, join(base, "clone")));
+        row.problems.push(...checkClone(project, join(base, "clone"), variant));
         row.clone = Math.round(performance.now() - from);
       }
     }
