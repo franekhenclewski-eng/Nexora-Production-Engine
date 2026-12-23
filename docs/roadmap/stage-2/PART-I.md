@@ -211,7 +211,7 @@ Measured on 4 cores: 3 to 12 s for an install and 9 to 15 s for the checks of on
 | The register of used slugs is the projects folder, so it holds for one machine and one user | Documented; across machines the client's folder in Microsoft 365 is the record, checked at intake |
 | Three frameworks with their lockfiles need updates | Dependabot covers the templates, and CI builds the example projects on every pull request (P8, P9) |
 | Two packages in the dependency trees have copyleft licences: libvips (LGPL-3.0-or-later, with Astro and Next.js) and lightningcss (MPL-2.0) | Used unmodified, as separate packages; the README of a project names them (P8, P9) |
-| Not verified: Windows and macOS, a real deployment, the CI of a generated project on GitHub | Stated in the final report; deployment is Stage IV |
+| Not verified: macOS, a real deployment, the CI of a generated project on GitHub | Stated in the final report; deployment is Stage IV |
 
 ## 2. Findings register
 
@@ -261,7 +261,7 @@ result are in [OVERVIEW](../../architecture/OVERVIEW.md#generator), the boundary
 
 | Part | Module | What it does |
 | --- | --- | --- |
-| Reading a plan | `src/plan/load.ts`, `src/plan/verify.ts` | Reads the file with limits, plans the embedded brief again and refuses any difference |
+| Reading a plan | `src/plan/load.ts`, `src/plan/verify.ts` | Reads the file with limits, plans the embedded brief again and refuses a plan that differs from the result (not a changed planning date that alters nothing else, 107); fields it does not know are dropped |
 | Resolver | `stack.ts` | Readiness, framework, back end, runtime and hosting, from ids and closed values. The first reason that applies refuses the plan |
 | Scaffolds and files | `scaffold.ts`, `render.ts`, `metadata.ts` | Template folders per framework and runtime; the few files that differ per project; `nexora.project.json` |
 | Workspace | `project/` | The projects folder, the temporary folder, the programs and their environment, Git, the move to the place |
@@ -311,7 +311,7 @@ The rules and their limits are in [OVERVIEW](../../architecture/OVERVIEW.md#proj
 | Each project is a repository of its own, with one commit, hooks, deny rules, a CI workflow with a dependency audit, and a ruleset file | tests/project-workspace.test.ts ("a whole project"), tests/scaffolds.test.ts |
 | The environment of the engine gives a project no secret; logs and messages are redacted | tests/project-child.test.ts, tests/project-workspace.test.ts ("holds no secret of the engine, …") |
 | `.env` is ignored, `.env.example` holds names only, and the check `project` finds a secret in the files | tests/generator.test.ts, tests/scaffolds.test.ts ("a secret in the files of a project") |
-| A value in a filled `.env` stands in no output of the setup, the install and the checks, and in no file that they write | `npm run check:projects`, in a clone of each variant |
+| A value in a filled `.env` stands in no output of the setup, the install and the checks, and in no file that they write outside `node_modules` (there the cache of Vitest, which Git ignores, holds the variables of an Astro project) | `npm run check:projects`, in a clone of each variant |
 | A project holds no path of the engine and no link that leads out of it, and it works in a clone once its original is gone | `npm run check:projects` (§3.6) |
 | A client's brief and a generated plan are refused in this repository, within the limits that OVERVIEW names | `check:policy`; tests/policy-client-data-and-templates.test.ts |
 
@@ -327,8 +327,8 @@ browser is a failure is in [ADR-0007](../../architecture/adr/0007-minimal-qualit
   `HarnessResultSchema` and trusts it only when every check is there once and the exit code agrees.
 - **That it can fail:** tests/generator.test.ts ("a project that is not good is not made") for the install, the build and the
   checks; tests/harness-run.test.ts for the program that runs the checks; `templates/common/tests/`, in every project, for links
-  and secrets. For the widths, `npm run check:projects` gives the check a good page and two that are too wide, one of them with
-  its overflow hidden, in a clone of each variant, and it must report exactly those two at all four widths.
+  and secrets. For the widths, `npm run check:projects` gives the check two good pages and four that are too wide, three
+  of them with their overflow hidden, in a clone of each variant, and it must report exactly those four at all four widths.
 - **Results of the example projects:** the columns of §3.6.
 
 ### 3.6 Matrix of the example plans
@@ -346,7 +346,8 @@ Node.js @@MATRIX-NODE@@, times in seconds
 | @@MATRIX-ROWS@@ | | | | | | | | | | | | | |
 
 **To reproduce it:** `npm run check:projects` with Node.js 24 (24.16 or later), Git, network and a browser. CI does it for every
-pull request and every push to `main`; the times differ, the results must not. tests/roadmap.test.ts compares the table with
+pull request and every push to `main`; the times differ, and so can `-with-warnings`, which depends on the machine and the date;
+the rest must not. tests/roadmap.test.ts compares the table with
 the golden plans: every example brief, its framework, runtime and expected outcome, and a pass in each of the eight checks.
 
 ### 3.7 Findings and limitations
@@ -359,7 +360,8 @@ check, so a new advisory shows there and stops no pull request. Of the inputs of
 - **A project is a start:** the pages, features and design of its plan are still to be built, and a CMS or shop platform is
   recorded but not connected. The result of each run says so.
 - **Not a sandbox:** the code of a project runs as the same user. The record of slugs holds for one machine and one user.
-- **Not verified:** Windows and macOS, a real deployment, and the CI and the ruleset of a generated project on GitHub.
+- **Windows:** `nexora generate` refuses to run there; it needs WSL.
+- **Not verified:** macOS, a real deployment, and the CI and the ruleset of a generated project on GitHub.
 - **The checks are minimal:** a page is measured as it loads, without menus or dialogs; links to other sites are listed, not
   opened; a secret is found only by its form or name. Accessibility, Lighthouse and browser tests are Stage III.
 - **Hosting:** Astro and SvelteKit with a server need another adapter on Vercel, Netlify and Cloudflare, and Next.js on Cloudflare.
@@ -394,6 +396,7 @@ are those that Graphify posted on the pull request; those of #24 to #30 are reso
 | @@P8-PR@@ | P8, P9 | @@P8-SHA@@ | @@P8-FINDINGS@@ |
 
 The merged head of @@P8-PR@@: @@P8-CHECKS@@. #27 (57833c7) made a check of the merge approval faster; it is no package of this Part.
+Pull request #n is at `https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/n`; its merge commit names its branch.
 
 | Check | Result |
 | --- | --- |
@@ -401,7 +404,7 @@ The merged head of @@P8-PR@@: @@P8-CHECKS@@. #27 (57833c7) made a check of the m
 | Tests in CI at @@MAIN-SHA@@ | @@TESTS-MAIN@@ |
 | CI on `main` at @@MAIN-SHA@@ | @@CI-MAIN@@ |
 | Findings ledger | @@LEDGER@@ |
-| Not run | Windows, macOS, a deployment, a generated project on GitHub |
+| Not run | macOS, a deployment, a generated project on GitHub |
 
 A review of Graphify reads the changed files it can review, not every file; it is one piece of evidence. The packages also had
 reviews of their own before the push. The closing change has its own pull request, which cannot record its merge here.

@@ -251,6 +251,19 @@ function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean 
   const settledBy = /^(?:Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*|Not met yet: open until Part ([IVX]+))$/.exec(state)?.slice(1).find(Boolean);
   return settledBy === undefined || !openParts.has(settledBy);
 }
+
+/**
+ * The rows of a stage's table of exit criteria ("<n>. <criterion>" first, the state last) that are unmet. A criterion can be
+ * left only to an open Part that settles it, or a part of it, in the roadmap's words.
+ */
+function unmetRows(numeral: string, rows: readonly string[][], openParts: ReadonlySet<string>): string[][] {
+  const parts = roadmapParts(numeral).filter(({ part }) => openParts.has(part));
+  return rows.filter((cells) => {
+    const criterion = Number.parseInt(cells[0] ?? "", 10);
+    const settling = parts.filter(({ body }) => settledCriteria(body).some((s) => s.criterion === criterion));
+    return criterionUnmet(cells.at(-1) ?? "", new Set(settling.map(({ part }) => part)));
+  });
+}
 const CURRENT = ROMAN[POSITION?.[1] ?? ""] ?? -1;
 /** The Part documents of the stages after the given one: a stage has started as soon as one of its Parts has a document. */
 const startedAfter = (stage: number, documents: readonly string[]): string[] =>
@@ -623,9 +636,16 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(rows.map((cells) => cells[0])).toEqual(criteria);
     if (position?.[4] !== "complete") return;
     // A value still to be filled in after the last merge is reported by the test of the completed Part.
-    const states = rows.map((cells) => cells.at(-1) ?? "");
-    const openParts = openPartsOf(numeral);
-    expect(states.filter((state) => criterionUnmet(state, openParts))).toEqual([]);
+    expect(unmetRows(numeral, rows, openPartsOf(numeral))).toEqual([]);
+  });
+
+  it("a criterion can be left only to the Part that settles it, not to any open one", () => {
+    // In the roadmap, Part I of Stage II settles criterion 3, Part III criterion 2 and Part IV criterion 1.
+    const later = new Set(["II", "III", "IV"]);
+    const right = [["1. a", "Met, except b: open until Part IV"], ["2. a", "Not met yet: open until Part III"], ["3. a", "Met"]];
+    expect(unmetRows("II", right, later)).toEqual([]);
+    const wrong = [["1. a", "Met, except b: open until Part II"], ["2. a", "Not met yet: open until Part II"], ["3. a", "Not met yet: open until Part II"]];
+    expect(unmetRows("II", wrong, later)).toEqual(wrong);
   });
 
   it("a complete stage has only criteria that are met: with all its Parts closed, none can be left to a later Part", () => {
