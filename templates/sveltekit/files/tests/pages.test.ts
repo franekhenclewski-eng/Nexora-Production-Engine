@@ -31,6 +31,8 @@ describe("the start page", () => {
     const { head, body } = render(StartPage);
     expect(elements(head, "title")).toMatchObject([{ text: shown(name) }]);
     expect(elements(body, "h1")).toMatchObject([{ text: shown(name) }]);
+    // Of its own direction, also on a page that is written the other way.
+    expect(elements(body, "bdi")).toMatchObject([{ text: shown(name) }]);
   });
 });
 
@@ -65,4 +67,5 @@ it("the page for errors shows the status, and leads to the start page", () => {
   expect(elements(head, "title")).toMatchObject([{ text: "503" }]);
   expect(elements(body, "h1")).toMatchObject([{ text: "503" }]);
   expect(elements(body, "a")).toContainEqual(expect.objectContaining({ href: "/", text: shown(name) }));
+  expect(elements(body, "bdi")).toMatchObject([{ text: shown(name) }]);
 });

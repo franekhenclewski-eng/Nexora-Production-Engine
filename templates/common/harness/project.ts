@@ -146,8 +146,9 @@ function readText(content: Buffer): string {
 
 function checkIgnored(): void {
   for (const file of ENV_FILES) {
-    // Without the ignore file of this computer's user, which no other clone has.
-    if (!git(["-c", `core.excludesFile=${devNull}`, "check-ignore", "--no-index", file])) problems.push(`.gitignore must cover ${file}`);
+    // Not the ignore files of this computer's user or of this clone, which no other clone has. A rule with "!" takes a file back.
+    const rule = git(["-c", `core.excludesFile=${devNull}`, "check-ignore", "--no-index", "-v", file])?.toString() ?? "";
+    if (!/^\.gitignore:\d+:[^!]/.test(rule)) problems.push(`.gitignore must cover ${file}`);
   }
 }
 

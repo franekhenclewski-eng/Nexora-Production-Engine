@@ -25,4 +25,5 @@ frameworks and readable by a program. The full quality automation is Stage III.
 + A project is qualified in the same way whatever its framework, and Stage III can extend one harness.
 + `playwright-core` is one package without an install script, and the browser suite of Stage III builds on the same library.
 − Every machine and CI that qualifies a project needs a browser.
+− A page that a server makes for each request is checked only when another page leads to it; no list names such pages.
 − The check sees a page as it loads: no menus, dialogs or clipped content. That is Stage III.

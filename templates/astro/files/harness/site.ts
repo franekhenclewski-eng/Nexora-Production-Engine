@@ -11,8 +11,8 @@ export const buildFolders = ["dist"];
 
 export async function startSite(): Promise<Site> {
   refuseBasePath(config.base);
-  // A build with an adapter keeps the pages apart from the code of the server.
-  if (!existsSync("dist/client")) return { origin: await serveFolder("dist"), pages: pagesIn("dist") };
+  // A build with an adapter keeps the pages apart from the code of the server. Without one, dist/client is a page of the site.
+  if (!config.adapter || !existsSync("dist/client")) return { origin: await serveFolder("dist"), pages: pagesIn("dist") };
   const host = "127.0.0.1";
   const port = await freePort(host);
   await preview({ logLevel: "error", server: { host, port, open: false } });

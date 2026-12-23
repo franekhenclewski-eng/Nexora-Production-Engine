@@ -25,7 +25,7 @@ of Astro (`astro.config.ts`).
 | `npm run dev` | Development server |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run preview` | Serves the last build on this computer |
-| `node dist/server/entry.mjs` | With a server (`adapter` in `astro.config.ts`): starts the last build; `HOST` and `PORT` set its address |
+| `node dist/server/entry.mjs` | With a server (`adapter` in `astro.config.ts`): starts the last build; `HOST` and `PORT` set its address. It does not read `.env`; `node --env-file=.env dist/server/entry.mjs` does |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
 | `npm run harness:browser` | Downloads the browser for the width check |
@@ -33,15 +33,16 @@ of Astro (`astro.config.ts`).
 `npm run verify` looks for committed secrets, checks types, code style and unit tests, and builds the site. Then it checks
 the built site:
 
-- It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000
-  addresses. The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to
-  other sites are listed, never opened. A link to an address of this computer (`localhost`) is an error. So write
-  addresses inside the site without a host, also in pages that a server makes: `Astro.url` holds the address that the
-  server was asked at. `Astro.site`, for a full address, needs `site` in `astro.config.ts`. If the site needs
-  `security.allowedDomains`, list `127.0.0.1` there too, for this check.
+- It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000 addresses.
+  The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to other sites
+  are listed, never opened. A link to an address of this computer (`localhost`) is an error. So write addresses inside the
+  site without a host, also in pages that a server makes: on the built server `Astro.url` has the host `localhost`, unless
+  `security.allowedDomains` in `astro.config.ts` names the host of the request. `Astro.site`, for a full address, needs
+  `site` in `astro.config.ts`. If the site needs `security.allowedDomains`, list `127.0.0.1` there too, for this check.
 - It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
   and every page needs a viewport declaration, a title and a language. This check uses the program file named in
   `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+  A page that a server makes for each request is checked only when another page leads to it.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
 path is not supported.
@@ -81,15 +82,16 @@ In `.env`, a dollar sign is a character like any other.
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 
-What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The
-hook knows forms and names only: the usual forms of keys, and a value of at least 8 characters with a digit and without
-spaces, under a name that ends in token, secret, password or a kind of key. Under a name in capitals (`API_TOKEN`) it
-finds the value with or without quotes, under one in small letters (`apiKey`, `password`) only in quotes. Words and
-short numbers joined by hyphens, dots or slashes, such as `text-2xl`, count as a name when they stand in quotes. Any
-other secret gets through. Begin a made-up value with `example`, and rename a variable that holds no secret. The rules
-for Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported
-ruleset protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A
-secret that was committed or pushed has to be replaced at its provider.
+What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The hook
+knows forms and names only: the usual forms of keys, and a value of at least 8 characters with a digit and without spaces,
+under a name that ends in token, secret, password or a kind of key. Under a name in capitals (`API_TOKEN`) it finds the
+value with or without quotes, under one in small letters (`apiKey`, `password`) only in quotes. Without quotes it reads
+only up to the first `$`, comma, semicolon, quote or bracket, and that part needs the 8 characters and the digit. Words
+and short numbers joined by hyphens, dots or slashes, such as `text-2xl`, count as a name when they stand in quotes. Any
+other secret gets through. Begin a made-up value with `example`, and rename a variable that holds no secret. The rules for
+Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported ruleset
+protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A secret that
+was committed or pushed has to be replaced at its provider.
 
 ## Packages
 

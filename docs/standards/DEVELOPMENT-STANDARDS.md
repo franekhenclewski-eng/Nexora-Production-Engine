@@ -30,8 +30,9 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   `UPDATE_GOLDEN=1 npx vitest run tests/golden-plans.test.ts` (refused in CI) and review the golden diff in the same PR.
 - **Lint/format:** ESLint (typescript-eslint recommended + `consistent-type-imports`).
 - **Template files** (`templates/`) are type-checked, tested and linted with their
-  framework's rules inside a generated project. The root `tsc` and Vitest do not read them: they need packages this
-  repository does not install. The root ESLint does read their JavaScript and TypeScript files, and it knows no
+  framework's rules inside a generated project; most of them need packages this repository does not install. The root `tsc`
+  does not read them, and the root Vitest runs only what needs no package: `harness/run.ts` with `harness/watch.ts`, whose
+  tests are only here (`tests/harness-run.test.ts`), `harness/project.ts` and the pre-push hook. The root ESLint does read their JavaScript and TypeScript files, and it knows no
   Node.js global (`console`, `process`, `URL`, `fetch`) in a template's `.js` or `.mjs` file, so a template's scripts are
   written in TypeScript. An ESLint configuration is stored as `_eslint.config.js`, because `npm run check:policy`
   refuses a second `eslint.config.*`. Before a push that changes a template or the generator, run `npm run check:projects`,

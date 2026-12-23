@@ -19,6 +19,8 @@ describe("the start page", () => {
     expect(elements(html, "html")).toMatchObject([{ lang: locale, dir: textDirection(locale) }]);
     expect(elements(html, "title")).toMatchObject([{ text: shown(name) }]);
     expect(elements(html, "h1")).toMatchObject([{ text: shown(name) }]);
+    // Of its own direction, also on a page that is written the other way.
+    expect(elements(html, "bdi")).toMatchObject([{ text: shown(name) }]);
   });
 
   it.each(locales)("links every language when there are several, and marks its own: %s", async (locale) => {
@@ -36,4 +38,5 @@ it("the page for unknown addresses says so, and leads to the start page", async 
   expect(elements(html, "title")).toMatchObject([{ text: "404" }]);
   expect(elements(html, "h1")).toMatchObject([{ text: "404" }]);
   expect(elements(html, "a")).toContainEqual(expect.objectContaining({ href: "/", text: shown(name) }));
+  expect(elements(html, "bdi")).toMatchObject([{ text: shown(name) }]);
 });

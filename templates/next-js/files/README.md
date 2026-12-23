@@ -41,6 +41,7 @@ the built site:
 - It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
   and every page needs a viewport declaration, a title and a language. This check uses the program file named in
   `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+  A page that a server makes for each request is checked only when another page leads to it.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
 path is not supported.
@@ -67,8 +68,9 @@ file: what it receives reaches the browser. Next.js also writes the value of eve
 code for the browser.
 
 A variable of `src/env.ts` that is missing stops the build, and every other command that reads `next.config.ts`: `dev`,
-`types` and `next start`. The message names it and never shows a value. So set it also where `npm run verify` runs without
-`.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at its host.
+`types`, `next start` and, with a server, `preview`. The message names it and never shows a value. So set it also where
+`npm run verify` runs without `.env`, for example in `.github/workflows/ci.yml`. The variables of the live site are set at
+its host.
 
 In `.env`, Next.js replaces `$NAME` by the value of the variable `NAME`. Write a dollar sign as `\$`.
 
@@ -82,15 +84,16 @@ In `.env`, Next.js replaces `$NAME` by the value of the variable `NAME`. Write a
 - `.github/main-ruleset.json` protects `main` on GitHub. After the first push, import it once: **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset**.
 
-What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The
-hook knows forms and names only: the usual forms of keys, and a value of at least 8 characters with a digit and without
-spaces, under a name that ends in token, secret, password or a kind of key. Under a name in capitals (`API_TOKEN`) it
-finds the value with or without quotes, under one in small letters (`apiKey`, `password`) only in quotes. Words and
-short numbers joined by hyphens, dots or slashes, such as `text-2xl`, count as a name when they stand in quotes. Any
-other secret gets through. Begin a made-up value with `example`, and rename a variable that holds no secret. The rules
-for Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported
-ruleset protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A
-secret that was committed or pushed has to be replaced at its provider.
+What they do not do: the hooks work only in a clone where `npm run setup` was run, and `--no-verify` skips them. The hook
+knows forms and names only: the usual forms of keys, and a value of at least 8 characters with a digit and without spaces,
+under a name that ends in token, secret, password or a kind of key. Under a name in capitals (`API_TOKEN`) it finds the
+value with or without quotes, under one in small letters (`apiKey`, `password`) only in quotes. Without quotes it reads
+only up to the first `$`, comma, semicolon, quote or bracket, and that part needs the 8 characters and the digit. Words
+and short numbers joined by hyphens, dots or slashes, such as `text-2xl`, count as a name when they stand in quotes. Any
+other secret gets through. Begin a made-up value with `example`, and rename a variable that holds no secret. The rules for
+Claude Code match the text of a command, so another wording or another tool is not stopped. Only the imported ruleset
+protects `main` for everyone, and GitHub may offer rulesets for private repositories only with a paid plan. A secret that
+was committed or pushed has to be replaced at its provider.
 
 ## Packages
 
