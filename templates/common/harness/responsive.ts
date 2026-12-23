@@ -100,6 +100,10 @@ async function measure(): Promise<{ missing: string[]; excess: number; elements:
   const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
   // With an overflow on both, the body cuts off what is too wide before the root can count it. The page is loaded again for
   // the next width.
-  if (overflow(root) !== "visible") document.body.style.setProperty("overflow", "visible", "important");
+  if (overflow(root) !== "visible") {
+    // In a flexible <html>, a body without an overflow would grow with what scrolls inside it.
+    if (getComputedStyle(document.body).minWidth === "auto") document.body.style.setProperty("min-width", "0", "important");
+    document.body.style.setProperty("overflow", "visible", "important");
+  }
   return { missing, excess: Math.max(scrollWidth, root.scrollWidth) - clientWidth, elements, hidden };
 }

@@ -61,6 +61,21 @@ describe("checkLinks", () => {
     ]);
   });
 
+  it("finds a link to a missing id on the page for unknown addresses", async () => {
+    const notFound: Resource = { status: 404, ...readPage(`<a href="#content">skip</a><a href="#top">up</a>`) };
+    const { problems } = await checkLinks({ origin, pages: ["/"] }, async (address) => (address === `${origin}/` ? { status: 200, ...readPage("") } : notFound));
+    expect(problems).toEqual([{ from: UNKNOWN, to: "#content", problem: "no element of the page has this id" }]);
+  });
+
+  it("counts a page that sends on only visitors without scripting", async () => {
+    const report = await check({
+      "/": `<a href="/shop/#x">x</a>`,
+      "/shop/": `<noscript><meta http-equiv="refresh" content="0;url=/plain/"></noscript><p id="x"></p>`,
+    });
+    expect(report.pages).toEqual(["/", "/shop/"]);
+    expect(report.problems.map(({ to }) => to)).toEqual(["/plain/"]);
+  });
+
   it("lists other sites, and leaves mail and phone links alone", async () => {
     const { external, problems } = await check({
       "/": `<a href="https://example.org/x">x</a><a href="mailto:a@example.org">m</a><a href="tel:1">t</a>`,
@@ -263,5 +278,8 @@ it("reads the addresses in styles and in <noscript>", () => {
   const page = `<style>a{background:url(/a.png)}</style><p style="background:url('/b.png')"></p><noscript><img src="/c.png"></noscript>`;
   expect(readPage(page).references).toEqual(["/a.png", "/b.png", "/c.png"]);
   expect(readStylesheet(`@import "/d.css";a{src:url("/e.woff2")}b{background:url( /f.png )}`)).toEqual(["/d.css", "/e.woff2", "/f.png"]);
+  const pictures = `a{b:image-set("/a.png" 1x,'/b.avif' 2x type("image/avif"),url("/c.png") 3x)}@import"/d.css";e{f:"/no.png"}`;
+  expect(readStylesheet(pictures)).toEqual(["/a.png", "/b.avif", "/c.png", "/d.css"]);
+  expect(readStylesheet(`/* image-set("/no.png") */a{b:image-set(linear-gradient(red,blue) 1x)}c{d:image-set("/a.png"`)).toEqual(["/a.png"]);
   expect(readStylesheet(`/* url(/no.png) */a{b:url("/*.png")}/* url(/no.png)`)).toEqual(["/*.png"]);
 });
