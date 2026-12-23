@@ -240,12 +240,12 @@ function openPartsOf(numeral: string): Set<string> {
 
 /**
  * Whether a criterion's state is unmet, that is, keeps the latest Part from being complete. It is not: "Met"; "Met, counting
- * <how it was read>"; "Met, except <one thing>: open until Part <n>…" or exactly "Not met yet: open until Part <n>", both
- * only while that Part is open, so never in a stage whose Parts are all complete; or a value to be filled in after the last
- * merge.
+ * <how it was read>", which leaves nothing open; "Met, except <one thing>: open until Part <n>…" or exactly "Not met yet:
+ * open until Part <n>", both only while that Part is open, so never in a stage whose Parts are all complete; or a value to be
+ * filled in after the last merge.
  */
 function criterionUnmet(state: string, openParts: ReadonlySet<string>): boolean {
-  if (/^@@AFTER-MERGE:|^Met(?:, counting [^;]+)?$/.test(state)) return false;
+  if (/^@@AFTER-MERGE:|^Met(?:, counting (?!.*\bopen until\b)[^:;]+)?$/.test(state)) return false;
   const settledBy = /^(?:Met, except [^:;]+: open until Part ([IVX]+)\b[^:;]*|Not met yet: open until Part ([IVX]+))$/.exec(state)?.slice(1).find(Boolean);
   return settledBy === undefined || !openParts.has(settledBy);
 }
@@ -677,6 +677,8 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
       "Not met yet: open until Part II or III",
       "Not met yet: open until Part IX",
       "Not met yet: open until a later Part",
+      "Met, counting the ledger: open until Part II",
+      "Met, counting the ledger, open until Part II",
       "Met in part",
       "Met, but the ledger has two open entries",
       "Met, with the exception of the plan contract",
