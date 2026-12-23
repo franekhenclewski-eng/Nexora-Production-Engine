@@ -373,14 +373,15 @@ briefs gave the same plans.
   `constraints.preferredStack` that is no payment provider or front-end framework; a shop, login or payment feature that says
   more than the plain thing ("Shop via Ecwid", "Card payments"); a custom feature; notes that are not empty; and, in any other
   field of the brief, a word such as "back end", "API" or "server" or the name of a known host, platform or marketplace ("More
-  orders in our Shopify store", "Website for our Allegro shop"). Still missed, so it blocks, is a place the engine does not know
-  that only a field outside the constraints names, unless that is a custom feature or the shop feature itself ("Shop built with
-  Snipcart" as the purpose, "Gallery of our Ecwid products").
+  orders in our Shopify store", "Website for our Allegro shop"). Still missed, so it blocks, is a service the engine does not
+  know that only the purpose, the goal or another such field names, or a feature that needs no server ("Shop built with Snipcart",
+  "Gallery of our Ecwid products").
   In every other case where the hosting may not run a planned server it asks one question: about logins and payments, which
   may be links, about a host it does not know or that a text leaves open, about a back end in another language and about a
   platform whose needs the engine does not know ("Strapi"). For a static site it asks nothing, unless the client names a server
-  language or such a platform, or the hosting is a platform that only hosts what is built in it ("Wix") and the site is not,
-  or not perhaps (Wix is also in `constraints.mustUse`).
+  language or such a platform, or the hosting is a platform that only hosts what is built in it ("Wix") and the site is not. It
+  does not ask when the brief also names that builder for the site ("Wix" in `constraints.mustUse`): what is built in it is
+  decided in the architecture workflow.
 
   Not checked: a host named in `constraints.preferredStack` ("Next.js on Vercel"); the hosting of a separate CMS or shop back
   end (Strapi or a required PrestaShop behind Next.js); another hosting given for a site that is built in a site builder; and a

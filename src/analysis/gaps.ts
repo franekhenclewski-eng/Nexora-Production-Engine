@@ -1506,7 +1506,11 @@ function serverOf(language: string | null): string {
 /** Reads names that say nothing about a back end or another place: payment providers and frameworks of a front end. */
 const nameInPlan = nameReader(
   [
-    ...PAYMENT_PROVIDER_TERMS.map((term) => ({ id: providerTermId(term), terms: [term] })),
+    // Shopify Payments works only in a shop on Shopify.
+    ...PAYMENT_PROVIDER_TERMS.filter((term) => term !== "shopify payments").map((term) => ({
+      id: providerTermId(term),
+      terms: [term],
+    })),
     ...KNOWN_PLATFORMS.filter((platform) => platform.layer === "framework" && !isServerFramework(platform)).map(
       ({ name, term }) => ({ id: platformId(name), terms: [term] }),
     ),
@@ -1553,8 +1557,8 @@ function certainlyNeedsServer({ notes = "", constraints = {}, ...told }: Project
  * Gap for a client's hosting that may not run the planned site: blocking when constraints.hosting certainly cannot and the
  * client himself needs a server (certainlyNeedsServer), otherwise one question. Static files run anywhere, so there is none
  * for them, unless the hosting is a platform that only hosts what is built in it ("Wix") and the site is not. A site that
- * is or may be built in such a platform needs no other hosting. Made after the stack, whose framework and runtime it checks. Without
- * a hosting from the client the `hosting` gap asks.
+ * is or may be built in such a platform needs no other hosting. Made after the stack, whose framework and runtime it
+ * checks. Without a hosting from the client the `hosting` gap asks.
  */
 export function hostingConflictGap(
   brief: ProjectBrief,

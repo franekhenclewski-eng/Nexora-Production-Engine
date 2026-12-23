@@ -419,7 +419,7 @@ describe("the hosting-conflict gap", () => {
     ].map((feature): [string, ProjectPlan] => [feature, plan({ hosting: "GitHub Pages" }, ["Contact form", feature])]),
     ...[
       "VPS", "Own server", "Our server", "OVH", "AWS", "Netlify", "Heroku for backend", "Render", "Railway", "Firebase",
-      "Supabase", "Our own API", "Node.js API on Render", "Google Cloud", "Django", "WooCommerce",
+      "Supabase", "Our own API", "Node.js API on Render", "Google Cloud", "Django", "WooCommerce", "Shopify Payments",
     ].map((entry): [string, ProjectPlan] => [
       `${entry} in constraints.mustUse`,
       plan({ hosting: "GitHub Pages", mustUse: [entry] }, SHOP_ONLY),
