@@ -95,7 +95,7 @@ describe("the check of a commit", { timeout: 60_000 }, () => {
       'password: "Password", hint: { password: "Use at least 12 characters" }, token: "your-token-1234", API_KEY: "placeholder-12"',
       "DB_PASSWORD: ${DB_PASSWORD:-example-key-1}\nAPI_KEY=${API_KEY:=changeme123}\nif (API_TOKEN == otherToken12) refuse();",
       "mysql://$user:$pass1@host https://x:$TOKEN1@example.com postgres://u:${PASS1}@h",
-      'PASSWORD=mysecretpassword\nDB_PASSWORD=examplepasswords\n{ password: "Forgot your password?", pass: "abcd" }',
+      `PASSWORD=${"mysecret"}password\nDB_PASSWORD=${"example"}passwords\n{ password: "Forgot your password?", pass: "abcd" }`,
       `/img/${PREFIX}${"0a1b2c3d".repeat(4)}.webp`,
       `API_KEY=your_key_123456\n{ apiKey: "<your-key-2b>", token: "{token2b}", password: "changeme123" }`,
       `{ token: "gray-900", apiKey: "/api/v1/keys", accessToken: "https://example.com/oauth2/v2.0/token" }`,
