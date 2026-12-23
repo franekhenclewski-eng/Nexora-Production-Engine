@@ -733,9 +733,11 @@ describe("tests/merge-approval.ts: the wordings it lists (the detector's own cas
   it("reads one long line in a time that grows with its length, not with its square", () => {
     // A list item of a document on one line; on Node 22 the square took several seconds for this length.
     const line = "The gate reads the head. ".repeat(2400);
-    const start = performance.now();
+    // Processor time, not the clock: on a busy machine the clock also counts the wait for other processes.
+    const start = process.cpuUsage();
     expect(mergeApprovals(line)).toEqual([]);
-    expect(performance.now() - start).toBeLessThan(2000);
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000).toBeLessThan(2000);
   });
 });
 
