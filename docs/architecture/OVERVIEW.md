@@ -10,8 +10,8 @@ NEXORA has three layers:
    the caller passes them, `buildPlan` reads the bundled workflow catalog and the client-document registry from disk
    ([ADR-0001](adr/0001-deterministic-planning-engine.md)).
 2. **Project generator** (`src/generator/`, TypeScript) — turns a plan that the engine has checked into a website project in a
-   folder and a Git repository of its own ([ADR-0005](adr/0005-project-generator.md); [§2, Generator](#generator)). Its
-   scaffolds are not built yet, so today it refuses every plan.
+   folder and a Git repository of its own ([ADR-0005](adr/0005-project-generator.md); [§2, Generator](#generator)), with
+   Astro, Next.js or SvelteKit.
 3. **Execution layer** — Claude Code agents and Skills (`.claude/`) that read the plan and execute the selected
    workflows under the operating policy [`NEXORA-OP-1`](../policy/OPERATING-POLICY.md). The layer is defined but run
    manually today: a Claude Code session starts the agents and Skills, and nothing executes a plan automatically
@@ -77,13 +77,14 @@ import it.
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
-| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), what is known of a framework (`scaffold.ts`; the list is still empty), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
+| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
 | `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`) |
 | `src/report/` | Markdown rendering of a plan, and the escaping that every report uses |
 | `src/cli.ts` | `nexora plan | generate | validate | workflows | documents` |
 | `src/index.ts` | Re-exports the engine's API (types, `validateBrief`, `loadBriefFile`/`parseBrief`, the brief limit constants, `buildPlan`, `readPlan`, `verifyPlan`, `loadPlanFile`, `ProjectPlanSchema`, `projectSlug`, `digestBrief`, `digestPlan`, `ENGINE_VERSION`, `renderPlanMarkdown`, `generateProject` with the schemas of its result and metadata and its report, `loadCatalog`/`validateCatalog`, `planWorkflows`, the documents registry); the CLI calls the same functions directly; no package entry point yet |
 | `src/quality/` | Graphify findings ledger (NEXORA-OP-1 §11): schema, key/exact-title matching, triage, evidence check (`npm run graphify:triage`, `npm run check:ledger`); registry tooling (`ledger-registry.ts`: recurrences, transition check `check:ledger -- --since`, `npm run ledger:lookup`, `npm run ledger:metrics`), which the merge gate does not import — repository tooling, not part of the planning engine |
 | `src/github/` | Gated merge into `main` (NEXORA-OP-1 §2.5): pure readiness conditions (`merge-readiness.ts`) and the `npm run merge-pr` CLI that calls GitHub through `gh api` — repository tooling, not part of the planning engine |
+| `templates/` | The files of the generated projects: `common/` for all, and for each framework `files/` and one folder per variant, `static/` and `server/`. They have their own packages, lockfiles and tool configuration, and are part of the engine's package |
 | `workflows/catalog/` | Reusable workflow definitions (one YAML per workflow) |
 | `integrations/microsoft365/` | Registry of the "Nexora documents" OneDrive folder |
 | `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
@@ -234,8 +235,7 @@ misread it:
 ### Generator
 
 `nexora generate <plan.json>` (`generateProject`, `src/generator/generate.ts`) makes a project from a plan. It decides nothing
-that the plan has decided ([ADR-0005](adr/0005-project-generator.md)). Until the first scaffold is added, every plan that is
-not refused for another reason is refused as `framework-unsupported`.
+that the plan has decided ([ADR-0005](adr/0005-project-generator.md)).
 
 1. `loadPlanFile` reads the file and `verifyPlan` plans the embedded brief again and compares.
 2. `resolveStack` finds the scaffold, or refuses the plan (below).
@@ -274,8 +274,22 @@ Any other hosting lets the project be made, and the result says what is known of
 
 The answer does not depend on the machine: the Node.js version (24, from 24.16 on) and Git are looked at only afterwards.
 
-**A scaffold** (`src/generator/scaffold.ts`) is an id, a version and lists of template folders, of which a later one wins.
-Every file in these folders goes into every project, so a test compares them with what Git tracks.
+**A scaffold** (`SCAFFOLDS` in `src/generator/scaffold.ts`) is an id, a version and lists of template folders, of which a
+later one wins. Every file in these folders goes into every project, so a test compares them with what Git tracks.
+
+| Scaffold | Static site | Site with a server | Hosts with a platform of their own that run its server as it is built |
+| --- | --- | --- | --- |
+| `astro` | Files in `dist/` | `@astrojs/node`, standalone | None: another adapter is needed |
+| `next-js` | Export to `out/` | `next build` without an adapter | Vercel, Netlify |
+| `sveltekit` | `@sveltejs/adapter-static` | `@sveltejs/adapter-node` | None: another adapter is needed |
+
+A change of a template, or of a package in one, needs a new `version` of each scaffold that uses it; `common/` belongs to all
+three. `tests/scaffolds.test.ts` keeps a digest of the templates of each version and says what to do. The same test renders every example
+plan without installing it. `npm run check:projects` (`tests/example-projects.ts`; CI job `generated-projects`) makes the
+projects for real: of every example brief and of two briefs of its own for the variants no example selects (Next.js static,
+SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
+engine in the project, and it installs and checks a clone of one project per variant.
+
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
 code only as a JSON string and the README only escaped. Three files have another name in the templates: `_gitignore`, `_npmrc`
@@ -376,17 +390,17 @@ time and knows no other project; the workspace of the generator (`src/generator/
 [ADR-0006](adr/0006-project-isolation.md)) keeps the generated projects apart. **Enforcing it is a prerequisite of the first
 generated project, and part of the completion condition of Stage II Part I.**
 
-| Requirement | Exists today | To be met by Stage II Part I |
-| --- | --- | --- |
-| Identity | `project.slug`, a valid folder name. The projects folder, `~/nexora-projects/`, is the record of the slugs in use, for every checkout of this machine and user: a slug in use is refused, also when it differs only in case, and nothing is written | — |
-| Workspace | `nexora generate` makes a project next to its place in `~/nexora-projects/<slug>/` and moves it there in one step. The folder can be another one (`--projects-root`), but not inside a checkout of the engine, below a `package.json` that cannot be read (it may be the engine's) or in another project. What exists is never replaced, except an empty folder. The brief and the plan stay in `out/projects/<slug>/` | The scaffolds, which install and build without this repository |
-| Artifacts | `plan --out` replaces only a plan of the same project. The workspace writes only new files below the project; an absolute path, `..`, a link on the way, `.git`, a secret file, and a project with a link that leaves it or leads to nothing, are refused | — |
-| Access across projects | A run for one project cannot write to another or to this repository; a test shows it for the files the generator writes and for npm and Git with an environment that points there. This is no sandbox: the code of a project runs as the same user. The agents' file tools and Bash are not limited to a folder | — |
-| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks: what they did to `.git` does not count, and no hook runs. A file that the install or a check changed, or left and the `.gitignore` of the scaffold does not cover, stops the run | Settings are in the project's repository; a project changes no shared file |
-| Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name, the logins in addresses, keys of a known form, and in one line the value after a telling name with `=` or `:` (the rest of the line, where its end is not clear) | Each project has its own ignored `.env` and a committed `.env.example` without values |
-| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. Of the brief only the name and the languages of the site reach a project | Met, with the limits in [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations): a client's brief saved in this repository is refused by a check |
-| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it | — |
-| Guard rails | They cover this repository only (NX-AUD-008); a project's Git uses the hooks in its own `.githooks/` | Every scaffold has its own deny rules, hook and checks; a test looks for them |
+| Requirement | How it is met |
+| --- | --- |
+| Identity | `project.slug`, a valid folder name. The projects folder, `~/nexora-projects/`, is the record of the slugs in use, for every checkout of this machine and user: a slug in use is refused, also when it differs only in case, and nothing is written |
+| Workspace | `nexora generate` makes a project next to its place in `~/nexora-projects/<slug>/` and moves it there in one step. The folder can be another one (`--projects-root`), but not inside a checkout of the engine, below a `package.json` that cannot be read (it may be the engine's) or in another project. What exists is never replaced, except an empty folder. The brief and the plan stay in `out/projects/<slug>/`. A project installs, builds and passes its checks without this repository; `npm run check:projects` shows it in a clone |
+| Artifacts | `plan --out` replaces only a plan of the same project. The workspace writes only new files below the project; an absolute path, `..`, a link on the way, `.git`, a secret file, and a project with a link that leaves it or leads to nothing, are refused |
+| Access across projects | A run for one project cannot write to another or to this repository; a test shows it for the files the generator writes and for npm and Git with an environment that points there. This is no sandbox: the code of a project runs as the same user. The agents' file tools and Bash are not limited to a folder |
+| Configuration | The catalog and the registry are shared and only read. Each project gets its own Git repository; neither the user's nor the machine's Git and npm settings are used to make it. Its first commit is what the scaffold wrote, in a repository made again after the checks: what they did to `.git` does not count, and no hook runs. A file that the install or a check changed, or left and the `.gitignore` of the scaffold does not cover, stops the run. The settings of its tools are in the project's repository |
+| Environment and credentials | The programs of a project get an environment made from an allow list. Only the install gets network settings, and it runs no package script. Logs and messages lose the values that the engine's environment holds under a telling name, the logins in addresses, keys of a known form, and in one line the value after a telling name with `=` or `:` (the rest of the line, where its end is not clear). Each project has its own `.env`, which Git ignores, and a committed `.env.example` without values; its check `project` refuses both a committed `.env` and what looks like a secret |
+| Client data | It belongs to the client: git-ignored `out/`, `Clients/<project>/` in Microsoft 365 (ADR-0003). `check:policy` refuses a root `projects/` folder, a generated plan and a client's brief, known by its field names. The limits of that check: [GUARD-RAILS](../quality/GUARD-RAILS.md#known-limitations). Of the brief only the name and the languages of the site reach a project |
+| Temporary files | Planning writes none except the file `plan --out` puts into place. A run of the generator uses `~/nexora-projects/.nexora/tmp/<run>/` and a short folder in the system's temporary folder and removes both, also after a failure or Ctrl-C; the next run removes those of a run that was killed. What cannot be removed is named in the result. Only the result and the redacted logs of the last run that could write one stay, in `.nexora/results/<slug>/`; once the project is made, those of the run that made it |
+| Guard rails | This repository's cover this repository only (NX-AUD-008). Every project has its own: Git hooks in `.githooks/`, deny rules in `.claude/settings.json`, a CI workflow and a ruleset file for GitHub, which the user imports once; the check `project` fails when a hook, the workflow or a deny rule is missing |
 
 Limits: projects are generated on Linux and macOS (tested on Linux only); on Windows the engine runs in WSL. The record of
 slugs holds for one machine and user. A run that is stopped asks its programs to end and gives them 3 seconds; the same
@@ -533,9 +547,9 @@ briefs gave the same plans.
 | [0002](adr/0002-adaptive-workflow-catalog.md) | YAML workflow catalog with condition DSL and reuse/configure/custom adaptation modes |
 | [0003](adr/0003-client-documents-in-microsoft-365.md) | Client document templates live in Microsoft 365; repository holds only a registry |
 | [0004](adr/0004-toolchain-pinning.md) | Toolchain pinned to TypeScript 6.0.x for typescript-eslint compatibility |
-| [0005](adr/0005-project-generator.md) | The generator is a layer of its own that reads only verified plans; one scaffold per framework (the scaffolds are not built yet) |
-| [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails (the guard rails come with the scaffolds) |
-| [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read (the generator reads it; the harness comes with the scaffolds) |
+| [0005](adr/0005-project-generator.md) | The generator is a layer of its own that reads only verified plans; one scaffold per framework |
+| [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
+| [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
 
 ## 4. Readiness model
 
@@ -556,8 +570,10 @@ briefs gave the same plans.
   nearest selected dependencies, so the plan keeps every ordering the catalog implies, and makes the first workflows
   after the development phase (`responsive-implementation` in the bundled catalog) wait for the generated
   `custom-feature-*` and `standard-pages` workflows.
-- New framework for generated projects → its template folders and an entry in `SCAFFOLDS` (`src/generator/scaffold.ts`);
-  every change of its templates raises the scaffold's `version`.
+- New framework for generated projects → its folders in `templates/<id>/` (`files/`, and `static/` or `server/` or both), an
+  entry in `SCAFFOLDS` (`src/generator/scaffold.ts`), its part in the CI job `generated-projects` and its entry in
+  `.github/dependabot.yml`; tests ask for the last two. An example brief, or one in `tests/example-projects.ts`, for each variant.
+- Change of a template or of a package in it → a new `version` of each scaffold that uses it (`tests/scaffolds.test.ts` says how).
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 
 ## 6. Glossary: "stage" and "phase"

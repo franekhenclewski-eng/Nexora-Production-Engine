@@ -19,7 +19,7 @@ it a second time. It also creates folders and runs programs, while the planning 
   files that change per project are the same for every scaffold, so one renderer changes them.
   What all projects share (harness, guard rails, secret handling) is one common template. There are no conditions on the
   framework inside a template file.
-- A scaffold has a version, raised with every change of its templates.
+- A scaffold has a version, raised with every change of its templates; a test holds it to a digest of their files.
 - `nexora generate <plan.json>` is the command: exit code 0 for a project or a dry run without a problem, 2 when the plan is
   blocked or its stack is refused, 1 for any other error.
 

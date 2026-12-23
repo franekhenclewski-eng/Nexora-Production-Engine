@@ -15,7 +15,7 @@ npm run nexora -- plan examples/briefs/en-blog-cms.json --today 2026-12-01   # J
 npm run nexora -- validate examples/briefs/saas-landing-minimal.yaml
 npm run nexora -- workflows
 npm run nexora -- documents
-npm run nexora -- generate out/projects/<slug>/plan.json --dry-run     # project from a plan; no scaffold is built in yet
+npm run nexora -- generate out/projects/<slug>/plan.json --dry-run     # website project from a plan
 npm run verify                                                       # full quality gate
 ```
 
@@ -24,6 +24,7 @@ Repository tooling (not part of the planning engine):
 | Command | Purpose |
 | --- | --- |
 | `npm run verify` | Lint, typecheck, tests, `check:policy`, `check:ledger` and build: the gate before every push |
+| `npm run check:projects -- [--framework <id>] [--out <file>]` | Makes a project of every example brief with the built CLI and checks each one, and a clone of one per variant (CI job `generated-projects`). Needs what `nexora generate` needs, and minutes |
 | `npm run check:policy` | Policy integrity: required references, guard-rail deny rules and hook, gated-merge wiring, CI shape, links, secrets |
 | `npm run check:ledger` | Re-runs only the tests the Graphify ledger cites as evidence and checks its cited documents and commits |
 | `npm run check:ledger -- --since <commit>` | Checks instead that the ledger's changes since the merge base with `<commit>` are allowed (CI runs it with `origin/main`) |
@@ -82,8 +83,10 @@ briefs written as examples only.
 
 ## Generating a project
 
-`nexora generate <plan.json>` makes a website project from a JSON plan of the same engine version. **No scaffold is built in
-yet, so today every plan is refused**; Astro, Next.js and SvelteKit follow in Stage II Part I.
+`nexora generate <plan.json>` makes a website project from a JSON plan of the same engine version, for the frameworks **Astro,
+Next.js and SvelteKit**, each as a static site or with a Node.js server, as the plan says; a plan with another framework is
+refused. The project is a start: a start page for each language, a 404 page, the checks and the guard rails. The pages and
+features of the plan are still to be built.
 
 ```bash
 npm run nexora -- plan out/projects/<slug>/brief.yaml --format json --out out/projects/<slug>/plan.json
@@ -100,7 +103,8 @@ npm run nexora -- generate out/projects/<slug>/plan.json [--projects-root <dir>]
   Once the installation or a check has printed something, the result and the redacted logs also stay in
   `.nexora/results/<slug>/` of the projects folder. `npm run` prints its own lines first; `npm run -s` leaves them out.
 - **Exit codes:** 0 made (or a dry run without a problem), 2 the plan is blocked or its stack is refused, 1 anything else.
-- **Needs:** Linux or macOS (on Windows WSL), Git, Node.js 24 from 24.16 on, and a browser for the project's width check.
+- **Needs:** Linux or macOS (on Windows WSL), Git, Node.js 24 from 24.16 on, and a browser for the project's width check:
+  `HARNESS_BROWSER=<program file of a Chromium>`, or Playwright's own, an installed Chrome or Edge.
 
 How it works: [OVERVIEW, Generator](docs/architecture/OVERVIEW.md#generator).
 
