@@ -3903,14 +3903,14 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct, and older than this PR, which moved the table: an entry of constraints.mustUse such as \"Sanity checks on form input\" chose Sanity as the CMS. The keyword notation (src/knowledge/text.ts) now knows the ordinary uses of a product's name, so every rule table reads them the same way; such an entry is asked about as not settled by the plan. The list of uses is not complete, and its comment says so. Graphify's gate for this review (review_status for PR #24 at 178d662): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/analysis.test.ts › Add sanity checks on form input names no product",
         "test:tests/analysis.test.ts › Keep the request payload under 1 MB names no product",
         "test:tests/analysis.test.ts › a constraint in ordinary words settles no CMS and no provider"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0130",
@@ -3933,14 +3933,14 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "Correct for whole words (\"town square\", \"mews house\"); words that only contain them never matched. Fixed with GF-0129 in the keyword notation, together with the other provider and platform names that are likely in ordinary text (Paddle, Acuity, Hugo). Graphify's gate for this review (review_status for PR #24 at 178d662): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/analysis.test.ts › Photos of the town square names no product",
         "test:tests/analysis.test.ts › Mews house in London names no product",
         "test:tests/analysis.test.ts › Visual acuity test names no product"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0131",
@@ -3966,6 +3966,35 @@
       "resolution": "No long-running use exists: the three callers make the function inside one call (excludedCapabilities twice, the reading of one feature once), so it is dropped with that call and holds at most the texts of one brief, whose size the schema limits. A size limit would only add code. The comment of the function now says where it may be made, and a test refuses one at module level. Graphify's gate for this review (review_status for PR #24 at 178d662): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/analysis.test.ts › computes each text once, and no module keeps one for longer than a call"
+      ]
+    },
+    {
+      "id": "GF-0132",
+      "title": "Valid JSON briefs can bypass the repository check",
+      "aliases": [],
+      "graphifyKeys": [
+        "b5bed18818777dc2db8d972acde09a48f1896412747ae1dd4da1261615c9f49e"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/26#discussion_r5027067473"
+      ],
+      "file": "scripts/check-policy.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "risk",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "e235e08f9ad9bbfc8b40f041428a8347504195b2bb296f4bc1acbea916c25128"
+      ],
+      "firstSeenAt": "2026-12-23",
+      "lastSeenAt": "2026-12-23",
+      "rootCauseCategory": "security",
+      "severityLevel": "medium",
+      "resolution": "Correct: JSON allows a line break between a key and its colon, and the rule took only blanks and tabs. The rule now reads a JSON file as JSON.stringify writes it, so neither white space nor an escaped letter in a key hides a brief, and takes a line break after a quoted key in other text (JSON in a Markdown note). Three forms are tested and each half of the fix has a test that fails without it; long runs of such keys stay linear in time. Graphify's gate for this review (review_status for PR #26 at e235e08): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/policy-client-data-and-templates.test.ts › in every form and under any name",
+        "test:tests/policy-client-data-and-templates.test.ts › reads a long run of line breaks after a key in linear time"
       ]
     }
   ]

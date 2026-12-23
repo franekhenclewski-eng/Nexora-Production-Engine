@@ -97,6 +97,25 @@ describe("runs in processes of their own", { timeout: 120_000 }, () => {
     expect(readdirSync(temporary).filter((name) => name.startsWith("nx-"))).toEqual([]);
   });
 
+  it("a signal that comes twice within a moment, as npm and tsx pass one on, stops a run like one", async () => {
+    const { child, done } = await hanging();
+    child.kill("SIGINT");
+    await delay(100);
+    child.kill("SIGINT");
+    expect(await done).toMatchObject({ code: 1, output: expect.stringMatching(/^refused STOPPED/) as string });
+    expect(runs()).toEqual([]);
+  });
+
+  it("a second Ctrl-C ends a run at once, without the clean-up", async () => {
+    const { child, done } = await hanging();
+    child.kill("SIGINT");
+    await delay(1300);
+    child.kill("SIGINT");
+    expect(await done).toEqual({ code: null, output: "" });
+    expect(child.signalCode).toBe("SIGINT");
+    expect(runs()).toHaveLength(1);
+  });
+
   it("a run that was killed is no obstacle: the next run removes what it left, in both places", async () => {
     const { child, done, pids } = await hanging();
     child.kill("SIGKILL");

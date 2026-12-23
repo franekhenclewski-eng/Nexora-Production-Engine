@@ -104,10 +104,10 @@ async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgr
   if (failed.length > 0) throw new GenerationProblem("checks-failed", `Not every check passed: ${failed.map(({ id, status }) => `${id} ${status}`).join(", ")}`);
 }
 
-/** The problem as the result states it. Of a cause only the code and the details are taken: its message is not redacted. */
+/** The problem as the result states it. Of what a run threw only the code and the details are taken: its message is not redacted. */
 function problemOf(error: unknown): NonNullable<GenerationResult["problem"]> {
   const message = error instanceof Error ? error.message : String(error);
-  const own = error instanceof ProjectError && error.code === "BUILD_FAILED" ? error.cause : error;
+  const own = error instanceof ProjectError && error.code === "BUILD_FAILED" ? error.thrown : error;
   if (own instanceof GenerationProblem) return { code: own.code, message, details: own.details };
   return { code: own instanceof ProjectError ? own.code.toLowerCase().replaceAll("_", "-") : "unexpected", message, details: [] };
 }
@@ -192,13 +192,13 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
       build: async (workspace) => {
         onProgress(`Writing ${files.length} files`);
         for (const { path, content, executable } of files) workspace.write(path, content, { executable });
-        await stageProject(workspace);
+        const tree = await stageProject(workspace);
         // Asked of Git, before anything can go into a commit.
         const ignored = await isIgnored(workspace, ".env");
         result.secrets = { exampleFile: ".env.example", ignored, variables: rendered.variables };
         if (!ignored) throw new GenerationProblem("secrets-not-ignored", "The project's .gitignore does not cover .env, where the development secrets go");
         await check(workspace, result.checks, onProgress);
-        return commitProject(workspace);
+        return commitProject(workspace, tree);
       },
     });
     result.destination = { path: made.path, created: true };

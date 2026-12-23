@@ -1,7 +1,6 @@
 /**
  * A brief that seems to hold a password or a key is refused before anything is written, and no message repeats it
- * (GF-0113, GF-0120 to GF-0123). The tests check the boundary: what goes in, and that nothing of it comes out. The
- * examples are put together from parts, so that no secret scanner takes one for a real key.
+ * (GF-0113, GF-0120 to GF-0123). The tests check the boundary: what goes in, and that nothing of it comes out.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,216 +16,7 @@ import { buildPlan } from "../src/plan/build.js";
 import { digestBrief } from "../src/plan/identity.js";
 import { readPlan } from "../src/plan/read.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
-
-const mixed = ["Zima", "2026", "!"].join("");
-const word = ["sword", "fish"].join("");
-const plain = ["sword", "fish"].join("");
-const serial = ["AB12C", "DE34F", "GH56I", "JK78L"].join("-");
-const year = ["Klon", "2026"].join("");
-const product = ["Word", "Press", "2026", "!"].join("");
-const at = ["@Klon", "2026"].join("");
-const version = ["Word", "press", "24", "!"].join("");
-const lower = ["klon", "2026"].join("");
-/** As password managers make them: no symbol, and no two digits side by side. */
-const random = ["x7Kq", "9mPz", "2LwR"].join("");
-const long = ["A", "b", "1"].join("").repeat(100);
-const hex = ["9f8e7d6c", "5b4a3928", "1706f5e4", "d3c2b1a0"].join("");
-const alnum = ["aB3dE5fG7h", "J9kL1mN3pQ", "5rS7tU9vW1", "xY3zA5bC7d", "E9fG1hJ3kL"].join("");
-
-/** [what is typed, the piece that must appear nowhere] */
-const HISTORICAL: [string, string, string][] = [
-  ["a slash in the password of a web address", `Panel: https://admin:Pa/${mixed}@db.example`, mixed],
-  ["a comma in a key", "Klucz API: Ab12cd34,Xy98zz", "Xy98zz"],
-  ["a semicolon in a password", "Password: Ab12cd34;Xy98zz", "Xy98zz"],
-  ["a password that is a plain word", `Password: ${word}`, word],
-  ["a password of 300 characters", `Password: ${long}`, "b1Ab1"],
-];
-
-const OTHERS: [string, string, string][] = [
-  ["percent-encoded address", `https://admin%3APa%2F${mixed}%40db.example`, mixed],
-  ["percent-encoded password", `https://admin:Pa%2F${word}@db.example`, word],
-  ["an @ in the password", `ftp://jan:Pa@${word}@ftp.example`, word],
-  ["an e-mail address as the login", `https://jan@firma.pl:${word}@ftp.example`, word],
-  ["a login without https://", `jan:${mixed}@ftp.example.pl`, mixed],
-  ["a database address", `postgres://app:${word}@db:5432/shop`, word],
-  ["a connection string", `Server=db;User Id=sa;Password=${word};`, word],
-  ["an environment variable", `DB_PASSWORD=${word}`, word],
-  ["a secret key setting", `JWT_SECRET=${word}-${word}`, word],
-  ["an address with a key", `https://api.example/?api_key=${"a1b2c3"}${"d4e5f6"}`, "a1b2c3"],
-  ["a basic authorization header", `Authorization: Basic ${["YWRtaW46", "WmltYTIwMjYh"].join("")}`, "WmltYTIw"],
-  ["a bearer token", `Authorization: Bearer ${["abcdef123456", "ghijkl7890"].join(".")}`, "abcdef123456"],
-  ["a live key of a payment provider", ["sk", "live", "abcdefgh12345678"].join("_"), "abcdefgh12345678"],
-  ["a JWT", ["eyJhbGciOiJI", "eyJzdWIiOiIx", "c2lnbmF0dXJl"].join("."), "c2lnbmF0dXJl"],
-  ["a private key", `-----BEGIN RSA ${"PRIVATE"} KEY-----\nMIIEpAIBAAKC\n-----END RSA ${"PRIVATE"} KEY-----`, "MIIEpAIBAAKC"],
-  ["two passwords", `Hasło: ${mixed} / Lato2025?`, "Lato2025"],
-  ["a login and a password", `Login/hasło: jan@firma.pl, ${mixed}`, mixed],
-  ["a password on the next line", `Hasło do panelu:\n\n${word}`, word],
-  ["a list of passwords", `Hasła:\n- admin: ${mixed}\n- jan: Lato2025?`, "Lato2025"],
-  ["logins on lines of their own", `Dane logowania:\nadmin\n${mixed}`, mixed],
-  ["a password without a colon", `Hasło do panelu WordPress ${mixed}`, mixed],
-  ["a password in a sentence", `The password for the panel will be ${mixed}`, mixed],
-  ["a plain word in a sentence", `The password is ${word}`, word],
-  ["digits", "Hasło do panelu: 4821 9930", "9930"],
-  ["a PIN", "PIN: 482193", "482193"],
-  ["quotation marks", `Hasło: „${word}”`, word],
-  ["Markdown", `**Hasło:** ${word}`, word],
-  ["pasted JSON", `{"password": "${word}"}`, word],
-  ["a table", `| password | ${mixed} |`, mixed],
-  // Labels that say more, and remarks after the value.
-  ["a password for the website", `Hasło na stronę: ${mixed}`, mixed],
-  ["a company password", `Hasło firmowe: ${mixed}`, mixed],
-  ["the password of the admin", `Hasło admina: ${word}`, word],
-  ["a temporary password", `Hasło tymczasowe: ${word}`, word],
-  ["a numbered password", `Hasło nr 2: ${word}`, word],
-  ["a code after its number sign", "Hasło: nr 4821 9930", "9930"],
-  ["what the password is about in brackets", `Hasło [admin]: ${word}`, word],
-  ["a password and a remark in brackets", `Hasło: ${word} (do zmiany)`, word],
-  ["a password and a remark after a dash", `Hasło: ${word} - proszę zmienić`, word],
-  ["a password before the login", `Hasło: ${word} login: jan`, word],
-  ["a password that will be sent, and is there", `Hasło: przekażę: ${mixed}`, mixed],
-  ["a password after a phone number", `Hasło: tel. 600100200, ${mixed}`, mixed],
-  ["our password for the panel", `Nasze hasło do panelu: ${mixed}`, mixed],
-  ["a main password", `Hasło główne: ${mixed}`, mixed],
-  ["a password with a dot", `Hasło: ${["Klon2026", "Ab"].join(".")}`, "Klon2026"],
-  ["a word that starts like a description", `Hasło: ${["pod", "kowa"].join("")}`, "podkowa"],
-  ["an at sign before a password", `Password: @${["Klon", "2026"].join("")}`, "Klon2026"],
-  ["a password after an arrow", `password -> ${word}`, word],
-  ["a heading above the password", `Hasło\n${mixed}`, mixed],
-  ["a decomposed letter in the label", `${"Klucz dostępu".normalize("NFD")}: ${mixed}`, mixed],
-  ["a soft hyphen in the label", `Pass\u00adword: ${word}`, word],
-  ["a full-width colon", `hasło\uff1a${word}`, word],
-  // What the password is for, and which one it is.
-  ["the password of the hosting", `Hasło hostingu: ${word}`, word],
-  ["the password of SSH", `Hasło SSH: ${lower}`, lower],
-  ["the password of a database", `Hasło bazy danych: ${word}`, word],
-  ["the password of the client", `Hasło klienta: ${lower}`, lower],
-  ["a new password", `Hasło nowe: ${word}`, word],
-  ["a password for several systems", `Hasło do FTP, SSH i bazy: ${word}`, word],
-  ["a password with its login in brackets", `Hasło (FTP, login jan): ${word}`, word],
-  ["a database password in English", `Database access\nMySQL password: ${word}`, word],
-  ["a password after a dash", `Hasło do WP - ${word}`, word],
-  ["a bare password after a dash", `Hasło - ${word}`, word],
-  // Without a symbol and without two digits side by side.
-  ["a random password of a database", `Hasło bazy danych: ${random}`, random],
-  ["a random password after a remark", `Hasło: nowe ${random}`, random],
-  ["a random password of a company", `Hasło firmowe: ${random}`, random],
-  ["a random password after a login", `Login i hasło: jan ${random}`, random],
-  ["a random password for FTP", `Dane do FTP: jan ${random}`, random],
-  ["a random password in brackets", `Password: {${random}}`, random],
-  ["a random password on a line of its own", `Dane logowania:\njan\n${random}`, random],
-  ["a random password in a table", `Login\tHasło\njan\t${random}`, random],
-  ["a random Wi-Fi password", `Wi-Fi: klon / ${random}`, random],
-  // Under a label without a colon.
-  ["a password under its label", `Hasło do FTP\n${mixed}`, mixed],
-  ["a random password under its label", `Hasło do FTP\n${random}`, random],
-  ["a password in a list under its label", `Hasło\n- ${mixed}`, mixed],
-  ["a password with a remark under its label", `Hasło\n${mixed} (do zmiany)`, mixed],
-  ["a login and a password under their labels", `Login\njan\nHasło\n${lower}`, lower],
-  ["a login and a password under a system", `FTP\njan\n${mixed}`, mixed],
-  ["a login and a password under a panel", `cPanel:\njan\n${mixed}`, mixed],
-  // An address beside the login does not hide it.
-  ["a login after the address of a panel", `Panel: https://klon.pl/wp-admin jan ${mixed}`, mixed],
-  ["a login after an address that ends in admin", `https://klon.pl/admin: jan / ${mixed}`, mixed],
-  ["a login after an address and a colon", `Panel https://klon.pl: jan / ${mixed}`, mixed],
-  ["a login after the address of a page in a panel", `Login https://klon.pl/wp-login.php: jan ${mixed}`, mixed],
-  ["a login after the address of a hosting panel", `Hosting https://panel.home.pl: jan ${mixed}`, mixed],
-  ["a login after an address in brackets", `Panel (https://klon.pl/wp-admin): jan / ${mixed}`, mixed],
-  ["a login after an address with a port", `Panel http://klon.pl:2083: jan / ${mixed}`, mixed],
-  ["a login after an address without a label", `https://klon.pl/administrator: jan / ${mixed}`, mixed],
-  // The name of a system with a year and "!" is a password, not a version.
-  ["a system with a year after its login", `WordPress: admin ${product}`, product],
-  ["a system with a year after two words", `Hasło to ${product}`, product],
-  ["a system with a year after an unusual label", `Hasło księgowości: ${product}`, product],
-  ["a system with a year on a line of its own", `Dane logowania:\nadmin\n${product}`, product],
-  // The common ways to write a login in a note, each with a plain word.
-  ["a password under its login", `Host: ftp.klon.pl\nUser: jan\nPass: ${plain}`, plain],
-  ["a password above its login", `DB pass: ${plain}\nDB user: klon`, plain],
-  ["a password after a dash in a sentence", `login - admin, hasło - ${plain}`, plain],
-  ["a login and a password under one label", `user / password: admin / ${plain}`, plain],
-  ["a password for a hosting panel", `Hasło phpMyAdmin: ${plain}`, plain],
-  ["a password that begins with an underscore", `Hasło: _${plain}`, plain],
-  ["the default password with a mark", "Hasło: Admin!", "Admin!"],
-  ["a password after a long arrow", `Hasło --> ${plain}`, plain],
-  ["a password after a double arrow", `Hasło ==> ${plain}`, plain],
-  ["a password after another arrow", `Hasło do FTP ➜ ${plain}`, plain],
-  ["a product name with two digits and a mark", `Hasło do sklepu ${version}`, version],
-  ["a product name with two digits and a mark after a login", `Panel: admin, ${version}`, version],
-  ["a password in a trail with arrows", `Login » jan » hasło » ${mixed}`, mixed],
-  ["a password after a profile", `Login: @studio24 / ${mixed}`, mixed],
-  ["a plain password after a profile", `Login Instagram: @studio24 / ${plain}`, plain],
-  ["a plain password after a profile and a comma", `Login Instagram: @studio24, ${plain}`, plain],
-  ["a password named after a profile", `Login Instagram: @studio24 hasło ${plain}`, plain],
-  ["a password after a profile, with a remark", `Login Instagram: @studio24, hasło ${plain}, prosimy o link w stopce`, plain],
-  ["a password after a profile, named twice", `Login Instagram: @studio24, hasło ${plain}, prosimy zmienić hasło`, plain],
-  ["a password after a profile and a dash", `Login Instagram: @studio24, hasło - ${plain}, link w stopce`, plain],
-  ["a password after a profile, before a dash", `Login Instagram: @studio24, hasło ${plain} - prosimy o link w stopce`, plain],
-  ["a password after a profile, before oraz", `Login Instagram: @studio24, hasło ${plain} oraz link w stopce`, plain],
-  ["a short label after a profile", `User: @studio24, pw ${plain}, role admin`, plain],
-  ["a password introduced after a profile", `Login Instagram: @studio24 (password is ${plain})`, plain],
-  ["a password that begins like a profile", `Login i hasło: ${at}`, at],
-  ["the default login and password under one label", "Login / password: admin / admin", "admin / admin"],
-  ["a random password of a profile on a network", `Konto Figma: ${random}`, random],
-  ["a key in lower case under a network", `Konto Steam: ${hex}`, hex],
-  ["a login and a password under a panel", `Panel:\njan\n${year}`, year],
-  ["a login and a password under a CMS", `WordPress:\nadmin\n${year}`, year],
-  ["a password in bold under its login", `**Login:** jan\n**Pass:** ${plain}`, plain],
-  ["a password under its login after an empty line", `Login: jan\n\nPass: ${plain}`, plain],
-  ["a password of a system with a longer name", `phpMyAdmin user: klon\nphpMyAdmin pass: ${plain}`, plain],
-  ["a new password after a dash", `New password - ${plain}`, plain],
-  ["a password of a system before the label", `FTP password - ${plain}`, plain],
-  ["a new password after a dash in Polish", `Nowe hasło – ${plain}`, plain],
-  ["a PIN at the end of a sentence", "PIN: 4821.", "4821"],
-  ["a PIN before a comma", "PIN do domofonu: 4821, piętro 2", "4821"],
-  ["a PIN after a dash", "PIN – 4821", "4821"],
-  ["a code of a door in capitals", "Door Code: 4821", "4821"],
-  ["accesses in the plural", `Dostępy: jan ${mixed}`, mixed],
-  ["a wireless network", `Wifi: Klon ${mixed}`, mixed],
-  ["a licence key in groups", `Klucz licencyjny Elementor: ${serial}`, serial],
-  ["a product key", `Klucz produktu: ${serial}`, serial],
-  ["a PIN of an account", "PIN do konta: 4821", "4821"],
-  ["a PIN in lower case", "Pin: 4821", "4821"],
-  ["a code of a door in English", "Door code: 4821", "4821"],
-  // Without a colon.
-  ["a login without a colon", `Login admin ${mixed}`, mixed],
-  ["a login of FTP without a colon", `Dane do FTP jan ${mixed}`, mixed],
-  ["a token without a colon", `Token to ${hex}`, hex],
-  ["a login with a number above its password", `FTP\nklon24\n${mixed}`, mixed],
-  ["an e-mail address and a password after a colon", `Gmail jan@klon.pl:${mixed}`, mixed],
-  ["an e-mail address and a password after a dash", `jan@klon.pl - ${mixed}`, mixed],
-  ["a password in the query of an address", `https://klon.pl/login?user=jan&haslo=${word}`, word],
-  ["the password of a profile after its name", `Konto Instagram: @klon / ${mixed}`, mixed],
-  ["a technology directly after the label", `Hasło: ${["Windows", "11"].join("")}`, "Windows11"],
-  // Pairs, tables and lists.
-  ["a Wi-Fi login", `Wi-Fi: klon_guest / ${mixed}`, mixed],
-  ["an e-mail address and a password", `jan@klon.pl / ${mixed}`, mixed],
-  ["a login under a common heading", `cPanel: klon / ${mixed}`, mixed],
-  ["a profile with its password", `Konto Allegro: sklep24 / ${mixed}`, mixed],
-  ["a login in a path that is no address", `Dane do panelu: jan/user/${mixed}`, mixed],
-  ["a pasted sheet", `Service\tPassword\tLogin\nFTP\t${mixed}\tklon`, mixed],
-  ["a table with the password first", `| Hasło | Login |\n|---|---|\n| ${mixed} | jan |`, mixed],
-  // Code, commands and keys.
-  ["a camel-case field", `dbPassword: "${word}"`, word],
-  ["a short field name", `{"user":"jan","pass":"${word}"}`, word],
-  ["a variable of code", `$db_pass = '${word}';`, word],
-  ["a password for a command", `mysql -u root --password=${word} shop`, word],
-  ["a login for a command", `curl -u jan:${word} https://api.klon.pl`, word],
-  ["a WordPress setting", `define('DB_PASSWORD', '${word}');`, word],
-  ["a cloud connection string", `AccountName=klon;AccountKey=${alnum}==`, alnum],
-  ["an authorization header in lower case", `authorization: bearer ${alnum}`, alnum],
-  ["an authorization header of another scheme", `Authorization: Token ${hex}`, hex],
-  ["a key after the name of the service", `Klucz API PayU: ${hex}`, hex],
-  ["a long key without digits", `API key: ${"abcdefgh".repeat(4)}`, "abcdefgh"],
-  ["a key of a language model", ["sk", hex + hex].join("-"), hex],
-  ["a key of a shop system", ["shpat", hex].join("_"), hex],
-  ["a key of a mailing service", `${hex}-us12`, hex],
-  ["a bot token", `123456789:AA${alnum}`, alnum],
-  ["a webhook", `https://hooks.slack.com/services/T0AB12CD3/B0AB12CD3/${alnum}`, alnum],
-  ["a signed address", `https://klon.example/a.pdf?X-Amz-Signature=${hex}`, hex],
-  ["a code for a door", "PIN do domofonu: 4821", "4821"],
-  ["a code for an alarm", "Kod do alarmu: 4821", "4821"],
-];
-
-const ALL = [...HISTORICAL, ...OTHERS];
+import { CREDENTIAL_SAMPLES, HISTORICAL, mixed, word } from "./credential-samples.js";
 
 const base = {
   project: { name: "Pracownia Klon", purpose: "Company website" },
@@ -248,7 +38,7 @@ const FIELDS: [string, (text: string) => unknown][] = [
 ];
 
 describe("a brief with a credential is refused", () => {
-  it.each(ALL)("%s", (_, text, secret) => {
+  it.each(CREDENTIAL_SAMPLES)("%s", (_, text, secret) => {
     for (const [field, make] of FIELDS) {
       const result = validateBrief(make(text));
       expect(result.ok, field).toBe(false);
@@ -490,4 +280,4 @@ it.each([
   findCredential(text);
   const { user, system } = process.cpuUsage(start);
   expect((user + system) / 1000).toBeLessThan(2500);
-});
+}, 60_000);

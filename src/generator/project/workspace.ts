@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { z } from "zod";
 import { childEnvironment, knownSecrets, makeRunFolder, redact, runChild } from "./child.js";
 import type { ChildResult, Env } from "./child.js";
-import { assertFree, assertSlug, entryAt, errnoOf, makeFolder, METADATA_FILE, openProjectsRoot, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
+import { assertFree, assertSlug, atFileSystem, entryAt, errnoOf, makeFolder, METADATA_FILE, openProjectsRoot, ProjectError, readMetadata, STATE_FOLDER } from "./root.js";
 
 /** Age after which the folders of a run count as left behind when its process cannot be looked up from here. */
 const LEFT_BEHIND_MS = 24 * 3_600_000;
@@ -78,7 +79,7 @@ export interface CreatedProject<T> {
   path: string;
   files: readonly string[];
   warnings: readonly string[];
-  /** Folder with the logs of the run; undefined when it could not be kept. */
+  /** Folder with the logs of the run; undefined when it wrote none or they could not be kept. */
   results: string | undefined;
   value: T;
 }
@@ -102,11 +103,14 @@ function processScope(): string {
   }
 }
 
-/** The process of a run, written into its folder first; undefined when it cannot be read or looked up from here. */
-function processOf(run: string): number | undefined {
+/** What a run writes into its folder first: its process, where that process id holds, and its folder of temporary files. */
+const RunRecordSchema = z.object({ pid: z.int().positive(), scope: z.string(), folder: z.string() });
+type RunRecord = z.infer<typeof RunRecordSchema>;
+
+/** The record of a run; undefined when it cannot be read. */
+function recordOf(run: string): RunRecord | undefined {
   try {
-    const { pid, scope } = JSON.parse(readFileSync(join(run, "run.json"), "utf8")) as { pid: number; scope: string };
-    return scope === processScope() && Number.isInteger(pid) && pid > 0 ? pid : undefined;
+    return RunRecordSchema.parse(JSON.parse(readFileSync(join(run, "run.json"), "utf8")));
   } catch {
     return undefined;
   }
@@ -123,10 +127,21 @@ function isAlive(pid: number): boolean {
 
 /**
  * Home, temporary files and programs of a run. Outside the projects folder, because the path has to be short: a browser
- * puts a socket into TMPDIR, whose whole path may have about 107 characters. The name follows from the run's id, so
- * the next run also finds the one of a run that was killed.
+ * puts a socket into TMPDIR, whose whole path may have about 107 characters. The name follows from the run's id, and
+ * the run's record holds the path, so the next run also finds the one of a run that was killed.
  */
-const runFolder = (runId: string): string => join(tmpdir(), `nx-${runId}`);
+const runFolder = (runId: string): string => resolve(tmpdir(), `nx-${runId}`);
+
+/** Removes the folder that a record names. False when it is still there: it cannot be removed, or is no folder of this user with the run's name. */
+function removeRunFolder(path: string, runId: string): boolean {
+  if (!isAbsolute(path) || basename(path) !== `nx-${runId}`) return false;
+  try {
+    const entry = entryAt(path);
+    return entry === undefined || (entry.isDirectory() && entry.uid === process.getuid?.() && remove(path));
+  } catch {
+    return false;
+  }
+}
 
 /** Removes the folders of runs that were killed; those of a run that works stay. */
 function removeLeftBehind(runs: string): void {
@@ -135,9 +150,10 @@ function removeLeftBehind(runs: string): void {
     const entry = entryAt(path);
     // Only what this module makes: anything else in there is not its to remove.
     if (!/^[0-9a-f]{12}$/.test(name) || entry?.isDirectory() !== true) continue;
-    const pid = processOf(path);
-    if (pid === undefined ? Date.now() - entry.mtimeMs < LEFT_BEHIND_MS : isAlive(pid)) continue;
-    if (remove(runFolder(name))) remove(path);
+    const record = recordOf(path);
+    if (record?.scope === processScope() ? isAlive(record.pid) : Date.now() - entry.mtimeMs < LEFT_BEHIND_MS) continue;
+    // The record goes last: without it nobody would find the other folder.
+    if (removeRunFolder(record?.folder ?? runFolder(name), name)) remove(path);
   }
 }
 
@@ -150,22 +166,37 @@ function linksIn(folder: string): string[] {
 }
 
 /**
- * Refuses a link that leads out of the project; an absolute one would lead nowhere once the project has its place. By the
- * system's own realpath: Node's shortens "link/.." before it follows the link, which leads elsewhere.
+ * Whether every step of a link stays in the project; the link must lead to something. Step by step, because its end alone
+ * proves nothing: a link that leaves the project and comes back leads into another one after the move. The steps are the
+ * system's: ".." after a link is the folder above its target.
  */
-function assertLinksStayInside(project: string): void {
-  const inside = realpathSync.native(project) + sep;
-  for (const path of linksIn(project)) {
+function staysInside(project: string, link: string): boolean {
+  /** Where a link leads; undefined when it leaves the project. */
+  const follow = (path: string): string | undefined => {
     const target = readlinkSync(path);
-    let end: string;
-    try {
-      end = realpathSync.native(path);
-    } catch {
-      end = resolve(realpathSync.native(dirname(path)), target);
+    if (isAbsolute(target)) return undefined;
+    let at: string | undefined = dirname(path);
+    for (const part of target.split("/").filter((name) => name !== "" && name !== ".")) {
+      if (part === ".." && at === project) return undefined;
+      at = part === ".." ? dirname(at) : join(at, part);
+      if (entryAt(at)?.isSymbolicLink() === true) at = follow(at);
+      if (at === undefined) return undefined;
     }
-    if (isAbsolute(target) || !(end + sep).startsWith(inside)) {
-      throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(project, path)} is a link that leaves the project`);
-    }
+    return at;
+  };
+  try {
+    // Fails for a link to nothing and for a loop, which follow() would not leave.
+    realpathSync.native(link);
+  } catch {
+    return false;
+  }
+  return follow(link) !== undefined;
+}
+
+/** Refuses a project whose folder is not the one the run made: a link in its place would lead every write elsewhere. */
+function assertInPlace(project: string): void {
+  if (atFileSystem(`Cannot open ${project}`, () => realpathSync.native(project)) !== project) {
+    throw new ProjectError("LINK_LEAVES_PROJECT", "The project's folder was replaced by a link");
   }
 }
 
@@ -174,11 +205,13 @@ function assertLinksStayInside(project: string): void {
  * wins, and what someone has put there meanwhile stays.
  */
 function publish(root: string, slug: string, planDigest: string, project: string): string {
+  assertInPlace(project);
   const metadata = readMetadata(project);
   if (metadata?.slug !== slug || metadata.planDigest !== planDigest) {
     throw new ProjectError("NOT_COMPLETE", `The project has no ${METADATA_FILE} of its own`);
   }
-  assertLinksStayInside(project);
+  const leaving = atFileSystem("Cannot look for links in the project", () => linksIn(project)).find((link) => !staysInside(project, link));
+  if (leaving !== undefined) throw new ProjectError("LINK_LEAVES_PROJECT", `${relative(project, leaving)} is a link that leaves the project or leads to nothing`);
   assertFree(root, slug, planDigest);
   const target = join(root, slug);
   try {
@@ -192,9 +225,10 @@ function publish(root: string, slug: string, planDigest: string, project: string
   return target;
 }
 
-/** Puts the logs of a run in place of those of the last run of the slug. */
+/** Puts the logs of a run in place of those of the last run of the slug; a run without a log leaves them. */
 function keepResults(from: string, state: string, slug: string): string | undefined {
   try {
+    if (readdirSync(from).length === 0) return undefined;
     const target = join(makeFolder(join(state, "results")), slug);
     remove(target);
     renameSync(from, target);
@@ -232,6 +266,7 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
     files,
     write(path, content, { executable = false } = {}) {
       const parts = projectPathParts(path);
+      assertInPlace(project);
       let at = project;
       let key = "";
       for (const [index, part] of parts.entries()) {
@@ -243,18 +278,15 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
         // Folder by folder, so that a link on the way is met before anything is written behind it.
         if (index < parts.length - 1) makeFolder(at, 0o755);
       }
-      try {
-        // "wx" makes a new file only: it neither replaces one nor follows a link.
-        writeFileSync(at, content, { flag: "wx", mode: executable ? 0o755 : 0o644 });
-      } catch (error) {
-        throw new ProjectError("FILE_SYSTEM", `Cannot write ${path} (${errnoOf(error)})`, { cause: error });
-      }
+      // "wx" makes a new file only: it neither replaces one nor follows a link.
+      atFileSystem(`Cannot write ${path}`, () => writeFileSync(at, content, { flag: "wx", mode: executable ? 0o755 : 0o644 }));
       files.push(path);
     },
     keepLog(name, text) {
       writeFileSync(join(logs, `${name}.log`), redact(text, secrets));
     },
     async run(file, args, { timeoutMs, network = false, log, input, env = {} }) {
+      assertInPlace(project);
       const environment = { ...childEnvironment({ folder, source, home, network }), ...env };
       const result = await runChild(file, args, { cwd: project, env: environment, timeoutMs, signal, secrets, input });
       if (log !== undefined) workspace.keepLog(log, result.output);
@@ -265,11 +297,14 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   let error: unknown;
   let made: { path: string; value: T } | undefined;
   try {
-    removeLeftBehind(runs);
-    mkdirSync(own, { mode: 0o700 });
-    writeFileSync(join(own, "run.json"), JSON.stringify({ pid: process.pid, scope: processScope() }));
-    makeRunFolder(folder, source);
-    for (const path of [project, logs]) mkdirSync(path, { mode: 0o700 });
+    atFileSystem(`Cannot prepare the run in ${own} and ${folder}`, () => {
+      removeLeftBehind(runs);
+      mkdirSync(own, { mode: 0o700 });
+      const record: RunRecord = { pid: process.pid, scope: processScope(), folder };
+      writeFileSync(join(own, "run.json"), JSON.stringify(record));
+      makeRunFolder(folder, source);
+      for (const path of [project, logs]) mkdirSync(path, { mode: 0o700 });
+    });
     signal?.throwIfAborted();
     const value = await options.build(workspace);
     signal?.throwIfAborted();
@@ -281,24 +316,38 @@ export async function createProject<T>(options: CreateProjectOptions<T>): Promis
   // The last results are then those of the run that made the project.
   const results = taken ? undefined : keepResults(logs, state, slug);
   // The record goes last: without it nobody would find the other folder.
-  const clean = remove(folder) && remove(own);
-  if (made !== undefined) return { ...made, files, warnings: root.warnings, results };
+  const left = remove(folder) && remove(own) ? [] : [`Not everything of the run could be removed: ${folder}, ${own}`];
+  if (made !== undefined) return { ...made, files, warnings: [...root.warnings, ...left], results };
 
   const stopped = signal?.aborted === true;
   const code = stopped ? "STOPPED" : error instanceof ProjectError ? error.code : "BUILD_FAILED";
   const reason = stopped ? "it was stopped" : error instanceof Error ? error.message : String(error);
-  const left = clean ? "" : `\nNot everything of the run could be removed: ${folder}, ${own}`;
-  throw new ProjectError(code, `The project "${slug}" was not created: ${redact(reason, secrets)}${left}`, { cause: error }, results);
+  const message = [`The project "${slug}" was not created: ${redact(reason, secrets)}`, ...left].join("\n");
+  // Only the text of the error, redacted: whoever prints an error prints its cause, too.
+  const cause = error instanceof Error ? redact(error.stack ?? "", secrets) : undefined;
+  throw new ProjectError(code, message, { cause }, results, error);
 }
 
-/** Turns the first Ctrl-C or termination into an abort, so that the clean-up runs. A second one ends the process at once. */
+/** Time in which a second signal is taken for the first one again. */
+const SAME_SIGNAL_MS = 1000;
+
+/**
+ * Turns the first Ctrl-C or termination into an abort, so that the clean-up runs. A later one ends the process at once,
+ * but not one that follows within a moment: npm and tsx pass on the Ctrl-C that the terminal has sent to every program.
+ */
 export function abortOnSignals(): { signal: AbortSignal; dispose: () => void } {
   const controller = new AbortController();
   const names: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+  let first = 0;
   const dispose = (): void => names.forEach((name) => process.removeListener(name, stop));
   function stop(name: NodeJS.Signals): void {
-    dispose();
-    controller.abort(new Error(`stopped by ${name}`));
+    if (!controller.signal.aborted) {
+      first = performance.now();
+      controller.abort(new Error(`stopped by ${name}`));
+    } else if (performance.now() - first >= SAME_SIGNAL_MS) {
+      dispose();
+      process.kill(process.pid, name);
+    }
   }
   names.forEach((name) => process.on(name, stop));
   return { signal: controller.signal, dispose };

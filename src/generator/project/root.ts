@@ -1,9 +1,10 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { RESERVED_FOLDER_NAME } from "../../brief/schema.js";
+import { readTextFile } from "../../input/text-file.js";
 import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../../knowledge/identifiers.js";
 
 /** Folder in the user's home that holds every generated project, whichever checkout of the engine made it. */
@@ -36,27 +37,47 @@ export type ProjectErrorCode =
 /** A project that was not created; nothing that existed was changed. `code` is stable, the message is for people. */
 export class ProjectError extends Error {
   override readonly name = "ProjectError";
+  readonly #thrown: unknown;
   constructor(
     readonly code: ProjectErrorCode,
     message: string,
     options?: ErrorOptions,
     /** Folder with the logs of the run; undefined when it kept none. */
     readonly results?: string,
+    thrown?: unknown,
   ) {
     super(message, options);
+    this.#thrown = thrown;
+  }
+
+  /** What stopped the run, as it was thrown: for its type and code. It is not redacted, so never print it; no logger shows it. */
+  get thrown(): unknown {
+    return this.#thrown;
   }
 }
 
 export const errnoOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | undefined)?.code;
 
+/** Does a step at the file system; an error of the system becomes a ProjectError that begins with `failed`. */
+export function atFileSystem<T>(failed: string, step: () => T): T {
+  try {
+    return step();
+  } catch (error) {
+    if (error instanceof ProjectError) throw error;
+    throw new ProjectError("FILE_SYSTEM", `${failed} (${errnoOf(error) ?? String(error)})`, { cause: error });
+  }
+}
+
 /** What stands at a path, links not followed; undefined when nothing does. */
 export function entryAt(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (errnoOf(error) === "ENOENT" || errnoOf(error) === "ENOTDIR") return undefined;
-    throw error;
-  }
+  return atFileSystem(`Cannot look at ${path}`, () => {
+    try {
+      return lstatSync(path);
+    } catch (error) {
+      if (errnoOf(error) === "ENOENT" || errnoOf(error) === "ENOTDIR") return undefined;
+      throw error;
+    }
+  });
 }
 
 function ancestorsOf(path: string): string[] {
@@ -65,11 +86,16 @@ function ancestorsOf(path: string): string[] {
   return found;
 }
 
+/** A package.json that cannot be read may be the engine's, so it is refused; one that is no JSON (a merge at work) is searched for the name. */
 function isEngineCheckout(folder: string): boolean {
+  const path = join(folder, "package.json");
+  if (entryAt(path) === undefined) return false;
+  const file = readTextFile(path, { what: "The file", maxBytes: 1024 * 1024 });
+  if (!file.ok) throw new ProjectError("ROOT_INVALID", `The projects folder may be inside a checkout of the engine. ${file.error}`);
   try {
-    return (JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as { name?: unknown }).name === ENGINE_PACKAGE;
+    return (JSON.parse(file.text) as { name?: unknown } | null)?.name === ENGINE_PACKAGE;
   } catch {
-    return false;
+    return file.text.includes(`"${ENGINE_PACKAGE}"`);
   }
 }
 
@@ -92,6 +118,7 @@ export function openProjectsRoot(requested: string | undefined, { create, home =
   if (process.platform === "win32") {
     throw new ProjectError("SYSTEM_UNSUPPORTED", "Projects are generated on Linux and macOS only: on Windows, run the engine in WSL");
   }
+  if (requested === undefined && !isAbsolute(home)) throw new ProjectError("ROOT_INVALID", "The home folder is not known (HOME is empty or relative): choose a projects folder");
   const wanted = requested ?? join(home, DEFAULT_PROJECTS_FOLDER);
   if (wanted.trim() === "" || wanted.includes("\0")) throw new ProjectError("ROOT_INVALID", "The projects folder is an empty or impossible path");
   const absolute = resolve(wanted);
@@ -148,23 +175,16 @@ export function assertSlug(slug: unknown): asserts slug is string {
 /** What this module needs to know of METADATA_FILE; `plan.digest` is digestPlan of the plan. */
 const MetadataSchema = z.object({ slug: z.string(), plan: z.object({ digest: z.string() }) });
 
-/** The slug and the plan of a generated project; undefined for a folder that is none. */
+/** The slug and the plan of a generated project; undefined for a folder that is none. Throws when it cannot be read. */
 export function readMetadata(folder: string): { slug: string; planDigest: string } | undefined {
   const path = join(folder, METADATA_FILE);
+  if (entryAt(path)?.isFile() !== true) return undefined;
+  const text = atFileSystem(`Cannot read ${path}`, () => readFileSync(path, "utf8"));
   try {
-    if (!lstatSync(path).isFile()) return undefined;
-    const { slug, plan } = MetadataSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    const { slug, plan } = MetadataSchema.parse(JSON.parse(text));
     return { slug, planDigest: plan.digest };
   } catch {
     return undefined;
-  }
-}
-
-function isEmpty(folder: string): boolean {
-  try {
-    return readdirSync(folder).length === 0;
-  } catch {
-    return false;
   }
 }
 
@@ -187,7 +207,7 @@ export function assertFree(root: string, slug: string, planDigest: string): void
     if (entry === undefined) continue;
     if (entry.isSymbolicLink()) throw new ProjectError("DESTINATION_IS_A_LINK", `${path} is a link; a project is never written through one`);
     if (!entry.isDirectory()) throw new ProjectError("DESTINATION_NOT_A_FOLDER", `${path} is not a folder; nothing was changed`);
-    if (name === slug && isEmpty(path)) continue;
+    if (atFileSystem(`${path} exists and cannot be read; nothing was changed`, () => readdirSync(path)).length === 0 && name === slug) continue;
     const metadata = readMetadata(path);
     if (metadata === undefined) throw new ProjectError("DESTINATION_FOREIGN", `${path} exists and was not generated by NEXORA; nothing was changed`);
     throw new ProjectError(

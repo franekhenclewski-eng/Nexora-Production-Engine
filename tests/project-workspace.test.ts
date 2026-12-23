@@ -2,6 +2,7 @@
  * Isolated project workspaces (ADR-0006): where projects may stand, what is never changed, what a run may write, and what a
  * failed one leaves. Everything happens in a temporary folder; runs in processes of their own: project-processes.test.ts.
  */
+import { execFileSync } from "node:child_process";
 import type * as NodeFs from "node:fs";
 import {
   chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
@@ -13,15 +14,23 @@ import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commitProject, stageProject } from "../src/generator/project/git.js";
 import { assertFree, METADATA_FILE, openProjectsRoot, ProjectError } from "../src/generator/project/root.js";
+import type { ChildResult } from "../src/generator/project/child.js";
 import { createProject } from "../src/generator/project/workspace.js";
 import type { CreatedProject, CreateProjectOptions, ProjectWorkspace } from "../src/generator/project/workspace.js";
 
+/** A path that cannot be removed and one that cannot be read, also not by root, whom no mode keeps out. */
+const stuck = vi.hoisted(() => ({ path: "", unreadable: "" }));
 /** Runs right before a folder is renamed to the path, once: after the last look at the place, before it is taken. */
 const beforeRename = vi.hoisted(() => ({ to: "", run: undefined as (() => void) | undefined }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof NodeFs>();
+  const refuse = (path: unknown, stuckPath: string): void => {
+    if (path === stuckPath) throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+  };
   return {
     ...fs,
+    readdirSync: ((...args: Parameters<typeof fs.readdirSync>) => (refuse(args[0], stuck.unreadable), fs.readdirSync(...args))) as typeof fs.readdirSync,
+    readFileSync: ((...args: Parameters<typeof fs.readFileSync>) => (refuse(args[0], stuck.unreadable), fs.readFileSync(...args))) as typeof fs.readFileSync,
     renameSync: (from: string, to: string) => {
       const { run } = beforeRename;
       if (run !== undefined && to === beforeRename.to) {
@@ -29,6 +38,10 @@ vi.mock("node:fs", async (original) => {
         run();
       }
       fs.renameSync(from, to);
+    },
+    rmSync: (path: string, options: NodeFs.RmOptions) => {
+      refuse(path, stuck.path);
+      fs.rmSync(path, options);
     },
   };
 });
@@ -45,6 +58,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   beforeRename.run = undefined;
+  Object.assign(stuck, { path: "", unreadable: "" });
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
 });
@@ -116,6 +130,31 @@ describe("the projects folder", () => {
     expect(tree(root)).toEqual(before);
   });
 
+  it.each<[string, string, (path: string) => void]>([
+    ["with a byte order mark", "ROOT_IN_ENGINE", (path) => writeFileSync(path, '\uFEFF{"name":"nexora-production-engine"}')],
+    ["in the middle of a merge", "ROOT_IN_ENGINE", (path) => writeFileSync(path, '{\n<<<<<<< HEAD\n  "name": "nexora-production-engine",\n')],
+    ["that is a pipe", "ROOT_INVALID", (path) => void execFileSync("mkfifo", [path])],
+    ["that is no text", "ROOT_INVALID", (path) => writeFileSync(path, "\0")],
+  ])("is refused below a package.json %s", (_name, code, put) => {
+    put(join(root, "package.json"));
+    expect(codeOf(() => open(join(root, "new")))).toBe(code);
+    expect(readdirSync(root)).toEqual(["package.json"]);
+  });
+
+  it("may be below the package.json of something else, also one that is no JSON", () => {
+    for (const text of ['{"name":"other"}', "null", "{"]) {
+      writeFileSync(join(root, "package.json"), text);
+      expect(open(join(root, "new"), false).path).toBe(join(root, "new"));
+    }
+  });
+
+  it("is not looked for in the current folder when the home is not known", () => {
+    for (const home of ["", "home"]) {
+      expect(codeOf(() => openProjectsRoot(undefined, { create: false, home }))).toBe("ROOT_INVALID");
+      expect(openProjectsRoot(root, { create: false, home }).path).toBe(root);
+    }
+  });
+
   it("is refused in this repository", () => {
     for (const path of [REPO, join(REPO, "out"), join(REPO, "src"), join(REPO, "nexora-test-projects")]) expect(codeOf(() => open(path)), path).toBe("ROOT_IN_ENGINE");
     expect(existsSync(join(REPO, "nexora-test-projects"))).toBe(false);
@@ -176,6 +215,14 @@ describe("the place of a project", () => {
     const before = tree(root);
     expect((await refusal(makeGood("acme"))).code).toBe(code);
     expect(tree(root)).toEqual(before);
+  });
+
+  it("is not called foreign when it cannot be read", async () => {
+    const { path } = await makeGood("acme");
+    stuck.unreadable = path;
+    expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: `${path} exists and cannot be read; nothing was changed (EACCES)` });
+    stuck.unreadable = join(path, METADATA_FILE);
+    expect(await refusal(makeGood("acme"))).toMatchObject({ code: "FILE_SYSTEM", message: `Cannot read ${stuck.unreadable} (EACCES)` });
   });
 
   it("is refused when another project has it, and says when it is the same plan", async () => {
@@ -244,6 +291,10 @@ describe("what a run writes", () => {
     ["a relative link", (path) => symlinkSync("../../../..", join(path, "src/up"))],
     ["a link to nothing outside", (path) => symlinkSync("../nothing", join(path, "gone"))],
     // Read as text the second one stays inside; followed, it leaves.
+    ["a link to nothing inside", (path) => symlinkSync("nothing", join(path, "gone"))],
+    ["a link to itself", (path) => symlinkSync("loop", join(path, "loop"))],
+    // It ends in the project now; at its place it would lead into the project with the slug "project".
+    ["a link that leaves and comes back", (path) => symlinkSync("../project/src", join(path, "back"))],
     ["a link through a link", (path) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../run.json", join(path, "sly")))],
   ])("is not published with %s that leaves the project", async (_name, put) => {
     expect((await refusal(makeThen(({ path }) => put(path)))).code).toBe("LINK_LEAVES_PROJECT");
@@ -251,14 +302,49 @@ describe("what a run writes", () => {
     expect(leftovers()).toEqual([]);
   });
 
+  it("is not published with a link that would lead into another project once both stand side by side", async () => {
+    const { path: other } = await makeGood("beta");
+    const error = await refusal(makeThen(({ path }) => (symlinkSync("..", join(path, "src/pages/up")), symlinkSync("src/pages/up/../../beta", join(path, "sly")))));
+    expect([error.code, error.message]).toEqual(["LINK_LEAVES_PROJECT", expect.stringContaining("sly is a link")]);
+    expect(readdirSync(root).sort()).toEqual([".nexora", "beta"]);
+    expect(existsSync(other)).toBe(true);
+  });
+
+  it("goes nowhere once a link stands in the place of the project's folder", async () => {
+    const elsewhere = join(base, "elsewhere");
+    const swap = ({ path }: ProjectWorkspace) => (renameSync(path, elsewhere), symlinkSync(elsewhere, path));
+    const codes: unknown[] = [];
+    const error = await refusal(
+      make("acme", async (workspace) => {
+        good(workspace);
+        swap(workspace);
+        codes.push(codeOf(() => workspace.write("later.txt", "x")));
+        codes.push((await refusal(workspace.run("touch", ["later.txt"], { timeoutMs: 30_000 }))).code);
+      }),
+    );
+    expect([...codes, error.code]).toEqual(["LINK_LEAVES_PROJECT", "LINK_LEAVES_PROJECT", "LINK_LEAVES_PROJECT"]);
+    expect(existsSync(join(elsewhere, "later.txt"))).toBe(false);
+    expect(readdirSync(root)).toEqual([".nexora"]);
+  });
+
   it("is published with links that stay inside, as npm makes them", async () => {
     const { path } = await makeThen((workspace) => {
       mkdirSync(join(workspace.path, "node_modules/.bin"), { recursive: true });
+      mkdirSync(join(workspace.path, "node_modules/x"));
+      writeFileSync(join(workspace.path, "node_modules/x/cli.js"), "");
+      symlinkSync("x", join(workspace.path, "node_modules/y"));
+      symlinkSync("../y/../x/./cli.js", join(workspace.path, "node_modules/.bin/y"));
       symlinkSync("../x/cli.js", join(workspace.path, "node_modules/.bin/x"));
       symlinkSync("../..", join(workspace.path, "node_modules/.bin/itself"));
     });
     expect(readlinkSync(join(path, "node_modules/.bin/x"))).toBe("../x/cli.js");
   });
+});
+
+it("a run finds its programs and its home also when the folder for temporary files is a relative path", async () => {
+  vi.stubEnv("TMPDIR", relative(process.cwd(), join(base, "t")));
+  const { value } = await make("acme", async (workspace) => (good(workspace), workspace.run("node", ["-p", "process.env.HOME"], { timeoutMs: 30_000 })));
+  expect(value).toMatchObject({ ok: true, output: expect.stringMatching(/^\/.*\/t\/nx-[0-9a-f]{12}\/home\n$/) as string });
 });
 
 describe("a run that fails", () => {
@@ -282,6 +368,18 @@ describe("a run that fails", () => {
     expect(tree(results)).toEqual(["three.log three\n"]);
   });
 
+  it("leaves the logs of the last run when it has none of its own", async () => {
+    const failing = (more: Partial<CreateProjectOptions<never>> = {}) =>
+      refusal(make("acme", async (workspace) => (await workspace.run("echo", ["cause"], { timeoutMs: 30_000, log: "install" }), Promise.reject(new Error("broken"))), more));
+    const { results = "" } = await failing();
+    expect((await failing({ signal: AbortSignal.abort() })).results).toBeUndefined();
+    vi.stubEnv("TMPDIR", join(base, "none"));
+    const error = await failing();
+    // No fault of the project: it was not begun.
+    expect(error).toMatchObject({ code: "FILE_SYSTEM", results: undefined, message: expect.stringMatching(/Cannot prepare the run in .*nx-.* \(ENOENT\)$/) as string });
+    expect(tree(results)).toEqual(["install.log cause\n"]);
+  });
+
   it("leaves the logs of the run that was faster with the same slug", async () => {
     const run = (text: string, then: (workspace: ProjectWorkspace) => Promise<unknown>) =>
       make("acme", async (workspace) => {
@@ -297,8 +395,14 @@ describe("a run that fails", () => {
 
   it("says why without a secret, also when the reason did not come from a program", async () => {
     const secret = ["swordfish", "of", "the", "engine"].join("-");
-    const failed = await refusal(make("acme", () => Promise.reject(new Error(`cannot use ${secret} here`)), { source: { SOME_PASSWORD: secret } }));
+    const thrown = Object.assign(new Error(`cannot use ${secret} here`, { cause: new Error(`${secret} is wrong`) }), { details: [secret] });
+    const failed = await refusal(make("acme", () => Promise.reject(thrown), { source: { SOME_PASSWORD: secret } }));
     expect(failed.message).toBe('The project "acme" was not created: cannot use [redacted] here');
+    // Whoever prints the whole error shows it neither, but finds the place in the code.
+    expect(inspect(failed, { depth: 9, showHidden: true })).not.toContain(secret);
+    expect(failed.cause).toMatch(/^Error: cannot use \[redacted\] here\n\s+at .*project-workspace\.test\.ts/);
+    // For the caller that looks at its type and code.
+    expect(failed.thrown).toBe(thrown);
   });
 
   it("removes a link in its folders without following it", async () => {
@@ -345,7 +449,9 @@ describe("a run that fails", () => {
   });
 
   it("is one that was stopped, before or while it works", async () => {
-    expect((await refusal(makeGood("acme", { signal: AbortSignal.abort() }))).code).toBe("STOPPED");
+    const build = vi.fn(async (workspace: ProjectWorkspace) => good(workspace));
+    expect((await refusal(make("acme", build, { signal: AbortSignal.abort() }))).code).toBe("STOPPED");
+    expect(build).not.toHaveBeenCalled();
     const controller = new AbortController();
     const error = await refusal(make("acme", async (workspace) => (good(workspace), controller.abort()), { signal: controller.signal }));
     expect(error).toMatchObject({ code: "STOPPED", message: 'The project "acme" was not created: it was stopped' });
@@ -360,6 +466,15 @@ describe("a run that fails", () => {
     expect(readdirSync(join(base, "other"))).toEqual([]);
   });
 
+  it("or succeeds says what it could not remove", async () => {
+    const stick = ({ path }: ProjectWorkspace): string => (stuck.path = join(path, ".."));
+    const made = await makeThen(stick);
+    expect(made.warnings.at(-1)).toMatch(/^Not everything of the run could be removed: /);
+    expect(made.warnings.at(-1)).toContain(stuck.path);
+    const failed = await refusal(make("second", async (workspace) => (stick(workspace), Promise.reject(new Error("broken")))));
+    expect(failed.message).toContain(stuck.path);
+  });
+
   // Root removes it all the same.
   it.skipIf(process.getuid?.() === 0)("says what it could not remove", async () => {
     const error = await refusal(makeThen(({ path }) => (mkdirSync(join(path, "locked/x"), { recursive: true }), chmodSync(join(path, "locked"), 0o500), rmSync(join(path, METADATA_FILE)))));
@@ -370,24 +485,58 @@ describe("a run that fails", () => {
 });
 
 describe("folders of other runs", () => {
-  const run = (id: string, record: object | undefined, ageMs = 0): void => {
+  const run = (id: string, record: object | undefined, ageMs = 0, temporary = "t"): void => {
     const path = join(root, ".nexora/tmp", id);
+    const folder = join(base, temporary, `nx-${id}`);
     mkdirSync(path, { recursive: true });
-    mkdirSync(join(base, "t", `nx-${id}`));
-    if (record !== undefined) writeFileSync(join(path, "run.json"), JSON.stringify(record));
+    mkdirSync(folder, { recursive: true });
+    if (record !== undefined) writeFileSync(join(path, "run.json"), JSON.stringify({ folder, ...record }));
     const time = new Date(Date.now() - ageMs);
     utimesSync(path, time, time);
   };
   const DAYS = 48 * 3_600_000;
+  /** A process that has ended, as the last test of a process id says. */
+  const DEAD = 2 ** 30;
+  /** The scope of this process, as a run writes it. */
+  let scope = "";
+  beforeEach(async () => {
+    await makeThen(({ path }) => void (scope = (JSON.parse(readFileSync(join(path, "../run.json"), "utf8")) as { scope: string }).scope));
+  });
+
+  it("are removed where the run made them, also when the next run has another folder for temporary files", async () => {
+    run("aaaaaaaaaaaa", { pid: DEAD, scope }, 0, "earlier");
+    await makeGood("second");
+    expect(readdirSync(join(base, "earlier"))).toEqual([]);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it("are left, with their record, when the record names something else than a folder of the run", async () => {
+    const victim = join(base, "victim");
+    for (const path of [join(victim, "work"), join(victim, "nx-000000000000")]) mkdirSync(path, { recursive: true });
+    symlinkSync(join(victim, "work"), join(base, "nx-cccccccccccc"));
+    run("aaaaaaaaaaaa", { pid: DEAD, scope, folder: join(victim, "work") });
+    run("bbbbbbbbbbbb", { pid: DEAD, scope, folder: join(victim, "nx-000000000000") });
+    run("cccccccccccc", { pid: DEAD, scope, folder: join(base, "nx-cccccccccccc") });
+    run("dddddddddddd", { pid: DEAD, scope, folder: "nx-dddddddddddd" });
+    await makeGood("second");
+    expect(readdirSync(join(root, ".nexora/tmp")).sort()).toEqual(["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc", "dddddddddddd"]);
+    expect(readdirSync(victim).sort()).toEqual(["nx-000000000000", "work"]);
+  });
+
+  it("are left when the run belongs to a process of another user, whom no signal may reach", async () => {
+    run("aaaaaaaaaaaa", { pid: DEAD, scope });
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+      throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+    });
+    await makeGood("second").finally(() => kill.mockRestore());
+    expect(leftovers()).toEqual(["aaaaaaaaaaaa", "nx-aaaaaaaaaaaa"]);
+  });
 
   it("are removed when the run cannot live any more, and never otherwise", async () => {
-    // The scope of this process, as a run writes it.
-    let scope = "";
-    await makeThen(({ path }) => void (scope = (JSON.parse(readFileSync(join(path, "../run.json"), "utf8")) as { scope: string }).scope));
     run("aaaaaaaaaaaa", { pid: process.pid, scope }, DAYS);
     run("bbbbbbbbbbbb", { pid: 1, scope: "another machine" });
     run("cccccccccccc", undefined);
-    run("dddddddddddd", { pid: 2 ** 30, scope });
+    run("dddddddddddd", { pid: DEAD, scope });
     run("eeeeeeeeeeee", { pid: process.pid, scope: "another machine" }, DAYS);
     run("ffffffffffff", undefined, DAYS);
     run("not-of-a-run", undefined, DAYS);
@@ -408,18 +557,17 @@ function scaffold(workspace: ProjectWorkspace, check = "true"): void {
   workspace.write(".githooks/pre-commit", "#!/bin/sh\ntouch hook-ran\nexit 1\n", { executable: true });
 }
 async function whole(workspace: ProjectWorkspace): Promise<string> {
-  await stageProject(workspace);
+  const tree = await stageProject(workspace);
   for (const [name, args] of [["install", ["ci", "--ignore-scripts"]], ["verify", ["run", "verify"]]] as const) {
     const result = await workspace.run("npm", args, { timeoutMs: 120_000, network: name === "install", log: name });
     if (!result.ok) throw new Error(`${name} failed (${result.reason}):\n${result.output}`);
   }
-  return commitProject(workspace);
+  return commitProject(workspace, tree);
 }
 
 describe("a whole project", { timeout: 120_000 }, () => {
   /** What Git says about a project, asked without anything of this machine's settings. */
   async function git(project: string, ...args: string[]): Promise<string> {
-    const { execFileSync } = await import("node:child_process");
     return execFileSync("git", args, { cwd: project, encoding: "utf8", env: { PATH: process.env["PATH"], HOME: base, GIT_CONFIG_NOSYSTEM: "1" } }).trim();
   }
 
@@ -439,6 +587,8 @@ describe("a whole project", { timeout: 120_000 }, () => {
     ["a check fails", "echo broken page; exit 1", /verify failed \(exit\):[\s\S]*broken page/],
     ["a check changes a file", "echo '{}' > package.json", /changed generated files[\s\S]* M package\.json/],
     ["a check leaves a file that is not ignored", "echo x > report.txt", /left files that \.gitignore does not cover:\n\?\? report\.txt/],
+    ["a check changes a file and stages it", "echo '{}' > package.json; echo x > report.txt; git add package.json report.txt", /changed generated files[\s\S]*\nM\tpackage\.json\nA\treport\.txt/],
+    ["a check leaves a file and has Git not show such files", "git config status.showUntrackedFiles no; echo x > report.txt", /\?\? report\.txt/],
   ])("is not made when %s", async (_name, check, reason) => {
     expect((await refusal(make("acme", async (workspace) => (scaffold(workspace, check), whole(workspace))))).message).toMatch(reason);
     expect(existsSync(join(root, "acme"))).toBe(false);
@@ -447,6 +597,22 @@ describe("a whole project", { timeout: 120_000 }, () => {
   it("is committed without the settings that a check left in the home of the run", async () => {
     await make("acme", async (workspace) => (scaffold(workspace, "git config --global commit.gpgsign true && git config --global user.signingkey nobody"), whole(workspace)));
     expect(await git(join(root, "acme"), "cat-file", "-p", "HEAD")).not.toContain("gpgsig");
+  });
+
+  it("asks Git without the settings of the machine and of the user", async () => {
+    const environments: unknown[] = [];
+    await make("acme", async (workspace) => {
+      scaffold(workspace);
+      const watched: ProjectWorkspace = { ...workspace, run: (file, args, options) => (environments.push(options.env), workspace.run(file, args, options)) };
+      await commitProject(watched, await stageProject(watched));
+    });
+    expect(environments.length).toBeGreaterThan(5);
+    for (const env of environments) expect(env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+  });
+
+  it("says which signal ended Git", async () => {
+    const killed: ChildResult = { ok: false, reason: "exit", exitCode: null, signal: "SIGKILL", durationMs: 1, output: "" };
+    await expect(stageProject({ files: [], run: () => Promise.resolve(killed) } as unknown as ProjectWorkspace)).rejects.toThrow("git init failed (ended by SIGKILL, perhaps for lack of memory)");
   });
 
   it("does not take a file name with brackets for a pattern: a file the scaffold did not write is refused", async () => {
