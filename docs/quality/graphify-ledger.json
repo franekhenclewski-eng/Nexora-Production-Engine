@@ -5206,7 +5206,7 @@
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
       "rootCauseCategory": "functional",
-      "severityLevel": "low",
+      "severityLevel": "medium",
       "resolution": "Correct: with a logo and no word about brand guidelines the plan no longer asked whether there are any, and the weight of the missing colour depends on them. The question about the main colour now also asks for the guidelines until the brief says whether they exist. Graphify's gate for this review (review_status for PR #33 at 9255881): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/design-direction.test.ts › asks for brand guidelines until the brief says whether there are any"
