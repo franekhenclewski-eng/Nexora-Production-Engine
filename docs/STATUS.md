@@ -1,19 +1,19 @@
 # NEXORA — Project Status
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-24_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part I complete (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part II in progress (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20, version 1.5 since 2026-12-23). Under its execution rules (§4), every stage starts with an assessment of
+2026-12-20, version 1.6 since 2026-12-24). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
 merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundation & Stabilization is complete**
 (closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
 below. **Stage II — Website Production Engine is in progress:** its Part I
-([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II has
-not started.
+([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
+([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is in progress.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -122,13 +122,17 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
 - **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II — Website Production Engine: in progress (Part I complete)
+### Stage II — Website Production Engine: in progress (Part I complete, Part II in progress)
 
 **Part I** (production architecture and project scaffolding) built the generator: `npm run nexora -- generate` turns an approved
 plan into a project of its own with Astro, Next.js or SvelteKit, installs and checks it, and refuses what it cannot build. The
-projects are a start without content: the design system, the pages and the features come with the next Parts. The matrix of the
+projects are a start without content: the design system, the pages and the features come with the later Parts. The matrix of the
 example plans, the limitations and the verdict are in the
 [final engineering report](roadmap/stage-2/PART-I.md#3-final-engineering-report).
+
+**Part II** (design system and components) started on 2026-12-24 with an assessment that built the design system, the
+components and their check as a trial in all three frameworks. The decisions, the steps and the state of each are in its
+[document](roadmap/stage-2/PART-II.md) and in [ADR-0008](architecture/adr/0008-design-system-of-a-project.md).
 
 **Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
 
@@ -178,8 +182,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage II**: the design system and the components (Part II, the next one), then the pages with their content and
-   integrations, and the qualification of the generated projects. What each takes over from Part I is in
+1. **Stage II**: the design system and the components, whose next step is in the
+   [progress table of Part II](roadmap/stage-2/PART-II.md#progress), then the pages with their content and integrations, and the
+   qualification of the generated projects. What each takes over from Part I is in
    [`PART-I.md` §3.7](roadmap/stage-2/PART-I.md#37-findings-and-limitations).
 2. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
    Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
