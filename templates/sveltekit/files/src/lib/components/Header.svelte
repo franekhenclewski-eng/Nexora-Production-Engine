@@ -1,8 +1,14 @@
 <script lang="ts">
+  import { onNavigate } from "$app/navigation";
   import { header } from "../../design/classes.ts";
   import type { HeaderProps } from "../../design/props.ts";
 
   const { name, home, current, navigation }: HeaderProps = $props();
+  let menu = $state<HTMLDetailsElement>();
+  // Below a shared layout this header stays while the pages change.
+  onNavigate(() => {
+    if (menu) menu.open = false;
+  });
 </script>
 
 <header class={header.root}>
@@ -11,12 +17,9 @@
     <a href={home} class={header.name}><bdi>{name}</bdi></a>
     {#if navigation}
       <nav aria-label={navigation.label} class={header.navigation}>
-        <!-- Made anew, and so closed, on every page: this header stays while the pages change. -->
-        {#key current}
-          <details class={header.menu}>
-            <summary class={header.button}>{navigation.menu}</summary>
-          </details>
-        {/key}
+        <details bind:this={menu} class={header.menu}>
+          <summary class={header.button}>{navigation.menu}</summary>
+        </details>
         <ul role="list" class={header.items}>
           <!-- The address is no key: two entries may have the same one. -->
           {#each navigation.items as { href, label }, index (index)}

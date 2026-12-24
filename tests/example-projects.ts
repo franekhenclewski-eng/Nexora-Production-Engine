@@ -157,7 +157,10 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
   sveltekit: { button: "src/lib/components/Button.svelte", header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte" },
 };
 
-/** Measures the catalogue of the components alone, on the site as it was built, and whether each picture fills its box. */
+/**
+ * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
+ * that its class gives it and the picture fills it.
+ */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
 import { checkPages, launch } from "./harness/responsive.ts";
@@ -169,10 +172,12 @@ for (const address of await serveCatalogue(context, origin)) {
   const tab = await context.newPage();
   await tab.goto(origin + address);
   const uncut = await tab.evaluate(() => [...document.querySelectorAll("figure img")].filter((picture) => {
-    const [own, box] = [picture, picture.closest("figure > div")].map((element) => element.getBoundingClientRect());
-    return ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
+    const frame = picture.closest("figure > div");
+    const [own, box] = [picture, frame].map((element) => element.getBoundingClientRect());
+    const [width, height] = getComputedStyle(frame).aspectRatio.split("/").map(Number);
+    return !(Math.abs(box.width / box.height - width / height) < 0.02) || ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
   }).length);
-  if (uncut > 0) problems.push(address + " has pictures that do not fill their box: " + uncut);
+  if (uncut > 0) problems.push(address + " has pictures that are not cut to their form: " + uncut);
 }
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
@@ -287,19 +292,18 @@ const ITEMS = '[{ href: "/trial/a/", label: "A" }, { href: "/trial/b/", label: "
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
  * Pages for the frameworks that run code in the browser, which the tests of a project do not: two pages below one header, on
- * the first a form whose fields have a first value (SvelteKit), or a picture that fills its box (Next.js). The
- * first page marks itself once its code has taken over.
+ * the first a form whose fields have a first value, and in Next.js a picture that fills its box. The first page marks itself
+ * once its code has taken over. The header is not told which page it stands on.
  */
 const TRIAL_PAGES: Record<string, Record<string, string>> = {
   sveltekit: {
     "src/routes/trial/+layout.svelte": `<script lang="ts">
-  import { page } from "$app/state";
   import Header from "#lib/components/Header.svelte";
   import type { LayoutProps } from "./$types";
   const { children }: LayoutProps = $props();
 </script>
 
-<Header name="N" home="/" current={page.url.pathname} navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+<Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
 {@render children()}
 `,
     "src/routes/trial/a/+page.svelte": `<script lang="ts">
@@ -309,16 +313,18 @@ const TRIAL_PAGES: Record<string, Record<string, string>> = {
   import Select from "#lib/components/Select.svelte";
   import Textarea from "#lib/components/Textarea.svelte";
   let given = $state<{ text?: string; choice?: string; checked?: boolean }>({ text: "\\ntwo words", choice: "b", checked: true });
+  let options = $state(${OPTIONS});
   onMount(() => void (document.body.dataset.ready = "true"));
 </script>
 
 <form>
   <Input name="input" label="L" value={given.text?.trim()} />
   <Textarea name="textarea" label="L" value={given.text} />
-  <Select name="select" label="L" value={given.choice} options={${OPTIONS}} />
+  <Select name="select" label="L" value={given.choice} {options} />
   <Checkbox name="checkbox" value="yes" checked={given.checked}>L</Checkbox>
   <button type="button" id="other" onclick={() => (given = { text: "three", choice: "c" })}>other</button>
   <button type="button" id="none" onclick={() => (given = {})}>none</button>
+  <button type="button" id="more" onclick={() => (options = [{ value: "new", label: "New" }, ...options.toReversed()])}>more</button>
 </form>
 `,
     "src/routes/trial/b/+page.svelte": "<h1>b</h1>\n",
@@ -349,21 +355,32 @@ export default function Layout({ children }: { children: ReactNode }) {
 `,
     "src/app/trial/a/page.tsx": `"use client";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Figure } from "../../../components/figure.tsx";
+import { Input } from "../../../components/input.tsx";
 import { Select } from "../../../components/select.tsx";
 
 const options = ${OPTIONS};
+interface Sent { times: number; text?: string; choice?: string }
+/** Gives back what was sent, as after an error, unless the text is good. */
+const answer = ({ times }: Sent, data: FormData): Sent =>
+  data.get("text") === "good" ? { times: times + 1 } : { times: times + 1, text: String(data.get("text")), choice: String(data.get("select")) };
 export default function Page() {
   const [shown, show] = useState(options);
+  const [kept, keep] = useState("a");
+  const [sent, send] = useActionState(answer, { times: 0, choice: "b" });
   useEffect(() => void (document.body.dataset.ready = "true"), []);
   return (
     <>
       <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
-      <form action={() => show(options)}>
-        <Select name="select" label="L" options={shown} />
+      <form action={send} data-times={sent.times}>
+        <Input name="text" label="L" value={sent.text} />
+        <Select name="select" label="L" options={shown} value={sent.choice} />
+        <button id="send">send</button>
+        <button type="button" id="more" onClick={() => show([{ value: "new", label: "New" }, ...shown.toReversed()])}>more</button>
         <button type="button" id="fewer" onClick={() => show(options.slice(-1))}>fewer</button>
       </form>
+      <Select name="kept" label="L" options={options} value={kept} onChange={({ target }) => keep(target.value)} />
     </>
   );
 }
@@ -379,7 +396,6 @@ const EMPTY = "input,;textarea,;select,a";
 const TRIALS: Record<string, { steps: string; report: string[] }> = {
   sveltekit: {
     steps: `
-const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
 const reset = () => tab.evaluate(() => document.forms[0].reset());
 const type = () => tab.evaluate(() => {
   for (const field of document.forms[0].elements) field.type === "checkbox" ? field.checked && field.click() : (field.value = "a");
@@ -388,24 +404,23 @@ say(await held());
 await type();
 await reset();
 say(await held());
-// Again, and this time the visitor types before the code of the page arrives.
-const { promise: typed, resolve: goOn } = Promise.withResolvers();
-await tab.route(/\\.js$/, async (route) => { await typed; await route.continue(); });
-await tab.goto(origin + "/trial/a/", { waitUntil: "commit" });
-await tab.waitForSelector("#none");
-await type();
-say(String(await tab.locator("[data-ready]").count()));
-goOn();
-await tab.waitForSelector("[data-ready]");
-say(await held());
+await early(type);
 for (const button of ["#other", "#none"]) {
   await tab.click(button);
   say(await held());
   await reset();
   say(await held());
   await type();
-}`,
-    report: [FIRST, FIRST, "0", TYPED, TYPED, "input,three;textarea,three;select,c", TYPED, EMPTY],
+}
+// In the order of a form action that went well: first the reset, then the new values.
+await tab.click("#other");
+await reset();
+await tab.click("#none");
+say(await held());
+await tab.selectOption("select", "c");
+await tab.click("#more");
+say(await held());`,
+    report: [FIRST, FIRST, "0", TYPED, TYPED, "input,three;textarea,three;select,c", TYPED, EMPTY, EMPTY, "input,;textarea,;select,c"],
   },
   "next-js": {
     steps: `
@@ -413,9 +428,28 @@ say(await tab.evaluate(() => {
   const [own, box] = ["figure img", "figure > div"].map((name) => document.querySelector(name).getBoundingClientRect());
   return ["x", "y", "width", "height"].every((side) => Math.abs(own[side] - box[side]) <= 1) ? "filled" : "not filled";
 }));
+await early(() => tab.selectOption("[name=select]", "a"));
+let times = 0;
+const send = async (text) => {
+  await tab.fill("[name=text]", text);
+  await tab.click("#send");
+  await tab.waitForSelector('[data-times="' + ++times + '"]');
+  say(await held());
+};
+await send("bad");
+await tab.selectOption("[name=select]", "c");
+await send("bad");
+await send("worse");
+await send("good");
+await tab.selectOption("[name=select]", "c");
+await tab.click("#more");
+say(await held());
 await tab.click("#fewer");
-say((await tab.locator("option").allTextContents()).join());`,
-    report: ["filled", "C"],
+say((await tab.locator("[name=select] option").allTextContents()).join());
+await tab.focus("[name=kept]");
+await tab.selectOption("[name=kept]", "c");
+say(await tab.evaluate(() => document.activeElement.name + " " + document.activeElement.value));`,
+    report: ["filled", "0", "text,;select,a", "text,bad;select,a", "text,bad;select,c", "text,worse;select,c", "text,;select,a", "text,;select,c", "C", "kept c"],
   },
 };
 const tryPages = (steps: string): string => `
@@ -429,6 +463,19 @@ try {
   const { origin } = site;
   const tab = await (await launch()).newPage({ viewport: { width: 360, height: 900 } });
   tab.on("pageerror", (error) => say(String(error)));
+  const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
+  /** Loads the page, and the visitor does something before its code arrives. */
+  const early = async (act) => {
+    const { promise: done, resolve: goOn } = Promise.withResolvers();
+    await tab.route(/\\.js$/, async (route) => { await done; await route.continue(); });
+    await tab.goto(origin + "/trial/a/", { waitUntil: "commit" });
+    await tab.waitForSelector("#more");
+    await act();
+    say(String(await tab.locator("[data-ready]").count()));
+    goOn();
+    await tab.waitForSelector("[data-ready]");
+    say(await held());
+  };
   await tab.goto(origin + "/trial/a/");
   await tab.waitForSelector("[data-ready]");
   ${steps}

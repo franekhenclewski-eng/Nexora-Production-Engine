@@ -318,7 +318,7 @@ only the generator adds `brand.css`, which `design.css` imports.
 
 **The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
 names, properties and HTML in each framework, and `Field`, the inner frame of the form fields. What they share is in
-`common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and the attributes of a field (`field.ts`).
+`common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and what the fields have in common (`field.ts`).
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The test
 writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows it in the
@@ -326,7 +326,7 @@ styles of the built site (`harness/catalogue.ts`), measures it like a page, want
 the pictures; no built file holds it. The frame, the start pages and the 404 pages are built from the components.
 `npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported. For
 SvelteKit and Next.js it also builds pages of its own and tries in a browser what no unit test runs, such as the menu when the
-page changes, and in SvelteKit what a form holds when it is filled in early, given other values and reset.
+page changes, and what a form holds when it is filled in early, sent or reset, or gets other values or options.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed

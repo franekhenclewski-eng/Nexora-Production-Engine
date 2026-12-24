@@ -64,9 +64,11 @@
 }
 
 /* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
-   "fill". The box cuts nothing off itself, or the ring of a link with the focus would not be seen. */
+   "fill". The box cuts nothing off itself, or the ring of a link with the focus would not be seen. Without its least height it
+   would grow with a tall picture. */
 @utility cropped {
   position: relative;
+  min-height: 0;
 
   * {
     border-radius: inherit;

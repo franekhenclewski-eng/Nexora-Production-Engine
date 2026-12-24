@@ -1,16 +1,24 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { field } from "../../design/classes.ts";
-  import { fieldParts } from "../../design/field.ts";
+  import { fieldParts, isUntouched, optionKey, resetList } from "../../design/field.ts";
   import type { SelectProps } from "../../design/props.ts";
   import Field from "./Field.svelte";
   import type { Native } from "./native.ts";
 
   const { name, id, label, hint, error, options, value, ...rest }: Native<"select", SelectProps> = $props();
   const parts = $derived(fieldParts({ name, id, hint, error }, rest));
+  let list: HTMLSelectElement | undefined;
+
+  // Svelte keeps a new first value for the next reset. Without a choice of the visitor the list shows it, as an <input> does.
+  $effect.pre(() => {
+    void value;
+    if (list && isUntouched(list)) void tick().then(() => list && resetList(list));
+  });
 </script>
 
 <Field {label} {hint} {error} {parts}>
-  <select {...parts.control} defaultValue={value} class={field.select}>
-    {#each options as option, index (index)}<option value={option.value}>{option.label}</option>{/each}
+  <select bind:this={list} {...parts.control} defaultValue={value} class={field.select}>
+    {#each options as option, index (optionKey(options, option, index))}<option value={option.value}>{option.label}</option>{/each}
   </select>
 </Field>
