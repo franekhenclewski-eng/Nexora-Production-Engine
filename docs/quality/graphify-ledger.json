@@ -5233,11 +5233,68 @@
       ],
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct: the first line of an HTML comment of several lines was taken for the header, so the finding below it was listed as not parsed. Every HTML comment above the first visible line is now skipped, however many lines it has. Graphify's gate for this review (review_status for PR #34 at 5f4904a): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/graphify-ledger.test.ts › reads the header below a hidden note of several lines"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0178",
+      "title": "Resetting all theme variables removes the `--spacing` base, so numeric spacing utilities like `p-4` and `gap-2` may stop working",
+      "aliases": [],
+      "graphifyKeys": [
+        "3d2c14d88ac223190cdee83fe59ca16228674f4cb7cb1bc17b333808d2304ae2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/35#discussion_r5042417004"
+      ],
+      "file": "templates/common/src/design/tokens.css",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "fabf14e749cae20eb3f73095b4f45fba27f9aab0faffc4ececcec82447033089"
+      ],
+      "firstSeenAt": "2026-12-24",
+      "lastSeenAt": "2026-12-24",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Tailwind takes a theme value of the same name first: py-6 is --spacing-6. Only a number without a value of its own is multiplied from --spacing, which is left out on purpose, so that a number that is not on the scale does nothing. Every number the templates use has its value; the CSS that a generated Astro project builds shows it (quoted in the comment). Graphify's gate for this review (review_status for PR #35 at fabf14e): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:docs/architecture/adr/0008-design-system-of-a-project.md › removes every value of Tailwind's theme",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/35#discussion_r5042422586"
+      ]
+    },
+    {
+      "id": "GF-0179",
+      "title": "Existing result JSON no longer passes the exported schema",
+      "aliases": [],
+      "graphifyKeys": [
+        "1ca644513b32de53b88fd71b7521601c492438a4a187f96a0c68116f6e0c56bf"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/35#discussion_r5042417028"
+      ],
+      "file": "src/generator/result.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "fabf14e749cae20eb3f73095b4f45fba27f9aab0faffc4ececcec82447033089"
+      ],
+      "firstSeenAt": "2026-12-24",
+      "lastSeenAt": "2026-12-24",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The versioning of the contracts here, which was written down for the plan only: a field added within a version does not raise schemaVersion, and an older document without it is refused with the path of the field. The engine reads only the result of its own run. OVERVIEW now says so for the result, and a test holds it. Graphify's gate for this review (review_status for PR #35 at fabf14e): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/generator-parts.test.ts › names a field that an older result of the same version does not have yet, and ignores one it does not know"
       ]
     }
   ]
