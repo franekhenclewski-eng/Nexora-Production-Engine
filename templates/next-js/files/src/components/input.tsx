@@ -5,10 +5,10 @@ import { Field } from "./field.tsx";
 import type { Native } from "./native.ts";
 
 export function Input({ name, id, label, hint, error, type = "text", value, ...rest }: Native<"input", InputProps>) {
-  const parts = fieldParts({ name, id, hint, error });
+  const parts = fieldParts({ name, id, hint, error }, rest);
   return (
     <Field label={label} hint={hint} error={error} parts={parts}>
-      <input {...rest} {...parts.control} type={type} defaultValue={value} className={field.control} />
+      <input {...parts.control} type={type} defaultValue={value} className={field.control} />
     </Field>
   );
 }

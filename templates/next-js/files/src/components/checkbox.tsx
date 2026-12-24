@@ -4,10 +4,10 @@ import type { CheckboxProps } from "../design/props.ts";
 import type { Native } from "./native.ts";
 
 export function Checkbox({ name, id, hint, error, checked, children, ...rest }: Native<"input", CheckboxProps>) {
-  const parts = fieldParts({ name, id, hint, error });
+  const parts = fieldParts({ name, id, hint, error }, rest);
   return (
     <div className={field.choice}>
-      <input {...rest} {...parts.control} type="checkbox" defaultChecked={checked} className={field.checkbox} />
+      <input {...parts.control} type="checkbox" defaultChecked={checked} className={field.checkbox} />
       <div className={field.root}>
         <label htmlFor={parts.control.id}>{children}</label>
         {hint && <p id={parts.hint} className={text.note}>{hint}</p>}

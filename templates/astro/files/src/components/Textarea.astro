@@ -7,7 +7,7 @@ import type { Native } from "./native.ts";
 
 type Props = Native<"textarea", TextareaProps>;
 const { name, id, label, hint, error, value, rows = 5, ...rest } = Astro.props;
-const parts = fieldParts({ name, id, hint, error });
+const parts = fieldParts({ name, id, hint, error }, rest);
 ---
 
-<Field {label} {hint} {error} {parts}><textarea {...rest} {...parts.control} rows={rows} class={field.control}>{value}</textarea></Field>
+<Field {label} {hint} {error} {parts}><textarea {...parts.control} rows={rows} class={field.control}>{value}</textarea></Field>

@@ -106,7 +106,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on five good pages and on seven that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on six good pages and on eight that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -121,6 +121,8 @@ const bodies = {
   "/flexible": '<style>html { display: flex } html, body { overflow-x: hidden }</style><body><pre style="overflow-x: auto">' + "x".repeat(900) + "</pre>",
   "/leftwards": '<style>html { direction: rtl }</style><body><div style="width: 2000px">x</div>',
   "/menu": '<body><details name="menu"><summary>x</summary><div style="width: 2000px">x</div></details><details name="menu"><summary>x</summary>x</details>',
+  "/closed": '<style>[open] + div { display: none }</style><body><details><summary>x</summary>x</details><div style="width: 2000px">x</div>',
+  "/one-open": '<body style="display: flex">' + '<details name="menu"><summary>x</summary><div style="width: 250px">x</div></details>'.repeat(4),
   "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
   "/sends-on-twice": '<body><script>addEventListener("load", () => location.replace("/sends-on"))</script>',
   "/sends-on-slowly": '<body><script>addEventListener("load", () => location.replace("/slow"))</script>',
@@ -139,7 +141,7 @@ server.listen(0, "127.0.0.1", async () => {
   console.log(problems.map((problem) => problem.split(" px:")[0]).join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/closed", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `
@@ -149,10 +151,10 @@ console.log(pages.includes("/"));
 process.exit();`;
 
 /** Where each framework has the files in which mistakes are planted, and how it writes the style that is one of them. */
-const COMPONENTS: Record<string, { header: string; wide: string; prose: string; extra: string }> = {
-  astro: { header: "src/components/Header.astro", wide: 'style="min-width: 40rem"', prose: "src/components/Prose.astro", extra: "src/components/Extra.astro" },
-  "next-js": { header: "src/components/header.tsx", wide: 'style={{ minWidth: "40rem" }}', prose: "src/components/prose.tsx", extra: "src/components/extra.tsx" },
-  sveltekit: { header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte" },
+const COMPONENTS: Record<string, { button: string; header: string; wide: string; prose: string; extra: string }> = {
+  astro: { button: "src/components/Button.astro", header: "src/components/Header.astro", wide: 'style="min-width: 40rem"', prose: "src/components/Prose.astro", extra: "src/components/Extra.astro" },
+  "next-js": { button: "src/components/button.tsx", header: "src/components/header.tsx", wide: 'style={{ minWidth: "40rem" }}', prose: "src/components/prose.tsx", extra: "src/components/extra.tsx" },
+  sveltekit: { button: "src/lib/components/Button.svelte", header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte" },
 };
 
 /** Measures the catalogue of the components alone, on the site as it was built. */
@@ -161,7 +163,8 @@ import { checkPages } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
 const { origin } = await startSite();
 const problems = await checkPages(origin, [], true);
-console.log(problems.map((problem) => problem.split(" px:")[0]).join());
+// Without the examples in brackets, and without how much is too wide.
+console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
 process.exit();`;
 
 /**
@@ -171,25 +174,33 @@ process.exit();`;
 function checkCatalogue(project: string, framework: string): string[] {
   const folder = join(project, ".harness/catalogue");
   const locales = readdirSync(folder).filter((file) => file.endsWith(".html")).map((file) => file.replace(".html", "")).sort();
-  const pictures = locales.flatMap((locale) => [360, 768, 1024, 1440].map((width) => `${locale}-${width}.png`));
+  const pictures = locales.flatMap((locale) => [360, 768, 1024, 1440].map((width) => `${locale}-${width}.png`).concat(`${locale}-360-open.png`));
   const missing = pictures.filter((picture) => !existsSync(join(folder, picture)));
   if (!locales.includes("ar") || missing.length > 0) return [`the catalogue is not complete: ${locales.join()} without ${missing.join()}`];
 
+  /** The files outside the packages that hold this text, without those that may. */
+  const holding = (text: string, allowed: string): string[] =>
+    run("grep", ["-rlF", "-e", text, "--exclude-dir=node_modules", "."], project).stdout.trim().split("\n").filter((file) => file !== "" && !file.startsWith(allowed));
+  // A server that made the catalogue for a visitor would hold what the test is made of, such as a line of its picture.
+  const source = "tests/catalogue.ts";
+  const line = /d="(M0 7[^"]+)"/.exec(readFileSync(join(project, source), "utf8"))?.[1];
+  if (line === undefined) return [`${source} has no picture to look for`];
+  const making = holding(line, `./${source}`);
+  if (making.length > 0) return [`the site can make the catalogue: ${making.join(", ")}`];
   // Two things that stand nowhere else: the address of its picture, and the word that is wider than a phone.
   for (const locale of locales) {
     const html = readFileSync(join(folder, `${locale}.html`), "utf8");
     for (const mark of [/src="(data:image[^"]+)"/, />([^<>\s]{40,})</]) {
       const text = mark.exec(html)?.[1];
       if (text === undefined) return [`the catalogue ${locale} has nothing like ${mark}`];
-      const holding = run("grep", ["-rlF", "-e", text, "--exclude-dir=node_modules", "."], project).stdout.trim().split("\n");
-      const outside = holding.filter((file) => !file.startsWith("./.harness/catalogue/"));
+      const outside = holding(text, "./.harness/catalogue/");
       if (outside.length > 0) return [`the catalogue is part of the site: ${outside.join(", ")}`];
     }
   }
 
   const files = COMPONENTS[framework];
   if (files === undefined) return [`example-projects.ts knows no components of ${framework}`];
-  const edited = ["src/design/classes.ts", "src/design/field.ts", files.header, ...locales.map((locale) => `.harness/catalogue/${locale}.html`)];
+  const edited = ["src/design/classes.ts", "src/design/field.ts", files.button, files.header, ...locales.map((locale) => `.harness/catalogue/${locale}.html`)];
   const before = new Map(edited.map((file) => [file, readFileSync(join(project, file), "utf8")]));
   const plant = (file: string, from: string, to: string): void => {
     const parts = (before.get(file) ?? "").split(from);
@@ -198,6 +209,7 @@ function checkCatalogue(project: string, framework: string): string[] {
   };
   plant("src/design/classes.ts", 'export const prose = "prose";', 'export const prose = "prose";\nexport const unseen = "p-4 font-bold";');
   plant("src/design/field.ts", '("true" as const)', '("yes" as const)');
+  plant(files.button, "button[look]", "button.secondary");
   // Only the open menu of a phone is then too wide; the contract sees an attribute that it does not know.
   plant(files.header, 'role="list"', `role="list" ${files.wide}`);
   writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
@@ -210,19 +222,80 @@ function checkCatalogue(project: string, framework: string): string[] {
     // A test of the contract has the component and its properties as its name.
     const names = failed.map(({ title }) => /^\["(\w+)"/.exec(title)?.[1] ?? title).sort();
     const expected = [
-      "Checkbox", "Header", "Header", "Input", "Select",
-      "every component has its markup in the contract, and stands in the catalogue",
+      "Button", "Checkbox", "Header", "Header", "Input", "Select",
+      ...["Checkbox", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
+      "every component and every look has its markup in the contract, and every component stands in the catalogue",
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
-    if (names.join("\n") !== expected.join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
-    const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
-    const tooWide = locales.map((locale) => `/.catalogue/${locale} at 360`).join();
-    if (measured.stdout.trim().split("\n").at(-1) !== tooWide) return [`the responsive check did not find exactly the menu that is too wide:\n${lastLines(measured.output)}`];
-    return [];
+    if (names.join("\n") !== expected.sort().join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
+    /** Compares what the check says about the catalogue, which is the same for each language. */
+    const misreported = (expected: readonly string[]): string[] => {
+      const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
+      const lines = locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`)).join();
+      return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
+    };
+    const wide = misreported(["360 px: too wide"]);
+    if (wide.length > 0) return wide;
+    // In the HTML alone, because the styles are those of the last build: a menu that shows nothing when it is open, a skip link
+    // that stays small when it has the focus, and notices that are hidden.
+    for (const locale of locales) {
+      const html = before.get(`.harness/catalogue/${locale}.html`) ?? "";
+      const planted = html.replace(" peer-open:flex ", " ").replace(/"sr-only [^"]*"/, '"sr-only"').replaceAll('class="rounded-control border border-s-mark ', 'class="hidden ');
+      writeFileSync(join(project, `.harness/catalogue/${locale}.html`), planted);
+    }
+    const unseen = "things that nobody can see, not even with the menu open";
+    return misreported([`360 px: 9 ${unseen}`, ...[768, 1024, 1440].map((width) => `${width} px: 4 ${unseen}`)]);
   } finally {
     for (const [file, content] of before) writeFileSync(join(project, file), content);
     rmSync(join(project, files.extra));
   }
+}
+
+/** A form whose fields have a first value. It marks itself once the code of Svelte has taken over the page. */
+const FORM = `<script lang="ts">
+  import { onMount } from "svelte";
+  import Checkbox from "#lib/components/Checkbox.svelte";
+  import Input from "#lib/components/Input.svelte";
+  import Select from "#lib/components/Select.svelte";
+  import Textarea from "#lib/components/Textarea.svelte";
+  let ready = $state(false);
+  onMount(() => (ready = true));
+</script>
+
+<form data-ready={ready}>
+  <Input name="input" label="L" value="one" />
+  <Textarea name="textarea" label="L" value="two words" />
+  <Select name="select" label="L" value="b" options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} />
+  <Checkbox name="checkbox" value="yes" checked>L</Checkbox>
+</form>
+`;
+/** What a form holds when it is loaded, and again after a visitor has changed and reset it. */
+const RESET = `
+import { launch } from "./harness/responsive.ts";
+import { startSite } from "./harness/site.ts";
+const { origin } = await startSite();
+const tab = await (await launch()).newPage();
+await tab.goto(origin + "/form/");
+await tab.waitForSelector("[data-ready=true]");
+console.log(await tab.evaluate(() => {
+  const form = document.querySelector("form");
+  const held = () => [...new FormData(form)].join(";");
+  const loaded = held();
+  for (const field of form.elements) field.type === "checkbox" ? field.click() : (field.value = "a");
+  form.reset();
+  return [loaded, held()].join("|");
+}));
+process.exit();`;
+const FIELDS = "input,one;textarea,two words;select,b;checkbox,yes";
+
+/** In SvelteKit the browser gets the fields from its own code, which the tests of the project do not run. */
+function checkForm(project: string): string[] {
+  mkdirSync(join(project, "src/routes/form"));
+  writeFileSync(join(project, "src/routes/form/+page.svelte"), FORM);
+  const built = run("npm", ["run", "build"], project);
+  if (built.status !== 0) return [`a page with a form cannot be built:\n${lastLines(built.output)}`];
+  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", RESET], project);
+  return stdout.trim().split("\n").at(-1) === `${FIELDS}|${FIELDS}` ? [] : [`a form does not hold its first values when it is loaded and reset:\n${lastLines(output)}`];
 }
 
 /**
@@ -252,6 +325,7 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
   const wrong = checkCatalogue(clone, variant.split(" ")[0] ?? "");
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
+  if (variant.startsWith("sveltekit")) return checkForm(clone).map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
     const started = run(process.execPath, ["--input-type=module", "--eval", PAGES], clone);

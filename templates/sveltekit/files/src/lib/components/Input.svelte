@@ -6,9 +6,9 @@
   import type { Native } from "./native.ts";
 
   const { name, id, label, hint, error, type = "text", value, ...rest }: Native<"input", InputProps> = $props();
-  const parts = $derived(fieldParts({ name, id, hint, error }));
+  const parts = $derived(fieldParts({ name, id, hint, error }, rest));
 </script>
 
 <Field {label} {hint} {error} {parts}>
-  <input {...rest} {...parts.control} {type} defaultValue={value} class={field.control} />
+  <input {...parts.control} {type} defaultValue={value} class={field.control} />
 </Field>

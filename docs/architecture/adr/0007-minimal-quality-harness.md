@@ -29,7 +29,8 @@ frameworks and readable by a program. The full quality automation is Stage III.
 − The check sees a page as it loads: no menus, dialogs or clipped content. That is Stage III.
 
 ## Correction, 2026-12-24: menus are opened
-The last consequence holds no longer for what a `<details>` opens, such as the menu of a small screen. Before it measures a page,
-the check `responsive` opens every one of them. It also measures the catalogue of the components
-([ADR-0008](0008-design-system-of-a-project.md)) as it measures a page, and keeps its pictures. Dialogs that need a script and
-clipped content stay unseen.
+The last consequence no longer applies to what a `<details>` opens, such as the menu of a small screen. The check `responsive`
+measures a page as it loads, then opens every `<details>` whose button is visible, one after the other, and measures again each
+time. It also measures the catalogue of the components ([ADR-0008](0008-design-system-of-a-project.md)) as it measures a page,
+keeps its pictures, and wants each of its texts, pictures and fields to be visible. Dialogs that need a script and clipped
+content stay unseen.

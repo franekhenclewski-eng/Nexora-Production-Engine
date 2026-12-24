@@ -3,7 +3,10 @@
  * shows is a prop without a default: this project has no words of its own.
  */
 export type Look = "primary" | "secondary";
-/** The ground of a section. On "brand" a button has the look "secondary". */
+/**
+ * The ground of a section. On "brand" a button has the look "secondary"; a field of a form or a text of the look "note"
+ * would not be readable there, and stands in a card or in another section.
+ */
 export type Tone = "plain" | "muted" | "brand";
 export type Level = 1 | 2 | 3 | 4;
 export type Gap = "tight" | "normal";
@@ -54,6 +57,8 @@ export interface NoticeProps {
   /** Never the only sign of what happened: the text says it. */
   tone?: "info" | "success" | "error";
 }
+/** Whether a screen reader reads a notice out when it appears. */
+export const noticeRoles = { info: undefined, success: "status", error: "alert" } as const;
 
 /** The parts of every form field. */
 export interface FieldProps {
@@ -84,6 +89,8 @@ export interface SelectProps extends FieldProps {
 /** Its label is its content, because a consent often holds a link. */
 export interface CheckboxProps extends Omit<FieldProps, "label"> {
   checked?: boolean;
+  /** It is always a box to tick. */
+  type?: never;
 }
 
 export interface NavigationProps {

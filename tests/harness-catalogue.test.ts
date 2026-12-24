@@ -9,10 +9,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 interface Catalogue {
   serveCatalogue(context: unknown, origin: string): Promise<string[]>;
   photograph(tab: unknown, url: string, width: number): Promise<void>;
+  findUnseen(tab: unknown, url: string, width: number): Promise<string[]>;
 }
 const ORIGIN = "http://127.0.0.1:1";
 const engine = process.cwd();
-const { serveCatalogue, photograph } = (await import(pathToFileURL(join(engine, "templates/common/harness/catalogue.ts")).href)) as Catalogue;
+const { serveCatalogue, photograph, findUnseen } = (await import(pathToFileURL(join(engine, "templates/common/harness/catalogue.ts")).href)) as Catalogue;
 
 let folder = "";
 beforeEach(() => {
@@ -68,5 +69,18 @@ describe("the catalogue of the components", () => {
     const tab = { screenshot: async ({ path }: { path: string }) => void taken.push(path) };
     for (const path of ["/", "/en/", "/.catalogue/pt-BR"]) await photograph(tab, ORIGIN + path, 360);
     expect(taken).toEqual([".harness/catalogue/pt-BR-360.png"]);
+  });
+
+  it("is asked for what nobody can see, and photographed again when something is open; no other page is", async () => {
+    const taken: string[] = [];
+    const tab = (open: number): object => ({
+      screenshot: async ({ path }: { path: string }) => void taken.push(path),
+      locator: () => ({ count: async () => open }),
+      evaluate: async () => ["<img>"],
+    });
+    expect(await findUnseen(tab(1), `${ORIGIN}/en/`, 360)).toEqual([]);
+    expect(await findUnseen(tab(0), `${ORIGIN}/.catalogue/pl`, 1440)).toEqual(["<img>"]);
+    expect(await findUnseen(tab(1), `${ORIGIN}/.catalogue/pl`, 360)).toEqual(["<img>"]);
+    expect(taken).toEqual([".harness/catalogue/pl-360-open.png"]);
   });
 });

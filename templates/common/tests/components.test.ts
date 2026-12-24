@@ -7,60 +7,93 @@ import { catalogue, namesIn, type Part, sampleLocales } from "./catalogue.ts";
 import { names, render } from "./render.ts";
 
 /**
- * What every component writes: the same file, and so the same markup, for every framework of NEXORA. The attributes stand
- * in the order of their names, without class; the look has tests of its own below.
+ * What every component writes: the same file, and so the same markup, for every framework of NEXORA. In place of a class
+ * stands its name in src/design/classes.ts.
  */
 const contract: [part: Exclude<Part, string>, html: string][] = [
-  [["Button", {}, ["T"]], `<button type="submit">T</button>`],
-  [["Button", { type: "button", disabled: true, "data-x": "1" }, ["T"]], `<button data-x="1" disabled type="button">T</button>`],
-  [["Link", { href: "/a/", hreflang: "pl" }, ["T"]], `<a href="/a/" hreflang="pl">T</a>`],
-  [["Link", { href: "https://example.com/", look: "primary", rel: "external" }, ["T"]], `<a href="https://example.com/" rel="external">T</a>`],
-  [["Heading", { level: 2, id: "a" }, ["T"]], `<h2 id="a">T</h2>`],
-  [["Section", { "aria-labelledby": "a" }, ["T"]], `<section aria-labelledby="a"><div>T</div></section>`],
-  [["Section", { as: "footer", tone: "brand" }, ["T"]], `<footer><div>T</div></footer>`],
-  [["Stack", {}, ["T"]], `<div>T</div>`],
-  [["Stack", { as: "ul" }, [["li", {}, ["T"]]]], `<ul role="list"><li>T</li></ul>`],
-  [["Grid", { as: "ul" }, [["li", {}, ["T"]]]], `<ul role="list"><li>T</li></ul>`],
-  [["Cluster", { as: "ul" }, [["li", {}, ["T"]]]], `<ul role="list"><li>T</li></ul>`],
-  [["Text", { look: "note" }, ["T"]], `<p>T</p>`],
-  [["Prose", {}, [["h2", {}, ["T"]]]], `<div><h2>T</h2></div>`],
-  [["Figure", { caption: "C" }, [["b", {}, ["T"]]]], `<figure><div><b>T</b></div><figcaption>C</figcaption></figure>`],
-  [["Card", { title: "T", level: 3 }, [["p", {}, ["B"]]]], `<article><div><h3>T</h3><p>B</p></div></article>`],
-  [["Card", { title: "T", level: 2, href: "/a/" }, [], [["figure", {}, ["M"]]]], `<article><figure>M</figure><div><h2><a href="/a/">T</a></h2></div></article>`],
-  [["Notice", {}, ["T"]], `<div>T</div>`],
-  [["Notice", { tone: "success" }, ["T"]], `<div role="status">T</div>`],
-  [["Notice", { tone: "error", id: "a" }, ["T"]], `<div id="a" role="alert">T</div>`],
-  [["Input", { name: "n", label: "L" }], `<div><label for="n">L</label><input id="n" name="n" type="text"></div>`],
+  [["Button", {}, ["T"]], `<button class="button.primary" type="submit">T</button>`],
+  [["Button", { look: "secondary", type: "button", disabled: true, "data-x": "1" }, ["T"]], `<button class="button.secondary" data-x="1" disabled type="button">T</button>`],
+  [["Link", { href: "/a/", hreflang: "pl" }, ["T"]], `<a class="link" href="/a/" hreflang="pl">T</a>`],
+  [["Link", { href: "https://example.com/", look: "primary", rel: "external" }, ["T"]], `<a class="button.primary" href="https://example.com/" rel="external">T</a>`],
+  [["Heading", { level: 1 }, ["T"]], `<h1 class="heading.1">T</h1>`],
+  [["Heading", { level: 2, id: "a" }, ["T"]], `<h2 class="heading.2" id="a">T</h2>`],
+  [["Heading", { level: 3 }, ["T"]], `<h3 class="heading.3">T</h3>`],
+  [["Heading", { level: 4 }, ["T"]], `<h4 class="heading.4">T</h4>`],
+  [["Section", { "aria-labelledby": "a" }, ["T"]], `<section aria-labelledby="a" class="section.plain"><div class="section.inner.section">T</div></section>`],
+  [["Section", { tone: "muted" }, ["T"]], `<section class="section.muted"><div class="section.inner.section">T</div></section>`],
+  [["Section", { as: "footer", tone: "brand" }, ["T"]], `<footer class="section.brand"><div class="section.inner.footer">T</div></footer>`],
+  [["Stack", {}, ["T"]], `<div class="stack.normal">T</div>`],
+  [["Stack", { as: "ul", gap: "tight" }, [["li", {}, ["T"]]]], `<ul class="stack.tight" role="list"><li>T</li></ul>`],
+  [["Stack", { as: "ul", role: "group" }, [["li", {}, ["T"]]]], `<ul class="stack.normal" role="group"><li>T</li></ul>`],
+  [["Grid", { as: "ul" }, [["li", {}, ["T"]]]], `<ul class="grid.cards" role="list"><li>T</li></ul>`],
+  [["Grid", { columns: "halves" }, ["T"]], `<div class="grid.halves">T</div>`],
+  [["Cluster", { as: "ul" }, [["li", {}, ["T"]]]], `<ul class="cluster" role="list"><li>T</li></ul>`],
+  [["Text", {}, ["T"]], `<p class="text.body">T</p>`],
+  [["Text", { look: "lead" }, ["T"]], `<p class="text.lead">T</p>`],
+  [["Text", { look: "note" }, ["T"]], `<p class="text.note">T</p>`],
+  [["Prose", {}, [["h2", {}, ["T"]]]], `<div class="prose"><h2>T</h2></div>`],
+  [["Figure", { caption: "C" }, [["b", {}, ["T"]]]], `<figure class="figure.root"><div class="figure.wide"><b>T</b></div><figcaption class="figure.caption">C</figcaption></figure>`],
+  [["Figure", { shape: "square" }, ["T"]], `<figure class="figure.root"><div class="figure.square">T</div></figure>`],
+  [
+    ["Card", { title: "T", level: 3 }, [["p", {}, ["B"]]]],
+    `<article class="card.root"><div class="card.body"><h3 class="heading.4">T</h3><p>B</p></div></article>`,
+  ],
+  [
+    ["Card", { title: "T", level: 2, href: "/a/" }, [], [["figure", {}, ["M"]]]],
+    `<article class="card.root"><figure>M</figure><div class="card.body"><h2 class="heading.4"><a class="card.link" href="/a/">T</a></h2></div></article>`,
+  ],
+  [["Notice", {}, ["T"]], `<div class="notices.info">T</div>`],
+  [["Notice", { tone: "success" }, ["T"]], `<div class="notices.success" role="status">T</div>`],
+  [["Notice", { tone: "error", id: "a" }, ["T"]], `<div class="notices.error" id="a" role="alert">T</div>`],
+  [["Notice", { tone: "error", role: "status" }, ["T"]], `<div class="notices.error" role="status">T</div>`],
+  [
+    ["Input", { name: "n", label: "L" }],
+    `<div class="field.root"><label class="field.label" for="n">L</label><input class="field.control" id="n" name="n" type="text"></div>`,
+  ],
   [
     ["Input", { name: "n", id: "i", label: "L", hint: "H", error: "E", type: "email", value: "V", autocomplete: "email", maxlength: 9, required: true }],
-    `<div><label for="i">L</label><p id="i-hint">H</p><input aria-describedby="i-error i-hint" aria-invalid="true" autocomplete="email" id="i" maxlength="9" name="n" required type="email" value="V"><p id="i-error">E</p></div>`,
+    `<div class="field.root"><label class="field.label" for="i">L</label><p class="text.note" id="i-hint">H</p>` +
+      `<input aria-describedby="i-error i-hint" aria-invalid="true" autocomplete="email" class="field.control" id="i" maxlength="9" name="n" required type="email" value="V">` +
+      `<p class="field.error" id="i-error">E</p></div>`,
   ],
   [
     ["Textarea", { name: "n", label: "L", hint: "H", required: true, value: "V\n<b>" }],
-    `<div><label for="n">L</label><p id="n-hint">H</p><textarea aria-describedby="n-hint" id="n" name="n" required rows="5">V\n&lt;b></textarea></div>`,
+    `<div class="field.root"><label class="field.label" for="n">L</label><p class="text.note" id="n-hint">H</p>` +
+      `<textarea aria-describedby="n-hint" class="field.control" id="n" name="n" required rows="5">V\n&lt;b></textarea></div>`,
   ],
   [
     ["Select", { name: "n", label: "L", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], value: "b" }],
-    `<div><label for="n">L</label><select id="n" name="n"><option value="a">A</option><option selected value="b">B</option></select></div>`,
+    `<div class="field.root"><label class="field.label" for="n">L</label><select class="field.select" id="n" name="n"><option value="a">A</option><option selected value="b">B</option></select></div>`,
   ],
   [
     ["Select", { name: "n", label: "L", options: [{ value: "a", label: "A" }], error: "E", required: true }],
-    `<div><label for="n">L</label><select aria-describedby="n-error" aria-invalid="true" id="n" name="n" required><option value="a">A</option></select><p id="n-error">E</p></div>`,
+    `<div class="field.root"><label class="field.label" for="n">L</label><select aria-describedby="n-error" aria-invalid="true" class="field.select" id="n" name="n" required><option value="a">A</option></select>` +
+      `<p class="field.error" id="n-error">E</p></div>`,
   ],
   [
     ["Checkbox", { name: "n", id: "i", required: true, hint: "H", error: "E" }, ["T"]],
-    `<div><input aria-describedby="i-error i-hint" aria-invalid="true" id="i" name="n" required type="checkbox"><div><label for="i">T</label><p id="i-hint">H</p><p id="i-error">E</p></div></div>`,
+    `<div class="field.choice"><input aria-describedby="i-error i-hint" aria-invalid="true" class="field.checkbox" id="i" name="n" required type="checkbox">` +
+      `<div class="field.root"><label for="i">T</label><p class="text.note" id="i-hint">H</p><p class="field.error" id="i-error">E</p></div></div>`,
   ],
-  [["Checkbox", { name: "n", checked: true }, ["T"]], `<div><input checked id="n" name="n" type="checkbox"><div><label for="n">T</label></div></div>`],
-  [["Header", { name: "N", home: "/" }], `<header><div><a href="/"><bdi>N</bdi></a></div></header>`],
+  [
+    ["Checkbox", { name: "n", checked: true }, ["T"]],
+    `<div class="field.choice"><input checked class="field.checkbox" id="n" name="n" type="checkbox"><div class="field.root"><label for="n">T</label></div></div>`,
+  ],
+  [
+    ["Header", { name: "N", home: "/" }],
+    `<header class="header.root"><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a></div></header>`,
+  ],
   [
     ["Header", { name: "N", home: "/", current: "/b/", navigation: { label: "L", menu: "M", skip: "S", items: [{ href: "/a/", label: "A" }, { href: "/b/", label: "B" }] } }],
-    `<header><a href="#main">S</a><div><a href="/"><bdi>N</bdi></a><nav aria-label="L"><details><summary>M</summary></details>` +
-      `<ul role="list"><li><a href="/a/">A</a></li><li><a aria-current="page" href="/b/">B</a></li></ul></nav></div></header>`,
+    `<header class="header.root"><a class="header.skip" href="#main">S</a><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a>` +
+      `<nav aria-label="L" class="header.navigation"><details class="header.menu"><summary class="header.button">M</summary></details><ul class="header.items" role="list">` +
+      `<li><a class="header.item" href="/a/">A</a></li><li><a aria-current="page" class="header.item" href="/b/">B</a></li></ul></nav></div></header>`,
   ],
   [
     ["Header", { name: "N", home: "/", current: "/c/", navigation: { label: "L", menu: "M", skip: "S", items: [{ href: "/a/", label: "A" }] } }],
-    `<header><a href="#main">S</a><div><a href="/"><bdi>N</bdi></a><nav aria-label="L"><details><summary>M</summary></details><ul role="list"><li><a href="/a/">A</a></li></ul></nav></div></header>`,
+    `<header class="header.root"><a class="header.skip" href="#main">S</a><div class="header.bar"><a class="header.name" href="/"><bdi>N</bdi></a>` +
+      `<nav aria-label="L" class="header.navigation"><details class="header.menu"><summary class="header.button">M</summary></details><ul class="header.items" role="list">` +
+      `<li><a class="header.item" href="/a/">A</a></li></ul></nav></div></header>`,
   ],
 ];
 
@@ -81,20 +114,43 @@ const texts: [name: string, write: (text: string) => Part][] = [
 
 const escaped = (text: string): string => text.replaceAll("<", "&lt;");
 
-/** The markup with sorted attributes, and without class, comments and the spaces between elements. */
+/** Every class of src/design/classes.ts with its name there, such as "button.primary". */
+const namesOf = (value: unknown, name: string): [look: string, name: string][] =>
+  typeof value === "string" ? [[value, name]] : Object.entries(value as object).flatMap(([key, inner]) => namesOf(inner, name ? `${name}.${key}` : key));
+const looks = namesOf({ ...classes }, "");
+const nameOf = new Map(looks);
+
+/** The markup with sorted attributes and the names of the classes, and without comments and the spaces between elements. */
 function normal(html: string): string {
+  // The parser keeps the first of two attributes with the same name, as a browser does, and only says so here.
+  const twice: string[] = [];
   const write = (node: DefaultTreeAdapterTypes.ChildNode): string => {
     if ("value" in node) return node.value.trim() === "" ? "" : escaped(node.value);
     if (!("tagName" in node)) return "";
-    const attributes = node.attrs.filter(({ name }) => name !== "class").map(({ name, value }) => ` ${name}="${escaped(value)}"`);
+    const attributes = node.attrs.map(({ name, value }) => ` ${name}="${escaped(name === "class" ? (nameOf.get(value) ?? value) : value)}"`);
     return `<${node.tagName}${attributes.sort().join("")}>${node.childNodes.map(write).join("")}</${node.tagName}>`;
   };
-  return parseFragment(html).childNodes.map(write).join("");
+  const { childNodes } = parseFragment(html, { onParseError: ({ code, startOffset }) => void (code === "duplicate-attribute" && twice.push(html.slice(0, startOffset))) });
+  expect(twice, "an attribute is written twice").toEqual([]);
+  return childNodes.map(write).join("");
 }
+const looksIn = (html: string): string[] => [...new Set([...html.matchAll(/ class="([^"]*)"/g)].map(([, name = ""]) => name))].sort();
 
 it.each(contract)("%j", async (part, html) => {
   expect(normal(await render([part]))).toBe(normal(html));
 });
+
+it.each<[name: string, props?: object, children?: Part[]]>([["Input"], ["Textarea"], ["Select", { options: [] }], ["Checkbox", {}, ["T"]]])(
+  "%s: what a page says about the control is added to the hint, and an error counts more",
+  async (name, props, children) => {
+    const said = async (given: object): Promise<string[]> => {
+      const html = normal(await render([[name, { name: "n", label: "L", ...props, ...given }, children]]));
+      return [...html.matchAll(/ (aria-[^>]*?) class="field\.(?:control|select|checkbox)"/g)].map(([, attributes = ""]) => attributes);
+    };
+    expect(await said({ "aria-describedby": "x", "aria-invalid": "true" })).toEqual(['aria-describedby="x" aria-invalid="true"']);
+    expect(await said({ "aria-describedby": "x", "aria-invalid": false, hint: "H", error: "E" })).toEqual(['aria-describedby="n-error n-hint x" aria-invalid="true"']);
+  },
+);
 
 it.each(texts)("%s stays a text", async (_, write) => {
   const plain = normal(await render([write("WORD")]));
@@ -129,9 +185,10 @@ it.each(attributed.map((part) => ({ part })))("$part.0 passes on an attribute on
 // Field is the inner frame of Input, Textarea and Select.
 const components = names.filter((name) => name !== "Field").sort();
 
-it("every component has its markup in the contract, and stands in the catalogue", () => {
+it("every component and every look has its markup in the contract, and every component stands in the catalogue", () => {
   expect(components.length).toBeGreaterThan(0);
   expect([...new Set(namesIn(contract.map(([part]) => part)))].sort()).toEqual(components);
+  expect(looksIn(contract.map(([, html]) => html).join(""))).toEqual([...nameOf.values()].sort());
   expect([...new Set(namesIn(catalogue("en")))].sort()).toEqual(components);
 });
 
@@ -140,10 +197,7 @@ it.each(sampleLocales)("the catalogue shows every look of src/design/classes.ts,
   // First of all for the harness, which shows it in the styles of the built site.
   mkdirSync(".harness/catalogue", { recursive: true });
   writeFileSync(`.harness/catalogue/${locale}.html`, `<html lang="${locale}" dir="${textDirection(locale)}"><body>${html}</body></html>\n`);
-  const looksIn = (value: unknown): string[] => (typeof value === "string" ? [value] : Object.values(value as object).flatMap(looksIn));
-  const looks = looksIn({ ...classes }).sort();
   // Written like another one, a look that nobody shows would not be missed.
-  expect(new Set(looks).size).toBe(looks.length);
-  const shown = [...html.matchAll(/ class="([^"]*)"/g)].map(([, value = ""]) => value.replaceAll("&amp;", "&").replaceAll("&gt;", ">"));
-  expect([...new Set(shown)].sort()).toEqual(looks);
+  expect(nameOf.size).toBe(looks.length);
+  expect(looksIn(normal(html))).toEqual([...nameOf.values()].sort());
 });

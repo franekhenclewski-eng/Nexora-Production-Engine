@@ -6,11 +6,11 @@ import type { Native } from "./native.ts";
 
 type Props = Native<"input", CheckboxProps>;
 const { name, id, hint, error, ...rest } = Astro.props;
-const parts = fieldParts({ name, id, hint, error });
+const parts = fieldParts({ name, id, hint, error }, rest);
 ---
 
 <div class={field.choice}>
-  <input {...rest} {...parts.control} type="checkbox" class={field.checkbox} />
+  <input {...parts.control} type="checkbox" class={field.checkbox} />
   <div class={field.root}>
     <label for={parts.control.id}><slot /></label>
     {hint && <p id={parts.hint} class={text.note}>{hint}</p>}

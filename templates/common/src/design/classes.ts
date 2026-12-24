@@ -2,7 +2,8 @@ import type { Columns, Gap, Level, Look } from "./props.ts";
 
 /**
  * The look of every component, the same for every framework. Tailwind finds the class names by reading this file as text, so
- * each one stands here whole. Only names of tokens.css and brand.css, and "start" and "end" instead of left and right.
+ * each one stands here whole. Colours, sizes, distances and corners only by the names of tokens.css and brand.css, and "start"
+ * and "end" instead of left and right.
  * A component that has a ground of its own names the text on it, too.
  */
 const disabled = "disabled:border-line disabled:bg-surface-muted disabled:text-ink-muted";
@@ -12,7 +13,8 @@ export const button: Record<Look, string> = {
   primary: `${action} border-primary-edge bg-primary text-on-primary hover:bg-primary-hover`,
   secondary: `${action} border-field bg-surface text-ink hover:border-ink hover:bg-surface-muted`,
 };
-export const link = "underline underline-offset-link hover:no-underline aria-[current]:font-bold";
+/** The padding makes it easier to hit, and moves nothing: in a line of text it takes no place. */
+export const link = "py-1 underline underline-offset-link hover:no-underline aria-[current]:font-bold";
 
 export const heading: Record<Level, string> = {
   1: "text-3xl text-balance",
@@ -61,7 +63,8 @@ export const field = {
   control,
   select: `${control} chevron pe-12`,
   choice: "flex items-start gap-3",
-  checkbox: "size-6 shrink-0 accent-primary",
+  // A browser paints the edge of the box itself, so an outline marks a wrong one; with the focus it is the ring of the focus.
+  checkbox: "size-6 shrink-0 accent-primary aria-invalid:not-focus-visible:outline-focus aria-invalid:not-focus-visible:outline-danger",
 };
 
 export const header = {

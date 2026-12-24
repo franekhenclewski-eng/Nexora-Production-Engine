@@ -15,7 +15,7 @@ const picture: Part = ["img", { src: `data:image/svg+xml,${encodeURIComponent(LA
 
 /** Every component in every look. The harness shows it in the styles of the built site; it is no page of the site. */
 export function catalogue(locale: string): Part[] {
-  // Node knows the months in every language, so no text is made up.
+  // Node knows the months in nearly every language, so no text is made up.
   const format = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
   const months = Array.from({ length: 12 }, (_, index) => format.format(Date.UTC(2026, index)));
   const [short = "", second = "", third = ""] = months;

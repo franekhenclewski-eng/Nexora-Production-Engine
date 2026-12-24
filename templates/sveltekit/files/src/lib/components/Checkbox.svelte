@@ -5,11 +5,11 @@
   import type { Native } from "./native.ts";
 
   const { name, id, hint, error, checked, children, ...rest }: Native<"input", CheckboxProps> = $props();
-  const parts = $derived(fieldParts({ name, id, hint, error }));
+  const parts = $derived(fieldParts({ name, id, hint, error }, rest));
 </script>
 
 <div class={field.choice}>
-  <input {...rest} {...parts.control} type="checkbox" defaultChecked={checked} class={field.checkbox} />
+  <input {...parts.control} type="checkbox" defaultChecked={checked} class={field.checkbox} />
   <div class={field.root}>
     <label for={parts.control.id}>{@render children?.()}</label>
     {#if hint}<p id={parts.hint} class={text.note}>{hint}</p>{/if}
