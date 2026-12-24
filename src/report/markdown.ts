@@ -339,7 +339,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
         ["Framework", frameworkLabel(stack)],
         ["Language", stack.language],
         ["Styling", stack.styling],
-        ["Design", `${design.character}, ${design.primaryColor === null ? "with its default colours" : `with the client's main colour ${design.primaryColor}`}`],
+        ["Design", `${design.character}, ${design.primaryColor === null ? "its default colours" : `the client's main colour ${design.primaryColor}`}, fonts of the visitor's system`],
         ["CMS", stack.cms ?? "none"],
         ["Data", stack.data ?? "none"],
         ["Hosting", stack.hosting],

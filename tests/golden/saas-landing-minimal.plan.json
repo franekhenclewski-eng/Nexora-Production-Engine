@@ -123,7 +123,7 @@
       "field": "design.primaryColor",
       "severity": "optional",
       "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\")?",
-      "assumption": "The main colour of the brand is not given as a value: the design starts from the default colours of its \"bold\" character, for client approval."
+      "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"bold\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
       "id": "kpis",
@@ -143,7 +143,7 @@
     "locales: Website language(s): en (first is primary), inferred from the brief.",
     "budget: Medium budget tier: proven open-source tooling, free or freemium services where adequate.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
-    "brand-colors: The main colour of the brand is not given as a value: the design starts from the default colours of its \"bold\" character, for client approval.",
+    "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"bold\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "kpis: KPIs are derived from the primary outcome (\"Collect waitlist sign-ups before launch.\"): newsletter sign-ups, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {
@@ -341,7 +341,7 @@
       "mode": "reuse",
       "notes": [],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

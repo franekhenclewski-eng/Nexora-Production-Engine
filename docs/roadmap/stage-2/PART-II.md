@@ -143,7 +143,7 @@ pagination, table, radio buttons. Part III adds one when a page needs it.
 
 | Risk | What this Part does about it |
 | --- | --- |
-| Two projects of the same kind without a brand colour look alike | Deliberate: the plan asks for the colour, and the result of the generator says that the default colours need the client's approval |
+| Two projects of the same kind without a brand colour look alike | Deliberate: the plan asks for the colour, its report says that the default colours need the client's approval, and the result of the generator has to repeat it (P2) |
 | The check trusts the two files with the values: whoever adds one there passes | A test holds the colours; taste is a matter of review |
 | The check reads CSS as frameworks and Tailwind write it, and an update can change that | Mistakes are planted in a clone of every variant in CI, so an update that blinds the check fails |
 | The trial version of the check missed a few kinds of values: sizes of boxes in percent or of the window, scaling, a value used for the wrong purpose, the colour that a browser gives an unstyled control, and text on pictures | P3 closes those that can be closed without false reports and names the rest in the check |
@@ -157,7 +157,7 @@ Numbered on from Part I (NX-AUD-128 and later).
 
 | ID | Finding | Class | Disposition |
 | --- | --- | --- | --- |
-| 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions without that promise. P2: the generator follows them |
+| 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions and a workflow step without that promise. P2: the generator follows them |
 | 129 | The frames of the projects take their colours and sizes from Tailwind's own theme, so there is nothing to change in one place | Medium, architecture | Planned: P2 |
 | 130 | No check fails when a page uses a visual value of its own | Medium, tests | Planned: P3 |
 | 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Planned: P4 |

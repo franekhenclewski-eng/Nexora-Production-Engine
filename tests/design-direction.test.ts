@@ -84,20 +84,20 @@ describe("design in the plan", () => {
     const texts = (more: object): Record<string, unknown[]> =>
       Object.fromEntries(buildPlan(brief(more)).gaps.map(({ id, question, assumption }) => [id, [question, assumption]]));
     const NO_LOGO = "No logo is confirmed: the name of the site stands in its place.";
-    const NO_COLOR = 'The main colour of the brand is not given as a value: the design starts from the default colours of its "calm" character, for client approval.';
-    const NOT_TAKEN = `${NO_COLOR} Colours that the brief describes in words, or that the current site has, are not taken over by themselves.`;
-    expect(texts({})).toMatchObject({ "brand-assets": ["Do you have a logo?", NO_LOGO], "brand-colors": [expect.any(String), NO_COLOR] });
-    expect(texts({ business: { brandContext: "Navy and gold" } })["brand-colors"]?.[1]).toBe(NOT_TAKEN);
+    const NO_COLOR = 'design.primaryColor is not set: the design starts from the default colours of the "calm" character, for client approval. Colours named elsewhere in the brief';
+    const NOT_TAKEN = `${NO_COLOR} are not taken over by themselves.`;
+    expect(texts({})).toMatchObject({ "brand-assets": ["Do you have a logo?", NO_LOGO], "brand-colors": [expect.any(String), NOT_TAKEN] });
+    expect(texts({ business: { brandContext: "Brand colour #7a1f3d, warm" } })["brand-colors"]?.[1]).toBe(NOT_TAKEN);
     expect(texts({ business: { existingWebsite: "https://acme.example" } })).toMatchObject({
       "brand-assets": ["Do you have a logo, and is the one of the current site kept?", NO_LOGO],
-      "brand-colors": [expect.any(String), NOT_TAKEN],
+      "brand-colors": [expect.any(String), `${NO_COLOR} and those of the current site are not taken over by themselves.`],
     });
   });
 
   it("stands in the report", () => {
     const row = (design?: object): string | undefined => renderPlanMarkdown(buildPlan(brief({ design }))).split("\n").find((line) => line.startsWith("| Design |"));
-    expect(row()).toBe("| Design | calm, with its default colours |");
-    expect(row({ character: "bold", primaryColor: "#1f5a3c" })).toBe("| Design | bold, with the client's main colour #1f5a3c |");
+    expect(row()).toBe("| Design | calm, its default colours, fonts of the visitor's system |");
+    expect(row({ character: "bold", primaryColor: "#1f5a3c" })).toBe("| Design | bold, the client's main colour #1f5a3c, fonts of the visitor's system |");
   });
 
   it.each(["#1F5A3C", "#abc", "crimson", ""])("is refused in a plan with the colour %j", (primaryColor) => {

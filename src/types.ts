@@ -135,7 +135,7 @@ export interface StackRecommendation {
 
 /**
  * What the design system of the project starts from. `primaryColor` is the main colour of the client's brand as "#rrggbb",
- * null when the brief gives none: the project then has the default colours of its character.
+ * null when the brief gives none: the design then starts from the default colours of its character.
  */
 export interface DesignDirection {
   character: DesignCharacter;

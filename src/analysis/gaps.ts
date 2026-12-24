@@ -1261,14 +1261,13 @@ export function analyzeGaps(
   }
   const { character, primaryColor } = designDirection(brief, profile.type);
   if (primaryColor === null) {
-    const described = brief.business?.brandContext !== undefined || profile.hasExistingSite;
     gaps.push({
       id: "brand-colors",
       field: "design.primaryColor",
       // Guidelines that the plan does not follow weigh more than colours nobody has named.
       severity: assets?.brandGuidelines === true ? "important" : "optional",
       question: 'What is the main colour of the brand (as a hex value, e.g. "#1f5a3c")?',
-      assumption: `The main colour of the brand is not given as a value: the design starts from the default colours of its "${character}" character, for client approval.${described ? " Colours that the brief describes in words, or that the current site has, are not taken over by themselves." : ""}`,
+      assumption: `design.primaryColor is not set: the design starts from the default colours of the "${character}" character, for client approval. Colours named elsewhere in the brief${profile.hasExistingSite ? " and those of the current site" : ""} are not taken over by themselves.`,
     });
   }
 
