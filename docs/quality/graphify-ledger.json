@@ -5205,11 +5205,39 @@
       ],
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Correct: with a logo and no word about brand guidelines the plan no longer asked whether there are any, and the weight of the missing colour depends on them. The question about the main colour now also asks for the guidelines until the brief says whether they exist. Graphify's gate for this review (review_status for PR #33 at 9255881): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/design-direction.test.ts › asks for brand guidelines until the brief says whether there are any"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0177",
+      "title": "A multiline note before the header makes the finding unparsed",
+      "aliases": [],
+      "graphifyKeys": [
+        "90b2b166376d30ebd29bceb85de38b03f6257ad01827dc6b8b90d1def03cf5b2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/34#discussion_r5042150910"
+      ],
+      "file": "src/quality/graphify-ledger.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "5f4904ad70465b8a36d96b2a5bf0ff6eab1f5b2da7038e8536177299501a831d"
+      ],
+      "firstSeenAt": "2026-12-24",
+      "lastSeenAt": "2026-12-24",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Correct: the first line of an HTML comment of several lines was taken for the header, so the finding below it was listed as not parsed. Every HTML comment above the first visible line is now skipped, however many lines it has. Graphify's gate for this review (review_status for PR #34 at 5f4904a): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/graphify-ledger.test.ts › reads the header below a hidden note of several lines"
       ]
     }
   ]

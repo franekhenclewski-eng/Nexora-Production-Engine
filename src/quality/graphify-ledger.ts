@@ -382,32 +382,30 @@ const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
 /** The start of a finding marker, whether or not its key can be read. */
 const MARKER_START = /<!--\s*graphify-finding:v1/g;
 
-const ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'", nbsp: " " };
+/** What a reader does not see above the first line. Only there: a title can quote "<!--" itself. */
+const HIDDEN_START = /^(?:\s|<!--[\s\S]*?-->)+/;
 
-/** The text as a reader sees it. Written out, the operators "<" and "<=" would look the same to the comparison of titles. */
-function decodeEntities(text: string): string {
-  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(lt|gt|amp|quot|apos|nbsp));/gi, (all: string, decimal?: string, hex?: string, name?: string) => {
-    if (name) return ENTITIES[name.toLowerCase()] ?? all;
-    const code = decimal ? Number(decimal) : Number.parseInt(hex ?? "", 16);
-    return code >= 0x20 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
-  });
-}
+/** Stands at the start of a line, before the title in full. */
+const FULL_TITLE = "**Finding:**";
 
 /**
- * The label and the title of a finding, in the two forms of the first line a reader sees: "**Risk** · title", with the
- * full title behind "**Finding:**" when it was cut, and since 2026-12-24 a picture of the priority and "**title**".
- * Any other form gives nothing: a guessed title could be the same for two findings of a file, and the second would then be
- * recorded as the first.
+ * The label and the title of a finding, in the two forms of the first line a reader sees: "**Risk** · title", and since
+ * 2026-12-24 a picture of the priority and "**title**". The title in full is read behind "**Finding:**" when it goes on
+ * from the one of the first line. Any other form gives nothing: a guessed or cut title could be the same for two findings
+ * of a file, and the second would then be recorded as the first.
  */
 function readHeader(body: string): { label: string; title: string } | undefined {
-  const lines = body.split(/\r?\n/).map((line) => line.trim());
-  const start = lines.find((line) => line !== "" && !(line.startsWith("<!--") && line.endsWith("-->"))) ?? "";
-  const labelled = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/.exec(start);
-  const pictured = /^<img\b[^>]*\balt="(P\d)"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*$/.exec(start);
-  const [, label, short] = labelled ?? pictured ?? [];
-  const full = lines.map((line) => /^\*\*Finding:\*\*\s*(.+)$/.exec(line)?.[1]).find((title) => title !== undefined);
-  const title = decodeEntities(full ?? short ?? "").trim();
-  return label && title ? { label: label.trim().toLowerCase(), title } : undefined;
+  const lines = body.replace(HIDDEN_START, "").split(/\r?\n/).map((line) => line.trimEnd());
+  const start = lines[0] ?? "";
+  const labelled = /^\*\*(Bug|Risk|Nit)\*\*\s*·\s*(.+)$/.exec(start);
+  const pictured = /^<img\b[^>]*\balt="(P[0-3])"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*$/.exec(start);
+  const [, label, title] = labelled ?? pictured ?? [];
+  if (!label || !title?.trim()) return undefined;
+  const severity = label.toLowerCase();
+  const uncut = title.replace(/(?:…|\.\.\.)$/, "").trim();
+  const full = lines.find((line) => line.startsWith(FULL_TITLE))?.slice(FULL_TITLE.length).trim();
+  if (full === undefined) return uncut === title.trim() ? { label: severity, title: uncut } : undefined;
+  return full !== "" && full.startsWith(uncut) ? { label: severity, title: full } : undefined;
 }
 
 /**
@@ -490,9 +488,12 @@ function normalizePath(path: string): string {
   return path.trim().replace(/^\.\//, "").replace(/\\/g, "/");
 }
 
-/** Lower-cased words (any script), digits and comparison operators; everything else is a separator. */
+/**
+ * Lower-cased words (any script), digits, comparison and logical operators, and HTML entities as they are written, so that
+ * "&lt;", "&lt;=" and "<" stay three; everything else is a separator.
+ */
 function titleTokens(title: string): string[] {
-  return title.toLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+|[<>]=?|[!=]=/gu) ?? [];
+  return title.toLowerCase().normalize("NFKC").match(/&#?[a-z\d]+;=?|[\p{L}\p{N}]+|[<>]=?|[!=]=|&&|\|\|/gu) ?? [];
 }
 
 /** Normalised title for exact comparison; "" never matches anything. */

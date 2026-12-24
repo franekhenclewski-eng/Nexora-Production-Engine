@@ -192,7 +192,7 @@ new head → new review" from looping: a commit that only records a triage may m
 The merge gate (condition `graphify-triaged`, NEXORA-OP-1 §11.4) requires every pair of a Graphify finding key and the
 commit it was posted on to be in the ledger: the entry that holds the key has the commit's full id in its `heads`. So a finding
 that was resolved and is then posted again on a later commit cannot be merged past without a triage. The gate
-requires what `--update` records, and also two kinds of pair that it does not record (last two points):
+requires what `--update` records, and also three kinds of pair that it does not record (last three points):
 
 - Graphify's own inline comments on the PR, each at the commit it was made on (`original_commit_id`), also when the
   comment is resolved or outdated or a force-push took the commit out of the PR. A comment list fetched with every page
@@ -204,10 +204,13 @@ requires what `--update` records, and also two kinds of pair that it does not re
 - The triage records one finding per comment, as Graphify posts them. If a comment ever carries more, the gate requires
   every key, but the report only lists the further ones as not parsed: add those keys and commits to their entries by
   hand. A marker whose key cannot be read is listed there too, and the gate refuses a PR that has one.
+- The triage reads a title only in the forms Graphify is known to write, because a guessed title could merge two findings.
+  A comment in another form is listed as not parsed: read it, record its key and commit by hand, and teach `readHeader`
+  in `src/quality/graphify-ledger.ts` the new form.
 
 When a pair is missing, the gate's detail names the entry, the key and the commit and gives the command:
 `npm run graphify:triage -- <review.json> --head <sha> --update`. Classify the recurrences it lists and commit the ledger.
-A key that no entry holds is refused too, whoever's comment it is in. When the triage does not record it (the two kinds
+A key that no entry holds is refused too, whoever's comment it is in. When the triage does not record it (the three kinds
 above, or another account's comment), check the comment and record the key and the commit by hand: in the entry of the
 same defect, or in a new one.
 
