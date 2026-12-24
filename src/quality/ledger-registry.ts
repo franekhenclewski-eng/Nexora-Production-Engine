@@ -429,7 +429,8 @@ export function lookupFindings(ledger: Ledger, query: LookupQuery): LookupResult
   const path = searchable("file", file, normalizePath);
   const wantedSymbol = searchable("symbol", symbol, normalizeSymbol);
   const wantedTitle = searchable("title", title, normalizeTitle);
-  const terms = searchable("words", words, normalizeTitle)?.split(" ") ?? [];
+  // Between two words "&&" and "||" only join them.
+  const terms = searchable("words", words, (text) => normalizeTitle(text.replace(/&&|\|\|/g, " ")))?.split(" ") ?? [];
   const results = ledger.entries.flatMap((entry): (LookupResult & { score: number })[] => {
     const titles = [entry.title, ...entry.aliases];
     const similarity = title ? Math.max(...titles.map((t) => titleSimilarity(t, title))) : undefined;

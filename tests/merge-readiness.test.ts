@@ -2651,7 +2651,7 @@ describe("merge readiness: every commit Graphify posted a finding on is in the f
     // The named command records only the first key, so the refusal also says what to do then, and doing it satisfies the gate.
     if (!review) throw new Error("no review parsed");
     expect(triaged([both], recordReview(twoEntries, review, "2026-12-20"))).toBe(problem);
-    expect(problem).toContain("(a comment without an author, or a further key in one comment), add it to the entry's heads by hand");
+    expect(problem).toContain("(a comment without an author, a further key in one comment or a title it cannot read), add it to the entry's heads by hand");
     const byHand = twoEntries.entries.map((e) => (e.id === "GF-0002" ? { ...e, heads: [...e.heads, POSTED] } : e));
     expect(triaged([both], { ...twoEntries, entries: byHand })).toBe("ok");
   });
@@ -2680,7 +2680,7 @@ describe("merge readiness: every commit Graphify posted a finding on is in the f
       for (const review of parseReviews([comment])) recorded = recordReview(recorded, review, "2026-12-20");
       expect(triaged([comment], recorded)).toBe(problem);
       expect(problem).toContain(
-        "if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand",
+        "if the triage does not record a key (a comment without an author or from another account, a further key in one comment or a title it cannot read), check the comment and record the key and the commit in the ledger by hand",
       );
       const added = l.entries.map((e) => ({ ...e, id: "GF-0002", title: "another finding", graphifyKeys: [KEY_UNKNOWN], heads: [POSTED] }));
       expect(triaged([comment], parseLedger({ ...l, entries: [...l.entries, ...added] }))).toBe("ok");

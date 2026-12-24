@@ -714,7 +714,7 @@ describe("recording reviews", () => {
 
 describe("Graphify inline PR comments", () => {
   const body = (title: string, key = KEY1) =>
-    `**Risk** · Short header…\n\n**Finding:** ${title}\n\n<!-- graphify-finding:v1 key=${key} basis=run_finding title=1f10 -->`;
+    `**Risk** · ${title.slice(0, 5)}…\n\n**Finding:** ${title}\n\n<!-- graphify-finding:v1 key=${key} basis=run_finding title=1f10 -->`;
   const comment = (over: Record<string, unknown> = {}) => ({
     user: { login: "graphify-labs[bot]" },
     path: "src/analysis/gaps.ts",
@@ -743,6 +743,61 @@ describe("Graphify inline PR comments", () => {
       key: KEY1,
       severity: "risk",
       category: "unknown",
+    });
+  });
+
+  describe("the first line of a comment", () => {
+    const picture = '<img alt="P2" src="https://app.graphify.com/github/badges/p2.svg?v=1" height="20" align="top">&nbsp; ';
+    const read = (start: string) =>
+      parseReviews([comment({ body: `${start}\n\nText.\n\n**Evidence** · checked against the code\n\n<!-- graphify-finding:v1 key=${KEY1} -->` })])[0]!;
+
+    it.each([
+      [`${picture}**The logo is never asked for**`, "p2", "The logo is never asked for"],
+      ['<img src="x.svg" alt="P0">**`a` is *not* read**', "p0", "`a` is *not* read"],
+      ["**Bug** · A lockfile is exempt\r", "bug", "A lockfile is exempt"],
+      ["\n**Nit** · a &lt;= b", "nit", "a &lt;= b"],
+      ["**Risk** · The whole…\n\n**Finding:** The whole title", "risk", "The whole title"],
+      ["**Risk** · The whole\n\n**Finding:** The whole title", "risk", "The whole title"],
+      [`${picture}**The whole...**\n\n**Finding:** The whole title`, "p2", "The whole title"],
+      ["**Bug** · The defect\n\n    **Finding:** A quoted line", "bug", "The defect"],
+      [`<!-- a note of the reviewer -->\n${picture}**A title below a comment**`, "p2", "A title below a comment"],
+      ["**Risk** · Reads `<!--` as text", "risk", "Reads `<!--` as text"],
+    ])("reads %j", (start, severity, title) => {
+      expect(read(start)).toMatchObject({ findings: [{ severity, title }], unparsed: [] });
+    });
+
+    it("reads the header below a hidden note of several lines", () => {
+      const review = read("<!-- a note\nin two lines -->\n<!-- and one more -->\n**Risk** · A title");
+      expect(review).toMatchObject({ findings: [{ severity: "risk", title: "A title" }], unparsed: [] });
+    });
+
+    it.each([
+      ["&lt; and &lt;=", "a &lt; b", "a &lt;= b"],
+      ["&lt;= and &lt;==", "a &lt;= b", "a &lt;== b"],
+      ["an entity in code and its sign", "The `&lt;` is read", "The `<` is read"],
+      ["&amp;&amp; and ||", "Checks a &amp;&amp; b", "Checks a || b"],
+      ["&& and ||", "Checks a && b", "Checks a || b"],
+      ["two numeric entities", "Reads &#43;", "Reads &#45;"],
+    ])("keeps two findings apart that differ only in %s", (_, first, second) => {
+      const recorded = recordReview(emptyLedger(), read(`**Bug** · ${first}`), "2026-12-24");
+      const [other] = parseReviews([comment({ body: `**Bug** · ${second}\n\n<!-- graphify-finding:v1 key=${KEY2} -->` })]);
+      expect(recordReview(recorded, other!, "2026-12-24").entries.map((e) => e.title)).toEqual([first, second]);
+    });
+
+    it.each([
+      "Potential issue",
+      `${picture}\n\n**Bug** · A title`,
+      "**A title**",
+      '<img alt="High">**A title**',
+      "**Evidence** · checked against the code",
+      "<!-- a --> **A title** <!-- b -->",
+      "**Risk** · A cut title…",
+      "**Risk** · A cut title\n\n**Finding:**\nA cut title in full",
+      "**Risk** · A title\n\n**Finding:** The title of another finding",
+    ])("guesses no title for %j: the ledger gets nothing", (start) => {
+      const review = read(start);
+      expect(review).toMatchObject({ findings: [], findingsTotal: 1, unparsed: [expect.stringContaining(KEY1.slice(0, 12))] });
+      expect(recordReview(emptyLedger(), review, "2026-12-24").entries).toEqual([]);
     });
   });
 
@@ -1267,7 +1322,7 @@ describe("graphify-triage CLI", () => {
       original_commit_id: head,
       line: 1,
       created_at: createdAt,
-      body: `**Risk** · x\n\n**Finding:** Finding ${key.slice(0, 1)}\n\n<!-- graphify-finding:v1 key=${key} -->`,
+      body: `**Risk** · Finding…\n\n**Finding:** Finding ${key.slice(0, 1)}\n\n<!-- graphify-finding:v1 key=${key} -->`,
     });
     const cwd = setup([comment(HEAD_A, "2026-12-18T10:00:00Z", KEY1), comment(HEAD_B, "2026-12-19T10:00:00Z", KEY2)]);
     for (const bad of ["2026-02-30", "20261220", "2026-12-20T00:00:00Z", "yesterday"]) {
@@ -1293,7 +1348,7 @@ describe("graphify-triage CLI", () => {
       original_commit_id: HEAD_B,
       line: 1,
       created_at: "2026-12-21T10:00:00Z",
-      body: `**Risk** · x\n\n**Finding:** ${title}\n\n<!-- graphify-finding:v1 key=${key} -->`,
+      body: `**Risk** · ${title.slice(0, 5)}…\n\n**Finding:** ${title}\n\n<!-- graphify-finding:v1 key=${key} -->`,
     });
     const cwd = setup([prComment(KEY1, "Dismissed earlier"), prComment(KEY2, "Brand new")]);
     const dismissed = {
