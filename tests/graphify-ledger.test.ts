@@ -746,6 +746,15 @@ describe("Graphify inline PR comments", () => {
     });
   });
 
+  it("reads the title and the priority of a comment that starts with a picture, and not the evidence below", () => {
+    const picture = '<img alt="P2" src="https://app.graphify.com/github/badges/p2.svg?v=1" height="20" align="top">&nbsp; ';
+    const below = `\n\nText.\n\n**Evidence** · checked against the code\n\n<!-- graphify-finding:v1 key=${KEY1} -->`;
+    const read = (start: string) => parseReviews([comment({ body: start + below })])[0]!.findings[0];
+    expect(read(`${picture}**The logo is never asked for**`)).toMatchObject({ title: "The logo is never asked for", severity: "p2" });
+    expect(read("**Bug** · A lockfile is exempt")).toMatchObject({ title: "A lockfile is exempt", severity: "bug" });
+    expect(read("Another start")).toMatchObject({ title: "Another start", severity: "unknown" });
+  });
+
   it("a finding title with a backslash or a pipe stays in its own table cell", () => {
     const [r] = parseReviews([comment({ body: body("Splits on a\\|b and c|d") })]);
     const row = renderTriage(triage(emptyLedger(), r!)).split("\n").find((line) => line.includes("Splits on"));

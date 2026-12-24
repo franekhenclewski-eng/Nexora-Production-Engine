@@ -407,7 +407,11 @@ function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Revi
     for (let k = readable.length; k < markers; k++) group.unparsed.push(`a marker without a readable key ${c.html_url ?? c.path}`);
     if (!rawKey) continue;
     const key = graphifyKey.safeParse(rawKey);
-    const header = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/m.exec(c.body);
+    // The first line is "**Risk** · title" or, since 2026-12-24, a picture of the priority and "**title**".
+    // Only that line: "**Evidence** · …" further down looks the same.
+    const start = c.body.trimStart().split("\n", 1)[0] ?? "";
+    const badge = /^<img alt="(P\d)"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*\s*$/.exec(start);
+    const header = badge ?? /^\*\*([^*]+)\*\*\s*·\s*(.+)$/.exec(start);
     const firstLine = c.body.split("\n").map(stripMarkdown).find((l) => l.length > 0);
     const title = /^\*\*Finding:\*\*\s*(.+)$/m.exec(c.body)?.[1]?.trim() ?? header?.[2]?.trim() ?? firstLine;
     if (!key.success || !title) {
@@ -435,7 +439,7 @@ function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Revi
         headSha,
         findings: g.findings,
         findingsTotal: g.findings.length + g.unparsed.length,
-        // Inline comments carry a severity label (Bug/Risk/Nit) but not Graphify's gate: unknown, never 0.
+        // Inline comments carry a severity label (Bug/Risk/Nit, or P0 to P3) but not Graphify's gate: unknown, never 0.
         blockingCount: null,
         ...(seenAt ? { seenAt } : {}),
         unparsed: g.unparsed,
