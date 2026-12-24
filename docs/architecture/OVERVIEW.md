@@ -327,7 +327,9 @@ does not contradict itself: its schema ties the status to the other fields.
 digest, the stack with the judgement of the hosting, the scaffold, the design, the place, the files, the commit, each check with
 its time, details and log, the names of the development secrets, the problem, warnings and limitations. `design` holds the
 character, the client's main colour or `null`, and at most two notes on what became of that colour; without one the report says
-that the client has to approve the default colours. The statuses:
+that the client has to approve the default colours. Its `schemaVersion` follows the policy of the plan contract (§2): a field added
+within a version does not raise it, and an older result without that field is refused with its path. The engine reads only the
+result of its own run. The statuses:
 
 | Status | Meaning | Exit code |
 | --- | --- | --- |
