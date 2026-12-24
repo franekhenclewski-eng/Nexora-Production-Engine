@@ -1,0 +1,10 @@
+---
+import { stack } from "../design/classes.ts";
+import type { StackProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"div", StackProps>;
+const { as: Tag = "div", gap = "normal", ...rest } = Astro.props;
+---
+
+<Tag role={Tag === "div" ? undefined : "list"} {...rest} class={stack[gap]}><slot /></Tag>

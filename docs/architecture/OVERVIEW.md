@@ -315,6 +315,16 @@ its own files to the same pairs, also after somebody has changed them. The diges
 change of the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only
 the generator adds `brand.css`, which `design.css` imports.
 
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
+names, properties and HTML in each framework, and `Field`, the inner frame of the form fields. What they share is in
+`common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and the ids of a field (`field.ts`).
+`tests/components.test.ts` gives the expected HTML of each one and holds the components on disk, in this contract and in
+`tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The test writes the catalogue, every
+component in every look, to `.harness/catalogue/`. There the check `responsive` shows it in the styles of the built site
+(`harness/catalogue.ts`), measures it like a page and keeps the pictures; no built file holds it. The frame, the start pages
+and the 404 pages are built from the components. `npm run check:projects` plants mistakes in the components of a clone of
+each variant and wants exactly those reported.
+
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a

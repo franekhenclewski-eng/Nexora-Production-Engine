@@ -1,0 +1,10 @@
+---
+import { grid } from "../design/classes.ts";
+import type { GridProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"div", GridProps>;
+const { as: Tag = "div", columns = "cards", ...rest } = Astro.props;
+---
+
+<Tag role={Tag === "div" ? undefined : "list"} {...rest} class={grid[columns]}><slot /></Tag>

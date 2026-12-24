@@ -27,3 +27,9 @@ frameworks and readable by a program. The full quality automation is Stage III.
 − Every machine and CI that qualifies a project needs a browser.
 − A page that a server makes for each request is checked only when another page leads to it; no list names such pages.
 − The check sees a page as it loads: no menus, dialogs or clipped content. That is Stage III.
+
+## Correction, 2026-12-24: menus are opened
+The last consequence holds no longer for what a `<details>` opens, such as the menu of a small screen. Before it measures a page,
+the check `responsive` opens every one of them. It also measures the catalogue of the components
+([ADR-0008](0008-design-system-of-a-project.md)) as it measures a page, and keeps its pictures. Dialogs that need a script and
+clipped content stay unseen.

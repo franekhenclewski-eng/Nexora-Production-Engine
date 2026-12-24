@@ -1,0 +1,17 @@
+---
+import { field } from "../design/classes.ts";
+import { fieldParts } from "../design/field.ts";
+import type { SelectProps } from "../design/props.ts";
+import Field from "./Field.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"select", SelectProps>;
+const { name, id, label, hint, error, options, value, ...rest } = Astro.props;
+const parts = fieldParts({ name, id, hint, error });
+---
+
+<Field {label} {hint} {error} {parts}>
+  <select {...rest} {...parts.control} class={field.select}>
+    {options.map((option) => <option value={option.value} selected={option.value === value}>{option.label}</option>)}
+  </select>
+</Field>

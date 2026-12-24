@@ -1,7 +1,11 @@
 ---
+import Cluster from "../components/Cluster.astro";
+import Header from "../components/Header.astro";
+import Link from "../components/Link.astro";
+import Section from "../components/Section.astro";
 import "../design/design.css";
 import { languageName, localePath, textDirection } from "../locales.ts";
-import { locales } from "../site.ts";
+import { locales, name } from "../site.ts";
 
 interface Props {
   title: string;
@@ -22,29 +26,25 @@ const { title, locale, start = false } = Astro.props;
     <title>{title}</title>
   </head>
   <body class="flex min-h-dvh flex-col">
-    <main class="mx-auto flex w-full max-w-page grow flex-col justify-center gap-6 px-gutter py-section">
+    <Header name={name} home={localePath(locale)} />
+    <main id="main" class="grow">
       <slot />
     </main>
     {
       locales.length > 1 && (
-        <nav class="bg-surface-muted">
-          <ul class="mx-auto flex w-full max-w-page flex-wrap gap-x-6 gap-y-2 px-gutter py-6">
-            {locales.map((other) => (
-              <li>
-                <a
-                  class="inline-block py-1 underline underline-offset-link hover:no-underline aria-[current]:font-bold aria-[current]:no-underline"
-                  href={localePath(other)}
-                  hreflang={other}
-                  lang={other}
-                  dir={textDirection(other)}
-                  aria-current={start && other === locale ? "page" : undefined}
-                >
-                  {languageName(other)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <Section as="footer" tone="muted">
+          <nav>
+            <Cluster as="ul">
+              {locales.map((other) => (
+                <li>
+                  <Link href={localePath(other)} hreflang={other} lang={other} dir={textDirection(other)} aria-current={start && other === locale ? "page" : undefined}>
+                    {languageName(other)}
+                  </Link>
+                </li>
+              ))}
+            </Cluster>
+          </nav>
+        </Section>
       )
     }
   </body>

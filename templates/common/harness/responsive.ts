@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from "playwright-core";
+import { photograph, serveCatalogue } from "./catalogue.ts";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
@@ -11,8 +12,11 @@ interface Measurement {
   hidden: boolean;
 }
 
-/** Opens every page at every width. Returns a line for each one that is wider than the window, or lacks what a page declares. */
-export async function checkPages(origin: string, pages: readonly string[]): Promise<string[]> {
+/**
+ * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
+ * than the window, or lacks what a page declares.
+ */
+export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
@@ -20,7 +24,8 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
-    for (const page of pages) {
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin) : [];
+    for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {
           const { missing, excess, elements, hidden } = await measureAt(context, origin + page, width);
@@ -44,7 +49,9 @@ async function measureAt(context: BrowserContext, url: string, width: number): P
   try {
     await tab.setViewportSize({ width, height: 900 });
     await tab.goto(url);
-    return await Promise.race([tryToMeasure(tab), tooLong()]);
+    const measurement = await Promise.race([tryToMeasure(tab), tooLong()]);
+    await photograph(tab, url, width);
+    return measurement;
   } finally {
     await tab.close();
   }
@@ -90,6 +97,11 @@ async function launch(): Promise<Browser> {
 
 /** Runs in the page: what it lacks, how much wider than the window it is, and the first elements that stick out. */
 async function measure(): Promise<Measurement> {
+  // What a visitor can open, such as the menu of a small screen, has to fit too. Of those with the same name only one stays open.
+  for (const details of document.querySelectorAll("details")) {
+    details.removeAttribute("name");
+    details.open = true;
+  }
   await document.fonts.ready;
   const root = document.documentElement;
   const { scrollWidth, clientWidth } = root;

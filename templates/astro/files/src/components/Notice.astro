@@ -1,0 +1,11 @@
+---
+import { notices } from "../design/classes.ts";
+import type { NoticeProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"div", NoticeProps>;
+const { tone = "info", ...rest } = Astro.props;
+const role = { info: undefined, success: "status", error: "alert" } as const;
+---
+
+<div role={role[tone]} {...rest} class={notices[tone]}><slot /></div>

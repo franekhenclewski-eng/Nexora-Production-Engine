@@ -33,9 +33,11 @@ the built site:
 - It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000
   addresses. The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to
   other sites are listed, never opened. A link to an address of this computer (`localhost`) is an error.
-- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
-  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
-  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
+  it, and every page needs a viewport declaration, a title and a language. What opens by a click (`<details>`), such as
+  the menu of a phone, is opened first. The catalogue of the components is measured in the same way. This check uses the
+  program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge.
+  Without any browser it fails.
   A page that a server makes for each request is checked only when another page leads to it.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
@@ -48,7 +50,7 @@ path is not supported.
 | `src/site.ts` | Name and languages of the site |
 | `src/locales.ts` | Address, name and writing direction of each language |
 | `src/routes/` | Pages, their common frame (`+layout.svelte`), the page for errors |
-| `src/lib/` | Components and code that several pages share, imported as `#lib/…` |
+| `src/lib/` | Code that several pages share, imported as `#lib/…`; `src/lib/components/` holds the components (below) |
 | `src/app.html` | The HTML around every page |
 | `src/design/` | The look of every page (below) |
 | `src/hooks.server.ts`, `src/params.ts` | Language of each page; which addresses are languages |
@@ -68,6 +70,29 @@ still works: do not use it for the look, as a change in `src/design/` does not r
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
+
+## Components
+
+Build pages from the components in `src/lib/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`,
+`Text`, `Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select`
+and `Checkbox`. In a page, import the file: `import Button from "#lib/components/Button.svelte"`. What each one takes
+stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a style. How they
+look is in `src/design/classes.ts`. They have no text of their own and no script in the browser.
+
+`npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
+such as `en-360.png`. The pictures are for people, for example a client who has to approve the look. They are no part of
+the site. Names of months stand for the texts: Node.js has them in every language, so that nothing is made up, and joined
+together they make the long words that show whether a text leaves its box. There is always a language written from right
+to left.
+
+To add a component:
+
+1. Write `src/lib/components/<Name>.svelte`, its properties in `src/design/props.ts` and its look in
+   `src/design/classes.ts`, only with values of `src/design/`, and with `start` and `end` instead of left and right.
+2. Add the HTML it has to write to `contract` in `tests/components.test.ts`.
+3. Show it in each of its looks in `tests/catalogue.ts`.
+
+`npm test` fails when a component is missing in one of the two, and when the catalogue does not show a look of `classes.ts`.
 
 ## Secrets
 

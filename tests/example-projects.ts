@@ -6,7 +6,7 @@
  *
  * A ready plan becomes a project of which the install and every check passed, with one commit and a clean Git status, that
  * holds no path of the engine. A blocked plan becomes nothing. One project of each variant is also cloned, and works there
- * without the original. CI runs one part for each framework (job generated-projects).
+ * without the original; its checks find mistakes that are planted there. CI runs one part for each framework (job generated-projects).
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -106,7 +106,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on five good pages and on six that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on five good pages and on seven that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -120,6 +120,7 @@ const bodies = {
   "/pseudo": '<style>html, body { overflow-x: hidden } p::before { content: "x"; display: block; width: 2000px }</style><body><p>x</p>',
   "/flexible": '<style>html { display: flex } html, body { overflow-x: hidden }</style><body><pre style="overflow-x: auto">' + "x".repeat(900) + "</pre>",
   "/leftwards": '<style>html { direction: rtl }</style><body><div style="width: 2000px">x</div>',
+  "/menu": '<body><details name="menu"><summary>x</summary><div style="width: 2000px">x</div></details><details name="menu"><summary>x</summary>x</details>',
   "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
   "/sends-on-twice": '<body><script>addEventListener("load", () => location.replace("/sends-on"))</script>',
   "/sends-on-slowly": '<body><script>addEventListener("load", () => location.replace("/slow"))</script>',
@@ -138,7 +139,7 @@ server.listen(0, "127.0.0.1", async () => {
   console.log(problems.map((problem) => problem.split(" px:")[0]).join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `
@@ -146,6 +147,83 @@ import { startSite } from "./harness/site.ts";
 const { pages } = await startSite();
 console.log(pages.includes("/"));
 process.exit();`;
+
+/** Where each framework has the files in which mistakes are planted, and how it writes the style that is one of them. */
+const COMPONENTS: Record<string, { header: string; wide: string; prose: string; extra: string }> = {
+  astro: { header: "src/components/Header.astro", wide: 'style="min-width: 40rem"', prose: "src/components/Prose.astro", extra: "src/components/Extra.astro" },
+  "next-js": { header: "src/components/header.tsx", wide: 'style={{ minWidth: "40rem" }}', prose: "src/components/prose.tsx", extra: "src/components/extra.tsx" },
+  sveltekit: { header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte" },
+};
+
+/** Measures the catalogue of the components alone, on the site as it was built. */
+const MEASURE_CATALOGUE = `
+import { checkPages } from "./harness/responsive.ts";
+import { startSite } from "./harness/site.ts";
+const { origin } = await startSite();
+const problems = await checkPages(origin, [], true);
+console.log(problems.map((problem) => problem.split(" px:")[0]).join());
+process.exit();`;
+
+/**
+ * The catalogue of a verified project: its pictures are there, no built file holds it, and mistakes in the components are found.
+ * No second build is needed, as the tests write the catalogue. Leaves the project as it was.
+ */
+function checkCatalogue(project: string, framework: string): string[] {
+  const folder = join(project, ".harness/catalogue");
+  const locales = readdirSync(folder).filter((file) => file.endsWith(".html")).map((file) => file.replace(".html", "")).sort();
+  const pictures = locales.flatMap((locale) => [360, 768, 1024, 1440].map((width) => `${locale}-${width}.png`));
+  const missing = pictures.filter((picture) => !existsSync(join(folder, picture)));
+  if (!locales.includes("ar") || missing.length > 0) return [`the catalogue is not complete: ${locales.join()} without ${missing.join()}`];
+
+  // Two things that stand nowhere else: the address of its picture, and the word that is wider than a phone.
+  for (const locale of locales) {
+    const html = readFileSync(join(folder, `${locale}.html`), "utf8");
+    for (const mark of [/src="(data:image[^"]+)"/, />([^<>\s]{40,})</]) {
+      const text = mark.exec(html)?.[1];
+      if (text === undefined) return [`the catalogue ${locale} has nothing like ${mark}`];
+      const holding = run("grep", ["-rlF", "-e", text, "--exclude-dir=node_modules", "."], project).stdout.trim().split("\n");
+      const outside = holding.filter((file) => !file.startsWith("./.harness/catalogue/"));
+      if (outside.length > 0) return [`the catalogue is part of the site: ${outside.join(", ")}`];
+    }
+  }
+
+  const files = COMPONENTS[framework];
+  if (files === undefined) return [`example-projects.ts knows no components of ${framework}`];
+  const edited = ["src/design/classes.ts", "src/design/field.ts", files.header, ...locales.map((locale) => `.harness/catalogue/${locale}.html`)];
+  const before = new Map(edited.map((file) => [file, readFileSync(join(project, file), "utf8")]));
+  const plant = (file: string, from: string, to: string): void => {
+    const parts = (before.get(file) ?? "").split(from);
+    if (parts.length !== 2) throw new Error(`${file} of ${framework} has ${parts.length - 1} places with ${from}`);
+    writeFileSync(join(project, file), parts.join(to));
+  };
+  plant("src/design/classes.ts", 'export const prose = "prose";', 'export const prose = "prose";\nexport const unseen = "p-4 font-bold";');
+  plant("src/design/field.ts", '("true" as const)', '("yes" as const)');
+  // Only the open menu of a phone is then too wide; the contract sees an attribute that it does not know.
+  plant(files.header, 'role="list"', `role="list" ${files.wide}`);
+  writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
+  try {
+    const report = ".harness/planted.json";
+    const tested = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/components.test.ts", "--reporter=json", `--outputFile=${report}`], project);
+    if (!existsSync(join(project, report))) return [`the tests of the components did not run:\n${lastLines(tested.output)}`];
+    const { testResults } = JSON.parse(readFileSync(join(project, report), "utf8")) as { testResults: { assertionResults: { status: string; title: string }[] }[] };
+    const failed = testResults.flatMap(({ assertionResults }) => assertionResults).filter(({ status }) => status !== "passed");
+    // A test of the contract has the component and its properties as its name.
+    const names = failed.map(({ title }) => /^\["(\w+)"/.exec(title)?.[1] ?? title).sort();
+    const expected = [
+      "Checkbox", "Header", "Header", "Input", "Select",
+      "every component has its markup in the contract, and stands in the catalogue",
+      ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
+    ];
+    if (names.join("\n") !== expected.join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
+    const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
+    const tooWide = locales.map((locale) => `/.catalogue/${locale} at 360`).join();
+    if (measured.stdout.trim().split("\n").at(-1) !== tooWide) return [`the responsive check did not find exactly the menu that is too wide:\n${lastLines(measured.output)}`];
+    return [];
+  } finally {
+    for (const [file, content] of before) writeFileSync(join(project, file), content);
+    rmSync(join(project, files.extra));
+  }
+}
 
 /**
  * Clones the project, removes it, and does in the clone what its README says. A filled .env lies there, whose value no command
@@ -172,6 +250,8 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   if (holding.join() !== "./.env") return [`in a clone, a value of .env stands in:\n${holding.join("\n")}`];
   const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
   if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
+  const wrong = checkCatalogue(clone, variant.split(" ")[0] ?? "");
+  if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
     const started = run(process.execPath, ["--input-type=module", "--eval", PAGES], clone);

@@ -38,9 +38,11 @@ the built site:
   other sites are listed, never opened. A link to an address of this computer (`localhost`) is an error. So write
   addresses inside the site without a host, also in pages that a server makes: `redirect("/en/")` of `next/navigation`,
   not `NextResponse.redirect(new URL("/en/", request.url))`. For full addresses in metadata, set `metadataBase`.
-- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
-  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
-  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
+  it, and every page needs a viewport declaration, a title and a language. What opens by a click (`<details>`), such as
+  the menu of a phone, is opened first. The catalogue of the components is measured in the same way. This check uses the
+  program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge.
+  Without any browser it fails.
   A page that a server makes for each request is checked only when another page leads to it.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
@@ -54,6 +56,7 @@ path is not supported.
 | `src/locales.ts` | Address, name and writing direction of each language |
 | `src/app/` | Pages by address; `[[...path]]` is the start page in every language. A page in another folder needs a `layout.tsx` there that returns `SiteDocument` |
 | `src/layouts/` | The common frame of the pages |
+| `src/components/` | The components that pages are built from (below) |
 | `src/design/` | The look of every page (below) |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `public/` | Files served as they are |
@@ -71,6 +74,30 @@ still works: do not use it for the look, as a change in `src/design/` does not r
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
+
+## Components
+
+Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`, `Text`,
+`Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and
+`Checkbox`. In a page, import the function: `import { Button } from "../components/button.tsx"`. They run on the server
+only. What each one takes stands in `src/design/props.ts`; the other attributes of its element pass through, except for a
+class or a style. How they look is in `src/design/classes.ts`. They have no text of their own and no script in the
+browser.
+
+`npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
+such as `en-360.png`. The pictures are for people, for example a client who has to approve the look. They are no part of
+the site. Names of months stand for the texts: Node.js has them in every language, so that nothing is made up, and joined
+together they make the long words that show whether a text leaves its box. There is always a language written from right
+to left.
+
+To add a component:
+
+1. Write `src/components/<name>.tsx`, its properties in `src/design/props.ts` and its look in `src/design/classes.ts`,
+   only with values of `src/design/`, and with `start` and `end` instead of left and right.
+2. Add the HTML it has to write to `contract` in `tests/components.test.ts`.
+3. Show it in each of its looks in `tests/catalogue.ts`.
+
+`npm test` fails when a component is missing in one of the two, and when the catalogue does not show a look of `classes.ts`.
 
 ## Secrets
 

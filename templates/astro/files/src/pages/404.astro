@@ -1,10 +1,18 @@
 ---
+import Heading from "../components/Heading.astro";
+import Link from "../components/Link.astro";
+import Section from "../components/Section.astro";
+import Stack from "../components/Stack.astro";
 import Layout from "../layouts/Layout.astro";
 import { defaultLocale, localePath } from "../locales.ts";
 import { name } from "../site.ts";
 ---
 
 <Layout title="404" locale={defaultLocale}>
-  <h1 class="text-3xl text-balance">404</h1>
-  <p><a class="inline-block py-1 underline underline-offset-link hover:no-underline" href={localePath(defaultLocale)}><bdi>{name}</bdi></a></p>
+  <Section>
+    <Stack>
+      <Heading level={1}>404</Heading>
+      <p><Link href={localePath(defaultLocale)}><bdi>{name}</bdi></Link></p>
+    </Stack>
+  </Section>
 </Layout>

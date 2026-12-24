@@ -1,0 +1,10 @@
+---
+import { section } from "../design/classes.ts";
+import type { SectionProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"section", SectionProps>;
+const { as: Tag = "section", tone = "plain", ...rest } = Astro.props;
+---
+
+<Tag {...rest} class={section[tone]}><div class={section.inner[Tag]}><slot /></div></Tag>
