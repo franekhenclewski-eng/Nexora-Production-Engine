@@ -303,7 +303,8 @@ and recorded as GF-0082–GF-0092 ([Findings from another source](#findings-from
 ## Matching
 
 A finding is **known** only when it carries a Graphify key recorded on an entry, or when its normalised title
-(lower case, letters of any script, digits and comparison operators — `>=` and `>` differ, so do "1" and "0")
+(lower case, letters of any script, digits, the operators of comparisons, `&&` and `||`, and HTML entities as they are
+written — `>=` and `>` differ, so do "1" and "0")
 equals an entry's title or alias in the same file, with a compatible category (`unknown` matches any) and symbol
 (a missing symbol matches any). Within one review each entry is claimed by at most one finding. Similar titles
 (word-set similarity ≥ 0.4, negations kept) are reported as `possible-match`, never merged automatically: a

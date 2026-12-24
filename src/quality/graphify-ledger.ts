@@ -493,7 +493,7 @@ function normalizePath(path: string): string {
  * "&lt;", "&lt;=" and "<" stay three; everything else is a separator.
  */
 function titleTokens(title: string): string[] {
-  return title.toLowerCase().normalize("NFKC").match(/&#?[a-z\d]+;=?|[\p{L}\p{N}]+|[<>]=?|[!=]=|&&|\|\|/gu) ?? [];
+  return title.toLowerCase().normalize("NFKC").match(/&#?[a-z\d]+;(?:=(?!=))?|[\p{L}\p{N}]+|[<>]=?|[!=]=|&&|\|\|/gu) ?? [];
 }
 
 /** Normalised title for exact comparison; "" never matches anything. */

@@ -773,6 +773,7 @@ describe("Graphify inline PR comments", () => {
 
     it.each([
       ["&lt; and &lt;=", "a &lt; b", "a &lt;= b"],
+      ["&lt;= and &lt;==", "a &lt;= b", "a &lt;== b"],
       ["an entity in code and its sign", "The `&lt;` is read", "The `<` is read"],
       ["&amp;&amp; and ||", "Checks a &amp;&amp; b", "Checks a || b"],
       ["&& and ||", "Checks a && b", "Checks a || b"],
