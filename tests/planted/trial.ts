@@ -11,8 +11,9 @@ const FOLDER = import.meta.dirname;
 /** The line of design.css behind which the planted stylesheet comes. */
 const LAST_IMPORT = '@import "./brand.css";';
 
-/** Files next to the pages: the proof for a search engine and a page that sends its visitor on have no mistake, the last one has. */
-const FILES = ["proof.html", "sends-on.html", "bare.html"];
+/** Files that are served as they are: the proof for a search engine and a page that sends its visitor on have no mistake, the others have. */
+const FILES = ["proof.html", "sends-on.html", "bare.html", "no-doctype.html"];
+const STYLESHEETS = ["planted.css", "imported.css", "print.css"];
 /** What the check has to read. */
 export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];
 
@@ -20,7 +21,7 @@ export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];
 export function plant(project: string, framework: string): void {
   const shared = (name: string): string => join(FOLDER, "shared", name);
   for (const name of ["mistakes.html", "good.html", "global.css", "module.module.css"]) cpSync(shared(name), join(project, "src/planted", name));
-  for (const name of FILES) cpSync(shared(name), join(project, framework === "sveltekit" ? "static" : "public", name));
+  for (const name of [...FILES, ...STYLESHEETS]) cpSync(shared(name), join(project, framework === "sveltekit" ? "static" : "public", name));
   cpSync(join(FOLDER, framework), project, { recursive: true });
   appendFileSync(join(project, "src/design/tokens.css"), readFileSync(shared("tokens.css")));
   const styles = join(project, "src/design/design.css");
@@ -46,11 +47,16 @@ export function misreported(findings: readonly string[]): string[] {
 
 /**
  * Code for `node --input-type=module --eval` in the folder of the built project: its last line is what the check reports, as JSON.
- * In a process of its own: tsx changes functions, and one of them runs in the page.
+ * In a process of its own: tsx changes functions, and one of them runs in the page. It asks for each page first: the check would
+ * say nothing about one without a mistake that is not there.
  */
 export const RUN_DESIGN = `
 import { checkDesign } from "./harness/design.ts";
 import { startSite } from "./harness/site.ts";
 const { origin } = await startSite();
+for (const page of ${JSON.stringify(PLANTED_PAGES)}) {
+  const { status } = await fetch(origin + page);
+  if (status !== 200) throw new Error(page + " was answered with status " + status);
+}
 console.log(JSON.stringify(await checkDesign(origin, ${JSON.stringify(PLANTED_PAGES)})));
 process.exit();`;

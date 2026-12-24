@@ -1,0 +1,173 @@
+/* A stylesheet that no build has changed: it lies in the folder of the files that are served as they are. mistakes.html links it. */
+@import "/imported.css" (min-width: 715px);
+@import "/print.css" print;
+@import "https://example.com/imported.css";
+@import "/no-such-import.css";
+
+.in-hover:hover {
+  font-family: "Comic Sans MS";
+}
+.in-nested {
+  i {
+    padding: var(--spacing-4);
+  }
+  margin: 26px;
+}
+.in-nested-condition {
+  @media screen and (min-width: 48rem) {
+    margin: 30px;
+  }
+}
+@position-try --in-place {
+  margin: 28px;
+}
+@property --in-property {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 41px;
+}
+.in-property {
+  padding: var(--in-property);
+}
+@media not (forced-colors: active) {
+  .in-most-colours {
+    margin: 47px;
+  }
+}
+@media (forced-colors: none) {
+  .in-own-colours {
+    margin: 48px;
+  }
+}
+@media print, (min-width: 48rem) {
+  .in-print-and-more {
+    margin: 49px;
+  }
+}
+.in-shadow {
+  --shadow-raised: 0 1px 3px 0 rgb(200 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+}
+/* Nothing in src/ uses this token, so Tailwind leaves it out. */
+.in-public {
+  padding: var(--spacing-elsewhere, 51px);
+  margin: var(--spacing-elsewhere);
+}
+.in-lines-of-code {
+  max-width: calc(
+    var(--spacing-4) * (3 + 4)
+  );
+}
+.in-factors {
+  width: max(var(--spacing-4) * 17, 20%);
+  height: min(18 * var(--spacing-4), 90vh);
+  min-width: min(var(--spacing-4) / 3, 90vw);
+  transform: translate(50%) scaleX(2);
+}
+.in-shares {
+  row-gap: 10%;
+  letter-spacing: 10%;
+  word-spacing: 10%;
+  text-indent: 10%;
+  border-radius: 30%;
+  font-size: 50%;
+  zoom: 2;
+}
+.in-columns {
+  column-gap: 10%;
+}
+.in-units {
+  margin: 3ric;
+  rotate: 0.3rad;
+}
+.in-lines {
+  border: solid var(--color-line);
+  outline: dashed var(--color-line);
+  column-rule: dotted var(--color-line);
+}
+.in-sides-of-lines {
+  border-top: double var(--color-line);
+  border-inline-end: ridge var(--color-line);
+  border-block-end-width: thick;
+  outline-width: medium;
+  column-rule-width: thin;
+}
+.in-notations {
+  --hsl: hsl(0 100% 50%);
+  --hwb: hwb(0 0% 0%);
+  --lab: lab(50% 0 0);
+  --lch: lch(50% 0 0);
+  --color: color(srgb 1 0 0);
+  background-image: linear-gradient(var(--hsl), var(--hwb), var(--lab), var(--lch), var(--color));
+}
+.in-colours {
+  text-decoration: underline wavy red;
+  column-rule: 1px solid red;
+  text-emphasis: dot red;
+  filter: drop-shadow(0 0 1px red);
+  list-style-image: linear-gradient(red, red);
+}
+
+/* And what is no mistake. */
+html {
+  scroll-behavior: smooth;
+}
+@page {
+  margin: 2cm;
+}
+@media only print {
+  .good-by-hand {
+    padding: 14pt;
+  }
+}
+@media print and (min-width: 20cm), print and (orientation: landscape) {
+  .good-by-hand {
+    padding: 15pt;
+  }
+}
+@media screen and (forced-colors: active) {
+  .good-by-hand {
+    border: 3px solid ButtonText;
+  }
+}
+@media (min-resolution: 2dppx) {
+  .good-by-hand {
+    display: block;
+  }
+}
+@scope (.good-scope) to (.good-limit) {
+  b {
+    padding: var(--spacing-4);
+  }
+}
+@position-try --good-place {
+  margin: var(--spacing-4);
+}
+.good-by-hand {
+  --good-text: 'x; color: red' "\"; color: red";
+  --good-none: #0000;
+  --text-own: var(--spacing-4);
+  padding: var(--text-own);
+  color: var(--good-none);
+  margin: 0 calc((var(--spacing-1) + var(--spacing-2)) * -1) 0 calc((var(--spacing-1) + var(--spacing-2)) * -1);
+  inset: var(--spacing-4, max(13px, calc(13px * 2)));
+  clip-path: inset(0 round var(--radius-control));
+  border-radius: 50% 50% 0 0;
+  grid-template-columns: repeat(3, min(100%, var(--spacing-12)));
+  grid-row: 1 / var(--good-end, 3);
+  width: 50cqw;
+  rotate: 0.25turn;
+  transform: scale(-1, 1);
+  background-image: image-set(url("/favicon.svg") 2x);
+  outline: none;
+  background-color: transparent;
+  accent-color: light-dark(var(--color-ink), var(--color-primary));
+}
+.good-start {
+  font-weight: initial;
+}
+.good-words {
+  font-family: unset;
+  font-size: revert;
+  font-weight: revert-layer;
+  line-height: initial;
+}

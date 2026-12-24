@@ -90,7 +90,7 @@ export async function launch(): Promise<Browser> {
       reasons.push(String(error).split("\n")[0] ?? "");
     }
   }
-  throw new Error(`No browser to measure the pages with. Run "npm run harness:browser", or set HARNESS_BROWSER to the program file of a Chromium.\n${reasons.join("\n")}`);
+  throw new Error(`No browser to open the pages with. Run "npm run harness:browser", or set HARNESS_BROWSER to the program file of a Chromium.\n${reasons.join("\n")}`);
 }
 
 /** Runs in the page: what it lacks, how much wider than the window it is, and the first elements that stick out. */

@@ -1,15 +1,20 @@
 /**
  * Checks that the site shows no colour, size, typeface or duration that its design system (src/design/tokens.css and
- * brand.css) does not declare, and that every text is readable on its ground. It reads the built and running site, so it does
- * not matter how a value got there: a class, a <style>, a CSS module, an attribute or a script. A value that is needed once is
- * declared in the design system, too.
+ * brand.css) does not declare, and that every text in the HTML is readable on its ground. It reads the built and running site,
+ * so it does not matter how a value got there: a class, a <style>, a CSS module, an attribute or a script. A value that is
+ * needed once is declared in the design system, too. Each of its values is called a token.
  *
- * Free are 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios, layers), simple shares
- * such as 50% or a third, and turns by a multiple of 15 degrees.
+ * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
+ * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner. Rules for
+ * print and for forced colours are free, and so are the colours of a mask, and the sides and the contrast of a text for screen
+ * readers only.
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
- * script starts, what appears only after an action or in a window of another width, and the size that a browser gives a control.
- * It does not judge: whether a token of the right kind is the right one, sides inside a position, an origin or a gradient, and
- * the contrast of a text on a picture, under an opacity, or in a state such as hover.
+ * script starts, what appears only after an action, some time after loading or in a window of another width, the size that a
+ * browser gives a control, and a file that holds nothing but text, without a doctype.
+ * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
+ * geometry of a drawing, with its stroke-width and the opacity of its fills and strokes; the classes in a shadow root; and the
+ * contrast of a text on a picture or on a layer that a ::before or ::after paints, under an opacity, in a state such as hover,
+ * in an SVG, in ::before or ::after, in a shadow root, or anywhere but in the middle of its first line.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -32,7 +37,6 @@ export async function checkDesign(origin: string, pages: readonly string[]): Pro
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
-    // Every page that the check reads. One that is no page of the site has to be answered by the same origin.
     for (const page of pages) {
       for (const finding of await inspectPage(context, origin + page, tokens, reset)) if (!found.has(finding)) found.set(finding, page);
     }
@@ -44,9 +48,19 @@ export async function checkDesign(origin: string, pages: readonly string[]): Pro
 
 async function inspectPage(context: BrowserContext, url: string, tokens: Token[], reset: string): Promise<string[]> {
   const tab = await context.newPage();
+  const missing = new Set<string>();
+  // The browser shows a stylesheet that is not there as an empty one.
+  tab.on("response", (response) => {
+    if (response.request().resourceType() === "stylesheet" && response.status() >= 400) {
+      missing.add(`stylesheet ${new URL(response.url()).pathname} :: cannot be read: status ${response.status()}; correct its address`);
+    }
+  });
   try {
-    await tab.goto(url);
-    return await askPage(tab, () => tab.evaluate(inspect, { tokens, reset }));
+    const status = (await tab.goto(url))?.status() ?? 200;
+    // The page for unknown addresses is a page of the site, too.
+    if (status >= 400 && status !== 404) throw new Error(`status ${status}`);
+    const findings = await askPage(tab, () => tab.evaluate(inspect, { tokens, reset }));
+    return [...missing, ...findings];
   } catch (error) {
     return [`the page :: could not be read (${String(error).split("\n")[0]})`];
   } finally {
@@ -57,7 +71,7 @@ async function inspectPage(context: BrowserContext, url: string, tokens: Token[]
 /** Runs in the page. */
 async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): Promise<string[]> {
   // Such as the proof for a search engine that the site is yours. It is no page for visitors.
-  if (!document.doctype) return [];
+  if (!document.doctype && !document.querySelector("body *, link, style")) return [];
   // The framework may take over the page after it has loaded.
   await new Promise((done) => requestIdleCallback(done, { timeout: 1000 }));
 
@@ -76,24 +90,28 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   const declarations: Declaration[] = [];
   const classes = new Set<string>();
   const known = new Set(tokens.map(([name]) => name));
-  const registered = new Set<string>();
 
-  // 1. What the page declares: its rules, its style attributes and the colours in other attributes.
-  const MEASURES = /^(?:px|r?em|r?ex|r?ch|r?ic|r?cap|r?lh|pt|pc|cm|mm|q|in|m?s)$/i;
+  // 1. What the page declares: its rules, its style attributes and the values in other attributes.
+  /** The units of shares, turns and resolutions. Every other one measures a length or a time. */
+  const SHARES = /^(?:%|fr|deg|turn|x|dppx|[sld]?v\w+|cq\w+)?$/i;
   const NUMBERS = /(?<![\w.#-])([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|[a-z]+)?/gi;
   const breakpoints = new Set(tokens.filter(([name]) => /^--(?:breakpoint|container)-/.test(name)).map(([, value]) => value));
   const withoutEscapes = (selector: string): string =>
     selector.replace(/\\([\da-f]{1,6})\s?|\\(.)/gi, (_, code?: string, character = "") => (code ? String.fromCodePoint(Number.parseInt(code, 16)) : character));
 
+  /** Every part of the condition is for paper, or for a visitor who has replaced all colours. */
+  const isElsewhere = (condition: string): boolean =>
+    condition.split(",").every((query) => /^\s*(?:only )?print\b|^(?!.*\b(?:not|or)\b).*\(forced-colors(?:: ?active)?\)/.test(query));
   const readCondition = (kind: string, condition: string): void => {
+    if (isElsewhere(condition)) return;
     for (const [length, , unit = ""] of condition.matchAll(NUMBERS)) {
-      if (MEASURES.test(unit) && !breakpoints.has(length)) found.add(`${kind} ${condition} :: ${length} is no breakpoint of the design system; use one, or declare it`);
+      if (!SHARES.test(unit) && !breakpoints.has(length)) found.add(`${kind} ${condition} :: ${length} is no breakpoint of the design system; use the value of a --breakpoint-* or --container-* token, or declare one in src/design/`);
     }
   };
   /** The parts of a shorthand, such as margin, stand in the order top, right, bottom, left; those of the corners begin at the top left. */
   const isSided = (style: CSSStyleDeclaration, property: string, value: string): boolean => {
     // A text for screen readers only, such as the one with which a framework announces a new page, has no side to be seen on.
-    if (style.clip.startsWith("rect(0")) return false;
+    if (style.getPropertyValue("clip").startsWith("rect(0")) return false;
     if (/^(?:text-align|float|clear)$/.test(property)) return /^(?:left|right)$/.test(value);
     const twin = property.replace(/^(?!--)(.*-)?(left|right)\b(?!-style)/, (_, start = "", side: string) => start + (side === "left" ? "right" : "left"));
     // The middle is the middle from both sides.
@@ -104,7 +122,7 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   };
   const readStyle = (style: CSSStyleDeclaration, where: string, base = false): void => {
     // Without addresses and texts, a semicolon ends a declaration.
-    const text = style.cssText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()");
+    const text = style.cssText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()").replace(/\s+/g, " ");
     for (const declaration of text.split(";")) {
       const [, property, value = ""] = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important\s*)?$/s.exec(declaration) ?? [];
       if (property !== undefined) declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value) });
@@ -112,45 +130,58 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   };
   const nameOf = (rule: CSSRule): string => {
     if ("selectorText" in rule) return withoutEscapes(String(rule.selectorText));
-    if (rule.parentRule instanceof CSSKeyframesRule) return `@keyframes ${rule.parentRule.name}`;
-    // Declarations behind a nested rule belong to the rule around it.
-    return rule.parentRule ? nameOf(rule.parentRule) : "@page";
+    // Such as @position-try --above. A step of @keyframes, and declarations behind a nested rule, belong to the rule around them.
+    const [name] = /^@(?!media|supports|layer|container|scope|starting-style)[\w-]+ [\w-]+/.exec(rule.cssText) ?? [];
+    return name ?? (rule.parentRule ? nameOf(rule.parentRule) : "");
   };
   /** Of rules for elsewhere, such as paper, only the names of the classes count. */
   const readRules = (rules: CSSRuleList, base = false, elsewhere = false): void => {
     for (const rule of rules) {
-      if (rule instanceof CSSFontFaceRule) continue;
-      if (rule instanceof CSSPropertyRule) registered.add(rule.name);
-      if (rule instanceof CSSImportRule) readSheet(rule.styleSheet, rule.href);
-      if (rule instanceof CSSStyleRule) for (const [, name = ""] of rule.selectorText.matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\0-\x7f])+)/gi)) classes.add(withoutEscapes(name));
+      if (rule instanceof CSSFontFaceRule || rule instanceof CSSPageRule) continue;
+      // The start value of a variable. That of a token is never seen, as the page gives it its own.
+      if (rule instanceof CSSPropertyRule && !known.has(rule.name)) {
+        const value = rule.initialValue ?? "";
+        declarations.push({ where: "@property", property: rule.name, value, raw: value, base, sided: false });
+      }
+      if (rule instanceof CSSImportRule) {
+        readCondition("@import", rule.media.mediaText);
+        readSheet(rule.styleSheet, rule.href, elsewhere);
+      }
+      const selectors = rule instanceof CSSStyleRule ? [rule.selectorText] : rule instanceof CSSScopeRule ? [rule.start, rule.end] : [];
+      for (const [, name = ""] of selectors.join().matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\0-\x7f])+)/gi)) classes.add(withoutEscapes(name));
       if (rule instanceof CSSMediaRule || rule instanceof CSSContainerRule) readCondition(rule instanceof CSSMediaRule ? "@media" : "@container", rule.conditionText);
       if ("style" in rule && !elsewhere) readStyle(rule.style as CSSStyleDeclaration, nameOf(rule), base);
       if ("cssRules" in rule) {
-        // The second is for a visitor who has replaced all colours.
-        const leaves = rule instanceof CSSMediaRule && /^print$|forced-colors/.test(rule.conditionText);
+        const leaves = rule instanceof CSSMediaRule && isElsewhere(rule.conditionText);
         readRules(rule.cssRules as CSSRuleList, base || (rule instanceof CSSLayerBlockRule && rule.name === "base"), elsewhere || leaves);
       }
     }
   };
-  const readSheet = (sheet: CSSStyleSheet | null, name: string): void => {
+  const readSheet = (sheet: CSSStyleSheet | null, name: string, elsewhere = false): void => {
+    let rules: CSSRuleList | undefined;
     try {
-      if (!sheet) throw new Error();
-      readRules(sheet.cssRules);
+      rules = sheet?.cssRules;
     } catch {
-      found.add(`stylesheet ${name} :: cannot be read; if it comes from another site, copy it into this one`);
+      // It comes from another site.
     }
+    if (rules) readRules(rules, false, elsewhere || isElsewhere(sheet?.media.mediaText ?? ""));
+    else found.add(`stylesheet ${name} :: cannot be read; if it comes from another site, copy it into this one`);
   };
-  /** Of an SVG in the page, too. In a <mask> they are no colours but say what is seen. */
-  const COLOURS = ["fill", "stroke", "stop-color", "flood-color", "lighting-color", "color", "bgcolor"];
+  /** An element as it stands in the code, so that it can be found there. */
+  const tagOf = (element: Element): string => {
+    const names = [...element.classList].join(" ");
+    return `<${element.localName}${names && ` class="${names}"`}>`;
+  };
+  const OF_DRAWINGS = ["fill", "stroke", "stop-color", "flood-color", "lighting-color", "color", "font-size", "font-weight", "letter-spacing", "opacity"];
   const readTree = (root: Document | ShadowRoot): void => {
-    for (const link of root.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet" i]')) if (!link.sheet) readSheet(null, link.href);
     for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) readSheet(sheet, sheet.href ?? "<style>");
     for (const element of root.querySelectorAll<HTMLElement | SVGElement>("*")) {
       const tag = `<${element.localName}>`;
       if (element.hasAttribute("style")) readStyle(element.style, `${tag} style`);
       if (element.hasAttribute("media")) readCondition(`${tag} media`, element.getAttribute("media") ?? "");
       if (element.localName === "font") found.add(`${tag} :: this element sets a typeface, a size and a colour of its own; use a class`);
-      for (const name of element.closest("mask") ? [] : COLOURS) {
+      // In a <mask> or <clipPath> a colour says what is seen, and is none.
+      for (const name of element.closest("mask, clipPath") ? [] : element instanceof SVGElement ? OF_DRAWINGS : ["color", "bgcolor"]) {
         const raw = element.getAttribute(name);
         if (raw !== null) declarations.push({ where: tag, property: name, value: raw.replace(/url\([^)]*\)/, "url()"), raw, base: false, sided: false });
       }
@@ -178,7 +209,7 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
 
   const COLOURED = /color|background|border|outline|fill|stroke|shadow|decoration|column-rule|filter|image|emphasis/;
   /** Where whole numbers and simple shares are a choice of the design, too. */
-  const SCALED = /^(?:font|line-height|margin|padding|(?:row-|column-)?gap|.*filter|scale|zoom)/;
+  const SCALED = /^(?:font|line-height|letter-|word-|text-|margin|padding|(?:row-|column-)?gap|border.*radius|.*filter|scale|zoom)/;
   /** What a token is made for, by the start of its name. One that stands in no line fits everywhere. */
   const KINDS: [names: RegExp, properties: RegExp][] = [
     [/^--color-/, COLOURED],
@@ -190,38 +221,47 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
     [/^--(?:spacing|container|breakpoint)-/, /^(?!font|letter-|outline(?!-offset)|border(?!-spacing)|.*(?:color|fill|stroke|opacity|scale))/],
   ];
   const FREE_WORDS = /^(?:transparent|currentcolor|inherit|initial|unset|revert|revert-layer)$/i;
-  /** var() with a reserve value. That of a token is never used. */
+  const LINES = /^(?:border(?:-(?:top|right|bottom|left|(?:block|inline)(?:-start|-end)?))?|outline|column-rule)$/;
+  /** What the page itself declares: Tailwind leaves out a token that nothing in src/ uses. */
+  const declared = new Set(declarations.map(({ property }) => property));
+  /** var() with a reserve value. That of a token is never used, unless the token is not in the page. */
   const RESERVE = /var\(\s*(--[\w-]+)\s*,((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g;
   /** The first part of a value that is written down and not taken from a token. */
   const literal = (property: string, value: string): string | undefined => {
     const ends = endsOf(property);
     const endsIn = (properties: RegExp): boolean => ends.some((end) => properties.test(end));
-    // Without the names of variables, and without a colour that cannot be seen.
-    const text = value.replace(RESERVE, (all, name: string) => (known.has(name) ? "var(--)" : all)).replace(/--[\w-]+/g, "--").replace(/rgba\(0, 0, 0, 0\)|#0000(?:0000)?\b/g, " ");
+    // Without a colour that cannot be seen.
+    const text = value.replace(RESERVE, (all, name: string) => (known.has(name) && declared.has(name) ? "var()" : all)).replace(/rgba\(0, 0, 0, 0\)|#0000(?:0000)?\b/g, " ");
     const isFont = endsIn(/^font(?:-family|-size|-weight)?$/);
     // What a mask is painted with says what is seen, and is no colour.
     const isColoured = ends.some((end) => COLOURED.test(end) && !end.includes("mask"));
     if (isFont && text.includes('""')) return "a typeface";
-    const colour = isColoured && /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch|color|color-mix|light-dark)\(/i.exec(text)?.[0];
+    const colour = isColoured && /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch|color|color-mix)\(/i.exec(text)?.[0];
     if (colour) return colour.replace("(", "()");
     for (const [word] of text.matchAll(/(?<![\w.#-])-?[a-z][\w-]*(?![\w(-])/gi)) {
-      if (!FREE_WORDS.test(word) && (isFont || (isColoured && CSS.supports("color", word)) || (endsIn(/^(?:border|outline|column-rule)/) && /^(?:thin|thick)$/i.test(word)))) return word;
+      if (!FREE_WORDS.test(word) && (isFont || (isColoured && CSS.supports("color", word)) || (endsIn(/^(?:border|outline|column-rule)/) && /^(?:thin|medium|thick)$/i.test(word)))) return word;
     }
+    const isLine = LINES.test(property) && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset)\b/i.test(text);
+    if (isLine && !/(?<![\w.#-])\.?\d/.test(text) && namesIn(value).every((name) => name.startsWith("--color-"))) return "the width of 3px that the browser chooses";
     // A token times a number is a value of its own.
     const isProduct = /calc\(.*var\(/.test(text);
-    for (const [number, amount, unit = ""] of text.matchAll(NUMBERS)) {
+    for (const { 0: number, 1: amount, 2: unit = "", index } of text.matchAll(NUMBERS)) {
       const size = Math.abs(Number(amount));
-      // Beyond the last one is Tailwind's way to say "round".
+      const [before, behind] = [text.slice(0, index), text.slice(index + number.length)];
+      const isFactor = isProduct || (text.includes("var(") && (/(?:\*|\(.*var\([^()]*\) ?\/) ?$/.test(before) || /^ ?\*/.test(behind)));
+      const isScaled = endsIn(SCALED) || /\bscale\w*\([^()]*$/i.test(before);
+      // Tailwind writes "fully round" as a size beyond 1e6.
       if (size === 0 || (size === 1 && /^(?:px|em)?$/.test(unit)) || (size === 100 && unit === "%") || size > 1e6) continue;
-      if (endsIn(SCALED) || MEASURES.test(unit) || (isProduct && unit === "")) return number;
+      if (size === 50 && unit === "%" && ends.every((end) => /radius$/.test(end))) continue;
+      if (isScaled || !SHARES.test(unit) || (isFactor && unit === "")) return number;
       if (/^(?:fr)?$/.test(unit) ? !Number.isInteger(size) : !isSimple(size, unit) && !endsIn(/position/)) return number;
     }
     return undefined;
   };
   /** A share or a turn in whole 24ths or tenths, as in w-1/3 or h-[90vh]. Builds round them. */
   const isSimple = (size: number, unit: string): boolean => {
-    const whole = /^(?:%|[sld]?v\w+|cq\w+)$/i.test(unit) ? 100 : { deg: 360, turn: 1 }[unit];
-    return whole === undefined || [24, 10].some((parts) => Math.abs((size / whole) * parts - Math.round((size / whole) * parts)) < 0.01);
+    const whole = { deg: 360, turn: 1 }[unit] ?? 100;
+    return unit === "x" || [24, 10].some((parts) => Math.abs((size / whole) * parts - Math.round((size / whole) * parts)) < 0.01);
   };
 
   const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
@@ -239,35 +279,38 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   // What the sample shows when it has nothing of its own.
   frame.style.cssText = 'color: #01010101; font-family: "-"';
   const sample = frame.appendChild(document.createElement("i"));
+  /** A build also writes a colour in another notation, for older browsers. Rounded, each part can differ by one or two. */
+  const isNear = (one: string, other: string): boolean => {
+    const colour = paint(other);
+    return paint(one).every((part, index) => Math.abs(part - (colour[index] ?? 0)) <= 2);
+  };
   /** Two ways to write the same value: a build shortens them. */
   const isSame = (one: string, other: string): boolean => {
     const plain = (value: string): string =>
-      value.toLowerCase().replace(/(?<![\w#.])(\d*\.?\d+)(ms\b)?/g, (_, number: string, isTime?: string) => (isTime ? `${Number(number) / 1000}s` : String(Number(number)))).replace(/["'\s]/g, "");
+      value.replace(/(?<![\w#.])(\d*\.?\d+)(ms\b)?/g, (_, number: string, isTime?: string) => (isTime ? `${Number(number) / 1000}s` : String(Number(number)))).replace(/["'\s]/g, "");
     if (plain(one) === plain(other)) return true;
-    // A build also writes a colour in another notation, for older browsers. Rounded, each part can differ by one or two.
-    if ([one, other].every((value) => !value.includes("var(") && CSS.supports("color", value))) {
-      const colour = paint(other);
-      return paint(one).every((part, index) => Math.abs(part - (colour[index] ?? 0)) <= 2);
-    }
+    if ([one, other].every((value) => !value.includes("var(") && CSS.supports("color", value))) return isNear(one, other);
     // Values with colours in them.
+    const COLOUR = /\b(?:rgba?|(?:ok)?lab|(?:ok)?lch|color)\([^()]*\)/g;
     return ["box-shadow", "background-image"].some((property) => {
-      const [first, second] = [one, other].map((value) => {
+      const [first = "", second = ""] = [one, other].map((value) => {
         sample.style.cssText = "";
         sample.style.setProperty(property, value);
         return sample.style.getPropertyValue(property);
       });
-      return first !== "" && !first?.includes("var(") && first === second;
+      const colours = second.match(COLOUR) ?? [];
+      return first !== "" && first.replace(COLOUR, "#") === second.replace(COLOUR, "#") && (first.match(COLOUR) ?? []).every((colour, index) => isNear(colour, colours[index] ?? ""));
     });
   };
   /** Tailwind writes a shadow out, with a variable around its colour. */
   const isShadowToken = ({ property, value }: Declaration): boolean => {
     if (!/^(?:--tw-(?:inset-)?shadow|text-shadow)$/.test(property)) return false;
-    const plain = value.replace(/var\(--tw-[\w-]+, ?((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, "$1");
+    const plain = value.replace(/var\(--tw-[\w-]+, ?((?:[^()]|\([^()]*\))*)\)/g, "$1");
     return tokens.some(([, token]) => isSame(token, plain));
   };
 
   /** Colours and typefaces, as the browser writes them, that need no further finding: those of the tokens, and those already found. */
-  const explained = new Set(["rgba(0, 0, 0, 0)", "none"]);
+  const explained = new Set(["none"]);
   const explain = (property: string, value: string): void => {
     sample.style.cssText = `font-family: ${value}; color: ${value}; ${property}: ${value}`;
     const { color, backgroundColor, fontFamily } = getComputedStyle(sample);
@@ -276,11 +319,10 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   for (const [name, value] of tokens) explain(name, value);
   /** What the tokens themselves are made of, such as a font that Next.js loads: it writes its name in a variable, and in a class. */
   const parts = new Set(tokens.flatMap(([, value]) => namesIn(value)));
-  const adopted = declarations.filter(({ property }) => parts.has(property) && !known.has(property)).map(({ raw }) => raw);
-  const declared = new Set([...known, ...registered, ...declarations.map(({ property }) => property)]);
+  const adopted = declarations.filter(({ property }) => parts.has(property)).map(({ raw }) => raw);
   for (const declaration of declarations) {
     const { where, property, value, raw, base, sided } = declaration;
-    const text = `${where} { ${property}: ${value} }`;
+    const text = `${where} { ${property}: ${raw.replace(/url\((?:"[^"]*"|'[^']*'|[^)])*\)/g, "url()").replace(/\s+/g, " ")} }`;
     if (known.has(property)) {
       if (tokens.some(([name, token]) => name === property && isSame(token, raw))) continue;
       found.add(`${text} :: gives a token another value; change it where it is declared, or use another token`);
@@ -288,19 +330,22 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
       continue;
     }
     if (adopted.some((other) => isSame(other, raw)) || (base && ofReset.has(`${property}: ${value}`)) || isShadowToken(declaration)) continue;
-    // The start values of Tailwind's own variables, for browsers without @property.
-    if (/^--tw-/.test(property) && /^\*,/.test(where)) continue;
+    // The start values of Tailwind's own variables; the first is for browsers without @property.
+    if (/^--tw-/.test(property) && /^(?:\*,|@property)/.test(where)) continue;
     const part = literal(property, value);
     if (part !== undefined) {
-      found.add(`${text} :: ${part} is not taken from the design system; use a token, or declare one`);
+      found.add(`${text} :: ${part} is not taken from the design system; use a token, or declare one in src/design/`);
       explain(property, raw);
     }
     if (sided) found.add(`${text} :: is the wrong side in a language written from right to left; use start and end`);
-    for (const [, name = ""] of value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) if (!declared.has(name)) found.add(`${text} :: ${name} is declared nowhere; correct the name, or declare it`);
+    for (const [, name = ""] of value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) {
+      if (known.has(name) && !declared.has(name)) found.add(`${text} :: ${name} is not in the page: Tailwind leaves out a token that nothing in src/ uses, and a page without the styles of src/ has none; move this style into src/`);
+      else if (!declared.has(name)) found.add(`${text} :: ${name} is declared nowhere; correct the name, or declare it in src/design/`);
+    }
     for (const name of namesIn(value)) {
       const kind = known.has(name) && KINDS.find(([names]) => names.test(name))?.[1];
       const end = kind && endsOf(property).find((candidate) => !kind.test(candidate));
-      if (end) found.add(`${text} :: ${name} is not made for ${end}; use a token of that kind`);
+      if (end) found.add(`${text} :: ${name} is not made for ${end}; use a token that is, or declare one in src/design/`);
     }
   }
   frame.remove();
@@ -310,17 +355,45 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
     const [r = 0, g = 0, b = 0] = parts.map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  /** The colours behind an element, the lowest first; nothing when a picture is among them, which is for people to judge. */
-  const groundOf = (element: Element | null, above: string[] = []): string[] | undefined => {
-    if (!element) return ["white", ...above];
-    const { backgroundColor, backgroundImage } = getComputedStyle(element);
-    if (backgroundImage !== "none") return undefined;
-    const ground = [backgroundColor, ...above];
-    return paint(backgroundColor)[3] === 255 ? ground : groundOf(element.parentElement, ground);
+  const PICTURES = "img, video, canvas, iframe, svg";
+  // Otherwise the browser would leave out a layer that lets clicks through.
+  const reachable = new CSSStyleSheet();
+  reachable.replaceSync("* { pointer-events: auto !important }");
+  document.adoptedStyleSheets.push(reachable);
+  /** A layer that is painted in a ::before or ::after, and at least as large as the text. */
+  const hasPaintedLayer = (element: Element, { width, height }: DOMRect): boolean =>
+    ["::before", "::after"].some((part) => {
+      const style = getComputedStyle(element, part);
+      const isPainted = style.backgroundImage !== "none" || paint(style.backgroundColor)[3] !== 0;
+      return /absolute|fixed/.test(style.position) && style.opacity !== "0" && isPainted && parseFloat(style.width) >= width && parseFloat(style.height) >= height;
+    });
+  /** The element and those that it stands in. */
+  const aroundOf = (element: Element | null): Element[] => (element ? [element, ...aroundOf(element.parentElement)] : []);
+  /** The colours behind a text, the lowest first; nothing when people have to judge it, as with a picture or a layer that lets something through. */
+  const groundOf = (element: Element, boxOf: () => DOMRect | undefined): string[] | undefined => {
+    element.scrollIntoView({ block: "start", behavior: "instant" });
+    const box = boxOf();
+    const stack = box ? document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2) : [];
+    // Of a text that is hidden now, such as in a closed menu: what it stands in.
+    const layers = stack.includes(element) ? stack.slice(stack.indexOf(element)) : aroundOf(element);
+    const ground: string[] = [];
+    for (const layer of layers) {
+      const { backgroundColor, backgroundImage } = getComputedStyle(layer);
+      const opacities = aroundOf(layer).filter((part) => !part.contains(element)).map((part) => Number(getComputedStyle(part).opacity));
+      if (opacities.includes(0)) continue;
+      if (layer.matches(PICTURES) || backgroundImage !== "none" || (box && hasPaintedLayer(layer, box))) return undefined;
+      const alpha = paint(backgroundColor)[3] ?? 0;
+      if (alpha > 0 && opacities.some((opacity) => opacity < 1)) return undefined;
+      ground.unshift(backgroundColor);
+      if (alpha === 255) return ground;
+    }
+    return ["white", ...ground];
   };
   /** 1.4.3 of WCAG 2.2 AA. */
-  const readText = (element: Element, what: string, { color, fontSize, fontWeight }: CSSStyleDeclaration): void => {
-    const ground = groundOf(element);
+  const readText = (element: Element, what: string, { color, fontSize, fontWeight }: CSSStyleDeclaration, boxOf: () => DOMRect | undefined): void => {
+    // A text for screen readers only stands in a box of one pixel.
+    if (aroundOf(element).some((part) => part.clientWidth === 1 && part.clientHeight === 1)) return;
+    const ground = groundOf(element, boxOf);
     if (!ground) return;
     const colour = paint(...ground);
     const [dark = 0, light = 0] = [luminance(paint(...ground, color)), luminance(colour)].sort((a, b) => a - b);
@@ -331,8 +404,8 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   const grounds = [document.body, document.documentElement].map((element) => getComputedStyle(element).backgroundColor);
   if (grounds.every((colour) => colour === "rgba(0, 0, 0, 0)")) found.add("<body> :: no background, so the browser chooses it; give it a colour of the design system");
   for (const element of document.querySelectorAll("html, body, body *")) {
-    const tag = `<${element.localName}>`;
-    for (const name of element.classList) if (!classes.has(name)) found.add(`class "${name}" in the HTML :: no rule has it; correct the name, or declare its value in the design system`);
+    const tag = tagOf(element);
+    for (const name of element.classList) if (!classes.has(name)) found.add(`class "${name}" in the HTML :: no rule has it; correct the name, declare its value in src/design/, or use a data- attribute if only a script needs it`);
     if (element.closest("mask, clipPath, script, style")) continue;
     const style = getComputedStyle(element);
     const properties = ["color", "background-color", "font-family"];
@@ -341,13 +414,20 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
     for (const property of properties) {
       const value = style.getPropertyValue(property);
       if (explained.has(value) || value.startsWith("url(")) continue;
-      if (![...explained].some((other) => isSame(other, value))) found.add(`${tag} shows { ${property}: ${value} } :: not taken from the design system; the browser chooses it where no rule does`);
-      explained.add(value);
+      if (![...explained].some((other) => isSame(other, value))) found.add(`${tag} shows { ${property}: ${value} } :: not taken from the design system; the browser chooses it where no rule does; give it a class with a token`);
+      // What an element hands down is said once.
+      if (property !== "accent-color") explained.add(value);
     }
-    if (element.closest("svg")) continue;
-    const isField = element.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden])");
-    if (isField || [...element.childNodes].some((node) => node instanceof Text && node.data.trim() !== "")) readText(element, tag, style);
-    if (isField && element.getAttribute("placeholder")) readText(element, `${tag}::placeholder`, getComputedStyle(element, "::placeholder"));
+    const text = [...element.childNodes].find((node) => node instanceof Text && node.data.trim() !== "");
+    const boxOfText = (): DOMRect | undefined => {
+      const range = document.createRange();
+      if (text) range.selectNodeContents(text);
+      return range.getClientRects()[0];
+    };
+    const boxOfField = (): DOMRect => element.getBoundingClientRect();
+    const isField = element.matches("textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden])");
+    if (isField || text) readText(element, tag, style, isField ? boxOfField : boxOfText);
+    if (isField && element.getAttribute("placeholder")) readText(element, `${tag}::placeholder`, getComputedStyle(element, "::placeholder"), boxOfField);
   }
   return [...found];
 }

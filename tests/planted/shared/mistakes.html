@@ -1,4 +1,4 @@
-<!-- Every line is one mistake, and expected.ts names what the check has to say about it. -->
+<!-- Mistakes; expected.ts names what the check has to say about each. -->
 <!-- A class with a value in brackets -->
 <i class="bg-[#fe0102]"></i>
 <i class="bg-primary/50"></i>
@@ -43,6 +43,7 @@
 <i class="font-(--font-heading)"></i>
 <i class="text-(length:--text-sm--line-height)"></i>
 <i class="[--color-ink:#123456] text-ink"></i>
+<i class="[--color-ink:var(--color-primary)] text-ink"></i>
 <i class="bg-(--color-nope)"></i>
 <!-- A class without a rule -->
 <i class="bg-white"></i>
@@ -58,10 +59,22 @@
 <p class="bg-surface text-line">x</p>
 <input class="bg-surface text-line" aria-label="x" value="x" />
 <textarea class="bg-surface placeholder:text-line" aria-label="x" placeholder="x"></textarea>
-<details><summary>x</summary><em class="bg-surface text-line">x</em></details>
+<details><summary>x</summary><em class="bg-ink text-ink">x</em></details>
 <div class="bg-linear-to-r from-ink to-ink"><strong class="bg-surface text-line">x</strong></div>
+<section class="relative isolate"><div class="absolute inset-0 -z-10 bg-ink"></div><u class="text-ink">x</u><address class="h-[200vh] text-ink">x</address></section>
+<section class="relative"><div class="absolute inset-0 bg-ink opacity-0"></div><samp class="relative text-line">x</samp></section>
+<section class="relative"><div class="absolute inset-0 opacity-(--opacity-dim)"></div><var class="relative text-line">x</var></section>
+<dfn class="relative text-line after:absolute after:inset-0">x</dfn>
+<dfn class="relative text-line after:absolute after:inset-0 after:bg-ink after:opacity-0">x</dfn>
+<dfn class="relative text-line after:absolute after:inset-x-0 after:h-px after:bg-ink">x</dfn>
+<dfn class="relative text-line after:absolute after:inset-y-0 after:w-px after:bg-ink">x</dfn>
+<dfn class="block text-line after:block after:size-12 after:bg-ink">x</dfn>
+<select aria-label="x" class="bg-surface text-line"><option>x</option></select>
 <!-- What the browser chooses -->
 <progress aria-label="x"></progress>
+<input type="checkbox" aria-label="x" class="ms-1" />
+<input type="radio" aria-label="x" class="ms-2" />
+<input type="range" aria-label="x" class="ms-3" />
 <mark class="text-ink">x</mark>
 <svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><path d="M0 0h9v9z"></path></svg>
 <!-- Attributes -->
@@ -69,7 +82,10 @@
 <i style="background: url(/favicon.svg) orchid"></i>
 <i class="in-stylesheet"></i>
 <svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><path fill="#fe0506" stroke="tomato" d="M0 0h9v9z"></path></svg>
+<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><text font-size="13" font-weight="650" letter-spacing="3" opacity="0.45"></text></svg>
+<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><stop stop-color="red"></stop><filter color="red"><feFlood flood-color="red"></feFlood><feDiffuseLighting lighting-color="red"></feDiffuseLighting></filter></svg>
 <table bgcolor="#fe0708"></table>
+<hr color="red" />
 <font></font>
 <style media="(min-width: 714px)"></style>
 <!-- A script -->
@@ -91,4 +107,6 @@
     get("by-shadow").attachShadow({ mode: "open" }).innerHTML = "<style>i { margin: 22px }</style>";
   });
 </script>
+<!-- Stylesheets -->
 <link rel="stylesheet" href="https://example.com/other.css" />
+<link rel="stylesheet" href="/planted.css" />

@@ -17,6 +17,30 @@
 .in-shorthand {
   margin: 0 var(--spacing-2) 0 0;
 }
+.in-sides {
+  scroll-padding: 0 var(--spacing-1) 0 0;
+  border-width: 0 1px 0 0;
+  border-color: var(--color-line) var(--color-ink) var(--color-line) var(--color-line);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  text-align: left !important;
+  float: left;
+  clear: right;
+}
+.in-kinds {
+  letter-spacing: var(--spacing-1);
+  outline-width: var(--spacing-1);
+  border-width: var(--spacing-1);
+  color: var(--spacing-1);
+  fill: var(--spacing-1);
+  stroke: var(--spacing-1);
+  opacity: var(--spacing-1);
+  scale: var(--spacing-1);
+  font-weight: var(--spacing-1);
+}
+.in-widths {
+  letter-spacing: var(--container-prose);
+  opacity: var(--breakpoint-md);
+}
 .in-theme {
   background-color: var(--color-stray);
 }
@@ -47,6 +71,9 @@
   src: local("Planted");
   font-weight: 400 700;
 }
+.\32 nd.świat {
+  padding: var(--spacing-4);
+}
 .good-rules {
   display: grid;
   grid-template-columns: minmax(0, 2fr) auto;
@@ -66,6 +93,7 @@
   --good-circle: var(--good-loop);
   margin-block: var(--good-circle);
   font-size: 100%;
+  text-shadow: var(--text-shadow-soft);
 }
 .font-of-framework {
   --font-of-framework: "Loaded", "Loaded Fallback";

@@ -16,13 +16,24 @@ beforeEach(() => {
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
 describe("the check of the design", { timeout: 60_000 }, () => {
-  /** Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. */
+  /**
+   * Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. Of
+   * "/unstyled" a stylesheet is missing; "/broken" is answered with an error, and "/unknown" is the page for unknown addresses.
+   */
   const PLAYWRIGHT = `
     export const seen = { asked: {}, tokens: [], reset: "", closed: 0 };
     const newPage = async () => {
-      let page, closed = false;
+      let page, listen, closed = false;
+      const answer = (path, type, status) => ({ url: () => "http://127.0.0.1" + path, status: () => status, request: () => ({ resourceType: () => type }) });
       return {
-        goto: async (url) => { page = new URL(url).pathname; },
+        on: (event, listener) => { if (event === "response") listen = listener; },
+        goto: async (url) => {
+          page = new URL(url).pathname;
+          listen(answer(page, "document", 200));
+          listen(answer("/good.css", "stylesheet", 200));
+          if (page === "/unstyled") for (const type of ["stylesheet", "image"]) listen(answer("/missing-" + type, type, 404));
+          return answer(page, "document", { "/broken": 500, "/unknown": 404 }[page] ?? 200);
+        },
         waitForLoadState: async () => {},
         isClosed: () => closed,
         close: async () => { closed = true; seen.closed += 1; },
@@ -40,7 +51,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
   const TRY = `
     import { seen } from "playwright-core";
     import { checkDesign } from "./harness/design.ts";
-    const findings = await checkDesign("http://127.0.0.1", ["/first", "/second", "/gone"]).catch(String);
+    const findings = await checkDesign("http://127.0.0.1", ["/first", "/second", "/gone", "/unstyled", "/broken", "/unknown"]).catch(String);
     console.log(JSON.stringify({ findings, ...seen }));
     process.exit();`;
   const check = (tokens: string, brand: string): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
@@ -64,10 +75,10 @@ describe("the check of the design", { timeout: 60_000 }, () => {
 
   it("reports a mistake once, with the first page that shows it, and a page that cannot be read", () => {
     const { findings, asked, closed } = check("@theme { --spacing-4: 1rem; }", "");
-    expect(findings).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)"]);
-    // A page that was left while it was read is read again, but no closed tab is asked.
-    expect(asked).toEqual({ "/first": 1, "/second": 2, "/gone": 1 });
-    expect(closed).toBe(3);
+    expect(findings).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)", "/unstyled: stylesheet /missing-stylesheet :: cannot be read: status 404; correct its address", "/broken: the page :: could not be read (Error: status 500)"]);
+    // A page that was left while it was read is read again, but no closed tab is asked, and no page that is an error.
+    expect(asked).toEqual({ "/first": 1, "/second": 2, "/gone": 1, "/unstyled": 1, "/unknown": 1 });
+    expect(closed).toBe(6);
   });
 
   it("compares with the values of both files, without what is only in a comment", () => {

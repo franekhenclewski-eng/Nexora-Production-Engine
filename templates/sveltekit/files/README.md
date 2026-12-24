@@ -38,7 +38,8 @@ the built site:
 - It reads the styles of every page. A colour, size, font or duration that `src/design/` does not declare is an error, and
   so are a class without a rule, a style that names left or right instead of start or end, and a text with too little
   contrast on its ground. The message names the page, the class or element and the value. `harness/design.ts` begins with
-  what this check allows and what it does not see, such as pictures and what appears only after a click.
+  what this check allows and what it does not see, such as pictures, and what appears only after a click or some time after
+  loading.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
@@ -65,14 +66,16 @@ path is not supported.
 
 ## The look
 
-The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The spacing,
-widths and line heights are in `tokens.css`, the styles of plain elements in `design.css`. Pages use the names of these values
-and hold none: `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a
-section. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7`
-does nothing. A class that brings its own value, such as `border-8`, `underline-offset-4` or `p-[7px]`, still works, but a
-change in `src/design/` does not reach it. `npm run verify` reports both. Declare a value that is missing in `brand.css` or
-`tokens.css`, even when only one place needs it. A new colour, or a value of a new kind such as a duration, also needs a
-line in `tests/design.test.ts`.
+The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
+spacing, widths and line heights are in `tokens.css`, the styles of plain elements in `design.css`. Pages use the names of
+these values and hold none: `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above
+and below a section. Each such value has a name, for example `--spacing-4`; the messages of the check call it a token, and
+all of them together the design system. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a
+class such as `bg-red-500` or `p-7` does nothing. A class that brings its own value, such as `border-8`, `underline-offset-4`
+or `p-[7px]`, still works, but a change in `src/design/` does not reach it. `npm run verify` reports both. Declare a value
+that is missing in `brand.css` or `tokens.css`, even when only one place needs it, and mark an element that only a script
+looks for with a `data-` attribute instead of a class. A new colour, or a value of a new kind such as a duration, also needs
+a line in `tests/design.test.ts`.
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.

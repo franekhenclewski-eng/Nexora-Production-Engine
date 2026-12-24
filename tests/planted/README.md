@@ -1,1 +1,1 @@
-These pages hold deliberate mistakes: `npm run check:projects` plants them in a clone of a generated project, where its check `design` has to find each one (`expected.ts`). They are no part of the engine and of no project.
+These pages hold deliberate mistakes: `npm run check:projects` plants them in a clone of a generated project, where its check `design` has to find each one (`expected.ts`). They belong neither to the engine nor to any project.
