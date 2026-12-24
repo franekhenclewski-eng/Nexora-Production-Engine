@@ -397,6 +397,12 @@ describe("the result of a generation", () => {
     for (const status of ["failed", "blocked", "would-generate"] as const) expect(valid({ status })).toBe(false);
   });
 
+  it("names a field that an older result of the same version does not have yet, and ignores one it does not know", () => {
+    const { design: _added, ...older } = GENERATED;
+    expect(GenerationResultSchema.safeParse(older).error?.issues.map(({ path }) => path)).toEqual([["design"]]);
+    expect(GenerationResultSchema.parse({ ...GENERATED, later: 1 })).toEqual(GENERATED);
+  });
+
   it("does not contradict itself", () => {
     const valid = (change: Partial<GenerationResult>): boolean => GenerationResultSchema.safeParse({ ...GENERATED, ...change }).success;
     const problem = { code: "x", message: "y", details: [] };

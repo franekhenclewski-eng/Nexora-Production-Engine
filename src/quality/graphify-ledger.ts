@@ -382,8 +382,30 @@ const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
 /** The start of a finding marker, whether or not its key can be read. */
 const MARKER_START = /<!--\s*graphify-finding:v1/g;
 
-function stripMarkdown(line: string): string {
-  return line.replace(/<[^>]+>/g, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+/** What a reader does not see above the first line. Only there: a title can quote "<!--" itself. */
+const HIDDEN_START = /^(?:\s|<!--[\s\S]*?-->)+/;
+
+/** Stands at the start of a line, before the title in full. */
+const FULL_TITLE = "**Finding:**";
+
+/**
+ * The label and the title of a finding, in the two forms of the first line a reader sees: "**Risk** · title", and since
+ * 2026-12-24 a picture of the priority and "**title**". The title in full is read behind "**Finding:**" when it goes on
+ * from the one of the first line. Any other form gives nothing: a guessed or cut title could be the same for two findings
+ * of a file, and the second would then be recorded as the first.
+ */
+function readHeader(body: string): { label: string; title: string } | undefined {
+  const lines = body.replace(HIDDEN_START, "").split(/\r?\n/).map((line) => line.trimEnd());
+  const start = lines[0] ?? "";
+  const labelled = /^\*\*(Bug|Risk|Nit)\*\*\s*·\s*(.+)$/.exec(start);
+  const pictured = /^<img\b[^>]*\balt="(P[0-3])"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*$/.exec(start);
+  const [, label, title] = labelled ?? pictured ?? [];
+  if (!label || !title?.trim()) return undefined;
+  const severity = label.toLowerCase();
+  const uncut = title.replace(/(?:…|\.\.\.)$/, "").trim();
+  const full = lines.find((line) => line.startsWith(FULL_TITLE))?.slice(FULL_TITLE.length).trim();
+  if (full === undefined) return uncut === title.trim() ? { label: severity, title: uncut } : undefined;
+  return full !== "" && full.startsWith(uncut) ? { label: severity, title: full } : undefined;
 }
 
 /**
@@ -407,22 +429,20 @@ function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Revi
     for (let k = readable.length; k < markers; k++) group.unparsed.push(`a marker without a readable key ${c.html_url ?? c.path}`);
     if (!rawKey) continue;
     const key = graphifyKey.safeParse(rawKey);
-    const header = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/m.exec(c.body);
-    const firstLine = c.body.split("\n").map(stripMarkdown).find((l) => l.length > 0);
-    const title = /^\*\*Finding:\*\*\s*(.+)$/m.exec(c.body)?.[1]?.trim() ?? header?.[2]?.trim() ?? firstLine;
-    if (!key.success || !title) {
+    const header = readHeader(c.body);
+    if (!key.success || !header) {
       group.unparsed.push(`${rawKey.slice(0, 12)}… ${c.html_url ?? c.path}`);
       continue;
     }
     if (group.keys.has(key.data)) continue; // the same finding posted twice for one commit
     group.keys.add(key.data);
     group.findings.push({
-      title,
+      title: header.title,
       file: c.path,
       line: c.original_line ?? c.line ?? null,
       symbol: null,
       category: "unknown",
-      severity: header?.[1]?.trim().toLowerCase() ?? "unknown",
+      severity: header.label,
       key: key.data,
       ...(c.html_url ? { url: c.html_url } : {}),
     });
@@ -435,7 +455,7 @@ function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Revi
         headSha,
         findings: g.findings,
         findingsTotal: g.findings.length + g.unparsed.length,
-        // Inline comments carry a severity label (Bug/Risk/Nit) but not Graphify's gate: unknown, never 0.
+        // Inline comments carry a severity label (Bug/Risk/Nit, or P0 to P3) but not Graphify's gate: unknown, never 0.
         blockingCount: null,
         ...(seenAt ? { seenAt } : {}),
         unparsed: g.unparsed,
@@ -468,9 +488,12 @@ function normalizePath(path: string): string {
   return path.trim().replace(/^\.\//, "").replace(/\\/g, "/");
 }
 
-/** Lower-cased words (any script), digits and comparison operators; everything else is a separator. */
+/**
+ * Lower-cased words (any script), digits, comparison and logical operators, and HTML entities as they are written, so that
+ * "&lt;", "&lt;=" and "<" stay three; everything else is a separator.
+ */
 function titleTokens(title: string): string[] {
-  return title.toLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+|[<>]=?|[!=]=/gu) ?? [];
+  return title.toLowerCase().normalize("NFKC").match(/&#?[a-z\d]+;(?:=(?!=))?|[\p{L}\p{N}]+|[<>]=?|[!=]=|&&|\|\|/gu) ?? [];
 }
 
 /** Normalised title for exact comparison; "" never matches anything. */

@@ -92,8 +92,8 @@ same way when you resolve it.
 
 - `severityLevel` puts the reported `severity` on one scale, also for a finding that was refuted: `bug` → `high`,
   `risk` → `medium`, `nit` → `low`; `medium` and `low` stay as they are. The order is Graphify's own: the P1, P2 and P3
-  counts in its summaries of PR #2 match the bug, risk and nit entries of those reviews. An `unknown` severity gets no
-  level.
+  counts in its summaries of PR #2 match the bug, risk and nit entries of those reviews. Since 2026-12-24 its comments show
+  the priority itself: `p0` → `critical`, `p1` → `high`, `p2` → `medium`, `p3` → `low`. An `unknown` severity gets no level.
 - `rootCauseCategory` names the cause, not the file: a wrong ledger count in a document is `documentation`, a test that
   cannot fail is `test-infrastructure`. A `false-positive` gets none, because there is no defect.
 - `rootCauseGroup` is set only when the texts of at least two entries describe one cause.
@@ -192,7 +192,7 @@ new head → new review" from looping: a commit that only records a triage may m
 The merge gate (condition `graphify-triaged`, NEXORA-OP-1 §11.4) requires every pair of a Graphify finding key and the
 commit it was posted on to be in the ledger: the entry that holds the key has the commit's full id in its `heads`. So a finding
 that was resolved and is then posted again on a later commit cannot be merged past without a triage. The gate
-requires what `--update` records, and also two kinds of pair that it does not record (last two points):
+requires what `--update` records, and also three kinds of pair that it does not record (last three points):
 
 - Graphify's own inline comments on the PR, each at the commit it was made on (`original_commit_id`), also when the
   comment is resolved or outdated or a force-push took the commit out of the PR. A comment list fetched with every page
@@ -204,10 +204,13 @@ requires what `--update` records, and also two kinds of pair that it does not re
 - The triage records one finding per comment, as Graphify posts them. If a comment ever carries more, the gate requires
   every key, but the report only lists the further ones as not parsed: add those keys and commits to their entries by
   hand. A marker whose key cannot be read is listed there too, and the gate refuses a PR that has one.
+- The triage reads a title only in the forms Graphify is known to write, because a guessed title could merge two findings.
+  A comment in another form is listed as not parsed: read it, record its key and commit by hand, and teach `readHeader`
+  in `src/quality/graphify-ledger.ts` the new form.
 
 When a pair is missing, the gate's detail names the entry, the key and the commit and gives the command:
 `npm run graphify:triage -- <review.json> --head <sha> --update`. Classify the recurrences it lists and commit the ledger.
-A key that no entry holds is refused too, whoever's comment it is in. When the triage does not record it (the two kinds
+A key that no entry holds is refused too, whoever's comment it is in. When the triage does not record it (the three kinds
 above, or another account's comment), check the comment and record the key and the commit by hand: in the entry of the
 same defect, or in a new one.
 
@@ -300,7 +303,8 @@ and recorded as GF-0082–GF-0092 ([Findings from another source](#findings-from
 ## Matching
 
 A finding is **known** only when it carries a Graphify key recorded on an entry, or when its normalised title
-(lower case, letters of any script, digits and comparison operators — `>=` and `>` differ, so do "1" and "0")
+(lower case, letters of any script, digits, the operators of comparisons, `&&` and `||`, and HTML entities as they are
+written — `>=` and `>` differ, so do "1" and "0")
 equals an entry's title or alias in the same file, with a compatible category (`unknown` matches any) and symbol
 (a missing symbol matches any). Within one review each entry is claimed by at most one finding. Similar titles
 (word-set similarity ≥ 0.4, negations kept) are reported as `possible-match`, never merged automatically: a

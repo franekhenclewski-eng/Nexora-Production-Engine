@@ -1026,9 +1026,9 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   // longer lists the commit. A finding that a review only carries in its summary has no comment, so it makes no pair.
   // Nor does a marker quoted in another account's comment, which the triage never records; its key must still be in the
   // ledger, because a key that no entry holds is refused whoever's comment it is in (fail closed). A comment without an
-  // author counts as Graphify's (fail closed). Two of the pairs required here are not recorded by the triage, so their
-  // commit is added to `heads` by hand: those of a comment without an author, and those of the further keys of a
-  // comment that carries several (the triage lists them as unparsed).
+  // author counts as Graphify's (fail closed). Three kinds of pair required here are not recorded by the triage, so
+  // their commit is added to `heads` by hand: those of a comment without an author, those of the further keys of a comment
+  // that carries several, and those of a comment whose title cannot be read (the triage lists the last two as unparsed).
   const unknownKeys = new Map<string, Set<string>>();
   const openKeys = new Set<string>();
   const unrecorded = new Map<string, { id: string; key: string; commit: string }>();
@@ -1074,14 +1074,14 @@ export function evaluateMergeReadiness(input: MergeReadinessInput): MergeReadine
   const triageProblems = [
     ...(unknownKeys.size
       ? [
-          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${[...c].map((sha) => sha.slice(0, 7)).join(", ")})`).join(", ")} — run ${triageCommands([...unknownKeys.values()].flatMap((c) => [...c]))} and resolve them; if the triage does not record a key (a comment without an author or from another account, or a further key in one comment), check the comment and record the key and the commit in the ledger by hand`,
+          `Graphify findings not in the ledger: ${[...unknownKeys].map(([k, c]) => `${k} (on ${[...c].map((sha) => sha.slice(0, 7)).join(", ")})`).join(", ")} — run ${triageCommands([...unknownKeys.values()].flatMap((c) => [...c]))} and resolve them; if the triage does not record a key (a comment without an author or from another account, a further key in one comment or a title it cannot read), check the comment and record the key and the commit in the ledger by hand`,
         ]
       : []),
     ...(unrecorded.size
       ? [
           `commits Graphify posted a finding on that are not in the finding's ledger entry (heads): ${[...unrecorded.values()]
             .map((u) => `${u.id} lacks ${u.commit.slice(0, 7)} (key ${u.key})`)
-            .join(", ")} — run ${triageCommands([...unrecorded.values()].map((u) => u.commit))}, classify the recurrences it lists and commit the ledger (NEXORA-OP-1 §11.4); if the triage does not record a commit (a comment without an author, or a further key in one comment), add it to the entry's heads by hand`,
+            .join(", ")} — run ${triageCommands([...unrecorded.values()].map((u) => u.commit))}, classify the recurrences it lists and commit the ledger (NEXORA-OP-1 §11.4); if the triage does not record a commit (a comment without an author, a further key in one comment or a title it cannot read), add it to the entry's heads by hand`,
         ]
       : []),
     ...(openKeys.size ? [`findings still open in the ledger: ${[...openKeys].join(", ")}`] : []),

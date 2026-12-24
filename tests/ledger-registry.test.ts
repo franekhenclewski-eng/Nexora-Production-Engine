@@ -258,6 +258,7 @@ describe("Part I P25 ledger:lookup", () => {
     expect(ids({ words: "voucher payments" })).toEqual(["GF-0004"]);
     expect(ids({ words: "unreachable schema" })).toEqual(["GF-0002"]);
     expect(ids({ words: "voucher unreachable" })).toEqual([]);
+    expect(ids({ words: "unreachable && schema || schema" })).toEqual(["GF-0002"]);
     expect(ids({ file: "build.ts" })).toEqual(["GF-0002"]);
     expect(ids({ symbol: "cell" })).toEqual(["GF-0003"]);
     expect(lookupFindings(ledger, { id: "GF-0001" })[0]!.related).toEqual(["GF-0003", "GF-0004"]);
@@ -269,6 +270,7 @@ describe("Part I P25 ledger:lookup", () => {
     ["symbol", "()"],
     ["title", "???"],
     ["words", "!!!"],
+    ["words", "&& ||"],
   ])("refuses a %s that leaves nothing to search for, instead of a wrong answer", (field, value) => {
     expect(() => ids({ [field]: value })).toThrow(`nothing to search for in the ${field} ${JSON.stringify(value)}`);
     expect(() => ids({ id: "GF-0001", [field]: value })).toThrow(/nothing to search for/);
