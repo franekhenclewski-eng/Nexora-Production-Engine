@@ -209,11 +209,11 @@
       "assumption": "Project is planned as a e-commerce (inferred: Features include e-commerce (shop, cart or checkout).)"
     },
     {
-      "id": "brand-guidelines",
-      "field": "assets.brandGuidelines",
+      "id": "brand-colors",
+      "field": "design.primaryColor",
       "severity": "optional",
-      "question": "Are there brand guidelines beyond the logo?",
-      "assumption": "Design tokens (palette, typography) are derived from the existing logo and approved by the client."
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\"), and are there brand guidelines?",
+      "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
       "id": "content-completion",
@@ -230,7 +230,7 @@
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a e-commerce (inferred: Features include e-commerce (shop, cart or checkout).)",
-    "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
   ],
   "stack": {
@@ -264,6 +264,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "server"
+  },
+  "design": {
+    "character": "practical",
+    "primaryColor": null
   },
   "dependencies": [
     {
@@ -504,7 +508,7 @@
       "mode": "reuse",
       "notes": [],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

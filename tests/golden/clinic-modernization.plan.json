@@ -39,9 +39,12 @@
       "logo": true,
       "brandGuidelines": true,
       "content": "partial"
+    },
+    "design": {
+      "primaryColor": "#00a19a"
     }
   },
-  "briefDigest": "482d9a43a24fc0428299da41f28a6084447708ebfce3599388796537caebb662",
+  "briefDigest": "d28da3ffc005609a78f81a5a21492faad287670374a4613c9d3c41fdb646f11b",
   "classification": {
     "type": "modernization",
     "confidence": 0.9,
@@ -197,6 +200,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "calm",
+    "primaryColor": "#00a19a"
   },
   "dependencies": [
     {
@@ -408,7 +415,7 @@
       "mode": "reuse",
       "notes": [],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

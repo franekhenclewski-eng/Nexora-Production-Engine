@@ -43,6 +43,14 @@ export type BudgetTier = (typeof BUDGET_TIERS)[number];
 export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
 export type ContentReadiness = (typeof CONTENT_READINESS)[number];
 
+/**
+ * The characters of a design system: a pairing of fonts, corners, sizes and default colours each (ADR-0008).
+ * `calm`: quiet and clear; `warm`: friendly, for a place people visit; `editorial`: for reading and pictures; `bold`: large
+ * and loud, for one message; `practical`: compact, for many products or data.
+ */
+export const DESIGN_CHARACTERS = ["calm", "warm", "editorial", "bold", "practical"] as const;
+export type DesignCharacter = (typeof DESIGN_CHARACTERS)[number];
+
 /** What serves the finished site: plain files, or a program that runs for each request (a server or serverless functions). */
 export const SITE_RUNTIMES = ["static", "server"] as const;
 export type SiteRuntime = (typeof SITE_RUNTIMES)[number];

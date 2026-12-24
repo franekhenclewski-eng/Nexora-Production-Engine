@@ -73,6 +73,9 @@ at most `MAX_SLUG_LENGTH` (40) characters, and not a name OneDrive and Windows r
 slug is derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`), and `nexora validate` prints it.
 The optional `business.domain` names the domain the new website will use, when it is already decided (`example.com`); the
 plan then does not ask for one, unless it is an address under a shared platform such as `myshopify.com`.
+The optional `design.primaryColor` is the main colour of the brand as `"#1f5a3c"` or `"#abc"`, in quotes, because an unquoted
+`#` starts a comment in YAML; `design.character` is one of `calm`, `warm`, `editorial`, `bold` and `practical`. Without a
+character the kind of site decides, and without a colour the plan asks for it.
 An error about a field names its path; `nexora` heads errors about reading the file "Cannot load brief" and errors
 about its content "Invalid brief".
 

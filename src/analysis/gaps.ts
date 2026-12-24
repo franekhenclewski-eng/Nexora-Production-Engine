@@ -18,6 +18,7 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
+import { designDirection } from "./design.js";
 import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures, SOCIAL_NETWORKS } from "./features.js";
 import {
   frameworksUsedWithPreferred,
@@ -1249,22 +1250,24 @@ export function analyzeGaps(
   }
 
   const assets = brief.assets;
-  if (assets?.logo !== true && assets?.brandGuidelines !== true) {
+  if (assets?.logo !== true) {
     gaps.push({
       id: "brand-assets",
       field: "assets.logo",
       severity: "important",
-      question: "Do you have a logo and brand guidelines (colours, typography) we should follow?",
-      assumption:
-        "No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval.",
+      question: profile.hasExistingSite ? "Do you have a logo, and is the one of the current site kept?" : "Do you have a logo?",
+      assumption: "No logo is confirmed: the name of the site stands in its place.",
     });
-  } else if (assets.brandGuidelines !== true) {
+  }
+  const { character, primaryColor } = designDirection(brief, profile.type);
+  if (primaryColor === null) {
     gaps.push({
-      id: "brand-guidelines",
-      field: "assets.brandGuidelines",
-      severity: "optional",
-      question: "Are there brand guidelines beyond the logo?",
-      assumption: "Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+      id: "brand-colors",
+      field: "design.primaryColor",
+      // Guidelines that the plan does not follow weigh more than colours nobody has named.
+      severity: assets?.brandGuidelines === true ? "important" : "optional",
+      question: `What is the main colour of the brand (as a hex value, e.g. "#1f5a3c")${assets?.brandGuidelines === undefined ? ", and are there brand guidelines" : ""}?`,
+      assumption: `design.primaryColor is not set: the design starts from the default colours of the "${character}" character, for client approval. Colours named elsewhere in the brief${profile.hasExistingSite ? " and those of the current site" : ""} are not taken over by themselves.`,
     });
   }
 

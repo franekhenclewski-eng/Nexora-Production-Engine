@@ -21,3 +21,5 @@ assets:
   logo: true
   content: partial
   images: partial
+design:
+  character: warm
