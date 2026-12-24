@@ -1,7 +1,7 @@
 /**
  * The palette of a project: from the main colour of a brand to a colour for each role, as "#rrggbb". Pure, and right
- * for every colour: each pair of ALWAYS_READABLE has the contrast WCAG 2.2 AA asks for (tests/palette.test.ts tries a
- * grid over all colours). A given colour is never changed where it fills an area: white, the dark ink or black is always
+ * for every colour: each pair of ALWAYS_READABLE has the contrast WCAG 2.2 AA asks for (tests/project-design.test.ts tries
+ * a grid over all colours). A given colour is never changed where it fills an area: white, the dark ink or black is always
  * readable on it. Only as the edge of a control on the page is it darkened, in its own hue and only as far as
  * needed.
  *

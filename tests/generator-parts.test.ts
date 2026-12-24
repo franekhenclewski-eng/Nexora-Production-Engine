@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import { ProjectMetadataSchema, projectMetadata } from "../src/generator/metadata.js";
-import { renderScaffold, templateFiles } from "../src/generator/render.js";
+import { BRAND_FILE, renderScaffold, templateFiles } from "../src/generator/render.js";
 import { renderGenerationReport } from "../src/generator/report.js";
 import { GenerationResultSchema, HARNESS_CHECKS, HarnessResultSchema, PROJECT_CHECKS, readHarnessResult } from "../src/generator/result.js";
 import type { GenerationResult } from "../src/generator/result.js";
@@ -29,9 +29,9 @@ const next = { ...astro, id: "next-js", name: "Next.js", runsAsBuiltOn: ["vercel
 const svelte = { ...astro, id: "sveltekit", name: "SvelteKit", runtimes: ["static"] as const };
 const scaffolds = [astro, next, svelte];
 
-function planOf(brief: { name?: string; features?: string[]; locales?: string[]; constraints?: ProjectBrief["constraints"] } = {}): ProjectPlan {
-  const { name = "Acme", features = ["Contact form"], locales, constraints } = brief;
-  const valid = validateBrief({ project: { name, purpose: "Company site", locales }, goals: { primaryOutcome: "More calls" }, audience: { primary: "Local clients" }, features, constraints });
+function planOf(brief: { name?: string; features?: string[]; locales?: string[]; constraints?: ProjectBrief["constraints"]; design?: ProjectBrief["design"] } = {}): ProjectPlan {
+  const { name = "Acme", features = ["Contact form"], locales, constraints, design } = brief;
+  const valid = validateBrief({ project: { name, purpose: "Company site", locales }, goals: { primaryOutcome: "More calls" }, audience: { primary: "Local clients" }, features, constraints, design });
   if (!valid.ok) throw new Error(valid.errors.join("\n"));
   return buildPlan(valid.brief, { today: "2026-12-23" });
 }
@@ -231,10 +231,11 @@ describe("renderScaffold", () => {
     expect(files.get("README.md")).not.toMatch(/(?<!\\)[[\]`]|<|\{\{example/);
   });
 
-  it("takes nothing of the brief but the name and the languages, and writes the name into two files", () => {
-    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau"] }))];
+  it("takes nothing of the brief but the name, the languages, the character and the main colour, and writes the name into two files", () => {
+    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau"], design: { character: "calm", primaryColor: "#00a19a" } }))];
     for (const other of ["Company site", "More calls", "Local clients", "Musterfrau"]) expect(JSON.stringify(files)).not.toContain(other);
     expect(files.filter(([, content]) => content.includes("Studio Nord")).map(([path]) => path)).toEqual(["README.md", "src/site.ts"]);
+    for (const look of ["calm", "#00a19a"]) expect(files.filter(([, content]) => content.includes(look)).map(([path]) => path)).toEqual([BRAND_FILE]);
   });
 
   it("finds no file in the template folders of the engine that Git does not track: each would go into every project", () => {

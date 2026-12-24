@@ -108,7 +108,8 @@ describe("the notes for the report", () => {
 describe("brand.css", () => {
   it("holds the character's own colour, or the client's, and the same bytes for the same plan", () => {
     expect(brandCss({ character: "warm", primaryColor: null })).toMatchInlineSnapshot(`
-      "/* The colours, fonts, sizes and corners of this site (design "warm"). Each value may be changed; tests/design.test.ts holds the contrast. */
+      "/* The colours, fonts, sizes and corners of this site (design "warm"). Each value may be changed; tests/design.test.ts holds the contrast.
+         It reads a colour only as #rrggbb, a size only in rem (0rem, not 0) or as clamp(), and a font name with a space only in quotes. */
       @theme {
         --color-surface: #ffffff;
         --color-surface-muted: #f8f1f3;
@@ -140,13 +141,19 @@ describe("brand.css", () => {
     expect(client).not.toContain(CHARACTERS.warm.primary);
   });
 
-  /** The tests of a project that fail with this brand.css, and the names of all. */
-  async function projectTest(css: string): Promise<{ all: string[]; failed: string[] }> {
+  /** The tests of a project that fail with this brand.css, and the names of all. `editDesign` changes its design.css. */
+  async function projectTest(css: string, editDesign?: (css: string) => string): Promise<{ all: string[]; failed: string[] }> {
     const folder = mkdtempSync(join(base, "project-"));
     mkdirSync(join(folder, "tests"));
     cpSync(join(ROOT, "templates/common/src/design"), join(folder, "src/design"), { recursive: true });
     cpSync(join(ROOT, "templates/common/tests/design.test.ts"), join(folder, "tests/design.test.ts"));
     writeFileSync(join(folder, BRAND_FILE), css);
+    if (editDesign !== undefined) {
+      const file = join(folder, "src/design/design.css");
+      const [before, after] = [readFileSync(file, "utf8"), editDesign(readFileSync(file, "utf8"))];
+      expect(after).not.toBe(before);
+      writeFileSync(file, after);
+    }
     symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST")));
     await new Promise<void>((done) => {
@@ -164,18 +171,26 @@ describe("brand.css", () => {
       expect(good).toMatch(line);
       return good.replace(line, value === null ? "" : `  --${token}: ${value};\n`);
     };
-    const [form, missing, place] = ["every value is written in a form that works", "no value is missing that another one, or the style of a plain element, needs", "every colour has its place, as a text, an edge, a ground or decoration"];
-    const [untouched, ...edited] = await Promise.all([
+    const [order, form, missing, place] = ["the site gets the values of both files, and none of Tailwind's own", "every value is written in a form that this test can read", "no value is missing that another one, or the style of a plain element, needs", "every colour has its place, as a text, an edge, a ground or decoration"];
+    const [untouched, noSemicolon, ...edited] = await Promise.all([
       good,
+      good.replace(/;\n\}\n$/, "\n}\n"),
       change("color-ink-muted", "#9a9a9a"),
       change("color-on-primary", "#ffffff"),
       change("color-field", "oklch(0.6 0 0)"),
       change("text-3xl", "4em"),
       change("radius-card", null),
       `${good}@theme { --color-accent: #ff0000; }\n`,
-    ].map(projectTest));
+      // CSS allows both: the last value without a semicolon, and a space before the colon.
+      `${good}@theme { --color-ink: #dddddd }\n`,
+      `${good}@theme { --color-field : #dddddd; }\n`,
+    ].map((css) => projectTest(css)).concat([
+      projectTest(good, (css) => css.replace(/(@import "\.\/tokens\.css";)\n(@import "\.\/brand\.css";)/, "$2\n$1")),
+      projectTest(good, (css) => css.replace('@import "./brand.css";\n', "")),
+    ]));
     const pairs = ALWAYS_READABLE.map(([front, ground, least]) => `${front} is readable on ${ground} (${least}:1)`);
     expect(untouched?.failed).toEqual([]);
+    expect(noSemicolon?.failed).toEqual([]);
     expect(untouched?.all.filter((title) => title.includes(" is readable on ")).sort()).toEqual(pairs.sort());
     expect(edited.map(({ failed }) => failed)).toEqual([
       ["ink-muted is readable on surface (4.5:1)", "ink-muted is readable on surface-muted (4.5:1)"],
@@ -184,6 +199,10 @@ describe("brand.css", () => {
       [form],
       [missing],
       [place],
+      ["ink is readable on surface (4.5:1)", "ink is readable on surface-muted (4.5:1)"],
+      ["field is readable on surface (3:1)", "field is readable on surface-muted (3:1)"],
+      [order],
+      [order],
     ]);
   });
 });

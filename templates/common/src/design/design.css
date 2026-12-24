@@ -1,6 +1,7 @@
 /* The look of the site. Its values stand in tokens.css and brand.css only; pages use the classes that Tailwind makes of them. */
 /* The folder is named: without it, Tailwind also reads files outside src/, depending on the .gitignore of parent folders. */
 @import "tailwindcss" source("..");
+/* In this order: tokens.css removes every value that comes before it. */
 @import "./tokens.css";
 @import "./brand.css";
 

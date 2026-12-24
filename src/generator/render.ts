@@ -58,7 +58,8 @@ export function brandCss(design: DesignDirection): string {
     ["radius-control", `${controlRadius}rem`],
     ["radius-card", `${cardRadius}rem`],
   ];
-  return `/* The colours, fonts, sizes and corners of this site (design "${design.character}"). Each value may be changed; tests/design.test.ts holds the contrast. */
+  return `/* The colours, fonts, sizes and corners of this site (design "${design.character}"). Each value may be changed; tests/design.test.ts holds the contrast.
+   It reads a colour only as #rrggbb, a size only in rem (0rem, not 0) or as clamp(), and a font name with a space only in quotes. */
 @theme {
 ${tokens.map(([name, value]) => `  --${name}: ${value};`).join("\n")}
 }

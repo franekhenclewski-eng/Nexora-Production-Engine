@@ -16,9 +16,9 @@ const PAIRS: [front: string, grounds: string[], least: number][] = [
 const FREE = ["line"];
 
 const read = (name: string): string => readFileSync(`src/design/${name}.css`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-/** In the order in which the site gets them: a later value replaces an earlier one. */
+/** In the order of design.css: a later value replaces an earlier one. The last value of a block needs no semicolon. */
 const values = read("tokens") + read("brand");
-const tokens = new Map([...values.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [name, value.trim()]));
+const tokens = new Map([...values.matchAll(/--([\w-]+)\s*:([^;}]*)/g)].map(([, name = "", value = ""]) => [name, value.trim()]));
 const colours = [...tokens.keys()].filter((name) => name.startsWith("color-")).map((name) => name.slice("color-".length));
 
 const SIZE = /^\d+(?:\.\d+)?rem$/;
@@ -36,11 +36,17 @@ const FORMS: [name: RegExp, ...forms: RegExp[]][] = [
   [/^grid-template-columns-/, /^repeat\(.+\)$/],
 ];
 
-it("every value is written in a form that works", () => {
-  const wrong = [...tokens].filter(([name, value]) => !FORMS.find(([names]) => names.test(name))?.slice(1).some((form) => form.test(value)));
-  expect(wrong).toEqual([]);
-  // Without this line, Tailwind's own values work again beside those of the two files.
+it("the site gets the values of both files, and none of Tailwind's own", () => {
+  const order = ["tailwindcss", "./tokens.css", "./brand.css"];
+  const imports = [...read("design").matchAll(/@import\s+["']([^"']+)["']/g)].map(([, name = ""]) => name);
+  // The first line of tokens.css removes Tailwind's values, and would remove those of brand.css if they came before it.
+  expect(imports.filter((name) => order.includes(name))).toEqual(order);
   expect(read("tokens")).toContain("--*: initial;");
+});
+
+it("every value is written in a form that this test can read", () => {
+  const wrong = [...tokens].filter(([name, value]) => !FORMS.find(([names]) => names.test(name))?.slice(1).some((form) => form.test(value)));
+  expect(wrong, "write a colour as #rrggbb, a size in rem (0rem, not 0) or as clamp() of rem and vw, a font name with a space in quotes").toEqual([]);
 });
 
 it("no value is missing that another one, or the style of a plain element, needs", () => {

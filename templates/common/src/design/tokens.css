@@ -1,6 +1,6 @@
 /* The scale every site shares: spacing, widths, line heights. What makes this site look like itself is in brand.css. */
 @theme {
-  /* Tailwind's own values are removed first: a class with a value that stands in neither file does nothing. */
+  /* Tailwind's own theme is removed first, with its colours, sizes, corners and shadows: a class that takes its value from there does nothing. */
   --*: initial;
 
   --default-font-family: var(--font-body);
