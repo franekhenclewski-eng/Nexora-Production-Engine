@@ -88,6 +88,13 @@
   },
   "gaps": [
     {
+      "id": "brand-colors",
+      "field": "design.primaryColor",
+      "severity": "important",
+      "question": "Which main colour do the brand guidelines give (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "The brief gives no brand colours: the site has the default colours of the \"practical\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -117,6 +124,7 @@
     }
   ],
   "assumptions": [
+    "brand-colors: The brief gives no brand colours: the site has the default colours of the \"practical\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "custom-features: A bespoke workflow is planned for \"AI-generated training plans\": NEXORA drafts the scope and acceptance criteria in the architecture phase for client approval; any paid third-party service it needs is put to the user for authorization before use, and any personal data it collects is added to the privacy policy and DPA review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
@@ -152,6 +160,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "server"
+  },
+  "design": {
+    "character": "practical",
+    "primaryColor": null
   },
   "dependencies": [
     {

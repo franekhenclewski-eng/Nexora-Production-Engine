@@ -22,3 +22,6 @@ assets:
   logo: true
   brandGuidelines: true
   content: partial
+design:
+  # From the brand guidelines. White text is not readable on it, so the site has dark text there.
+  primaryColor: "#00a19a"

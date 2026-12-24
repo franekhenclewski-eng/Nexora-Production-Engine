@@ -210,10 +210,10 @@
     },
     {
       "id": "brand-guidelines",
-      "field": "assets.brandGuidelines",
+      "field": "design.primaryColor",
       "severity": "optional",
-      "question": "Are there brand guidelines beyond the logo?",
-      "assumption": "Design tokens (palette, typography) are derived from the existing logo and approved by the client."
+      "question": "Are there brand guidelines beyond the logo, or at least its main colour (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "The brief gives no brand colours: the site has the default colours of the \"practical\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
     },
     {
       "id": "content-completion",
@@ -230,7 +230,7 @@
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
     "project-type: Project is planned as a e-commerce (inferred: Features include e-commerce (shop, cart or checkout).)",
-    "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    "brand-guidelines: The brief gives no brand colours: the site has the default colours of the \"practical\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
   ],
   "stack": {
@@ -264,6 +264,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "server"
+  },
+  "design": {
+    "character": "practical",
+    "primaryColor": null
   },
   "dependencies": [
     {

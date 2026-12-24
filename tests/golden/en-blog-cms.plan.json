@@ -112,6 +112,13 @@
   },
   "gaps": [
     {
+      "id": "brand-colors",
+      "field": "design.primaryColor",
+      "severity": "important",
+      "question": "Which main colour do the brand guidelines give (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "The brief gives no brand colours: the site has the default colours of the \"editorial\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -141,6 +148,7 @@
     }
   ],
   "assumptions": [
+    "brand-colors: The brief gives no brand colours: the site has the default colours of the \"editorial\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
@@ -176,6 +184,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "editorial",
+    "primaryColor": null
   },
   "dependencies": [
     {

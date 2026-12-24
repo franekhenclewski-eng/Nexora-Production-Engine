@@ -38,9 +38,12 @@
       "logo": true,
       "content": "partial",
       "images": "partial"
+    },
+    "design": {
+      "character": "warm"
     }
   },
-  "briefDigest": "17a1ecc2cb579a5d6a05c30b3efca3e63c16e361bec8e65fed3ce321c771c7b8",
+  "briefDigest": "c99015313ee9d5587d78e6f0ca60dbf11f67ab460f143c6eeaafff9d53914b7f",
   "classification": {
     "type": "marketing-site",
     "confidence": 0.5,
@@ -135,10 +138,10 @@
     },
     {
       "id": "brand-guidelines",
-      "field": "assets.brandGuidelines",
+      "field": "design.primaryColor",
       "severity": "optional",
-      "question": "Are there brand guidelines beyond the logo?",
-      "assumption": "Design tokens (palette, typography) are derived from the existing logo and approved by the client."
+      "question": "Are there brand guidelines beyond the logo, or at least its main colour (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "The brief gives no brand colours: the site has the default colours of the \"warm\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
     },
     {
       "id": "content-completion",
@@ -162,7 +165,7 @@
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
-    "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    "brand-guidelines: The brief gives no brand colours: the site has the default colours of the \"warm\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
     "kpis: KPIs are derived from the primary outcome (\"Więcej klientów odwiedzających piekarnię i zamówień okolicznościowych przez formularz.\"): qualified contact-form leads, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
@@ -195,6 +198,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "warm",
+    "primaryColor": null
   },
   "dependencies": [
     {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { classifyProject } from "../analysis/classify.js";
+import { designDirection } from "../analysis/design.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
 import { analyzeGaps, constraintCapabilities, hostingConflictGap, sortGaps } from "../analysis/gaps.js";
 import { resolveLocales } from "../analysis/locale.js";
@@ -101,6 +102,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     gaps,
     assumptions: collectAssumptions(gaps, stack, brief.constraints?.preferredStack),
     stack,
+    design: designDirection(brief, profile.type),
     dependencies,
     workflows,
     validationPlan: collectValidation(workflows),

@@ -67,6 +67,7 @@ const fullBrief: AllFields<ProjectBrief> = {
     mustUse: ["Sanity"],
   },
   assets: { logo: true, brandGuidelines: false, content: "partial", images: "none" },
+  design: { character: "warm", primaryColor: "#7a1f3d" },
   notes: "Otwarte od 6:00.\nW niedziele nieczynne.",
 };
 

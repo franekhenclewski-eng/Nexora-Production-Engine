@@ -60,7 +60,7 @@
       "field": "assets.logo",
       "severity": "important",
       "question": "Do you have a logo and brand guidelines (colours, typography) we should follow?",
-      "assumption": "No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval."
+      "assumption": "No logo available: the name stands in its place, and the site has the default colours of the \"bold\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
     },
     {
       "id": "content-readiness",
@@ -127,7 +127,7 @@
     }
   ],
   "assumptions": [
-    "brand-assets: No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval.",
+    "brand-assets: No logo available: the name stands in its place, and the site has the default colours of the \"bold\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
     "content-readiness: Content is not ready: a content workstream runs with structured placeholders and NEXORA-drafted copy submitted for client approval.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
@@ -167,6 +167,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "bold",
+    "primaryColor": null
   },
   "dependencies": [
     {

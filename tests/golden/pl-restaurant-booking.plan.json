@@ -43,9 +43,12 @@
       "logo": true,
       "content": "partial",
       "images": "ready"
+    },
+    "design": {
+      "character": "warm"
     }
   },
-  "briefDigest": "aa7490a0d04dcc161543d91b23238d874d1a3fd658770564d6e4ed42ef9f4c2f",
+  "briefDigest": "cb9f20658d7fdd03504468fca494b3bd60259e206238d38c3115dc518da93b37",
   "classification": {
     "type": "marketing-site",
     "confidence": 0.5,
@@ -146,10 +149,10 @@
     },
     {
       "id": "brand-guidelines",
-      "field": "assets.brandGuidelines",
+      "field": "design.primaryColor",
       "severity": "optional",
-      "question": "Are there brand guidelines beyond the logo?",
-      "assumption": "Design tokens (palette, typography) are derived from the existing logo and approved by the client."
+      "question": "Are there brand guidelines beyond the logo, or at least its main colour (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "The brief gives no brand colours: the site has the default colours of the \"warm\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
     },
     {
       "id": "content-completion",
@@ -166,7 +169,7 @@
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
-    "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    "brand-guidelines: The brief gives no brand colours: the site has the default colours of the \"warm\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
   ],
   "stack": {
@@ -198,6 +201,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "warm",
+    "primaryColor": null
   },
   "dependencies": [
     {

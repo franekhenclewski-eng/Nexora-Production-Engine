@@ -18,6 +18,7 @@ import type {
 } from "../types.js";
 import { CAPABILITIES } from "../types.js";
 import { contradictsPlainly, requiresPlainly } from "./certainty.js";
+import { designDirection } from "./design.js";
 import { excludedCapabilities, MARKETPLACE_TERMS, normalizeFeatures, SOCIAL_NETWORKS } from "./features.js";
 import {
   frameworksUsedWithPreferred,
@@ -1249,22 +1250,27 @@ export function analyzeGaps(
   }
 
   const assets = brief.assets;
+  const { character, primaryColor } = designDirection(brief, profile.type);
+  const defaultColors = `the site has the default colours of the "${character}" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)`;
   if (assets?.logo !== true && assets?.brandGuidelines !== true) {
     gaps.push({
       id: "brand-assets",
       field: "assets.logo",
       severity: "important",
-      question: "Do you have a logo and brand guidelines (colours, typography) we should follow?",
-      assumption:
-        "No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval.",
+      question: primaryColor === null ? "Do you have a logo and brand guidelines (colours, typography) we should follow?" : "Do you have a logo?",
+      assumption: `No logo available: the name stands in its place${primaryColor === null ? `, and ${defaultColors}` : ""}.`,
     });
-  } else if (assets.brandGuidelines !== true) {
+  } else if (primaryColor === null) {
+    // Guidelines that the plan cannot follow weigh more than a logo whose colours nobody has named.
+    const guidelines = assets.brandGuidelines === true;
     gaps.push({
-      id: "brand-guidelines",
-      field: "assets.brandGuidelines",
-      severity: "optional",
-      question: "Are there brand guidelines beyond the logo?",
-      assumption: "Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+      id: guidelines ? "brand-colors" : "brand-guidelines",
+      field: "design.primaryColor",
+      severity: guidelines ? "important" : "optional",
+      question: guidelines
+        ? 'Which main colour do the brand guidelines give (as a hex value, e.g. "#1f5a3c")?'
+        : 'Are there brand guidelines beyond the logo, or at least its main colour (as a hex value, e.g. "#1f5a3c")?',
+      assumption: `The brief gives no brand colours: ${defaultColors}.`,
     });
   }
 

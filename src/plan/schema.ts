@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ClientDocumentTemplateSchema } from "../integrations/documents.js";
 import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
-import { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "../types.js";
+import { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
 import type { AssertAssignable } from "../workflows/schema.js";
 
@@ -10,6 +10,8 @@ const text = z.string().min(1);
 const id = z.string().regex(KEBAB_CASE_ID, "id must be kebab-case");
 const capabilities = z.array(z.enum(CAPABILITIES));
 const phase = z.enum(WORKFLOW_PHASES);
+const character = z.enum(DESIGN_CHARACTERS);
+const color = z.string().regex(/^#[0-9a-f]{6}$/, "must be a colour as #rrggbb in lower case");
 
 /**
  * The embedded brief. Like the rest of the plan its structure is checked and unknown fields are dropped,
@@ -54,6 +56,7 @@ const PlanBriefSchema = z.object({
       images: z.enum(CONTENT_READINESS).optional(),
     })
     .optional(),
+  design: z.object({ character: character.optional(), primaryColor: color.optional() }).optional(),
   notes: z.string().optional(),
 });
 
@@ -170,6 +173,7 @@ export const ProjectPlanSchema = z.object({
   gaps: z.array(RequirementGapSchema),
   assumptions: z.array(text),
   stack: StackRecommendationSchema,
+  design: z.object({ character, primaryColor: color.nullable() }),
   dependencies: z.array(ExternalDependencySchema),
   workflows: z.array(PlannedWorkflowSchema),
   validationPlan: z.array(text),

@@ -271,7 +271,7 @@ export const PLAN_HEADING = "# NEXORA project plan: ";
  * so it can be compared between runs. The embedded brief is not rendered, only that it has notes.
  */
 export function renderPlanMarkdown(plan: ProjectPlan): string {
-  const { classification, profile, stack } = plan;
+  const { classification, design, profile, stack } = plan;
   const lines: string[] = [];
 
   lines.push(`${PLAN_HEADING}${inline(plan.project.name)}`, "");
@@ -339,6 +339,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
         ["Framework", frameworkLabel(stack)],
         ["Language", stack.language],
         ["Styling", stack.styling],
+        ["Design", `${design.character}, ${design.primaryColor === null ? "with its default colours" : `with the client's main colour ${design.primaryColor}`}`],
         ["CMS", stack.cms ?? "none"],
         ["Data", stack.data ?? "none"],
         ["Hosting", stack.hosting],
