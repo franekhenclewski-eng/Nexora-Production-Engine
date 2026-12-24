@@ -1,0 +1,17 @@
+---
+import { card, heading } from "../design/classes.ts";
+import type { CardProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"article", CardProps>;
+const { title, level, href, ...rest } = Astro.props;
+const Tag = `h${level}` as const;
+---
+
+<article {...rest} class={card.root}>
+  <slot name="media" />
+  <div class={card.body}>
+    <Tag class={heading[4]}>{href ? <a href={href} class={card.link}>{title}</a> : title}</Tag>
+    <slot />
+  </div>
+</article>

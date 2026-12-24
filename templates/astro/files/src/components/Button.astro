@@ -1,0 +1,10 @@
+---
+import { button } from "../design/classes.ts";
+import type { ButtonProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"button", ButtonProps>;
+const { look = "primary", type = "submit", ...rest } = Astro.props;
+---
+
+<button {...rest} type={type} class={button[look]}><slot /></button>

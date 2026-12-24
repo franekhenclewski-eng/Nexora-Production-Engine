@@ -304,16 +304,27 @@ code only as a JSON string and the README only escaped. Three files have another
 and `_eslint.config.js`.
 
 **The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
-heights) and `design.css` (styles of plain elements) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it
-for each project from the closed values of `design` in the plan, never from a text of the brief. `CHARACTERS`
-(`src/generator/design/characters.ts`) gives each character its fonts, text sizes, corners and a default main colour;
-`makePalette` (`palette.ts`) makes the colour of each role from the client's main colour or that default. The client's colour is
-never changed where it fills an area. The text on it is white, dark or black, and its shade for borders is darkened only as far
-as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of colours that are readable for every main colour; a test tries a grid
-of 4096 (`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds
-its own files to the same pairs, also after somebody has changed them. The digest of a scaffold covers `brand.css` too, so a
-change of the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only
-the generator adds `brand.css`, which `design.css` imports.
+heights) and `design.css` (styles of plain elements, of a `Prose` text and of the arrow of a list that opens) are templates
+in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the closed values of `design` in the
+plan, never from a text of the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts,
+text sizes, corners and a default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's
+main colour or that default. The client's colour is never changed where it fills an area. The text on it is white, dark or
+black, and its shade for borders is darkened only as far as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of colours
+that are readable for every main colour; a test tries a grid of 4096
+(`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds its
+own files to the same pairs, also after somebody has changed them. The digest of a scaffold covers `brand.css` too, so a
+change of the palette or of a character needs a new `version` of all three. A template folder is not a project by itself:
+only the generator adds `brand.css`, which `design.css` imports.
+
+**The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
+names, properties and HTML in each framework, and `Field`, the inner frame of the form fields. What they share is in
+`common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and the attributes of a field (`field.ts`).
+`tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
+disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The test
+writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows it in the
+styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be visible and keeps
+the pictures; no built file holds it. The frame, the start pages and the 404 pages are built from the components.
+`npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed

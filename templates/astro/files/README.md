@@ -39,9 +39,13 @@ the built site:
   site without a host, also in pages that a server makes: on the built server `Astro.url` has the host `localhost`, unless
   `security.allowedDomains` in `astro.config.ts` names the host of the request. `Astro.site`, for a full address, needs
   `site` in `astro.config.ts`. If the site needs `security.allowedDomains`, list `127.0.0.1` there too, for this check.
-- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
-  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
-  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
+- It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
+  it, and every page needs a viewport declaration, a title and a language. Each page is measured as it loads, and again
+  with each part that opens by a click (`<details>`), such as the menu of a phone. The catalogue of the components is
+  measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
+  link that shows itself only with the focus, such as the one past the menu, gets it. This check uses the program file
+  named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser
+  it fails.
   A page that a server makes for each request is checked only when another page leads to it.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
@@ -54,6 +58,7 @@ path is not supported.
 | `src/site.ts` | Name and languages of the site |
 | `src/locales.ts` | Address, name and writing direction of each language |
 | `src/pages/`, `src/layouts/` | Pages, their common frame |
+| `src/components/` | The components that pages are built from (below) |
 | `src/design/` | The look of every page (below) |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `public/` | Files served as they are |
@@ -62,15 +67,40 @@ path is not supported.
 
 ## The look
 
-The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The spacing,
-widths and line heights are in `tokens.css`, the styles of plain elements in `design.css`. Pages use the names of these values
-and hold none: `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a
-section. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7`
-does nothing, and nothing says so. A class that brings its own value, such as `border-8`, `underline-offset-4` or `p-[7px]`,
-still works: do not use it for the look, as a change in `src/design/` does not reach it.
+The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
+spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text and of the arrow of
+a list that opens in `design.css`. Pages use the names of these values and hold none: `bg-primary text-on-primary` is the
+main colour with the text on it, `py-section` the space above and below a section. Tailwind's own colours, text sizes,
+distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7` does nothing, and nothing says so. A
+class that brings its own value, such as `border-8`, `underline-offset-4` or `p-[7px]`, still works: do not use it for the
+look, as a change in `src/design/` does not reach it.
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.
+
+## Components
+
+Build pages from the components in `src/components/`: `Header`, `Section`, `Stack`, `Cluster`, `Grid`, `Heading`, `Text`,
+`Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and
+`Checkbox`. The start page, for example, imports one with `import Button from "../../components/Button.astro"`. What each
+one takes stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a
+style. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
+browser.
+
+`npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
+such as `en-360.png`, and `en-360-open.png` with the menu of a phone open. The pictures are for people, for example a
+client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in
+nearly every language, so that nothing is made up, and joined together they make the long words that show whether a text
+leaves its box. There is always a language written from right to left.
+
+To add a component:
+
+1. Write `src/components/<Name>.astro`, its properties in `src/design/props.ts` and its look in `src/design/classes.ts`,
+   only with values of `src/design/`, and with `start` and `end` instead of left and right.
+2. Add the HTML it has to write to `contract` in `tests/components.test.ts`, with the name of each look in place of its class.
+3. Show it in each of its looks in `tests/catalogue.ts`.
+
+`npm test` fails when a component or a look of `classes.ts` is missing in one of the two.
 
 ## Secrets
 

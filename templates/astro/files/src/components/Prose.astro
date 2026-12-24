@@ -1,0 +1,8 @@
+---
+import { prose } from "../design/classes.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"div", object>;
+---
+
+<div {...Astro.props} class={prose}><slot /></div>

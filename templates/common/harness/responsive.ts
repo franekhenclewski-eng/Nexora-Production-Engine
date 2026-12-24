@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Browser, type BrowserContext, chromium, type LaunchOptions, type Page } from "playwright-core";
+import { findUnseen, photograph, serveCatalogue } from "./catalogue.ts";
 
 /** The breakpoints that every page has to fit, in CSS pixels. */
 const WIDTHS = [360, 768, 1024, 1440];
@@ -11,8 +12,11 @@ interface Measurement {
   hidden: boolean;
 }
 
-/** Opens every page at every width. Returns a line for each one that is wider than the window, or lacks what a page declares. */
-export async function checkPages(origin: string, pages: readonly string[]): Promise<string[]> {
+/**
+ * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
+ * than the window, or lacks what a page declares, and for a catalogue with something that nobody can see.
+ */
+export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
@@ -20,13 +24,15 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
-    for (const page of pages) {
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin) : [];
+    for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {
-          const { missing, excess, elements, hidden } = await measureAt(context, origin + page, width);
+          const { missing, excess, elements, hidden, unseen } = await measureAt(context, origin + page, width);
           for (const what of missing) problems.add(`${page}: ${what}`);
           const which = elements.join(", ") || "the body";
           if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
+          if (unseen.length > 0) problems.add(`${page} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
         }
       } catch (error) {
         problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
@@ -39,12 +45,14 @@ export async function checkPages(origin: string, pages: readonly string[]): Prom
 }
 
 /** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
-async function measureAt(context: BrowserContext, url: string, width: number): Promise<Measurement> {
+async function measureAt(context: BrowserContext, url: string, width: number): Promise<Measurement & { unseen: string[] }> {
   const tab = await context.newPage();
   try {
     await tab.setViewportSize({ width, height: 900 });
     await tab.goto(url);
-    return await Promise.race([tryToMeasure(tab), tooLong()]);
+    await photograph(tab, url, width);
+    const measurement = await Promise.race([tryToMeasure(tab), tooLong()]);
+    return { ...measurement, unseen: await findUnseen(tab, url, width) };
   } finally {
     await tab.close();
   }
@@ -74,7 +82,7 @@ const HIDDEN =
   "the window into a container of its own with position: relative and overflow-x: clip";
 
 /** The browser of HARNESS_BROWSER; without it Playwright's own, then an installed Chrome or Edge. */
-async function launch(): Promise<Browser> {
+export async function launch(): Promise<Browser> {
   const executablePath = process.env.HARNESS_BROWSER;
   const choices: LaunchOptions[] = executablePath ? [{ executablePath }] : [{}, { channel: "chrome" }, { channel: "msedge" }];
   const reasons: string[] = [];
@@ -88,11 +96,13 @@ async function launch(): Promise<Browser> {
   throw new Error(`No browser to measure the pages with. Run "npm run harness:browser", or set HARNESS_BROWSER to the program file of a Chromium.\n${reasons.join("\n")}`);
 }
 
-/** Runs in the page: what it lacks, how much wider than the window it is, and the first elements that stick out. */
+/**
+ * Runs in the page: what it lacks, how much wider than the window it is, and the first elements that stick out. It leaves
+ * open what a visitor can open.
+ */
 async function measure(): Promise<Measurement> {
   await document.fonts.ready;
   const root = document.documentElement;
-  const { scrollWidth, clientWidth } = root;
   const viewport = document.querySelector('meta[name="viewport" i]')?.getAttribute("content") ?? "";
   const fitsPhones = /(?:^|[\s,;])width\s*=\s*device-width/i.test(viewport);
   // A file without a doctype, such as the proof for a search engine that the site is yours, is no page for visitors.
@@ -118,26 +128,42 @@ async function measure(): Promise<Measurement> {
     const range = document.createRange();
     range.selectNode(node);
     const { left, right } = (node instanceof Element ? node : range).getBoundingClientRect();
-    return toLeft ? left < 0 : right > clientWidth;
+    return toLeft ? left < 0 : right > root.clientWidth;
   };
-  const culprits = new Set<Element>();
-  // Texts too: a long word stands out of a paragraph that is itself no wider than the window.
-  const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-  while (nodes.nextNode()) {
-    const node = nodes.currentNode;
-    const element = node instanceof Element ? node : node.parentElement;
-    if (element && sticksOut(node) && !isContained(node)) culprits.add(element);
-  }
-  const elements = [...culprits]
-    .slice(0, 3)
-    .map((element) => `<${element.tagName.toLowerCase()} class="${element.getAttribute("class") ?? ""}">`);
-  const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
-  // With an overflow on both, the body cuts off what is too wide before the root can count it. The page is loaded again for
-  // the next width.
-  if (overflow(root) !== "visible") {
+  const findCulprits = (): string[] => {
+    const culprits = new Set<Element>();
+    // Texts too: a long word stands out of a paragraph that is itself no wider than the window.
+    const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      const element = node instanceof Element ? node : node.parentElement;
+      if (element && sticksOut(node) && !isContained(node)) culprits.add(element);
+    }
+    return [...culprits].slice(0, 3).map((element) => `<${element.tagName.toLowerCase()} class="${element.getAttribute("class") ?? ""}">`);
+  };
+  const measureExcess = (): number => {
+    const { scrollWidth, clientWidth } = root;
+    if (overflow(root) === "visible") return scrollWidth - clientWidth;
+    // With an overflow on both, the body cuts off what is too wide before the root can count it.
+    const { style } = document.body;
+    const { cssText } = style;
     // In a flexible <html>, a body without an overflow would grow with what scrolls inside it.
-    if (getComputedStyle(document.body).minWidth === "auto") document.body.style.setProperty("min-width", "0", "important");
-    document.body.style.setProperty("overflow", "visible", "important");
+    if (getComputedStyle(document.body).minWidth === "auto") style.setProperty("min-width", "0", "important");
+    style.setProperty("overflow", "visible", "important");
+    const uncut = root.scrollWidth;
+    style.cssText = cssText;
+    return Math.max(scrollWidth, uncut) - clientWidth;
+  };
+  // First as it loads, which is what every visitor gets.
+  let widest = { excess: measureExcess(), elements: findCulprits() };
+  // Then what a visitor can open, one after the other: of those with the same name the browser keeps only one open.
+  for (const details of document.querySelectorAll("details")) {
+    if (!(details.querySelector(":scope > summary") ?? details).checkVisibility()) continue;
+    details.open = true;
+    await document.fonts.ready;
+    const excess = measureExcess();
+    if (excess > widest.excess) widest = { excess, elements: findCulprits() };
   }
-  return { missing, excess: Math.max(scrollWidth, root.scrollWidth) - clientWidth, elements, hidden };
+  const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
+  return { missing, ...widest, hidden };
 }

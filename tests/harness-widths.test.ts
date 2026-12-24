@@ -37,7 +37,7 @@ const TRY = `
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "widths-"));
   for (const name of ["harness", "node_modules/playwright-core"]) mkdirSync(join(folder, name), { recursive: true });
-  cpSync("templates/common/harness/responsive.ts", join(folder, "harness/responsive.ts"));
+  for (const file of ["harness/responsive.ts", "harness/catalogue.ts"]) cpSync(join("templates/common", file), join(folder, file));
   writeFileSync(join(folder, "package.json"), `{ "type": "module" }`);
   writeFileSync(join(folder, "node_modules/playwright-core/package.json"), `{ "type": "module", "exports": "./index.js" }`);
   writeFileSync(join(folder, "node_modules/playwright-core/index.js"), PLAYWRIGHT);

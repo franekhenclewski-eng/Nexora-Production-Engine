@@ -1,0 +1,13 @@
+---
+import { field } from "../design/classes.ts";
+import { fieldParts } from "../design/field.ts";
+import type { TextareaProps } from "../design/props.ts";
+import Field from "./Field.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"textarea", TextareaProps>;
+const { name, id, label, hint, error, value, rows = 5, ...rest } = Astro.props;
+const parts = fieldParts({ name, id, hint, error }, rest);
+---
+
+<Field {label} {hint} {error} {parts}><textarea {...parts.control} rows={rows} class={field.control}>{value}</textarea></Field>

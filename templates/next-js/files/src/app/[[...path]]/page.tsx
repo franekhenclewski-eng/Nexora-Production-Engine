@@ -1,5 +1,11 @@
+import { Heading } from "../../components/heading.tsx";
+import { Section } from "../../components/section.tsx";
 import { name } from "../../site.ts";
 
 export default function StartPage() {
-  return <h1 className="text-3xl text-balance"><bdi>{name}</bdi></h1>;
+  return (
+    <Section>
+      <Heading level={1}><bdi>{name}</bdi></Heading>
+    </Section>
+  );
 }

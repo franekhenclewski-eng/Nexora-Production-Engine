@@ -1,0 +1,13 @@
+---
+import { figure } from "../design/classes.ts";
+import type { FigureProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"figure", FigureProps>;
+const { caption, shape = "wide", ...rest } = Astro.props;
+---
+
+<figure {...rest} class={figure.root}>
+  <div class={figure[shape]}><slot /></div>
+  {caption && <figcaption class={figure.caption}>{caption}</figcaption>}
+</figure>

@@ -12,10 +12,11 @@ import { locales, name } from "../src/site.ts";
 import { elements, languageLinks, shown } from "./html.ts";
 
 /** What SvelteKit tells the components about the page. */
-const page = vi.hoisted(() => ({ url: new URL("https://example.com/") }));
+const page = vi.hoisted(() => ({ url: new URL("https://example.com/"), params: {} as { locale?: string } }));
 vi.mock("$app/state", () => ({ page }));
 beforeEach(() => {
   page.url.pathname = "/";
+  page.params = {};
 });
 
 describe("the start page", () => {
@@ -44,6 +45,11 @@ describe("the frame of a page", () => {
     expect(elements(frame(), "p")).toMatchObject([{ text: "content" }]);
   });
 
+  it.each(locales)("leads from the name of the site to the start page in the same language: %s", (locale) => {
+    page.params.locale = localePath(locale).slice(1, -1) || undefined;
+    expect(elements(frame(), "a")[0]).toMatchObject({ href: localePath(locale), text: shown(name) });
+  });
+
   it.each(locales)("links every language when there are several, and marks that of the page: %s", (locale) => {
     page.url.pathname = localePath(locale);
     const links = elements(frame(), "a").filter(({ hreflang }) => hreflang);
@@ -58,7 +64,7 @@ describe("the frame of a page", () => {
 
   it("shows the names of the languages that the server has made", () => {
     const languages = ["pl", "en"].map((locale) => ({ locale, name: `made-up ${locale}`, dir: "ltr" as const }));
-    expect(elements(frame({ languages }), "a").map(({ text }) => text)).toEqual(["made-up pl", "made-up en"]);
+    expect(elements(frame({ languages }), "a").filter(({ hreflang }) => hreflang).map(({ text }) => text)).toEqual(["made-up pl", "made-up en"]);
   });
 });
 

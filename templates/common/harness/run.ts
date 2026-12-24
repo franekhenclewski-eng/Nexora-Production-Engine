@@ -98,7 +98,7 @@ await check(
     if (!site) throw new Error("The built site did not start, so no page was measured.");
     if (pages.length === 0) throw new Error("No page was found, so none was measured.");
     const { checkPages } = await import("./responsive.ts");
-    const problems = await checkPages(site.origin, pages);
+    const problems = await checkPages(site.origin, pages, true);
     return { passed: problems.length === 0, details: problems };
   },
   ["build"],

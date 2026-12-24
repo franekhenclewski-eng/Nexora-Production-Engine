@@ -24,12 +24,17 @@
   --spacing-3: 0.75rem;
   --spacing-4: 1rem;
   --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
   --spacing-12: 3rem;
   /* The least height of a control: 44 px. */
   --spacing-control: 2.75rem;
+  /* Half the width of the arrow of a list that opens. */
+  --spacing-chevron: 0.375rem;
   --spacing-gutter: clamp(1rem, 0.6667rem + 1.4815vw, 2rem);
   --spacing-section: clamp(3rem, 2rem + 4.4444vw, 6rem);
 
+  /* The first column of a table: a name such as that of a weekday does not break. */
+  --container-cell: 7.5rem;
   --container-prose: 42rem;
   --container-page: 72rem;
   --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));

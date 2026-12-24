@@ -1,0 +1,85 @@
+import { textDirection } from "../src/locales.ts";
+import { locales, name } from "../src/site.ts";
+
+/** A text, a component or an element (in lower case), written the same way for every framework. "media" is the slot of a card. */
+export type Part = string | [name: string, props?: Record<string, unknown>, children?: Part[], media?: Part[]];
+
+/** The languages of the catalogue: those of the site, and always one that is written from right to left. */
+export const sampleLocales = locales.some((locale) => textDirection(locale) === "rtl") ? locales : [...locales, "ar"];
+
+// Stands for any picture: hills and a sun, so that one can see where a component cuts it.
+const LANDSCAPE =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 9"><path fill="#d3d7dc" d="M0 0h12v9H0z"/><circle cx="9" cy="2.5" r="1" fill="#f4f5f6"/>' +
+  '<path fill="#aeb4bc" d="M0 7l4-4 5 6H0z"/><path fill="#8d949e" d="M5 9l4-4 3 3v1z"/></svg>';
+const picture: Part = ["img", { src: `data:image/svg+xml,${encodeURIComponent(LANDSCAPE)}`, alt: "", width: 1200, height: 900 }];
+
+/** Every component in every look. The harness shows it in the styles of the built site; it is no page of the site. */
+export function catalogue(locale: string): Part[] {
+  // Node knows the months in nearly every language, so no text is made up.
+  const format = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const months = Array.from({ length: 12 }, (_, index) => format.format(Date.UTC(2026, index)));
+  const [short = "", second = "", third = ""] = months;
+  const long = new Intl.ListFormat(locale).format(months);
+  /** Longer than a phone is wide, without a place to break. */
+  const word = months.join("").replaceAll(" ", "");
+  const items = months.slice(0, 5).map((label, index) => ({ label, href: `#${index}` }));
+  const options = months.map((label, index) => ({ label, value: String(index) }));
+
+  return [
+    ["Header", { name, home: "#", current: "#1", navigation: { label: short, menu: second, skip: third, items } }],
+    [
+      "main",
+      { id: "main" },
+      [
+        ["Section", { tone: "brand" }, [["Stack", {}, [
+          ["Heading", { level: 1 }, [name]],
+          ["Text", { look: "lead" }, [long]],
+          ["Cluster", {}, [["Link", { href: "#", look: "secondary" }, [short]], ["Link", { href: "#" }, [second]]]],
+        ]]]],
+        ["Section", {}, [["Stack", {}, [
+          ["Heading", { level: 2 }, [short]],
+          ["Grid", { as: "ul" }, [
+            ["li", {}, [["Card", { title: short, level: 3, href: "#" }, [["Text", {}, [long]], ["Text", { look: "note" }, [second]]], [["Figure", {}, [picture]]]]]],
+            ["li", {}, [["Card", { title: long, level: 3, href: "#" }, [["Text", { look: "note" }, [third]]], [["Figure", { shape: "square" }, [picture]]]]]],
+            ["li", {}, [["Card", { title: word, level: 3 }, [["Text", {}, [word]]]]]],
+          ]],
+        ]]]],
+        ["Section", { tone: "muted" }, [["Grid", { columns: "halves" }, [
+          ["Stack", {}, [
+            ["Stack", { gap: "tight" }, [["Heading", { level: 2 }, [word]], ["Text", { look: "note" }, [second]]]],
+            ["Notice", {}, [long]], ["Notice", { tone: "success" }, [long]], ["Notice", { tone: "error" }, [word]],
+          ]],
+          ["Stack", {}, [
+            ["Input", { name: "plain", label: short, required: true }],
+            ["Input", { name: "wrong", label: word, hint: long, error: long, value: second }],
+            ["Input", { name: "closed", label: third, value: second, disabled: true }],
+            ["Textarea", { name: "text", label: long, value: long }],
+            ["Select", { name: "choice", label: second, options }],
+            ["Checkbox", { name: "consent", hint: long, error: third }, [long, " ", ["Link", { href: "#" }, [short]]]],
+            ["Checkbox", { name: "chosen", checked: true }, [short]],
+            ["Cluster", {}, [["Button", {}, [short]], ["Button", { look: "secondary" }, [second]], ["Button", { disabled: true }, [third]], ["Link", { href: "#", look: "primary" }, [word]]]],
+          ]],
+        ]]]],
+        ["Section", {}, [["Grid", { columns: "halves" }, [
+          ["Prose", {}, [
+            ["h2", {}, [short]], ["p", {}, [long]],
+            ["h3", {}, [second]], ["ul", {}, [["li", {}, [short]], ["li", {}, [second]]]], ["ol", {}, [["li", {}, [third]], ["li", {}, [short]]]], ["blockquote", {}, [long]],
+            ["h4", {}, [third]], ["p", {}, [["a", { href: "#" }, [word]]]],
+            ["table", {}, [["tbody", {}, items.slice(0, 2).map(({ label }): Part => ["tr", {}, [["th", {}, [label]], ["td", {}, [long]]]])]]],
+          ]],
+          ["Stack", {}, [["Heading", { level: 3 }, [second]], ["Figure", { caption: long }, [picture]], ["Heading", { level: 4 }, [third]], ["Text", {}, [long]]]],
+        ]]]],
+      ],
+    ],
+    [
+      "Section",
+      { as: "footer", tone: "brand" },
+      [["Cluster", { as: "ul" }, items.map(({ href, label }, index): Part => ["li", {}, [["Link", { href, ...(index === 0 ? { "aria-current": "page" } : {}) }, [label]]]])]],
+    ],
+  ];
+}
+
+/** The components of a list of parts, those inside others included. */
+export function namesIn(parts: readonly Part[] = []): string[] {
+  return parts.flatMap((part) => (typeof part === "string" ? [] : [...(/^[A-Z]/.test(part[0]) ? [part[0]] : []), ...namesIn(part[2]), ...namesIn(part[3])]));
+}
