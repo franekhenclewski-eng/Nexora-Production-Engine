@@ -746,13 +746,26 @@ describe("Graphify inline PR comments", () => {
     });
   });
 
-  it("reads the title and the priority of a comment that starts with a picture, and not the evidence below", () => {
+  describe("the first line of a comment", () => {
     const picture = '<img alt="P2" src="https://app.graphify.com/github/badges/p2.svg?v=1" height="20" align="top">&nbsp; ';
-    const below = `\n\nText.\n\n**Evidence** · checked against the code\n\n<!-- graphify-finding:v1 key=${KEY1} -->`;
-    const read = (start: string) => parseReviews([comment({ body: start + below })])[0]!.findings[0];
-    expect(read(`${picture}**The logo is never asked for**`)).toMatchObject({ title: "The logo is never asked for", severity: "p2" });
-    expect(read("**Bug** · A lockfile is exempt")).toMatchObject({ title: "A lockfile is exempt", severity: "bug" });
-    expect(read("Another start")).toMatchObject({ title: "Another start", severity: "unknown" });
+    const read = (start: string) =>
+      parseReviews([comment({ body: `${start}\n\nText.\n\n**Evidence** · checked against the code\n\n<!-- graphify-finding:v1 key=${KEY1} -->` })])[0]!;
+
+    it.each([
+      [`${picture}**The logo is never asked for**`, "p2", "The logo is never asked for"],
+      ['<img src="x.svg" alt="P0">**`a` is *not* read**', "p0", "`a` is *not* read"],
+      ["**Bug** · A lockfile is exempt\r", "bug", "A lockfile is exempt"],
+      ["\n**Nit** · a &lt;= b &amp;&amp; &#123;c&#x7d; &amp;lt; &#0;", "nit", "a <= b && {c} &lt; &#0;"],
+      ["**Risk** · Short…\n\n**Finding:** The whole title", "risk", "The whole title"],
+    ])("reads %j", (start, severity, title) => {
+      expect(read(start)).toMatchObject({ findings: [{ severity, title }], unparsed: [] });
+    });
+
+    it.each(["Potential issue", `${picture}\n\n**Bug** · A title`, "**A title**", '<img alt="High">**A title**'])("guesses no title for %j: the ledger gets nothing", (start) => {
+      const review = read(start);
+      expect(review).toMatchObject({ findings: [], findingsTotal: 1, unparsed: [expect.stringContaining(KEY1.slice(0, 12))] });
+      expect(recordReview(emptyLedger(), review, "2026-12-24").entries).toEqual([]);
+    });
   });
 
   it("a finding title with a backslash or a pipe stays in its own table cell", () => {

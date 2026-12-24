@@ -92,8 +92,8 @@ same way when you resolve it.
 
 - `severityLevel` puts the reported `severity` on one scale, also for a finding that was refuted: `bug` → `high`,
   `risk` → `medium`, `nit` → `low`; `medium` and `low` stay as they are. The order is Graphify's own: the P1, P2 and P3
-  counts in its summaries of PR #2 match the bug, risk and nit entries of those reviews. An `unknown` severity gets no
-  level.
+  counts in its summaries of PR #2 match the bug, risk and nit entries of those reviews. Since 2026-12-24 its comments show
+  the priority itself: `p0` → `critical`, `p1` → `high`, `p2` → `medium`, `p3` → `low`. An `unknown` severity gets no level.
 - `rootCauseCategory` names the cause, not the file: a wrong ledger count in a document is `documentation`, a test that
   cannot fail is `test-infrastructure`. A `false-positive` gets none, because there is no defect.
 - `rootCauseGroup` is set only when the texts of at least two entries describe one cause.

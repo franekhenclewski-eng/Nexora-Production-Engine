@@ -382,8 +382,32 @@ const FINDING_MARKER = /<!--\s*graphify-finding:v1\s+key=([0-9a-f]+)/g;
 /** The start of a finding marker, whether or not its key can be read. */
 const MARKER_START = /<!--\s*graphify-finding:v1/g;
 
-function stripMarkdown(line: string): string {
-  return line.replace(/<[^>]+>/g, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'", nbsp: " " };
+
+/** The text as a reader sees it. Written out, the operators "<" and "<=" would look the same to the comparison of titles. */
+function decodeEntities(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(lt|gt|amp|quot|apos|nbsp));/gi, (all: string, decimal?: string, hex?: string, name?: string) => {
+    if (name) return ENTITIES[name.toLowerCase()] ?? all;
+    const code = decimal ? Number(decimal) : Number.parseInt(hex ?? "", 16);
+    return code >= 0x20 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
+
+/**
+ * The label and the title of a finding, in the two forms that Graphify writes on the first line: "**Risk** · title", with
+ * the full title behind "**Finding:**" when it was cut, and since 2026-12-24 a picture of the priority and "**title**".
+ * Any other form gives nothing: a guessed title could be the same for two findings of a file, and the second would then be
+ * recorded as the first.
+ */
+function readHeader(body: string): { label: string; title: string } | undefined {
+  const lines = body.trim().split(/\r?\n/).map((line) => line.trim());
+  const start = lines[0] ?? "";
+  const labelled = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/.exec(start);
+  const pictured = /^<img\b[^>]*\balt="(P\d)"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*$/.exec(start);
+  const [, label, short] = labelled ?? pictured ?? [];
+  const full = lines.map((line) => /^\*\*Finding:\*\*\s*(.+)$/.exec(line)?.[1]).find((title) => title !== undefined);
+  const title = decodeEntities(full ?? short ?? "").trim();
+  return label && title ? { label: label.trim().toLowerCase(), title } : undefined;
 }
 
 /**
@@ -407,26 +431,20 @@ function reviewsFromPrComments(comments: z.infer<typeof PrCommentInput>[]): Revi
     for (let k = readable.length; k < markers; k++) group.unparsed.push(`a marker without a readable key ${c.html_url ?? c.path}`);
     if (!rawKey) continue;
     const key = graphifyKey.safeParse(rawKey);
-    // The first line is "**Risk** · title" or, since 2026-12-24, a picture of the priority and "**title**".
-    // Only that line: "**Evidence** · …" further down looks the same.
-    const start = c.body.trimStart().split("\n", 1)[0] ?? "";
-    const badge = /^<img alt="(P\d)"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*\s*$/.exec(start);
-    const header = badge ?? /^\*\*([^*]+)\*\*\s*·\s*(.+)$/.exec(start);
-    const firstLine = c.body.split("\n").map(stripMarkdown).find((l) => l.length > 0);
-    const title = /^\*\*Finding:\*\*\s*(.+)$/m.exec(c.body)?.[1]?.trim() ?? header?.[2]?.trim() ?? firstLine;
-    if (!key.success || !title) {
+    const header = readHeader(c.body);
+    if (!key.success || !header) {
       group.unparsed.push(`${rawKey.slice(0, 12)}… ${c.html_url ?? c.path}`);
       continue;
     }
     if (group.keys.has(key.data)) continue; // the same finding posted twice for one commit
     group.keys.add(key.data);
     group.findings.push({
-      title,
+      title: header.title,
       file: c.path,
       line: c.original_line ?? c.line ?? null,
       symbol: null,
       category: "unknown",
-      severity: header?.[1]?.trim().toLowerCase() ?? "unknown",
+      severity: header.label,
       key: key.data,
       ...(c.html_url ? { url: c.html_url } : {}),
     });
