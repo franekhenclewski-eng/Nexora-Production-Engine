@@ -13,10 +13,10 @@
  */
 
 import type { ProjectBrief } from "./brief/schema.js";
-import type { BudgetTier, Capability, ContentReadiness, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
+import type { BudgetTier, Capability, ContentReadiness, DesignCharacter, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
-export { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
-export type { BudgetTier, Capability, ContentReadiness, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
+export { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "./knowledge/vocabulary.js";
+export type { BudgetTier, Capability, ContentReadiness, DesignCharacter, ProjectType, SiteRuntime, WorkflowPhase } from "./knowledge/vocabulary.js";
 
 /** A feature from the brief after normalization. */
 export interface NormalizedFeature {
@@ -131,6 +131,15 @@ export interface StackRecommendation {
    * more; with a null `frameworkId` that is only what the brief asks for.
    */
   runtime: SiteRuntime;
+}
+
+/**
+ * What the design system of the project starts from. `primaryColor` is the main colour of the client's brand as "#rrggbb",
+ * null when the brief gives none: the design then starts from the default colours of its character.
+ */
+export interface DesignDirection {
+  character: DesignCharacter;
+  primaryColor: string | null;
 }
 
 export type DependencyKind = "account" | "access" | "credential" | "decision" | "content";
@@ -325,6 +334,7 @@ export interface ProjectPlan {
   gaps: RequirementGap[];
   assumptions: string[];
   stack: StackRecommendation;
+  design: DesignDirection;
   dependencies: ExternalDependency[];
   workflows: PlannedWorkflow[];
   validationPlan: string[];

@@ -198,6 +198,7 @@ describe("buildPlan", () => {
       features: ["Project gallery"],
       constraints: { budgetTier: "medium", deadline: "2027-03-01", hosting: "Netlify" },
       assets: { logo: true, brandGuidelines: true, content: "ready", images: "ready" },
+      design: { primaryColor: "#2f4f4f" },
     };
     const plan = buildPlan(fullBrief);
     expect(plan.gaps).toEqual([]);

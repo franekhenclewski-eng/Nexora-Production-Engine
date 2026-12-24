@@ -87,8 +87,8 @@
       "id": "brand-assets",
       "field": "assets.logo",
       "severity": "important",
-      "question": "Do you have a logo and brand guidelines (colours, typography) we should follow?",
-      "assumption": "No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval."
+      "question": "Do you have a logo?",
+      "assumption": "No logo is confirmed: the name of the site stands in its place."
     },
     {
       "id": "content-readiness",
@@ -133,6 +133,13 @@
       "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
     },
     {
+      "id": "brand-colors",
+      "field": "design.primaryColor",
+      "severity": "optional",
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\"), and are there brand guidelines?",
+      "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
+    },
+    {
       "id": "kpis",
       "field": "goals.kpis",
       "severity": "optional",
@@ -141,13 +148,14 @@
     }
   ],
   "assumptions": [
-    "brand-assets: No brand assets available: NEXORA prepares a lightweight brand/design system (palette, typography, logo wordmark placeholder) for client approval.",
+    "brand-assets: No logo is confirmed: the name of the site stands in its place.",
     "content-readiness: Content is not ready: a content workstream runs with structured placeholders and NEXORA-drafted copy submitted for client approval.",
     "product-catalog: Up to ~100 products, entered and managed in the commerce platform's admin panel.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Managed serverless/Node hosting on a free or entry tier is used, upgraded only when traffic requires it. Any purchase remains the client's decision.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
+    "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "kpis: KPIs are derived from the primary outcome (\"Sell coffee subscriptions and single bags online.\"): orders and checkout conversion rate, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {
@@ -180,6 +188,10 @@
     "hostingId": null,
     "runtime": "server"
   },
+  "design": {
+    "character": "practical",
+    "primaryColor": null
+  },
   "dependencies": [
     {
       "id": "repository-access",
@@ -195,7 +207,7 @@
       "id": "brand-assets",
       "kind": "decision",
       "title": "Logo and brand assets",
-      "reason": "No logo confirmed in the brief: the client must provide brand assets or approve that NEXORA designs a logo/wordmark (possible extra cost).",
+      "reason": "No logo confirmed in the brief: the client provides one, or approves that the name of the site stands in its place (a new logo is a possible extra cost).",
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "design-system",
@@ -352,7 +364,7 @@
       "mode": "reuse",
       "notes": [],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

@@ -24,3 +24,5 @@ assets:
   logo: true
   content: partial
   images: ready
+design:
+  character: warm

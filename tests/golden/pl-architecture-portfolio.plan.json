@@ -113,6 +113,13 @@
   },
   "gaps": [
     {
+      "id": "brand-colors",
+      "field": "design.primaryColor",
+      "severity": "important",
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"editorial\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -156,6 +163,7 @@
     }
   ],
   "assumptions": [
+    "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"editorial\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
@@ -202,6 +210,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "editorial",
+    "primaryColor": null
   },
   "dependencies": [
     {
@@ -355,7 +367,7 @@
       "mode": "reuse",
       "notes": [],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

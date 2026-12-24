@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../knowledge/identifiers.js";
-import { BUDGET_TIERS, CONTENT_READINESS, PROJECT_TYPES } from "../knowledge/vocabulary.js";
+import { BUDGET_TIERS, CONTENT_READINESS, DESIGN_CHARACTERS, PROJECT_TYPES } from "../knowledge/vocabulary.js";
 import { credentialIssues, FIELD_NAME, findCredential } from "./credentials.js";
 
 /** Most items a brief list (features, KPIs, regions, competitors, mustUse, locales) may hold. */
@@ -172,6 +172,17 @@ const LocaleSchema = safeString(z.string().trim().min(2), MAX_STRING_LENGTH).tra
   return z.NEVER;
 });
 
+const COLOR_MESSAGE = 'must be a colour as "#rrggbb" or "#rgb", in quotes (in YAML an unquoted # starts a comment)';
+/**
+ * A colour as brand guidelines give it for the web: "#7A1F3D" or "#abc", kept as "#7a1f3d". Another form (rgb(), a name, a
+ * Pantone or CMYK value, one with transparency) is refused, so that whoever writes the brief converts it and sees the result.
+ */
+const ColorSchema = z
+  .string(COLOR_MESSAGE)
+  .trim()
+  .regex(/^#(?:[0-9a-f]{3}){1,2}$/i, COLOR_MESSAGE)
+  .overwrite((value) => value.toLowerCase().replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3"));
+
 /**
  * The minimal project brief (NEXORA principle: minimal project intake).
  *
@@ -247,6 +258,15 @@ export const ProjectBriefSchema = z
          * changes nothing else in the plan.
          */
         images: z.enum(CONTENT_READINESS).optional(),
+      })
+      .strict()
+      .optional(),
+    /** What the design starts from. Without it the kind of site decides; the client approves the design in either case. */
+    design: z
+      .object({
+        character: z.enum(DESIGN_CHARACTERS).optional(),
+        /** The main colour of the brand: buttons and coloured sections. */
+        primaryColor: ColorSchema.optional(),
       })
       .strict()
       .optional(),

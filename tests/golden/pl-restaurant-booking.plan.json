@@ -43,9 +43,12 @@
       "logo": true,
       "content": "partial",
       "images": "ready"
+    },
+    "design": {
+      "character": "warm"
     }
   },
-  "briefDigest": "aa7490a0d04dcc161543d91b23238d874d1a3fd658770564d6e4ed42ef9f4c2f",
+  "briefDigest": "cb9f20658d7fdd03504468fca494b3bd60259e206238d38c3115dc518da93b37",
   "classification": {
     "type": "marketing-site",
     "confidence": 0.5,
@@ -145,11 +148,11 @@
       "assumption": "Website language(s): pl (first is primary), inferred from the brief."
     },
     {
-      "id": "brand-guidelines",
-      "field": "assets.brandGuidelines",
+      "id": "brand-colors",
+      "field": "design.primaryColor",
       "severity": "optional",
-      "question": "Are there brand guidelines beyond the logo?",
-      "assumption": "Design tokens (palette, typography) are derived from the existing logo and approved by the client."
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\"), and are there brand guidelines?",
+      "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"warm\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
       "id": "content-completion",
@@ -166,7 +169,7 @@
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
-    "brand-guidelines: Design tokens (palette, typography) are derived from the existing logo and approved by the client.",
+    "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"warm\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval."
   ],
   "stack": {
@@ -198,6 +201,10 @@
     "commerceId": null,
     "hostingId": null,
     "runtime": "static"
+  },
+  "design": {
+    "character": "warm",
+    "primaryColor": null
   },
   "dependencies": [
     {
@@ -360,10 +367,10 @@
       "phase": "design-system",
       "mode": "configure",
       "notes": [
-        "Low budget: use a lean token set on top of an existing UI kit instead of a bespoke component library."
+        "Low budget: keep to a lean token set and plain shared components, without components made only for this client."
       ],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",
