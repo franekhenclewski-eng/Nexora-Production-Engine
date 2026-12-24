@@ -1,4 +1,5 @@
 ---
+import { ClientRouter, fade } from "astro:transitions";
 import Layout from "../layouts/Layout.astro";
 import { defaultLocale } from "../locales.ts";
 import good from "../planted/good.html?raw";
@@ -9,6 +10,11 @@ const color = "red";
 ---
 
 <Layout title="x" locale={defaultLocale}>
+  <ClientRouter />
+  <p transition:name="good-name">x</p>
+  <p transition:animate="slide">x</p>
+  <p transition:animate="none">x</p>
+  <p transition:animate={fade({ duration: "var(--transition-duration-page)" })}>x</p>
   <Fragment set:html={good + mistakes} />
   <i class={styles.planted}></i>
   <i class="scoped"></i>

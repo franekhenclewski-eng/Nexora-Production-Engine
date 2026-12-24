@@ -47,6 +47,75 @@
 .in-shadow {
   --shadow-raised: 0 1px 3px 0 rgb(200 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
 }
+.in-mixed-shadow {
+  text-shadow: 0 1px 3px color-mix(in oklab, var(--color-ink) 20%, transparent);
+}
+.in-vivid {
+  --color-vivid: oklch(0.9 0.15 70);
+}
+/* Not for older browsers: the value in @supports is a mistake too, or does not replace the one outside. */
+.in-both {
+  color: gold;
+}
+@supports (color: red) {
+  .in-both {
+    color: khaki;
+  }
+}
+.in-no-browser {
+  color: gold;
+}
+@supports not (color: red) {
+  .in-no-browser {
+    color: var(--color-ink);
+  }
+}
+@supports (color: red) {
+  .in-first {
+    color: var(--color-ink);
+  }
+}
+.in-first {
+  color: gold;
+}
+.in-important {
+  color: gold !important;
+}
+@supports (color: red) {
+  .in-important {
+    color: var(--color-ink);
+  }
+}
+section {
+  .in-section {
+    color: gold;
+  }
+}
+@supports (color: red) {
+  .in-section {
+    color: var(--color-ink);
+  }
+}
+.in-other-property {
+  color: gold;
+}
+@supports (color: red) {
+  .in-other-property {
+    fill: var(--color-ink);
+  }
+  .in-other-selector {
+    color: var(--color-ink);
+  }
+}
+/* Of the page transitions of Astro, a time that the site has chosen, and an animation that is not Astro's. */
+.in-transition {
+  animation-name: astroFadeOut;
+  animation-duration: 437ms;
+}
+.in-own-animation {
+  animation-name: appear;
+  animation-duration: 180ms;
+}
 /* Nothing in src/ uses this token, so Tailwind leaves it out. */
 .in-public {
   padding: var(--spacing-elsewhere, 51px);
@@ -137,6 +206,14 @@ html {
 @scope (.good-scope) to (.good-limit) {
   b {
     padding: var(--spacing-4);
+  }
+}
+.good-for-older-browsers {
+  color: gold;
+}
+@supports (color: red) {
+  .good-for-older-browsers {
+    color: var(--color-ink);
   }
 }
 @position-try --good-place {

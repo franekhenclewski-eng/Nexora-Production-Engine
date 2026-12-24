@@ -6,8 +6,11 @@
  *
  * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
  * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner. Rules for
- * print and for forced colours are free, and so are the colours of a mask, and the sides and the contrast of a text for screen
- * readers only.
+ * print and for forced colours are free, and so are the colours of a mask, the sides and the contrast of a text for screen
+ * readers only, a value for older browsers that the same selector replaces in an @supports, and the curve of fade() and slide()
+ * of Astro, with their times as long as the site sets none.
+ * A token with color(display-p3 ...) behind one with color-mix() is reported, because there the build keeps only its colour for
+ * older browsers, and every visitor sees that one. Write it with oklch().
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
  * script starts, what appears only after an action, some time after loading or in a window of another width, the size that a
  * browser gives a control, and a file that holds nothing but text, without a doctype.
@@ -19,26 +22,37 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { BrowserContext } from "playwright-core";
-import { askPage, launch } from "./responsive.ts";
+import { askPage, launch, openPage } from "./responsive.ts";
 
 const DESIGN = ["src/design/tokens.css", "src/design/brand.css"];
 
 type Token = [name: string, value: string];
+
+interface Given {
+  tokens: Token[];
+  /** What Tailwind's own reset declares, such as the size of <small>. */
+  reset: string;
+  /** The times and curves that fade() and slide() of Astro have of their own. */
+  transitions: string[];
+}
 
 /** Opens every page once. Returns a line for each finding, with the first page that shows it. */
 export async function checkDesign(origin: string, pages: readonly string[]): Promise<string[]> {
   const css = DESIGN.map((file) => readFileSync(file, "utf8")).join("\n").replace(/\/\*.*?\*\//gs, "");
   const tokens = [...css.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)].map(([, name = "", value = ""]): Token => [name, value.trim()]);
   if (tokens.length === 0) throw new Error(`${DESIGN.join(" and ")} declare nothing.`);
-  // What Tailwind's own reset declares, such as the size of <small>.
   const reset = readFileSync(createRequire(import.meta.url).resolve("tailwindcss/preflight.css"), "utf8");
+  // Only a project with Astro has this module.
+  const address = "astro/virtual-modules/transitions.js";
+  const effects: string = await import(address).then(({ fade, slide }) => JSON.stringify([fade(), slide()]), () => "");
+  const transitions = [...effects.matchAll(/"(?:duration|delay|easing)":(?:"([^"]*)"|(\d+))/g)].map(([, text, milliseconds]) => text ?? `${milliseconds}ms`);
   const found = new Map<string, string>();
   const browser = await launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     for (const page of pages) {
-      for (const finding of await inspectPage(context, origin + page, tokens, reset)) if (!found.has(finding)) found.set(finding, page);
+      for (const finding of await inspectPage(context, origin + page, { tokens, reset, transitions })) if (!found.has(finding)) found.set(finding, page);
     }
   } finally {
     await browser.close();
@@ -46,7 +60,7 @@ export async function checkDesign(origin: string, pages: readonly string[]): Pro
   return [...found].map(([finding, page]) => `${page}: ${finding}`);
 }
 
-async function inspectPage(context: BrowserContext, url: string, tokens: Token[], reset: string): Promise<string[]> {
+async function inspectPage(context: BrowserContext, url: string, given: Given): Promise<string[]> {
   const tab = await context.newPage();
   const missing = new Set<string>();
   // The browser shows a stylesheet that is not there as an empty one.
@@ -56,10 +70,8 @@ async function inspectPage(context: BrowserContext, url: string, tokens: Token[]
     }
   });
   try {
-    const status = (await tab.goto(url))?.status() ?? 200;
-    // The page for unknown addresses is a page of the site, too.
-    if (status >= 400 && status !== 404) throw new Error(`status ${status}`);
-    const findings = await askPage(tab, () => tab.evaluate(inspect, { tokens, reset }));
+    await openPage(tab, url);
+    const findings = await askPage(tab, () => tab.evaluate(inspect, given));
     return [...missing, ...findings];
   } catch (error) {
     return [`the page :: could not be read (${String(error).split("\n")[0]})`];
@@ -69,7 +81,7 @@ async function inspectPage(context: BrowserContext, url: string, tokens: Token[]
 }
 
 /** Runs in the page. */
-async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): Promise<string[]> {
+async function inspect({ tokens, reset, transitions }: Given): Promise<string[]> {
   // Such as the proof for a search engine that the site is yours. It is no page for visitors.
   if (!document.doctype && !document.querySelector("body *, link, style")) return [];
   // The framework may take over the page after it has loaded.
@@ -85,9 +97,12 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
     base: boolean;
     /** It has another value for the left than for the right. */
     sided: boolean;
+    important?: boolean;
+    /** The rules among which its own stands. */
+    list?: CSSRuleList;
   }
   const found = new Set<string>();
-  const declarations: Declaration[] = [];
+  let declarations: Declaration[] = [];
   const classes = new Set<string>();
   const known = new Set(tokens.map(([name]) => name));
 
@@ -120,12 +135,15 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
     const [first, second = first, third = first, fourth = second] = value.match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) ?? [];
     return property === "border-radius" ? first !== second || third !== fourth : second !== fourth;
   };
-  const readStyle = (style: CSSStyleDeclaration, where: string, base = false): void => {
+  const readStyle = (style: CSSStyleDeclaration, where: string, base = false, list?: CSSRuleList): void => {
     // Without addresses and texts, a semicolon ends a declaration.
     const text = style.cssText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()").replace(/\s+/g, " ");
     for (const declaration of text.split(";")) {
       const [, property, value = ""] = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important\s*)?$/s.exec(declaration) ?? [];
-      if (property !== undefined) declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value) });
+      if (property === undefined) continue;
+      // The page transitions of Astro name their animations astroFadeIn, astroSlideToLeft and the like.
+      if (style.getPropertyValue("animation-name").startsWith("astro") && /^[, ]*$/.test(transitions.reduce((rest, own) => rest.replaceAll(own, ""), value))) continue;
+      declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value), important: style.getPropertyPriority(property) !== "", list });
     }
   };
   const nameOf = (rule: CSSRule): string => {
@@ -150,10 +168,15 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
       const selectors = rule instanceof CSSStyleRule ? [rule.selectorText] : rule instanceof CSSScopeRule ? [rule.start, rule.end] : [];
       for (const [, name = ""] of selectors.join().matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\.|[\w-]|[^\0-\x7f])+)/gi)) classes.add(withoutEscapes(name));
       if (rule instanceof CSSMediaRule || rule instanceof CSSContainerRule) readCondition(rule instanceof CSSMediaRule ? "@media" : "@container", rule.conditionText);
-      if ("style" in rule && !elsewhere) readStyle(rule.style as CSSStyleDeclaration, nameOf(rule), base);
+      if ("style" in rule && !elsewhere) readStyle(rule.style as CSSStyleDeclaration, nameOf(rule), base, rules);
       if ("cssRules" in rule) {
         const leaves = rule instanceof CSSMediaRule && isElsewhere(rule.conditionText);
         readRules(rule.cssRules as CSSRuleList, base || (rule instanceof CSSLayerBlockRule && rule.name === "base"), elsewhere || leaves);
+      }
+      // A build writes a value for older browsers, and behind it the real one with the same selector in an @supports.
+      if (rule instanceof CSSSupportsRule && CSS.supports(rule.conditionText)) {
+        const real = declarations.filter(({ list }) => list === rule.cssRules);
+        declarations = declarations.filter((old) => old.list !== rules || !real.some(({ where, property, important }) => where === old.where && property === old.property && (important || !old.important)));
       }
     }
   };
@@ -230,8 +253,12 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   const literal = (property: string, value: string): string | undefined => {
     const ends = endsOf(property);
     const endsIn = (properties: RegExp): boolean => ends.some((end) => properties.test(end));
-    // Without a colour that cannot be seen.
-    const text = value.replace(RESERVE, (all, name: string) => (known.has(name) && declared.has(name) ? "var()" : all)).replace(/rgba\(0, 0, 0, 0\)|#0000(?:0000)?\b/g, " ");
+    const text = value
+      .replace(RESERVE, (all, name: string) => (known.has(name) && declared.has(name) ? "var()" : all))
+      // A colour that cannot be seen.
+      .replace(/rgba\(0, 0, 0, 0\)|#0000(?:0000)?\b/g, " ")
+      // The colour of shadow-ink is the token itself.
+      .replace(/color-mix\(in oklab, (var\(--[\w-]+\)) var\(--tw-[\w-]*alpha\), transparent\)/, "$1");
     const isFont = endsIn(/^font(?:-family|-size|-weight)?$/);
     // What a mask is painted with says what is seen, and is no colour.
     const isColoured = ends.some((end) => COLOURED.test(end) && !end.includes("mask"));
@@ -279,7 +306,7 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
   // What the sample shows when it has nothing of its own.
   frame.style.cssText = 'color: #01010101; font-family: "-"';
   const sample = frame.appendChild(document.createElement("i"));
-  /** A build also writes a colour in another notation, for older browsers. Rounded, each part can differ by one or two. */
+  /** A build writes a colour in another notation. Rounded, each part can differ by one or two. */
   const isNear = (one: string, other: string): boolean => {
     const colour = paint(other);
     return paint(one).every((part, index) => Math.abs(part - (colour[index] ?? 0)) <= 2);
@@ -290,23 +317,23 @@ async function inspect({ tokens, reset }: { tokens: Token[]; reset: string }): P
       value.replace(/(?<![\w#.])(\d*\.?\d+)(ms\b)?/g, (_, number: string, isTime?: string) => (isTime ? `${Number(number) / 1000}s` : String(Number(number)))).replace(/["'\s]/g, "");
     if (plain(one) === plain(other)) return true;
     if ([one, other].every((value) => !value.includes("var(") && CSS.supports("color", value))) return isNear(one, other);
-    // Values with colours in them.
+    // Values with colours in them, as they look in the end.
     const COLOUR = /\b(?:rgba?|(?:ok)?lab|(?:ok)?lch|color)\([^()]*\)/g;
     return ["box-shadow", "background-image"].some((property) => {
       const [first = "", second = ""] = [one, other].map((value) => {
         sample.style.cssText = "";
         sample.style.setProperty(property, value);
-        return sample.style.getPropertyValue(property);
+        return getComputedStyle(sample).getPropertyValue(property);
       });
       const colours = second.match(COLOUR) ?? [];
-      return first !== "" && first.replace(COLOUR, "#") === second.replace(COLOUR, "#") && (first.match(COLOUR) ?? []).every((colour, index) => isNear(colour, colours[index] ?? ""));
+      return !/^(?:none)?$/.test(first) && first.replace(COLOUR, "#") === second.replace(COLOUR, "#") && (first.match(COLOUR) ?? []).every((colour, index) => isNear(colour, colours[index] ?? ""));
     });
   };
-  /** Tailwind writes a shadow out, with a variable around its colour. */
+  /** Tailwind writes a shadow out, with a variable around its colour, and as a filter each part of it on its own. */
   const isShadowToken = ({ property, value }: Declaration): boolean => {
-    if (!/^(?:--tw-(?:inset-)?shadow|text-shadow)$/.test(property)) return false;
-    const plain = value.replace(/var\(--tw-[\w-]+, ?((?:[^()]|\([^()]*\))*)\)/g, "$1");
-    return tokens.some(([, token]) => isSame(token, plain));
+    if (!/^(?:--tw-(?:(?:inset-)?shadow|drop-shadow-size)|text-shadow)$/.test(property)) return false;
+    const shadow = value.replace(/\) drop-shadow\(/g, ", ").replace(/^drop-shadow\((.*)\)$/, "$1");
+    return tokens.some(([, token]) => isSame(token, shadow));
   };
 
   /** Colours and typefaces, as the browser writes them, that need no further finding: those of the tokens, and those already found. */

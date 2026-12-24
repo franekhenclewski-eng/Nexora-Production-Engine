@@ -43,11 +43,17 @@ async function measureAt(context: BrowserContext, url: string, width: number): P
   const tab = await context.newPage();
   try {
     await tab.setViewportSize({ width, height: 900 });
-    await tab.goto(url);
+    await openPage(tab, url);
     return await askPage(tab, () => tab.evaluate(measure));
   } finally {
     await tab.close();
   }
+}
+
+/** The page for unknown addresses, with the status 404, is a page of the site, too. Any other error is none. */
+export async function openPage(tab: Page, url: string): Promise<void> {
+  const status = (await tab.goto(url))?.status() ?? 200;
+  if (status >= 400 && status !== 404) throw new Error(`status ${status}`);
 }
 
 /** The answer of the page to a question, such as evaluate(), within a limit of time. */

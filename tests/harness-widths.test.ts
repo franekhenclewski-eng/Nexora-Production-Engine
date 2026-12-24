@@ -7,14 +7,20 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 // How templates/common/harness/responsive.ts asks the browser, with a stand-in for Playwright. What it measures is tried in
 // a real browser by `npm run check:projects`.
 let folder = "";
-/** "/left" is left four times during the measurement, "/gone" loses its tab. */
+/**
+ * "/left" is left four times during the measurement, "/gone" loses its tab. "/broken" is answered with an error, and "/unknown"
+ * is the page for unknown addresses.
+ */
 const PLAYWRIGHT = `
   export const asked = {};
   const newPage = async () => {
     let page, closed = false;
     return {
       setViewportSize: async () => {},
-      goto: async (url) => { page = new URL(url).pathname; },
+      goto: async (url) => {
+        page = new URL(url).pathname;
+        return { status: () => ({ "/broken": 500, "/unknown": 404 })[page] ?? 200 };
+      },
       waitForLoadState: async () => {},
       isClosed: () => closed,
       close: async () => { closed = true; },
@@ -31,7 +37,7 @@ const PLAYWRIGHT = `
 const TRY = `
   import { asked } from "playwright-core";
   import { checkPages } from "./harness/responsive.ts";
-  console.log(JSON.stringify({ problems: await checkPages("http://127.0.0.1", ["/good", "/left", "/gone"]), asked }));
+  console.log(JSON.stringify({ problems: await checkPages("http://127.0.0.1", ["/good", "/left", "/gone", "/broken", "/unknown"]), asked }));
   process.exit();`;
 
 beforeEach(() => {
@@ -45,12 +51,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-it("measures again a page that was left during the measurement, but asks no closed tab", { timeout: 60_000 }, () => {
+it("measures again a page that was left during the measurement, but asks no closed tab and no page that is an error", { timeout: 60_000 }, () => {
   const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
   expect(stderr).not.toContain("Error");
   expect(JSON.parse(stdout)).toEqual({
-    problems: ["/gone: could not be measured (Error: left)"],
+    problems: ["/gone: could not be measured (Error: left)", "/broken: could not be measured (Error: status 500)"],
     // At four widths; the first failure ends the check of a page.
-    asked: { "/good": 4, "/left": 20, "/gone": 1 },
+    asked: { "/good": 4, "/left": 20, "/gone": 1, "/unknown": 4 },
   });
 });

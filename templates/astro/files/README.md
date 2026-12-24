@@ -45,7 +45,8 @@ the built site:
   so are a class without a rule, a style that names left or right instead of start or end, and a text with too little
   contrast on its ground. The message names the page, the class or element and the value. `harness/design.ts` begins with
   what this check allows and what it does not see, such as pictures, and what appears only after a click or some time after
-  loading.
+  loading. The page transitions of Astro may keep their own times and curve; another time comes from `src/design/`, as in
+  `fade({ duration: "var(--transition-duration-page)" })`.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
