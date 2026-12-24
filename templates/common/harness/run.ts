@@ -103,9 +103,20 @@ await check(
   },
   ["build"],
 );
+await check(
+  "design",
+  async () => {
+    if (!site) throw new Error("The built site did not start, so no page was read.");
+    if (pages.length === 0) throw new Error("No page was found, so none was read.");
+    const { checkDesign } = await import("./design.ts");
+    const problems = await checkDesign(site.origin, pages);
+    return { passed: problems.length === 0, details: problems };
+  },
+  ["build"],
+);
 
 const status = results.every((result) => result.status === "passed") ? "passed" : "failed";
-const result = { schemaVersion: 1, status, startedAt, node: process.version, checks: results };
+const result = { schemaVersion: 2, status, startedAt, node: process.version, checks: results };
 writeFileSync(`${FOLDER}/result.json`, `${JSON.stringify(result, null, 2)}\n`);
 finished = true;
 // Said, not left to the event loop: the server of the site would keep the process alive.

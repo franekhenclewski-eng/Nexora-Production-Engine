@@ -9,21 +9,25 @@ frameworks and readable by a program. The full quality automation is Stage III.
 ## Decision
 - One harness, the same code in every project, started with `npm run verify`. Only one file differs per framework: how the
   built site is started and which pages it has.
-- **Checks:** project (no secret, no `.env` in Git), types, lint, unit tests, build, links and responsive. The generator adds the
-  clean install. Types and lint are included because a build can pass with type errors.
+- **Checks:** project (no secret, no `.env` in Git), types, lint, unit tests, build, links, responsive and design (added on
+  2026-12-24, [ADR-0008](0008-design-system-of-a-project.md)). The generator adds the clean install. Types and lint are
+  included because a build can pass with type errors.
 - **Links:** every internal link, asset and `#` target of the built and running site is followed. Links to other sites are listed,
   never opened, so a foreign server cannot fail a project.
 - **Responsive:** the site must not be wider than the window at 360, 768, 1024 and 1440 px, the widths of the
   `responsive-implementation` workflow, measured in a real browser through `playwright-core`. Each page also needs a viewport
   declaration, a title and a language.
-- **Honest results:** without a browser the check fails; it is not skipped. A check is skipped only when the one it needs has
-  failed, and the harness then fails as well.
+- **Design** (added on 2026-12-24): every visual value that the built pages show has to come from `src/design/`, and every
+  text needs enough contrast on its ground, read in the same browser. The head of `harness/design.ts` says what the check
+  allows and what it does not see.
+- **Honest results:** without a browser the last two checks fail; they are not skipped. A check is skipped only when the
+  one it needs has failed, and the harness then fails as well.
 - **Result:** `.harness/result.json` with each check's id, status, duration and details. The generator trusts it only when every
-  check is present and passed and the exit code agrees.
+  check is present and passed and the exit code agrees. A new check raises the `schemaVersion` of the result: 2 since `design`.
 
 ## Consequences
 + A project is qualified in the same way whatever its framework, and Stage III can extend one harness.
 + `playwright-core` is one package without an install script, and the browser suite of Stage III builds on the same library.
 − Every machine and CI that qualifies a project needs a browser.
 − A page that a server makes for each request is checked only when another page leads to it; no list names such pages.
-− The check sees a page as it loads: no menus, dialogs or clipped content. That is Stage III.
+− The checks see a page as it loads: no menus, dialogs or clipped content. That is Stage III.

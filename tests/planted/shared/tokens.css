@@ -1,0 +1,32 @@
+
+/* Of the trial: tokens of kinds that this file does not have yet. They are declared, so their use is no mistake. */
+@theme {
+  --color-tinted: oklch(0.93 0.02 250);
+  --shadow-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --ease-soft: cubic-bezier(0.2,0,0,1);
+  --transition-duration-quick: 150ms;
+  --opacity-dim: 0.85;
+  --tracking-wide: 0.025em;
+  --leading-loose: 1.80;
+  --text-hero: 2.50rem;
+  --background-image-fade: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.1),
+    transparent
+  );
+  --aspect-photo: 3 / 2;
+  --blur-soft: 4px;
+  /* As a framework that loads a font gives it: by a variable. */
+  --clip-path-tag: polygon(
+    0 0,
+    100% 0,
+    95% 100%
+  );
+  --font-loaded: var(--font-of-framework);
+  --animate-appear: appear 0.2s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

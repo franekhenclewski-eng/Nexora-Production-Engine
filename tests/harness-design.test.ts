@@ -1,0 +1,105 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SCAFFOLDS } from "../src/generator/scaffold.js";
+import { EXPECTED } from "./planted/expected.js";
+import { misreported, plant } from "./planted/trial.js";
+
+// How templates/common/harness/design.ts asks the browser, with a stand-in for Playwright, and the planting of mistakes. What
+// the check finds in a real browser is tried by `npm run check:projects`.
+let folder = "";
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "design-"));
+});
+afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+describe("the check of the design", { timeout: 60_000 }, () => {
+  /** Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. */
+  const PLAYWRIGHT = `
+    export const seen = { asked: {}, tokens: [], reset: "", closed: 0 };
+    const newPage = async () => {
+      let page, closed = false;
+      return {
+        goto: async (url) => { page = new URL(url).pathname; },
+        waitForLoadState: async () => {},
+        isClosed: () => closed,
+        close: async () => { closed = true; seen.closed += 1; },
+        evaluate: async (question, { tokens, reset }) => {
+          seen.asked[page] = (seen.asked[page] ?? 0) + 1;
+          Object.assign(seen, { tokens, reset });
+          if (page === "/gone") closed = true;
+          if (page === "/gone" || (page === "/second" && seen.asked[page] === 1)) throw new Error("left");
+          return page === "/second" ? ["everywhere", "only here"] : ["everywhere"];
+        },
+      };
+    };
+    const context = { route: async () => {}, newPage };
+    export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`;
+  const TRY = `
+    import { seen } from "playwright-core";
+    import { checkDesign } from "./harness/design.ts";
+    const findings = await checkDesign("http://127.0.0.1", ["/first", "/second", "/gone"]).catch(String);
+    console.log(JSON.stringify({ findings, ...seen }));
+    process.exit();`;
+  const check = (tokens: string, brand: string): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
+    for (const name of ["harness", "src/design", "node_modules/playwright-core", "node_modules/tailwindcss"]) mkdirSync(join(folder, name), { recursive: true });
+    for (const name of ["design", "responsive"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
+    const files = {
+      "package.json": `{ "type": "module" }`,
+      "node_modules/playwright-core/package.json": `{ "type": "module", "exports": "./index.js" }`,
+      "node_modules/playwright-core/index.js": PLAYWRIGHT,
+      "node_modules/tailwindcss/package.json": `{ "name": "tailwindcss" }`,
+      "node_modules/tailwindcss/preflight.css": "small { font-size: 80%; }",
+      "src/design/tokens.css": tokens,
+      "src/design/brand.css": brand,
+      "try.js": TRY,
+    };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
+    const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
+    expect(stderr).not.toContain("Error");
+    return JSON.parse(stdout) as ReturnType<typeof check>;
+  };
+
+  it("reports a mistake once, with the first page that shows it, and a page that cannot be read", () => {
+    const { findings, asked, closed } = check("@theme { --spacing-4: 1rem; }", "");
+    expect(findings).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)"]);
+    // A page that was left while it was read is read again, but no closed tab is asked.
+    expect(asked).toEqual({ "/first": 1, "/second": 2, "/gone": 1 });
+    expect(closed).toBe(3);
+  });
+
+  it("compares with the values of both files, without what is only in a comment", () => {
+    const { tokens, reset } = check("/* --color-old: red; */\n@theme {\n  --spacing-4: 1rem;\n  --shadow-card:\n    0 1px 2px red,\n    0 2px 4px red\n}", "@theme { --color-ink: #123456; }");
+    expect(tokens).toEqual([["--spacing-4", "1rem"], ["--shadow-card", "0 1px 2px red,\n    0 2px 4px red"], ["--color-ink", "#123456"]]);
+    expect(reset).toContain("small");
+  });
+
+  it("does not pass when the design system declares nothing", () => {
+    expect(check("", "/* nothing */").findings).toBe("Error: src/design/tokens.css and src/design/brand.css declare nothing.");
+  });
+});
+
+describe("the planted mistakes", () => {
+  const styles = () => join(folder, "src/design/design.css");
+  beforeEach(() => cpSync("templates/common/src/design", join(folder, "src/design"), { recursive: true }));
+
+  it.each(SCAFFOLDS.map(({ id }) => id))("have a place in a project of %s", (framework) => {
+    plant(folder, framework);
+    expect(readFileSync(styles(), "utf8")).toContain('@import "./brand.css";\n@import "../planted/global.css";\n');
+  });
+
+  it("are refused when design.css does not import brand.css in the line that they follow", () => {
+    writeFileSync(styles(), readFileSync(styles(), "utf8").replace('@import "./brand.css";', "@import './brand.css';"));
+    expect(() => plant(folder, "astro")).toThrow('holds the line @import "./brand.css"; 0 times');
+  });
+
+  it("count only when each is reported once, and nothing else is", () => {
+    const findings = EXPECTED.map(([mark, reason]) => `${mark} :: ${reason}`);
+    expect(misreported(findings)).toEqual([]);
+    expect(misreported(findings.slice(1))).toEqual([expect.stringMatching(/^reported 0 times: /)]);
+    expect(misreported([...findings, "/: <i> :: something else"])).toEqual(["reported by mistake: /: <i> :: something else"]);
+    expect(misreported([...findings, findings[0] ?? ""])).toEqual([expect.stringMatching(/^reported 2 times: /)]);
+  });
+});

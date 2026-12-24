@@ -1,0 +1,23 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { defaultLocale } from "../locales.ts";
+import good from "../planted/good.html?raw";
+import mistakes from "../planted/mistakes.html?raw";
+import styles from "../planted/module.module.css";
+
+const color = "red";
+---
+
+<Layout title="x" locale={defaultLocale}>
+  <Fragment set:html={good + mistakes} />
+  <i class={styles.planted}></i>
+  <i class="scoped"></i>
+  <i class={`text-${color}-500`}></i>
+  <i style={{ marginTop: "24px" }}></i>
+</Layout>
+
+<style>
+  .scoped {
+    padding-top: 25px;
+  }
+</style>

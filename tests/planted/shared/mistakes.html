@@ -1,0 +1,94 @@
+<!-- Every line is one mistake, and expected.ts names what the check has to say about it. -->
+<!-- A class with a value in brackets -->
+<i class="bg-[#fe0102]"></i>
+<i class="bg-primary/50"></i>
+<i class="p-[13px]"></i>
+<i class="px-[10%]"></i>
+<i class="gap-[10%]"></i>
+<i class="mb-[10%]"></i>
+<i class="mt-[calc(var(--spacing-4)*1.7)]"></i>
+<i class="w-[calc(var(--spacing-4)*7)]"></i>
+<i class="w-[372px]"></i>
+<i class="w-[37%]"></i>
+<i class="h-[43vw]"></i>
+<i class="grid-cols-[1.7fr_1fr]"></i>
+<i class="scale-[2]"></i>
+<i class="rotate-[7deg]"></i>
+<i class="text-[15px]"></i>
+<i class="[font-size:larger]"></i>
+<i class="font-[650]"></i>
+<i class="font-[Georgia]"></i>
+<i class="leading-[1.5]"></i>
+<i class="[line-height:2]"></i>
+<i class="[outline-width:thin]"></i>
+<i class="rounded-[7px]"></i>
+<i class="shadow-[0_2px_4px_red]"></i>
+<i class="[--mine:0.4] opacity-(--mine)"></i>
+<!-- A class of Tailwind that needs no token -->
+<i class="border-3"></i>
+<i class="opacity-45"></i>
+<i class="duration-2000"></i>
+<i class="brightness-125"></i>
+<!-- In a state, and at a width -->
+<i class="hover:p-[19px]"></i>
+<i class="min-[713px]:p-4"></i>
+<i class="@min-[333px]:p-4"></i>
+<!-- A token of another kind, one of another value, and none at all -->
+<i class="p-(--text-3xl)"></i>
+<i class="text-(length:--spacing-4)"></i>
+<i class="rounded-(--spacing-3)"></i>
+<i class="m-(--radius-card)"></i>
+<i class="py-(--color-ink)"></i>
+<i class="font-(family-name:--font-weight-heading)"></i>
+<i class="font-(--font-heading)"></i>
+<i class="text-(length:--text-sm--line-height)"></i>
+<i class="[--color-ink:#123456] text-ink"></i>
+<i class="bg-(--color-nope)"></i>
+<!-- A class without a rule -->
+<i class="bg-white"></i>
+<i class="button-large"></i>
+<!-- A side -->
+<i class="pl-4"></i>
+<i class="-left-2"></i>
+<i class="border-r border-line"></i>
+<i class="rounded-l-card"></i>
+<i class="text-left"></i>
+<i class="[inset:0_auto_0_0]"></i>
+<!-- A text that cannot be read -->
+<p class="bg-surface text-line">x</p>
+<input class="bg-surface text-line" aria-label="x" value="x" />
+<textarea class="bg-surface placeholder:text-line" aria-label="x" placeholder="x"></textarea>
+<details><summary>x</summary><em class="bg-surface text-line">x</em></details>
+<div class="bg-linear-to-r from-ink to-ink"><strong class="bg-surface text-line">x</strong></div>
+<!-- What the browser chooses -->
+<progress aria-label="x"></progress>
+<mark class="text-ink">x</mark>
+<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><path d="M0 0h9v9z"></path></svg>
+<!-- Attributes -->
+<i style="padding: 21px"></i>
+<i style="background: url(/favicon.svg) orchid"></i>
+<i class="in-stylesheet"></i>
+<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><path fill="#fe0506" stroke="tomato" d="M0 0h9v9z"></path></svg>
+<table bgcolor="#fe0708"></table>
+<font></font>
+<style media="(min-width: 714px)"></style>
+<!-- A script -->
+<i id="by-style"></i>
+<i id="by-class"></i>
+<i id="by-sheet"></i>
+<b id="by-animation"></b>
+<span id="by-shadow"></span>
+<script>
+  addEventListener("load", () => {
+    const get = (id) => document.getElementById(id);
+    get("by-style").style.color = "teal";
+    // As a framework that takes over the page when the browser has time.
+    requestIdleCallback(() => (get("by-class").className = "text-red-600"));
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("#by-sheet { color: navy }");
+    document.adoptedStyleSheets.push(sheet);
+    get("by-animation").animate([{ color: "purple" }, { color: "purple" }], 1e9);
+    get("by-shadow").attachShadow({ mode: "open" }).innerHTML = "<style>i { margin: 22px }</style>";
+  });
+</script>
+<link rel="stylesheet" href="https://example.com/other.css" />

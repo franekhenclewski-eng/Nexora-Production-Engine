@@ -29,12 +29,12 @@ console.log("harness started", print);
 writeFileSync(".harness/build.log", print);
 if (hang) setTimeout(() => {}, 300_000);
 else {
-  const checks = ["project", "types", "lint", "test", "build", "links", "responsive"].map((id) => {
-    const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "responsive"].includes(id) ? "skipped" : "passed";
+  const checks = ["project", "types", "lint", "test", "build", "links", "responsive", "design"].map((id) => {
+    const status = fail.includes(id) ? "failed" : fail.includes("build") && ["links", "responsive", "design"].includes(id) ? "skipped" : "passed";
     return { id, status, durationMs: 5, details: status === "passed" ? [] : [id + " says no " + print], ...(id === "build" && { log: ".harness/build.log" }) };
   });
   const status = checks.every((check) => check.status === "passed") ? "passed" : "failed";
-  const own = JSON.stringify({ schemaVersion: 1, status, startedAt: new Date().toISOString(), node: process.version, checks });
+  const own = JSON.stringify({ schemaVersion: 2, status, startedAt: new Date().toISOString(), node: process.version, checks });
   if (result !== null) writeFileSync(".harness/result.json", own);
   process.exit(status === "passed" ? 0 : 1);
 }

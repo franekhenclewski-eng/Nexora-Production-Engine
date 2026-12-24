@@ -6,7 +6,8 @@
  *
  * A ready plan becomes a project of which the install and every check passed, with one commit and a clean Git status, that
  * holds no path of the engine. A blocked plan becomes nothing. One project of each variant is also cloned, and works there
- * without the original. CI runs one part for each framework (job generated-projects).
+ * without the original; mistakes planted in the clone have to be found. CI runs one part for each framework (job
+ * generated-projects).
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +21,7 @@ import { GenerationResultSchema, PROJECT_CHECKS } from "../src/generator/result.
 import type { GenerationResult } from "../src/generator/result.js";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
 import type { ProjectPlan } from "../src/types.js";
+import { misreported, plant, RUN_DESIGN } from "./planted/trial.js";
 
 const ROOT = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 const CLI = join(ROOT, "dist/cli.js");
@@ -177,7 +179,19 @@ function checkClone(project: string, clone: string, variant: string): string[] {
     const started = run(process.execPath, ["--input-type=module", "--eval", PAGES], clone);
     if (started.stdout.trim() !== "true") return [`a folder dist/client hides the pages from the checks:\n${lastLines(started.output)}`];
   }
-  return [];
+  return tryDesign(clone, variant.split(" ")[0] ?? "");
+}
+
+/** Plants the mistakes of tests/planted/ in the clone, which has passed the check without them. Last: they stay in it. */
+function tryDesign(clone: string, framework: string): string[] {
+  plant(clone, framework);
+  const built = run("npm", ["run", "build"], clone);
+  if (built.status !== 0) return [`the planted project cannot be built:\n${lastLines(built.output)}`];
+  const { status, stdout, output } = run(process.execPath, ["--input-type=module", "--eval", RUN_DESIGN], clone);
+  if (status !== 0) return [`the check of the design ended with ${status} on the planted project:\n${lastLines(output)}`];
+  // Next.js prints a line of its own before it.
+  const wrong = misreported(JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as string[]);
+  return wrong.length === 0 ? [] : [`the check of the design did not report exactly the planted mistakes:\n${wrong.join("\n")}`];
 }
 
 const briefs = [

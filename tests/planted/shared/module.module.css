@@ -1,0 +1,9 @@
+.planted {
+  gap: 23px;
+  width: var(--good-share);
+}
+@property --good-share {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 50%;
+}

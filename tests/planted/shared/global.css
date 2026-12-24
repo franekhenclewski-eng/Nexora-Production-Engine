@@ -1,0 +1,91 @@
+/* Mistakes in a stylesheet of the site. design.css of the planted project imports it. */
+.in-stylesheet {
+  border: 1px dashed gold;
+  &:hover {
+    padding: 14px;
+  }
+}
+.in-apply {
+  @apply p-[17px];
+}
+.in-alpha {
+  color: --alpha(var(--color-ink) / 40%);
+}
+.in-variable {
+  color: var(--color-missing);
+}
+.in-shorthand {
+  margin: 0 var(--spacing-2) 0 0;
+}
+.in-theme {
+  background-color: var(--color-stray);
+}
+@media (max-width: 777px) {
+  .in-media {
+    padding: var(--spacing-4);
+  }
+}
+@keyframes in-keyframes {
+  from {
+    background-color: khaki;
+  }
+}
+@layer base {
+  h6 {
+    letter-spacing: 3px;
+  }
+}
+/* Tokens belong in tokens.css and brand.css. */
+@theme {
+  --color-stray: #fe0910;
+  --radius-card: 5px;
+}
+
+/* And what is no mistake. */
+@font-face {
+  font-family: Planted;
+  src: local("Planted");
+  font-weight: 400 700;
+}
+.good-rules {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto;
+  aspect-ratio: 16 / 9;
+  background-image: url("/favicon.svg");
+  background-size: 50% auto;
+  background-position: 37% 20%;
+  mask-image: linear-gradient(black, transparent);
+  padding: var(--spacing-4) calc(var(--spacing-4) * -1 + var(--spacing-6));
+  height: calc(100dvh - var(--spacing-12));
+  border-block-end: 1px solid var(--color-line);
+  content: "x; color: red";
+  --good-picture: url(/13px-red.svg);
+  list-style-image: var(--good-picture);
+  --good-left: var(--spacing-4);
+  --good-loop: var(--good-circle);
+  --good-circle: var(--good-loop);
+  margin-block: var(--good-circle);
+  font-size: 100%;
+}
+.font-of-framework {
+  --font-of-framework: "Loaded", "Loaded Fallback";
+}
+.font-of-framework-in-class {
+  font-family: Loaded, "Loaded Fallback";
+}
+@media print {
+  .good-rules {
+    color: black;
+    padding: 12pt;
+  }
+}
+@media (forced-colors: active) {
+  .good-rules {
+    border-color: ButtonText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .good-rules {
+    transition: none;
+  }
+}

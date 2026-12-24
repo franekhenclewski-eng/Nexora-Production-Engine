@@ -25,7 +25,7 @@ Then start a branch, change something, and run `npm run verify` before you push.
 | `node build` | With a server (`adapter-node` in `vite.config.ts`): starts the last build; `HOST` and `PORT` set where it listens, `ORIGIN` the address of the site. It does not read `.env`; `npm run preview` does |
 | `npm run verify` | All checks; the result is in `.harness/result.json` |
 | `npm run types`, `npm run lint`, `npm test` | One check on its own |
-| `npm run harness:browser` | Downloads the browser for the width check |
+| `npm run harness:browser` | Downloads the browser that opens the pages for `npm run verify` |
 
 `npm run verify` looks for committed secrets, checks types, code style and unit tests, and builds the site. Then it checks
 the built site:
@@ -34,9 +34,15 @@ the built site:
   addresses. The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to
   other sites are listed, never opened. A link to an address of this computer (`localhost`) is an error.
 - It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides it,
-  and every page needs a viewport declaration, a title and a language. This check uses the program file named in
-  `HARNESS_BROWSER`, else the browser of `harness:browser`, else an installed Chrome or Edge. Without any browser it fails.
-  A page that a server makes for each request is checked only when another page leads to it.
+  and every page needs a viewport declaration, a title and a language.
+- It reads the styles of every page. A colour, size, font or duration that `src/design/` does not declare is an error, and
+  so are a class without a rule, a style that names left or right instead of start or end, and a text with too little
+  contrast on its ground. The message names the page, the class or element and the value. `harness/design.ts` begins with
+  what this check allows and what it does not see, such as pictures and what appears only after a click.
+
+The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
+installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
+another page leads to it.
 
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
 path is not supported.
@@ -63,8 +69,10 @@ The colours, fonts, larger text sizes and corners of this site stand in `src/des
 widths and line heights are in `tokens.css`, the styles of plain elements in `design.css`. Pages use the names of these values
 and hold none: `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a
 section. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7`
-does nothing, and nothing says so. A class that brings its own value, such as `border-8`, `underline-offset-4` or `p-[7px]`,
-still works: do not use it for the look, as a change in `src/design/` does not reach it.
+does nothing. A class that brings its own value, such as `border-8`, `underline-offset-4` or `p-[7px]`, still works, but a
+change in `src/design/` does not reach it. `npm run verify` reports both. Declare a value that is missing in `brand.css` or
+`tokens.css`, even when only one place needs it. A new colour, or a value of a new kind such as a duration, also needs a
+line in `tests/design.test.ts`.
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.

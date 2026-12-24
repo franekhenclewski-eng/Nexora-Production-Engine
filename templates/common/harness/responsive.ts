@@ -44,22 +44,27 @@ async function measureAt(context: BrowserContext, url: string, width: number): P
   try {
     await tab.setViewportSize({ width, height: 900 });
     await tab.goto(url);
-    return await Promise.race([tryToMeasure(tab), tooLong()]);
+    return await askPage(tab, () => tab.evaluate(measure));
   } finally {
     await tab.close();
   }
 }
 
-/** Tries again after a failure: a page that sends its visitors on by script can be left during the measurement. */
-async function tryToMeasure(tab: Page, attempts = 5): Promise<Measurement> {
+/** The answer of the page to a question, such as evaluate(), within a limit of time. */
+export async function askPage<Answer>(tab: Page, question: () => Promise<Answer>): Promise<Answer> {
+  return Promise.race([tryToAsk(tab, question), tooLong()]);
+}
+
+/** Tries again after a failure: a page that sends its visitors on by script can be left while it answers. */
+async function tryToAsk<Answer>(tab: Page, question: () => Promise<Answer>, attempts = 5): Promise<Answer> {
   try {
     // evaluate() does not wait for the page to which this one has sent its visitor: that one can still be loading.
     await tab.waitForLoadState();
-    return await tab.evaluate(measure);
+    return await question();
   } catch (error) {
     if (attempts === 1 || tab.isClosed()) throw error;
     await sleep(200);
-    return tryToMeasure(tab, attempts - 1);
+    return tryToAsk(tab, question, attempts - 1);
   }
 }
 
@@ -74,7 +79,7 @@ const HIDDEN =
   "the window into a container of its own with position: relative and overflow-x: clip";
 
 /** The browser of HARNESS_BROWSER; without it Playwright's own, then an installed Chrome or Edge. */
-async function launch(): Promise<Browser> {
+export async function launch(): Promise<Browser> {
   const executablePath = process.env.HARNESS_BROWSER;
   const choices: LaunchOptions[] = executablePath ? [{ executablePath }] : [{}, { channel: "chrome" }, { channel: "msedge" }];
   const reasons: string[] = [];

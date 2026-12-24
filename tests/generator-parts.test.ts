@@ -303,7 +303,7 @@ describe("the metadata of a project", () => {
 });
 
 describe("the result of the harness", () => {
-  const passed = { schemaVersion: 1, status: "passed", startedAt: "2026-12-23T10:00:00.000Z", node: "v24.22.3", checks: HARNESS_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1, details: [] as string[] })) };
+  const passed = { schemaVersion: 2, status: "passed", startedAt: "2026-12-23T10:00:00.000Z", node: "v24.22.3", checks: HARNESS_CHECKS.map((id) => ({ id, status: "passed", durationMs: 1, details: [] as string[] })) };
   const problems = (value: unknown): string[] => {
     const result = HarnessResultSchema.safeParse(value);
     return result.success ? [] : result.error.issues.map(({ path }) => path.join("."));
@@ -318,6 +318,13 @@ describe("the result of the harness", () => {
     expect(problems({ ...passed, checks: [{ ...passed.checks[0], id: "install" }, ...passed.checks.slice(1)] })).toEqual(["checks.0.id"]);
   });
 
+  it("of version 1, which had no check of the design, is refused at its version", () => {
+    const old = { ...passed, schemaVersion: 1 };
+    expect(problems(old)).toEqual(["schemaVersion"]);
+    // As the harness of an older project writes it.
+    expect(problems({ ...old, checks: passed.checks.filter(({ id }) => id !== "design") })).toContain("schemaVersion");
+  });
+
   it("is refused for the number of its checks before these are judged one by one", () => {
     expect(readHarnessResult(JSON.stringify({ ...passed, checks: Array.from({ length: 1000 }, () => ({})) }), 0)).toEqual({ ok: false, problems: [`checks: must hold each of these once: ${HARNESS_CHECKS.join(", ")}`] });
   });
@@ -330,7 +337,7 @@ describe("the result of the harness", () => {
 
   it("agrees with its checks: a skipped one has not passed", () => {
     for (const status of ["failed", "skipped"]) {
-      const checks = [...passed.checks.slice(0, 6), { ...passed.checks[6], status }];
+      const checks = [...passed.checks.slice(0, -1), { ...passed.checks.at(-1), status }];
       expect(problems({ ...passed, checks })).toEqual(["status"]);
       expect(problems({ ...passed, checks, status: "failed" })).toEqual([]);
     }
@@ -352,7 +359,7 @@ describe("the result of the harness", () => {
     expect(readHarnessResult(JSON.stringify(failed), 1)).toMatchObject({ ok: true });
     for (const code of [1, 3, null]) expect(readHarnessResult(JSON.stringify(passed), code)).toEqual({ ok: false, problems: [`it says "passed", but the exit code is ${code}`] });
     expect(readHarnessResult(JSON.stringify(failed), 0)).toEqual({ ok: false, problems: ['it says "failed", but the exit code is 0'] });
-    for (const text of ["", "{ private words", "null", "[]", '{"schemaVersion":1}']) {
+    for (const text of ["", "{ private words", "null", "[]", '{"schemaVersion":2}']) {
       const result = readHarnessResult(text, 0);
       expect(result.ok, text).toBe(false);
       expect(JSON.stringify(result), text).not.toContain("private words");
@@ -361,7 +368,7 @@ describe("the result of the harness", () => {
 });
 
 const GENERATED: GenerationResult = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generationId: "0123456789ab",
   status: "generated",
   dryRun: false,
@@ -401,6 +408,10 @@ describe("the result of a generation", () => {
     const { design: _added, ...older } = GENERATED;
     expect(GenerationResultSchema.safeParse(older).error?.issues.map(({ path }) => path)).toEqual([["design"]]);
     expect(GenerationResultSchema.parse({ ...GENERATED, later: 1 })).toEqual(GENERATED);
+  });
+
+  it("is refused at its version when that is the one from before the check of the design", () => {
+    expect(GenerationResultSchema.safeParse({ ...GENERATED, schemaVersion: 1 }).error?.issues.map(({ path }) => path)).toEqual([["schemaVersion"]]);
   });
 
   it("does not contradict itself", () => {
@@ -445,7 +456,7 @@ describe("renderGenerationReport", () => {
   it("shows a generated project with its place, commit and checks", () => {
     const report = renderGenerationReport(GENERATED);
     expect(report).toContain("# NEXORA project generation: Acme\n\n> **GENERATED** — ");
-    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| responsive | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
+    for (const part of ["- Project: `acme`\n", "- Files: 2, in the first commit `", "contract version 1", "- Run: `0123456789ab`, engine 0.2.0, Node.js `v24.22.3`, 21.3 s", "- Place: `/home/me/nexora_projects/acme`", "- Result and logs: `/home/me/nexora_projects/.nexora/results/acme`", "planned without a date", "`.env`, which Git ignores; ", `\`${"b".repeat(40)}\``, "| install | passed | 1.0 s |", "| design | passed | 1.0 s |", "it needs `CONTENT_KEY`", "- Nothing is finished", "- Scaffold: `astro`, version 1 (framework `7.5.3`, static)", "- Hosting: not-chosen — No hosting is chosen yet"]) expect(report).toContain(part);
     expect(report).not.toMatch(/## (?:Problem|Warnings)/);
     expect(renderGenerationReport({ ...GENERATED, stack: GENERATED.stack && { ...GENERATED.stack, runtime: "server" } })).toContain("(framework `7.5.3`, server)");
   });

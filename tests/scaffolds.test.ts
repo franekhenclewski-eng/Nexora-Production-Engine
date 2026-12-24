@@ -262,8 +262,8 @@ const { status, stdout, stderr } = spawnSync(process.execPath, ["harness/project
 const good = status === 0;
 mkdirSync(".harness");
 writeFileSync(".harness/project.log", stdout + stderr);
-const checks = ["project", "types", "lint", "test", "build", "links", "responsive"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
-writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 1, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks }));
+const checks = ["project", "types", "lint", "test", "build", "links", "responsive", "design"].map((id) => ({ id, status: id === "project" && !good ? "failed" : "passed", durationMs: 1, details: [] }));
+writeFileSync(".harness/result.json", JSON.stringify({ schemaVersion: 2, status: good ? "passed" : "failed", startedAt: new Date().toISOString(), node: process.version, checks }));
 process.exit(good ? 0 : 1);
 `;
     const run = (id: string, files: Record<string, string>) => {

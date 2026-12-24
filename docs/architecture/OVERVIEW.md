@@ -296,7 +296,8 @@ three. `tests/scaffolds.test.ts` keeps a digest of the templates of each version
 plan without installing it. `npm run check:projects` (`tests/example-projects.ts`; CI job `generated-projects`) makes the
 projects for real: of every example brief and of two briefs of its own for the variants no example selects (Next.js static,
 SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
-engine in the project, and it installs and checks a clone of one project per variant.
+engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
+of `tests/planted/`, builds once more, and wants the check `design` to report each of them once and nothing else.
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
@@ -311,9 +312,11 @@ for each project from the closed values of `design` in the plan, never from a te
 never changed where it fills an area. The text on it is white, dark or black, and its shade for borders is darkened only as far
 as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of colours that are readable for every main colour; a test tries a grid
 of 4096 (`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds
-its own files to the same pairs, also after somebody has changed them. The digest of a scaffold covers `brand.css` too, so a
-change of the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only
-the generator adds `brand.css`, which `design.css` imports.
+its own files to the same pairs, also after somebody has changed them. The check `design` of the harness
+([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and refuses every visual value that comes from neither
+`tokens.css` nor `brand.css`. The digest of a scaffold covers `brand.css` too, so a change of the palette or of a character
+needs a new `version` of all three. A template folder is not a project by itself: only the generator adds `brand.css`, which
+`design.css` imports.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
@@ -328,8 +331,9 @@ digest, the stack with the judgement of the hosting, the scaffold, the design, t
 its time, details and log, the names of the development secrets, the problem, warnings and limitations. `design` holds the
 character, the client's main colour or `null`, and at most two notes on what became of that colour; without one the report says
 that the client has to approve the default colours. Its `schemaVersion` follows the policy of the plan contract (§2): a field added
-within a version does not raise it, and an older result without that field is refused with its path. The engine reads only the
-result of its own run. The statuses:
+within a version does not raise it, and an older result without that field is refused with its path. The ids of the checks are a
+closed list, so a new check raises it, in this result and in that of the harness (`HarnessResultSchema`): both have version 2
+since the check `design`. The engine reads only the result of its own run. The statuses:
 
 | Status | Meaning | Exit code |
 | --- | --- | --- |

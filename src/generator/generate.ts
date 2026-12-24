@@ -118,7 +118,7 @@ async function check(workspace: ProjectWorkspace, checks: CheckResult[], onProgr
   checks.push({ id: "install", status: install.ok ? "passed" : "failed", durationMs: install.durationMs, details: install.ok ? [] : lastLines(install.output), log: null });
   if (!install.ok) throw new GenerationProblem("install-failed", `The packages could not be installed (${endingOf(install, INSTALL_LIMIT_MS)})`);
 
-  onProgress("Checking the project: types, lint, tests, build, links, widths");
+  onProgress("Checking the project: types, lint, tests, build, links, widths, design");
   const verify = await workspace.run("npm", ["run", "verify"], { timeoutMs: HARNESS_LIMIT_MS, log: "verify" });
   const logs = new Map(HARNESS_CHECKS.map((id) => [id, workspace.keepLog(id, `${HARNESS_FOLDER}/${id}.log`)]));
   const how = endingOf(verify, HARNESS_LIMIT_MS);
@@ -155,7 +155,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
   const shortened = (details: string[]): string[] => details.map((detail) => shorten(detail, MAX_DETAIL_LENGTH));
   // Filled in step by step, so that a run that ends early says how far it came.
   const result: GenerationResult = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generationId: randomBytes(6).toString("hex"),
     status: "failed",
     dryRun,

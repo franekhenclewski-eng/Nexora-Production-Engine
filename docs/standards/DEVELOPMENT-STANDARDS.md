@@ -34,10 +34,13 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   The root Vitest runs `harness/run.ts` with `harness/watch.ts`, whose tests are only here
   (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`, `harness/project.ts`
   and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
-  colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). The root
-  ESLint does read their JavaScript and TypeScript files, and it knows no Node.js global (`console`, `process`, `URL`,
-  `fetch`) in a template's `.js` or `.mjs` file, so a template's scripts are written in TypeScript. An ESLint
-  configuration is stored as `_eslint.config.js`, because `npm run check:policy` refuses a second `eslint.config.*`.
+  colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). How the two checks with a browser
+  ask it is tested with a stand-in for it (`tests/harness-widths.test.ts`, `tests/harness-design.test.ts`); what they find
+  is tried by `npm run check:projects`. A change of what `harness/design.ts` finds needs the mistake, or
+  what is none, in `tests/planted/`. The root ESLint does read their JavaScript and TypeScript files, and it knows no
+  Node.js global (`console`, `process`, `URL`, `fetch`) in a template's `.js` or `.mjs` file, so a template's scripts are
+  written in TypeScript. An ESLint configuration is stored as `_eslint.config.js`, because `npm run check:policy` refuses a
+  second `eslint.config.*`.
   Before a push that changes a template or the generator, run `npm run check:projects`, with `--framework <id>` when
   only one framework is concerned; a changed template also needs a new version of its scaffold
   (`tests/scaffolds.test.ts`).

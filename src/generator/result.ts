@@ -3,8 +3,11 @@ import { jsonSyntaxError } from "../input/text-file.js";
 import { firstOf } from "../report/markdown.js";
 import { DESIGN_CHARACTERS, SITE_RUNTIMES } from "../types.js";
 
-/** The checks of the harness in every project (ADR-0007), in their order. */
-export const HARNESS_CHECKS = ["project", "types", "lint", "test", "build", "links", "responsive"] as const;
+/**
+ * The checks of the harness in every project (ADR-0007), in their order. A closed list: a new one raises the schemaVersion of
+ * both results below, as a reader of the version before would refuse it.
+ */
+export const HARNESS_CHECKS = ["project", "types", "lint", "test", "build", "links", "responsive", "design"] as const;
 /** All checks of a generated project: the engine adds the clean install. */
 export const PROJECT_CHECKS = ["install", ...HARNESS_CHECKS] as const;
 
@@ -24,7 +27,7 @@ const eachOnce = (checks: readonly { id: string }[], ids: readonly string[]): bo
 /** .harness/result.json, which `npm run verify` of a project writes. Every check stands in it, also one that did not run. */
 export const HarnessResultSchema = z
   .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     status: z.enum(["passed", "failed"]),
     startedAt: z.iso.datetime(),
     node: z.string(),
@@ -88,7 +91,7 @@ export type CheckResult = z.infer<typeof CheckResultSchema>;
  */
 export const GenerationResultSchema = z
   .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     generationId: z.string().regex(/^[0-9a-f]{12}$/),
     status: z.enum(GENERATION_STATUSES),
     dryRun: z.boolean(),
