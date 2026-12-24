@@ -136,7 +136,7 @@
       "id": "brand-colors",
       "field": "design.primaryColor",
       "severity": "optional",
-      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\")?",
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\"), and are there brand guidelines?",
       "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"practical\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {

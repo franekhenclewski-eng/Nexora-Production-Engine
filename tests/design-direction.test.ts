@@ -94,6 +94,14 @@ describe("design in the plan", () => {
     });
   });
 
+  it("asks for brand guidelines until the brief says whether there are any", () => {
+    const question = (assets: object): string | undefined => buildPlan(brief({ assets })).gaps.find(({ id }) => id === "brand-colors")?.question;
+    const COLOR_ONLY = 'What is the main colour of the brand (as a hex value, e.g. "#1f5a3c")?';
+    expect(question({ logo: true })).toBe(COLOR_ONLY.replace("?", ", and are there brand guidelines?"));
+    expect(question({ logo: true, brandGuidelines: false })).toBe(COLOR_ONLY);
+    expect(question({ logo: true, brandGuidelines: true })).toBe(COLOR_ONLY);
+  });
+
   it("stands in the report", () => {
     const row = (design?: object): string | undefined => renderPlanMarkdown(buildPlan(brief({ design }))).split("\n").find((line) => line.startsWith("| Design |"));
     expect(row()).toBe("| Design | calm, its default colours, fonts of the visitor's system |");

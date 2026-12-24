@@ -5149,12 +5149,12 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "The process does not depend on the server: harness/run.ts, the caller, ends with process.exit() after its last check, because an open server would keep it alive. A test shows that a run ends although the server still listens. The other caller, harness/preview.ts, needs the server to stay open: it shows the site until the user stops it. Graphify's gate for this review (review_status for PR #31 at 0207a45): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-run.test.ts › starts the site once, and ends although its server still listens"
-      ]
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
     },
     {
       "id": "GF-0175",
@@ -5177,11 +5177,39 @@
       ],
       "firstSeenAt": "2026-12-23",
       "lastSeenAt": "2026-12-23",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "low",
       "resolution": "There is no second call: harness/run.ts, the only caller in a SvelteKit project, starts the site once in a process of its own and then ends that process. A test shows both. The handler is loaded with the address of the one server that uses it. Graphify's gate for this review (review_status for PR #31 at 0207a45): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-run.test.ts › starts the site once, and ends although its server still listens"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0176",
+      "title": "Brand guidelines are never asked about when a logo is on file, so the brand-colours importance is never raised by the client",
+      "aliases": [],
+      "graphifyKeys": [
+        "1694fe034067ca1333af058210bec1f1627fe0be378080fecffb8d07b9b47f98"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/33#discussion_r5041964154"
+      ],
+      "file": "src/analysis/gaps.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "fixed",
+      "heads": [
+        "925588162d3166a1ebbe87a8165abd0bb8730300a15a9a742d9724b28f550957"
+      ],
+      "firstSeenAt": "2026-12-24",
+      "lastSeenAt": "2026-12-24",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "Correct: with a logo and no word about brand guidelines the plan no longer asked whether there are any, and the weight of the missing colour depends on them. The question about the main colour now also asks for the guidelines until the brief says whether they exist. Graphify's gate for this review (review_status for PR #33 at 9255881): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/design-direction.test.ts › asks for brand guidelines until the brief says whether there are any"
       ]
     }
   ]
