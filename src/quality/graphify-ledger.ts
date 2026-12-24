@@ -394,14 +394,14 @@ function decodeEntities(text: string): string {
 }
 
 /**
- * The label and the title of a finding, in the two forms that Graphify writes on the first line: "**Risk** · title", with
- * the full title behind "**Finding:**" when it was cut, and since 2026-12-24 a picture of the priority and "**title**".
+ * The label and the title of a finding, in the two forms of the first line a reader sees: "**Risk** · title", with the
+ * full title behind "**Finding:**" when it was cut, and since 2026-12-24 a picture of the priority and "**title**".
  * Any other form gives nothing: a guessed title could be the same for two findings of a file, and the second would then be
  * recorded as the first.
  */
 function readHeader(body: string): { label: string; title: string } | undefined {
-  const lines = body.trim().split(/\r?\n/).map((line) => line.trim());
-  const start = lines[0] ?? "";
+  const lines = body.split(/\r?\n/).map((line) => line.trim());
+  const start = lines.find((line) => line !== "" && !(line.startsWith("<!--") && line.endsWith("-->"))) ?? "";
   const labelled = /^\*\*([^*]+)\*\*\s*·\s*(.+)$/.exec(start);
   const pictured = /^<img\b[^>]*\balt="(P\d)"[^>]*>(?:&nbsp;|\s)*\*\*(.+)\*\*$/.exec(start);
   const [, label, short] = labelled ?? pictured ?? [];

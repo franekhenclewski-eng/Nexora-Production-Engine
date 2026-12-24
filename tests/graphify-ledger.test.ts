@@ -757,6 +757,7 @@ describe("Graphify inline PR comments", () => {
       ["**Bug** · A lockfile is exempt\r", "bug", "A lockfile is exempt"],
       ["\n**Nit** · a &lt;= b &amp;&amp; &#123;c&#x7d; &amp;lt; &#0;", "nit", "a <= b && {c} &lt; &#0;"],
       ["**Risk** · Short…\n\n**Finding:** The whole title", "risk", "The whole title"],
+      [`<!-- a note of the reviewer -->\n${picture}**A title below a comment**`, "p2", "A title below a comment"],
     ])("reads %j", (start, severity, title) => {
       expect(read(start)).toMatchObject({ findings: [{ severity, title }], unparsed: [] });
     });
