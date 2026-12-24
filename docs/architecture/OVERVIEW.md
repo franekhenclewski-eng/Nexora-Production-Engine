@@ -204,12 +204,13 @@ the hosting. The lists are in `src/stack/hosting.ts` and `src/dependencies/servi
 `tests/fixtures/hosting-and-provider-wordings.yaml`.
 
 The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project.md)), and no program reads a look out of
-`business.brandContext`:
+`business.brandContext`. The generator does not use them yet: that is the next step of Stage II Part II
+([progress](../roadmap/stage-2/PART-II.md#progress)), and until then every project has the neutral look of its scaffold.
 
 | Field | Content |
 | --- | --- |
 | `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by the project type (`designDirection`, `src/analysis/design.ts`) |
-| `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none. The gap `brand-colors` (the client has guidelines), `brand-guidelines` (a logo only) or `brand-assets` (neither) then asks for it, and the site has the default colours of its character |
+| `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
 keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform

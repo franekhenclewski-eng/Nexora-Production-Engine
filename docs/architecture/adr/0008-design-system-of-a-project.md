@@ -10,11 +10,11 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 
 ## Decision
 - **Input:** the optional part `design` of the brief, with `character` (`calm`, `warm`, `editorial`, `bold`, `practical`) and
-  `primaryColor` (`#rrggbb`). The plan always has both; without a character the project type gives one, and without a colour the
-  character has its own. Whoever writes the brief turns the client's words into these values, and the client approves the result.
-- **Place:** `src/design/` in every project. `tokens.css` holds the scale that all sites share, `brand.css` what makes this one
-  itself (colours, fonts, sizes, corners), written by the generator. `design.css` imports both after removing every value of
-  Tailwind's theme, and holds the few rules for bare elements.
+  `primaryColor` (`#rrggbb`). The plan always has a character, from the project type when the brief gives none, and the colour or
+  `null`; the character then has colours of its own. Whoever writes the brief turns the client's words into these values, and the client approves the result.
+- **Place:** `src/design/` in every project. `tokens.css` removes every value of Tailwind's theme and holds the scale that all sites
+  share. `brand.css`, written by the generator, comes after it and holds what makes this site itself (colours, fonts, sizes,
+  corners). `design.css` imports Tailwind and both, and holds the few rules for bare elements.
 - **Palette:** twelve roles computed from one colour, in OKLCH, with the contrast measured on the rounded values. The client's
   colour is never changed where it fills an area. Where a button's border needs more contrast against the page, it gets a darker
   shade. Links have the colour of the text and a line below; the focus mark is a dark ring with a light one, so that it shows on
@@ -44,4 +44,6 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 − A site looks a little different on each system, because its fonts are the system's.
 − Each component is written three times. The contract finds a difference; it does not prove the look, which only people see in the
   pictures.
+− The check has limits: it does not see text on pictures or states that no page shows, and some values without a unit of length are
+  not choices it can judge. Its file names them; P3 of Part II closes those that can be closed.
 − A sixth character raises the version of the plan contract, as every new value of a closed list does.

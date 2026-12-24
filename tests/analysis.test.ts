@@ -419,6 +419,7 @@ describe("analyzeGaps", () => {
       "locales",
       "budget",
       "deadline",
+      "brand-colors",
       "kpis",
     ]);
     expect(gaps.find((gap) => gap.id === "project-type")?.severity).toBe("important");
@@ -450,7 +451,7 @@ describe("analyzeGaps", () => {
       }),
     );
     expect(ids(gaps)).toContain("existing-site-access");
-    expect(ids(gaps)).toContain("brand-guidelines");
+    expect(ids(gaps)).toContain("brand-colors");
     expect(ids(gaps)).toContain("content-completion");
     expect(ids(gaps)).not.toContain("brand-assets");
     const projectType = gaps.find((gap) => gap.id === "project-type");

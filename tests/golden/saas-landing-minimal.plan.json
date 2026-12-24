@@ -59,8 +59,8 @@
       "id": "brand-assets",
       "field": "assets.logo",
       "severity": "important",
-      "question": "Do you have a logo and brand guidelines (colours, typography) we should follow?",
-      "assumption": "No logo available: the name stands in its place, and the site has the default colours of the \"bold\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
+      "question": "Do you have a logo?",
+      "assumption": "No logo is confirmed: the name of the site stands in its place."
     },
     {
       "id": "content-readiness",
@@ -119,6 +119,13 @@
       "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
     },
     {
+      "id": "brand-colors",
+      "field": "design.primaryColor",
+      "severity": "optional",
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\")?",
+      "assumption": "The main colour of the brand is not given as a value: the design starts from the default colours of its \"bold\" character, for client approval."
+    },
+    {
       "id": "kpis",
       "field": "goals.kpis",
       "severity": "optional",
@@ -127,7 +134,7 @@
     }
   ],
   "assumptions": [
-    "brand-assets: No logo available: the name stands in its place, and the site has the default colours of the \"bold\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
+    "brand-assets: No logo is confirmed: the name of the site stands in its place.",
     "content-readiness: Content is not ready: a content workstream runs with structured placeholders and NEXORA-drafted copy submitted for client approval.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
@@ -136,6 +143,7 @@
     "locales: Website language(s): en (first is primary), inferred from the brief.",
     "budget: Medium budget tier: proven open-source tooling, free or freemium services where adequate.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
+    "brand-colors: The main colour of the brand is not given as a value: the design starts from the default colours of its \"bold\" character, for client approval.",
     "kpis: KPIs are derived from the primary outcome (\"Collect waitlist sign-ups before launch.\"): newsletter sign-ups, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {
@@ -187,7 +195,7 @@
       "id": "brand-assets",
       "kind": "decision",
       "title": "Logo and brand assets",
-      "reason": "No logo confirmed in the brief: the client must provide brand assets or approve that NEXORA designs a logo/wordmark (possible extra cost).",
+      "reason": "No logo confirmed in the brief: the client provides one, or approves that the name of the site stands in its place (a new logo is a possible extra cost).",
       "cost": "varies",
       "requiresUser": true,
       "neededBy": "design-system",

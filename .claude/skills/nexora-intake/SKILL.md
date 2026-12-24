@@ -18,8 +18,9 @@ step.
    Every requirement goes into `features[]` (one page or function per entry), `constraints` or `project.locales`,
    never only into `notes`: notes are read just for a redesign or migration, the platform being left and the
    language of the brief, and otherwise give at most a question. No program reads a look out of a text either: write
-   the main colour of the brand as `design.primaryColor` (`"#1f5a3c"`, in quotes) and set `design.character` (`calm`,
-   `warm`, `editorial`, `bold` or `practical`) when the client's words plainly describe one; otherwise leave both out.
+   the main colour of the brand as `design.primaryColor` (`"#1f5a3c"`, in quotes) when the client gives one, and set
+   `design.character` (`calm`, `warm`, `editorial`, `bold` or `practical`) when the client's words plainly describe one.
+   Leave out what is not given; never guess a colour.
    A password or a key the client sent goes nowhere in the file, comments included: the plan embeds the brief.
    Validation refuses the ones it recognizes, not all.
    If one of the five is genuinely absent and cannot be inferred from the message, ask for it — once, together.

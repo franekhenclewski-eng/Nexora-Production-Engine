@@ -178,7 +178,7 @@ export function detectDependencies(
       kind: "decision",
       title: "Logo and brand assets",
       reason:
-        "No logo confirmed in the brief: the client must provide brand assets or approve that NEXORA designs a logo/wordmark (possible extra cost).",
+        "No logo confirmed in the brief: the client provides one, or approves that the name of the site stands in its place (a new logo is a possible extra cost).",
       cost: "varies",
       requiresUser: true,
       neededBy: "design-system",

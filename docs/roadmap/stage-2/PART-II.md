@@ -28,11 +28,11 @@ All were taken by the agent on 2026-12-24 after the assessment (§1); the reason
 
 | Decision | Reason |
 | --- | --- |
-| A brief gives at most two things about the design: one of five characters and the main colour of the brand. The plan holds both, also when the brief gives neither | A program must not read a look out of a sentence. A second colour, fonts and corners had no need in any example plan |
+| A brief gives at most two things about the design: one of five characters and the main colour of the brand. The plan always holds a character, and the colour or `null` | A program must not read a look out of a sentence. A second colour, fonts and corners had no need in any example plan |
 | The palette is computed, not chosen: every accepted colour gives readable text | Clients give a colour, not a palette, and many brand colours cannot carry white text |
 | Fonts are those that computers and phones already have | No request to another server, no package, letters for every script. The price is that a site looks a little different on each system |
 | Light colours only | No plan asks for a dark version, and it would double every pair of colours to check |
-| Tailwind's own values are removed | A class with a value outside the design system then does nothing, and the check reports it |
+| Tailwind's own values are removed | A class that names one of them (`p-7`, `bg-white`) then does nothing. Values in brackets and bare numbers still work, so the check has to find them |
 | Components take no class and no style | A page cannot leave the design system through a component |
 | One contract test with the expected HTML for all three frameworks | A difference between the frameworks fails, without comparing projects |
 | The catalogue of the components is made by a test and is never part of the site | A client's site must not publish an internal page |
@@ -54,10 +54,10 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 
 | PR | Topic | Depends on | State |
 | --- | --- | --- | --- |
-| P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | In progress |
-| P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (129). Own: it changes every template | P1 | Planned |
+| P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128, first half). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | In progress |
+| P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Planned |
 | P3 | The harness check `design` (130). Own: it is a gate of every project | P2 | Planned |
-| P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue (131). Own: it depends on both | P2, P3 | Planned |
+| P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on both | P2, P3 | Planned |
 
 The closing change (P5: the recorded matrix, the final report and the verdict) follows them and is not listed, as a change cannot
 record its own merge.
@@ -76,15 +76,15 @@ record its own merge.
 6. No component has a text of its own, a script in the browser or a request to another server.
 7. Every example plan that is not blocked gives a project that passes every check, in both variants of each framework; the blocked
    one gives none.
-8. Every component has a named need in an example plan (§1.3).
+8. Every component has a named need in an example plan (§1.3), and every page that a project has today is built from the components.
 9. The documents describe what exists, every finding has a disposition, `npm run verify`, CI and the Graphify review pass, and
    the findings ledger has no open entry.
 
 ## 1. Assessment
 
-Done on 2026-12-24 on `main` at 9d52f67. Five trials, each on its own question, worked on real generated projects of the three
-frameworks; a sixth tried to break their proposals and built one from what was left. That one passes all checks, with the new one,
-in Astro, Next.js and SvelteKit.
+Done on 2026-12-24 on `main` at 9d52f67. Five trials worked on real generated projects, each on its own question: four in all three
+frameworks, the one on the brand colours in Astro. A sixth tried to break their proposals and built one from what was left. That
+one passes all checks, with the new one, in one variant of each framework (Astro static, Next.js with a server, SvelteKit static).
 
 ### 1.1 Starting point
 
@@ -98,12 +98,12 @@ in Astro, Next.js and SvelteKit.
 
 ### 1.2 What the trials showed
 
-- **Removing Tailwind's values** (`--*: initial`) leaves no default behind, but a class with a value in brackets (`p-[13px]`) still works
-  and one with an unknown name is silent. Prevention alone does not meet the completion condition, so there is a check as well.
+- **Removing Tailwind's values** (`--*: initial`) leaves none of them behind, but values in brackets (`p-[13px]`) and bare
+  numbers (`opacity-60`, `border-8`) still work, and an unknown name is silent. Prevention alone does not meet the completion condition, so there is a check as well.
 - **Colours:** for 100,000 random client colours, all 14 pairs the components use met the contrast that WCAG 2.2 AA asks for,
   computed with separate code. A client's colour is used unchanged for areas; the text on it is white, dark or black.
-- **White text is often not possible:** a teal such as `#00a19a` gets dark text. The result of the generator says so, because it can
-  surprise a client.
+- **White text is often not possible:** a teal such as `#00a19a` needs dark text. The result of the generator has to say so
+  (P2), because it can surprise a client.
 - **The same component file in three frameworks** gave two real differences that only the expected HTML showed: Next.js shortened
   an address without its build setting, and Svelte left out the first text of a text field.
 - **Text cut off by a rounded corner or a card** is found by no measurement. Two such cases were seen only in the pictures of the
@@ -146,6 +146,8 @@ pagination, table, radio buttons. Part III adds one when a page needs it.
 | Two projects of the same kind without a brand colour look alike | Deliberate: the plan asks for the colour, and the result of the generator says that the default colours need the client's approval |
 | The check trusts the two files with the values: whoever adds one there passes | A test holds the colours; taste is a matter of review |
 | The check reads CSS as frameworks and Tailwind write it, and an update can change that | Mistakes are planted in a clone of every variant in CI, so an update that blinds the check fails |
+| The trial version of the check missed a few kinds of values: sizes of boxes in percent or of the window, scaling, a value used for the wrong purpose, the colour that a browser gives an unstyled control, and text on pictures | P3 closes those that can be closed without false reports and names the rest in the check |
+| The other variants (Astro with a server, Next.js static, SvelteKit with a server) were not tried in the assessment | Every package is checked in all six in CI |
 | System fonts differ between machines | Pictures are for people here; comparing them is Stage III |
 | Not verified: Firefox, Safari, screen readers, real phones | Stated in the final report; browser coverage is Stage III |
 
@@ -155,7 +157,7 @@ Numbered on from Part I (NX-AUD-128 and later).
 
 | ID | Finding | Class | Disposition |
 | --- | --- | --- | --- |
-| 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | Fixed in P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions that say what the site gets |
+| 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions without that promise. P2: the generator follows them |
 | 129 | The frames of the projects take their colours and sizes from Tailwind's own theme, so there is nothing to change in one place | Medium, architecture | Planned: P2 |
 | 130 | No check fails when a page uses a visual value of its own | Medium, tests | Planned: P3 |
 | 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Planned: P4 |
