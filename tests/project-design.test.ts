@@ -1,0 +1,189 @@
+/**
+ * The design of a project (src/generator/design/): readable for every colour that a client can give, complete for every
+ * character, and held by the test that each project brings along (templates/common/tests/design.test.ts).
+ */
+import { execFile } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+import { CHARACTERS, designNotes, paletteOf, textSizes } from "../src/generator/design/characters.js";
+import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST } from "../src/generator/design/palette.js";
+import type { Palette } from "../src/generator/design/palette.js";
+import { BRAND_FILE, brandCss } from "../src/generator/render.js";
+import { DESIGN_CHARACTERS } from "../src/types.js";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const base = realpathSync(mkdtempSync(join(tmpdir(), "nexora-design-")));
+afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+const HEX = /^#[0-9a-f]{6}$/;
+/** Every 17th step of each channel, with 0 and 255: 4096 colours. PALETTE_STEP=5 tries 140 608. */
+const STEP = Number(process.env["PALETTE_STEP"] ?? 17);
+/** The fine grid is run by hand and takes its time. */
+const GRID_RUN = { timeout: STEP < 17 ? 120_000 : 5_000 };
+const steps = Array.from({ length: Math.floor(255 / STEP) + 1 }, (_, index) => (index * STEP).toString(16).padStart(2, "0"));
+const GRID = steps.flatMap((r) => steps.flatMap((g) => steps.map((b) => `#${r}${g}${b}`)));
+
+const unreadable = (palette: Palette): string[] =>
+  ALWAYS_READABLE.filter(([front, ground, least]) => !(contrast(palette[front], palette[ground]) >= least)).map(([front, ground]) => `${front} on ${ground}`);
+
+describe("the palette", () => {
+  it.each([
+    ["#000000", "#ffffff", 21],
+    ["#ffffff", "#ffffff", 1],
+    ["#767676", "#ffffff", 4.54],
+    ["#ff0000", "#ffffff", 4],
+  ])("measures the contrast of %s and %s as %d", (a, b, expected) => {
+    expect(contrast(a, b)).toBeCloseTo(expected, 2);
+    expect(contrast(b, a)).toBe(contrast(a, b));
+  });
+
+  it("is readable for every colour, keeps it for areas, and darkens its edge only where it must", GRID_RUN, () => {
+    const tints = [0, ...new Set(Object.values(CHARACTERS).map(({ tint }) => tint))];
+    const wrong = GRID.flatMap((primary, index) => {
+      // The tints in turn, each colour with one of them.
+      const tint = tints[index % tints.length] ?? 0;
+      const palette = makePalette({ primary, tint });
+      const problems = unreadable(palette);
+      if (palette.primary !== primary) problems.push("the colour is changed");
+      if (contrast(palette["primary-hover"], primary) < 1.15) problems.push("the pointer shows nothing");
+      if (contrast(primary, palette["surface-muted"]) >= PART_CONTRAST && palette["primary-edge"] !== primary) problems.push("the edge is darkened for nothing");
+      if (Object.values(palette).some((color) => !HEX.test(color))) problems.push("not a colour");
+      return problems.length > 0 ? [`${primary} (${tint}): ${problems.join(", ")}`] : [];
+    });
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("the characters", () => {
+  it.each(DESIGN_CHARACTERS)("%s is complete, and its own colours are readable", (id) => {
+    const { primary, tint, headingFont, bodyFont, headingWeight, title, controlRadius, cardRadius } = CHARACTERS[id];
+    expect(primary).toMatch(HEX);
+    // Of more tint the grid above knows nothing.
+    expect(tint).toBeGreaterThanOrEqual(0);
+    expect(tint).toBeLessThanOrEqual(0.01);
+    for (const font of [headingFont, bodyFont]) expect(font).toMatch(/, (?:sans-)?serif$/);
+    expect([400, 700]).toContain(headingWeight);
+    expect(controlRadius).toBeLessThanOrEqual(0.75);
+    expect(cardRadius).toBeGreaterThanOrEqual(controlRadius);
+    // Rem: the sizes rise, on a phone as on a wide screen, and stay above the running text.
+    const ends = Object.values(textSizes(title)).map((size) => /^clamp\(([\d.]+)rem, .*, ([\d.]+)rem\)$/.exec(size)?.slice(1).map(Number) ?? []);
+    for (const end of [0, 1]) {
+      const sizes = [1, ...ends.map((values) => values[end] ?? 0)];
+      expect(sizes).toEqual([...new Set(sizes)].sort((a, b) => a - b));
+    }
+    expect(ends.at(-1)?.[1]).toBe(title);
+    expect(unreadable(paletteOf({ character: id, primaryColor: null }))).toEqual([]);
+  });
+
+  it("are the closed list of the plan, each with a look of its own", () => {
+    expect(Object.keys(CHARACTERS)).toEqual([...DESIGN_CHARACTERS]);
+    expect(new Set(DESIGN_CHARACTERS.map((character) => brandCss({ character, primaryColor: "#1f5a3c" }))).size).toBe(DESIGN_CHARACTERS.length);
+  });
+});
+
+describe("the notes for the report", () => {
+  const notes = (primaryColor: string | null): string[] => designNotes({ character: "warm", primaryColor });
+
+  it("say what became of the client's colour, and nothing of the default one", () => {
+    expect(notes(null)).toEqual([]);
+    expect(notes("#1f5a3c")).toEqual(["The main colour #1f5a3c is used unchanged for areas, with white text on it"]);
+    expect(notes("#ffd400")).toMatchInlineSnapshot(`
+      [
+        "The main colour #ffd400 is used unchanged for areas, with dark text in #1d1b12 on it",
+        "On a tinted section #ffd400 has a contrast of 1.29:1, and WCAG 2.2 AA asks for 3:1 for the edge of a control, so borders have its darker shade #a78a00",
+      ]
+    `);
+    expect(notes("#808080")[0]).toMatchInlineSnapshot(`"The main colour #808080 is used unchanged for areas, with black text on it"`);
+  });
+
+  it("never say that a contrast is enough where the edge was darkened", GRID_RUN, () => {
+    const wrong = GRID.flatMap(notes).filter((note) => Number(/a contrast of ([\d.]+):1/.exec(note)?.[1] ?? 0) >= PART_CONTRAST);
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("brand.css", () => {
+  it("holds the character's own colour, or the client's, and the same bytes for the same plan", () => {
+    expect(brandCss({ character: "warm", primaryColor: null })).toMatchInlineSnapshot(`
+      "/* The colours, fonts, sizes and corners of this site (design "warm"). Each value may be changed; tests/design.test.ts holds the contrast. */
+      @theme {
+        --color-surface: #ffffff;
+        --color-surface-muted: #f8f1f3;
+        --color-ink: #21181b;
+        --color-ink-muted: #6b6063;
+        --color-line: #dfd9db;
+        --color-field: #8f8286;
+        --color-primary: #6e2142;
+        --color-on-primary: #ffffff;
+        --color-primary-hover: #580a30;
+        --color-primary-edge: #6e2142;
+        --color-danger: #c4242b;
+        --color-success: #1d6b3c;
+        --font-heading: 'Iowan Old Style', 'Palatino Linotype', 'URW Palladio L', P052, serif;
+        --font-body: Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif;
+        --font-weight-heading: 700;
+        --text-lg: clamp(1.1934rem, 1.1436rem + 0.2212vw, 1.3427rem);
+        --text-xl: clamp(1.4242rem, 1.298rem + 0.5609vw, 1.8028rem);
+        --text-2xl: clamp(1.6996rem, 1.4593rem + 1.0681vw, 2.4205rem);
+        --text-3xl: clamp(2.0283rem, 1.6211rem + 1.8099vw, 3.25rem);
+        --radius-control: 0.75rem;
+        --radius-card: 1.25rem;
+      }
+      "
+    `);
+    const client = brandCss({ character: "warm", primaryColor: "#ffd400" });
+    expect(client).toContain("  --color-primary: #ffd400;\n");
+    expect(client).toBe(brandCss({ character: "warm", primaryColor: "#ffd400" }));
+    expect(client).not.toContain(CHARACTERS.warm.primary);
+  });
+
+  /** The tests of a project that fail with this brand.css, and the names of all. */
+  async function projectTest(css: string): Promise<{ all: string[]; failed: string[] }> {
+    const folder = mkdtempSync(join(base, "project-"));
+    mkdirSync(join(folder, "tests"));
+    cpSync(join(ROOT, "templates/common/src/design"), join(folder, "src/design"), { recursive: true });
+    cpSync(join(ROOT, "templates/common/tests/design.test.ts"), join(folder, "tests/design.test.ts"));
+    writeFileSync(join(folder, BRAND_FILE), css);
+    symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST")));
+    await new Promise<void>((done) => {
+      execFile(process.execPath, [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--root", folder, "--reporter=json", "--outputFile=report.json"], { cwd: folder, env }, () => done());
+    });
+    const report = JSON.parse(readFileSync(join(folder, "report.json"), "utf8")) as { testResults: { assertionResults: { title: string; status: string }[] }[] };
+    const tests = report.testResults.flatMap(({ assertionResults }) => assertionResults);
+    return { all: tests.map(({ title }) => title), failed: tests.filter(({ status }) => status !== "passed").map(({ title }) => title) };
+  }
+
+  it("passes the test that a project brings along, which knows the same pairs and fails for a wrong value", { timeout: 60_000 }, async () => {
+    const good = brandCss({ character: "practical", primaryColor: null });
+    const change = (token: string, value: string | null): string => {
+      const line = new RegExp(`^  --${token}: .*;\\n`, "m");
+      expect(good).toMatch(line);
+      return good.replace(line, value === null ? "" : `  --${token}: ${value};\n`);
+    };
+    const [form, missing, place] = ["every value is written in a form that works", "no value is missing that another one, or the style of a plain element, needs", "every colour has its place, as a text, an edge, a ground or decoration"];
+    const [untouched, ...edited] = await Promise.all([
+      good,
+      change("color-ink-muted", "#9a9a9a"),
+      change("color-on-primary", "#ffffff"),
+      change("color-field", "oklch(0.6 0 0)"),
+      change("text-3xl", "4em"),
+      change("radius-card", null),
+      `${good}@theme { --color-accent: #ff0000; }\n`,
+    ].map(projectTest));
+    const pairs = ALWAYS_READABLE.map(([front, ground, least]) => `${front} is readable on ${ground} (${least}:1)`);
+    expect(untouched?.failed).toEqual([]);
+    expect(untouched?.all.filter((title) => title.includes(" is readable on ")).sort()).toEqual(pairs.sort());
+    expect(edited.map(({ failed }) => failed)).toEqual([
+      ["ink-muted is readable on surface (4.5:1)", "ink-muted is readable on surface-muted (4.5:1)"],
+      ["on-primary is readable on primary (4.5:1)", "on-primary is readable on primary-hover (4.5:1)"],
+      [form, "field is readable on surface (3:1)", "field is readable on surface-muted (3:1)"],
+      [form],
+      [missing],
+      [place],
+    ]);
+  });
+});

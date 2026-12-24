@@ -8,6 +8,7 @@ import { loadPlanFile } from "../plan/load.js";
 import { verifyPlan } from "../plan/verify.js";
 import { shorten } from "../report/markdown.js";
 import type { ProjectPlan } from "../types.js";
+import { designNotes } from "./design/characters.js";
 import { projectMetadata } from "./metadata.js";
 import { BEGINNING_LEFT_OUT, howItEnded, knownSecrets, redact } from "./project/child.js";
 import type { ChildResult, Env } from "./project/child.js";
@@ -80,7 +81,7 @@ const SITE_BUILDERS = KNOWN_PLATFORMS.filter(({ layer }) => layer === "builder")
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
 function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constraintNotes }, profile: { capabilities } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
-  const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
+  const parts = ["components", "pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
   // Without an id "not settled", not "still to be chosen": the brief may require one that the engine does not know.
   return [
     `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
@@ -166,6 +167,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     plan: null,
     stack: null,
     scaffold: null,
+    design: null,
     destination: null,
     files: [],
     commit: null,
@@ -193,6 +195,7 @@ export async function generateProject(input: string | ProjectPlan, options: Gene
     }
     const { scaffold, hosting } = resolution;
     result.scaffold = { id: scaffold.id, version: scaffold.version };
+    result.design = { ...plan.design, notes: designNotes(plan.design) };
     assertNode(node);
     findGit(source);
 

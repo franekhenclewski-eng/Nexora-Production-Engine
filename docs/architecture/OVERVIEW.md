@@ -77,7 +77,7 @@ import it.
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
 | `src/integrations/` | Microsoft 365 client-document registry |
 | `src/plan/` | Orchestration into a `ProjectPlan` and readiness verdict (`build.ts`); the plan's runtime schema `ProjectPlanSchema` (`schema.ts`) and its readers `readPlan` (`read.ts`) and `verifyPlan` (`verify.ts`; all under Plan contract below); the loader of a plan file (`load.ts`); the file `plan --out` writes (`file.ts`); project slug, digests of a brief and of a plan, and engine version (`identity.ts`) |
-| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
+| `src/generator/` | The project generator (Generator below): the run from a plan to a project (`generate.ts`), the three scaffolds and what is known of their frameworks (`scaffold.ts`), the choice of a scaffold or the refusal (`stack.ts`), the files of a project from templates (`render.ts`), its colours and characters (`design/palette.ts`, `design/characters.ts`), `nexora.project.json` (`metadata.ts`), the formats of the harness result and of a run's result (`result.ts`) and the report (`report.ts`) |
 | `src/generator/project/` | The isolated workspace of a generated project ([ADR-0006](adr/0006-project-isolation.md)): the projects folder and the place of a project (`root.ts`), a run that writes, checks, publishes and cleans up (`workspace.ts`), the programs of a project with their environment and redacted output (`child.ts`), and its Git repository (`git.ts`) |
 | `src/report/` | Markdown rendering of a plan, and the escaping that every report uses |
 | `src/cli.ts` | `nexora plan | generate | validate | workflows | documents` |
@@ -295,6 +295,18 @@ name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. T
 code only as a JSON string and the README only escaped. Three files have another name in the templates: `_gitignore`, `_npmrc`
 and `_eslint.config.js`.
 
+**The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
+heights) and `design.css` (styles of plain elements) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it
+for each project from the closed values of `design` in the plan, never from a text of the brief. `CHARACTERS`
+(`src/generator/design/characters.ts`) gives each character its fonts, text sizes, corners and a default main colour;
+`makePalette` (`palette.ts`) makes the colour of each role from the client's main colour or that default. The client's colour is
+never changed where it fills an area. The text on it is white, dark or black, and its shade for borders is darkened only as far
+as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of colours that are readable for every main colour; a test tries a grid
+of 4096 (`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds
+its own files to the same pairs, also after somebody has changed them. The digest of a scaffold covers `brand.css` too, so a
+change of the palette or of a character needs a new `version` of all three. A template folder is not a project by itself: only
+the generator adds `brand.css`, which `design.css` imports.
+
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed
 result is a failure; the problem then says how the checks ended and has the last lines of their output. The details of a
@@ -304,8 +316,10 @@ link in what the checks wrote, refuses a result of more than 256 KiB and keeps a
 does not contradict itself: its schema ties the status to the other fields.
 
 **The result** (`GenerationResultSchema`; `--format json`, and `result.json` next to the logs) holds a status, the plan's
-digest, the stack with the judgement of the hosting, the scaffold, the place, the files, the commit, each check with its time,
-details and log, the names of the development secrets, the problem, warnings and limitations:
+digest, the stack with the judgement of the hosting, the scaffold, the design, the place, the files, the commit, each check with
+its time, details and log, the names of the development secrets, the problem, warnings and limitations. `design` holds the
+character, the client's main colour or `null`, and at most two notes on what became of that colour; without one the report says
+that the client has to approve the default colours. The statuses:
 
 | Status | Meaning | Exit code |
 | --- | --- | --- |
@@ -574,7 +588,7 @@ briefs gave the same plans.
 - New framework for generated projects → its folders in `templates/<id>/` (`files/`, and `static/` or `server/` or both), an
   entry in `SCAFFOLDS` (`src/generator/scaffold.ts`), its part in the CI job `generated-projects` and its entry in
   `.github/dependabot.yml`; tests ask for the last two. An example brief, or one in `tests/example-projects.ts`, for each variant.
-- Change of a template or of a package in it → a new `version` of each scaffold that uses it (`tests/scaffolds.test.ts` says how).
+- Change of a template, of a package in it, or of `src/generator/design/` → a new `version` of each scaffold that uses it (`tests/scaffolds.test.ts` says how).
 - New client document → registry entry + reference from a workflow's `clientDocuments`.
 
 ## 6. Glossary: "stage" and "phase"

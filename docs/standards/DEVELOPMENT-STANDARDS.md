@@ -33,7 +33,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   generated project; most of them need packages this repository does not install. The root `tsc` does not read them.
   The root Vitest runs `harness/run.ts` with `harness/watch.ts`, whose tests are only here
   (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`, `harness/project.ts`
-  and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency). The root
+  and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
+  colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). The root
   ESLint does read their JavaScript and TypeScript files, and it knows no Node.js global (`console`, `process`, `URL`,
   `fetch`) in a template's `.js` or `.mjs` file, so a template's scripts are written in TypeScript. An ESLint
   configuration is stored as `_eslint.config.js`, because `npm run check:policy` refuses a second `eslint.config.*`.

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { jsonSyntaxError } from "../input/text-file.js";
 import { firstOf } from "../report/markdown.js";
-import { SITE_RUNTIMES } from "../types.js";
+import { DESIGN_CHARACTERS, SITE_RUNTIMES } from "../types.js";
 
 /** The checks of the harness in every project (ADR-0007), in their order. */
 export const HARNESS_CHECKS = ["project", "types", "lint", "test", "build", "links", "responsive"] as const;
@@ -109,6 +109,8 @@ export const GenerationResultSchema = z
       })
       .nullable(),
     scaffold: z.object({ id: z.string(), version: z.int() }).nullable(),
+    /** Null for the colour: the character's own, which the client has to approve. The notes say what became of the client's. */
+    design: z.object({ character: z.enum(DESIGN_CHARACTERS), primaryColor: z.string().regex(/^#[0-9a-f]{6}$/).nullable(), notes: z.array(z.string()).max(2) }).nullable(),
     destination: z.object({ path: z.string(), created: z.boolean() }).nullable(),
     /** Paths in the project; those a dry run or a failed run would have written, too. */
     files: z.array(z.string()),

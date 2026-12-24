@@ -1,0 +1,35 @@
+/* The look of the site. Its values stand in tokens.css and brand.css only; pages use the classes that Tailwind makes of them. */
+/* The folder is named: without it, Tailwind also reads files outside src/, depending on the .gitignore of parent folders. */
+@import "tailwindcss" source("..");
+@import "./tokens.css";
+@import "./brand.css";
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    line-height: var(--text-base--line-height);
+    /* A long word breaks instead of leaving its box, also where a card would cut it off unseen. */
+    overflow-wrap: anywhere;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+    font-weight: var(--font-weight-heading);
+  }
+
+  /* Two rings, a light and a dark one, so that one of them shows on every ground. */
+  :focus-visible {
+    outline: var(--outline-width-focus) solid var(--color-ink);
+    outline-offset: var(--outline-width-focus);
+    box-shadow: 0 0 0 var(--outline-width-focus) var(--color-surface);
+  }
+
+  ::placeholder {
+    color: var(--color-ink-muted);
+  }
+}

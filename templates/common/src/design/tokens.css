@@ -1,0 +1,40 @@
+/* The scale every site shares: spacing, widths, line heights. What makes this site look like itself is in brand.css. */
+@theme {
+  /* Tailwind's own values are removed first: a class with a value that stands in neither file does nothing. */
+  --*: initial;
+
+  --default-font-family: var(--font-body);
+  /* Otherwise Tailwind's own list of fonts stands in its base styles. */
+  --default-mono-font-family: ui-monospace, monospace;
+  --font-weight-bold: 700;
+
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-lg--line-height: 1.5;
+  --text-xl--line-height: 1.35;
+  --text-2xl--line-height: 1.25;
+  --text-3xl--line-height: 1.15;
+  --text-underline-offset-link: 0.25em;
+
+  --spacing-0: 0rem;
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-6: 1.5rem;
+  --spacing-12: 3rem;
+  /* The least height of a control: 44 px. */
+  --spacing-control: 2.75rem;
+  --spacing-gutter: clamp(1rem, 0.6667rem + 1.4815vw, 2rem);
+  --spacing-section: clamp(3rem, 2rem + 4.4444vw, 6rem);
+
+  --container-prose: 42rem;
+  --container-page: 72rem;
+  --grid-template-columns-cards: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  --breakpoint-md: 48rem;
+
+  --border-width-mark: 0.25rem;
+  --outline-width-focus: 2px;
+}

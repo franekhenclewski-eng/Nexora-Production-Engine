@@ -287,14 +287,14 @@ const NOTES = "The plan has notes on what the brief requires or prefers (stack.c
   });
 
   it.each<[string, string, (brief: ProjectPlan["brief"]) => void, string[]]>([
-    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its pages and features (contact-form, gallery, maps) are still to be built"]],
+    ["no hosting", "pl-bakery-website.yaml", () => undefined, ["No hosting is chosen yet; the site needs a host for static files", "The project is a start without content: its components, pages and features (contact-form, gallery, maps) are still to be built"]],
     ["custom features, only counted, and a hosting it does not know", "pl-bakery-website.yaml", (brief) => (brief.features.push("Drone racing league table", "Sourdough starter diary"), void (brief.constraints = { hosting: "home.pl" })), [
-      "The brief settles on no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
+      "The brief settles on no hosting that the engine knows; the site needs a host for static files", "The project is a start without content: its components, pages, features (contact-form, gallery, maps) and 2 custom features are still to be built",
     ]],
     ["one custom feature and another adapter", "member-portal.yaml", (brief) => void (brief.constraints = { hosting: "Cloudflare", preferredStack: "Astro" }), [
-      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its pages, features (user-accounts) and 1 custom feature are still to be built",
+      'The hosting "cloudflare" can run the site, but not the Node.js server that the project builds: exchange the adapter of Test before the deployment', "The project is a start without content: its components, pages, features (user-accounts) and 1 custom feature are still to be built",
     ]],
-    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The project is a start without content: its pages are still to be built"]],
+    ["only pages, when every feature is one", "pl-bakery-website.yaml", (brief) => void (brief.features = ["About us", "FAQ"]), ["The project is a start without content: its components and pages are still to be built"]],
     ["a CMS", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Sanity"], hosting: "Vercel" }), ['The CMS "sanity" is not connected yet']],
     ["a site builder", "pl-bakery-website.yaml", (brief) => void (brief.constraints = { mustUse: ["Wix"], hosting: "Vercel" }), [
       'The CMS "wix" is not connected yet, and it is still open whether the site is built in it instead of this project',
@@ -646,8 +646,11 @@ describe("a dry run", () => {
       if (plan.readiness === "blocked") expect(result.status, file).toBe("blocked");
       else {
         expect(result, file).toMatchObject({ status: "would-generate", problem: null, destination: { path: join(base, "never-made", plan.project.slug), created: false }, secrets: null });
-        expect(result.files).toEqual(expect.arrayContaining(["package.json", "src/site.ts", METADATA_FILE]));
+        expect(result.files).toEqual(expect.arrayContaining(["package.json", "src/design/brand.css", "src/site.ts", METADATA_FILE]));
       }
+      const { character, primaryColor } = plan.design;
+      if (plan.readiness === "blocked") expect(result.design, file).toBeNull();
+      else expect(result.design, file).toEqual({ character, primaryColor, notes: file === "clinic-modernization.yaml" ? [expect.stringMatching(/ dark text in #[0-9a-f]{6} on it$/), expect.stringMatching(/ darker shade /)] : [] });
     }
   });
 });
@@ -671,7 +674,7 @@ describe("nexora generate", RUNS, () => {
     expect(code).toBe(EXIT_OK);
     const result = GenerationResultSchema.parse(JSON.parse(stdout));
     expect(result.destination).toEqual({ path: join(root, SLUG), created: true });
-    expect(stderr).toMatch(/^Writing 14 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
+    expect(stderr).toMatch(/^Writing 15 files \.\.\.\nInstalling the packages \.\.\.\nChecking the project: .* \.\.\.\n$/);
     expect(listeners()).toBe(before);
   });
 

@@ -49,12 +49,24 @@ path is not supported.
 | `src/locales.ts` | Address, name and writing direction of each language |
 | `src/routes/` | Pages, their common frame (`+layout.svelte`), the page for errors |
 | `src/lib/` | Components and code that several pages share, imported as `#lib/…` |
-| `src/app.html`, `src/app.css` | The HTML around every page; styles |
+| `src/app.html` | The HTML around every page |
+| `src/design/` | The look of every page (below) |
 | `src/hooks.server.ts`, `src/params.ts` | Language of each page; which addresses are languages |
 | `src/env.ts`, `.env.example` | Environment variables |
 | `static/` | Files served as they are |
 | `tests/`, `harness/` | Unit tests; the checks of `npm run verify` |
 | `nexora.project.json` | The plan and the versions this project was generated from |
+
+## The look
+
+The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The spacing,
+widths and line heights are in `tokens.css`, the styles of plain elements in `design.css`. Pages use the names of these values
+and hold none: `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a
+section. Tailwind's own colours, sizes and distances are removed, so a class such as `bg-red-500` or `p-7` does nothing, and
+nothing says so.
+
+`npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
+fonts are those a computer or phone already has, so the site looks a little different from one device to another.
 
 ## Secrets
 

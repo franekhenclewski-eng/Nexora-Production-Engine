@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SiteDocument } from "../../components/site-document.tsx";
+import { SiteDocument } from "../../layouts/site-document.tsx";
 import { defaultLocale, localePath } from "../../locales.ts";
 import { locales, name } from "../../site.ts";
 
