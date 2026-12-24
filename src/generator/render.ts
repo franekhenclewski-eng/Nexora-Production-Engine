@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { inline } from "../report/markdown.js";
-import type { ProjectPlan } from "../types.js";
+import type { DesignDirection, ProjectPlan } from "../types.js";
+import { CHARACTERS, paletteOf, textSizes } from "./design/characters.js";
 import type { Scaffold } from "./scaffold.js";
 
 export interface RenderedFile {
@@ -42,11 +43,34 @@ function replaceOnce(text: string, literal: string, replacement: string): string
   return text.replace(literal, () => replacement);
 }
 
+/** The file of a project that no template holds: its values come from the plan. */
+export const BRAND_FILE = "src/design/brand.css";
+
+/** The text of BRAND_FILE: what makes one site look different from another. The rest of the scale is in tokens.css of the templates. */
+export function brandCss(design: DesignDirection): string {
+  const { headingFont, bodyFont, headingWeight, title, controlRadius, cardRadius } = CHARACTERS[design.character];
+  const tokens = [
+    ...Object.entries(paletteOf(design)).map(([role, color]) => [`color-${role}`, color]),
+    ["font-heading", headingFont],
+    ["font-body", bodyFont],
+    ["font-weight-heading", headingWeight],
+    ...Object.entries(textSizes(title)).map(([name, size]) => [`text-${name}`, size]),
+    ["radius-control", `${controlRadius}rem`],
+    ["radius-card", `${cardRadius}rem`],
+  ];
+  return `/* The colours, fonts, sizes and corners of this site (design "${design.character}"). Each value may be changed; tests/design.test.ts holds the contrast.
+   It reads a colour only as #rrggbb, a size only in rem (0rem, not 0) or as clamp(), and a font name with a space only in quotes. */
+@theme {
+${tokens.map(([name, value]) => `  --${name}: ${value};`).join("\n")}
+}
+`;
+}
+
 /**
  * The files of a project, in the order of their paths. It writes nothing. The name is the client's text: it reaches code
- * only as a JSON string and the README only escaped; of the brief nothing else is used.
+ * only as a JSON string and the README only escaped. Of the brief nothing else is used but closed values of the plan.
  */
-export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, profile: { locales }, stack: { runtime } }: ProjectPlan): RenderedScaffold {
+export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, profile: { locales }, design, stack: { runtime } }: ProjectPlan): RenderedScaffold {
   const files = new Map<string, string | Buffer>();
   for (const folder of scaffold.templates(runtime)) {
     for (const path of templateFiles(folder)) files.set(STORED_AS.get(path) ?? path, readFileSync(join(folder, path)));
@@ -69,6 +93,7 @@ export function renderScaffold(scaffold: Scaffold, { project: { slug, name }, pr
       `name: string = ${JSON.stringify(name)}`,
     ),
   );
+  files.set(BRAND_FILE, brandCss(design));
   // In one pass: a name can itself hold "{{slug}}".
   const values = new Map([["name", inline(name)], ["slug", slug]]);
   files.set("README.md", read("README.md").replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => {

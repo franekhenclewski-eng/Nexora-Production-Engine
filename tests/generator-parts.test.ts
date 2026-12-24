@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import { ProjectMetadataSchema, projectMetadata } from "../src/generator/metadata.js";
-import { renderScaffold, templateFiles } from "../src/generator/render.js";
+import { BRAND_FILE, renderScaffold, templateFiles } from "../src/generator/render.js";
 import { renderGenerationReport } from "../src/generator/report.js";
 import { GenerationResultSchema, HARNESS_CHECKS, HarnessResultSchema, PROJECT_CHECKS, readHarnessResult } from "../src/generator/result.js";
 import type { GenerationResult } from "../src/generator/result.js";
@@ -29,9 +29,9 @@ const next = { ...astro, id: "next-js", name: "Next.js", runsAsBuiltOn: ["vercel
 const svelte = { ...astro, id: "sveltekit", name: "SvelteKit", runtimes: ["static"] as const };
 const scaffolds = [astro, next, svelte];
 
-function planOf(brief: { name?: string; features?: string[]; locales?: string[]; constraints?: ProjectBrief["constraints"] } = {}): ProjectPlan {
-  const { name = "Acme", features = ["Contact form"], locales, constraints } = brief;
-  const valid = validateBrief({ project: { name, purpose: "Company site", locales }, goals: { primaryOutcome: "More calls" }, audience: { primary: "Local clients" }, features, constraints });
+function planOf(brief: { name?: string; features?: string[]; locales?: string[]; constraints?: ProjectBrief["constraints"]; design?: ProjectBrief["design"] } = {}): ProjectPlan {
+  const { name = "Acme", features = ["Contact form"], locales, constraints, design } = brief;
+  const valid = validateBrief({ project: { name, purpose: "Company site", locales }, goals: { primaryOutcome: "More calls" }, audience: { primary: "Local clients" }, features, constraints, design });
   if (!valid.ok) throw new Error(valid.errors.join("\n"));
   return buildPlan(valid.brief, { today: "2026-12-23" });
 }
@@ -189,7 +189,7 @@ describe("renderScaffold", () => {
     const { files, frameworkVersion, variables } = renderScaffold(own, planOf());
     expect(files.map(({ path }) => path)).toEqual([
       ".env.example", ".githooks.md", ".githooks/pre-commit", ".gitignore", ".npmrc", "README.md", "eslint.config.js", "harness/behaviour.json", "harness/run.js", "nested/_gitignore",
-      "package-lock.json", "package.json", "public/robots.txt", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
+      "package-lock.json", "package.json", "public/robots.txt", "src/design/brand.css", "src/page.txt", "src/site.ts", "vendor/test-framework.tgz",
     ]);
     expect(files.filter(({ executable }) => executable).map(({ path }) => path)).toEqual([".githooks/pre-commit"]);
     const text = (name: string) => files.find(({ path }) => path === name)?.content;
@@ -231,10 +231,11 @@ describe("renderScaffold", () => {
     expect(files.get("README.md")).not.toMatch(/(?<!\\)[[\]`]|<|\{\{example/);
   });
 
-  it("takes nothing of the brief but the name and the languages, and writes the name into two files", () => {
-    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau"] }))];
+  it("takes nothing of the brief but the name, the languages, the character and the main colour, and writes the name into two files", () => {
+    const files = [...rendered(planOf({ name: "Studio Nord", features: ["Kontakt mit Frau Musterfrau"], design: { character: "calm", primaryColor: "#00a19a" } }))];
     for (const other of ["Company site", "More calls", "Local clients", "Musterfrau"]) expect(JSON.stringify(files)).not.toContain(other);
     expect(files.filter(([, content]) => content.includes("Studio Nord")).map(([path]) => path)).toEqual(["README.md", "src/site.ts"]);
+    for (const look of ["calm", "#00a19a"]) expect(files.filter(([, content]) => content.includes(look)).map(([path]) => path)).toEqual([BRAND_FILE]);
   });
 
   it("finds no file in the template folders of the engine that Git does not track: each would go into every project", () => {
@@ -372,6 +373,7 @@ const GENERATED: GenerationResult = {
   plan: { schemaVersion: 1, digest: "a".repeat(64), planningDate: null },
   stack: { frameworkId: "astro", frameworkVersion: "7.5.3", runtime: "static", cmsId: null, commerceId: null, hosting: { status: "not-chosen", hostingId: null, message: "No hosting is chosen yet" } },
   scaffold: { id: "astro", version: 1 },
+  design: { character: "calm", primaryColor: null, notes: [] },
   destination: { path: "/home/me/nexora_projects/acme", created: true },
   files: ["README.md", "package.json"],
   commit: "b".repeat(40),
@@ -393,6 +395,12 @@ describe("the result of a generation", () => {
       expect(valid(change), JSON.stringify(change)).toBe(false);
     }
     for (const status of ["failed", "blocked", "would-generate"] as const) expect(valid({ status })).toBe(false);
+  });
+
+  it("names a field that an older result of the same version does not have yet, and ignores one it does not know", () => {
+    const { design: _added, ...older } = GENERATED;
+    expect(GenerationResultSchema.safeParse(older).error?.issues.map(({ path }) => path)).toEqual([["design"]]);
+    expect(GenerationResultSchema.parse({ ...GENERATED, later: 1 })).toEqual(GENERATED);
   });
 
   it("does not contradict itself", () => {
@@ -442,6 +450,12 @@ describe("renderGenerationReport", () => {
     expect(renderGenerationReport({ ...GENERATED, stack: GENERATED.stack && { ...GENERATED.stack, runtime: "server" } })).toContain("(framework `7.5.3`, server)");
   });
 
+  it("says whose colours the design has, and what became of the client's", () => {
+    expect(renderGenerationReport(GENERATED)).toContain("\n- Design: `calm`, with its default colours, as the brief gives none; the client has to approve them\n- Files: ");
+    const report = renderGenerationReport({ ...GENERATED, design: { character: "warm", primaryColor: "#ffd400", notes: ["Dark text", "A darker *border*"] } });
+    expect(report).toContain("\n- Design: `warm`, with the client's main colour `#ffd400`\n  - Dark text\n  - A darker \\*border\\*\n- Files: ");
+  });
+
   it("shows the warnings, the planning date, secrets that Git does not ignore and why a check was skipped", () => {
     const checks = GENERATED.checks.map((check) => (check.id === "links" ? { ...check, status: "skipped" as const, details: ["there is no build"] } : check));
     const plan = GENERATED.plan && { ...GENERATED.plan, planningDate: "2026-12-23" };
@@ -480,11 +494,11 @@ describe("renderGenerationReport", () => {
       limitations: [hostile],
     });
     expect(report.match(/^#+ .*/gm)).toEqual([expect.stringMatching(/^# NEXORA project generation: \\# &lt;img/), "## Problem", "## Checks", "## Warnings", "## Limitations"]);
-    expect(report).not.toMatch(/<img|(?<!\\)\[a|(?<!\\)`c(?!hecks-failed)/);
+    expect(report).not.toMatch(/<img|(?<!\\)\[a|(?<!\\)`c(?!hecks-failed|alm)/);
   });
 
   it("can be made of a run that ended before it knew anything", () => {
-    const nothing = { project: null, plan: null, stack: null, scaffold: null, destination: null, files: [], commit: null, secrets: null, checks: [], results: null, limitations: [] };
+    const nothing = { project: null, plan: null, stack: null, scaffold: null, design: null, destination: null, files: [], commit: null, secrets: null, checks: [], results: null, limitations: [] };
     const report = renderGenerationReport({ ...GENERATED, ...nothing, status: "failed", problem: { code: "plan-invalid", message: "No plan", details: ["it is empty"] } });
     expect(report).toContain("## Problem\n\nNo plan (`plan-invalid`)\n\n- it is empty\n");
     expect(report).not.toMatch(/null|undefined/);
