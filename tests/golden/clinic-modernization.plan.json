@@ -415,7 +415,7 @@
       "mode": "reuse",
       "notes": [],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

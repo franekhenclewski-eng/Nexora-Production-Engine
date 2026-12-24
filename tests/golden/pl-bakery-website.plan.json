@@ -137,11 +137,11 @@
       "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
     },
     {
-      "id": "brand-guidelines",
+      "id": "brand-colors",
       "field": "design.primaryColor",
       "severity": "optional",
-      "question": "Are there brand guidelines beyond the logo, or at least its main colour (as a hex value, e.g. \"#1f5a3c\")?",
-      "assumption": "The brief gives no brand colours: the site has the default colours of the \"warm\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)."
+      "question": "What is the main colour of the brand (as a hex value, e.g. \"#1f5a3c\"), and are there brand guidelines?",
+      "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"warm\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
       "id": "content-completion",
@@ -165,7 +165,7 @@
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
-    "brand-guidelines: The brief gives no brand colours: the site has the default colours of the \"warm\" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor).",
+    "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"warm\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
     "kpis: KPIs are derived from the primary outcome (\"Więcej klientów odwiedzających piekarnię i zamówień okolicznościowych przez formularz.\"): qualified contact-form leads, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
@@ -364,10 +364,10 @@
       "phase": "design-system",
       "mode": "configure",
       "notes": [
-        "Low budget: use a lean token set on top of an existing UI kit instead of a bespoke component library."
+        "Low budget: keep to a lean token set and plain shared components, without components made only for this client."
       ],
       "steps": [
-        "Derive the visual direction from brand context and guidelines",
+        "Start from the character and main colour in the design of the plan, and ask the client for what is missing",
         "Define design tokens (colour, typography, spacing, radii, shadows, motion)",
         "Verify colour contrast for WCAG 2.2 AA",
         "Build core components (buttons, forms, navigation, cards, layout primitives)",

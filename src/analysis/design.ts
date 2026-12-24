@@ -12,7 +12,7 @@ const CHARACTER_OF: Record<ProjectType, DesignCharacter> = {
   modernization: "calm",
 };
 
-/** What the design system of the project starts from; the generator makes the rest of it (src/generator/design/). */
+/** What the design system of the project starts from; the generator makes the rest of it (ADR-0008). */
 export const designDirection = ({ design }: ProjectBrief, type: ProjectType): DesignDirection => ({
   character: design?.character ?? CHARACTER_OF[type],
   primaryColor: design?.primaryColor ?? null,

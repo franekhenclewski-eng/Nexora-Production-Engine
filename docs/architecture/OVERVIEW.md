@@ -67,11 +67,11 @@ import it.
 
 | Module | Responsibility |
 | --- | --- |
-| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`) |
+| `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`) |
 | `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
-| `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis |
+| `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis, what the design starts from (`design.ts`) |
 | `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
@@ -202,6 +202,15 @@ shows in everyday use may be a spelling of its own instead ("AWS S3", "own VPS")
 wanted", and the integration step confirms the provider with the client before it is used, as the deployment step confirms
 the hosting. The lists are in `src/stack/hosting.ts` and `src/dependencies/services.ts`, the wordings that need them in
 `tests/fixtures/hosting-and-provider-wordings.yaml`.
+
+The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project.md)), and no program reads a look out of
+`business.brandContext`. The generator does not use them yet: that is the next step of Stage II Part II
+([progress](../roadmap/stage-2/PART-II.md#progress)), and until then every project has the neutral look of its scaffold.
+
+| Field | Content |
+| --- | --- |
+| `design.character` | One of `DESIGN_CHARACTERS`: `calm`, `warm`, `editorial`, `bold`, `practical`. The brief's `design.character`, otherwise by the project type (`designDirection`, `src/analysis/design.ts`) |
+| `design.primaryColor` | The main colour of the brand as `#rrggbb` in lower case, from the brief's `design.primaryColor`; `null` when the brief gives none: the gap `brand-colors` then asks for it (`important` when the client has brand guidelines), and the design starts from the default colours of its character |
 
 An id is the kebab-case form of the name in `KNOWN_PLATFORMS`, `FRAMEWORK_PROFILES`, `KNOWN_HOSTS` or of the provider's
 keyword, so there is no second list; `tests/stack-ids.test.ts` pins them. The schema takes any kebab-case id: a platform
@@ -565,6 +574,7 @@ briefs gave the same plans.
 | [0005](adr/0005-project-generator.md) | The generator is a layer of its own that reads only verified plans; one scaffold per framework |
 | [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
 | [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
+| [0008](adr/0008-design-system-of-a-project.md) | A design system in every generated project, made from two closed values of the plan, and components that take every visual value from it |
 
 ## 4. Readiness model
 

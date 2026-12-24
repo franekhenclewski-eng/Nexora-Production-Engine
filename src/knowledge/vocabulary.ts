@@ -44,7 +44,7 @@ export const CONTENT_READINESS = ["ready", "partial", "none"] as const;
 export type ContentReadiness = (typeof CONTENT_READINESS)[number];
 
 /**
- * The characters of a design system: a pairing of fonts, corners, sizes and default colours each (src/generator/design/).
+ * The characters of a design system: a pairing of fonts, corners, sizes and default colours each (ADR-0008).
  * `calm`: quiet and clear; `warm`: friendly, for a place people visit; `editorial`: for reading and pictures; `bold`: large
  * and loud, for one message; `practical`: compact, for many products or data.
  */

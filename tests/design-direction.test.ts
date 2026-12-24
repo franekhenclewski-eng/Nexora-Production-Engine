@@ -4,7 +4,9 @@ import { parseBrief } from "../src/brief/load.js";
 import { validateBrief } from "../src/brief/schema.js";
 import type { ProjectBrief } from "../src/brief/schema.js";
 import { buildPlan } from "../src/plan/build.js";
+import { readPlan } from "../src/plan/read.js";
 import { verifyPlan } from "../src/plan/verify.js";
+import { renderPlanMarkdown } from "../src/report/markdown.js";
 import { PROJECT_TYPES } from "../src/types.js";
 import type { ProjectType } from "../src/types.js";
 
@@ -64,16 +66,50 @@ describe("design in the plan", () => {
     expect(character("marketing-site", { character: "warm" })).toBe("warm");
   });
 
-  it("asks for what is missing, once", () => {
+  it("asks for the logo and for the colour, each on its own", () => {
     const asked = (more: object): string[] =>
       buildPlan(brief(more)).gaps.filter(({ id }) => id.startsWith("brand-")).map(({ id, field, severity }) => `${id} ${field} ${severity}`);
     const design = { primaryColor: "#1f5a3c" };
-    expect(asked({})).toEqual(["brand-assets assets.logo important"]);
-    expect(asked({ design })).toEqual(["brand-assets assets.logo important"]);
-    expect(asked({ assets: { logo: true } })).toEqual(["brand-guidelines design.primaryColor optional"]);
+    const logo = "brand-assets assets.logo important";
+    expect(asked({})).toEqual([logo, "brand-colors design.primaryColor optional"]);
+    expect(asked({ design })).toEqual([logo]);
+    expect(asked({ assets: { logo: true } })).toEqual(["brand-colors design.primaryColor optional"]);
     expect(asked({ assets: { logo: true, brandGuidelines: true } })).toEqual(["brand-colors design.primaryColor important"]);
-    expect(asked({ assets: { brandGuidelines: true } })).toEqual(["brand-colors design.primaryColor important"]);
-    expect(asked({ assets: { logo: true }, design })).toEqual([]);
+    expect(asked({ assets: { brandGuidelines: true } })).toEqual([logo, "brand-colors design.primaryColor important"]);
+    expect(asked({ assets: { brandGuidelines: true }, design })).toEqual([logo]);
     expect(asked({ assets: { logo: true, brandGuidelines: true }, design })).toEqual([]);
+  });
+
+  it("promises nothing that nobody does", () => {
+    const texts = (more: object): Record<string, unknown[]> =>
+      Object.fromEntries(buildPlan(brief(more)).gaps.map(({ id, question, assumption }) => [id, [question, assumption]]));
+    const NO_LOGO = "No logo is confirmed: the name of the site stands in its place.";
+    const NO_COLOR = 'design.primaryColor is not set: the design starts from the default colours of the "calm" character, for client approval. Colours named elsewhere in the brief';
+    const NOT_TAKEN = `${NO_COLOR} are not taken over by themselves.`;
+    expect(texts({})).toMatchObject({ "brand-assets": ["Do you have a logo?", NO_LOGO], "brand-colors": [expect.any(String), NOT_TAKEN] });
+    expect(texts({ business: { brandContext: "Brand colour #7a1f3d, warm" } })["brand-colors"]?.[1]).toBe(NOT_TAKEN);
+    expect(texts({ business: { existingWebsite: "https://acme.example" } })).toMatchObject({
+      "brand-assets": ["Do you have a logo, and is the one of the current site kept?", NO_LOGO],
+      "brand-colors": [expect.any(String), `${NO_COLOR} and those of the current site are not taken over by themselves.`],
+    });
+  });
+
+  it("asks for brand guidelines until the brief says whether there are any", () => {
+    const question = (assets: object): string | undefined => buildPlan(brief({ assets })).gaps.find(({ id }) => id === "brand-colors")?.question;
+    const COLOR_ONLY = 'What is the main colour of the brand (as a hex value, e.g. "#1f5a3c")?';
+    expect(question({ logo: true })).toBe(COLOR_ONLY.replace("?", ", and are there brand guidelines?"));
+    expect(question({ logo: true, brandGuidelines: false })).toBe(COLOR_ONLY);
+    expect(question({ logo: true, brandGuidelines: true })).toBe(COLOR_ONLY);
+  });
+
+  it("stands in the report", () => {
+    const row = (design?: object): string | undefined => renderPlanMarkdown(buildPlan(brief({ design }))).split("\n").find((line) => line.startsWith("| Design |"));
+    expect(row()).toBe("| Design | calm, its default colours, fonts of the visitor's system |");
+    expect(row({ character: "bold", primaryColor: "#1f5a3c" })).toBe("| Design | bold, the client's main colour #1f5a3c, fonts of the visitor's system |");
+  });
+
+  it.each(["#1F5A3C", "#abc", "crimson", ""])("is refused in a plan with the colour %j", (primaryColor) => {
+    const plan = buildPlan(brief());
+    expect(readPlan({ ...plan, design: { ...plan.design, primaryColor } })).toEqual({ ok: false, problems: [expect.stringContaining("design.primaryColor")] });
   });
 });

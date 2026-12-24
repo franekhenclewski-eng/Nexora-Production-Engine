@@ -1250,27 +1250,24 @@ export function analyzeGaps(
   }
 
   const assets = brief.assets;
-  const { character, primaryColor } = designDirection(brief, profile.type);
-  const defaultColors = `the site has the default colours of the "${character}" design, for client approval, until the brief gives the main colour of the brand (design.primaryColor)`;
-  if (assets?.logo !== true && assets?.brandGuidelines !== true) {
+  if (assets?.logo !== true) {
     gaps.push({
       id: "brand-assets",
       field: "assets.logo",
       severity: "important",
-      question: primaryColor === null ? "Do you have a logo and brand guidelines (colours, typography) we should follow?" : "Do you have a logo?",
-      assumption: `No logo available: the name stands in its place${primaryColor === null ? `, and ${defaultColors}` : ""}.`,
+      question: profile.hasExistingSite ? "Do you have a logo, and is the one of the current site kept?" : "Do you have a logo?",
+      assumption: "No logo is confirmed: the name of the site stands in its place.",
     });
-  } else if (primaryColor === null) {
-    // Guidelines that the plan cannot follow weigh more than a logo whose colours nobody has named.
-    const guidelines = assets.brandGuidelines === true;
+  }
+  const { character, primaryColor } = designDirection(brief, profile.type);
+  if (primaryColor === null) {
     gaps.push({
-      id: guidelines ? "brand-colors" : "brand-guidelines",
+      id: "brand-colors",
       field: "design.primaryColor",
-      severity: guidelines ? "important" : "optional",
-      question: guidelines
-        ? 'Which main colour do the brand guidelines give (as a hex value, e.g. "#1f5a3c")?'
-        : 'Are there brand guidelines beyond the logo, or at least its main colour (as a hex value, e.g. "#1f5a3c")?',
-      assumption: `The brief gives no brand colours: ${defaultColors}.`,
+      // Guidelines that the plan does not follow weigh more than colours nobody has named.
+      severity: assets?.brandGuidelines === true ? "important" : "optional",
+      question: `What is the main colour of the brand (as a hex value, e.g. "#1f5a3c")${assets?.brandGuidelines === undefined ? ", and are there brand guidelines" : ""}?`,
+      assumption: `design.primaryColor is not set: the design starts from the default colours of the "${character}" character, for client approval. Colours named elsewhere in the brief${profile.hasExistingSite ? " and those of the current site" : ""} are not taken over by themselves.`,
     });
   }
 

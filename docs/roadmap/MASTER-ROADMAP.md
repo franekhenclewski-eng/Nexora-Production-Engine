@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.5 — Stage II started with its Part I (2026-12-23; history in §7)                                      |
+| Version    | 1.6 — Part II of Stage II started (2026-12-24; history in §7)                                           |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -183,6 +183,8 @@ projects generated one after the other share no file, configuration or credentia
 test shows that a run for one project cannot write to the other or to this repository. It settles exit criterion 3.
 
 #### Part II — Design System & Component Generation
+
+**Document:** [Part II — Design System & Component Generation](stage-2/PART-II.md)
 
 **Objective:** Give the generated projects a consistent and reusable visual foundation.
 
@@ -500,6 +502,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.3 | 2026-12-22 | On the user's instruction (the update of Stage I Part II): the isolation of projects, which the scope of Stage II Part I named as a separate repository for each project, becomes part of that Part's completion condition, so that it cannot be left for later. Objectives, exit criteria, scopes and dependencies are unchanged. |
 | 1.4 | 2026-12-22 | Stage I is closed: both of its Parts are complete and its four exit criteria are met, with the evidence in `docs/STATUS.md`. Nothing else changes: the objectives, the exit criteria and the Parts of all stages stay as they are. |
 | 1.5 | 2026-12-23 | Stage II has been assessed and its Part I started, with a document of its own. The assessment confirms the four Parts and changes no objective, exit criterion, scope or dependency. The date on which Stage I closed is corrected to that of the merge that closed it, 2026-12-23 (UTC). |
+| 1.6 | 2026-12-24 | Part I of Stage II is complete, and Part II started on the user's instruction, with a document of its own. Its assessment changes no objective, exit criterion, scope or dependency. |
 
 ## Final Product Vision
 
