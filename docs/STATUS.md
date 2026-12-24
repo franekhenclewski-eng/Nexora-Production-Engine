@@ -133,7 +133,8 @@ example plans, the limitations and the verdict are in the
 **Part II** (design system and components) started on 2026-12-24 with an assessment that built the design system, the
 components and their check as a trial in all three frameworks. The decisions, the steps and the state of each are in its
 [document](roadmap/stage-2/PART-II.md) and in [ADR-0008](architecture/adr/0008-design-system-of-a-project.md). The plan
-holds the design of the site; the generator does not use it yet.
+holds the design of the site, and every generated project takes its colours, fonts, sizes and corners from two files made for it.
+The check that holds the pages to them, and the components, follow.
 
 **Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
 

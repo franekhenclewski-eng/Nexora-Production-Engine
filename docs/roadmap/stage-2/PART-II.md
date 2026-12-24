@@ -43,8 +43,8 @@ All were taken by the agent on 2026-12-24 after the assessment (§1); the reason
 | Phase | Content | State |
 | --- | --- | --- |
 | A | Assessment with working prototypes in all three frameworks | Done (§1) |
-| B | The design in the brief and the plan | In progress |
-| C | The design system in every project | Planned |
+| B | The design in the brief and the plan | Done |
+| C | The design system in every project | In progress |
 | D | The check of the design system; the components with their tests and catalogue | Planned |
 | E | Both variants of each framework, every example plan; final report and verdict | Planned |
 
@@ -54,8 +54,8 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 
 | PR | Topic | Depends on | State |
 | --- | --- | --- | --- |
-| P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128, first half). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | In progress |
-| P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Planned |
+| P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128, first half). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | Merged on 2026-12-24 as PR #33 (f22fb16) |
+| P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | In progress |
 | P3 | The harness check `design` (130). Own: it is a gate of every project | P2 | Planned |
 | P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on both | P2, P3 | Planned |
 
@@ -157,7 +157,7 @@ Numbered on from Part I (NX-AUD-128 and later).
 
 | ID | Finding | Class | Disposition |
 | --- | --- | --- | --- |
-| 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions and a workflow step without that promise. P2: the generator follows them |
-| 129 | The frames of the projects take their colours and sizes from Tailwind's own theme, so there is nothing to change in one place | Medium, architecture | Planned: P2 |
+| 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | Fixed in P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions and a workflow step without that promise. Fixed in P2: the generator makes the colours, fonts and corners of a project from them, and its result says what became of the client's colour |
+| 129 | The frames of the projects take their colours and sizes from Tailwind's own theme, so there is nothing to change in one place | Medium, architecture | Fixed in P2: Tailwind's own theme is removed, and every value stands in `src/design/tokens.css` or `src/design/brand.css` |
 | 130 | No check fails when a page uses a visual value of its own | Medium, tests | Planned: P3 |
 | 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Planned: P4 |

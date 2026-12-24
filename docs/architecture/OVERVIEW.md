@@ -204,8 +204,7 @@ the hosting. The lists are in `src/stack/hosting.ts` and `src/dependencies/servi
 `tests/fixtures/hosting-and-provider-wordings.yaml`.
 
 The design has two closed values ([ADR-0008](adr/0008-design-system-of-a-project.md)), and no program reads a look out of
-`business.brandContext`. The generator does not use them yet: that is the next step of Stage II Part II
-([progress](../roadmap/stage-2/PART-II.md#progress)), and until then every project has the neutral look of its scaffold.
+`business.brandContext`. The generator writes `src/design/brand.css` of the project from them.
 
 | Field | Content |
 | --- | --- |
