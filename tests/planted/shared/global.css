@@ -25,6 +25,7 @@
   text-align: left !important;
   float: left;
   clear: right;
+  justify-self: right;
 }
 .in-kinds {
   letter-spacing: var(--spacing-1);

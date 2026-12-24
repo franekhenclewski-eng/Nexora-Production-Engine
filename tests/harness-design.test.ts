@@ -19,6 +19,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
   /**
    * Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. Of
    * "/unstyled" a stylesheet is missing; "/broken" is answered with an error, and "/unknown" is the page for unknown addresses.
+   * A rule on every page uses two variables; only "/second" declares one of them.
    */
   const PLAYWRIGHT = `
     export const seen = { asked: {}, tokens: [], reset: "", closed: 0 };
@@ -42,7 +43,8 @@ describe("the check of the design", { timeout: 60_000 }, () => {
           Object.assign(seen, { tokens, reset });
           if (page === "/gone") closed = true;
           if (page === "/gone" || (page === "/second" && seen.asked[page] === 1)) throw new Error("left");
-          return page === "/second" ? ["everywhere", "only here"] : ["everywhere"];
+          const undeclared = [["--late", "--late is declared nowhere"], ["--never", "--never is declared nowhere"]];
+          return page === "/second" ? { findings: ["everywhere", "only here"], declared: ["--late"], undeclared: undeclared.slice(1) } : { findings: ["everywhere"], declared: [], undeclared };
         },
       };
     };
@@ -75,7 +77,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
 
   it("reports a mistake once, with the first page that shows it, and a page that cannot be read", () => {
     const { findings, asked, closed } = check("@theme { --spacing-4: 1rem; }", "");
-    expect(findings).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)", "/unstyled: stylesheet /missing-stylesheet :: cannot be read: status 404; correct its address", "/broken: the page :: could not be read (Error: status 500)"]);
+    expect(findings).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)", "/unstyled: stylesheet /missing-stylesheet :: cannot be read: status 404; correct its address", "/broken: the page :: could not be read (Error: status 500)", "/first: --never is declared nowhere"]);
     // A page that was left while it was read is read again, but no closed tab is asked, and no page that is an error.
     expect(asked).toEqual({ "/first": 1, "/second": 2, "/gone": 1, "/unstyled": 1, "/unknown": 1 });
     expect(closed).toBe(6);

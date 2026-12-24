@@ -1,7 +1,6 @@
 
 /* Of the trial: tokens of kinds that this file does not have yet. They are declared, so their use is no mistake. */
 @theme {
-  /* A build for older browsers writes it as #77001a, which is not exactly the same. */
   --color-tinted: oklch(0.36 0.15 20);
   --shadow-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
   --inset-shadow-deep: inset 0 1px 2px oklch(0.3 0.02 250 / 0.2);
@@ -14,7 +13,7 @@
   --text-shadow-mixed: 0 1px 2px color-mix(in oklab, var(--color-ink) 20%, transparent);
   --drop-shadow-mixed: 0 1px 2px color-mix(in oklab, var(--color-ink) 20%, transparent), 0 2px 4px var(--color-line);
   --text-indent-deep: 3rem;
-  --text-decoration-thickness-strong: 3px;
+  --text-decoration-thickness-strong: 5px;
   --ease-soft: cubic-bezier(0.2,0,0,1);
   --transition-duration-quick: 150ms;
   --transition-duration-page: 240ms;

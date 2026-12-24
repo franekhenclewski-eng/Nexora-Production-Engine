@@ -8,6 +8,9 @@
 <i class="mb-[10%]"></i>
 <i class="mt-[calc(var(--spacing-4)*1.7)]"></i>
 <i class="w-[calc(var(--spacing-4)*7)]"></i>
+<i class="h-[calc(var(--spacing-4)*var(--rows))]" style="--rows: 9"></i>
+<i class="w-[calc(var(--pixels)*1px)]" style="--pixels: 372"></i>
+<i class="h-[calc(var(--spacing-4)/var(--parts))]" style="--parts: 7"></i>
 <i class="w-[372px]"></i>
 <i class="w-[37%]"></i>
 <i class="h-[43vw]"></i>
@@ -70,6 +73,10 @@
 <dfn class="relative text-line after:absolute after:inset-x-0 after:h-px after:bg-ink">x</dfn>
 <dfn class="relative text-line after:absolute after:inset-y-0 after:w-px after:bg-ink">x</dfn>
 <dfn class="block text-line after:block after:size-12 after:bg-ink">x</dfn>
+<table><tr class="bg-ink"><td class="text-ink">x</td></tr></table>
+<table><colgroup><col /></colgroup><tr><td class="text-line">x</td></tr></table>
+<section class="relative bg-ink after:absolute after:inset-0"><q class="text-ink">x</q></section>
+<section class="bg-surface opacity-(--opacity-dim)"><cite class="text-line">x</cite></section>
 <select aria-label="x" class="bg-surface text-line"><option>x</option></select>
 <!-- What the browser chooses -->
 <progress aria-label="x"></progress>
@@ -77,7 +84,9 @@
 <input type="radio" aria-label="x" class="ms-2" />
 <input type="range" aria-label="x" class="ms-3" />
 <mark class="text-ink">x</mark>
-<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><path d="M0 0h9v9z"></path></svg>
+<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><circle r="3"></circle></svg>
+<svg viewBox="0 0 9 9" class="size-4" aria-hidden="true"><defs><path id="unpainted" d="M0 0h9v9z"></path><pattern id="dots"><rect width="1" height="1"></rect></pattern></defs><use href="#unpainted"></use></svg>
+<i class="outline-dashed outline-primary"></i>
 <!-- Attributes -->
 <i style="padding: 21px"></i>
 <i style="background: url(/favicon.svg) orchid"></i>
@@ -88,6 +97,9 @@
 <table bgcolor="#fe0708"></table>
 <hr color="red" />
 <font></font>
+<big>x</big>
+<p align="right">x</p>
+<noscript><style>.in-noscript { margin: 32px }</style><p style="padding: 31px">x</p></noscript>
 <style media="(min-width: 714px)"></style>
 <!-- A script -->
 <i id="by-style"></i>

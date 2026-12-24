@@ -13,7 +13,7 @@ const LAST_IMPORT = '@import "./brand.css";';
 
 /** Files that are served as they are: the proof for a search engine and a page that sends its visitor on have no mistake, the others have. */
 const FILES = ["proof.html", "sends-on.html", "bare.html", "no-doctype.html"];
-const STYLESHEETS = ["planted.css", "imported.css", "print.css"];
+const STYLESHEETS = ["planted.css", "imported.css", "print.css", "print-more.css"];
 /** What the check has to read. */
 export const PLANTED_PAGES = ["/planted/", ...FILES.map((name) => `/${name}`)];
 

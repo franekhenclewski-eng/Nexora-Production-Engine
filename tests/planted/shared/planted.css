@@ -132,6 +132,15 @@ section {
   min-width: min(var(--spacing-4) / 3, 90vw);
   transform: translate(50%) scaleX(2);
 }
+.in-matrix {
+  transform: matrix(2, 0, 0, 2, 0, 0);
+}
+.container {
+  max-width: 71rem;
+}
+.in-container {
+  max-width: 48rem;
+}
 .in-shares {
   row-gap: 10%;
   letter-spacing: 10%;
@@ -179,6 +188,24 @@ section {
 /* And what is no mistake. */
 html {
   scroll-behavior: smooth;
+}
+@property --color-vivid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: gold;
+}
+/* Of the pages of this trial, only no-doctype.html sets --good-place. */
+.good-list > * {
+  animation-delay: calc(var(--good-place) * var(--transition-duration-quick));
+}
+.good-outline {
+  outline: var(--good-width) dashed var(--color-ink);
+}
+.good-steps > * {
+  animation-delay: calc(var(--good-step) * var(--transition-duration-quick));
+  rotate: calc(var(--good-step) * 36deg);
+  z-index: calc(var(--good-step) * var(--good-columns));
+  flex-basis: calc((100% - var(--spacing-4) * (var(--good-columns) - 1)) / var(--good-columns));
 }
 @page {
   margin: 2cm;

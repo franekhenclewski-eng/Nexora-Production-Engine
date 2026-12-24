@@ -5,19 +5,24 @@
  * needed once is declared in the design system, too. Each of its values is called a token.
  *
  * These values are always allowed: 0, 1, 1px, 1em and 100%; for boxes, grids and places also whole numbers (columns, ratios,
- * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner. Rules for
- * print and for forced colours are free, and so are the colours of a mask, the sides and the contrast of a text for screen
- * readers only, a value for older browsers that the same selector replaces in an @supports, and the curve of fade() and slide()
- * of Astro, with their times as long as the site sets none.
+ * layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the
+ * place of an element in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for print and for forced
+ * colours are free, and so are the colours of a mask, the sides and the contrast of a text for screen readers only, the accent of
+ * a control that nobody sees, the widths of Tailwind's class "container", a value for older browsers that the same selector
+ * replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the site sets none.
  * A token with color(display-p3 ...) behind one with color-mix() is reported, because there the build keeps only its colour for
  * older browsers, and every visitor sees that one. Write it with oklch().
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
- * script starts, what appears only after an action, some time after loading or in a window of another width, the size that a
- * browser gives a control, and a file that holds nothing but text, without a doctype.
+ * script starts, an animation that is written in an SVG (<animate> cannot take a token), what appears only after an action, some
+ * time after loading or in a window of another width, a stylesheet that a <noscript> links, the size that a browser gives a
+ * control, and a file that holds nothing but text, without a doctype.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
- * geometry of a drawing, with its stroke-width and the opacity of its fills and strokes; the classes in a shadow root; and the
- * contrast of a text on a picture or on a layer that a ::before or ::after paints, under an opacity, in a state such as hover,
- * in an SVG, in ::before or ::after, in a shadow root, or anywhere but in the middle of its first line.
+ * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
+ * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing, with its
+ * stroke-width and the opacity of its fills and strokes; the classes in a shadow root and in a <noscript>; what an opacity takes
+ * from the contrast of a text; and the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after
+ * paints, in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or
+ * anywhere but in the middle of its first line.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -36,6 +41,15 @@ interface Given {
   transitions: string[];
 }
 
+/** What one page says. */
+interface Answer {
+  findings: string[];
+  /** The names of the variables that it declares. */
+  declared: string[];
+  /** Findings that hold only when no other page declares the variable either. */
+  undeclared: [name: string, finding: string][];
+}
+
 /** Opens every page once. Returns a line for each finding, with the first page that shows it. */
 export async function checkDesign(origin: string, pages: readonly string[]): Promise<string[]> {
   const css = DESIGN.map((file) => readFileSync(file, "utf8")).join("\n").replace(/\/\*.*?\*\//gs, "");
@@ -47,20 +61,26 @@ export async function checkDesign(origin: string, pages: readonly string[]): Pro
   const effects: string = await import(address).then(({ fade, slide }) => JSON.stringify([fade(), slide()]), () => "");
   const transitions = [...effects.matchAll(/"(?:duration|delay|easing)":(?:"([^"]*)"|(\d+))/g)].map(([, text, milliseconds]) => text ?? `${milliseconds}ms`);
   const found = new Map<string, string>();
+  const declared = new Set<string>();
+  const undeclared = new Map<string, [name: string, page: string]>();
   const browser = await launch();
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     for (const page of pages) {
-      for (const finding of await inspectPage(context, origin + page, { tokens, reset, transitions })) if (!found.has(finding)) found.set(finding, page);
+      const answer = await inspectPage(context, origin + page, { tokens, reset, transitions });
+      for (const finding of answer.findings) if (!found.has(finding)) found.set(finding, page);
+      for (const name of answer.declared) declared.add(name);
+      for (const [name, finding] of answer.undeclared) if (!undeclared.has(finding)) undeclared.set(finding, [name, page]);
     }
   } finally {
     await browser.close();
   }
+  for (const [finding, [name, page]] of undeclared) if (!declared.has(name)) found.set(finding, page);
   return [...found].map(([finding, page]) => `${page}: ${finding}`);
 }
 
-async function inspectPage(context: BrowserContext, url: string, given: Given): Promise<string[]> {
+async function inspectPage(context: BrowserContext, url: string, given: Given): Promise<Answer> {
   const tab = await context.newPage();
   const missing = new Set<string>();
   // The browser shows a stylesheet that is not there as an empty one.
@@ -71,19 +91,19 @@ async function inspectPage(context: BrowserContext, url: string, given: Given): 
   });
   try {
     await openPage(tab, url);
-    const findings = await askPage(tab, () => tab.evaluate(inspect, given));
-    return [...missing, ...findings];
+    const answer = await askPage(tab, () => tab.evaluate(inspect, given));
+    return { ...answer, findings: [...missing, ...answer.findings] };
   } catch (error) {
-    return [`the page :: could not be read (${String(error).split("\n")[0]})`];
+    return { findings: [`the page :: could not be read (${String(error).split("\n")[0]})`], declared: [], undeclared: [] };
   } finally {
     await tab.close();
   }
 }
 
 /** Runs in the page. */
-async function inspect({ tokens, reset, transitions }: Given): Promise<string[]> {
+async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
   // Such as the proof for a search engine that the site is yours. It is no page for visitors.
-  if (!document.doctype && !document.querySelector("body *, link, style")) return [];
+  if (!document.doctype && !document.querySelector("body *, link, style")) return { findings: [], declared: [], undeclared: [] };
   // The framework may take over the page after it has loaded.
   await new Promise((done) => requestIdleCallback(done, { timeout: 1000 }));
 
@@ -102,6 +122,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     list?: CSSRuleList;
   }
   const found = new Set<string>();
+  const undeclared: Answer["undeclared"] = [];
   let declarations: Declaration[] = [];
   const classes = new Set<string>();
   const known = new Set(tokens.map(([name]) => name));
@@ -127,7 +148,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
   const isSided = (style: CSSStyleDeclaration, property: string, value: string): boolean => {
     // A text for screen readers only, such as the one with which a framework announces a new page, has no side to be seen on.
     if (style.getPropertyValue("clip").startsWith("rect(0")) return false;
-    if (/^(?:text-align|float|clear)$/.test(property)) return /^(?:left|right)$/.test(value);
+    if (/^(?:text-align|float|clear|justify-(?:content|items|self))$/.test(property)) return /^(?:left|right)$/.test(value);
     const twin = property.replace(/^(?!--)(.*-)?(left|right)\b(?!-style)/, (_, start = "", side: string) => start + (side === "left" ? "right" : "left"));
     // The middle is the middle from both sides.
     if (twin !== property) return value !== "50%" && style.getPropertyValue(property) !== style.getPropertyValue(twin);
@@ -202,11 +223,13 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
       const tag = `<${element.localName}>`;
       if (element.hasAttribute("style")) readStyle(element.style, `${tag} style`);
       if (element.hasAttribute("media")) readCondition(`${tag} media`, element.getAttribute("media") ?? "");
-      if (element.localName === "font") found.add(`${tag} :: this element sets a typeface, a size and a colour of its own; use a class`);
+      // With scripts, as here, it holds nothing but text.
+      if (element.localName === "noscript") readTree(new DOMParser().parseFromString(element.textContent ?? "", "text/html"));
+      if (element.matches("font, big")) found.add(`${tag} :: an outdated element with a look of its own; use a class`);
       // In a <mask> or <clipPath> a colour says what is seen, and is none.
-      for (const name of element.closest("mask, clipPath") ? [] : element instanceof SVGElement ? OF_DRAWINGS : ["color", "bgcolor"]) {
+      for (const name of element.closest("mask, clipPath") ? [] : element instanceof SVGElement ? OF_DRAWINGS : ["color", "bgcolor", "align"]) {
         const raw = element.getAttribute(name);
-        if (raw !== null) declarations.push({ where: tag, property: name, value: raw.replace(/url\([^)]*\)/, "url()"), raw, base: false, sided: false });
+        if (raw !== null) declarations.push({ where: tag, property: name, value: raw.replace(/url\([^)]*\)/, "url()"), raw, base: false, sided: name === "align" && /^(?:left|right)$/i.test(raw) });
       }
       if (element.shadowRoot) readTree(element.shadowRoot);
     }
@@ -229,6 +252,15 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     seen.add(property);
     return [...(users.get(property) ?? [])].flatMap((user) => endsOf(user, seen));
   };
+  /** A token, or a length or time that is written down. */
+  const isAmount = (part: string): boolean => (part.startsWith("var(") ? known.has(part.slice(4, -1)) : !SHARES.test(part.replace(/^[\d.]+/, "")));
+  /** The variables by which such an amount is multiplied or divided. A delay may count with the place of an element in its list. */
+  const factors = new Set<string>();
+  for (const { property, value } of declarations) {
+    if (endsOf(property).every((end) => /^(?:animation|transition)(?:-delay)?$/.test(end))) continue;
+    for (const [, amount = "", name = ""] of value.matchAll(/(?<=(var\(--[\w-]+\)|[\d.]+[a-z]+) ?[*/] ?)var\((--[\w-]+)/g)) if (isAmount(amount)) factors.add(name);
+    for (const [, name = "", amount = ""] of value.matchAll(/var\((--[\w-]+)[^()]*\)(?= ?\* ?(var\(--[\w-]+\)|[\d.]+[a-z]+))/g)) if (isAmount(amount)) factors.add(name);
+  }
 
   const COLOURED = /color|background|border|outline|fill|stroke|shadow|decoration|column-rule|filter|image|emphasis/;
   /** Where whole numbers and simple shares are a choice of the design, too. */
@@ -271,12 +303,12 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     const isLine = LINES.test(property) && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset)\b/i.test(text);
     if (isLine && !/(?<![\w.#-])\.?\d/.test(text) && namesIn(value).every((name) => name.startsWith("--color-"))) return "the width of 3px that the browser chooses";
     // A token times a number is a value of its own.
-    const isProduct = /calc\(.*var\(/.test(text);
+    const isProduct = /calc\(.*var\(/.test(text) || factors.has(property);
     for (const { 0: number, 1: amount, 2: unit = "", index } of text.matchAll(NUMBERS)) {
       const size = Math.abs(Number(amount));
       const [before, behind] = [text.slice(0, index), text.slice(index + number.length)];
       const isFactor = isProduct || (text.includes("var(") && (/(?:\*|\(.*var\([^()]*\) ?\/) ?$/.test(before) || /^ ?\*/.test(behind)));
-      const isScaled = endsIn(SCALED) || /\bscale\w*\([^()]*$/i.test(before);
+      const isScaled = endsIn(SCALED) || /\b(?:scale|matrix)\w*\([^()]*$/i.test(before);
       // Tailwind writes "fully round" as a size beyond 1e6.
       if (size === 0 || (size === 1 && /^(?:px|em)?$/.test(unit)) || (size === 100 && unit === "%") || size > 1e6) continue;
       if (size === 50 && unit === "%" && ends.every((end) => /radius$/.test(end))) continue;
@@ -306,17 +338,14 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
   // What the sample shows when it has nothing of its own.
   frame.style.cssText = 'color: #01010101; font-family: "-"';
   const sample = frame.appendChild(document.createElement("i"));
-  /** A build writes a colour in another notation. Rounded, each part can differ by one or two. */
-  const isNear = (one: string, other: string): boolean => {
-    const colour = paint(other);
-    return paint(one).every((part, index) => Math.abs(part - (colour[index] ?? 0)) <= 2);
-  };
+  /** A build writes a colour in another notation. */
+  const isSameColour = (one: string, other: string): boolean => paint(one).join() === paint(other).join();
   /** Two ways to write the same value: a build shortens them. */
   const isSame = (one: string, other: string): boolean => {
     const plain = (value: string): string =>
       value.replace(/(?<![\w#.])(\d*\.?\d+)(ms\b)?/g, (_, number: string, isTime?: string) => (isTime ? `${Number(number) / 1000}s` : String(Number(number)))).replace(/["'\s]/g, "");
     if (plain(one) === plain(other)) return true;
-    if ([one, other].every((value) => !value.includes("var(") && CSS.supports("color", value))) return isNear(one, other);
+    if ([one, other].every((value) => !value.includes("var(") && CSS.supports("color", value))) return isSameColour(one, other);
     // Values with colours in them, as they look in the end.
     const COLOUR = /\b(?:rgba?|(?:ok)?lab|(?:ok)?lch|color)\([^()]*\)/g;
     return ["box-shadow", "background-image"].some((property) => {
@@ -326,7 +355,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
         return getComputedStyle(sample).getPropertyValue(property);
       });
       const colours = second.match(COLOUR) ?? [];
-      return !/^(?:none)?$/.test(first) && first.replace(COLOUR, "#") === second.replace(COLOUR, "#") && (first.match(COLOUR) ?? []).every((colour, index) => isNear(colour, colours[index] ?? ""));
+      return !/^(?:none)?$/.test(first) && first.replace(COLOUR, "#") === second.replace(COLOUR, "#") && (first.match(COLOUR) ?? []).every((colour, index) => isSameColour(colour, colours[index] ?? ""));
     });
   };
   /** Tailwind writes a shadow out, with a variable around its colour, and as a filter each part of it on its own. */
@@ -336,12 +365,20 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     return tokens.some(([, token]) => isSame(token, shadow));
   };
 
-  /** Colours and typefaces, as the browser writes them, that need no further finding: those of the tokens, and those already found. */
+  /** Tailwind writes the values of the --breakpoint-* tokens into its class "container". */
+  const isContainer = ({ where, property, value }: Declaration): boolean => /^\.(?:.+:)?container$/.test(where) && property === "max-width" && breakpoints.has(value);
+
+  /** Colours, typefaces and widths of outlines, as the browser writes them, that need no further finding: those of the tokens, and those already found. */
   const explained = new Set(["none"]);
   const explain = (property: string, value: string): void => {
     sample.style.cssText = `font-family: ${value}; color: ${value}; ${property}: ${value}`;
     const { color, backgroundColor, fontFamily } = getComputedStyle(sample);
     for (const shown of [color, backgroundColor, fontFamily]) explained.add(shown);
+  };
+  const explainOutline = ({ property, raw }: Declaration): void => {
+    sample.style.cssText = `outline-style: solid; ${property}: ${raw}`;
+    const { outlineStyle, outlineWidth } = getComputedStyle(sample);
+    if (!/none|auto/.test(outlineStyle)) explained.add(outlineWidth);
   };
   for (const [name, value] of tokens) explain(name, value);
   /** What the tokens themselves are made of, such as a font that Next.js loads: it writes its name in a variable, and in a class. */
@@ -356,7 +393,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
       explain(property, raw);
       continue;
     }
-    if (adopted.some((other) => isSame(other, raw)) || (base && ofReset.has(`${property}: ${value}`)) || isShadowToken(declaration)) continue;
+    if (adopted.some((other) => isSame(other, raw)) || (base && ofReset.has(`${property}: ${value}`)) || isShadowToken(declaration) || isContainer(declaration)) continue;
     // The start values of Tailwind's own variables; the first is for browsers without @property.
     if (/^--tw-/.test(property) && /^(?:\*,|@property)/.test(where)) continue;
     const part = literal(property, value);
@@ -364,10 +401,11 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
       found.add(`${text} :: ${part} is not taken from the design system; use a token, or declare one in src/design/`);
       explain(property, raw);
     }
+    if (/^outline(?:-width)?$/.test(property) && !/browser|medium/.test(part ?? "")) explainOutline(declaration);
     if (sided) found.add(`${text} :: is the wrong side in a language written from right to left; use start and end`);
     for (const [, name = ""] of value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) {
       if (known.has(name) && !declared.has(name)) found.add(`${text} :: ${name} is not in the page: Tailwind leaves out a token that nothing in src/ uses, and a page without the styles of src/ has none; move this style into src/`);
-      else if (!declared.has(name)) found.add(`${text} :: ${name} is declared nowhere; correct the name, or declare it in src/design/`);
+      else if (!declared.has(name)) undeclared.push([name, `${text} :: ${name} is declared nowhere; correct the name, declare it in src/design/, or if a script sets it later, add a value for the time before, as in var(--name, 0)`]);
     }
     for (const name of namesIn(value)) {
       const kind = known.has(name) && KINDS.find(([names]) => names.test(name))?.[1];
@@ -396,11 +434,17 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     });
   /** The element and those that it stands in. */
   const aroundOf = (element: Element | null): Element[] => (element ? [element, ...aroundOf(element.parentElement)] : []);
+  /** The element, if it is a row or a group of rows of a table, and the group around it. */
+  const rowsOf = (element: Element | null): Element[] => (element && /^table-(?:row|header|footer)/.test(getComputedStyle(element).display) ? [element, ...rowsOf(element.parentElement)] : []);
+  /** A table with a ground in a column. Which cells stand on it, only the browser knows. */
+  const hasPaintedColumn = (layer: Element): boolean => [...layer.querySelectorAll("col, colgroup")].some((column) => paint(getComputedStyle(column).backgroundColor)[3] !== 0);
   /** The colours behind a text, the lowest first; nothing when people have to judge it, as with a picture or a layer that lets something through. */
   const groundOf = (element: Element, boxOf: () => DOMRect | undefined): string[] | undefined => {
     element.scrollIntoView({ block: "start", behavior: "instant" });
     const box = boxOf();
-    const stack = box ? document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2) : [];
+    const hit = box ? document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2) : [];
+    // The browser names a cell and the table, but not the row and the group of rows between them.
+    const stack = hit.flatMap((layer) => [layer, ...rowsOf(layer.parentElement)]);
     // Of a text that is hidden now, such as in a closed menu: what it stands in.
     const layers = stack.includes(element) ? stack.slice(stack.indexOf(element)) : aroundOf(element);
     const ground: string[] = [];
@@ -408,7 +452,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
       const { backgroundColor, backgroundImage } = getComputedStyle(layer);
       const opacities = aroundOf(layer).filter((part) => !part.contains(element)).map((part) => Number(getComputedStyle(part).opacity));
       if (opacities.includes(0)) continue;
-      if (layer.matches(PICTURES) || backgroundImage !== "none" || (box && hasPaintedLayer(layer, box))) return undefined;
+      if (layer.matches(PICTURES) || (layer.matches("table") && hasPaintedColumn(layer)) || backgroundImage !== "none" || (box && hasPaintedLayer(layer, box))) return undefined;
       const alpha = paint(backgroundColor)[3] ?? 0;
       if (alpha > 0 && opacities.some((opacity) => opacity < 1)) return undefined;
       ground.unshift(backgroundColor);
@@ -416,10 +460,11 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     }
     return ["white", ...ground];
   };
+  /** What is for screen readers only stands in a box of one pixel. */
+  const isForReaders = (element: Element): boolean => aroundOf(element).some((part) => part.clientWidth === 1 && part.clientHeight === 1);
   /** 1.4.3 of WCAG 2.2 AA. */
   const readText = (element: Element, what: string, { color, fontSize, fontWeight }: CSSStyleDeclaration, boxOf: () => DOMRect | undefined): void => {
-    // A text for screen readers only stands in a box of one pixel.
-    if (aroundOf(element).some((part) => part.clientWidth === 1 && part.clientHeight === 1)) return;
+    if (isForReaders(element)) return;
     const ground = groundOf(element, boxOf);
     if (!ground) return;
     const colour = paint(...ground);
@@ -428,22 +473,36 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     const needed = parseFloat(fontSize) >= (Number(fontWeight) >= 700 ? 18.66 : 24) ? 3 : 4.5;
     if (contrast < needed) found.add(`${what} shows ${color} on rgb(${colour.slice(0, 3).join(", ")}) :: a contrast of ${contrast.toFixed(2)}:1 is too low to read; it takes ${needed}:1`);
   };
+  const hasFill = (element: Element): boolean => element instanceof SVGGeometryElement && !(element instanceof SVGLineElement);
+  /** <use> gives its own fill to every shape in it that has none. */
+  const hasUnpainted = (use: SVGUseElement): boolean => {
+    const drawn = document.querySelector(`[id="${CSS.escape(use.href.baseVal.slice(1))}"]`);
+    return drawn !== null && [drawn, ...drawn.querySelectorAll("*")].some((part) => hasFill(part) && !explained.has(getComputedStyle(part).fill));
+  };
   const grounds = [document.body, document.documentElement].map((element) => getComputedStyle(element).backgroundColor);
   if (grounds.every((colour) => colour === "rgba(0, 0, 0, 0)")) found.add("<body> :: no background, so the browser chooses it; give it a colour of the design system");
   for (const element of document.querySelectorAll("html, body, body *")) {
     const tag = tagOf(element);
     for (const name of element.classList) if (!classes.has(name)) found.add(`class "${name}" in the HTML :: no rule has it; correct the name, declare its value in src/design/, or use a data- attribute if only a script needs it`);
     if (element.closest("mask, clipPath, script, style")) continue;
+    // Shown only where <use> or a text along a path names it.
+    if (element.closest("symbol, defs, pattern, marker")?.matches("symbol, defs")) continue;
     const style = getComputedStyle(element);
     const properties = ["color", "background-color", "font-family"];
-    if (element instanceof SVGGeometryElement) properties.push("fill", "stroke");
-    if (style.appearance !== "none" && element.matches("input[type=checkbox], input[type=radio], input[type=range], progress")) properties.push("accent-color");
+    if (element instanceof SVGGeometryElement) properties.push("stroke");
+    if (hasFill(element) || (element instanceof SVGUseElement && hasUnpainted(element))) properties.push("fill");
+    // The width that the browser chooses for outline-dashed alone.
+    if (style.outlineWidth === "3px" && !/none|auto/.test(style.outlineStyle)) properties.push("outline-width");
+    // Often a switch of the site's own stands in front of a control that nobody sees.
+    const isUnseen = (): boolean => style.opacity === "0" || style.display === "none" || isForReaders(element);
+    if (style.appearance !== "none" && element.matches("input[type=checkbox], input[type=radio], input[type=range], progress") && !isUnseen()) properties.push("accent-color");
     for (const property of properties) {
       const value = style.getPropertyValue(property);
-      if (explained.has(value) || value.startsWith("url(")) continue;
+      // The tip of an arrow may take the colour of its line: context-stroke.
+      if (explained.has(value) || /^(?:url\(|context-)/.test(value)) continue;
       if (![...explained].some((other) => isSame(other, value))) found.add(`${tag} shows { ${property}: ${value} } :: not taken from the design system; the browser chooses it where no rule does; give it a class with a token`);
       // What an element hands down is said once.
-      if (property !== "accent-color") explained.add(value);
+      if (!/accent-color|fill/.test(property)) explained.add(value);
     }
     const text = [...element.childNodes].find((node) => node instanceof Text && node.data.trim() !== "");
     const boxOfText = (): DOMRect | undefined => {
@@ -456,5 +515,5 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<string[]>
     if (isField || text) readText(element, tag, style, isField ? boxOfField : boxOfText);
     if (isField && element.getAttribute("placeholder")) readText(element, `${tag}::placeholder`, getComputedStyle(element, "::placeholder"), boxOfField);
   }
-  return [...found];
+  return { findings: [...found], declared: [...declared].filter((name) => name.startsWith("--")), undeclared };
 }
