@@ -11,7 +11,8 @@ export const sampleLocales = locales.some((locale) => textDirection(locale) === 
 const LANDSCAPE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 9"><path fill="#d3d7dc" d="M0 0h12v9H0z"/><circle cx="9" cy="2.5" r="1" fill="#f4f5f6"/>' +
   '<path fill="#aeb4bc" d="M0 7l4-4 5 6H0z"/><path fill="#8d949e" d="M5 9l4-4 3 3v1z"/></svg>';
-const picture: Part = ["img", { src: `data:image/svg+xml,${encodeURIComponent(LANDSCAPE)}`, alt: "", width: 1200, height: 900 }];
+const image = { src: `data:image/svg+xml,${encodeURIComponent(LANDSCAPE)}`, alt: "", width: 1200, height: 900 };
+const picture: Part = ["img", image];
 
 /** Every component in every look. The harness shows it in the styles of the built site; it is no page of the site. */
 export function catalogue(locale: string): Part[] {
@@ -40,7 +41,7 @@ export function catalogue(locale: string): Part[] {
           ["Heading", { level: 2 }, [short]],
           ["Grid", { as: "ul" }, [
             ["li", {}, [["Card", { title: short, level: 3, href: "#" }, [["Text", {}, [long]], ["Text", { look: "note" }, [second]]], [["Figure", {}, [picture]]]]]],
-            ["li", {}, [["Card", { title: long, level: 3, href: "#" }, [["Text", { look: "note" }, [third]]], [["Figure", { shape: "square" }, [picture]]]]]],
+            ["li", {}, [["Card", { title: long, level: 3, href: "#" }, [["Text", { look: "note" }, [third]]], [["Figure", { shape: "square" }, [["picture", {}, [picture]]]]]]]],
             ["li", {}, [["Card", { title: word, level: 3 }, [["Text", {}, [word]]]]]],
           ]],
         ]]]],
@@ -67,7 +68,7 @@ export function catalogue(locale: string): Part[] {
             ["h4", {}, [third]], ["p", {}, [["a", { href: "#" }, [word]]]],
             ["table", {}, [["tbody", {}, items.slice(0, 2).map(({ label }): Part => ["tr", {}, [["th", {}, [label]], ["td", {}, [long]]]])]]],
           ]],
-          ["Stack", {}, [["Heading", { level: 3 }, [second]], ["Figure", { caption: long }, [picture]], ["Heading", { level: 4 }, [third]], ["Text", {}, [long]]]],
+          ["Stack", {}, [["Heading", { level: 3 }, [second]], ["Figure", { caption: long }, [["a", { href: "#" }, [["img", { ...image, alt: short }]]]]], ["Heading", { level: 4 }, [third]], ["Text", {}, [long]]]],
         ]]]],
       ],
     ],

@@ -11,6 +11,6 @@
 
 <Field {label} {hint} {error} {parts}>
   <select {...parts.control} defaultValue={value} class={field.select}>
-    {#each options as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
+    {#each options as option, index (index)}<option value={option.value}>{option.label}</option>{/each}
   </select>
 </Field>

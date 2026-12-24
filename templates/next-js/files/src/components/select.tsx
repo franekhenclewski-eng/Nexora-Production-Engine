@@ -9,7 +9,7 @@ export function Select({ name, id, label, hint, error, options, value, ...rest }
   return (
     <Field label={label} hint={hint} error={error} parts={parts}>
       <select {...parts.control} defaultValue={value} className={field.select}>
-        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        {options.map((option, index) => <option key={index} value={option.value}>{option.label}</option>)}
       </select>
     </Field>
   );

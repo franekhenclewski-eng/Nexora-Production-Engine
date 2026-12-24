@@ -53,13 +53,15 @@ async function served(startPage: string): Promise<Record<string, string>> {
 describe("the catalogue of the components", () => {
   it("is shown in the frame of the start page, without its content, and lets no script run", async () => {
     writeCatalogue();
-    const start = `<!DOCTYPE html><html lang="pl" class="x"><head><title>Acme</title><link rel="stylesheet" href="/a.css"><script>one()</script></head>
-      <body class="flex"><header>Acme</header><script type="module">
+    const start = `<!DOCTYPE html><html class="a > b" lang='en' data-theme="dark"><head><title>Acme</title><link rel="stylesheet" href="/a.css"><script>one()</script></head>
+      <body class="[&>a]:flex"><header>Acme</header><script type="module">
         two()</script></body></html>`;
-    const frame = '<head><title>Acme</title><link rel="stylesheet" href="/a.css"><script>one()</script></head><body class="flex">';
+    const frame = '<head><title>Acme</title><link rel="stylesheet" href="/a.css"><script>one()</script></head><body class="[&>a]:flex">';
+    // The first of two attributes with the same name counts.
+    const own = `class="a > b" lang='en' data-theme="dark"`;
     expect(await served(start)).toEqual({
-      [`${ORIGIN}/.catalogue/ar`]: `<!doctype html><html lang="ar" dir="rtl">${frame}<p>يناير</p></body></html>\n`,
-      [`${ORIGIN}/.catalogue/pl`]: `<!doctype html><html lang="pl" dir="ltr">${frame}<p>$& styczeń</p></body></html>\n`,
+      [`${ORIGIN}/.catalogue/ar`]: `<!doctype html><html lang="ar" dir="rtl" ${own}>${frame}<p>يناير</p></body></html>\n`,
+      [`${ORIGIN}/.catalogue/pl`]: `<!doctype html><html lang="pl" dir="ltr" ${own}>${frame}<p>$& styczeń</p></body></html>\n`,
     });
   });
 

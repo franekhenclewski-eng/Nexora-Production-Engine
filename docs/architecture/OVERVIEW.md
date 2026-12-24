@@ -304,8 +304,8 @@ code only as a JSON string and the README only escaped. Three files have another
 and `_eslint.config.js`.
 
 **The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
-heights) and `design.css` (styles of plain elements, of a `Prose` text and of the arrow of a list that opens) are templates
-in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the closed values of `design` in the
+heights) and `design.css` (styles of plain elements, of a `Prose` text, of the arrow of a list that opens and of a picture in
+its box) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the closed values of `design` in the
 plan, never from a text of the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts,
 text sizes, corners and a default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's
 main colour or that default. The client's colour is never changed where it fills an area. The text on it is white, dark or
@@ -324,7 +324,9 @@ disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/
 writes the catalogue, every component in every look, to `.harness/catalogue/`. There the check `responsive` shows it in the
 styles of the built site (`harness/catalogue.ts`), measures it like a page, wants everything in it to be visible and keeps
 the pictures; no built file holds it. The frame, the start pages and the 404 pages are built from the components.
-`npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported.
+`npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported. For
+SvelteKit and Next.js it also builds pages of its own and tries in a browser what no unit test runs, such as the menu when the
+page changes, and in SvelteKit what a form holds when it is filled in early, given other values and reset.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed

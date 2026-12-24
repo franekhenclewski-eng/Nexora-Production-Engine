@@ -63,6 +63,23 @@
   }
 }
 
+/* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
+   "fill". The box cuts nothing off itself, or the ring of a link with the focus would not be seen. */
+@utility cropped {
+  position: relative;
+
+  * {
+    border-radius: inherit;
+  }
+  > *,
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
 /* A text from a CMS or a file: headings, lists, quotes and tables without a class of their own. */
 @utility prose {
   max-width: var(--container-prose);

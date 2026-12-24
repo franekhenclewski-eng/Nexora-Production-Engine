@@ -11,7 +11,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { ProjectBrief } from "../src/brief/schema.js";
@@ -157,15 +157,42 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
   sveltekit: { button: "src/lib/components/Button.svelte", header: "src/lib/components/Header.svelte", wide: 'style="min-width: 40rem"', prose: "src/lib/components/Prose.svelte", extra: "src/lib/components/Extra.svelte" },
 };
 
-/** Measures the catalogue of the components alone, on the site as it was built. */
+/** Measures the catalogue of the components alone, on the site as it was built, and whether each picture fills its box. */
 const MEASURE_CATALOGUE = `
-import { checkPages } from "./harness/responsive.ts";
+import { serveCatalogue } from "./harness/catalogue.ts";
+import { checkPages, launch } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
 const { origin } = await startSite();
 const problems = await checkPages(origin, [], true);
+const context = await (await launch()).newContext({ viewport: { width: 360, height: 900 } });
+for (const address of await serveCatalogue(context, origin)) {
+  const tab = await context.newPage();
+  await tab.goto(origin + address);
+  const uncut = await tab.evaluate(() => [...document.querySelectorAll("figure img")].filter((picture) => {
+    const [own, box] = [picture, picture.closest("figure > div")].map((element) => element.getBoundingClientRect());
+    return ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
+  }).length);
+  if (uncut > 0) problems.push(address + " has pictures that do not fill their box: " + uncut);
+}
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
 process.exit();`;
+
+/** What a visitor can reach, or a browser never draws, so that the check has to say nothing about it. */
+const SEEN = `<style>
+  html { scroll-behavior: smooth }
+  .fades { opacity: 0; transition: opacity 9s } .fades:focus { opacity: 1 }
+  .slides { position: absolute; top: 0; transform: translateY(-200%); transition: transform 9s } .slides:focus { transform: none }
+</style>
+<a href="#x" class="fades">x</a><a href="#x" class="slides">x</a><p style="height: 2000px">x</p>
+<details name="group"><summary>x</summary>x</details><details name="group"><summary>x</summary><a href="#x">x</a></details>
+<input type="hidden"><input list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
+<script type="application/ld+json">{}</script><noscript>x</noscript><template>x</template>
+<a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>`;
+/** Six things that nobody can see, each in another way. */
+const UNSEEN = `<a href="#x" style="opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
+<details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
+<a href="#x" style="position: absolute; left: -99rem">outside</a>`;
 
 /**
  * The catalogue of a verified project: its pictures are there, no built file holds it, and mistakes in the components are found.
@@ -213,6 +240,8 @@ function checkCatalogue(project: string, framework: string): string[] {
   // Only the open menu of a phone is then too wide; the contract sees an attribute that it does not know.
   plant(files.header, 'role="list"', `role="list" ${files.wide}`);
   writeFileSync(join(project, files.extra), readFileSync(join(project, files.prose), "utf8").replace("function Prose(", "function Extra("));
+  // Before those of the languages in the alphabet.
+  const more = Object.entries({ "a-seen": SEEN, "a-unseen": UNSEEN }).map(([name, html]) => ({ file: join(project, `.harness/catalogue/${name}.html`), html }));
   try {
     const report = ".harness/planted.json";
     const tested = run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "tests/components.test.ts", "--reporter=json", `--outputFile=${report}`], project);
@@ -228,10 +257,13 @@ function checkCatalogue(project: string, framework: string): string[] {
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
     if (names.join("\n") !== expected.sort().join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
+    for (const { file, html } of more) writeFileSync(file, `<html lang="en" dir="ltr"><body>${html}</body></html>\n`);
+    const unseen = "things that nobody can see, not even with the menu open";
     /** Compares what the check says about the catalogue, which is the same for each language. */
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
-      const lines = locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`)).join();
+      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 6 ${unseen}`);
+      const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`))].join();
       return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
     };
     const wide = misreported(["360 px: too wide"]);
@@ -243,59 +275,191 @@ function checkCatalogue(project: string, framework: string): string[] {
       const planted = html.replace(" peer-open:flex ", " ").replace(/"sr-only [^"]*"/, '"sr-only"').replaceAll('class="rounded-control border border-s-mark ', 'class="hidden ');
       writeFileSync(join(project, `.harness/catalogue/${locale}.html`), planted);
     }
-    const unseen = "things that nobody can see, not even with the menu open";
     return misreported([`360 px: 9 ${unseen}`, ...[768, 1024, 1440].map((width) => `${width} px: 4 ${unseen}`)]);
   } finally {
     for (const [file, content] of before) writeFileSync(join(project, file), content);
-    rmSync(join(project, files.extra));
+    for (const file of [join(project, files.extra), ...more.map(({ file }) => file)]) rmSync(file, { force: true });
   }
 }
 
-/** A form whose fields have a first value. It marks itself once the code of Svelte has taken over the page. */
-const FORM = `<script lang="ts">
+/** Two entries of the menu, and two of a list, have the same address or value. */
+const ITEMS = '[{ href: "/trial/a/", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
+const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
+/**
+ * Pages for the frameworks that run code in the browser, which the tests of a project do not: two pages below one header, on
+ * the first a form whose fields have a first value (SvelteKit), or a picture that fills its box (Next.js). The
+ * first page marks itself once its code has taken over.
+ */
+const TRIAL_PAGES: Record<string, Record<string, string>> = {
+  sveltekit: {
+    "src/routes/trial/+layout.svelte": `<script lang="ts">
+  import { page } from "$app/state";
+  import Header from "#lib/components/Header.svelte";
+  import type { LayoutProps } from "./$types";
+  const { children }: LayoutProps = $props();
+</script>
+
+<Header name="N" home="/" current={page.url.pathname} navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+{@render children()}
+`,
+    "src/routes/trial/a/+page.svelte": `<script lang="ts">
   import { onMount } from "svelte";
   import Checkbox from "#lib/components/Checkbox.svelte";
   import Input from "#lib/components/Input.svelte";
   import Select from "#lib/components/Select.svelte";
   import Textarea from "#lib/components/Textarea.svelte";
-  let ready = $state(false);
-  onMount(() => (ready = true));
+  let given = $state<{ text?: string; choice?: string; checked?: boolean }>({ text: "\\ntwo words", choice: "b", checked: true });
+  onMount(() => void (document.body.dataset.ready = "true"));
 </script>
 
-<form data-ready={ready}>
-  <Input name="input" label="L" value="one" />
-  <Textarea name="textarea" label="L" value="two words" />
-  <Select name="select" label="L" value="b" options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} />
-  <Checkbox name="checkbox" value="yes" checked>L</Checkbox>
+<form>
+  <Input name="input" label="L" value={given.text?.trim()} />
+  <Textarea name="textarea" label="L" value={given.text} />
+  <Select name="select" label="L" value={given.choice} options={${OPTIONS}} />
+  <Checkbox name="checkbox" value="yes" checked={given.checked}>L</Checkbox>
+  <button type="button" id="other" onclick={() => (given = { text: "three", choice: "c" })}>other</button>
+  <button type="button" id="none" onclick={() => (given = {})}>none</button>
 </form>
-`;
-/** What a form holds when it is loaded, and again after a visitor has changed and reset it. */
-const RESET = `
+`,
+    "src/routes/trial/b/+page.svelte": "<h1>b</h1>\n",
+    // The names of the browser for a first value, which the components have under their own names. Two mistakes for the types.
+    "src/routes/trial/Wrong.svelte": `<script lang="ts">
+  import Checkbox from "#lib/components/Checkbox.svelte";
+  import Input from "#lib/components/Input.svelte";
+</script>
+
+<Input name="input" label="L" defaultValue="x" />
+<Checkbox name="checkbox" defaultChecked>L</Checkbox>
+`,
+  },
+  "next-js": {
+    "src/app/trial/layout.tsx": `import type { ReactNode } from "react";
+import { Header } from "../../components/header.tsx";
+import { SiteDocument } from "../../layouts/site-document.tsx";
+import { defaultLocale } from "../../locales.ts";
+
+export default function Layout({ children }: { children: ReactNode }) {
+  return (
+    <SiteDocument locale={defaultLocale}>
+      <Header name="N" home="/" navigation={{ label: "L", menu: "M", skip: "S", items: ${ITEMS} }} />
+      {children}
+    </SiteDocument>
+  );
+}
+`,
+    "src/app/trial/a/page.tsx": `"use client";
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { Figure } from "../../../components/figure.tsx";
+import { Select } from "../../../components/select.tsx";
+
+const options = ${OPTIONS};
+export default function Page() {
+  const [shown, show] = useState(options);
+  useEffect(() => void (document.body.dataset.ready = "true"), []);
+  return (
+    <>
+      <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
+      <form action={() => show(options)}>
+        <Select name="select" label="L" options={shown} />
+        <button type="button" id="fewer" onClick={() => show(options.slice(-1))}>fewer</button>
+      </form>
+    </>
+  );
+}
+`,
+    "src/app/trial/b/page.tsx": "export default function Page() {\n  return <h1>b</h1>;\n}\n",
+  },
+};
+/** What the form holds as it is loaded, and what a visitor makes of it. */
+const FIRST = "input,two words;textarea,\\ntwo words;select,b;checkbox,yes";
+const TYPED = "input,a;textarea,a;select,a";
+const EMPTY = "input,;textarea,;select,a";
+/** The part of the trial that only one framework has, and what it reports. */
+const TRIALS: Record<string, { steps: string; report: string[] }> = {
+  sveltekit: {
+    steps: `
+const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
+const reset = () => tab.evaluate(() => document.forms[0].reset());
+const type = () => tab.evaluate(() => {
+  for (const field of document.forms[0].elements) field.type === "checkbox" ? field.checked && field.click() : (field.value = "a");
+});
+say(await held());
+await type();
+await reset();
+say(await held());
+// Again, and this time the visitor types before the code of the page arrives.
+const { promise: typed, resolve: goOn } = Promise.withResolvers();
+await tab.route(/\\.js$/, async (route) => { await typed; await route.continue(); });
+await tab.goto(origin + "/trial/a/", { waitUntil: "commit" });
+await tab.waitForSelector("#none");
+await type();
+say(String(await tab.locator("[data-ready]").count()));
+goOn();
+await tab.waitForSelector("[data-ready]");
+say(await held());
+for (const button of ["#other", "#none"]) {
+  await tab.click(button);
+  say(await held());
+  await reset();
+  say(await held());
+  await type();
+}`,
+    report: [FIRST, FIRST, "0", TYPED, TYPED, "input,three;textarea,three;select,c", TYPED, EMPTY],
+  },
+  "next-js": {
+    steps: `
+say(await tab.evaluate(() => {
+  const [own, box] = ["figure img", "figure > div"].map((name) => document.querySelector(name).getBoundingClientRect());
+  return ["x", "y", "width", "height"].every((side) => Math.abs(own[side] - box[side]) <= 1) ? "filled" : "not filled";
+}));
+await tab.click("#fewer");
+say((await tab.locator("option").allTextContents()).join());`,
+    report: ["filled", "C"],
+  },
+};
+const tryPages = (steps: string): string => `
+import { checkLinks } from "./harness/links.ts";
 import { launch } from "./harness/responsive.ts";
 import { startSite } from "./harness/site.ts";
-const { origin } = await startSite();
-const tab = await (await launch()).newPage();
-await tab.goto(origin + "/form/");
-await tab.waitForSelector("[data-ready=true]");
-console.log(await tab.evaluate(() => {
-  const form = document.querySelector("form");
-  const held = () => [...new FormData(form)].join(";");
-  const loaded = held();
-  for (const field of form.elements) field.type === "checkbox" ? field.click() : (field.value = "a");
-  form.reset();
-  return [loaded, held()].join("|");
-}));
+const report = [];
+const say = (line) => report.push(line);
+try {
+  const site = await startSite();
+  const { origin } = site;
+  const tab = await (await launch()).newPage({ viewport: { width: 360, height: 900 } });
+  tab.on("pageerror", (error) => say(String(error)));
+  await tab.goto(origin + "/trial/a/");
+  await tab.waitForSelector("[data-ready]");
+  ${steps}
+  say((await tab.locator("header nav li").allTextContents()).join());
+  await tab.evaluate(() => (window.stays = true));
+  await tab.click("header summary");
+  await tab.click('header nav a:text-is("B")');
+  await tab.waitForSelector("h1:text-is('b')");
+  say(await tab.evaluate(() => [window.stays ? "same document" : "loaded anew", document.querySelector("header details").open ? "open" : "closed"].join()));
+  say((await checkLinks(site)).problems.map(({ to, problem }) => to + " " + problem).join());
+} catch (error) {
+  say(String(error));
+}
+console.log(JSON.stringify(report));
 process.exit();`;
-const FIELDS = "input,one;textarea,two words;select,b;checkbox,yes";
 
-/** In SvelteKit the browser gets the fields from its own code, which the tests of the project do not run. */
-function checkForm(project: string): string[] {
-  mkdirSync(join(project, "src/routes/form"));
-  writeFileSync(join(project, "src/routes/form/+page.svelte"), FORM);
+/** What the browser makes of the components with the code of the framework. */
+function checkInBrowser(project: string, framework: string): string[] {
+  const { steps, report } = TRIALS[framework] ?? { steps: "", report: [] };
+  for (const [file, content] of Object.entries(TRIAL_PAGES[framework] ?? {})) {
+    mkdirSync(dirname(join(project, file)), { recursive: true });
+    writeFileSync(join(project, file), content);
+  }
   const built = run("npm", ["run", "build"], project);
-  if (built.status !== 0) return [`a page with a form cannot be built:\n${lastLines(built.output)}`];
-  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", RESET], project);
-  return stdout.trim().split("\n").at(-1) === `${FIELDS}|${FIELDS}` ? [] : [`a form does not hold its first values when it is loaded and reset:\n${lastLines(output)}`];
+  if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
+  const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(steps)], project);
+  const expected = JSON.stringify([...report, "A,B,C", "same document,closed", ""]);
+  const problems = stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
+  if (framework !== "sveltekit") return problems;
+  const types = run("npm", ["run", "types"], project).output;
+  return / 2 errors .* 1 files?/i.test(types) ? problems : [...problems, `the types did not find exactly the two planted mistakes:\n${lastLines(types)}`];
 }
 
 /**
@@ -323,9 +487,10 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   if (holding.join() !== "./.env") return [`in a clone, a value of .env stands in:\n${holding.join("\n")}`];
   const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
   if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
-  const wrong = checkCatalogue(clone, variant.split(" ")[0] ?? "");
+  const framework = variant.split(" ")[0] ?? "";
+  const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);
-  if (variant.startsWith("sveltekit")) return checkForm(clone).map((problem) => `in a clone, ${problem}`);
+  if (TRIALS[framework] !== undefined) return checkInBrowser(clone, framework).map((problem) => `in a clone, ${problem}`);
   if (variant === "astro static") {
     mkdirSync(join(clone, "dist/client"));
     const started = run(process.execPath, ["--input-type=module", "--eval", PAGES], clone);

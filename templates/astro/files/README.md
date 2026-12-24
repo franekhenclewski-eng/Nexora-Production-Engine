@@ -35,8 +35,9 @@ the built site:
 
 - It follows every internal link, picture and form that asks for a page, after redirects too, and stops at 5000 addresses.
   The page of such a form has to answer without its fields too; a form that sends data is not tried. Links to other sites
-  are listed, never opened. A link to an address of this computer (`localhost`) is an error. So write addresses inside the
-  site without a host, also in pages that a server makes: on the built server `Astro.url` has the host `localhost`, unless
+  are listed, never opened. A link that runs code (`javascript:`) is an error: check an address from a CMS or a visitor
+  before a page uses it. So is a link to an address of this computer (`localhost`). So write addresses inside the site without a
+  host, also in pages that a server makes: on the built server `Astro.url` has the host `localhost`, unless
   `security.allowedDomains` in `astro.config.ts` names the host of the request. `Astro.site`, for a full address, needs
   `site` in `astro.config.ts`. If the site needs `security.allowedDomains`, list `127.0.0.1` there too, for this check.
 - It opens every page at 360, 768, 1024 and 1440 px. Nothing may be wider than the window, also where `overflow-x` hides
@@ -68,12 +69,12 @@ path is not supported.
 ## The look
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
-spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text and of the arrow of
-a list that opens in `design.css`. Pages use the names of these values and hold none: `bg-primary text-on-primary` is the
-main colour with the text on it, `py-section` the space above and below a section. Tailwind's own colours, text sizes,
-distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7` does nothing, and nothing says so. A
-class that brings its own value, such as `border-8`, `underline-offset-4` or `p-[7px]`, still works: do not use it for the
-look, as a change in `src/design/` does not reach it.
+spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text, of the arrow of a
+list that opens and of a picture in its box in `design.css`. Pages use the names of these values and hold none:
+`bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a section.
+Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as `bg-red-500` or `p-7`
+does nothing, and nothing says so. A class that brings its own value, such as `border-8`, `underline-offset-4` or
+`p-[7px]`, still works: do not use it for the look, as a change in `src/design/` does not reach it.
 
 `npm test` names the two colours when a text or the edge of a control is no longer readable on its ground (WCAG 2.2 AA). The
 fonts are those a computer or phone already has, so the site looks a little different from one device to another.

@@ -61,6 +61,11 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<div class="field.root"><label class="field.label" for="n">L</label><p class="text.note" id="n-hint">H</p>` +
       `<textarea aria-describedby="n-hint" class="field.control" id="n" name="n" required rows="5">V\n&lt;b></textarea></div>`,
   ],
+  // A browser leaves out the first line break of a <textarea>. The second value is one as a form sends it.
+  ...["\nV", "\r\nV"].map((value): [Exclude<Part, string>, string] => [
+    ["Textarea", { name: "n", label: "L", value }],
+    `<div class="field.root"><label class="field.label" for="n">L</label><textarea class="field.control" id="n" name="n" rows="5">\n\nV</textarea></div>`,
+  ]),
   [
     ["Select", { name: "n", label: "L", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], value: "b" }],
     `<div class="field.root"><label class="field.label" for="n">L</label><select class="field.select" id="n" name="n"><option value="a">A</option><option selected value="b">B</option></select></div>`,

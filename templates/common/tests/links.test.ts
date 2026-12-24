@@ -83,6 +83,14 @@ describe("checkLinks", () => {
     expect({ external, problems }).toEqual({ external: ["https://example.org/x"], problems: [] });
   });
 
+  it("finds an address that runs code, however it is written, but not the one that React gives a form", async () => {
+    const written = ["javascript:alert(1)", " JavaScript:alert(1)", "java&#9;script&#58;alert(1)", "&#1;javascript:alert(1)"];
+    const forReact = `<form action="javascript:throw new Error(&#x27;React form unexpectedly submitted.&#x27;)"></form>`;
+    const { problems } = await check({ "/": `${written.map((href) => `<a href="${href}">x</a>`).join("")}${forReact}` });
+    expect(problems).toHaveLength(written.length);
+    expect(problems).toEqual(written.map(() => expect.objectContaining({ from: "/", problem: expect.stringMatching("runs code") })));
+  });
+
   it("follows a page that only sends its visitors on, but does not count it as a page", async () => {
     const report = await check({ "/": `<a href="/old/">x</a>`, "/old/": `<meta http-equiv="refresh" content="0;url=/new/">` });
     expect(report.pages).toEqual(["/"]);
