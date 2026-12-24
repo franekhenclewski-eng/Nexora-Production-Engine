@@ -37,7 +37,12 @@ async function served(startPage: string): Promise<Record<string, string>> {
   const context = {
     request: { get: async (url: string) => ({ text: async () => (url === `${ORIGIN}/` ? startPage : "") }) },
     route: async (url: string, answer: (route: object) => unknown) => {
-      await answer({ fulfill: ({ body }: { body: string }) => (pages[url] = body) });
+      await answer({
+        fulfill: ({ headers, body }: { headers: Record<string, string>; body: string }) => {
+          expect(headers).toEqual({ "content-type": "text/html; charset=utf-8", "content-security-policy": "script-src 'none'" });
+          pages[url] = body;
+        },
+      });
     },
   };
   const addresses = await serveCatalogue(context, ORIGIN);
@@ -46,12 +51,12 @@ async function served(startPage: string): Promise<Record<string, string>> {
 }
 
 describe("the catalogue of the components", () => {
-  it("is shown in the frame of the start page, without its content and its scripts", async () => {
+  it("is shown in the frame of the start page, without its content, and lets no script run", async () => {
     writeCatalogue();
     const start = `<!DOCTYPE html><html lang="pl" class="x"><head><title>Acme</title><link rel="stylesheet" href="/a.css"><script>one()</script></head>
       <body class="flex"><header>Acme</header><script type="module">
         two()</script></body></html>`;
-    const frame = '<head><title>Acme</title><link rel="stylesheet" href="/a.css"></head><body class="flex">';
+    const frame = '<head><title>Acme</title><link rel="stylesheet" href="/a.css"><script>one()</script></head><body class="flex">';
     expect(await served(start)).toEqual({
       [`${ORIGIN}/.catalogue/ar`]: `<!doctype html><html lang="ar" dir="rtl">${frame}<p>يناير</p></body></html>\n`,
       [`${ORIGIN}/.catalogue/pl`]: `<!doctype html><html lang="pl" dir="ltr">${frame}<p>$& styczeń</p></body></html>\n`,

@@ -1,14 +1,14 @@
 {
   "astro": {
     "version": 3,
-    "digest": "dbb1ff4161ac65b6e714dc076a85edb00cf734087a463fd486dd52e19aeee5ce"
+    "digest": "07397e30a81e3a254cdaf38feb83a5ccee3f4a142e921e651ea375a71ec7fad8"
   },
   "next-js": {
     "version": 3,
-    "digest": "fddb021eeeb190907d8a1513d84f890d4975e52183d3b1354dc06c6e18754f6f"
+    "digest": "de42d432cf0b3533690e416a4cdbd487a6a54fe7361e1898d0fa29e769c875a1"
   },
   "sveltekit": {
     "version": 3,
-    "digest": "598716372b20123d762dc56cab7a2f83ead72ea27d91edf75907dfb50553480a"
+    "digest": "383e8caedcc453fe3e3f9b561ed99c8c73344d420e99d7c2d63c8f8abeac5d0f"
   }
 }
