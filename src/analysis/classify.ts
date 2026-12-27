@@ -213,15 +213,15 @@ const PURPOSE_OPENING =
 const APPLICATION_START = new RegExp(
   PURPOSE_OPENING +
     "(?:(?:progressive )?web(?: based)? ?app(?:lication)?|aplikacj[aei] (?:web|internet)ow(?:a|ej)|(?:web|internet)ow(?:a|ej) aplikacj[aei])(?![a-z0-9])" +
-    "(?! (?:development|developer|design|testing|security|consult|agency|company|studio|services?|hosting|builder|maker|landing|launch|website|site|page))" +
+    "(?! (?:developments?|developers?|design(?:s|ers?|ing)?|testing|security|consult(?:ing|anc(?:y|ies)|ants?|ations?)|agency|company|studios?|services?|hosting|builders?|makers?|landing|launch(?:es|ed|ing)?|websites?|sites?|pages?)(?![a-z0-9]))" +
     // "Our web app needs a public website": the site is for the one that exists.
     "(?! (?:needs|requires|wants) (?:[a-z]+ ){1,3}(?:website|web site|site|page)(?![a-z]))",
 );
 const FORUM_START = new RegExp(
   PURPOSE_OPENING +
-    "(?:(?:community|discussion|online|internet) forum(?! (?:event|conference|meeting|hall))|" +
+    "(?:(?:community|discussion|online|internet) forum(?! (?:events?|conferences?|meetings?|halls?)(?![a-z0-9]))|" +
     "(?:internetowe )?forum (?:dyskusyjne|internetowe|spolecznosciowe|online)|internetowe forum)(?![a-z0-9])" +
-    "(?! (?:development|developer|design|hosting|software|agency|company|services?|sponsorship|archive|brochure|website|site|page))",
+    "(?! (?:developments?|developers?|design(?:s|ers?|ing)?|hosting|software|agency|company|services?|sponsorships?|archive[ds]?|brochures?|websites?|sites?|pages?)(?![a-z0-9]))",
 );
 /** The site named after the application: it presents it ("Aplikacja internetowa - wizytówka kancelarii", "...: product website"). */
 const PRESENTING_CLAUSE =
