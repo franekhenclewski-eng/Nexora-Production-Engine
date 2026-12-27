@@ -5715,23 +5715,27 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "With the line height `normal` the line is as high as the box of the letters, so nothing is spare, and NaN ending in 0 is the right value; the code says so now. Measured in Chromium at 40 px: 46/46 and 45/44 px, against 2 to 3 px on each side with `line-height: 1`. The suggested change would hide letters that are cut off. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
       "evidence": [
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776603",
         "doc:templates/common/harness/catalogue.ts › With the line height \"normal\" the line is as high as that box"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0195",
       "title": "A canonical link on one page exempts foreign requests from every other page",
-      "aliases": [],
+      "aliases": [
+        "A canonical link on one page exempts a foreign address from every page's catalogue check"
+      ],
       "graphifyKeys": [
-        "b221b3bb352073d167a9220903d8081f3e33aeb77c539f364781d70450eabbee"
+        "b221b3bb352073d167a9220903d8081f3e33aeb77c539f364781d70450eabbee",
+        "99d9157bff6170a48fa19a72cb58144e987e1f798c14829fbebb9a1fa03860d0"
       ],
       "sources": [
-        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769801"
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769801",
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065883043"
       ],
       "file": "templates/common/harness/responsive.ts",
       "symbol": null,
@@ -5740,17 +5744,28 @@
       "blocking": false,
       "status": "false-positive",
       "heads": [
-        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0"
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0",
+        "f3290fdedc6339c233134d793b416aea3db2300262532e96c16de9f01af2706a"
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
-      "resolution": "Meant so: the set holds the addresses of the site itself, named by a page for its own path in <link rel=\"canonical\">, and the site has them on every page, also on the page for unknown addresses and in the catalogue, which have no canonical link. The READMEs of the projects say so. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
+      "resolution": "Meant so: the set holds the addresses of the site itself, named by a page for its own path in <link rel=\"canonical\">, for all its pages. noteForeign() records only what the catalogue asks for, and the catalogue has no canonical link: kept for each page apart, as suggested, the set would never count, and the test fails. The READMEs of the projects describe the rule. Graphify's gate for both reviews (review_status for PR #37 at a9bfc5c and f3290fd): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/harness-widths.test.ts › names each address of another server once that the catalogue asks for, and none that only a page of the site does or that is the site's own",
         "doc:templates/next-js/files/README.md › An address of the site itself may be written in full once a page names it in",
-        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776664"
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776664",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065887096"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "recurrences": [
+        {
+          "key": "99d9157bff6170a48fa19a72cb58144e987e1f798c14829fbebb9a1fa03860d0",
+          "commit": "f3290fdedc6339c233134d793b416aea3db2300262532e96c16de9f01af2706a",
+          "date": "2026-12-27",
+          "outcome": "not-actionable",
+          "note": "Posted again with another title and as P1. The dismissal still stands: tests/harness-widths.test.ts passes on that commit and fails with the suggested change."
+        }
       ]
     },
     {
@@ -5774,13 +5789,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "The types refuse such a prop: Native<\"a\", LinkProps> holds the attributes of <a> and nothing of next/link. In a project generated from this branch, `prefetch` beside `hrefLang` fails the type check (TS2322), which is one of the checks of every generated project. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
       "evidence": [
         "doc:templates/next-js/files/src/components/native.ts › The attributes of an element that a component passes on",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776761"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
     }
   ]
 }
