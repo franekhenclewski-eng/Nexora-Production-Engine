@@ -294,7 +294,7 @@
          text needs. In a place that is as wide as its content, such a box needs a width of its own. */
       &:not(table table) {
         container-type: inline-size;
-        contain-intrinsic-inline-size: calc(2 * var(--container-cell));
+        contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
 
         &::before {
           content: "";
@@ -339,7 +339,7 @@
 
     @media print {
       container-type: inline-size;
-      contain-intrinsic-inline-size: calc(2 * var(--container-cell));
+      contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
     }
   }
 }
