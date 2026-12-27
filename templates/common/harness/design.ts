@@ -23,10 +23,11 @@
  * It does not see: pictures, <canvas>, the inside of an <iframe>, a shape that <use> takes from another file, <meta
  * name="theme-color">, the steps of an animation that a script starts, an animation that is written in an SVG (<animate>
  * cannot take a token), what appears only after an action, some time after loading or in a window of another width, a page
- * whose script sends its visitor to another server at once, a stylesheet that a <noscript> links, the size that a browser
- * gives a control, the colours of a <meter>, what a script or a <style> of its own gives a component that no page uses, a file
- * that holds nothing but text, without a doctype, and in a rule for print a shorthand with var() of which a later declaration
- * replaces a part.
+ * whose script sends its visitor to another page of another server at once, a stylesheet that a <noscript> links, a frame or
+ * a <use> in one, the size that a browser gives a control, the colours of a <meter>, what a script or a <style> of its own
+ * gives a component that no page uses, a file that holds nothing but text, without a doctype, a border whose width the
+ * browser chose (3px) where a rule of the page gives another one that width, and in a rule for print a shorthand with var()
+ * of which a later declaration replaces a part.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing in an SVG,
@@ -43,7 +44,7 @@ import { createRequire } from "node:module";
 import type { BrowserContext } from "playwright-core";
 import { serveCatalogue } from "./catalogue.ts";
 import { readStylesheet } from "./links.ts";
-import { askPage, launch, openPage } from "./responsive.ts";
+import { askPage, launch, openContext, openPage, shorter } from "./responsive.ts";
 
 const DESIGN = ["src/design/tokens.css", "src/design/brand.css"];
 
@@ -59,6 +60,8 @@ interface Given {
 
 /** What one page says. */
 interface Answer {
+  /** It is no page for visitors, but a file such as the proof for a search engine. */
+  isFile?: boolean;
   findings: string[];
   /** The names of the variables that it declares, and the address that it gives the site. */
   declared: string[];
@@ -83,34 +86,41 @@ export async function checkDesign(origin: string, pages: readonly string[], with
   const undeclared = new Map<string, [name: string, page: string]>();
   const browser = await launch();
   try {
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    await context.route((url) => url.origin !== origin, (route) => route.abort());
+    const context = await openContext(browser, origin);
     // Without the catalogue, the pages of the site are read all the same.
     const missCatalogue = (error: unknown): string[] => {
       found.set(`the catalogue of the components could not be shown (${String(error).split("\n")[0]})`, "");
       return [];
     };
     const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages).catch(missCatalogue) : [];
+    let [isLeft, isRead] = [false, false];
     for (const page of [...pages, ...catalogue]) {
       const answer = await inspectPage(context, origin + page, { tokens, reset, transitions });
+      if (!answer) {
+        isLeft = true;
+        continue;
+      }
+      if (!answer.isFile && pages.includes(page)) isRead = true;
       for (const finding of answer.findings) if (!found.has(finding)) found.set(finding, page);
       for (const name of answer.declared) declared.add(name);
       for (const [name, finding] of answer.undeclared) if (!undeclared.has(finding)) undeclared.set(finding, [name, page]);
     }
+    if (isLeft && !isRead) found.set("no page of the site could be read, because a script sends every visitor to another server; let it do so only on the live site", "");
   } finally {
     await browser.close();
   }
   for (const [finding, [name, page]] of undeclared) if (!declared.has(name)) found.set(finding, page);
-  return [...found].map(([finding, page]) => (page ? `${page}: ` : "") + shorten(finding));
+  return [...found].map(([finding, page]) => (page ? `${shorter(page)}: ` : "") + shorten(finding));
 }
 
 /** An element can have a long list of classes. What is shown and what is wrong stand behind it, and have to stay. */
 function shorten(finding: string): string {
   const [subject = "", ...reason] = finding.split(" :: ");
-  return [subject.length > 300 ? `${subject.slice(0, 140)}…${subject.slice(-150)}` : subject, ...reason].join(" :: ");
+  return [subject.length > 200 ? `${subject.slice(0, 90)}…${subject.slice(-100)}` : subject, ...reason].join(" :: ");
 }
 
-async function inspectPage(context: BrowserContext, url: string, given: Given): Promise<Answer> {
+/** Nothing for a page whose script sends its visitor on to another server, such as one that only leads to a booking service. */
+async function inspectPage(context: BrowserContext, url: string, given: Given): Promise<Answer | undefined> {
   const tab = await context.newPage();
   const missing = new Set<string>();
   // The browser shows a stylesheet that is not there as an empty one.
@@ -119,9 +129,21 @@ async function inspectPage(context: BrowserContext, url: string, given: Given): 
       missing.add(`stylesheet ${new URL(response.url()).pathname} :: cannot be read: status ${response.status()}; correct its address`);
     }
   });
+  /** The address to which the visitor was sent last. That it failed can be told only after the browser shows its own page. */
+  let unanswered = url;
+  tab.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === tab.mainFrame()) unanswered = request.url();
+  });
   try {
     await openPage(tab, url);
-    const { styles, ...answer } = await askPage(tab, () => tab.evaluate(inspect, given));
+    const read = await askPage(tab, () => tab.evaluate(inspect, given));
+    if (!read) {
+      const [page, next] = [new URL(url), new URL(unanswered)];
+      // The same page on another server is the live site: a script in the layout may do this to every page.
+      if (next.origin !== page.origin && next.pathname.replace(/\/$/, "") !== page.pathname.replace(/\/$/, "")) return undefined;
+      throw new Error(`a script sends its visitor to ${shorter(unanswered)}, which does not answer here; let it do so only on the live site`);
+    }
+    const { styles, ...answer } = read;
     return { ...answer, findings: [...missing, ...answer.findings], undeclared: [...answer.undeclared, ...listForeign(styles, new URL(url).origin)] };
   } catch (error) {
     return { findings: [`the page :: could not be read (${String(error).split("\n")[0]})`], declared: [], undeclared: [] };
@@ -141,11 +163,11 @@ function listForeign(styles: readonly Style[], origin: string): Answer["undeclar
 }
 
 /** Runs in the page. */
-async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & { styles: Style[] }> {
-  // Its script has sent the visitor to another server, which the browser refuses: this is the browser's own page.
-  if (location.protocol === "chrome-error:") return { findings: [], declared: [], undeclared: [], styles: [] };
+async function inspect({ tokens, reset, transitions }: Given): Promise<(Answer & { styles: Style[] }) | undefined> {
+  // The browser's own page, which it shows for an address that does not answer.
+  if (location.protocol === "chrome-error:") return undefined;
   // Such as the proof for a search engine that the site is yours. It is no page for visitors.
-  if (!document.doctype && !document.querySelector("body *, link, style")) return { findings: [], declared: [], undeclared: [], styles: [] };
+  if (!document.doctype && !document.querySelector("body *, link, style")) return { findings: [], declared: [], undeclared: [], isFile: true, styles: [] };
   // The framework may take over the page after it has loaded.
   await new Promise((done) => requestIdleCallback(done, { timeout: 1000 }));
 
@@ -220,13 +242,12 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     }
   };
   const nameOf = (rule: CSSRule): string => {
-    if ("selectorText" in rule) {
-      const own = withoutEscapes(String(rule.selectorText));
-      return own.includes("&") && rule.parentRule ? `${nameOf(rule.parentRule)} ${own}`.trim() : own;
-    }
+    const around = rule.parentRule ? nameOf(rule.parentRule) : "";
+    if ("selectorText" in rule) return `${around} ${withoutEscapes(String(rule.selectorText))}`.trim();
+    if (rule instanceof CSSScopeRule) return `${around} @scope (${withoutEscapes(rule.start ?? "")})`.trim();
     // Such as @position-try --above. A step of @keyframes, and declarations behind a nested rule, belong to the rule around them.
     const [name] = /^@(?!media|supports|layer|container|scope|starting-style)[\w-]+ [\w-]+/.exec(rule.cssText) ?? [];
-    return name ?? (rule.parentRule ? nameOf(rule.parentRule) : "");
+    return name ?? around;
   };
   const readFiles = ({ cssText }: CSSStyleDeclaration, where: string, base = document.baseURI): void => {
     if (/url\(|image-set\(/i.test(cssText)) styles.push([where, cssText, base]);
@@ -286,8 +307,8 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
         readFiles(element.style, `${tag} style`);
       }
       if (element.hasAttribute("media")) readCondition(`${tag} media`, element.getAttribute("media") ?? "");
-      // With scripts, as here, it holds nothing but text.
-      if (element.localName === "noscript") readTree(new DOMParser().parseFromString(element.textContent ?? "", "text/html"));
+      // With scripts, as here, it holds nothing but text. parseHTML() leaves out scripts and frames; TypeScript does not know it yet.
+      if (element.localName === "noscript") readTree((Document as unknown as { parseHTML: (html: string, options: object) => Document }).parseHTML(element.textContent ?? "", { sanitizer: {} }));
       if (element.matches("font, big")) found.add(`${tag} :: an outdated element with a look of its own; use a class`);
       // In a <mask> or <clipPath> a colour says what is seen, and is none.
       for (const name of element.closest("mask, clipPath") ? [] : element instanceof SVGElement ? OF_DRAWINGS : ["color", "bgcolor", "align"]) {
@@ -433,6 +454,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
   /** Tailwind writes the values of the --breakpoint-* tokens into its class "container". */
   const isContainer = ({ where, property, value }: Declaration): boolean => /^\.(?:.+:)?container$/.test(where) && property === "max-width" && breakpoints.has(value);
 
+  const SIDES = ["top", "right", "bottom", "left"];
   /** Colours, typefaces and widths of outlines, as the browser writes them, that need no further finding: those of the tokens, and those already found. */
   const explained = new Set(["none"]);
   const explain = (property: string, value: string): void => {
@@ -440,10 +462,17 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     const { color, backgroundColor, fontFamily } = getComputedStyle(sample);
     for (const shown of [color, backgroundColor, fontFamily]) explained.add(shown);
   };
-  const explainOutline = ({ property, raw }: Declaration): void => {
-    sample.style.cssText = `outline-style: solid; ${property}: ${raw}`;
-    const { outlineStyle, outlineWidth } = getComputedStyle(sample);
-    if (!/none|auto/.test(outlineStyle)) explained.add(outlineWidth);
+  /** The same for the widths of borders. Often one class gives a border its style, and another one its width. */
+  const widths = new Set<string>();
+  const explainLine = ({ property, raw }: Declaration): void => {
+    // The sample has none of the variables that a rule declares for itself.
+    const own = declarations.filter((other) => !known.has(other.property) && namesIn(raw).includes(other.property)).map((other) => `${other.property}: ${other.raw}; `);
+    sample.style.cssText = `${own.join("")}outline-style: solid; border: 0 solid; ${property}: ${raw}`;
+    const style = getComputedStyle(sample);
+    if (property.startsWith("border")) {
+      // A border without a style has the width that the browser chooses, too.
+      for (const side of SIDES) if (!/none|hidden/.test(style.getPropertyValue(`border-${side}-style`))) widths.add(style.getPropertyValue(`border-${side}-width`));
+    } else if (!/none|auto/.test(style.outlineStyle)) explained.add(style.outlineWidth);
   };
   for (const [name, value] of tokens) explain(name, value);
   /** What the tokens themselves are made of, such as a font that Next.js loads: it writes its name in a variable, and in a class. */
@@ -453,7 +482,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
   const isOfReset = ({ where, property, value, base }: Declaration): boolean => base && ofReset.has(`${property}: ${value}`) && (value !== "1px" || where === "hr");
   for (const declaration of declarations) {
     const { where, property, value, raw, sided } = declaration;
-    const text = `${where} { ${property}: ${raw.replace(/url\((?:"[^"]*"|'[^']*'|[^)])*\)/g, "url()").replace(/\s+/g, " ")} }`;
+    const text = `${where} { ${property}: ${raw.replace(/url\((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)"'])*\)/g, "url()").replace(/\s+/g, " ")} }`;
     if (known.has(property)) {
       if (tokens.some(([name, token]) => name === property && isSame(token, raw))) continue;
       found.add(`${text} :: gives a token another value; change it where it is declared, or use another token`);
@@ -468,7 +497,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
       found.add(`${text} :: ${part} is not taken from the design system; use a token, or declare one in src/design/`);
       explain(property, raw);
     }
-    if (/^outline(?:-width)?$/.test(property) && !/browser|medium/.test(part ?? "")) explainOutline(declaration);
+    if (/^(?:outline|border(?:-(?:top|right|bottom|left|(?:block|inline)(?:-(?:start|end))?))?)(?:-width)?$/.test(property) && !/browser|medium/.test(part ?? "")) explainLine(declaration);
     if (sided) found.add(`${text} :: is the wrong side in a language written from right to left; use start and end`);
     for (const [, name = ""] of value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) {
       if (known.has(name) && !declared.has(name)) found.add(`${text} :: ${name} is not in the page: Tailwind leaves out a token that nothing in src/ uses, and a page without the styles of src/ has none; move this style into src/`);
@@ -583,12 +612,14 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
       if (colours.length > 0) read("a tick", colours, paint(...own));
     }
   };
+  const CHOSEN = "not taken from the design system; the browser chooses it where no rule does; give it a class with a token";
   const hasFill = (element: Element): boolean => element instanceof SVGGeometryElement && !(element instanceof SVGLineElement);
   /** <use> gives its own fill to every shape in it that has none. */
   const hasUnpainted = (use: SVGUseElement): boolean => {
     const drawn = document.querySelector(`[id="${CSS.escape(use.href.baseVal.slice(1))}"]`);
     return drawn !== null && [drawn, ...drawn.querySelectorAll("*")].some((part) => hasFill(part) && !explained.has(getComputedStyle(part).fill));
   };
+  const animated = [...document.querySelectorAll<SVGAnimationElement>("animate, set")].map((step) => ({ targetElement: step.targetElement, name: step.getAttribute("attributeName") }));
   const grounds = [document.body, document.documentElement].map((element) => getComputedStyle(element).backgroundColor);
   if (grounds.every((colour) => colour === "rgba(0, 0, 0, 0)")) found.add("<body> :: no background, so the browser chooses it; give it a colour of the design system");
   for (const element of document.querySelectorAll("html, body, body *")) {
@@ -605,15 +636,24 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     if (hasFill(element) || (element instanceof SVGUseElement && hasUnpainted(element))) properties.push("fill");
     // The width that the browser chooses for outline-dashed alone.
     if (style.outlineWidth === "3px" && !/none|auto/.test(style.outlineStyle)) properties.push("outline-width");
+    for (const side of SIDES) {
+      const width = style.getPropertyValue(`border-${side}-width`);
+      // The width that the browser chooses for a border with nothing but a style.
+      if (width !== "3px" || widths.has(width) || /none|hidden/.test(style.getPropertyValue(`border-${side}-style`))) continue;
+      found.add(`${tag} shows { border-${side}-width: ${width} } :: ${CHOSEN}`);
+      widths.add(width);
+    }
     // Often a switch of the site's own stands in front of a control that nobody sees.
     const isUnseen = (): boolean => style.opacity === "0" || style.display === "none" || isForReaders(element);
     if (style.appearance !== "none" && element.matches("input[type=checkbox], input[type=radio], input[type=range], progress") && !isUnseen()) properties.push("accent-color");
     if (style.appearance === "none" && element instanceof HTMLInputElement && element.matches(":is([type=checkbox], [type=radio]):enabled") && !isUnseen()) readBox(element, tag, style);
     for (const property of properties) {
+      // What an <animate> shows at this moment.
+      if (animated.some(({ targetElement, name }) => name === property && targetElement?.contains(element))) continue;
       const value = style.getPropertyValue(property);
       // The tip of an arrow may take the colour of its line: context-stroke.
       if (explained.has(value) || /^(?:url\(|context-)/.test(value)) continue;
-      if (![...explained].some((other) => isSame(other, value))) found.add(`${tag} shows { ${property}: ${value} } :: not taken from the design system; the browser chooses it where no rule does; give it a class with a token`);
+      if (![...explained].some((other) => isSame(other, value))) found.add(`${tag} shows { ${property}: ${value} } :: ${CHOSEN}`);
       // What an element hands down is said once.
       if (!/accent-color|fill/.test(property)) explained.add(value);
     }
@@ -630,6 +670,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
   }
   // One with another path is that of a text which was first published elsewhere.
   const addresses = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].flatMap(({ href }) => URL.parse(href) ?? []);
-  const own = addresses.filter(({ pathname }) => pathname === location.pathname).map(({ origin }) => origin);
+  const withoutSlash = (path: string): string => path.replace(/\/$/, "");
+  const own = addresses.filter(({ pathname }) => withoutSlash(pathname) === withoutSlash(location.pathname)).map(({ origin }) => origin);
   return { findings: [...found], declared: [...[...declared].filter((name) => name.startsWith("--")), ...own], undeclared, styles };
 }

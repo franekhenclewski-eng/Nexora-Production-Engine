@@ -18,17 +18,18 @@ interface Measurement {
  * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
  * than the window, or lacks what a page declares, for a catalogue with something that nobody can see or that is cut off, and for
  * each address of another server that the catalogue asks for. It says nothing about a page whose script sends its visitor to
- * another server at once: that is refused, and the browser shows a page of its own.
+ * another server at once: that is refused, and the browser shows a page of its own. The check "design" reports it when no page is
+ * left, or when the script leads to the same page elsewhere.
  */
 export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();
   try {
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    // Only the site itself. A redirect from it to another server is followed: Playwright asks this about its first address only.
-    await context.route((url) => url.origin !== origin, (route) => route.abort());
+    const context = await openContext(browser, origin);
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
     const foreign = new Map<string, string>();
+    // The addresses of the site itself, for all its pages. Only the catalogue is asked what it asks for (noteForeign), and it names
+    // no address of its own: kept for each page apart, they would never count.
     const own = new Set<string>();
     // Without the catalogue, the pages of the site are measured all the same.
     const missCatalogue = (error: unknown): string[] => {
@@ -41,21 +42,36 @@ export async function checkPages(origin: string, pages: readonly string[], withC
         for (const width of WIDTHS) {
           const { missing, excess, elements, hidden, own: named, unseen, cutOff } = await measureAt(context, origin + page, width, foreign);
           for (const server of named) own.add(server);
-          for (const what of missing) problems.add(`${page}: ${what}`);
+          for (const what of missing) problems.add(`${shorter(page)}: ${what}`);
           const which = elements.join(", ") || "the body";
-          if (excess > 0) problems.add(`${page} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
-          if (unseen.length > 0) problems.add(`${page} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
-          if (cutOff.length > 0) problems.add(`${page} at ${width} px: ${cutOff.length} things that are cut off (${cutOff.slice(0, 3).join(", ")})`);
+          if (excess > 0) problems.add(`${shorter(page)} at ${width} px: ${excess} px too wide (${which})${hidden ? HIDDEN : ""}`);
+          if (unseen.length > 0) problems.add(`${shorter(page)} at ${width} px: ${unseen.length} things that nobody can see, not even with the menu open (${unseen.slice(0, 3).join(", ")})`);
+          if (cutOff.length > 0) problems.add(`${shorter(page)} at ${width} px: ${cutOff.length} things that are cut off (${cutOff.slice(0, 3).join(", ")})`);
         }
       } catch (error) {
-        problems.add(`${page}: could not be measured (${String(error).split("\n")[0]})`);
+        problems.add(`${shorter(page)}: could not be measured (${String(error).split("\n")[0]})`);
       }
     }
     const asked = [...foreign].filter(([address]) => !own.has(new URL(address).origin));
-    return [...problems, ...asked.map(([address, page]) => `${page}: asks another server for ${address}${FOREIGN}`)];
+    return [...problems, ...asked.map(([address, page]) => `${shorter(page)}: asks another server for ${shorter(address)}${FOREIGN}`)];
   } finally {
     await browser.close();
   }
+}
+
+/** An address may be long, as with letters that it has to encode. What is wrong stands behind it, and has to stay on the line. */
+export const shorter = (address: string): string => (address.length > 100 ? `${address.slice(0, 100)}…` : address);
+
+/**
+ * Where the pages are opened: only the site itself is asked. A redirect from it to another server is followed, because Playwright
+ * asks about its first address only. What a Worker of a page asks for can get through, too; the WebSockets of one and what a
+ * SharedWorker asks for mostly do.
+ */
+export async function openContext(browser: Browser, origin: string): Promise<BrowserContext> {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  await context.route((url) => url.origin !== origin, (route) => route.abort());
+  await context.routeWebSocket((url) => url.host !== new URL(origin).host, (socket) => socket.close());
+  return context;
 }
 
 /** Opens the page in a tab of its own: in the same one, a page that is still on its way to another would stop the next goto(). */
@@ -194,6 +210,7 @@ async function measure(): Promise<Measurement> {
   }
   const hidden = [root, document.body].some((element) => /hidden|clip/.test(overflow(element)));
   const addresses = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].flatMap(({ href }) => URL.parse(href) ?? []);
-  const own = addresses.filter(({ pathname }) => pathname === location.pathname).map(({ origin }) => origin);
+  const withoutSlash = (path: string): string => path.replace(/\/$/, "");
+  const own = addresses.filter(({ pathname }) => withoutSlash(pathname) === withoutSlash(location.pathname)).map(({ origin }) => origin);
   return { missing, ...widest, hidden, own };
 }

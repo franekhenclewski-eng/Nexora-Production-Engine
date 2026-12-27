@@ -108,7 +108,7 @@ function checkProject(project: string, result: GenerationResult): string[] {
 const SECRET = ["made-up", "value", "4711"].join("-");
 
 /**
- * Runs the responsive check of a project on six good pages and on eight that are too wide, and prints what it reports. In a process
+ * Runs the responsive check of a project on eight good pages and on eight that are too wide, and prints what it reports. In a process
  * of its own: tsx changes functions, and one of them runs in the page.
  */
 const MEASURE = `
@@ -128,9 +128,11 @@ const bodies = {
   "/sends-on": '<body><script>addEventListener("load", () => location.replace("/good"))</script>',
   "/sends-on-twice": '<body><script>addEventListener("load", () => location.replace("/sends-on"))</script>',
   "/sends-on-slowly": '<body><script>addEventListener("load", () => location.replace("/slow"))</script>',
+  // The first page with styles, so that the catalogue is shown in them. It names the first server as its own.
+  "/named": '<link rel="canonical" href="https://own.invalid/named/"><style>body { background: url(https://own.invalid/a.png), url(https://other.invalid/a.png) }</style></head><body>',
   "/scrolls": '<style>html, body { overflow-x: hidden }</style><body><div style="overflow-x: auto"><div style="width: 2000px">x</div></div>',
 };
-const head = '<!doctype html><html lang="en"><title>x</title><meta name="viewport" content="width=device-width">';
+const head = '<!doctype html><html lang="en"><head><title>x</title><meta name="viewport" content="width=device-width">';
 const server = createServer(({ url }, response) => {
   response.setHeader("content-type", "text/html");
   if (url !== "/slow") return response.end(head + bodies[url]);
@@ -138,12 +140,22 @@ const server = createServer(({ url }, response) => {
   response.write(head + "<body><p>x</p>");
   setTimeout(() => response.end(bodies["/wide"]), 700);
 });
+// Another server, which no page may reach.
+const calls = [];
+const other = createServer().on("upgrade", (_, socket) => {
+  calls.push("another server was reached");
+  socket.destroy();
+});
+await new Promise((done) => other.listen(0, "127.0.0.1", done));
+bodies["/talks"] = '<body><script>new WebSocket("ws://127.0.0.1:' + other.address().port + '/")</script>';
 server.listen(0, "127.0.0.1", async () => {
-  const problems = await checkPages("http://127.0.0.1:" + server.address().port, Object.keys(bodies));
-  console.log(problems.map((problem) => problem.split(" px:")[0]).join());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const problems = await checkPages(origin, Object.keys(bodies));
+  const asked = (await checkPages(origin, ["/named"], true)).filter((problem) => problem.includes("another server"));
+  console.log([...problems.map((problem) => problem.split(" px:")[0]), ...asked.map((problem) => problem.split(" (")[0]), ...calls].join());
   process.exit();
 });`;
-const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/closed", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`)).join();
+const TOO_WIDE = ["/wide", "/hidden", "/both", "/pseudo", "/leftwards", "/menu", "/closed", "/sends-on-slowly"].flatMap((page) => [360, 768, 1024, 1440].map((width) => `${page} at ${width}`));
 
 /** A page at /client/ makes this folder in an Astro site without a server. It must not hide the other pages from the checks. */
 const PAGES = `
@@ -880,7 +892,8 @@ function checkClone(project: string, clone: string, variant: string): string[] {
   const holding = run("grep", ["-rlF", SECRET, "."], clone).output.trim().split("\n").filter((file) => !file.startsWith("./node_modules/"));
   if (holding.join() !== "./.env") return [`in a clone, a value of .env stands in:\n${holding.join("\n")}`];
   const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE], clone);
-  if (measured.stdout.trim() !== TOO_WIDE) return [`the responsive check did not report exactly the pages that are too wide:\n${lastLines(measured.output)}`];
+  const reported = [...TOO_WIDE, "/.catalogue/ar: asks another server for https://other.invalid/a.png"].join();
+  if (measured.stdout.trim() !== reported) return [`the responsive check did not report exactly the pages that are too wide, and the one server that is not the site's own:\n${lastLines(measured.output)}`];
   const framework = variant.split(" ")[0] ?? "";
   const wrong = checkCatalogue(clone, framework);
   if (wrong.length > 0) return wrong.map((problem) => `in a clone, ${problem}`);

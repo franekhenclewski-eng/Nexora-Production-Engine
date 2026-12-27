@@ -351,3 +351,24 @@ html {
   font-weight: revert-layer;
   line-height: initial;
 }
+@scope (.in-one-scope) {
+  i {
+    margin: 31px;
+  }
+}
+@scope (.in-other-scope) {
+  i {
+    margin: 31px;
+  }
+}
+.without-line {
+  border: none;
+}
+.with-style {
+  border-style: solid;
+  border-color: var(--color-line);
+}
+.with-own-line {
+  --good-line: var(--border-width-mark);
+  border: var(--good-line) solid var(--color-line);
+}
