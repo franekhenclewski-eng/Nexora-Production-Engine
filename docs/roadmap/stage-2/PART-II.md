@@ -44,8 +44,8 @@ All were taken by the agent on 2026-12-24 after the assessment (§1); the reason
 | --- | --- | --- |
 | A | Assessment with working prototypes in all three frameworks | Done (§1) |
 | B | The design in the brief and the plan | Done |
-| C | The design system in every project | In progress |
-| D | The check of the design system; the components with their tests and catalogue | Planned |
+| C | The design system in every project | Done |
+| D | The components with their tests and catalogue; the check of the design system | In progress |
 | E | Both variants of each framework, every example plan; final report and verdict | Planned |
 
 ## Progress
@@ -55,9 +55,9 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | PR | Topic | Depends on | State |
 | --- | --- | --- | --- |
 | P1 | Assessment, this document, ADR-0008, and the design in the brief and the plan (128, first half). In one pull request: Graphify reviews no change that only touches documents, and the merge gate needs its review | — | Merged on 2026-12-24 as PR #33 (f22fb16) |
-| P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | In progress |
-| P3 | The harness check `design` (130). Own: it is a gate of every project | P2 | Planned |
-| P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on both | P2, P3 | Planned |
+| P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Merged on 2026-12-24 as PR #35 (d20bff8) |
+| P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on P2 and changes every template | P2 | In progress |
+| P3 | The harness check `design`, also for the catalogue (130). Own: it is a gate of every project | P2, P4 | Planned |
 
 The closing change (P5: the recorded matrix, the final report and the verdict) follows them and is not listed, as a change cannot
 record its own merge.
@@ -73,7 +73,7 @@ record its own merge.
 4. A catalogue shows every component in each of its looks, in every language of the site and in one that is written from right to
    left. It fits the four widths and is not part of the built site.
 5. The check `design` passes in every generated project, and in a clone with planted mistakes it reports exactly those.
-6. No component has a text of its own, a script in the browser or a request to another server.
+6. No component has a text of its own or a request to another server, and each works without a script in the browser.
 7. Every example plan that is not blocked gives a project that passes every check, in both variants of each framework; the blocked
    one gives none.
 8. Every component has a named need in an example plan (§1.3), and every page that a project has today is built from the components.
@@ -134,7 +134,7 @@ pagination, table, radio buttons. Part III adds one when a page needs it.
 | Item | Class | Reason and place |
 | --- | --- | --- |
 | Design system and components ([Part I](PART-I.md), out of scope there) | IMPLEMENT IN THIS PART | P2 to P4 |
-| The harness sees no menus or clipped content (ADR-0007) | IMPLEMENT IN THIS PART, except for clipped content | Menus are opened before the measurement (P4). Clipped content is prevented by rules and seen in the pictures of the catalogue; comparing pictures is Stage III |
+| The harness sees no menus or clipped content (ADR-0007) | IMPLEMENT IN THIS PART, except for clipped content | A page is measured as it loads, and again with each menu opened (P4). Clipped content is prevented by rules and seen in the pictures of the catalogue; comparing pictures is Stage III |
 | Feature rules split (078), list of pages (085), planning rules, language detection (045), CLI options (033, 040) | DEFER TO STAGE II PART III | Unchanged; this Part adds no feature rule and no page |
 | Gate split (079) | DEFER TO STAGE II PART IV | Unchanged |
 | Word template of the design approval | DEFER TO STAGE IV | A user action. The pictures of the catalogue are what a client can be shown until then |
@@ -160,4 +160,4 @@ Numbered on from Part I (NX-AUD-128 and later).
 | 128 | The plan promised that colours and typography are derived from the client's logo, and a design system of its own when there is none; nothing does the first, and the brief had no field for a colour | Medium, functional | Fixed in P1: the fields `design.character` and `design.primaryColor`, the gap `brand-colors`, and assumptions and a workflow step without that promise. Fixed in P2: the generator makes the colours, fonts and corners of a project from them, and its result says what became of the client's colour |
 | 129 | The frames of the projects take their colours and sizes from Tailwind's own theme, so there is nothing to change in one place | Medium, architecture | Fixed in P2: Tailwind's own theme is removed, and every value stands in `src/design/tokens.css` or `src/design/brand.css` |
 | 130 | No check fails when a page uses a visual value of its own | Medium, tests | Planned: P3 |
-| 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Planned: P4 |
+| 131 | The width check measures a page as it loads, so a menu that is too wide when it opens is not found | Low, tests | Fixed in P4: the check `responsive` opens each `<details>` with a visible button, one after the other, and measures again |

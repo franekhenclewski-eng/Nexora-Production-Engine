@@ -2,6 +2,10 @@
   import { resolve } from "$app/paths";
   import { defaultLocale, localePath } from "../locales.ts";
   import { name } from "../site.ts";
+  import Heading from "./components/Heading.svelte";
+  import Link from "./components/Link.svelte";
+  import Section from "./components/Section.svelte";
+  import Stack from "./components/Stack.svelte";
 
   const { status }: { status: number } = $props();
 </script>
@@ -10,5 +14,9 @@
   <title>{status}</title>
 </svelte:head>
 
-<h1 class="text-3xl text-balance">{status}</h1>
-<p><a class="inline-block py-1 underline underline-offset-link hover:no-underline" href={resolve(localePath(defaultLocale))}><bdi>{name}</bdi></a></p>
+<Section>
+  <Stack>
+    <Heading level={1}>{status}</Heading>
+    <p><Link href={resolve(localePath(defaultLocale))}><bdi>{name}</bdi></Link></p>
+  </Stack>
+</Section>

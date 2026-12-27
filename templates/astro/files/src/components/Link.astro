@@ -1,0 +1,10 @@
+---
+import { button, link } from "../design/classes.ts";
+import type { LinkProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"a", LinkProps>;
+const { look, ...rest } = Astro.props;
+---
+
+<a {...rest} class={look ? button[look] : link}><slot /></a>

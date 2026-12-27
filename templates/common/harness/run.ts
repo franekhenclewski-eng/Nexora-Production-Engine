@@ -92,7 +92,7 @@ await check(
   },
   ["build"],
 );
-await check("responsive", () => readPages(async (...built) => (await import("./responsive.ts")).checkPages(...built)), ["build"]);
+await check("responsive", () => readPages(async (...built) => (await import("./responsive.ts")).checkPages(...built, true)), ["build"]);
 await check("design", () => readPages(async (...built) => (await import("./design.ts")).checkDesign(...built)), ["build"]);
 
 const status = results.every((result) => result.status === "passed") ? "passed" : "failed";

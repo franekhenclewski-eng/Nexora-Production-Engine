@@ -48,6 +48,8 @@ export const MAX_ADDRESSES = 5000;
 /** Browsers give up after 20. */
 const MAX_REDIRECTS = 20;
 const TIMEOUT_S = 30;
+/** What React writes for a form that only its code can send. It is no link. */
+const FORM_OF_REACT = "javascript:throw new Error('React form unexpectedly submitted.')";
 
 const THIS_COMPUTER = /^(?:(?:.+\.)?localhost\.?|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/;
 
@@ -90,6 +92,9 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     if (!target) return "not a valid address";
     if (unknown && target.origin !== origin) return "no such page, but sent on to another site, not answered with status 404";
     if (target.origin !== origin) {
+      if (target.protocol === "javascript:" && target.href !== FORM_OF_REACT) {
+        return "an address that runs code and leads nowhere; does it come from a CMS or a visitor, and unchecked?";
+      }
       if (!/^https?:$/.test(target.protocol)) return undefined;
       if (THIS_COMPUTER.test(target.hostname)) {
         return "an address of this computer, which no visitor can open; the server may have made it from the address of the request";

@@ -1,0 +1,125 @@
+/**
+ * What the components take besides the attributes of their element, the same for every framework. Every text a component
+ * shows is a prop without a default: this project has no words of its own.
+ */
+export type Look = "primary" | "secondary";
+/**
+ * The ground of a section. On "brand" a button has the look "secondary"; a field of a form or a text of the look "note"
+ * would not be readable there, and stands in a card or in another section.
+ */
+export type Tone = "plain" | "muted" | "brand";
+export type Level = 1 | 2 | 3 | 4;
+export type Gap = "tight" | "normal";
+/** As many as fit, or two of the same width on a wide screen. */
+export type Columns = "cards" | "halves";
+export type Group = "div" | "ul";
+
+export interface ButtonProps {
+  look?: Look;
+}
+
+/** Without a look it is a link in a text; with one it looks like a button. */
+export interface LinkProps {
+  href: string;
+  look?: Look;
+}
+
+export interface HeadingProps {
+  /** Its place in the outline of the page, and so its size. */
+  level: Level;
+}
+
+/** "footer" is the end of the page, and lower. */
+export interface SectionProps {
+  as?: "section" | "footer";
+  tone?: Tone;
+}
+
+/** "ul" wants <li> children. */
+export interface StackProps {
+  as?: Group;
+  gap?: Gap;
+}
+
+export interface GridProps {
+  as?: Group;
+  columns?: Columns;
+}
+
+export interface CardProps {
+  title: string;
+  level: Level;
+  /** With an address, the whole card leads there. */
+  href?: string;
+}
+
+export interface NoticeProps {
+  /** Never the only sign of what happened: the text says it. */
+  tone?: "info" | "success" | "error";
+}
+/** Whether a screen reader reads a notice out when it appears. */
+export const noticeRoles = { info: undefined, success: "status", error: "alert" } as const;
+
+/** The parts of every form field. */
+export interface FieldProps {
+  name: string;
+  /** Says also when the field may be left empty; the required ones are marked for the browser only. */
+  label: string;
+  /** The same as the name, unless two forms of a page use that name. */
+  id?: string;
+  hint?: string;
+  error?: string;
+}
+
+export interface InputProps extends FieldProps {
+  type?: "text" | "email" | "tel" | "number" | "date" | "time" | "password" | "search";
+  /** What stands in the field at first. */
+  value?: string;
+}
+
+export interface TextareaProps extends FieldProps {
+  value?: string;
+}
+
+export interface SelectProps extends FieldProps {
+  options: readonly { value: string; label: string }[];
+  value?: string;
+}
+
+/** Its label is its content, because a consent often holds a link. */
+export interface CheckboxProps extends Omit<FieldProps, "label"> {
+  checked?: boolean;
+  /** It is always a box to tick. */
+  type?: never;
+}
+
+export interface NavigationProps {
+  /** The name of the navigation, for a screen reader. */
+  label: string;
+  /** On the button that opens it on a small screen. */
+  menu: string;
+  /** On the link that leads past it, to <main id="main">. */
+  skip: string;
+  items: readonly { href: string; label: string }[];
+}
+
+export interface HeaderProps {
+  name: string;
+  /** The address of the start page in the language of the page. */
+  home: string;
+  /** The address of the page itself. */
+  current?: string;
+  /** A site of one page has none. */
+  navigation?: NavigationProps;
+}
+
+export interface TextProps {
+  /** "lead" opens a page; "note" is a date, a price for comparison or the size of a file. */
+  look?: "body" | "lead" | "note";
+}
+
+export interface FigureProps {
+  caption?: string;
+  /** The form its picture is cut to, so that pictures in a row are alike. */
+  shape?: "wide" | "square";
+}

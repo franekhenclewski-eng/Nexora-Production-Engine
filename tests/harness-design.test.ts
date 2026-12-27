@@ -58,7 +58,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
     process.exit();`;
   const check = (tokens: string, brand: string): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
     for (const name of ["harness", "src/design", "node_modules/playwright-core", "node_modules/tailwindcss"]) mkdirSync(join(folder, name), { recursive: true });
-    for (const name of ["design", "responsive"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
+    for (const name of ["design", "responsive", "catalogue"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
     const files = {
       "package.json": `{ "type": "module" }`,
       "node_modules/playwright-core/package.json": `{ "type": "module", "exports": "./index.js" }`,

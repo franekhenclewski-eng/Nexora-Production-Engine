@@ -81,7 +81,7 @@ const SITE_BUILDERS = KNOWN_PLATFORMS.filter(({ layer }) => layer === "builder")
 /** What stays to be done, from ids and closed values of the plan; a custom feature is only counted, as its name is the client's text. */
 function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constraintNotes }, profile: { capabilities } }: ProjectPlan): string[] {
   const custom = features.filter((feature) => feature.custom).length;
-  const parts = ["components", "pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
+  const parts = ["pages", ...(capabilities.length > 0 ? [`features (${capabilities.join(", ")})`] : []), ...(custom > 0 ? [`${custom} custom feature${custom === 1 ? "" : "s"}`] : [])];
   // Without an id "not settled", not "still to be chosen": the brief may require one that the engine does not know.
   return [
     `The project is a start without content: its ${new Intl.ListFormat("en-GB").format(parts)} are still to be built`,
