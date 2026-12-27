@@ -1,6 +1,6 @@
 # NEXORA — Project Status
 
-_Last updated: @@CLOSED_
+_Last updated: 2026-12-27_
 
 ## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part II complete (v0.2.0)
 
@@ -13,7 +13,7 @@ merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundati
 (closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
 below. **Stage II — Website Production Engine is in progress:** its Part I
 ([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
-([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict @@VERDICT; its Part III has
+([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part III has
 not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
@@ -145,7 +145,7 @@ the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-re
 
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
-| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds with their design system and components: [`PART-II.md` §3.6](roadmap/stage-2/PART-II.md#36-matrix-of-the-example-plans), from the CI run on `main` at @@MAIN. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
+| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds with their design system and components: [`PART-II.md` §3.6](roadmap/stage-2/PART-II.md#36-matrix-of-the-example-plans), from the CI run on `main` at 8ef4631. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
 | 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Nothing yet: a project has a start page in each language and a page for a missing address. The result of each run says what is still to be built | Not met yet: open until Part III |
 | 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness), and [`PART-II.md` §3.5](roadmap/stage-2/PART-II.md#35-quality-harness) for the check `design`. The generator makes no project without a passed result of every check | Met |
 

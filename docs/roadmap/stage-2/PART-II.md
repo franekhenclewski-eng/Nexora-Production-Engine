@@ -61,7 +61,7 @@ Each row is one pull request, in the order of its dependencies. "Own" says why a
 | P2 | The design system in every project: values, characters, palette, `brand.css`, readable colours as a test (128, 129). Own: it changes every template | P1 | Merged on 2026-12-24 as PR #35 (d20bff8) |
 | P4 | The components in Astro, Next.js and SvelteKit, the contract test and the catalogue; the frames, start pages and 404 pages built from them (131). Own: it depends on P2 and changes every template | P2 | Merged on 2026-12-27 as PR #36 (c01201e) |
 | P3 | The harness check `design`, also for the catalogue (130), and with it what the review of the whole Part left open: a checkbox that the component draws, a name for the form of a picture and the width of a line, a favicon in the main colour, texts that a box of the catalogue cuts off, and files of other servers in the catalogue and in styles. Own: it is a gate of every project | P2, P4 | Merged on 2026-12-27 as PR #37 (5a35cec) |
-| P6 | Planning for every trade and format: the 17 defects that the assessment at the end of the Part found (132 to 148, §1.6), and questions with which a plan names what it may have misread. Own: it depends on P3, and changes the planning rules and the templates that all projects share | P3 | Merged on @@DATE6 as PR #@@PR6 (@@MERGE6) |
+| P6 | Planning for every trade and format: the 17 defects that the assessment at the end of the Part found (132 to 148, §1.6), and questions with which a plan names what it may have misread. Own: it depends on P3, and changes the planning rules and the templates that all projects share | P3 | Merged on 2026-12-27 as PR #38 (8ef4631) |
 
 The closing change (P5) follows them and is not listed, as a change cannot record its own merge. It holds the recorded matrix, the
 final report and the verdict, and with them the rule on every industry and format (the operating policy, `NEXORA-PR-1`, CLAUDE.md
@@ -228,7 +228,7 @@ Numbered on from Part I (NX-AUD-128 and later).
 
 ## 3. Final engineering report
 
-Written on @@CLOSED on `main` at @@MAIN, the merge of the last package (P6). Sections 1 and 2 stay as the record of the work; this
+Written on 2026-12-27 on `main` at 8ef4631, the merge of the last package (P6). Sections 1 and 2 stay as the record of the work; this
 section says what came out of it. The closing change alters documents (the operating policy, `NEXORA-PR-1` and the roadmap among
 them), the instructions of three agents and tests, but no template, nothing in `src/` and no check of a project, so the matrix (§3.6)
 holds for it too.
@@ -237,15 +237,15 @@ holds for it too.
 
 | # | Criterion (short) | Evidence | Met |
 | --- | --- | --- | --- |
-| 1 | Visual values only in two files; what differs comes from closed values of the plan | The check `design` (§3.5, §3.6); `templates/common/tests/design.test.ts` ("the site gets the values of both files, and none of Tailwind's own"); tests/generator-parts.test.ts ("takes nothing of the brief but the name, the languages, the character and the main colour, …") | @@MET1 |
+| 1 | Visual values only in two files; what differs comes from closed values of the plan | The check `design` (§3.5, §3.6); `templates/common/tests/design.test.ts` ("the site gets the values of both files, and none of Tailwind's own"); tests/generator-parts.test.ts ("takes nothing of the brief but the name, the languages, the character and the main colour, …") | Yes, within what the check allows (§3.5) |
 | 2 | Every colour of a client gives readable pairs | §3.3; tests/project-design.test.ts ("is readable for every colour with a tint of %d, …", "use no pair of colours that the palette does not hold readable", "passes the test that a project brings along, …"); `templates/common/tests/design.test.ts` in every project | Yes |
-| 3 | The same components in three frameworks | §3.4; `templates/common/tests/components.test.ts` in every project (§3.6); the shared types in `props.ts` | @@MET3 |
-| 4 | A catalogue of every look, also from right to left, which fits and is no part of the site | §3.4; the same test and the check `responsive`; `npm run check:projects`, which looks for the catalogue in the built files | @@MET4 |
-| 5 | `design` passes in every project and finds exactly the planted mistakes | §3.5, §3.6; tests/harness-design.test.ts; `tests/planted/` in a clone of each variant | @@MET5 |
-| 6 | No text, no request to another server, no script needed | §3.4: the contract gives the whole HTML of each component; the catalogue is shown with scripts refused, and `responsive` reports what it asks another server for. §3.5: the start page of the project and pages with a menu and form fields are opened without scripts in each variant | @@MET6 |
-| 7 | Every example plan gives a project that passes every check, or none when it is blocked | §3.6 | @@MET7 |
+| 3 | The same components in three frameworks | §3.4; `templates/common/tests/components.test.ts` in every project (§3.6); the shared types in `props.ts` | Yes |
+| 4 | A catalogue of every look, also from right to left, which fits and is no part of the site | §3.4; the same test and the check `responsive`; `npm run check:projects`, which looks for the catalogue in the built files | Yes |
+| 5 | `design` passes in every project and finds exactly the planted mistakes | §3.5, §3.6; tests/harness-design.test.ts; `tests/planted/` in a clone of each variant | Yes |
+| 6 | No text, no request to another server, no script needed | §3.4: the contract gives the whole HTML of each component; the catalogue is shown with scripts refused, and `responsive` reports what it asks another server for. §3.5: the start page of the project and pages with a menu and form fields are opened without scripts in each variant | Yes; what the checks do not notice is in §3.7 |
+| 7 | Every example plan gives a project that passes every check, or none when it is blocked | §3.6 | Yes, two of the six variants through briefs of the tests (§3.6) |
 | 8 | Every component has a need; the pages are built from the components | §1.3; tests/roadmap.test.ts ("each component of a project has a need in the document of a Part, …"); tests/scaffolds.test.ts ("… the frame and the pages of a project write no link, heading, section, header, footer, picture or control of their own, …") | Yes |
-| 9 | Documents, findings, `npm run verify`, CI, Graphify and the ledger | §2, §3.8; OVERVIEW, ADR-0007, ADR-0008, STATUS | @@MET9 |
+| 9 | Documents, findings, `npm run verify`, CI, Graphify and the ledger | §2, §3.8; OVERVIEW, ADR-0007, ADR-0008, STATUS | Yes |
 
 The completion condition of the [roadmap](../MASTER-ROADMAP.md#stage-ii--website-production-engine) has two halves. "Every generated
 component passes its own tests" is criterion 3, run in every project of §3.6. "A check shows that a project's components and layouts
@@ -334,29 +334,29 @@ check does not see and does not judge.
 
 ### 3.6 Matrix of the example plans
 
-The output of `npm run check:projects` in the job `generated-projects` of the CI run @@RUN on `main` at @@MAIN, which has one
+The output of `npm run check:projects` in the job `generated-projects` of the CI run 52123338668 on `main` at 8ef4631, which has one
 part per framework; their three tables are joined here. A number is the time in seconds of a check that passed; `clone` is all that
 is done in a clone, once per variant: setup, install, all checks, the search for the value of `.env` and the trials of §3.5. The two
 rows that begin with `scenario-` are briefs of `tests/example-projects.ts`, for the two variants that no example plan selects: a
 static Next.js site and a SvelteKit site with a server. For the blocked plan the job also checks that no folder was made.
 
-Node.js @@NODE, times in seconds
+Node.js v24.24.0, times in seconds
 
 | Brief | Framework | Runtime | Result | install | project | types | lint | test | build | links | responsive | design | clone | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| clinic-modernization | astro 7.5.3 | static | @@R01 |
-| en-blog-cms | astro 7.5.3 | static | @@R02 |
-| en-outdoor-shop | next-js 16.5.3 | server | @@R03 |
-| eshop-handmade | next-js 16.5.3 | server | @@R04 |
-| eshop-missing-payment | next-js | server | @@R05 |
-| member-portal | next-js 16.5.3 | server | @@R06 |
-| pl-architecture-portfolio | sveltekit 3.7.0 | static | @@R07 |
-| pl-bakery-website | astro 7.5.3 | static | @@R08 |
-| pl-foundation-donations | astro 7.5.3 | server | @@R09 |
-| pl-restaurant-booking | astro 7.5.3 | static | @@R10 |
-| saas-landing-minimal | astro 7.5.3 | static | @@R11 |
-| scenario-next-js-static | next-js 16.5.3 | static | @@R12 |
-| scenario-sveltekit-server | sveltekit 3.7.0 | server | @@R13 |
+| clinic-modernization | astro 7.5.3 | static | generated | 3.5 | 0.1 | 4.1 | 1.4 | 3.6 | 1.4 | 0.1 | 5.7 | 1.0 | 81.8 | 105.9 |
+| en-blog-cms | astro 7.5.3 | static | generated | 3.4 | 0.1 | 4.1 | 1.4 | 3.7 | 1.4 | 0.1 | 3.9 | 0.8 | — | 22.1 |
+| en-outdoor-shop | next-js 16.5.3 | server | generated | 6.1 | 0.1 | 2.8 | 1.8 | 3.0 | 5.7 | 0.3 | 6.0 | 1.2 | 89.0 | 119.2 |
+| eshop-handmade | next-js 16.5.3 | server | generated | 6.0 | 0.1 | 2.6 | 1.8 | 2.5 | 5.3 | 0.3 | 6.0 | 1.2 | — | 26.9 |
+| eshop-missing-payment | next-js | server | blocked | — | — | — | — | — | — | — | — | — | — | 0.4 |
+| member-portal | next-js 16.5.3 | server | generated | 5.9 | 0.1 | 2.6 | 1.8 | 2.6 | 5.4 | 0.3 | 4.1 | 0.9 | — | 24.8 |
+| pl-architecture-portfolio | sveltekit 3.7.0 | static | generated | 1.3 | 0.1 | 3.4 | 1.5 | 3.2 | 1.9 | 0.5 | 3.5 | 1.0 | 67.7 | 85.9 |
+| pl-bakery-website | astro 7.5.3 | static | generated | 3.4 | 0.1 | 4.1 | 1.4 | 3.6 | 1.3 | 0.1 | 3.9 | 0.7 | — | 19.8 |
+| pl-foundation-donations | astro 7.5.3 | server | generated | 3.4 | 0.1 | 4.1 | 1.4 | 3.6 | 1.5 | 0.2 | 4.0 | 0.8 | 71.1 | 93.8 |
+| pl-restaurant-booking | astro 7.5.3 | static | generated | 3.4 | 0.1 | 4.1 | 1.4 | 3.7 | 1.4 | 0.1 | 3.9 | 0.7 | — | 20.2 |
+| saas-landing-minimal | astro 7.5.3 | static | generated | 3.4 | 0.1 | 4.2 | 1.4 | 3.5 | 1.3 | 0.0 | 3.9 | 0.7 | — | 19.8 |
+| scenario-next-js-static | next-js 16.5.3 | static | generated | 5.9 | 0.1 | 2.6 | 1.8 | 2.6 | 5.2 | 0.1 | 4.8 | 1.2 | 79.3 | 106.6 |
+| scenario-sveltekit-server | sveltekit 3.7.0 | server | generated | 1.2 | 0.1 | 3.3 | 1.6 | 3.3 | 2.0 | 0.5 | 5.4 | 1.1 | 74.6 | 94.7 |
 
 **To reproduce it:** as in [Part I](PART-I.md#36-matrix-of-the-example-plans). tests/roadmap.test.ts compares the table with §1.2 of
 Part I, wants a pass in each of the nine checks, and wants both variants of each framework, each with one clone.
@@ -412,15 +412,15 @@ The user actions are in [STATUS](../../STATUS.md#user-actions-outstanding); none
 | #35 | P2 | d20bff8 | 2 false positives (GF-0178, GF-0179) |
 | #36 | P4 | c01201e | 14: 3 fixed (GF-0182, GF-0184, GF-0188), 11 false positives (GF-0180, GF-0181, GF-0183, GF-0185 to GF-0187, GF-0189 to GF-0193) |
 | #37 | P3 | 5a35cec | 3 false positives (GF-0194 to GF-0196) |
-| #@@PR6 | P6 | @@MERGE6 | @@FOUND6 |
+| #38 | P6 | 8ef4631 | 10: 6 fixed (GF-0204 to GF-0206, GF-0208 to GF-0210), 4 false positives (GF-0207, GF-0211 to GF-0213) |
 
-- **Checks:** the merged heads of #33, #35, #36 and #37 had passed every check of CI and CodeQL. For #@@PR6: @@CHECKS6.
+- **Checks:** the merged heads of #33, #35, #36 and #37 had passed every check of CI and CodeQL. For #38: the merged head (3e915fa) had passed all 18 checks, CodeQL and Graphify among them.
 - **Graphify:** the merged heads of #33, #35 and #36 have a review with 5/5, "Looks safe to merge"; in each of these pull requests,
   and in #37, an earlier head had 3/5. The last review of #36 read no file, as only the ledger and STATUS had changed. The two
   reviews before it did not report complete coverage of the changed files, so nothing shows that Graphify read the whole merged
   change of #36. The merged head of #37 has no review of its own: the pull request was merged first. Its last commit changes only
   the ledger. The review of the commit before gave 2/5, "Fix before merging", because it posted GF-0195 again, now as P1. The
-  ledger holds it as a false positive with its evidence. #@@PR6: @@SCORE6.
+  ledger holds it as a false positive with its evidence. #38: the merged head has a review with 5/5, "Looks safe to merge"; two earlier heads had 3/5. That review read the four files changed since the one before it and did not report complete coverage either.
 - **CodeQL** reported three alerts on earlier heads of #36 and two on one of #37, in the checks of the harness. All were fixed before
   the merges.
 - #34 (92dba3a) taught the triage the new form of Graphify's comments, with one finding of its own (GF-0177, fixed). #39
@@ -430,10 +430,10 @@ The user actions are in [STATUS](../../STATUS.md#user-actions-outstanding); none
 
 | Check | Result |
 | --- | --- |
-| `npm run verify` at @@MAIN | Passed on Node.js 24: @@TESTS tests passed, @@SKIPPED skipped |
-| Tests in CI at @@MAIN | @@CI_TESTS |
-| CI on `main` at @@MAIN | Every check succeeded (run @@RUN) |
-| Findings ledger | @@LEDGER |
+| `npm run verify` at 8ef4631 | Passed on Node.js 24: 11,743 tests passed, 2 skipped |
+| Tests in CI at 8ef4631 | 11,745 of 11,745 on Node.js 24, and the same on 22 and 26 |
+| CI on `main` at 8ef4631 | Every check succeeded (run 52123338668) |
+| Findings ledger | 213 entries: 156 fixed, 57 false positives, 0 open |
 | Not run | macOS, a deployment, a generated project on GitHub, any browser but Chromium |
 
 A review of Graphify reads the changed files it can review, not every file; it is one piece of evidence. The packages also had
@@ -441,6 +441,8 @@ reviews of their own before the push. The closing change has its own pull reques
 
 ### 3.9 Verdict
 
-**@@VERDICT**
+**READY WITH DOCUMENTED LIMITATIONS**
 
-@@VERDICT_TEXT
+Every completion criterion is met (§3.1), every finding is resolved or has its place in the roadmap, and no blocker is open for Part III.
+The limits are in §3.7: no program judges the look, the check `design` does not see everything, and the projects were tried in Chromium
+only.
