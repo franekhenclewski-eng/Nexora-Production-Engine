@@ -45,11 +45,14 @@ the built site:
   measured in the same way, and each of its texts, pictures and fields has to be visible, at least with the menu open; a
   link that shows itself only with the focus, such as the one past the menu, gets it. No box with `overflow: hidden` or
   `clip` may cut off a text or field there, not even with an ellipsis. On the pages of the site nothing looks for that.
-- It reads the styles of every page and of the catalogue of the components, so also of a component that no page uses. A
-  colour, size, font or duration that `src/design/` does not declare is an error, and so are a class without a rule, a
-  style that names left or right instead of start or end, a text with too little contrast on its ground, and a checkbox or
-  radio button that the site draws itself and nobody can see. The message names the page, the class or element and the value. `harness/design.ts` begins with what this check allows and what it
-  does not see, such as pictures, and what appears only after a click or some time after loading.
+- It reads the styles of every page and of the catalogue of the components, so also of a component that no page uses.
+  A colour, size, font or duration that `src/design/` does not declare is an error, and so are a class without a rule,
+  a style that names left or right instead of start or end, a text with too little contrast on its ground, and a
+  checkbox or radio button that the site draws itself and nobody can see. The message names the page, the class or
+  element and the value. No token can hold a place that a script measures, or a share that comes from data: move a row
+  of pictures with scroll snap, keep something in view with `position: sticky`, and draw a share with `<progress>` or
+  in an SVG. `harness/design.ts` begins with what this check allows and what it does not see, such as pictures, and
+  what appears only after a click or some time after loading.
 
 The last two checks use the program file named in `HARNESS_BROWSER`, else the browser of `harness:browser`, else an
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when

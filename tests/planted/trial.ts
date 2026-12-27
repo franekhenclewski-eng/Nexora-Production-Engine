@@ -12,8 +12,8 @@ const FOLDER = import.meta.dirname;
 /** The line of design.css behind which the planted stylesheet comes. */
 const LAST_IMPORT = '@import "./brand.css";';
 
-/** Files that are served as they are: the proof for a search engine and a page that sends its visitor on have no mistake, the others have. */
-const FILES = ["proof.html", "sends-on.html", "bare.html", "no-doctype.html"];
+/** Files that are served as they are: the proof for a search engine and two pages that send their visitor on, one of them to another server, have no mistake, the others have. */
+const FILES = ["proof.html", "sends-on.html", "leaves.html", "bare.html", "no-doctype.html"];
 const STYLESHEETS = ["planted.css", "imported.css", "print.css", "print-more.css"];
 /** In classes.ts: a class without a rule, a text without contrast, and a checkbox whose edge and tick nobody sees. */
 const LOOKS = [

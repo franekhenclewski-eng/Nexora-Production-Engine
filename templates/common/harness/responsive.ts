@@ -17,7 +17,8 @@ interface Measurement {
 /**
  * Opens every page at every width, and with them the catalogue of the components. Returns a line for each one that is wider
  * than the window, or lacks what a page declares, for a catalogue with something that nobody can see or that is cut off, and for
- * each address of another server that the catalogue asks for.
+ * each address of another server that the catalogue asks for. It says nothing about a page whose script sends its visitor to
+ * another server at once: that is refused, and the browser shows a page of its own.
  */
 export async function checkPages(origin: string, pages: readonly string[], withCatalogue = false): Promise<string[]> {
   const browser = await launch();

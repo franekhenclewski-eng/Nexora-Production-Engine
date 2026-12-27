@@ -97,13 +97,15 @@ describe("the check of the design", { timeout: 60_000 }, () => {
     expect(closed).toBe(6);
   });
 
-  it("reads the catalogue of the components after the pages, and does not pass without it", () => {
+  it("reads the catalogue of the components after the pages, and without it says so and reads the pages all the same", () => {
     const { findings, asked } = check("@theme { --spacing-4: 1rem; }", "", ["pl", "ar"]);
     expect(findings).toEqual(expect.arrayContaining(["/first: everywhere", "/.catalogue/ar: in the catalogue"]));
     expect((findings as string[]).filter((finding) => finding.startsWith("/.catalogue/"))).toHaveLength(1);
     expect(asked).toMatchObject({ "/first": 1, "/.catalogue/ar": 1, "/.catalogue/pl": 1 });
     rmSync(join(folder, ".harness"), { recursive: true });
-    expect(check("@theme { --spacing-4: 1rem; }", "", []).findings).toContain("tests/components.test.ts writes it");
+    const without = check("@theme { --spacing-4: 1rem; }", "", []).findings as string[];
+    expect(without[0]).toMatch(/^the catalogue of the components could not be shown \(Error: .*tests\/components\.test\.ts writes it\.\)$/);
+    expect(without).toContain("/first: everywhere");
   });
 
   it("reports each file of another server that a style names, and none of the site, whatever its address is written like", () => {

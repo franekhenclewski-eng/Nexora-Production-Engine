@@ -20,11 +20,12 @@
  * It holds to the same what a CMS or Markdown writes into a text: its classes, its colours and columns set to the left or right.
  * Write a rule for such a class in src/design/design.css, and switch the rest off where the text is made. A text needs its
  * contrast in a disabled control, too, although WCAG leaves that one free.
- * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
- * script starts, an animation that is written in an SVG (<animate> cannot take a token), what appears only after an action, some
- * time after loading or in a window of another width, a stylesheet that a <noscript> links, the size that a browser gives a
- * control, the colours of a <meter>, what a script or a <style> of its own gives a component that no page uses, a file that
- * holds nothing but text, without a doctype, and in a rule for print a shorthand with var() of which a later declaration
+ * It does not see: pictures, <canvas>, the inside of an <iframe>, a shape that <use> takes from another file, <meta
+ * name="theme-color">, the steps of an animation that a script starts, an animation that is written in an SVG (<animate>
+ * cannot take a token), what appears only after an action, some time after loading or in a window of another width, a page
+ * whose script sends its visitor to another server at once, a stylesheet that a <noscript> links, the size that a browser
+ * gives a control, the colours of a <meter>, what a script or a <style> of its own gives a component that no page uses, a file
+ * that holds nothing but text, without a doctype, and in a rule for print a shorthand with var() of which a later declaration
  * replaces a part.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
@@ -84,7 +85,12 @@ export async function checkDesign(origin: string, pages: readonly string[], with
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     await context.route((url) => url.origin !== origin, (route) => route.abort());
-    const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages) : [];
+    // Without the catalogue, the pages of the site are read all the same.
+    const missCatalogue = (error: unknown): string[] => {
+      found.set(`the catalogue of the components could not be shown (${String(error).split("\n")[0]})`, "");
+      return [];
+    };
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages).catch(missCatalogue) : [];
     for (const page of [...pages, ...catalogue]) {
       const answer = await inspectPage(context, origin + page, { tokens, reset, transitions });
       for (const finding of answer.findings) if (!found.has(finding)) found.set(finding, page);
@@ -95,7 +101,13 @@ export async function checkDesign(origin: string, pages: readonly string[], with
     await browser.close();
   }
   for (const [finding, [name, page]] of undeclared) if (!declared.has(name)) found.set(finding, page);
-  return [...found].map(([finding, page]) => `${page}: ${finding}`);
+  return [...found].map(([finding, page]) => (page ? `${page}: ` : "") + shorten(finding));
+}
+
+/** An element can have a long list of classes. What is shown and what is wrong stand behind it, and have to stay. */
+function shorten(finding: string): string {
+  const [subject = "", ...reason] = finding.split(" :: ");
+  return [subject.length > 300 ? `${subject.slice(0, 140)}…${subject.slice(-150)}` : subject, ...reason].join(" :: ");
 }
 
 async function inspectPage(context: BrowserContext, url: string, given: Given): Promise<Answer> {
@@ -130,6 +142,8 @@ function listForeign(styles: readonly Style[], origin: string): Answer["undeclar
 
 /** Runs in the page. */
 async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & { styles: Style[] }> {
+  // Its script has sent the visitor to another server, which the browser refuses: this is the browser's own page.
+  if (location.protocol === "chrome-error:") return { findings: [], declared: [], undeclared: [], styles: [] };
   // Such as the proof for a search engine that the site is yours. It is no page for visitors.
   if (!document.doctype && !document.querySelector("body *, link, style")) return { findings: [], declared: [], undeclared: [], styles: [] };
   // The framework may take over the page after it has loaded.
@@ -197,13 +211,19 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
         found.add(`${where} :: a shorthand with var() cannot be read, because a declaration behind it replaces a part of it, as border-bottom does with border; write its parts one by one`);
         continue;
       }
+      // The browser writes "border: none" back with the width medium.
+      const line = `${value} ${style.getPropertyValue(property.replace(/(?:-width)?$/, "-style"))}`;
+      if (/medium/.test(value) && /none|hidden/.test(line) && /^(?:medium|none|hidden|currentcolor|\s)+$/i.test(line)) continue;
       // The page transitions of Astro name their animations astroFadeIn, astroSlideToLeft and the like.
       if (style.getPropertyValue("animation-name").startsWith("astro") && /^[, ]*$/.test(transitions.reduce((rest, own) => rest.replaceAll(own, ""), value))) continue;
       declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value), important: style.getPropertyPriority(property) !== "", list });
     }
   };
   const nameOf = (rule: CSSRule): string => {
-    if ("selectorText" in rule) return withoutEscapes(String(rule.selectorText));
+    if ("selectorText" in rule) {
+      const own = withoutEscapes(String(rule.selectorText));
+      return own.includes("&") && rule.parentRule ? `${nameOf(rule.parentRule)} ${own}`.trim() : own;
+    }
     // Such as @position-try --above. A step of @keyframes, and declarations behind a nested rule, belong to the rule around them.
     const [name] = /^@(?!media|supports|layer|container|scope|starting-style)[\w-]+ [\w-]+/.exec(rule.cssText) ?? [];
     return name ?? (rule.parentRule ? nameOf(rule.parentRule) : "");

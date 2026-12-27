@@ -105,6 +105,8 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ['<cite class="text-line"> shows ', TEXT],
   ["<option> shows ", TEXT],
   ['<button class="bg-surface text-line"> shows ', TEXT],
+  // A list of classes so long that its middle is left out
+  ["…", TEXT],
   // Boxes that the site draws itself
   ['<input class="size-6 appearance-none border border-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none bg-line"> shows an edge ', BOX],
@@ -212,7 +214,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["@font-face asks another server for https://example.com/font.woff2", FOREIGN],
   [".in-foreign-print asks another server for https://example.com/print.png", FOREIGN],
   [".in-forms { aspect-ratio: ", VALUE],
-  ["&:hover { aspect-ratio: ", VALUE],
+  [".in-forms &:hover { aspect-ratio: ", VALUE],
   ...["border-block-end", "outline-width", "column-rule", "text-decoration-thickness", "box-shadow"].map((property) => [`.in-thin-lines { ${property}: `, "1px is not"] as const),
   [".in-small-box { width: ", "1px is not"],
   [".in-small-window { height: ", "1px is not"],
