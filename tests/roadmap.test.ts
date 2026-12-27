@@ -905,7 +905,7 @@ describe("Stage II: the matrix, the findings and the components of its Parts", (
    * cell is the time in seconds of a check that passed, the state of any other, "—" for none.
    */
   function matrixFaults(part: string, checks: readonly string[]): string[] {
-    const matrix = sectionOf(part, /^### 3\.6 Matrix of the example plans$/);
+    const matrix = sectionOf(part, /^### \d+\.\d+ Matrix of the example plans$/);
     const header = (/^\| Brief \|.*$/m.exec(matrix)?.[0] ?? "").split("|").slice(1, -1).map((cell) => cell.trim());
     const [from, to] = [header.indexOf("install"), header.indexOf("clone")];
     if (header.slice(from, to).join() !== checks.join()) return [`the columns are ${header.join(", ")}`];
@@ -940,7 +940,7 @@ describe("Stage II: the matrix, the findings and the components of its Parts", (
   };
 
   it("the matrix of a complete Part has every example plan, a pass in each check of each project, and one clone of each variant", () => {
-    const recorded = complete.filter((path) => /^### \d+\.\d+ Matrix of the example plans$/m.test(read(path)));
+    const recorded = complete.filter((path) => CHECKS[path] !== undefined || /^### \d+\.\d+ Matrix of the example plans$/m.test(read(path)));
     expect(recorded).toContain("docs/roadmap/stage-2/PART-I.md");
     expect(recorded.filter((path) => CHECKS[path] === undefined), "a matrix without its checks in CHECKS").toEqual([]);
     for (const path of recorded) expect(matrixFaults(read(path), CHECKS[path] ?? []), path).toEqual([]);
