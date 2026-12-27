@@ -1,7 +1,9 @@
 // `npm run machine` (scripts/machine-load.mjs): how busy the machine is, on the container of a cloud session and on a
 // user's computer alike. The parts that differ by system are tried with the output of each system.
 import { spawn, spawnSync } from "node:child_process";
-import { cpus } from "node:os";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpus, tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -32,6 +34,14 @@ interface Measurement extends State {
   level: Level;
   reasons: string[];
   programs: Program[];
+  tasks?: Task[];
+}
+interface Task {
+  id: string;
+  script: string;
+  priority: string;
+  cores: number | null;
+  [name: string]: unknown;
 }
 type Cpus = { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
 interface Slices {
@@ -172,6 +182,10 @@ describe("the measurement", () => {
   });
 });
 
+const AT = Date.parse(measured.at);
+const note = { pid: process.pid, script: "test", priority: "normal", since: AT - 60_000, seen: Date.now(), coresWanted: 4, memoryBytes: GIB, seconds: null, child: null, coresUsed: 0, memoryUsed: 0 };
+const tasks: Task[] = [{ ...note, id: "a", cores: 3, startedAt: AT - 30_000 }, { ...note, id: "b", cores: null, startedAt: null, priority: "low" }];
+
 describe("the judgement", () => {
   it.each<[string, Partial<State>, Level, string[]]>([
     ["a calm machine", {}, "free", []],
@@ -204,6 +218,8 @@ describe("the judgement", () => {
         "   1.3    1.0 GiB  node (3)",
       ].join("\n"),
     );
+    expect(report({ ...measured, tasks })).toContain(["Tasks of npm run task:", "  test (normal) runs for 30 s; 3 cores given, 0.0 and 0.0 GiB used", "  test (low) waits for 60 s", "Busiest programs"].join("\n").replace("60 s", "1 min"));
+    expect(reportLine({ ...measured, tasks })).toContain("  tasks 1 running, 1 waiting  FREE: ");
     expect(report({ ...measured, load: null, disk: null, programs: [] })).toMatch(/^Processor {2}20% of 4 cores\n.*\nDisk {7}unknown$/m);
     expect(report({ ...measured, coresAllowed: 2, cpu: null })).toContain("Processor  unknown of the 2 this session may use of 4 cores; ");
     expect(report({ ...measured, coresAllowed: 4 / 3 })).toContain("20% of the 1.3 this session may use of 4 cores; ");
@@ -236,6 +252,21 @@ describe("the command", () => {
     expect(now.memory.freeBytes).toBeLessThanOrEqual(now.memory.totalBytes);
     expect(["free", "busy", "full"]).toContain(now.level);
     if (process.platform === "linux") expect(now.programs.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("shows the tasks that run or wait", () => {
+    const folder = mkdtempSync(join(tmpdir(), "nexora-machine-"));
+    try {
+      const shown = (): unknown => {
+        const { stdout } = spawnSync(process.execPath, [SCRIPT, "--json"], { encoding: "utf8", env: { ...process.env, NEXORA_TASKS_FOLDER: folder } });
+        return (JSON.parse(stdout) as Measurement).tasks?.map(({ id, cores }) => [id, cores]);
+      };
+      expect(shown()).toEqual([]);
+      writeFileSync(join(folder, "a.task.json"), JSON.stringify({ ...tasks[0], seen: Date.now() }));
+      expect(shown()).toEqual([["a", 3]]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   }, 60_000);
 
   it("prints a line per moment until it is ended", async () => {

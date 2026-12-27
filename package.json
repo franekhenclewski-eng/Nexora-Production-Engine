@@ -31,6 +31,7 @@
     "ledger:lookup": "tsx src/quality/ledger-registry-cli.ts lookup",
     "ledger:metrics": "tsx src/quality/ledger-registry-cli.ts metrics",
     "machine": "node scripts/machine-load.mjs",
+    "task": "node scripts/run-task.mjs",
     "merge-pr": "\"$npm_node_execpath\" scripts/merge-pr.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run check:policy && npm run check:ledger && npm run build"
   },
