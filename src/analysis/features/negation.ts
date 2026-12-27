@@ -56,9 +56,10 @@ const PLAIN_GROUPS: typeof NEGATABLE_GROUPS = [
 
 /**
  * One pattern per entry of NEGATABLE_GROUPS that matches when any of its keywords does. termGroups runs for every few
- * words after a negator, so it must not try the keywords one by one.
+ * words after a negator, so it must not try the keywords one by one. A refusal names its keyword in any meaning: were "No
+ * management accounts" no refusal, the "accounts" left behind the "no" would be planned.
  */
-const GROUP_PATTERNS = NEGATABLE_GROUPS.map(([group, terms]) => [group, anyTerm(terms)] as const);
+const GROUP_PATTERNS = NEGATABLE_GROUPS.map(([group, terms]) => [group, anyTerm(terms, true)] as const);
 /** The same for PLAIN_GROUPS, with the keywords themselves. */
 const PLAIN_PATTERNS = PLAIN_GROUPS.map(([, terms]) => [anyTerm(terms), terms] as const);
 
