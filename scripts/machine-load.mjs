@@ -8,6 +8,7 @@
  *
  * It measures the machine it runs on: the container of a cloud session, or the user's computer in a local one. It needs
  * Node.js and nothing else, so it also runs before `npm ci`. It reads and prints only, and sends nothing anywhere.
+ * It also shows the tasks that `npm run task` runs or lets wait (run-task.mjs).
  * Linux and macOS also give the load average and the busiest programs; Windows has neither. A disk that is slow is not noticed.
  */
 import { execFile } from "node:child_process";
@@ -16,6 +17,7 @@ import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { describeTasks, notesFolder, readTasks } from "./machine-tasks.mjs";
 
 const GIB = 1024 ** 3;
 const SAMPLE_MS = 1000;
@@ -218,16 +220,16 @@ export const stoppedShare = (before, after) =>
   Math.max(0, ...after.map(({ all, stopped }, index) => (all > before[index]?.all ? (stopped - before[index].stopped) / (all - before[index].all) : 0)));
 
 /**
- * Seconds of processor time that each process of Linux has used, and when it began, which tells it from a later one with the
- * same number. There ps gives only the average since a process began.
+ * Seconds of processor time that each process of Linux has used, those that its ended children had used (`ended`), its session,
+ * and when it began, which tells it from a later one with the same number. There ps gives only the average since a process began.
  */
-function secondsUsed() {
+export function secondsUsed() {
   const used = new Map();
   for (const pid of process.platform === "linux" ? readdirSync("/proc").filter((name) => /^\d+$/.test(name)) : []) {
     // The name, in brackets, may hold anything. After it, utime and stime are fields 14 and 15 of the line, in hundredths, and
-    // starttime is field 22.
+    // starttime is field 22. The session is field 6, and the times of the children are fields 16 and 17.
     const fields = textOf(`/proc/${pid}/stat`).split(") ").at(-1).split(" ");
-    if (fields.length > 19) used.set(pid, { seconds: (Number(fields[11]) + Number(fields[12])) / 100, began: fields[19] });
+    if (fields.length > 19) used.set(pid, { seconds: (Number(fields[11]) + Number(fields[12])) / 100, ended: (Number(fields[13]) + Number(fields[14])) / 100, session: fields[3], began: fields[19] });
   }
   return used;
 }
@@ -270,12 +272,13 @@ const gib = (bytes) => `${(bytes / GIB).toFixed(1)} GiB`;
 const verdictOf = ({ level, reasons }) => `${level.toUpperCase()}: ${ADVICE[level]}${reasons.length > 0 ? ` (${reasons.join(", ")})` : ""}`;
 
 export function report(now) {
-  const { cores, coresAllowed, cpu, load, memory, disk, programs } = now;
+  const { at, cores, coresAllowed, cpu, load, memory, disk, programs, tasks = [] } = now;
   return [
     verdictOf(now),
     `Processor  ${percent(cpu)} of ${coresAllowed < cores ? `the ${Number(coresAllowed.toFixed(1))} this session may use of ` : ""}${cores} ${cores === 1 ? "core" : "cores"}${load === null ? "" : `; ${load.toFixed(1)} tasks running or waiting in the last minute`}`,
     `Memory     ${gib(memory.freeBytes)} of ${gib(memory.totalBytes)} free`,
     `Disk       ${disk === null ? "unknown" : `${gib(disk.freeBytes)} of ${gib(disk.totalBytes)} free`}`,
+    ...(tasks.length > 0 ? ["Tasks of npm run task:", ...describeTasks(tasks, Date.parse(at))] : []),
     ...(programs.length > 0 ? ["Busiest programs (cores; memory):"] : []),
     ...programs.map(({ name, processes, cores: used, memoryBytes }) => `  ${used.toFixed(1).padStart(4)}  ${gib(memoryBytes).padStart(9)}  ${name}${processes > 1 ? ` (${processes})` : ""}`),
   ].join("\n");
@@ -283,13 +286,15 @@ export function report(now) {
 
 /** One line of --watch. */
 export function reportLine(now) {
-  const { at, cpu, load, memory, disk } = now;
+  const { at, cpu, load, memory, disk, tasks = [] } = now;
+  const running = tasks.filter(({ cores }) => cores !== null).length;
   return [
     at.slice(11, 19),
     `processor ${percent(cpu).padStart(4)}`,
     ...(load === null ? [] : [`waiting ${load.toFixed(1).padStart(5)}`]),
     `memory free ${gib(memory.freeBytes)}`,
     ...(disk === null ? [] : [`disk free ${gib(disk.freeBytes)}`]),
+    ...(tasks.length === 0 ? [] : [`tasks ${running} running, ${tasks.length - running} waiting`]),
     verdictOf(now),
   ].join("  ");
 }
@@ -329,11 +334,11 @@ async function main(args) {
   }
   const { watch, json } = options;
   if (watch === undefined) {
-    const now = await measure();
+    const now = { ...(await measure()), tasks: readTasks(notesFolder()) };
     return console.log(json ? JSON.stringify(now, null, 2) : report(now));
   }
   for (;;) {
-    const now = await measure();
+    const now = { ...(await measure()), tasks: readTasks(notesFolder()) };
     console.log(json ? JSON.stringify(now) : reportLine(now));
     await delay(watch * 1000 - SAMPLE_MS);
   }
