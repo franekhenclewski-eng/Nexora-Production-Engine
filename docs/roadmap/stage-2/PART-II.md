@@ -368,7 +368,8 @@ Part I, wants a pass in each of the nine checks, and wants both variants of each
 
 ### 3.7 Findings and limitations
 
-**Findings:** 34 in §2 (128 to 161): 21 fixed, and 13 handed to a later Part with a place in the roadmap (149 to 161).
+**Findings:** 38 in §2 (128 to 165): 25 fixed, and 13 handed to a later Part with a place in the roadmap (149 to 161). The last
+four (162 to 165) were found and fixed on 2026-12-27, after the closing change.
 
 **Known limitations** (those of [Part I](PART-I.md#37-findings-and-limitations) stay, except that menus are now opened and the design is
 now made):
