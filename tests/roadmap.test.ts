@@ -929,9 +929,9 @@ describe("Stage II: the matrix, the findings and the components of its Parts", (
     ];
   }
 
-  /** The findings of a Part that are neither fixed nor handed to a stage. */
+  /** The findings of a Part that are neither fixed nor handed to a stage, or of which a half is still planned. */
   const openFindings = (part: string): string[] =>
-    tableRows(sectionOf(part, /^## 2\. Findings register$/)).filter((cells) => !/^(?:Fixed\b|Deferred to Stage (?:II|III|IV|V)\b)/.test(cells.at(-1) ?? "")).map(([id, , , state]) => `${id}: ${state}`);
+    tableRows(sectionOf(part, /^## 2\. Findings register$/)).filter((cells) => !/^(?:Fixed\b|Deferred to Stage (?:II|III|IV|V)\b)(?!.*\bPlanned\b)/.test(cells.at(-1) ?? "")).map(([id, , , state]) => `${id}: ${state}`);
 
   it("the matrix of a complete Part has every example plan, a pass in each check of each project, and one clone of each variant", () => {
     const recorded = complete.filter((path) => CHECKS[path] !== undefined);
@@ -963,13 +963,15 @@ describe("Stage II: the matrix, the findings and the components of its Parts", (
       expect(openFindings(read(path)), path).toEqual([]);
     }
     expect(openFindings(PART_I.replace("| Fixed in P8 |", "| Planned: P8 |"))).toEqual(["126: Planned: P8"]);
+    expect(openFindings(PART_I.replace("| Fixed in P8 |", "| Fixed in P8: STATUS. Planned: P9 |"))).toEqual(["126: Fixed in P8: STATUS. Planned: P9"]);
   });
 
   it("each component of a project has a need in the document of a Part, and each that stands there exists in every framework", () => {
     const needs = paths.flatMap((path) => tableRows(sectionOf(read(path), /^### \d+\.\d+ Components and their need$/)));
     expect(needs.filter(([, need = ""]) => need === "")).toEqual([]);
-    const named = needs.flatMap(([names = ""]) => [...names.matchAll(/`([A-Z]\w+)`/g)].map((m) => (m[1] ?? "").toLowerCase()));
-    expect(named.length).toBeGreaterThan(0);
+    // A name can stand in several rows.
+    const named = new Set(needs.flatMap(([names = ""]) => [...names.matchAll(/`([A-Z]\w+)`/g)].map((m) => (m[1] ?? "").toLowerCase())));
+    expect(named.size).toBeGreaterThan(0);
     for (const folder of ["astro/files/src/components", "next-js/files/src/components", "sveltekit/files/src/lib/components"]) {
       const names = readdirSync(join(ROOT, "templates", folder)).flatMap((file) => /^(.+)\.(?:astro|tsx|svelte)$/.exec(file)?.[1]?.replaceAll("-", "").toLowerCase() ?? []);
       // The common frame of the fields of a form; no page uses it.
