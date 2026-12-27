@@ -24,7 +24,7 @@ const TOPICS = {
 /** A group of duties that a trade may have; the text names what to confirm. */
 export type RequirementTopic = keyof typeof TOPICS;
 export const topicText = (topic: RequirementTopic): string => TOPICS[topic];
-const TOPIC_ORDER = Object.keys(TOPICS) as RequirementTopic[];
+export const TOPIC_ORDER = Object.keys(TOPICS) as RequirementTopic[];
 
 /** What is sold counts wherever it is named: a hotel may also have a wine shop. */
 const GOODS: ReadonlySet<RequirementTopic> = new Set(["alcohol", "tobacco", "medicines", "weapons", "gambling", "adult"]);
@@ -404,13 +404,6 @@ export interface BusinessTexts {
   audience: string;
 }
 
-/** These fields of a brief. */
-export const businessTexts = (brief: {
-  business?: { industry?: string | undefined } | undefined;
-  project: { purpose: string };
-  audience: { primary: string };
-}): BusinessTexts => ({ industry: brief.business?.industry, purpose: brief.project.purpose, audience: brief.audience.primary });
-
 /** People whom only a parish, a school or an office addresses. */
 const AUDIENCE_TOPICS: ReadonlyArray<readonly [readonly string[], RequirementTopic]> = [
   [["parishioner*", "churchgoer*", "worshipper*", "parafian*", "wierni", "wiernych"], "belief"],
@@ -457,16 +450,6 @@ export function requirementTopics({ industry, purpose, audience }: BusinessTexts
   const adults = (FOR_ADULTS.test(texts) || ADULTS_LEARN.test(people)) && !CHILDREN.test(`${texts} | ${people}`);
   if (adults && schools.every((entry) => entry.allAges)) topics.delete("children");
   return TOPIC_ORDER.filter((topic) => topics.has(topic));
-}
-
-/**
- * What the brief did not show of the topics and of health data, by name alone ("alcohol"). The table of trades is closed and a
- * brief is free text, so the report names it: a trade that was not recognised must not be passed over in silence.
- */
-export function unreadTopics(texts: BusinessTexts): string[] {
-  const read = requirementTopics(texts);
-  const names = TOPIC_ORDER.filter((topic) => !read.includes(topic)).map((topic) => topicText(topic).replace(/ \(.*$/, ""));
-  return [...names, ...(handlesHealthData(texts) ? [] : ["data about health"])];
 }
 
 /** Healthcare signals: health data is special-category data under GDPR Art. 9. */

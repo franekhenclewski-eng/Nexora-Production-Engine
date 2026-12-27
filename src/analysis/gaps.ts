@@ -1,7 +1,7 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
 import { DYNAMIC_CAPABILITIES, isDynamicProfile, mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { hostRuns, KNOWN_HOSTS } from "../knowledge/hosting.js";
-import { businessTexts, handlesHealthData, isGoods, requirementTopics, topicText } from "../knowledge/industries.js";
+import { handlesHealthData, isGoods, requirementTopics, TOPIC_ORDER, topicText, type BusinessTexts } from "../knowledge/industries.js";
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
@@ -645,6 +645,12 @@ function designCharacterGap(brief: ProjectBrief, type: ProjectType): Requirement
   };
 }
 
+const businessTexts = ({ business, project, audience }: ProjectBrief): BusinessTexts => ({
+  industry: business?.industry,
+  purpose: project.purpose,
+  audience: audience.primary,
+});
+
 /** The topics that the client's trade puts on the table (src/knowledge/industries.ts). It names them and states no rule. */
 function industryGap(brief: ProjectBrief): RequirementGap | undefined {
   const topics = requirementTopics(businessTexts(brief));
@@ -658,6 +664,22 @@ function industryGap(brief: ProjectBrief): RequirementGap | undefined {
       "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website " +
       `${topics.some(isGoods) ? "puts none of these goods on sale and " : ""}publishes no picture of a child, no legal text and no claim of compliance.`,
   };
+}
+
+const HEALTH_NOTE = " Health data is special-category data (GDPR Art. 9):";
+
+/**
+ * What the gaps of a plan do not ask about, by name alone ("alcohol"): the topics of trades with rules of their own and, where the
+ * plan asks about personal data, health. The table of trades is closed and a brief is free text, so the report names what was not
+ * read: a trade that was not recognised must not be passed over in silence.
+ */
+export function unreadTopics(gaps: readonly RequirementGap[]): string[] {
+  const asked = gaps.find(({ id }) => id === "industry-requirements")?.question ?? "";
+  const privacy = gaps.find(({ id }) => id === "privacy-compliance");
+  return [
+    ...TOPIC_ORDER.map(topicText).filter((text) => !asked.includes(text)).map((text) => text.replace(/ \(.*$/, "")),
+    ...(privacy !== undefined && !(privacy.assumption ?? "").includes(HEALTH_NOTE) ? ["data about health in forms"] : []),
+  ];
 }
 
 /** Options of {@link analyzeGaps}. */
@@ -1459,7 +1481,7 @@ export function analyzeGaps(
     profile.locales.some((locale) => locale.toLowerCase().split("-")[0] === "pl");
   if ((processesPersonalData || collecting.length > 0) && euRelevant) {
     const healthNote = handlesHealthData(businessTexts(brief))
-      ? " Health data is special-category data (GDPR Art. 9): forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
+      ? HEALTH_NOTE + " forms and booking collect only the minimum needed, and no medical details reach third-party tools without a DPA."
       : "";
     gaps.push({
       id: "privacy-compliance",

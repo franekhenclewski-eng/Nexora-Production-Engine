@@ -8,7 +8,7 @@ import type {
   StackRecommendation,
 } from "../types.js";
 import { siteLanguages } from "../analysis/features.js";
-import { businessTexts, unreadTopics } from "../knowledge/industries.js";
+import { unreadTopics } from "../analysis/gaps.js";
 
 /** Policy clause that governs spending money and opening accounts on the user's behalf. */
 const AUTHORIZATION_POLICY = "NEXORA-OP-1 §4.1";
@@ -320,7 +320,7 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
 
   lines.push("## Assumptions", "");
   lines.push(...bullets(plan.assumptions, "None."), "");
-  const unread = unreadTopics(businessTexts(plan.brief));
+  const unread = unreadTopics(plan.gaps);
   if (unread.length > 0) {
     lines.push(
       `**Not read in the brief:** ${unread.join("; ")}. The plan takes it that none of these applies. If one does, it has to be named in ` +

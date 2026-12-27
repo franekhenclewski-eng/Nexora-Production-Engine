@@ -4,9 +4,10 @@
  * stands in English and Polish, next to wordings that must not be read that way. Fictional clients only.
  */
 import { describe, expect, it } from "vitest";
+import { unreadTopics } from "../src/analysis/gaps.js";
 import { validateBrief } from "../src/brief/schema.js";
 import { mayCollectPersonalData } from "../src/knowledge/capabilities.js";
-import { characterOfIndustry, handlesHealthData, requirementTopics, topicText, unreadTopics, type RequirementTopic } from "../src/knowledge/industries.js";
+import { characterOfIndustry, handlesHealthData, requirementTopics, topicText, type RequirementTopic } from "../src/knowledge/industries.js";
 import { buildPlan } from "../src/plan/build.js";
 import { verifyPlan } from "../src/plan/verify.js";
 import { renderPlanMarkdown } from "../src/report/markdown.js";
@@ -152,7 +153,7 @@ describe("a plan for every trade", () => {
       expect(gapOf(plan, "industry-requirements"), industry).toBeUndefined();
       const line = renderPlanMarkdown(plan).split("\n").find((text) => text.startsWith("**Not read in the brief:**"));
       for (const topic of ALL_TOPICS) expect(line, topic).toContain(topicText(topic).replace(/ \(.*$/, ""));
-      expect(line, industry).toContain("food; data about health. The plan takes it that none of these applies.");
+      expect(line, industry).toContain("food; data about health in forms. The plan takes it that none of these applies.");
       expect(gapOf(plan, "design-character")?.assumption, industry).toContain("for the kind of site (marketing-site)");
     }
   });
@@ -599,11 +600,11 @@ describe("the requirements of a trade", () => {
   });
 
   it("say which of them the plan did not read, so that a trade it does not know is not passed over", () => {
-    const unreadOf = (industry: string): string[] => unreadTopics({ industry, purpose: "Company website", audience: "Customers" });
+    const unreadOf = (industry: string): string[] => unreadTopics(planOf({ industry }).gaps);
     expect(unreadOf("wine shop and restaurant").slice(0, 2)).toEqual(["tobacco and nicotine", "medicines, supplements and medical products"]);
     expect(unreadOf("wine shop and restaurant")).not.toContain("food");
-    expect(unreadOf("wine shop and restaurant")).toContain("data about health");
-    expect(unreadOf("dentist")).not.toContain("data about health");
+    expect(unreadOf("wine shop and restaurant")).toContain("data about health in forms");
+    expect(unreadOf("dentist")).not.toContain("data about health in forms");
   });
 
   it("are one question that names topics and states no law", () => {
