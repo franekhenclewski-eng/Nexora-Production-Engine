@@ -60,7 +60,7 @@ export function designNotes(design: DesignDirection): string[] {
   const onPage = (Math.floor(contrast(primary, palette["surface-muted"]) * 100) / 100).toFixed(2);
   return [
     `The main colour ${primary} is used unchanged for areas, with ${TEXT_NAMES[text] ?? `dark text in ${text}`} on it`,
-    ...(edge === primary ? [] : [`On a tinted section ${primary} has a contrast of ${onPage}:1, and WCAG 2.2 AA asks for ${PART_CONTRAST}:1 for the edge of a control, so borders have its darker shade ${edge}`]),
+    ...(edge === primary ? [] : [`On a tinted section ${primary} has a contrast of ${onPage}:1, and WCAG 2.2 AA asks for ${PART_CONTRAST}:1 for the edge of a control, so borders and ticked boxes have its darker shade ${edge}`]),
   ];
 }
 

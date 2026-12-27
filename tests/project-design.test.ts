@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { CHARACTERS, designNotes, paletteOf, textSizes } from "../src/generator/design/characters.js";
 import { ALWAYS_READABLE, contrast, makePalette, PART_CONTRAST } from "../src/generator/design/palette.js";
@@ -84,6 +84,60 @@ describe("the characters", () => {
   });
 });
 
+describe("the looks of the components", async () => {
+  const classes = (await import(pathToFileURL(join(ROOT, "templates/common/src/design/classes.ts")).href)) as object;
+  const listed = new Set(ALWAYS_READABLE.map(([front, ground]) => `${front} on ${ground}`));
+  const roles = Object.keys(makePalette({ primary: "#000000", tint: 0 }));
+  /** Whatever a component stands on that has no ground of its own. On a section of the look "brand" it names no colour (props.ts). */
+  const PAGE = ["surface", "surface-muted"];
+  /** Lines that nobody needs to see: around a disabled control (WCAG 2.2, 1.4.11, leaves it out), and for decoration. */
+  const NEED_NONE = [
+    ...["button.primary", "button.secondary", "field.control", "field.select"].map((look) => `${look}: disabled:border-line`),
+    ...["card.root", "header.root", "header.item"].map((look) => `${look}: border-line`),
+  ];
+
+  const looksOf = (value: unknown, name = ""): [name: string, look: string][] =>
+    typeof value === "string" ? [[name, value]] : Object.entries(value as object).flatMap(([key, inner]) => looksOf(inner, name === "" ? key : `${name}.${key}`));
+
+  /** The classes of a look that bring a colour on a ground without a listed pair, in each state by itself, such as "hover:". */
+  function unlisted(look: string): string[] {
+    const states = new Map<string, Map<string, { css: string; role: string }>>([["", new Map()]]);
+    const wrong = new Set<string>();
+    for (const css of look.split(" ")) {
+      const [, state = "", part = "", role = ""] = new RegExp(`^(.*:)?([a-z-]+?)-(${roles.join("|")})(?:/.*)?$`).exec(css) ?? [];
+      if (role === "") continue;
+      const colours = states.get(state) ?? new Map<string, { css: string; role: string }>();
+      if (!["bg", "text", "border", "outline", "accent"].includes(part) || css.includes("/") || colours.has(part)) wrong.add(`${css} is not understood`);
+      states.set(state, colours.set(part, { css, role }));
+    }
+    for (const own of states.values()) {
+      const { bg, text, ...edges } = Object.fromEntries([...(states.get("") ?? []), ...own]);
+      if (bg && !text) wrong.add(`${bg.css} has no text`);
+      const pairs = [...(text ? [{ ...text, grounds: bg ? [bg.role] : PAGE }] : []), ...Object.values(edges).map((edge) => ({ ...edge, grounds: PAGE }))];
+      for (const { css, role, grounds } of pairs) if (grounds.some((ground) => !listed.has(`${role} on ${ground}`))) wrong.add(css);
+    }
+    return [...wrong];
+  }
+
+  it("use no pair of colours that the palette does not hold readable", () => {
+    const found = looksOf({ ...classes }).flatMap(([name, look]) => unlisted(look).map((css) => `${name}: ${css}`));
+    expect(found.sort()).toEqual(NEED_NONE.sort());
+  });
+
+  it.each([
+    ["accent-primary", ["accent-primary"]],
+    ["bg-primary text-on-primary hover:bg-surface", ["text-on-primary"]],
+    ["bg-surface text-ink focus:text-line", ["focus:text-line"]],
+    ["border-primary-edge aria-invalid:border-primary", ["aria-invalid:border-primary"]],
+    ["bg-surface", ["bg-surface has no text"]],
+    ["decoration-ink", ["decoration-ink is not understood"]],
+    ["text-ink/50", ["text-ink/50 is not understood"]],
+    ["text-lg text-ink border border-s-mark", []],
+  ])("are read from their classes: %s", (look, expected) => {
+    expect(unlisted(look)).toEqual(expected);
+  });
+});
+
 describe("the notes for the report", () => {
   const notes = (primaryColor: string | null): string[] => designNotes({ character: "warm", primaryColor });
 
@@ -93,7 +147,7 @@ describe("the notes for the report", () => {
     expect(notes("#ffd400")).toMatchInlineSnapshot(`
       [
         "The main colour #ffd400 is used unchanged for areas, with dark text in #1d1b12 on it",
-        "On a tinted section #ffd400 has a contrast of 1.29:1, and WCAG 2.2 AA asks for 3:1 for the edge of a control, so borders have its darker shade #a78a00",
+        "On a tinted section #ffd400 has a contrast of 1.29:1, and WCAG 2.2 AA asks for 3:1 for the edge of a control, so borders and ticked boxes have its darker shade #a78a00",
       ]
     `);
     expect(notes("#808080")[0]).toMatchInlineSnapshot(`"The main colour #808080 is used unchanged for areas, with black text on it"`);
