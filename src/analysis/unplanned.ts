@@ -924,9 +924,9 @@ const OFFERED = [
  * repeated, not settled: "Partner login via Keycloak SSO" does not decide on Keycloak.
  */
 const READ_FROM = / (?:is|are) planned for ".*$/s;
-/** Gaps that only repeat features and ask what they mean: they settle nothing either. */
+/** Gaps that only repeat features and ask what they mean, or say what is not planned ("without a payment or a login"): they settle nothing either. */
 const ONLY_ASK = new Set([
-  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict"],
+  ...["server-need", "payment-unplanned", "accounts-unplanned", "refused-features", "feature-parts-unplanned", "capability-conflict", "content-pages"],
 ]);
 
 /** A text of the plan without what it only offers; what it quotes is the client's and stays. */

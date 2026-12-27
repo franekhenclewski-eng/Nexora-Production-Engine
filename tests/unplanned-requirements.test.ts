@@ -289,6 +289,8 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Trello"], ["Contact form", "No contact form in Trello"]],
     [["Trello"], ["Contact form and mortgage calculator with Trello"]],
     [["Keycloak"], ["User accounts via Keycloak", "No user accounts"]],
+    // The question about the page says itself that no login is planned.
+    [["Login"], ["Gallery", "Trade price list for wholesalers"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
     const found = result.gaps.filter((entry) => entry.id === "must-use-unplanned");
