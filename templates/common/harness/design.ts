@@ -23,10 +23,11 @@
  * It does not see: pictures, <canvas>, the inside of an <iframe>, a shape that <use> takes from another file, <meta
  * name="theme-color">, the steps of an animation that a script starts, an animation that is written in an SVG (<animate>
  * cannot take a token), what appears only after an action, some time after loading or in a window of another width, a page
- * whose script sends its visitor to another page of another server at once, a stylesheet that a <noscript> links, the size that a browser
- * gives a control, the colours of a <meter>, what a script or a <style> of its own gives a component that no page uses, a file
- * that holds nothing but text, without a doctype, a border whose width the browser chose (3px) where a rule of the page gives
- * another one that width, and in a rule for print a shorthand with var() of which a later declaration replaces a part.
+ * whose script sends its visitor to another page of another server at once, a stylesheet that a <noscript> links, a frame or
+ * a <use> in one, the size that a browser gives a control, the colours of a <meter>, what a script or a <style> of its own
+ * gives a component that no page uses, a file that holds nothing but text, without a doctype, a border whose width the
+ * browser chose (3px) where a rule of the page gives another one that width, and in a rule for print a shorthand with var()
+ * of which a later declaration replaces a part.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing in an SVG,
@@ -306,8 +307,8 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<(Answer &
         readFiles(element.style, `${tag} style`);
       }
       if (element.hasAttribute("media")) readCondition(`${tag} media`, element.getAttribute("media") ?? "");
-      // With scripts, as here, it holds nothing but text.
-      if (element.localName === "noscript") readTree(new DOMParser().parseFromString(element.textContent ?? "", "text/html"));
+      // With scripts, as here, it holds nothing but text. parseHTML() leaves out scripts and frames; TypeScript does not know it yet.
+      if (element.localName === "noscript") readTree((Document as unknown as { parseHTML: (html: string, options: object) => Document }).parseHTML(element.textContent ?? "", { sanitizer: {} }));
       if (element.matches("font, big")) found.add(`${tag} :: an outdated element with a look of its own; use a class`);
       // In a <mask> or <clipPath> a colour says what is seen, and is none.
       for (const name of element.closest("mask, clipPath") ? [] : element instanceof SVGElement ? OF_DRAWINGS : ["color", "bgcolor", "align"]) {
@@ -481,7 +482,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<(Answer &
   const isOfReset = ({ where, property, value, base }: Declaration): boolean => base && ofReset.has(`${property}: ${value}`) && (value !== "1px" || where === "hr");
   for (const declaration of declarations) {
     const { where, property, value, raw, sided } = declaration;
-    const text = `${where} { ${property}: ${raw.replace(/url\((?:"[^"]*"|'[^']*'|[^)])*\)/g, "url()").replace(/\s+/g, " ")} }`;
+    const text = `${where} { ${property}: ${raw.replace(/url\((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)"'])*\)/g, "url()").replace(/\s+/g, " ")} }`;
     if (known.has(property)) {
       if (tokens.some(([name, token]) => name === property && isSame(token, raw))) continue;
       found.add(`${text} :: gives a token another value; change it where it is declared, or use another token`);

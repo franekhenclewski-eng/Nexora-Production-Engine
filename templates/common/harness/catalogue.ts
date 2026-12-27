@@ -139,6 +139,7 @@ async function listUnseen(): Promise<Unseen> {
     range.selectNode(node);
     const { lineHeight, fontSize } = getComputedStyle(element);
     // The box of the letters is higher than they are. A line as high as their size takes next to nothing off them, a lower one does.
+    // With the line height "normal" the line is as high as that box: nothing is spare, which the NaN of parseFloat() comes to.
     const enough = node === element ? Infinity : Math.max(Number.parseFloat(lineHeight), Number.parseFloat(fontSize));
     const lines = [...range.getClientRects()].map(({ left, right, top, bottom, height }) => {
       const spare = Math.max(0, (height - enough) / 2 || 0);

@@ -5630,12 +5630,12 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "There is no list with several choices: SelectProps refuses `multiple` and `size` in all three frameworks (GF-0182), and isUntouched is only called by Select. With one choice, the first selected option is the only one. Graphify's gate for this review (review_status for PR #36 at 825bd60): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-fields.test.ts › is always one that opens, for one choice: its properties refuse the attributes for another kind"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0192",
@@ -5658,12 +5658,12 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "It does update: useFirstValue, which the line of the finding uses as ref, gives a later `checked` to a box that still shows the one before, and keeps one that a visitor has changed (GF-0184). Graphify says that it did not read that function. The browser trial of check:projects changes `checked` after the page has loaded and sees the box follow. Graphify's gate for this review (review_status for PR #36 at 825bd60): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/project-fields.test.ts › is a tick for a checkbox, whose value stays"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0193",
@@ -5686,12 +5686,100 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Meant so, and the subject of this change: such a link leads nowhere without scripts, and the same address can carry code from a CMS or a visitor. What only acts on the page is a button. The generated pages have none, the READMEs of the projects name the rule, and the form that React writes is left out. Graphify's gate for this review (review_status for PR #36 at 825bd60): advisory, blocking_count 0.",
       "evidence": [
         "doc:templates/common/tests/links.test.ts › finds an address that runs code, however it is written, but no picture, file or form of React",
         "doc:templates/next-js/files/README.md › A link that runs code (`javascript:`) is an error"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0194",
+      "title": "Catalogue text with the default `line-height: normal` can be reported as cut off, because the spare-space calculation becomes NaN",
+      "aliases": [],
+      "graphifyKeys": [
+        "97c59c0495832402a1cf86a49e6c39eb1d0858bad29fb9f04eb5d56d3e30d3d0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769795"
+      ],
+      "file": "templates/common/harness/catalogue.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "With the line height `normal` the line is as high as the box of the letters, so nothing is spare, and NaN ending in 0 is the right value; the code says so now. Measured in Chromium at 40 px: 46/46 and 45/44 px, against 2 to 3 px on each side with `line-height: 1`. The suggested change would hide letters that are cut off. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
+      "evidence": [
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776603",
+        "doc:templates/common/harness/catalogue.ts › With the line height \"normal\" the line is as high as that box"
+      ]
+    },
+    {
+      "id": "GF-0195",
+      "title": "A canonical link on one page exempts foreign requests from every other page",
+      "aliases": [],
+      "graphifyKeys": [
+        "b221b3bb352073d167a9220903d8081f3e33aeb77c539f364781d70450eabbee"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769801"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Meant so: the set holds the addresses of the site itself, named by a page for its own path in <link rel=\"canonical\">, and the site has them on every page, also on the page for unknown addresses and in the catalogue, which have no canonical link. The READMEs of the projects say so. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › names each address of another server once that the catalogue asks for, and none that only a page of the site does or that is the site's own",
+        "doc:templates/next-js/files/README.md › An address of the site itself may be written in full once a page names it in",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776664"
+      ]
+    },
+    {
+      "id": "GF-0196",
+      "title": "Links with `hrefLang` render as plain anchors, so Next-only props such as `prefetch` may reach the DOM",
+      "aliases": [],
+      "graphifyKeys": [
+        "dcb36728e0c00e105a23b6882a44d8cce2e0b7f5147518646d8a26c9a3455957"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065769806"
+      ],
+      "file": "templates/next-js/files/src/components/link.tsx",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "a9bfc5c286e4e4902262582bce16397881025cb649c3c7156a367d9359ea9ac0"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "The types refuse such a prop: Native<\"a\", LinkProps> holds the attributes of <a> and nothing of next/link. In a project generated from this branch, `prefetch` beside `hrefLang` fails the type check (TS2322), which is one of the checks of every generated project. Graphify's gate for this review (review_status for PR #37 at a9bfc5c): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:templates/next-js/files/src/components/native.ts › The attributes of an element that a component passes on",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/37#discussion_r5065776761"
       ]
     }
   ]

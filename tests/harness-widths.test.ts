@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 // How templates/common/harness/responsive.ts asks the browser, with a stand-in for Playwright. What it measures is tried in
 // a real browser by `npm run check:projects`.
 let folder = "";
+const LONG = `https://other.example/${"%C5%82".repeat(40)}.png`;
 /**
  * "/left" is left four times during the measurement, "/gone" loses its tab. "/broken" is answered with an error, and "/unknown"
  * is the page for unknown addresses. Every page asks for the addresses of ASKED. The first question for what nobody can see
@@ -16,6 +17,7 @@ let folder = "";
 const ASKED = [
   ["image", "https://other.example/a.png"],
   ["font", "https://other.example/a.woff2"],
+  ["image", LONG],
   ["image", "https://own.example/a.png"],
   ["document", "http://127.0.0.1:8080/frame.html"],
   // Refused before it is asked for.
@@ -105,7 +107,7 @@ it("names each address of another server once that the catalogue asks for, and n
   expect(stderr).not.toContain("Error");
   // The catalogue has two pages, and each is opened at four widths. Another port is another server.
   expect(JSON.parse(stdout)).toEqual(
-    ["https://other.example/a.png", "https://other.example/a.woff2", "http://127.0.0.1:8080/frame.html"].map(
+    ["https://other.example/a.png", "https://other.example/a.woff2", `${LONG.slice(0, 100)}…`, "http://127.0.0.1:8080/frame.html"].map(
       (address) => `/.catalogue/ar: asks another server for ${address} (no component may: keep the file in the project; src/ or tests/catalogue.ts names the address)`,
     ),
   );

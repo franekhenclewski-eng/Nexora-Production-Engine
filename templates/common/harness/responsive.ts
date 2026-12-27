@@ -51,7 +51,7 @@ export async function checkPages(origin: string, pages: readonly string[], withC
       }
     }
     const asked = [...foreign].filter(([address]) => !own.has(new URL(address).origin));
-    return [...problems, ...asked.map(([address, page]) => `${page}: asks another server for ${address}${FOREIGN}`)];
+    return [...problems, ...asked.map(([address, page]) => `${shorter(page)}: asks another server for ${shorter(address)}${FOREIGN}`)];
   } finally {
     await browser.close();
   }

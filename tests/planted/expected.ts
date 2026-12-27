@@ -242,7 +242,8 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["/bare.html: <html> shows { font-family: ", BROWSER],
   ["stylesheet /no-such-file.css", UNREAD],
   ["<p> style { padding: 29px }", VALUE],
-  ["<p> style { outline: solid 3px }", VALUE],
+  // One Chromium writes "solid 3px" back, a later one "3px solid"
+  ["<p> style { outline: ", VALUE],
   ['class "in-body"', RULE],
   // Looks of the components that no page uses. The first language of the catalogue shows them.
   ['/.catalogue/ar: class "bg-green-100"', RULE],
