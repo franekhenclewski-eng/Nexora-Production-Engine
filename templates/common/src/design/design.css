@@ -318,10 +318,17 @@
         min-width: 0;
       }
       &:not(:has(tr > :nth-child(14)), :has(table), table table) :is(th, td) {
-        min-width: min(var(--spacing-8) + var(--spacing-1), 100cqi / 15);
+        min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 14);
 
         &:first-child {
-          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 15);
+          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 14);
+        }
+      }
+      &:not(:has(tr > :nth-child(11)), :has(table), table table) :is(th, td) {
+        min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 12);
+
+        &:first-child {
+          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 12);
         }
       }
       &:not(:has(tr > :nth-child(9)), :has(table), table table) :is(th, td) {
@@ -329,6 +336,13 @@
 
         &:first-child {
           min-width: min(var(--container-cell), 100cqi * 3 / 11);
+        }
+      }
+      &:not(:has(tr > :nth-child(6)), :has(table), table table) :is(th, td) {
+        min-width: min(var(--spacing-12), 100cqi / 7);
+
+        &:first-child {
+          min-width: min(var(--container-cell), 100cqi * 3 / 7);
         }
       }
     }

@@ -6509,12 +6509,129 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "reliability",
-      "severityLevel": "medium",
       "resolution": "A task has the lock only while it reads and writes notes, never while its script runs, so its scenario of a lock held through three minutes of tests cannot happen. In a trial with the notes of 20 tasks the lock was held for less than 4 ms, and it counts as lost after 60 seconds. Were a computer to sleep in just that moment, the owner still removes only its own lock (GF-0218). The comment of withLock now says this plainly. Graphify's gate for this review (review_status for PR #41 at 971f202): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/run-task.test.ts › GF-0221 has no lock while its script runs",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/41#discussion_r5067516160"
+      ],
+      "rootCauseCategory": "reliability",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0222",
+      "title": "A page that reloads itself at once with content=\"0\" is not waited for, so it can be measured mid-reload",
+      "aliases": [],
+      "graphifyKeys": [
+        "a0834b89201d3ff6cf217f28dacabd916243253733f8392982bf2abce1edcbec"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045138"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "de256963d8a1fd24ef26adb4785ffaf0e29492c6bf75933a1395245338625d0d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "reliability",
+      "severityLevel": "low",
+      "resolution": "Intended: a page that only loads itself again has no other page behind it, so there is nothing to wait for, and it is measured as the visitor sees it. A question that the page leaves unanswered because it loads again is asked again (tryToAsk). With the proposed change the check would wait ten seconds at each width for a page that never stays. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › measures the page behind one that sends its visitor on at once, and not that one",
+        "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab and no page that is an error",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045138"
+      ]
+    },
+    {
+      "id": "GF-0223",
+      "title": "A page whose immediate refresh cannot be followed costs a 10-second wait at every width",
+      "aliases": [],
+      "graphifyKeys": [
+        "c935e1558cdc4fa3a241f2590773a4908ef01d9dae9dbdaccd226f0faaad6c0d"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045151"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "de256963d8a1fd24ef26adb4785ffaf0e29492c6bf75933a1395245338625d0d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "performance",
+      "severityLevel": "low",
+      "resolution": "isToStay now reads the address of the refresh: the check waits only for another page of the same site. It no longer waits for another server, which openContext blocks, for the page itself or for an address that cannot be read. An address of the site that is a file to download still takes the ten seconds, because the page does not say so.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › GF-0223 waits for no page that the browser cannot leave for another one of the site",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045151"
+      ]
+    },
+    {
+      "id": "GF-0224",
+      "title": "List-mark test feeds the literal text \\\\uFE0F instead of the check-mark variation selector, so one case does not test what its name says",
+      "aliases": [],
+      "graphifyKeys": [
+        "0734a44e3b01c88c10f57f2e9d30b34b17725cba1fb6da9ca43f265f73f51129"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045160"
+      ],
+      "file": "tests/unplanned-requirements.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "de256963d8a1fd24ef26adb4785ffaf0e29492c6bf75933a1395245338625d0d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low",
+      "resolution": "The file has one backslash there, not two: its bytes are the ballot box, one backslash and uFE0F, which is the variation selector. The second backslash is only in the text of the finding. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:tests/unplanned-requirements.test.ts › \"☑\\uFE0F\"",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045160"
+      ]
+    },
+    {
+      "id": "GF-0225",
+      "title": "Every component's module script is removed from its markup, so interactive components can lose their client code",
+      "aliases": [],
+      "graphifyKeys": [
+        "6110773186e130361ca6fd1b9e13be4033281dce5fc04c8c9225d2f44b29d7e7"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045163"
+      ],
+      "file": "templates/astro/files/tests/render.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "de256963d8a1fd24ef26adb4785ffaf0e29492c6bf75933a1395245338625d0d"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "Only the catalogue of the components is rendered this way, no page of a site. Astro names the script there by its source file, which no built page has, and the catalogue is served with a policy that lets no script run. The pages of a site get their scripts from the build of Astro. The comment now says this. Graphify's gate for this review (review_status for PR #43 at de25696): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-catalogue.test.ts › is shown in the frame of the start page, without its content, and lets no script run",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/43#discussion_r5068045163"
       ]
     }
   ]

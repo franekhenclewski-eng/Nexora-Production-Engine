@@ -20,7 +20,7 @@ async function write(part: Part): Promise<string> {
   const component = components.get(name);
   if (component) {
     const html = await container.renderToString(component, { props, slots: { default: await render(children), ...(media ? { media: await render(media) } : {}) } });
-    // Astro puts the script of a component beside its markup; a site gets it once on each page that needs it.
+    // Astro names the script of a component by its source file, which no built page has. The catalogue lets no script run anyway.
     return html.replace(/<script type="module" src="[^"]*\?astro&type=script&[^"]*"><\/script>/g, "");
   }
   if (/^[A-Z]/.test(name)) throw new Error(`No component ${name}`);
