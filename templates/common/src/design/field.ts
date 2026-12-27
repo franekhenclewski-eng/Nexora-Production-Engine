@@ -6,8 +6,11 @@ interface Said {
   "aria-invalid"?: unknown;
 }
 
-/** The ids that tie the parts of a field together, and all attributes of the control: those of the page are the rest. */
-export function fieldParts<Rest extends Said>({ name, id = name, hint, error }: Omit<FieldProps, "label">, rest: Rest) {
+/**
+ * The ids that tie the parts of a field together, and all attributes of the control: those of the page are the rest. A list of ids
+ * is divided by spaces, so none stays in an id that comes from the name.
+ */
+export function fieldParts<Rest extends Said>({ name, id = name.replace(/\s+/g, "-"), hint, error }: Omit<FieldProps, "label">, rest: Rest) {
   const parts = { hint: hint ? `${id}-hint` : undefined, error: error ? `${id}-error` : undefined };
   return {
     ...parts,
@@ -21,17 +24,36 @@ export function fieldParts<Rest extends Said>({ name, id = name, hint, error }: 
   };
 }
 
-type Options = SelectProps["options"];
+export type Control = HTMLInputElement | HTMLTextAreaElement;
+/** Shows the first value of a field where the one before it still stands, and never in place of another text. Returns it. */
+export function showFirstValue(control: Control, before: string | boolean | undefined): string | boolean {
+  if (control.type === "checkbox" && "checked" in control) {
+    if (control.checked === before) control.checked = control.defaultChecked;
+    return control.defaultChecked;
+  }
+  if (typeof before === "string" && before !== control.defaultValue) {
+    // The browser cleans a value: an address loses its spaces, a number that is none becomes empty.
+    const cleaned = control.cloneNode() as Control;
+    cleaned.value = before;
+    if (control.value === cleaned.value) control.value = control.defaultValue;
+  }
+  return control.defaultValue;
+}
+
 /** Tells the options of a list apart, also two with the same value. By its place alone, a choice would move when the list changes. */
-export const optionKey = (options: Options, { value }: Options[number], index: number): string =>
-  `${options.slice(0, index).filter((option) => option.value === value).length} ${value}`;
+export function optionKeys(options: SelectProps["options"]): string[] {
+  const seen = new Map<string, number>();
+  return options.map(({ value }) => {
+    const times = seen.get(value) ?? 0;
+    seen.set(value, times + 1);
+    return `${times} ${value}`;
+  });
+}
 
 /** Whether a list shows what a reset of the form brings back, and so nothing that a visitor has chosen. */
 export function isUntouched(list: HTMLSelectElement): boolean {
-  if (list.multiple) return false;
   if ([...list.options].some(({ defaultSelected }) => defaultSelected)) return list.selectedOptions[0]?.defaultSelected === true;
-  // A list that opens shows its first option then, one that is always open shows none.
-  return list.selectedIndex === (list.size > 1 ? -1 : 0);
+  return list.selectedIndex === 0;
 }
 
 /** Does with one list what a reset of the form does. */

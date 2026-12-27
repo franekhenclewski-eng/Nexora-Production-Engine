@@ -65,6 +65,12 @@ describe("npm run verify", { timeout: 60_000 }, () => {
     expect(failed[0]?.details.join()).toContain("no-such-package");
   });
 
+  it("says what is wrong with a link, however long its address is", () => {
+    write({ "harness/links.ts": `export const checkLinks = async ({ pages }) => ({ pages, external: [], problems: [{ from: "/", to: "data:" + "x".repeat(900), problem: "runs code" }] });` });
+    expect(run().status).toBe(1);
+    expect(readChecks().find(({ id }) => id === "links")).toMatchObject({ status: "failed", details: [`/: data:${"x".repeat(195)}… (runs code)`] });
+  });
+
   it("says how a command ended that printed nothing", () => {
     write({ "package.json": JSON.stringify({ type: "module", scripts: { ...scripts, lint: "node -e 'process.exit(3)'" } }) });
     expect(run().status).toBe(1);

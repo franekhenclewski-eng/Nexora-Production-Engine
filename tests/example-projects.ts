@@ -161,7 +161,8 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
- * that its class gives it and the picture fills it.
+ * that its class gives it and the picture fills it. The arrow of a list stands on the side that its text keeps free, also in a
+ * part of the page with another direction.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -170,7 +171,7 @@ import { startSite } from "./harness/site.ts";
 const { origin } = await startSite();
 const problems = await checkPages(origin, [], true);
 const context = await (await launch()).newContext({ viewport: { width: 360, height: 900 } });
-for (const address of await serveCatalogue(context, origin)) {
+for (const address of await serveCatalogue(context, origin, [])) {
   const tab = await context.newPage();
   await tab.goto(origin + address);
   const uncut = await tab.evaluate(() => [...document.querySelectorAll("figure img")].filter((picture) => {
@@ -180,6 +181,13 @@ for (const address of await serveCatalogue(context, origin)) {
     return !(Math.abs(box.width / box.height - width / height) < 0.02) || ["x", "y", "width", "height"].some((side) => Math.abs(own[side] - box[side]) > 1);
   }).length);
   if (uncut > 0) problems.push(address + " has pictures that are not cut to their form: " + uncut);
+  const covered = await tab.evaluate(() => [["", ""], ["", "ltr"], ["", "rtl"], ["ltr", "rtl"]].flatMap(([outer, inner]) => [...document.querySelectorAll("select")].filter((list) => {
+    list.parentElement.parentElement.dir = outer;
+    list.parentElement.dir = inner;
+    const { paddingLeft, paddingRight, backgroundPositionX } = getComputedStyle(list);
+    return parseFloat(paddingRight) > parseFloat(paddingLeft) !== backgroundPositionX.includes("100%");
+  })).length);
+  if (covered > 0) problems.push(address + " has lists whose arrow lies on the text: " + covered);
 }
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
@@ -196,10 +204,11 @@ const SEEN = `<style>
 <input type="hidden"><input list="list"><datalist id="list"><option>x</option></datalist><button disabled style="pointer-events: none">x</button>
 <script type="application/ld+json">{}</script><noscript>x</noscript><template>x</template>
 <a href="#x"><svg width="20" height="20"><title>x</title><desc>x</desc><path d="M0 0h20v20H0z"/></svg></a>`;
-/** Six things that nobody can see, each in another way. */
+/** Seven things that nobody can see, or reach, each in another way. */
 const UNSEEN = `<a href="#x" style="opacity: 0">faded</a><p hidden>hidden</p><input style="visibility: hidden"><button disabled hidden>x</button>
 <details name="group"><summary style="display: none">x</summary>closed for ever</details><details name="group"><summary>x</summary>x</details>
-<a href="#x" style="position: absolute; left: -99rem">outside</a>`;
+<a href="#x" style="position: absolute; left: -99rem">outside</a>
+<div style="position: relative"><a href="#x">covered</a><div style="position: absolute; inset: 0"></div></div>`;
 
 /**
  * The catalogue of a verified project: its pictures are there, no built file holds it, and mistakes in the components are found.
@@ -260,7 +269,7 @@ function checkCatalogue(project: string, framework: string): string[] {
     const expected = [
       "Button", "Checkbox", "Header", "Header", "Input", "Select",
       ...["Checkbox", "Input", "Select", "Textarea"].map((name) => `${name}: what a page says about the control is added to the hint, and an error counts more`),
-      "every component and every look has its markup in the contract, and every component stands in the catalogue",
+      "every component has its markup in the contract", "every look has its markup in the contract", "every component stands in the catalogue",
       ...locales.map((locale) => `the catalogue shows every look of src/design/classes.ts, and no other: ${locale}`),
     ];
     if (names.join("\n") !== expected.sort().join("\n")) return [`the tests of the components did not find exactly the planted mistakes, but:\n${names.join("\n")}`];
@@ -269,7 +278,7 @@ function checkCatalogue(project: string, framework: string): string[] {
     /** Compares what the check says about the catalogue, which is the same for each language. */
     const misreported = (expected: readonly string[]): string[] => {
       const measured = run(process.execPath, ["--input-type=module", "--eval", MEASURE_CATALOGUE], project);
-      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 6 ${unseen}`);
+      const planted = [360, 768, 1024, 1440].map((width) => `/.catalogue/a-unseen at ${width} px: 7 ${unseen}`);
       const lines = [...planted, ...locales.flatMap((locale) => expected.map((line) => `/.catalogue/${locale} at ${line}`))].join();
       return measured.stdout.trim().split("\n").at(-1) === lines ? [] : [`the responsive check did not report exactly this:\n${lines}\nbut:\n${lastLines(measured.output)}`];
     };
@@ -289,8 +298,8 @@ function checkCatalogue(project: string, framework: string): string[] {
   }
 }
 
-/** Two entries of the menu, and two of a list, have the same address or value. */
-const ITEMS = '[{ href: "/trial/a/", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
+/** Two entries of the menu, and two of a list, have the same address or value. The first leads to a part of the first page. */
+const ITEMS = '[{ href: "/trial/a/#form", label: "A" }, { href: "/trial/b/", label: "B" }, { href: "/trial/b/", label: "C" }]';
 const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "b", label: "B" }, { value: "c", label: "C" }]';
 /**
  * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
@@ -325,7 +334,7 @@ import Trial from "../../layouts/Trial.astro";
 ---
 
 <Trial>
-  <form>
+  <form id="form">
     <Input name="input" label="L" />
     <Textarea name="textarea" label="L" />
     <Select name="select" label="L" options={${OPTIONS}} />
@@ -361,7 +370,7 @@ import Trial from "../../layouts/Trial.astro";
   onMount(() => void (document.body.dataset.ready = "true"));
 </script>
 
-<form>
+<form id="form">
   <Input name="input" label="L" value={given.text?.trim()} />
   <Textarea name="textarea" label="L" value={given.text} />
   <Select name="select" label="L" value={given.choice} {options} />
@@ -411,7 +420,7 @@ export default function Page() {
   return (
     <>
       <Figure><Image fill src="/favicon.svg" alt="" /></Figure>
-      <form action={send} data-times={sent.times}>
+      <form id="form" action={send} data-times={sent.times}>
         <Input name="text" label="L" value={sent.text} />
         <Textarea name="area" label="L" value={sent.text} />
         <Select name="select" label="L" options={shown} value={sent.choice} />
@@ -423,6 +432,64 @@ export default function Page() {
       <Select name="kept" label="L" options={options} value={kept} onChange={({ target }) => keep(target.value)} />
       <Link id="language" href="/trial/b/" hrefLang="en">L</Link>
     </>
+  );
+}
+`,
+    // A first value that changes while the page stays, without a form that is sent: in the page as it was loaded, and in one part
+    // that only the browser makes.
+    "src/app/trial/first/page.tsx": `"use client";
+import { useEffect, useState } from "react";
+import { Checkbox } from "../../../components/checkbox.tsx";
+import { Input } from "../../../components/input.tsx";
+import { Select } from "../../../components/select.tsx";
+import { Textarea } from "../../../components/textarea.tsx";
+
+/** React calls a function that stays the same once for each field, not again while a visitor types in another one. */
+const note = (field: object | null): void => {
+  document.body.dataset.refs = (document.body.dataset.refs ?? "") + (field ? "+" : "-");
+};
+
+export default function Page() {
+  const [count, setCount] = useState(1);
+  const [more, setMore] = useState(false);
+  useEffect(() => void (document.body.dataset.ready = "true"), []);
+  return [true, more].map((shown, index) => shown && (
+    <form key={index}>
+      <Input ref={note} name="input" label="L" value={"text " + count} />
+      <Textarea ref={note} name="textarea" label="L" value={"\\ntext\\r\\n" + count} />
+      <Select ref={note} name="select" label="L" options={[{ value: "a", label: "A" }]} />
+      <Checkbox ref={note} name="checkbox" value="yes" checked={count % 2 === 1}>L</Checkbox>
+      <button type="button" className="next" onClick={() => setCount(count + 1)}>next</button>
+      <button type="button" className="more" onClick={() => setMore(true)}>more</button>
+    </form>
+  ));
+}
+`,
+    // A form next to something that waits: while React takes the page over, when the visitor empties a field again, and once more
+    // for something new.
+    "src/app/trial/again/page.tsx": `"use client";
+import { Suspense, use, useEffect, useState } from "react";
+import { Textarea } from "../../../components/textarea.tsx";
+
+const wait = () => new Promise<void>((done) => setTimeout(done, 300));
+const empty = () => void (document.querySelector<HTMLTextAreaElement>("[name=empty]")!.value = "");
+const first = typeof window === "undefined" ? Promise.resolve() : wait().then(empty);
+function Late({ next }: { next: Promise<void> | undefined }) {
+  use(next ?? first);
+  useEffect(() => void (document.body.dataset.ready = next ? "again" : "true"), [next]);
+  return null;
+}
+export default function Page() {
+  const [next, setNext] = useState<Promise<void>>();
+  return (
+    <Suspense fallback="...">
+      <form>
+        <Textarea name="textarea" label="L" value="text" />
+        <Textarea name="empty" label="L" />
+        <button type="button" onClick={() => setNext(wait())}>again</button>
+      </form>
+      <Late next={next} />
+    </Suspense>
   );
 }
 `,
@@ -500,10 +567,31 @@ await tab.click("#language");
 await tab.waitForSelector("h1:text-is('b')");
 say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
 await tab.goto(origin + "/trial/a/");
-await tab.waitForSelector("[data-ready]");`,
+await tab.waitForSelector("[data-ready]");
+await early(() => tab.fill("[name=textarea]", "own"), "/trial/first/");
+await tab.goto(origin + "/trial/first/");
+await tab.waitForSelector("[data-ready]");
+await tab.click(".more");
+const both = () => tab.evaluate(() => [...document.forms].map((form) => [...new FormData(form)].map(([, value]) => value.replaceAll(/\\r?\\n/g, "/")).join()).join(";"));
+say(await both());
+await tab.click(".next >> nth=0");
+say(await both());
+for (const name of ["input", "textarea"]) for (const place of [0, 1]) await tab.fill("[name=" + name + "] >> nth=" + place, "own");
+await tab.click(".next >> nth=0");
+say(await both());
+say(await tab.evaluate(() => document.body.dataset.refs));
+await early(async () => {
+  for (const name of ["textarea", "empty"]) await tab.fill("[name=" + name + "]", "own");
+}, "/trial/again/");
+await tab.fill("[name=textarea]", "own and more");
+await tab.click("form button");
+await tab.waitForSelector('[data-ready="again"]');
+say(await held());`,
     report: [
       ...["filled", "0", "text,;area,;select,a", "text,bad;area,bad;select,a", "text,bad;area,bad;select,c;checkbox,yes", "text,worse;area,worse;select,c;checkbox,yes"],
       ...["text,;area,;select,a", "text,;area,;select,c", "C", "kept c", "loaded anew"],
+      "0", "input,text 1;textarea,own;select,a;checkbox,yes",
+      "text 1,/text/1,a,yes;text 1,/text/1,a,yes", "text 2,/text/2,a;text 2,/text/2,a", "own,own,a,yes;own,own,a,yes", "++++++++", "0", "textarea,own;empty,", "textarea,own and more;empty,",
     ],
   },
 };
@@ -533,11 +621,11 @@ try {
   tab.on("pageerror", (error) => say(String(error)));
   const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
   /** Loads the page, and the visitor does something before its code arrives. */
-  const early = async (act) => {
+  const early = async (act, page = "/trial/a/") => {
     const { promise: done, resolve: goOn } = Promise.withResolvers();
     await tab.route(/\\.js$/, async (route) => { await done; await route.continue(); });
-    await tab.goto(origin + "/trial/a/", { waitUntil: "commit" });
-    await tab.waitForSelector("#more");
+    await tab.goto(origin + page, { waitUntil: "commit" });
+    await tab.waitForSelector("form button >> nth=-1");
     await act();
     say(String(await tab.locator("[data-ready]").count()));
     goOn();
@@ -546,13 +634,19 @@ try {
   };
   await tab.goto(origin + "/trial/a/");
   await tab.waitForSelector("[data-ready]");
+  const menu = () => tab.evaluate(() => (document.querySelector("header details").open ? "open" : "closed"));
+  await tab.click("header summary");
+  say(await menu());
+  await tab.click('header nav a:text-is("A")');
+  say(await menu());
   ${steps}
   say((await tab.locator("header nav li").allTextContents()).join());
   await tab.evaluate(() => (window.stays = true));
   await tab.click("header summary");
   await tab.click('header nav a:text-is("B")');
   await tab.waitForSelector("h1:text-is('b')");
-  say(await tab.evaluate(() => [window.stays ? "same document" : "loaded anew", document.querySelector("header details").open ? "open" : "closed"].join()));`}
+  say(await tab.evaluate(() => (window.stays ? "same document" : "loaded anew")));
+  say(await menu());`}
   say((await checkLinks(site)).problems.map(({ to, problem }) => to + " " + problem).join());
 } catch (error) {
   say(String(error));
@@ -572,7 +666,7 @@ function checkInBrowser(project: string, framework: string): string[] {
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];
   const { stdout, output } = run(process.execPath, ["--input-type=module", "--eval", tryPages(trial?.steps)], project);
-  const expected = JSON.stringify([...WITHOUT_SCRIPTS, ...(trial ? [...trial.report, "A,B,C", "same document,closed"] : []), ""]);
+  const expected = JSON.stringify([...WITHOUT_SCRIPTS, ...(trial ? ["open", "closed", ...trial.report, "A,B,C", "same document", "closed"] : []), ""]);
   return stdout.trim().split("\n").at(-1) === expected ? [] : [`the browser did not report exactly this:\n${expected}\nbut:\n${lastLines(output)}`];
 }
 

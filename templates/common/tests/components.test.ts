@@ -15,6 +15,10 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
   [["Button", { look: "secondary", type: "button", disabled: true, "data-x": "1" }, ["T"]], `<button class="button.secondary" data-x="1" disabled type="button">T</button>`],
   [["Link", { href: "/a/", hreflang: "pl" }, ["T"]], `<a class="link" href="/a/" hreflang="pl">T</a>`],
   [["Link", { href: "https://example.com/", look: "primary", rel: "external" }, ["T"]], `<a class="button.primary" href="https://example.com/" rel="external">T</a>`],
+  [["Link", { href: "/a.pdf", download: true }, ["T"]], `<a class="link" download="" href="/a.pdf">T</a>`],
+  [["Link", { href: "/a.pdf", download: "b.pdf" }, ["T"]], `<a class="link" download="b.pdf" href="/a.pdf">T</a>`],
+  [["Link", { href: "/a.pdf", download: "" }, ["T"]], `<a class="link" download="" href="/a.pdf">T</a>`],
+  [["Link", { href: "/a/", download: false }, ["T"]], `<a class="link" href="/a/">T</a>`],
   [["Heading", { level: 1 }, ["T"]], `<h1 class="heading.1">T</h1>`],
   [["Heading", { level: 2, id: "a" }, ["T"]], `<h2 class="heading.2" id="a">T</h2>`],
   [["Heading", { level: 3 }, ["T"]], `<h3 class="heading.3">T</h3>`],
@@ -55,6 +59,10 @@ const contract: [part: Exclude<Part, string>, html: string][] = [
     `<div class="field.root"><label class="field.label" for="i">L</label><p class="text.note" id="i-hint">H</p>` +
       `<input aria-describedby="i-error i-hint" aria-invalid="true" autocomplete="email" class="field.control" id="i" maxlength="9" name="n" required type="email" value="V">` +
       `<p class="field.error" id="i-error">E</p></div>`,
+  ],
+  [
+    ["Input", { name: "a  b", label: "L", hint: "H" }],
+    `<div class="field.root"><label class="field.label" for="a-b">L</label><p class="text.note" id="a-b-hint">H</p><input aria-describedby="a-b-hint" class="field.control" id="a-b" name="a  b" type="text"></div>`,
   ],
   [
     ["Textarea", { name: "n", label: "L", hint: "H", required: true, value: "V\n<b>" }],
@@ -190,10 +198,16 @@ it.each(attributed.map((part) => ({ part })))("$part.0 passes on an attribute on
 // Field is the inner frame of Input, Textarea and Select.
 const components = names.filter((name) => name !== "Field").sort();
 
-it("every component and every look has its markup in the contract, and every component stands in the catalogue", () => {
+it("every component has its markup in the contract", () => {
   expect(components.length).toBeGreaterThan(0);
   expect([...new Set(namesIn(contract.map(([part]) => part)))].sort()).toEqual(components);
+});
+
+it("every look has its markup in the contract", () => {
   expect(looksIn(contract.map(([, html]) => html).join(""))).toEqual([...nameOf.values()].sort());
+});
+
+it("every component stands in the catalogue", () => {
   expect([...new Set(namesIn(catalogue("en")))].sort()).toEqual(components);
 });
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // How templates/common/harness/catalogue.ts makes a page of what the tests of a project have written, with a stand-in for the
 // browser. The real pages are opened by `npm run check:projects`.
 interface Catalogue {
-  serveCatalogue(context: unknown, origin: string): Promise<string[]>;
+  serveCatalogue(context: unknown, origin: string, pages: readonly string[]): Promise<string[]>;
   photograph(tab: unknown, url: string, width: number): Promise<void>;
   findUnseen(tab: unknown, url: string, width: number): Promise<string[]>;
 }
@@ -31,11 +31,12 @@ function writeCatalogue(): void {
   writeFileSync(".harness/catalogue/ar.html", '<html lang="ar" dir="rtl"><body><p>يناير</p></body></html>\n');
 }
 
-/** What the browser gets at each address, on a site with this start page. */
-async function served(startPage: string): Promise<Record<string, string>> {
+/** What the browser gets at each address, on a site with this start page and these other pages. */
+async function served(startPage: string, others: Record<string, string> = {}): Promise<Record<string, string>> {
   const pages: Record<string, string> = {};
+  const site: Record<string, string> = { ...others, "/": startPage };
   const context = {
-    request: { get: async (url: string) => ({ text: async () => (url === `${ORIGIN}/` ? startPage : "") }) },
+    request: { get: async (url: string) => ({ text: async () => site[url.slice(ORIGIN.length)] ?? "" }) },
     route: async (url: string, answer: (route: object) => unknown) => {
       await answer({
         fulfill: ({ headers, body }: { headers: Record<string, string>; body: string }) => {
@@ -45,7 +46,7 @@ async function served(startPage: string): Promise<Record<string, string>> {
       });
     },
   };
-  const addresses = await serveCatalogue(context, ORIGIN);
+  const addresses = await serveCatalogue(context, ORIGIN, Object.keys(others));
   expect(addresses.map((address) => ORIGIN + address)).toEqual(Object.keys(pages));
   return pages;
 }
@@ -65,10 +66,39 @@ describe("the catalogue of the components", () => {
     });
   });
 
-  it("is an error when it is missing, or when the start page has no styles to lend", async () => {
+  /** Another page, as text inside the start page. Astro does not escape a "<" in an attribute. */
+  const INNER = `<html class='inner'><head><title>Map</title></head><body class='inner'>x</body></html>`;
+  it.each([
+    ["the frame of another page", `<iframe srcdoc="${INNER}"></iframe>`, ""],
+    ["a script", `<script>const map = "${INNER}";</script>`, ""],
+    ["a comment", `<!-- ${INNER} -->`, ""],
+    ["a comment before the page", "", `<!-- ${INNER} -->`],
+    ["a script in the head", "", "", `<script>const map = "${INNER}";</script>`],
+  ])("is not mistaken for %s", async (_, content, before, inHead = "") => {
+    writeCatalogue();
+    const head = `<head>${inHead}<link rel="stylesheet" href="/a.css"></head>`;
+    const pages = await served(`<!doctype html>\r\n${before}<html lang="en" class="own">\r\n${head}<body class="own">${content}</body></html>`);
+    expect(pages[`${ORIGIN}/.catalogue/pl`]).toBe(`<!doctype html><html lang="pl" dir="ltr" lang="en" class="own">${head}<body class="own"><p>$& styczeń</p></body></html>\n`);
+  });
+
+  it("is shown in the first other page with styles when the start page has none, as when it only sends its visitors on", async () => {
+    writeCatalogue();
+    const sendsOn = `<!doctype html><title>x</title><meta http-equiv="refresh" content="0;url=/pl/"><body>x</body>`;
+    const pages = await served(sendsOn, {
+      "/google1.html": "google-site-verification: google1.html",
+      "/bare/": "<html><head><title>x</title></head><body>x</body></html>",
+      "/pl/": `<html><head><style>p{}</style></head><body class="pl">x</body></html>`,
+      "/en/": `<html><head><style>p{}</style></head><body class="en">x</body></html>`,
+    });
+    expect(pages[`${ORIGIN}/.catalogue/ar`]).toBe(`<!doctype html><html lang="ar" dir="rtl"><head><style>p{}</style></head><body class="pl"><p>يناير</p></body></html>\n`);
+  });
+
+  it("is an error when it is missing, or when no page has styles to lend", async () => {
     await expect(served("<head></head><body></body>")).rejects.toThrow("tests/components.test.ts writes it");
     writeCatalogue();
-    await expect(served("<p>Acme</p>")).rejects.toThrow("The start page has no <head> and <body>");
+    await expect(served("<p>Acme</p>")).rejects.toThrow("No page has a <head> with styles");
+    // The parser puts them into a <head> that it makes itself.
+    await expect(served("<style>p{}</style><p>Acme</p>", { "/en/": "<head><title>x</title></head>" })).rejects.toThrow("No page has a <head> with styles");
   });
 
   it("is photographed, and no other page is", async () => {

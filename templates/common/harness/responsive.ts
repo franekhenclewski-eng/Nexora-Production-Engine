@@ -24,7 +24,12 @@ export async function checkPages(origin: string, pages: readonly string[], withC
     await context.route((url) => url.origin !== origin, (route) => route.abort());
     // A set, because what a page lacks is the same at every width.
     const problems = new Set<string>();
-    const catalogue = withCatalogue ? await serveCatalogue(context, origin) : [];
+    // Without the catalogue, the pages of the site are measured all the same.
+    const missCatalogue = (error: unknown): string[] => {
+      problems.add(`the catalogue of the components could not be shown (${String(error).split("\n")[0]})`);
+      return [];
+    };
+    const catalogue = withCatalogue ? await serveCatalogue(context, origin, pages).catch(missCatalogue) : [];
     for (const page of [...pages, ...catalogue]) {
       try {
         for (const width of WIDTHS) {

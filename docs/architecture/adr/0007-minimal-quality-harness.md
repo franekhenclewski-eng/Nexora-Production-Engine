@@ -36,5 +36,6 @@ frameworks and readable by a program. The full quality automation is Stage III.
 The last consequence no longer applies to what a `<details>` opens, such as the menu of a small screen. The check `responsive`
 measures a page as it loads, then opens every `<details>` whose button is visible, one after the other, and measures again each
 time. It also measures the catalogue of the components ([ADR-0008](0008-design-system-of-a-project.md)) as it measures a page,
-keeps its pictures, and wants each of its texts, pictures and fields to be visible. Dialogs that need a script and clipped
+keeps its pictures, and wants each of its texts, pictures and fields to be visible, and nothing to lie over a link or button.
+Covered texts that belong to no link or button, dialogs that need a script and clipped
 content stay unseen.

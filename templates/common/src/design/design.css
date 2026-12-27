@@ -11,7 +11,7 @@
     background-color: var(--color-surface);
     color: var(--color-ink);
     line-height: var(--text-base--line-height);
-    /* A long word breaks instead of leaving its box, also where a card would cut it off unseen. */
+    /* A long word breaks instead of leaving its box. */
     overflow-wrap: anywhere;
   }
 
@@ -56,7 +56,10 @@
   &::-webkit-details-marker {
     display: none;
   }
-  [dir="rtl"] & {
+  /* Not for a part of such a page that is written from left to right, but again for a part of that one. */
+  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
+  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
+  &[dir="rtl"] {
     background-position:
       left var(--spacing-4) center,
       left calc(var(--spacing-4) + var(--spacing-chevron)) center;
@@ -64,8 +67,8 @@
 }
 
 /* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
-   "fill". The box cuts nothing off itself, or the ring of a link with the focus would not be seen. Without its least height it
-   would grow with a tall picture. */
+   "fill". The box holds nothing but that picture. It cuts nothing off itself, or the ring of a link with the focus would not be
+   seen. In a column, such as that of a figure, it would grow with a tall picture if it had no least height of its own. */
 @utility cropped {
   position: relative;
   min-height: 0;

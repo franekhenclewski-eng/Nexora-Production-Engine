@@ -96,7 +96,7 @@ Build pages from the components in `src/components/`: `Header`, `Section`, `Stac
 `Link`, `Button`, `Card`, `Figure`, `Prose` (a text from a CMS or a file), `Notice`, `Input`, `Textarea`, `Select` and
 `Checkbox`. The start page, for example, imports one with `import Button from "../../components/Button.astro"`. What each
 one takes stands in `src/design/props.ts`; the other attributes of its element pass through, except for a class or a
-style. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
+style, and `Header` takes no others. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
 browser.
 
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
