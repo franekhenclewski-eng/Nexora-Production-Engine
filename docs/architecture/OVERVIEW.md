@@ -368,7 +368,9 @@ get through; the WebSockets of one and what a SharedWorker asks for mostly do. F
 can need a map or a film. In the styles of a page it is one: `design` reports each address of another server in a rule
 or a `style` attribute, also for a state such as hover, a font or print. The site's own address counts as such for both
 checks once a page gives it itself in `<link rel="canonical">`, but not that of a stylesheet, which neither can read
-there. A page whose script sends its visitor to another server at once is not read; when no page is left, or the script
+there. A page that sends its visitor on at once with a `<meta>`, as a redirect of Astro does, is no page that a visitor
+sees: both checks wait until the browser has left it, for 10 seconds at most, and read the page behind it. A page whose
+script sends its visitor to another server at once is not read; when no page is left, or the script
 leads to the same page elsewhere, `design` fails. For the catalogue `responsive` reports each address that is asked for
 once, also one that only the `<head>` or the styles of the start page bring. The policy of the catalogue refuses scripts
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of

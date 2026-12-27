@@ -89,10 +89,21 @@ async function measureAt(context: BrowserContext, url: string, width: number, fo
   }
 }
 
-/** The page for unknown addresses, with the status 404, is a page of the site, too. Any other error is none. */
+/**
+ * The page for unknown addresses, with the status 404, is a page of the site, too. Any other error is none. A page may send its
+ * visitor on at once with a <meta http-equiv="refresh">, and a busy browser shows it for a moment all the same: the page behind it
+ * counts. One that the browser cannot leave is what the visitor sees.
+ */
 export async function openPage(tab: Page, url: string): Promise<void> {
   const status = (await tab.goto(url))?.status() ?? 200;
   if (status >= 400 && status !== 404) throw new Error(`status ${status}`);
+  await tab.waitForFunction(isToStay, undefined, { timeout: 10_000 }).catch(() => undefined);
+}
+
+/** Runs in the page: no <meta> sends the visitor on without a delay. Until the page is read, that is not known. */
+function isToStay(): boolean {
+  const refreshes = [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="refresh" i]')];
+  return document.readyState !== "loading" && !refreshes.some(({ content }) => /^\s*0*(?:\.[\d.]*)?[\s;,]+\S/.test(content));
 }
 
 /** The answer of the page to a question, such as evaluate(), within a limit of time. */

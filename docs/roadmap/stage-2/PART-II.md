@@ -226,6 +226,9 @@ Numbered on from Part I (NX-AUD-128 and later).
 | 160 | A second brand colour or the client's own typeface cannot be stated or used | Low, functional | Deferred to Stage II Part III: the client's own brand material |
 | 161 | The example briefs cover no public body, event, course, documentation, listings or community site, so the exit criteria of the stage cannot show that these work | Medium, tests | Deferred to Stage II Part IV: coverage of the example briefs, each added in Part III with its page type. Stage V Part I names industries |
 | 162 | In Astro the menu of a phone stays open above the page after a link to a part of the same page | Medium, functional | Fixed after the closing: a script of `Header`, which a page gets only with a navigation, closes it. `npm run check:projects` tries it in a browser in each framework |
+| 163 | The plan says nothing about an AI assistant, a dashboard, a loyalty programme, a legal text and other things that a feature names beside a capability (the rest of 083) | Medium, functional | Fixed after the closing: the gap `feature-parts-unplanned` asks about them, in Polish and English |
+| 164 | The workflow `design-system` asks for tokens and components that the generator already makes | Low, documentation | Fixed after the closing: it asks to check and complete them, and to build only what is missing |
+| 165 | On a busy computer the checks `responsive` and `design` can read a page that sends its visitor on at once, such as a redirect of Astro, before the browser has left it, and report mistakes that are none | Medium, reliability | Fixed after the closing: both wait until the browser has left such a page, for 10 seconds at most |
 
 ## 3. Final engineering report
 
@@ -270,8 +273,7 @@ catalogue for the components, as most of them stand on no page yet.
 The paths from the row "Values of a project" on are those of a project. The files of the components come from the folder of their
 framework, and `brand.css` is written for each project; the others come from `templates/common/`, so they are the same in every
 framework. How the parts work together is in [OVERVIEW](../../architecture/OVERVIEW.md#generator), why they are so in
-[ADR-0008](../../architecture/adr/0008-design-system-of-a-project.md). The scaffolds of Next.js and SvelteKit have version 5,
-that of Astro has 6.
+[ADR-0008](../../architecture/adr/0008-design-system-of-a-project.md). The three scaffolds have version 6.
 
 ### 3.3 Design system
 
