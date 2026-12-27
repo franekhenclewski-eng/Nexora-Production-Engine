@@ -257,40 +257,53 @@
   /* An editor can write a width of its own, wider than a phone, into the table. */
   table {
     width: 100%;
+    min-width: 0 !important;
     max-width: 100%;
   }
+  /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
   th,
   td {
+    min-width: var(--container-cell);
     border-block-end: var(--border-width-thin) solid var(--color-line);
     padding-block: var(--spacing-2);
     padding-inline-end: var(--spacing-4);
     text-align: start;
     vertical-align: top;
   }
-  /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
-  :is(th, td):first-child,
-  table:not(:has(tr > :nth-child(3))) :is(th, td) {
-    min-width: var(--container-cell);
-  }
-  /* More of them do not. There a column is never narrower than its longest word, and what has no room is scrolled in the box that
-     the table becomes, at every width, because a text can stand in half of a wide page. The height that an editor wrote into a table
-     is a least height, but a box would hide the last rows below it. */
-  @media screen {
-    table:has(tr > :nth-child(3)) {
+  /* More of them do not, counted with the cells that stand over several. There a column is never narrower than its longest word, and
+     what has no room is scrolled in the box that the table becomes, at every width, because a text can stand in half of a wide page.
+     The height that an editor wrote into a table is a least height, but a box would hide the last rows below it. */
+  table:has(
+    tr > :nth-child(3),
+    tr > [colspan]:not([colspan="1"], [colspan="2"]),
+    tr > [colspan="2"] + *,
+    tr > * + [colspan="2"]
+  ) {
+    @media screen {
       display: block;
       height: auto !important;
       overflow-x: auto;
 
       :is(th, td) {
-        /* With a share, even a small one, the columns take all the room of the box. */
-        width: calc(100% / 24);
         min-width: 0;
+        /* The box would cut off the ring around a link that has the focus. */
+        padding-inline-start: var(--spacing-1);
         overflow-wrap: break-word;
       }
+      /* An empty caption as wide as the box: with it a small table fills the box too, and each column still gets the room that its
+         text needs. In a place that is as wide as its content, such a box needs a width of its own. */
+      &:not(table table) {
+        container-type: inline-size;
+        contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
+
+        &::before {
+          content: "";
+          display: table-caption;
+          width: 100cqi;
+        }
+      }
     }
-  }
-  @media screen and (width < theme(--breakpoint-md)) {
-    table:has(tr > :nth-child(3)) {
+    @media print, (width < theme(--breakpoint-md)) {
       font-size: var(--text-sm);
       line-height: var(--text-sm--line-height);
 
@@ -298,11 +311,35 @@
         padding-inline-end: var(--spacing-2);
       }
     }
+    /* Nothing scrolls on paper. There up to eight columns keep room for a short word and up to thirteen for a number, but never more
+       than their share of the text, so that no table runs under what stands beside it. */
+    @media print {
+      :is(th, td):not(:first-child) {
+        min-width: 0;
+      }
+      &:not(:has(tr > :nth-child(14)), :has(table), table table) :is(th, td) {
+        min-width: min(var(--spacing-8) + var(--spacing-1), 100cqi / 15);
+
+        &:first-child {
+          min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 15);
+        }
+      }
+      &:not(:has(tr > :nth-child(9)), :has(table), table table) :is(th, td) {
+        min-width: min(var(--spacing-12), 100cqi / 11);
+
+        &:first-child {
+          min-width: min(var(--container-cell), 100cqi * 3 / 11);
+        }
+      }
+    }
   }
-  /* Nothing scrolls on paper. There a column has room for a number or a short word, up to ten columns, which always fit a page. */
-  @media print {
-    table:has(tr > :nth-child(3)):not(:has(tr > :nth-child(11))) :is(th, td) {
-      min-width: calc(var(--spacing-12) + var(--spacing-4));
+  /* In a row of things, such a text is as wide as it can be and not as its content. */
+  &:has(tr > :nth-child(3), tr > [colspan]:not([colspan="1"])) {
+    width: 100%;
+
+    @media print {
+      container-type: inline-size;
+      contain-intrinsic-inline-size: calc(var(--container-cell) + var(--container-cell));
     }
   }
 }

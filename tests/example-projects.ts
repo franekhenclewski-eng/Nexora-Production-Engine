@@ -243,7 +243,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
     }).filter(([, fits]) => !fits).map(([name]) => name).join(" and ");
   });
   if (misfits !== "") problems.push(address + " has something in a text that does not fit: " + misfits);
-  for (const [width, media] of [[360, "screen"], [768, "screen"], [820, "screen"], [1024, "screen"], [1440, "screen"], [720, "print"]]) {
+  for (const [width, media] of [[360, "screen"], [768, "screen"], [820, "screen"], [1024, "screen"], [1440, "screen"], [720, "print"], [1046, "print"]]) {
     await tab.setViewportSize({ width, height: 900 });
     await tab.emulateMedia({ media });
     const misshapen = await tab.evaluate(() => {
@@ -259,23 +259,35 @@ for (const address of await serveCatalogue(context, origin, [])) {
         const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(box);
         return Math.round((box.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)) === count;
       };
-      // No short word and no number may stand in two lines. On paper a long word may, because nothing scrolls there.
-      const isUntorn = (box) => [...box.querySelectorAll("td")].every(({ firstChild: words }) => [...words.data.matchAll(/[^ ,]+/g)].every(({ 0: word, index }) => {
+      // No short word and no number may stand in two lines. On paper a long word may, because nothing scrolls there, but not in the
+      // first of a few columns.
+      const isUntorn = (box) => [...box.querySelectorAll("td")].every(({ firstChild: words, cellIndex }) => [...words.data.matchAll(/[^ ,]+/g)].every(({ 0: word, index }) => {
         const [first, last] = [index, index + word.length - 1].map((at) => {
           const range = document.createRange();
           range.setStart(words, at);
           range.setEnd(words, at + 1);
           return range.getBoundingClientRect().top;
         });
-        return word.length > (matchMedia("screen").matches ? 14 : 4) || last < first + 5;
+        const longest = matchMedia("screen").matches || (cellIndex === 0 && box.rows[0].cells.length <= 8) ? 14 : 4;
+        return word.length > longest || last < first + 5;
       }));
+      const LONG = "Opis produktu, który zajmuje dużo miejsca i mówi, do czego służy w domu, w ogrodzie i w podróży";
       const days = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"];
       const prices = [["Strzyżenie damskie", "od 120 zł", "60 minut"], ["Koloryzacja", "od 180 zł", "120 minut"], ["Strzyżenie męskie", "60 zł", "30 minut"]];
       return Object.entries({
         "small table": [table("", [["Pas", "70", "76"]]), isWhole],
         "wide table": [table("", [["Godzina", ...days]]), isWhole],
         "words of a wide table": [table("", [["Godzina", ...days]]), isUntorn],
-        "numbers beside a long text": [table("", [["Model", "120", "Opis produktu, który zajmuje dużo miejsca i mówi, do czego służy w domu, w ogrodzie i w podróży", "luty"]]), isUntorn],
+        "numbers beside a long text": [table("", [["Poniedziałek", "120", LONG, "luty"]]), isUntorn],
+        "room for a long text": [table("", [["Model", "120", LONG, "luty"]]), ({ rows: [{ cells }] }) => cells[1].offsetWidth < 80],
+        "numbers in ten columns": [table("", [["Rok", ...Array(8).fill("120"), LONG]]), isUntorn],
+        "cells over several columns": ['<table><tr><td colspan="3">Razem</td><td>120</td></tr><tr><td rowspan="2">Wtorek</td><td colspan="3">120</td></tr><tr><td>luty</td><td>120</td></tr></table>', isWhole],
+        "address below a heading over both columns": ['<table><tr><td colspan="2">Kontakt</td></tr><tr><td>E-mail</td><td>biuro.rezerwacje@piekarniapodklosemwarszawa.example</td></tr></table>', (box) => box.scrollWidth <= text.clientWidth],
+        // In a row of things a box is as wide as its content, and a table that scrolls says of itself that it has none.
+        "table in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose">' + table("", prices) + "</div></div>", (row) => row.querySelector("table").offsetWidth === row.clientWidth],
+        "table of eight columns in a narrow place": ['<div class="prose" style="width: 20rem">' + table("", [["Rok", ...Array(6).fill("120"), LONG]]) + "</div>", (place) => place.firstChild.offsetWidth <= place.clientWidth],
+        "text in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose"><p>' + LONG + LONG + "</p></div></div>", (row) => row.firstChild.offsetWidth === row.clientWidth],
+        "table with a least width": [table("min-width: 900px", prices), isWhole],
         "table with a height": [table("height: 40px", prices), isWhole],
         "table with a width": [table("width: 900px", prices), isWhole],
         "table of two columns with a width": [table("width: 900px", prices.map((cells) => cells.slice(0, 2))), isWhole],
