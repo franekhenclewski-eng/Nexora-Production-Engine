@@ -84,14 +84,16 @@ The phases are those of the assignment.
 ## Pull request sequence
 
 Three lanes: **planning** (P2, P3, P5, P8, P9, P12, P16, P17, P25), **generator** (P6a, P6b, P7, P11, P13, P14, P18 to P23b) and **components** (P4,
-P10, P15, P24). A letter marks the parts of a topic that is too large for one review. Numbers in brackets are findings (§2 here, and those of Part
-II). "Criteria" are those below that the change serves; criteria 8, 9 and 10 hold for each.
+P10, P15, P24). A letter marks the parts of a large topic: each has its own commits and is reviewed by itself before the push, also when one bundle
+carries several. Numbers in brackets are findings (§2 here, and those of Part II). "Criteria" are those below that the change serves; criteria 8, 9
+and 10 hold for each.
 
 **Pull requests.** The steps P1 to P25 were planned as 29 pull requests and a closing one. On 2026-12-27 the user asked for a structure that takes
 less time, so 15 bundles and the closing one carry them. Each pull request costs a review of its head and a gated merge, whatever its size. A bundle
 joins steps that do not depend on each other, or steps of one topic (`NEXORA-OP-1` §2.3). The steps keep their content, their commits and their
-tests, and the review before the push covers each step by itself. What handles payments, sign-in, personal data or untrusted input shares no pull
-request with another topic.
+tests, and the review before the push covers each step by itself. Online payments, sign-in, the password for guests, the form contract and the
+reading of the client's content folder share no pull request with another topic. Later steps that use the form contract or that reader, or check a
+file of the client by its first bytes (P20, P21, P22a, P24), may be bundled.
 
 | Bundle | Steps | Why together, or why alone | After | May be open beside |
 | --- | --- | --- | --- | --- |
