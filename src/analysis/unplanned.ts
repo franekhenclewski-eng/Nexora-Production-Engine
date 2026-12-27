@@ -368,9 +368,9 @@ const PAGE_NAME =
   /^(?:(?:the|our|company|a|an|nasza?|nasze|strona|podstrona|zakladka|sekcja) )*(?:about(?: us| me| the company)?|our story|who we are|history|mission|team|offer|services|pricing|price lists?|prices|faqs?|doctors|lawyers|trainers|specialists|experts|timetable|schedule|events|menu|testimonials|reviews|case studies|references|portfolio|work|projects|partners|sponsors|clients|awards|careers?|job offers|practice areas|areas of practice|obszary praktyki|o nas|o firmie|o mnie|historia(?: firmy)?|misja|zespol|kadra|oferta|uslugi|cennik|ceny|(?:najczestsze |czeste )?pytania(?: i odpowiedzi)?|lekarze|specjalisci|trenerzy|prawnicy|harmonogram|grafik zajec|plan zajec|wydarzenia|karta dan|opinie(?: klientow)?|referencje|realizacje|partnerzy|sponsorzy|klienci|certyfikaty|nagrody|kariera|praca)(?: (?:pages?|sections?|subpages?))?$/;
 /** Names that are a page even after "with" or "for" ("Contact form for guests, about us"). */
 const CERTAIN_PAGE = /(?:^| )(?:about(?: us| me)|o nas|o firmie|o mnie|faqs?)(?: (?:pages?|sections?))?$|^(?!product )(?:[a-z]+ ){1,2}(?:sub)?pages?$/;
-/** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). The Polish "we" is no English one ("we want"). */
+/** A complement: the list after it may name what the capability is for ("Booking for doctors and trainers"). The Polish "we" stands before "w" or "f" and a consonant ("we Wrocławiu"), unlike an English one ("we sell"). */
 const COMPLEMENT =
-  /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|search|dla|do|z|ze|na|w|we(?!['’]d | (?:also |really )?(?:want|need|would|wish|plan)(?![a-z]))|od|po|przy|przez|wedlug)(?![a-z0-9])/;
+  /(?<![a-z0-9])(?:for|with|of|by|to|from|in|on|at|per|via|about|search|dla|do|z|ze|na|w|we(?= [wf][^aeiouy ])(?! (?:writ|wrap|fram|fry|fly))|od|po|przy|przez|wedlug)(?![a-z0-9])/;
 /** True for a text after which a list may go on with a complement; a search at its end is a thing of the list ("Blog, search, pricing"). */
 const opensComplement = (text: string): boolean => COMPLEMENT.test(text.replace(/(?:^| )search$/, ""));
 
@@ -451,7 +451,7 @@ const FOR_A_GROUP = new RegExp(
  * else too, and other words before "dashboard for" say what it shows ("energy usage dashboard for clients").
  */
 const CUSTOMER_PANEL = new RegExp(
-  "^(?:(?:[a-z0-9]+ ){0,3}(?:customer|client|user)s? (?:panel|portal|dashboard)|" +
+  "^(?:(?:(?!(?:in|on|for|with|to|of|inside|within) )[a-z0-9]+ ){0,3}(?:customer|client|user)s? (?:panel|portal|dashboard)|" +
     "(?:(?:an?|the|our|own|we|also|need|want|simple|separate|online|chcemy|prost[a-z]*|osobn[a-z]*|wlasn[a-z]*) ){0,4}" +
     "(?:panel|portal|dashboard|pulpit)[a-z]{0,3} (?:(?:for|dla) )?(?:(?:the|our|naszych) )?(?:customer|client|user|klien|uzytkown)[a-z]*(?![a-z,]| (?:and|or|i|oraz|lub|&) ))",
 );
@@ -628,6 +628,10 @@ const LIST_MARK = /^[^\S\n]{0,20}(?:(?:[-–—*•·‣→]|[\p{So}\p{Co}]\uFE0
 const SAYS_WANTED =
   /(?<=^|[,;.:!?\n]\s?|\s(?:and|but|i|oraz|ale)\s)(?:(?:we|i)(?:(?:['’]d|\swould)(?:\salso|\sreally)?\slike|(?:\salso|\sreally)?\s(?:want|need))(?:\sto\s(?:have|add))?|(?:chcemy|chcę|chcielibyśmy|chciałbym|chciałabym)(?:\s(?:też|także|również))?(?:\s(?:mieć|dodać))?)\s(?!to\s)/giu;
 
+const withoutWishWords = (text: string): string => text.replace(SAYS_WANTED, "");
+/** The end of a sentence, which ends a refusal too; a short word before the dot is an abbreviation ("incl. Shop"). */
+const SENTENCE_END = /(?<=\p{L}{4}[.!?])\s+(?=\p{Lu})/u;
+
 const NOT_WANTED =
   "(?:not (?:needed|wanted|required|necessary|planned|yet|now)|unnecessary|nie(?: (?:potrzeba|trzeba|teraz))?|niepotrzebn[a-z]*|zbedn[a-z]*)" +
   "(?: (?:yet|now|for now|right now|at the moment|na razie|teraz|obecnie))?";
@@ -752,7 +756,9 @@ function namedParts(feature: NormalizedFeature, all: readonly Capability[], priv
   // The capabilities named so far, and the text that was not read for them yet.
   const named: Capability[] = [];
   let unread = "";
-  const pieces = piecesOf(withoutRefusals(feature.source));
+  // The words of a wish go last: they end the list of a refusal before them ("We don't want a blog, we need an app").
+  const wanted = feature.source.split(SENTENCE_END).map((sentence) => withoutWishWords(withoutRefusals(sentence)));
+  const pieces = piecesOf(wanted.reduce((before, sentence) => `${before.trim().replace(/[.!?]*$/, ".")} ${sentence}`));
   // The last piece of the list that each piece begins or goes on with, when "or" ends it; -1 for any other.
   const listEnds = pieces.map(() => -1);
   for (let at = pieces.length - 1; at > 0; at--) {
@@ -820,7 +826,7 @@ function namedParts(feature: NormalizedFeature, all: readonly Capability[], priv
  * asks for are planned there.
  */
 export function featurePartsGap(brief: readonly NormalizedFeature[]): RequirementGap | undefined {
-  const features = brief.map((feature) => ({ ...feature, source: feature.source.replace(LIST_MARK, "").replace(SAYS_WANTED, ""), written: feature.source }));
+  const features = brief.map((feature) => ({ ...feature, source: withoutWishWords(feature.source.replace(LIST_MARK, "")), written: feature.source }));
   const plannedPages = features
     .filter((feature) => feature.standardPage)
     .flatMap((feature) => [feature.source, ...feature.source.split(PART_SEPARATOR)].map(pageKey));
@@ -862,8 +868,9 @@ export function featurePartsGap(brief: readonly NormalizedFeature[]): Requiremen
   const found = features
     .filter((feature) => feature.capabilities.length > 0)
     .map(({ written, ...marked }) => {
-      const feature = { ...marked, source: withoutRefusedThings(marked.source) };
-      const parts = [...pageParts(feature), ...functionParts(feature), ...namedParts(feature, all, privacy)].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
+      const said = { ...marked, source: withoutRefusedThings(written.replace(LIST_MARK, "")) };
+      const feature = { ...marked, source: withoutWishWords(said.source) };
+      const parts = [...pageParts(feature), ...functionParts(feature), ...namedParts(said, all, privacy)].map((part) => part.trim().replace(/^(?:an?|the)\s+/i, ""));
       const place = (part: string): number => feature.source.indexOf(part);
       return { source: written, parts: [...new Set(parts)].filter((part) => !isPlanned(part)).sort((a, b) => place(a) - place(b)) };
     })

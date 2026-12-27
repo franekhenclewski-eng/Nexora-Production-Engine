@@ -358,6 +358,13 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     ["Online shop, we need a mobile app", ["mobile app"]],
     ["Online shop. We'd also like a forum.", ["forum"]],
     ["Blog; we really want pricing", ["pricing"]],
+    // What is wanted after a refusal is no further refused thing, and the English "we" opens no complement.
+    ["Online shop. We don't want a blog, we need a mobile app and a loyalty programme", ["mobile app", "loyalty programme"]],
+    ["Online shop. We don't need a blog, we need a mobile app", ["mobile app"]],
+    ["Online shop. We don't need a blog. We need a loyalty programme", ["loyalty programme"]],
+    ["Online shop. We have 200 products, we need a mobile app and a price list", ["mobile app", "price list"]],
+    ["Online shop, we sell candles, mobile app, forum", ["mobile app", "forum"]],
+    ["Sklep internetowy. Nie potrzebujemy bloga. Chcemy program lojalnościowy", ["program lojalnościowy"]],
     ["Blog, we would like to have terms and conditions", ["terms and conditions"]],
     ["Blog, potrzebujemy też regulaminu, chcemy cennik", ["cennik"]],
     ["Newsletter, chcielibyśmy mieć tablicę ogłoszeń, chcemy także regulamin", ["regulamin"]],
@@ -607,6 +614,7 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
 
   it.each([
     ["Online shop, dashboard for customers and suppliers", "Customer accounts", "dashboard for customers and suppliers"],
+    ["Online shop, loyalty programme in customer panel", "Customer accounts", "loyalty programme in customer panel"],
     ["Online shop, dashboard for customers and staff", "Customer accounts", "dashboard for customers and staff"],
     ["Blog, portal for clients and suppliers", "Customer accounts", "portal for clients and suppliers"],
     ["Sklep internetowy, panel dla klientów i hurtowników", "Konta klientów", "panel dla klientów i hurtowników"],
