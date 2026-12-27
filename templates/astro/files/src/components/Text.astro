@@ -1,0 +1,10 @@
+---
+import { text } from "../design/classes.ts";
+import type { TextProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"p", TextProps>;
+const { look = "body", ...rest } = Astro.props;
+---
+
+<p {...rest} class={text[look]}><slot /></p>

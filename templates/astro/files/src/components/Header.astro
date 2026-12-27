@@ -1,0 +1,30 @@
+---
+import { header } from "../design/classes.ts";
+import type { HeaderProps } from "../design/props.ts";
+
+type Props = HeaderProps;
+const { name, home, current, navigation } = Astro.props;
+---
+
+<header class={header.root}>
+  {navigation && <a href="#main" class={header.skip}>{navigation.skip}</a>}
+  <div class={header.bar}>
+    <a href={home} class={header.name}><bdi>{name}</bdi></a>
+    {
+      navigation && (
+        <nav aria-label={navigation.label} class={header.navigation}>
+          <details class={header.menu}>
+            <summary class={header.button}>{navigation.menu}</summary>
+          </details>
+          <ul role="list" class={header.items}>
+            {navigation.items.map(({ href, label }) => (
+              <li>
+                <a href={href} aria-current={href === current ? "page" : undefined} class={header.item}>{label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+  </div>
+</header>

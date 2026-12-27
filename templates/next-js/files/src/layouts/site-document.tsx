@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
+import { Cluster } from "../components/cluster.tsx";
+import { Header } from "../components/header.tsx";
+import { Section } from "../components/section.tsx";
+import { link } from "../design/classes.ts";
 import "../design/design.css";
 import { languageName, localePath, textDirection } from "../locales.ts";
-import { locales } from "../site.ts";
+import { locales, name } from "../site.ts";
 
 interface Props {
   locale: string;
@@ -15,27 +19,23 @@ export function SiteDocument({ locale, start = false, children }: Props) {
   return (
     <html lang={locale} dir={textDirection(locale)}>
       <body className="flex min-h-dvh flex-col">
-        <main className="mx-auto flex w-full max-w-page grow flex-col justify-center gap-6 px-gutter py-section">{children}</main>
+        <Header name={name} home={localePath(locale)} />
+        <main id="main" className="grow">{children}</main>
         {locales.length > 1 && (
-          <nav className="bg-surface-muted">
-            <ul className="mx-auto flex w-full max-w-page flex-wrap gap-x-6 gap-y-2 px-gutter py-6">
-              {locales.map((other) => (
-                <li key={other}>
-                  {/* Not next/link: another language is another document. */}
-                  <a
-                    className="inline-block py-1 underline underline-offset-link hover:no-underline aria-[current]:font-bold aria-[current]:no-underline"
-                    href={localePath(other)}
-                    hrefLang={other}
-                    lang={other}
-                    dir={textDirection(other)}
-                    aria-current={start && other === locale ? "page" : undefined}
-                  >
-                    {languageName(other)}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          <Section as="footer" tone="muted">
+            <nav>
+              <Cluster as="ul">
+                {locales.map((other) => (
+                  <li key={other}>
+                    {/* Not next/link: another language is another document. */}
+                    <a href={localePath(other)} hrefLang={other} lang={other} dir={textDirection(other)} aria-current={start && other === locale ? "page" : undefined} className={link}>
+                      {languageName(other)}
+                    </a>
+                  </li>
+                ))}
+              </Cluster>
+            </nav>
+          </Section>
         )}
       </body>
     </html>

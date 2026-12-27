@@ -11,7 +11,7 @@
     background-color: var(--color-surface);
     color: var(--color-ink);
     line-height: var(--text-base--line-height);
-    /* A long word breaks instead of leaving its box, also where a card would cut it off unseen. */
+    /* A long word breaks instead of leaving its box. */
     overflow-wrap: anywhere;
   }
 
@@ -32,5 +32,114 @@
 
   ::placeholder {
     color: var(--color-ink-muted);
+  }
+}
+
+/* The arrow of a list that opens, instead of the browser's: that one looks different in each, and touches the edge of a select. */
+@utility chevron {
+  appearance: none;
+  list-style: none;
+  background-image:
+    linear-gradient(45deg, transparent 40%, currentcolor 40% 60%, transparent 60%),
+    linear-gradient(-45deg, transparent 40%, currentcolor 40% 60%, transparent 60%);
+  background-position:
+    right calc(var(--spacing-4) + var(--spacing-chevron)) center,
+    right var(--spacing-4) center;
+  background-repeat: no-repeat;
+  background-size: var(--spacing-chevron) var(--spacing-chevron);
+
+  [open] > & {
+    background-image:
+      linear-gradient(-45deg, transparent 40%, currentcolor 40% 60%, transparent 60%),
+      linear-gradient(45deg, transparent 40%, currentcolor 40% 60%, transparent 60%);
+  }
+  &::-webkit-details-marker {
+    display: none;
+  }
+  /* Not for a part of such a page that is written from left to right, but again for a part of that one. */
+  [dir="rtl"] &:not([dir="ltr"], [dir="rtl"] [dir="ltr"] *),
+  [dir="rtl"] [dir="ltr"] [dir="rtl"] &:not([dir="ltr"]),
+  &[dir="rtl"] {
+    background-position:
+      left var(--spacing-4) center,
+      left calc(var(--spacing-4) + var(--spacing-chevron)) center;
+  }
+}
+
+/* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
+   "fill". The box holds nothing but that picture. It cuts nothing off itself, or the ring of a link with the focus would not be
+   seen. In a column, such as that of a figure, it would grow with a tall picture if it had no least height of its own. */
+@utility cropped {
+  position: relative;
+  min-height: 0;
+
+  * {
+    border-radius: inherit;
+  }
+  > *,
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+/* A text from a CMS or a file: headings, lists, quotes and tables without a class of their own. */
+@utility prose {
+  max-width: var(--container-prose);
+
+  > * + * {
+    margin-block-start: var(--spacing-4);
+  }
+  > * + :is(h2, h3, h4) {
+    margin-block-start: var(--spacing-8);
+  }
+  h2 {
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+  }
+  h3 {
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+  }
+  h4 {
+    font-size: var(--text-lg);
+    line-height: var(--text-lg--line-height);
+  }
+  a {
+    text-decoration: underline;
+    text-underline-offset: var(--text-underline-offset-link);
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  ul,
+  ol {
+    padding-inline-start: var(--spacing-6);
+  }
+  blockquote {
+    border-inline-start: var(--border-width-mark) solid var(--color-line);
+    padding-inline-start: var(--spacing-4);
+  }
+  li + li {
+    margin-block-start: var(--spacing-1);
+  }
+  table {
+    width: 100%;
+  }
+  th,
+  td {
+    border-block-end: 1px solid var(--color-line);
+    padding-block: var(--spacing-2);
+    padding-inline-end: var(--spacing-4);
+    text-align: start;
+    vertical-align: top;
+  }
+  :is(th, td):first-child {
+    min-width: var(--container-cell);
   }
 }

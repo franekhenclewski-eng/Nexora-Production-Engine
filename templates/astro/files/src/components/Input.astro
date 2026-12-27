@@ -1,0 +1,13 @@
+---
+import { field } from "../design/classes.ts";
+import { fieldParts } from "../design/field.ts";
+import type { InputProps } from "../design/props.ts";
+import Field from "./Field.astro";
+import type { Native } from "./native.ts";
+
+type Props = Native<"input", InputProps>;
+const { name, id, label, hint, error, type = "text", ...rest } = Astro.props;
+const parts = fieldParts({ name, id, hint, error }, rest);
+---
+
+<Field {label} {hint} {error} {parts}><input {...parts.control} type={type} class={field.control} /></Field>

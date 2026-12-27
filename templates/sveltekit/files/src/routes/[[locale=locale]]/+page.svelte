@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Heading from "#lib/components/Heading.svelte";
+  import Section from "#lib/components/Section.svelte";
   import { name } from "../../site.ts";
 </script>
 
@@ -6,4 +8,6 @@
   <title>{name}</title>
 </svelte:head>
 
-<h1 class="text-3xl text-balance"><bdi>{name}</bdi></h1>
+<Section>
+  <Heading level={1}><bdi>{name}</bdi></Heading>
+</Section>

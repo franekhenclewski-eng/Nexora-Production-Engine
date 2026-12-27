@@ -83,6 +83,26 @@ describe("checkLinks", () => {
     expect({ external, problems }).toEqual({ external: ["https://example.org/x"], problems: [] });
   });
 
+  it("finds an address that runs code, however it is written, but no picture, file or form of React", async () => {
+    const written = ["javascript:alert(1)", " JavaScript:alert(1)", "java&#9;script&#58;alert(1)", "&#1;javascript:alert(1)", "VBScript:x", "data:text/html,<script>alert(1)</script>", "DATA:Text/HTML;base64,eA==", "data: text/html ,x", "data:application/xhtml+xml,x", "data:text/xml,x", "data:application/xml,x", "data:application/rss+xml,x", "data:application/atom+xml,x", "data:text/xsl,x"];
+    const fine = `<img src="data:image/svg+xml,x"><a href="data:text/csv,a;b" download>x</a><a href="data:text/html-sandboxed,x">x</a><a href="mailto:a@example.org">x</a><a href="tel:+48123">x</a>`;
+    const forReact = `<form action="javascript:throw new Error(&#x27;React form unexpectedly submitted.&#x27;)"></form>`;
+    const { problems } = await check({ "/": `${written.map((href) => `<a href="${href}">x</a>`).join("")}${fine}${forReact}` });
+    expect(problems).toHaveLength(written.length);
+    expect(problems).toEqual(written.map(() => expect.objectContaining({ from: "/", problem: expect.stringMatching("runs code") })));
+  });
+
+  it("finds an address that runs code in a form that sends data, and tries no other address of it", async () => {
+    const html = `<form method="post" action=" javascript:a()"></form><form method="POST" action="/order"><button formaction="java&#9;script:b()">x</button></form>
+      <form action="/search"><button formaction="data:text/html,c" formmethod="post">x</button></form>
+      <form method="dialog" action="javascript:d()"><button formaction="javascript:e()">x</button></form>
+      <form method="post" action="javascript:throw new Error(&#x27;React form unexpectedly submitted.&#x27;)"></form>
+      <form method="post" action="https://example.org/pay"><button formaction="http://">x</button></form>`;
+    const { external, problems } = await check({ "/": html, "/search": "" });
+    expect(external).toEqual([]);
+    expect(problems).toEqual(["javascript:a()", "java\tscript:b()", "data:text/html,c"].map((to) => ({ from: "/", to, problem: expect.stringMatching("runs code") })));
+  });
+
   it("follows a page that only sends its visitors on, but does not count it as a page", async () => {
     const report = await check({ "/": `<a href="/old/">x</a>`, "/old/": `<meta http-equiv="refresh" content="0;url=/new/">` });
     expect(report.pages).toEqual(["/"]);

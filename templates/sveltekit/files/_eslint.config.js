@@ -14,4 +14,9 @@ export default defineConfig(
     // `npm run types` finds unknown names, and it knows those of the browser.
     rules: { "no-undef": "off" },
   },
+  {
+    // A component gets a finished address: the page that names it calls resolve(). The check "links" follows each one.
+    files: ["src/lib/components/*.svelte"],
+    rules: { "svelte/no-navigation-without-resolve": ["error", { ignoreLinks: true }] },
+  },
 );

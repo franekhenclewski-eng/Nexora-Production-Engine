@@ -1,0 +1,10 @@
+---
+import { cluster } from "../design/classes.ts";
+import type { StackProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"div", Pick<StackProps, "as">>;
+const { as: Tag = "div", ...rest } = Astro.props;
+---
+
+<Tag role={Tag === "div" ? undefined : "list"} {...rest} class={cluster}><slot /></Tag>

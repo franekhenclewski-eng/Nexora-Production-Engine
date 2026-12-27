@@ -1,0 +1,11 @@
+---
+import { heading } from "../design/classes.ts";
+import type { HeadingProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"h1", HeadingProps>;
+const { level, ...rest } = Astro.props;
+const Tag = `h${level}` as const;
+---
+
+<Tag {...rest} class={heading[level]}><slot /></Tag>

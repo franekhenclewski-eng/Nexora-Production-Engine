@@ -48,6 +48,13 @@ export const MAX_ADDRESSES = 5000;
 /** Browsers give up after 20. */
 const MAX_REDIRECTS = 20;
 const TIMEOUT_S = 30;
+/**
+ * What a browser would run, or once did, instead of opening a page: also a page in the address itself, even one to download, which
+ * belongs in a file. An SVG can run code in a frame too, but is left out, as it is a usual picture.
+ */
+const CODE = /^(?:javascript|vbscript):|^data:\s*(?:text\/(?:html|xml|xsl)|application\/(?:xml|(?:xhtml|rss|atom)\+xml))\s*[;,]/i;
+/** What React writes for a form that only its code can send. It is no link. */
+const FORM_OF_REACT = "javascript:throw new Error('React form unexpectedly submitted.')";
 
 const THIS_COMPUTER = /^(?:(?:.+\.)?localhost\.?|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$/;
 
@@ -90,6 +97,9 @@ export async function checkLinks({ origin, pages }: Site, load = loadResource): 
     if (!target) return "not a valid address";
     if (unknown && target.origin !== origin) return "no such page, but sent on to another site, not answered with status 404";
     if (target.origin !== origin) {
+      if (CODE.test(target.href) && target.href !== FORM_OF_REACT) {
+        return "an address that runs code and leads nowhere; does it come from a CMS or a visitor, and unchecked?";
+      }
       if (!/^https?:$/.test(target.protocol)) return undefined;
       if (THIS_COMPUTER.test(target.hostname)) {
         return "an address of this computer, which no visitor can open; the server may have made it from the address of the request";
@@ -189,7 +199,7 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
         around = attributes.get("method") ?? "get";
         const [id, action] = [attributes.get("id"), attributes.get("action")];
         if (id !== undefined && !forms.has(id)) forms.set(id, around);
-        if (action !== undefined && asksForPage(around)) references.push(action.trim());
+        if (action !== undefined && isLink(action, around)) references.push(action.trim());
       }
       const action = attributes.get("formaction");
       if (action !== undefined) buttons.push({ action: action.trim(), form: attributes.get("form"), method: attributes.get("formmethod"), around });
@@ -215,17 +225,17 @@ export function readPage(html: string): Omit<Resource, "status" | "failure"> {
   for (const { action, form, method, around } of buttons) {
     const ofForm = form === undefined ? around : forms.get(form);
     // A button without a form does nothing.
-    if (ofForm !== undefined && asksForPage(method ?? ofForm)) references.push(action);
+    if (ofForm !== undefined && isLink(action, method ?? ofForm)) references.push(action);
   }
   return { references, ids, base, redirect };
 }
 
 /**
  * A form that only asks for a page is a link: the page has to answer without the fields too, as when somebody opens its
- * address. A form that sends data is not tried out.
+ * address. A form that sends data is not tried out, but code in its address would run all the same.
  */
-function asksForPage(method: string): boolean {
-  return !/^(?:post|dialog)$/i.test(method);
+function isLink(action: string, method: string): boolean {
+  return /^post$/i.test(method) ? CODE.test(URL.parse(action)?.href ?? "") : !/^dialog$/i.test(method);
 }
 
 /** Reads `5; url=/next/`: the whole seconds to wait (a browser takes 0.9 for 0) and the address, also in quotes or without "url=". */

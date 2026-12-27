@@ -87,7 +87,9 @@ await check(
     const { checkLinks } = await import("./links.ts");
     const links = await checkLinks(site);
     pages = links.pages;
-    const problems = links.problems.map(({ from, to, problem }) => `${from}: ${to} (${problem})`);
+    // An address can hold a whole page. The end of the line, which says what is wrong, has to stay.
+    const short = (address: string): string => (address.length > 200 ? `${address.slice(0, 200)}…` : address);
+    const problems = links.problems.map(({ from, to, problem }) => `${short(from)}: ${short(to)} (${problem})`);
     return { passed: problems.length === 0, details: [...problems, ...links.external.map((url) => `Not opened: ${url}`)] };
   },
   ["build"],
@@ -98,7 +100,7 @@ await check(
     if (!site) throw new Error("The built site did not start, so no page was measured.");
     if (pages.length === 0) throw new Error("No page was found, so none was measured.");
     const { checkPages } = await import("./responsive.ts");
-    const problems = await checkPages(site.origin, pages);
+    const problems = await checkPages(site.origin, pages, true);
     return { passed: problems.length === 0, details: problems };
   },
   ["build"],

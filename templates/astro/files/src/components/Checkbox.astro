@@ -1,0 +1,19 @@
+---
+import { field, text } from "../design/classes.ts";
+import { fieldParts } from "../design/field.ts";
+import type { CheckboxProps } from "../design/props.ts";
+import type { Native } from "./native.ts";
+
+type Props = Native<"input", CheckboxProps>;
+const { name, id, hint, error, ...rest } = Astro.props;
+const parts = fieldParts({ name, id, hint, error }, rest);
+---
+
+<div class={field.choice}>
+  <input {...parts.control} type="checkbox" class={field.checkbox} />
+  <div class={field.root}>
+    <label for={parts.control.id}><slot /></label>
+    {hint && <p id={parts.hint} class={text.note}>{hint}</p>}
+    {error && <p id={parts.error} class={field.error}>{error}</p>}
+  </div>
+</div>
