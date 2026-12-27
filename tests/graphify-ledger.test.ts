@@ -1651,22 +1651,20 @@ describe("graphify-triage CLI", () => {
 // Each test spawns check:policy (and its yaml child) several times: under the full parallel suite that took
 // longer than the default 5 s once, so this suite gets an explicit limit.
 describe("check:policy keeps NEXORA-OP-1 §11 in place", { timeout: 30_000 }, () => {
-  /** Every copy of the running test: a test makes several, and one left behind takes megabytes of the temp directory. */
-  const copies: string[] = [];
-  afterEach(() => {
-    for (const copy of copies.splice(0)) rmSync(copy, { recursive: true, force: true });
-  });
-
+  /** Each run removes its own copy: a test makes several, and all of them at its end took longer than a hook may on a busy disk. */
   function runPolicyAfter(
     edit: (root: string) => void,
     env: NodeJS.ProcessEnv = process.env,
   ): { status: number | null; output: string } {
     const dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
-    copies.push(dir);
-    cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) && !/[\\/]\.claude[\\/]worktrees$/.test(src) });
-    edit(dir);
-    const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), dir], { encoding: "utf8", env });
-    return { status: result.status, output: result.stdout + result.stderr };
+    try {
+      cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src) && !/[\\/]\.claude[\\/]worktrees$/.test(src) });
+      edit(dir);
+      const result = spawnSync(process.execPath, [join(ROOT, "scripts/check-policy.mjs"), dir], { encoding: "utf8", env });
+      return { status: result.status, output: result.stdout + result.stderr };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   it("ignores nested checkouts (.claude/worktrees/, or a directory with its own .git), but not a plain copy", () => {
