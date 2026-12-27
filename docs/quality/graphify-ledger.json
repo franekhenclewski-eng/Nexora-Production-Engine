@@ -5987,12 +5987,215 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "groupFolders takes the place of the controller from /proc/self/mountinfo, for the quota and for the memory, and the usual path only where the system does not say. The trial for it showed one more thing: a program that ends within the second was not counted, so allowedShare also takes how often the system held the group back (nr_throttled in cpu.stat).",
       "evidence": [
         "test:tests/machine-load.test.ts › knows how many cores the session may use: a quota where version 1 keeps two controllers in one place",
         "test:tests/machine-load.test.ts › knows how often the system held the container back because its quota was used up"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0204",
+      "title": "A minimum-order note is excused by price or terms wording anywhere in the feature, not only in its own clause",
+      "aliases": [],
+      "graphifyKeys": [
+        "cdecd9a98cf1724446a120887632c6568f50c7fb7f5d1b1ed7fcbe076706c3d6"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009284"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "A page excuses a minimum order only when it is named in the same clause, or is the whole of another one; the delivery beside it no longer does.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0204 Minimum order value check. Free shipping over 50 zl is asked about",
+        "test:tests/regressions-graphify.test.ts › GF-0204 must not regress: Price list, minimum order of 20 pieces is a page"
+      ]
+    },
+    {
+      "id": "GF-0205",
+      "title": "'Catalog generation' in US spelling is not recognised because the pattern 'catalogue?' requires the 'ue' ending",
+      "aliases": [],
+      "graphifyKeys": [
+        "c1365e9f660560ab35654dcf33ead06e51821a0227844b69d51a46370a51c334"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009296"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The pattern takes \"catalog\" and \"catalogue\".",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0205 Catalog generation"
+      ]
+    },
+    {
+      "id": "GF-0206",
+      "title": "GOODS_FILTER lookbehind has no word boundary, so words ending in 'air' or 'oil' suppress filter matches",
+      "aliases": [],
+      "graphifyKeys": [
+        "5ab65f1f305e2f8a88a35a447965ce937b6c73fea59e2de3c2d9110b611b5b6a"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009302"
+      ],
+      "file": "src/analysis/features.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Only a whole word before the filter names goods (\"air filter\"), not the end of one (\"repair filter\").",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0206 Repair filter products keeps the filter",
+        "test:tests/regressions-graphify.test.ts › GF-0206 must not regress: Air filter products are goods"
+      ]
+    },
+    {
+      "id": "GF-0207",
+      "title": "\"Taxi company\" is classed as an accountant because the term \"tax\" matches the start of \"taxi\", so the taxi trade is never reached",
+      "aliases": [],
+      "graphifyKeys": [
+        "9a31c6f3f23b12483b4e0f0361ea6cb3397daa63984d90fb23200f2a08617b53"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009307"
+      ],
+      "file": "src/knowledge/industries.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The reading of the pattern is wrong: a term without a star is a whole word, with at most a plural ending, and only a term with a star takes what follows. \"Taxi company\" is read as the practical taxi trade and \"Petrol station\" as no pet shop, before and after the review; a test holds it now. Graphify's gate for this review (review_status for PR #38 at c7b9251): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0207 Taxi company is a practical trade",
+        "test:tests/regressions-graphify.test.ts › GF-0207 Petrol station is a practical trade",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009307"
+      ]
+    },
+    {
+      "id": "GF-0208",
+      "title": "Web apps whose names start with words like \"sitemap\", \"pagination\" or \"designation\" are misclassified as marketing sites",
+      "aliases": [],
+      "graphifyKeys": [
+        "54e9bc52b7a8d0dad39bb62cea9af636b8eb4c6886dd4ba3edbf8253cad25d64"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009309"
+      ],
+      "file": "src/analysis/classify.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "Only a whole word after an application or a forum tells a firm or a page: \"Web app sitemap generator\" is an application.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0208 Web app sitemap generator is an application",
+        "test:tests/regressions-graphify.test.ts › GF-0208 must not regress: Web app design agency is a site"
+      ]
+    },
+    {
+      "id": "GF-0209",
+      "title": "Custom features saying they do not collect personal data are flagged as collecting it",
+      "aliases": [],
+      "graphifyKeys": [
+        "254c04e6e519b37277408a2a463125c11af2129b8c7280aa27b8688a75b248e0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009311"
+      ],
+      "file": "src/knowledge/capabilities.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "A feature that rules out personal data collects none, unless it hands something else in or refuses only a use of the data.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0209 Statistics without personal data",
+        "test:tests/regressions-graphify.test.ts › GF-0209 must not regress: We do not sell personal data may collect it"
+      ]
+    },
+    {
+      "id": "GF-0210",
+      "title": "Age checks phrased with plural \"ages\" after \"customers\" or \"buyers\" are not recognised",
+      "aliases": [],
+      "graphifyKeys": [
+        "6c444ab20cb4dc4dd678827a0322ff596b3a835ab18df2e7450c0b8fc42c2652"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066009315"
+      ],
+      "file": "src/analysis/unplanned.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "c7b9251d6e597bbd74864628ecf59d8cc7b1757128bd820774fbbf3845ebf00c"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The age check takes \"age\" and \"ages\", also of buyers and customers in the plural.",
+      "evidence": [
+        "test:tests/regressions-graphify.test.ts › GF-0210 Check customers ages at checkout",
+        "test:tests/regressions-graphify.test.ts › GF-0210 must not regress: ages alone are no check"
       ]
     }
   ]
