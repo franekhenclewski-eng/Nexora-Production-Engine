@@ -306,9 +306,10 @@ describe("what else names the scaffolds", () => {
 
   // The elements that a component writes, and other pictures. PLAIN holds what is plain HTML in a page, too.
   // A class on any other element would rebuild a component, such as Section, Grid or Text. So would attributes that nobody
-  // sees here, handed on together, and a link or a picture taken from the framework itself. This is a search in the text: an
-  // element whose name a page puts together in a variable is not found.
-  const OWN = /(<(?:a|article|button|details|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svelte:element|svg|textarea|video)\b|<[a-z][^<>]*\{\s*\.\.\.|\b(?:(?:class|style):[\w-]+|(?:class(?:Name)?|style)\s*=\s*)[^\s>]*|\{\s*(?:class(?:Name)?|style)\s*\}|["'](?:next\/(?:link|image)|astro:assets)["'])/;
+  // sees here, handed on together, and a link or a picture taken from the framework itself. This is a search in the text, which knows
+  // the usual ways to write these: it misses, for one, an element whose name stands in a variable, and attributes handed on
+  // after a comparison in the same tag.
+  const OWN = /(<(?:a|article|button|details|enhanced:img|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svelte:element|svg|textarea|video)\b|<[a-z](?:=>|[^<>])*\{\s*\.\.\.|\b(?:(?:class|style):[\w-]+|(?:class(?:Name)?|style)\s*=\s*)[^\s>]*|\{\s*(?:class(?:Name)?|style)\s*\}|["'](?:next\/(?:link|image)|astro:assets)["'])/;
   const PLAIN = ["bdi", "div", "li", "main", "nav", "p", "span", "ul"];
   /** What Astro and Svelte read themselves: the code of a component and the place of its content. */
   const SYNTAX = ["script", "slot"];
@@ -350,9 +351,10 @@ describe("what else names the scaffolds", () => {
     expect(own("<nav><form><label>Name</label><select><option>A</option></select></form></nav>")).toEqual(["<label", "<select", "<option"]);
   });
 
-  it("GF-0217 a class or a style is found in every way to write it", () => {
+  it("GF-0217 a class or a style is found in each of the usual ways to write it", () => {
     expect(own('<div className = "custom"><p style\n= {look}><p {style}><p { className }>')).toEqual(['className = "custom"', "style\n= {look}", "{style}", "{ className }"]);
     expect(own('import NextLink from "next/link"; import { Image } from "astro:assets"; <p id="a" {...rest}>')).toEqual(['"next/link"', '"astro:assets"', '<p id="a" {...']);
+    expect(own('<p onclick={() => go()} {...rest}><enhanced:img src="./a.jpg" alt=""><Card {...item} />')).toEqual(["<p onclick={() => go()} {...", "<enhanced:img"]);
   });
 
   it("GF-0215 the element that holds the page of SvelteKit may stand on lines of its own", () => {

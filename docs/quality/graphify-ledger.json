@@ -6395,9 +6395,9 @@
       "lastSeenAt": "2026-12-27",
       "rootCauseCategory": "test-infrastructure",
       "severityLevel": "low",
-      "resolution": "White space may stand around the equals sign. The search also finds the short forms {style} and {className}, attributes that an element hands on together, and a link or a picture imported from Next.js or Astro itself. It stays a search in the text, and its comment says what it does not find: an element whose name a page puts together in a variable.",
+      "resolution": "White space may stand around the equals sign. The search also finds the short forms {style} and {className}, attributes that an element hands on together, and a link or a picture taken from the framework itself. It stays a search in the text that knows the usual ways to write these, and its comment names two that it misses.",
       "evidence": [
-        "test:tests/scaffolds.test.ts › GF-0217 a class or a style is found in every way to write it",
+        "test:tests/scaffolds.test.ts › GF-0217 a class or a style is found in each of the usual ways to write it",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066992619"
       ]
     }
