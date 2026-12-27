@@ -151,9 +151,9 @@ describe("a plan for every trade", () => {
       const plan = planOf({ industry });
       expect(plan.design.character, industry).toBe("calm");
       expect(gapOf(plan, "industry-requirements"), industry).toBeUndefined();
-      const line = renderPlanMarkdown(plan).split("\n").find((text) => text.startsWith("**Not read in the brief:**"));
+      const line = renderPlanMarkdown(plan).split("\n").find((text) => text.startsWith("**The plan asks nothing about:**"));
       for (const topic of ALL_TOPICS) expect(line, topic).toContain(topicText(topic).replace(/ \(.*$/, ""));
-      expect(line, industry).toContain("food; data about health in forms. The plan takes it that none of these applies.");
+      expect(line, industry).toContain("food; data about health in forms. It takes it that none of these applies.");
       expect(gapOf(plan, "design-character")?.assumption, industry).toContain("for the kind of site (marketing-site)");
     }
   });

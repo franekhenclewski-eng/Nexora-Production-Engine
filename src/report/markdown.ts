@@ -323,8 +323,8 @@ export function renderPlanMarkdown(plan: ProjectPlan): string {
   const unread = unreadTopics(plan.gaps);
   if (unread.length > 0) {
     lines.push(
-      `**Not read in the brief:** ${unread.join("; ")}. The plan takes it that none of these applies. If one does, it has to be named in ` +
-        "`business.industry` or `project.purpose`, because it changes what the website may publish, sell and collect.",
+      `**The plan asks nothing about:** ${unread.join("; ")}. It takes it that none of these applies. If one does, it has to be settled ` +
+        "with the client first, because it changes what the website may publish, sell and collect.",
       "",
     );
   }

@@ -263,8 +263,6 @@ describe("a purpose that is an application or a forum", () => {
   });
 
   it.each<[string, Reading]>([
-    ["Member profiles", ["user-accounts"]],
-    ["Profile członków", ["user-accounts"]],
     ["Private messages", ["user-accounts"]],
     ["Prywatne wiadomości między członkami", ["user-accounts"]],
     ["Role-based access", ["user-accounts"]],
@@ -624,9 +622,7 @@ describe("an age check beside the basket is asked about", () => {
 describe("paid access, dues and offerings need a payment provider", () => {
   it.each([
     "Premium subscription",
-    "Paid access to courses",
     "Paid job listings",
-    "Płatny dostęp do kursów",
     "Płatne ogłoszenia",
     "Płatne wyróżnienie oferty",
     "Ofiara online",
@@ -640,8 +636,6 @@ describe("paid access, dues and offerings need a payment provider", () => {
     "Opłacanie składek online",
     "Paid content for subscribers",
     "Płatne treści dla czytelników",
-    "Płatny dostęp do strefy premium",
-    "Paid access to the gym's online classes",
   ])("payments: %s", (source) => {
     expect(reading(source)).toEqual(["payments"]);
   });
@@ -828,16 +822,9 @@ describe("second reading: the words beside the one that decides", () => {
   });
 
   it.each([
-    "Paid access",
-    "Paid access for subscribers",
-    "Paid access to our recipes",
-    "Paid access to courses and webinars",
-    "Płatny dostęp do bazy danych",
-    "Płatny dostęp do biblioteki nagrań",
-    "Płatny dostęp do numerów archiwalnych",
     "Darowizny pieniężne i rzeczowe online",
     "Płatne ogłoszenia online",
-  ])("paid access to what a website holds is one: %s", (source) => {
+  ])("money and notices online are paid there: %s", (source) => {
     expect(reading(source)).toEqual(["payments"]);
   });
 
@@ -860,15 +847,11 @@ describe("second reading: the words beside the one that decides", () => {
   });
 
   it.each([
-    "Member profiles for our community",
-    "Member profiles with photos",
-    "Public member profiles",
-    "Profile członków i forum",
     "Customer portal",
     "Links to partner portals and a client portal",
     "Link to our customer portal and user login",
     "Panel klienta z linkiem do faktur",
-  ])("the profiles of members of the site, and its own portal, need them: %s", (source) => {
+  ])("its own portal needs them: %s", (source) => {
     expect(reading(source)).toEqual(["user-accounts"]);
   });
 
@@ -977,23 +960,48 @@ const expectReading = (source: string, expected: Reading): void => {
 };
 
 describe("what is paid for, and where", () => {
-  it.each<[string, Capability[]]>([
-    ["Paid access to case studies", ["payments"]],
-    ["Paid access to our photo gallery", ["gallery", "payments"]],
-    ["Płatny dostęp do galerii zdjęć ślubnych", ["gallery", "payments"]],
-    ["Paid access to practice tests", ["payments"]],
-    ["Paid access to a private Discord group", ["payments"]],
-    ["Płatny dostęp do opinii ekspertów", ["payments"]],
-    ["Płatny dostęp do e-gazety", ["payments"]],
-    ["Płatny dostęp do strefy ucznia", ["payments"]],
-    // The first letters of a castle, and a place that only says what kind of thing is meant
-    ["Płatny dostęp do zamkniętej strefy", ["payments"]],
-    ["Płatny dostęp do zamkniętych treści", ["payments"]],
-    ["Paid access to garden design guides", ["payments"]],
-    ["Paid access to gym plans", ["payments"]],
-    ["Paid access to the museum archive", ["payments"]],
-    ["Paid access to the beach and to our online guides", ["payments"]],
-  ])("paid access is a payment, whatever it leads to: %s", expectReading);
+  // A gate and a website both sell access, and no list of places tells them apart. The plan asks, and waits for nobody.
+  it.each([
+    "Paid access",
+    "Paid access for subscribers",
+    "Paid access to a private Discord group",
+    "Paid access to case studies",
+    "Paid access to courses",
+    "Paid access to courses and webinars",
+    "Paid access to courses, no price list",
+    "Paid access to garden design guides",
+    "Paid access to gym plans",
+    "Paid access to our photo gallery",
+    "Paid access to our recipes",
+    "Paid access to practice tests",
+    "Paid access to the beach and to our online guides",
+    "Paid access to the changing rooms",
+    "Paid access to the climbing wall",
+    "Paid access to the gym's online classes",
+    "Paid access to the museum archive",
+    "Paid access to the sauna, pay at the reception, not online",
+    "Paid access to training plans",
+    "Płatny dostęp do bazy danych",
+    "Płatny dostęp do biblioteki nagrań",
+    "Płatny dostęp do e-gazety",
+    "Płatny dostęp do galerii zdjęć ślubnych",
+    "Płatny dostęp do kursów",
+    "Płatny dostęp do kursów, cennik na osobnej stronie",
+    "Płatny dostęp do numerów archiwalnych",
+    "Płatny dostęp do opinii ekspertów",
+    "Płatny dostęp do plaży",
+    "Płatny dostęp do siłowni online",
+    "Płatny dostęp do strefy premium",
+    "Płatny dostęp do strefy ucznia",
+    "Płatny dostęp do tarasu widokowego",
+    "Płatny dostęp do zamkniętej strefy",
+    "Płatny dostęp do zamkniętych treści",
+  ])("paid access is asked about, not taken for an online payment: %s", (source) => {
+    const plan = planOf("Website of the company", [source, "Contact form"]);
+    expect(plan.profile.capabilities).not.toContain("payments");
+    expect(plan.readiness).toBe("ready-with-assumptions");
+    expect(plan.gaps.find((gap) => gap.id === "payment-unplanned")?.question).toContain(`"${source}"`);
+  });
 
   it.each<[string, Reading]>([
     ["Płatny dostęp do sauny, oferta dla grup", "page"],
@@ -1002,7 +1010,6 @@ describe("what is paid for, and where", () => {
     ["Paid access to the swimming pool, lessons for children", "custom"],
     ["Paid access to the pool and swimming lessons", "custom"],
     ["Płatny dostęp do basenu, kursy pływania", "custom"],
-    ["Paid access to the sauna, pay at the reception, not online", "page"],
   ])("the gate of a place is none, whatever else the feature names: %s", expectReading);
 
   it.each<[string, Reading]>([
@@ -1010,8 +1017,7 @@ describe("what is paid for, and where", () => {
     ["Płatny dostęp do zamkniętego parkingu", "custom"],
     ["Paid access to our private fishing lake", "custom"],
     ["Paid access to the garden", "custom"],
-    ["Płatny dostęp do siłowni online", ["payments"]],
-  ])("a place, and the same place online: %s", expectReading);
+  ])("the gate of a place alone: %s", expectReading);
 
   it.each<[string, Reading]>([
     ["Paid content labelled as premium", ["payments"]],
@@ -1052,9 +1058,6 @@ describe("what is paid for, and where", () => {
   it.each<[string, Reading]>([
     ["Płatne ogłoszenia, cennik", ["payments"]],
     ["Paid listings with a price list", ["payments"]],
-    ["Płatny dostęp do kursów, cennik na osobnej stronie", ["payments"]],
-    ["Paid access to courses, no price list", ["payments"]],
-    ["Paid access to training plans", ["payments"]],
     ["Paid membership, price list", ["payments", "user-accounts"]],
     ["Paid membership and a price list", ["payments", "user-accounts"]],
     ["Płatne członkostwo, bez cennika", ["payments", "user-accounts"]],
@@ -1070,6 +1073,24 @@ describe("what is paid for, and where", () => {
 });
 
 describe("paid at the place, or on the website", () => {
+  it.each<[string, Reading]>([
+    ["Payment on site and online booking", ["booking"]],
+    ["Płatność na miejscu i internetowa rezerwacja", ["booking"]],
+    ["Pay in person and online catalogue", "page"],
+    ["Płatność na miejscu i internetowy cennik", "page"],
+    ["Payment on site and information on our website", "page"],
+    ["Payment on site and online in advance", ["payments"]],
+    ["Płatność na miejscu i online przy rezerwacji", ["booking", "payments"]],
+    ["Płatność na miejscu i online przed wizytą", ["booking", "payments"]],
+  ])("online after \"and\" is a way to pay, or describes the next thing: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Membership fees paid once a year", "page"],
+    ["Membership fees paid monthly at the club", "page"],
+    ["Membership is paid yearly by bank transfer", ["user-accounts"]],
+    ["Membership paid online", ["payments", "user-accounts"]],
+  ])("a membership that is paid, and where: %s", expectReading);
+
   it.each([
     "Płatność w gabinecie lub teleporada online",
     "Płatność w gabinecie albo spotkanie online",
@@ -1140,22 +1161,38 @@ describe("paid at the place, or on the website", () => {
 });
 
 describe("whose accounts", () => {
+  // The members of a choir log in to nothing, those of a gym do, and no list tells them apart. The plan asks about each.
   it.each([
-    "Profile członków publiczne",
-    "Profile członków chronione hasłem",
-    "Profile członków tworzone przez użytkowników",
-    "Profile członków zarejestrowanych na stronie",
-    "Profil członka siłowni z historią wejść",
-    "Profil członka programu lojalnościowego",
+    "Club member profile with visit history",
+    "Katalog profili członków",
     "Member profile of the loyalty programme",
+    "Member profiles",
+    "Member profiles for our community",
     "Member profiles of our clients with orders",
     "Member profiles of registered users",
+    "Member profiles with photos",
+    "Member profiles, about us page",
     "Members' profiles",
-    "Katalog profili członków",
+    "Profil członka klubu fitness z historią wejść",
+    "Profil członka programu lojalnościowego",
+    "Profil członka siłowni z historią wejść",
+    "Profile członków",
+    "Profile członków chronione hasłem",
+    "Profile członków i forum",
+    "Profile członków i strona o nas",
+    "Profile członków publiczne",
+    "Profile członków tworzone przez użytkowników",
+    "Profile członków zarejestrowanych na stronie",
+    "Public member profiles",
+  ])("profiles of members are asked about, not taken for accounts: %s", (source) => {
+    const plan = planOf("Website of the company", [source, "Contact form"]);
+    expect([plan.profile.capabilities.includes("user-accounts"), plan.classification.type]).toEqual([false, "marketing-site"]);
+    expect(plan.gaps.some((gap) => gap.question.includes(`"${source}"`))).toBe(true);
+  });
+
+  it.each([
     // Another part of the feature that names a network, the firm or its CMS
     "Private messages between users, link to our Facebook page",
-    "Member profiles, about us page",
-    "Profile członków i strona o nas",
     "Cennik tylko dla zarejestrowanych",
     "Logged-in customers see their prices",
   ])("user-accounts: %s", (source) => {
@@ -1169,6 +1206,8 @@ describe("whose accounts", () => {
   it.each([
     "Cennik dla wszystkich, nie tylko dla zalogowanych",
     "Cennik nie tylko dla zarejestrowanych",
+    "Cennik dla wszystkich, nie tylko zalogowanych klientów",
+    "Prices for everyone, not only logged in customers",
     "Price list for everyone, not only for registered customers",
     "Price list not only for logged in users",
   ])("what everybody sees needs none: %s", (source) => {
@@ -1182,11 +1221,20 @@ describe("whose accounts", () => {
     ["CMS with user roles", ["cms"]],
     ["Ceny dla wszystkich zalogowanych", ["user-accounts"]],
     ["Price list not only for logged in users but also a customer account", ["user-accounts"]],
+    ["Not only log in but also order history", ["user-accounts"]],
+    ["Nie tylko logowanie, ale też historia zamówień", ["user-accounts"]],
     ["Without a member portal", "excluded"],
   ])("still: %s", expectReading);
 });
 
 describe("what a sign-up opens", () => {
+  it.each<[string, Reading]>([
+    ["Watch the video and sign up for classes", ["booking"]],
+    ["Obejrzyj film i zapisz się na zajęcia", ["booking"]],
+    ["Sign up and watch lessons and classes", ["user-accounts"]],
+    ["Zapisz się i oglądaj treningi i lekcje", ["user-accounts"]],
+  ])("a sign-up behind what is watched, and before it: %s", expectReading);
+
   it.each([
     "Sign up for public consultations",
     "Zapisz się na konsultacje publiczne",
@@ -1416,8 +1464,6 @@ describe("the form, the club and the review site that a feature names", () => {
   ])("a sign-up through a form: %s", expectReading);
 
   it.each<[string, Reading]>([
-    ["Profil członka klubu fitness z historią wejść", ["user-accounts"]],
-    ["Club member profile with visit history", ["user-accounts"]],
     ["Profile członków klubu", "custom"],
     ["Member profiles of the club", "custom"],
     ["Board member profiles", "custom"],

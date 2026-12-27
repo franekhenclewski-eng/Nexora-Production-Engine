@@ -368,4 +368,16 @@ describe("a function beside what a feature was read as", () => {
   it.each(["Blog, news from the shop", "Online shop with orders by customers", "Sklep internetowy i zamówienia", "Contact form and map"])("%s asks nothing more", (feature) => {
     expect(gapOf(planOf([feature]), "feature-parts-unplanned")?.question ?? "").not.toMatch(/order|zamów|news|map/i);
   });
+
+  it.each([
+    [["Galeria i porównywarka ofert", "Porównywarka ofert"], undefined],
+    [["Blog, customers can add reviews", "Customers can add reviews"], undefined],
+    // A page is not planned by a function that has its name in it.
+    [["Photo gallery and offer", "Offer comparison tool"], "offer"],
+    [["Photo gallery and reviews", "Customers can add reviews"], "reviews"],
+  ])("%j: a function of its own is planned, a page of that name is not", (features, part) => {
+    const question = gapOf(planOf(features), "feature-parts-unplanned")?.question;
+    if (part === undefined) expect(question).toBeUndefined();
+    else expect(question).toContain(part);
+  });
 });

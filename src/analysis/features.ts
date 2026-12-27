@@ -324,31 +324,6 @@ const IN_KIND_TERMS = [
   "czas*",
 ] as const;
 
-/** What visitors do with one another or as members of one site: it needs accounts, though no login is named. */
-const MEMBER_PROFILE_TERMS = ["member profile*", "members profile*", "members' profile*", "members’ profile*", "profil czlonka", "profile czlonkow", "profili czlonkow"] as const;
-/**
- * Whose members log in to nothing ("Board member profiles", "Profile członków chóru"). A club is none of them: its members
- * are customers as often ("Profil członka klubu fitness z historią wejść").
- */
-const STAFF_TERMS = [
-  ...["team", "staff", "board", "crew", "faculty", "committee", "council", "band"],
-  ...["zespol*", "zarzad*", "rady", "zalogi", "kadry", "komitetu"],
-  ...["squad", "troupe", "trio", "quartet", "choir", "orchestra", "ensemble", "cast", "guild", "chamber", "association", "society", "cooperative", "party", "union", "firm", "family", "parliament"],
-  ...["choru", "orkiestry", "kapeli", "obsady", "cechu", "izby", "stowarzyszenia", "towarzystwa", "spoldzielni", "partii", "zwiazku", "kancelarii", "rodziny", "parlamentu"],
-] as const;
-/**
- * Profiles told with whose members they are ("Profile członków drużyny piłkarskiej", "Member profiles of the jazz trio"):
- * no list names every kind of group, so what stands behind the words decides, unless the members do something there. A
- * Polish word in "-e" describes the profiles ("publiczne", "tworzone przez ..."), and one profile ("Profil członka
- * siłowni") is that of a customer.
- */
-const PROFILES_OF =
-  /(?<![a-z])(?:member profiles (?:of|from) |profil[ei] czlonkow (?!(?:[a-z]*e|z|i|oraz|lub|albo|w|na|do|dla|po|od|przez|online|strony)(?![a-z])))[a-z]/;
-const PROFILE_USE_TERMS = [
-  ...["edit*", "own", "log in", "login", "logged in", "sign in", "message*", "messaging", "chat*", "communit*", "dating", "match", "matching", "social network*", "network", "platform*", "portal*", "app", "forum", "account*"],
-  ...["edyt*", "edycj*", "wlasn*", "logowan*", "zalogow*", "wiadomosc*", "czat*", "spoleczno*", "randk*", "serwis*", "platform*", "aplikacj*", "konto", "konta"],
-  ...["user", "client", "customer", "registered", "uzytkownik*", "klient*", "zarejestrowan*"],
-] as const;
 /** Plural only: "Send us a private message" is a way to get in touch. */
 const PRIVATE_MESSAGE_TERMS = ["private messages", "private messaging", "prywatne wiadomosci", "prywatnych wiadomosci", "wiadomosci prywatne"] as const;
 const ROLE_TERMS = [
@@ -363,34 +338,14 @@ const ROLE_TERMS = [
 /** Something sold on the site that is no product and no subscription box. In a price list it is a page. */
 const PAID_ACCESS_TERMS = [
   "premium subscription*",
-  "paid access",
   "paid content",
   "paid listing*",
   "paid job listing*",
   "paid job post*",
   // No "paid job offer*": a recruiter's jobs are paid.
   "paid job ad*",
-  // No stem "platn* dostep*": it would also match "Płatności dostępne w ...".
-  ...["platny", "platnego", "platnym"].map((paid) => `${paid} dostep*`),
   ...["platne", "platnych"].flatMap((paid) => [`${paid} ogloszen*`, `${paid} wyroznien*`, `${paid} tresci`]),
 ] as const;
-/** Words of an English place name before its last one ("the indoor climbing wall"); a virtual gym has no gate. */
-const PLACE_NAME = "(?:(?!(?:of|for|from|with|and|or|in|at|on|about|to|online|digital|virtual)(?![a-z]))[a-z]+ ){0,4}";
-/**
- * Paid entry through a gate ("Płatny dostęp do plaży", "Paid access to the pool"), which is paid there. Only a place named
- * directly behind the words counts, and in English only as the last noun ("the pool", not "pool plans"). Whatever else is
- * named may be held by the website, so it stays a payment and the plan asks about it.
- */
-const PAID_ENTRY = new RegExp(
-  "(?<![a-z])(?:platn(?:y|ego|ym) dostep[a-z]* do (?:[a-z]+(?:ego|ej|ych) )?" +
-    "(?:(?:plaz|parking|basen|saun|kort|lowisk|jezior|toalet|pryszni|silowni|obiekt|boisk|kapielisk|pomost|lazni|pralni|strzelnic|jaskin|lodowisk)[a-z]*|" +
-    "zamk(?:u|ow)|placu|scian(?:ki|ek)|park(?:u|ow)|baz(?:y)? (?:nocleg|wypoczynk|hotel)[a-z]*|wifi|wi fi|internetu|spa|portu|muzeum|stawu|ogrodu|hali|sali|toru|drogi|wiezy|pola|strefy (?:spa|saun|wellness|basen)[a-z]*)" +
-    `|paid access (?:roads?|gates?|cards?|to ${PLACE_NAME}` +
-    "(?:beach|car park|parking|pool|sauna|spa|courts?|lake|fishery|pond|wifi|wi fi|internet|toilets?|showers?|gym|venue|garden|castle|tower|museum|pier|marina|pitch|playground|laundry|" +
-    "climbing wall|park|cave|slope|driving range|(?:golf|race|obstacle|assault|ropes?) course|road)(?=$| (?:\\||for|and|or|with|in|at|on|by|from|near|per|during|all|[0-9]+)(?![a-z]))))(?![a-z])" +
-    "(?! (?:[a-z]+ ){0,3}(?:online|cyfrow[a-z]*|wirtualn[a-z]*)(?![a-z]))",
-  "g",
-);
 /** What an agency writes or places for others ("Paid content and social media services"), beside content that readers pay for. */
 const PAID_CONTENT_TERMS = ["paid content", "platne tresci", "platnych tresci"] as const;
 const AGENCY_TERMS = [
@@ -415,7 +370,7 @@ const MONEY_GIVEN_TERMS = [...MONEY_TERMS, ...ONLINE_DONATION_TERMS, "finansow*"
  * ("No private messages", "Bez płatnych ogłoszeń") rules out that use alone (see excludedCapabilities).
  */
 const CAPABILITY_PARTS: ReadonlyArray<readonly [Capability, readonly string[]]> = [
-  ["user-accounts", [...MEMBER_PROFILE_TERMS, ...PRIVATE_MESSAGE_TERMS, ...ROLE_TERMS]],
+  ["user-accounts", [...PRIVATE_MESSAGE_TERMS, ...ROLE_TERMS]],
   ["payments", PAID_ACCESS_TERMS],
 ];
 
@@ -718,7 +673,6 @@ export const CAPABILITY_KEYWORDS: Readonly<
     "panel dla pracodawc*",
     "strefa pracodawcy",
     "employer dashboard*",
-    ...MEMBER_PROFILE_TERMS,
     ...PRIVATE_MESSAGE_TERMS,
     ...ROLE_TERMS,
     // "account"/"konto" may also be a bank account (see BANK_TERMS).
@@ -1271,11 +1225,10 @@ const SIGN_UP_TERMS = [
   "zapisz sie",
 ] as const;
 const MEMBERSHIP_TERMS = ["membership*"] as const;
-/** A membership that costs money, so the site also takes payments. Polish "członkostwo" counts only here. */
+/** A membership that costs money, so the site also takes payments; dues that are paid need the word "online" or the website. Polish "członkostwo" counts only here. */
 const PAID_MEMBERSHIP = new RegExp(
   "(?<![a-z])(?:paid (?:[a-z]+ ){0,2}membership|(?:od)?platn[a-z]+ (?:[a-z]+ )?czlonkostw[a-z]*|" +
-    // Not "Membership dues are paid at the club", nor "... by the employer".
-    "membership (?:[a-z]+ ){0,2}paid(?! by(?![a-z]))(?! (?:at|in|on)(?![a-z])(?!(?: [a-z0-9]+)* (?:online|website|web site|app|advance|full|instalments|installments)(?![a-z]))))",
+    "membership (?:[a-z]+ ){0,2}paid (?:[a-z0-9]+ )*(?:online|website|web site|app)(?![a-z]))",
 );
 /**
  * Classes, lessons, training sessions and patients turn a sign-up into booking ("Sign up for classes",
@@ -1300,11 +1253,14 @@ const BOOKING_SIGN_UP_CONTEXT = [
   "patient*",
 ] as const;
 
-/** A prepared text without the sessions that members only watch ("Sign up and watch our training sessions", "Zapisz się do klubu, treningi wideo"). */
+/**
+ * A prepared text without the sessions that members only watch ("Sign up and watch our training sessions", "Zapisz się do klubu,
+ * treningi wideo"). A sign-up behind them stays: "Watch the video and sign up for classes" books.
+ */
 const withoutWatched = (text: string): string =>
   text
     .split(" | ")
-    .map((clause) => clause.replace(/(?<![a-z])(?:watch|oglada[a-z]*|obejrz[a-z]*) .*$/, " "))
+    .map((clause) => clause.replace(/(?<![a-z])(?:watch|oglada[a-z]*|obejrz[a-z]*) (?:(?!sign ?up|regist|rejestr|zapisz).)*/, " "))
     .filter((clause) => containsTerm(clause, SIGN_UP_TERMS) || !/(?<![a-z])(?:videos?|wideo)(?![a-z])/.test(clause))
     .join(" | ");
 
@@ -2250,11 +2206,11 @@ const PAID_THERE =
 /**
  * "... lub online", "... or on our website", "w salonie fryzjerskim lub z góry przez internet": the money may also be paid
  * there. A system one pays through needs no "or" ("w przedszkolu przez dziennik elektroniczny"). After "and" only words of
- * paying may stand before the way: "... i rezerwacja online" books.
+ * paying may stand before the way, and no noun behind it: "... i rezerwacja online" and "... and online booking" book.
  */
 const OR_ONLINE = new RegExp(
   `^ ${wordsWithout(`(?:${BOOKED_OR_REFUSED}|(?:lub|albo|badz|or)(?![a-z]))`, 4)}(?:(?:lub|albo|badz|or) ${PAID_THERE}|(?:i|oraz|and) ${WHEN_BOOKED}${ONLINE_WAY}|${THROUGH_SYSTEM}|` +
-    `(?!(?:i|oraz|a|and) (?:aplikacj|app|website|web site))(?:(?:i|oraz|a|and|also|takze|rowniez|through|przez|via|na|w|at|on|in|the|our|by|z|with|gory|karta|oplat[a-z]*|platnos[a-z]*|zaplat[a-z]*|payments?|pay) )+${ONLINE_WAY})(?![a-z0-9])`,
+    `(?<!(?<![a-z])(?:i|oraz|and) (?:[a-z]+ ){1,4})(?!(?:i|oraz|a|and) (?:aplikacj|app|website|web site))(?:(?:i|oraz|a|and|also|takze|rowniez|through|przez|via|na|w|at|on|in|the|our|by|z|with|gory|karta|oplat[a-z]*|platnos[a-z]*|zaplat[a-z]*|payments?|pay) )+${ONLINE_WAY}(?=$| (?:lub|albo|i|oraz|or|and|karta|by|blik|with|via|through|before|when|in|for|przez|przed|przy|podczas|z)(?![a-z])))(?![a-z0-9])`,
 );
 /** Straight after the place: "Płatność na miejscu przez Tpay". */
 const WAY_NEXT = new RegExp(`^ (?:(?:przez|by|via|z|with) )?${ONLINE_WAY}(?![a-z0-9])`);
@@ -3490,7 +3446,7 @@ const LINK_TO_ZONE =
   /(?<=^|\| )(?:(?:an?|the|simple) )?(?:links?|buttons?|redirect) to (?:(?!(?:and|with|or)(?![a-z]))[a-z'’]+ ){0,3}(?:trade|wholesale|dealers?|b2b) (?:portal|area|zone)s?(?![a-z])/g;
 
 /** Told to more people than the signed-in ones ("Cennik nie tylko dla zalogowanych"), so nothing is hidden from the rest. */
-const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:dla|for|to) (?:(?! (?:but|ale|lecz) )[^|])*/g;
+const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:(?:dla|for|to) |(?=zalogowan|zarejestrowan|logged in|registered))(?:(?! (?:but|ale|lecz) )[^|])*/g;
 /** "Cennik tylko dla zarejestrowanych", with nobody else named behind it: "dla zarejestrowanych pojazdów" is a car park. */
 const FOR_REGISTERED = /(?<![a-z])dla zarejestrowanych(?= ?$| \|)/;
 
@@ -3617,12 +3573,9 @@ function matchCapabilities(feature: string, pricesBeside = false): Capability[] 
   if (matched.has("user-accounts") && !containsTerm(feature.replace(LINK_TO_ZONE, " "), CAPABILITY_KEYWORDS["user-accounts"])) {
     matched.delete("user-accounts");
   }
-  // Profiles of the team, messages in a social network and the roles of a CMS need no accounts on the site.
+  // Messages in a social network and the roles of a CMS need no accounts on the site.
   if (matched.has("user-accounts")) {
-    const shown =
-      besideTerms(feature, MEMBER_PROFILE_TERMS, STAFF_TERMS) || (PROFILES_OF.test(feature) && !containsTerm(feature, PROFILE_USE_TERMS));
     const elsewhere = [
-      ...(shown ? MEMBER_PROFILE_TERMS : []),
       ...(besideTerms(feature, PRIVATE_MESSAGE_TERMS, MESSAGE_NETWORKS) ? PRIVATE_MESSAGE_TERMS : []),
       ...(besideTerms(feature, ROLE_TERMS, CAPABILITY_KEYWORDS.cms) ? ROLE_TERMS : []),
     ];
@@ -3635,15 +3588,14 @@ function matchCapabilities(feature: string, pricesBeside = false): Capability[] 
   const toSome = feature.replace(NOT_ONLY_FOR, " ");
   if (FOR_REGISTERED.test(toSome)) matched.add("user-accounts");
   else if (matched.has("user-accounts") && !containsTerm(toSome, CAPABILITY_KEYWORDS["user-accounts"])) matched.delete("user-accounts");
-  // Access to a beach is paid at its gate, an agency writes "paid content" for others, a newspaper prints notices, and
-  // clothes are no money.
+  // An agency writes "paid content" for others, a newspaper prints notices, and clothes are no money.
   if (matched.has("payments")) {
     const elsewhere = [
       ...(besideTerms(feature, PAID_CONTENT_TERMS, AGENCY_TERMS) ? PAID_CONTENT_TERMS : []),
       ...(PRINTED.test(feature) && !containsTerm(beforeNegators(feature), ONLINE_CONTEXT) ? PAID_NOTICE_TERMS : []),
       ...(containsTerm(beforeNegators(feature), MONEY_GIVEN_TERMS) ? [] : GOODS_GIVEN_TERMS),
     ];
-    if (!containsTerm(removeTerms(feature.replace(PAID_ENTRY, " "), elsewhere), CAPABILITY_KEYWORDS.payments)) matched.delete("payments");
+    if (!containsTerm(removeTerms(feature, elsewhere), CAPABILITY_KEYWORDS.payments)) matched.delete("payments");
   }
   // "Premium subscription pricing", "Cennik płatnego dostępu": a price list, as for memberships.
   if (
@@ -3899,11 +3851,11 @@ const HOW_PAID = new RegExp(
 /**
  * True when a feature that is paid for on site also names a bespoke function ("Bike hire, pay at the shop", "Śledzenie naprawy i
  * płatność w warsztacie"), so it is no page about paying. One word ("Parking i płatność na miejscu") and the delivery belong
- * to that page, and a ticket to a sauna is what is paid there.
+ * to that page.
  */
 const namesBesidePayment = (beside: readonly string[]): boolean =>
   beside.some((item) => {
-    const named = item.replace(PAID_ENTRY, " ").trim();
+    const named = item.trim();
     return (
       named.includes(" ") &&
       !HOW_PAID.test(named) &&

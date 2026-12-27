@@ -432,6 +432,8 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
     const text = normalizeText(part);
     const key = pageKey(part);
     if (key !== "" && plannedPages.some((page) => page === key || page.startsWith(`${key} `))) return true;
+    // A function only: "offer" is a page, though "Offer comparison tool" is planned.
+    if (namesPageFunction(text) && planned.some((source) => source.includes(text))) return true;
     return FUNCTION_NAMES.some((pattern) => {
       const name = pattern.exec(text)?.[0];
       if (name === undefined) return false;
