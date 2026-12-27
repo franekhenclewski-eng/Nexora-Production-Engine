@@ -283,7 +283,12 @@ describe("constraints.mustUse entries reflected nowhere (NX-AUD-090)", () => {
     [["Keycloak"], ["Partner login via Keycloak SSO"]],
     [["Zoom"], ["Booking of lessons held on Zoom"]],
     [["Google Pay"], ["Płatności online kartą i Google Pay za zajęcia"]],
-    [["Airtable"], ["Contact form, payment at the salon as listed in Airtable"]],
+    [["Airtable"], ["Contact form, paid consultation as listed in Airtable"]],
+    [["Trello"], ["Gallery where guests upload photos to Trello"]],
+    [["Trello"], ["File downloads, password from Trello"]],
+    [["Trello"], ["Contact form", "No contact form in Trello"]],
+    [["Trello"], ["Contact form and mortgage calculator with Trello"]],
+    [["Keycloak"], ["User accounts via Keycloak", "No user accounts"]],
   ])("%j gives one gap that quotes each", (mustUse, features) => {
     const result = plan(mustUse, features);
     const found = result.gaps.filter((entry) => entry.id === "must-use-unplanned");

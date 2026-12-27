@@ -372,13 +372,18 @@ describe("what a costly capability was read from", () => {
     "%s: nobody is let in by an assumption",
     (feature) => {
       const gap = gapOf(planOf([feature]), "account-access");
-      expect(gap?.assumption).toBe("Accounts are opened the way the features say. Where they say nothing, the client adds or approves each account.");
+      expect(gap?.assumption).toBe("Accounts are opened the way the brief says. Where it does not say who may open one, nobody can register alone until the client confirms it: until then the client adds or approves each account.");
     },
   );
 
-  it("customers of a shop register themselves", () => {
-    expect(gapOf(planOf(["Online shop", "Customer accounts"]), "account-access")?.assumption).toContain("customers register themselves");
-  });
+  it.each([[["Online shop", "Retailers log in to see trade prices"]], [["Sklep internetowy", "Panel administratora z logowaniem", "Bez kont klientów"]]])(
+    "%j: a shop lets nobody in by an assumption either",
+    (features) => {
+      const assumption = gapOf(planOf(features), "account-access")?.assumption;
+      expect(assumption).toContain("nobody can register alone until the client confirms it");
+      expect(assumption).not.toContain("register themselves");
+    },
+  );
 
   it("who gets an account is asked only when there are accounts", () => {
     expect(gapOf(planOf(["Contact form"]), "account-access")).toBeUndefined();
