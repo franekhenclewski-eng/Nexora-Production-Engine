@@ -32,9 +32,9 @@ const FORMS: [name: RegExp, ...forms: RegExp[]][] = [
   [/^text-underline-offset-/, /^\d+(?:\.\d+)?em$/],
   [/^(?:text|spacing)-/, SIZE, FLUID],
   [/^(?:container|breakpoint|radius)-/, SIZE],
-  [/^(?:border|outline)-width-/, /^\d+px$/, SIZE],
+  [/^(?:border|outline)-width-/, /^\d+(?:\.\d+)?px$/, SIZE],
   [/^default-\w+-width$/, /^var\(--border-width-\w+\)$/],
-  [/^aspect-/, /^\d+ \/ \d+$/],
+  [/^aspect-/, /^\d+(?:\.\d+)?(?: ?\/ ?\d+(?:\.\d+)?)?$/],
   [/^grid-template-columns-/, /^repeat\(.+\)$/],
 ];
 
@@ -48,7 +48,7 @@ it("the site gets the values of both files, and none of Tailwind's own", () => {
 
 it("every value is written in a form that this test can read", () => {
   const wrong = [...tokens].filter(([name, value]) => !FORMS.find(([names]) => names.test(name))?.slice(1).some((form) => form.test(value)));
-  expect(wrong, "write a colour as #rrggbb, a size in rem (0rem, not 0) or as clamp() of rem and vw, a font name with a space in quotes").toEqual([]);
+  expect(wrong, "write a colour as #rrggbb, a size in rem (0rem, not 0) or as clamp() of rem and vw, the width of a line in px or rem, a form as 3 / 2, a font name with a space in quotes").toEqual([]);
 });
 
 it("no value is missing that another one, or the style of a plain element, needs", () => {

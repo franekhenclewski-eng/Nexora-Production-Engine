@@ -5,11 +5,12 @@
  * got there: a class, a <style>, a CSS module, an attribute or a script. A value that is needed once is declared in the design
  * system, too. Each of its values is called a token.
  * No rule or style may name a file of another server either, not even for a state such as hover or for print. The site itself
- * is none, nor is the address that one of its pages gives it in <link rel="canonical">.
+ * is none, nor is the address that one of its pages gives itself in <link rel="canonical">.
  *
- * These values are always allowed: 0, 1, 1em and 100%; for boxes, grids and places also whole numbers (columns, layers), simple
- * shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round corner; and the place of an element
- * in a list, when a delay counts with it: calc(var(--i) * var(--a-token)). Rules for print and for forced colours are free, and so
+ * These values are always allowed, but not in an aspect-ratio: 0, 1, 1em and 100%; for boxes, grids and places also whole
+ * numbers (columns, layers), simple shares such as 50% or a third, and turns by a multiple of 15 or 36 degrees; 50% for a round
+ * corner; and the place of an element in a list, when a delay counts with it: calc(var(--i) * var(--a-token)).
+ * Rules for print and for forced colours are free, and so
  * are the colours of a mask, the sides, the contrast and the 1px of a text for screen readers only, the accent of a control that
  * nobody sees, the widths of Tailwind's class "container", what Tailwind's reset gives a plain element, a value for older browsers
  * that the same selector replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the
@@ -19,12 +20,14 @@
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
  * script starts, an animation that is written in an SVG (<animate> cannot take a token), what appears only after an action, some
  * time after loading or in a window of another width, a stylesheet that a <noscript> links, the size that a browser gives a
- * control, and a file that holds nothing but text, without a doctype.
+ * control, a file that holds nothing but text, without a doctype, and in a rule for print a shorthand with var() of which a
+ * later declaration replaces a part.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing in an SVG,
- * with its stroke-width and the opacity of its fills and strokes, and in CSS, where the arrow of a list and the tick of a checkbox
- * are drawn with simple turns and shares; the classes in a shadow root and in a <noscript>; what an opacity takes from the
+ * with its attributes for the width of its strokes and the opacity of its fills and strokes, and in CSS, where the arrow of a
+ * list and the tick of a checkbox are drawn with simple turns and shares; the classes in a shadow root and in a
+ * <noscript>; what an opacity takes from the
  * contrast of a text; and the contrast of a text on a picture, on a layer with an opacity or one that a ::before or ::after paints,
  * in a table with a ground in a column, in a state such as hover, in an SVG, in ::before or ::after, in a shadow root, or anywhere
  * but in the middle of its first line; and a box that is disabled, or whose edge or tick is a shadow, a gradient, a letter or
@@ -115,7 +118,7 @@ function listForeign(styles: readonly Style[], origin: string): Answer["undeclar
     readStylesheet(css)
       .flatMap((address) => (address.startsWith("#") ? [] : (URL.parse(address, base) ?? [])))
       .filter((address) => /^https?:$/.test(address.protocol) && address.origin !== origin)
-      .map((address): [string, string] => [address.origin, `${where} asks another server for ${address.href} :: keep the file in the project and write its address without a server`]),
+      .map((address): [string, string] => [address.origin, `${where} asks another server for ${address.href} :: keep the file in the project and write its address without a server; if it is the address of this site, name it in <link rel="canonical">`]),
   );
 }
 
@@ -165,7 +168,8 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     }
   };
   /** The box of a text for screen readers only, such as the one with which a framework announces a new page: nothing of it is seen. */
-  const isCutOff = (style: CSSStyleDeclaration): boolean => style.getPropertyValue("clip").startsWith("rect(0") || style.getPropertyValue("clip-path") === "inset(50%)";
+  const isCutOff = (style: CSSStyleDeclaration): boolean =>
+    /^rect\(([01]px), \1, \1, \1\)$/.test(style.getPropertyValue("clip")) || /^inset\((?:50|100)%\)$/.test(style.getPropertyValue("clip-path"));
   /** The parts of a shorthand, such as margin, stand in the order top, right, bottom, left; those of the corners begin at the top left. */
   const isSided = (style: CSSStyleDeclaration, property: string, value: string): boolean => {
     if (isCutOff(style)) return false;
@@ -182,7 +186,11 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     const text = style.cssText.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()").replace(/\s+/g, " ");
     for (const declaration of text.split(";")) {
       const [, property, value = ""] = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:!important\s*)?$/s.exec(declaration) ?? [];
-      if (property === undefined || (/^-?1px$/.test(value) && isCutOff(style))) continue;
+      if (property === undefined || ((property === "clip" || /^-?1px$/.test(value)) && isCutOff(style))) continue;
+      if (value === "" && !property.startsWith("--")) {
+        found.add(`${where} :: a shorthand with var() cannot be read, because a declaration behind it replaces a part of it, as border-bottom does with border; write its parts one by one`);
+        continue;
+      }
       // The page transitions of Astro name their animations astroFadeIn, astroSlideToLeft and the like.
       if (style.getPropertyValue("animation-name").startsWith("astro") && /^[, ]*$/.test(transitions.reduce((rest, own) => rest.replaceAll(own, ""), value))) continue;
       declarations.push({ where, property, value, raw: style.getPropertyValue(property), base, sided: isSided(style, property, value), important: style.getPropertyPriority(property) !== "", list });
@@ -415,8 +423,10 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
   /** What the tokens themselves are made of, such as a font that Next.js loads: it writes its name in a variable, and in a class. */
   const parts = new Set(tokens.flatMap(([, value]) => namesIn(value)).filter((name) => !known.has(name)));
   const adopted = declarations.filter(({ property }) => parts.has(property)).map(({ raw }) => raw);
+  /** Tailwind's reset gives a line of 1px to <hr> alone. */
+  const isOfReset = ({ where, property, value, base }: Declaration): boolean => base && ofReset.has(`${property}: ${value}`) && (value !== "1px" || where === "hr");
   for (const declaration of declarations) {
-    const { where, property, value, raw, base, sided } = declaration;
+    const { where, property, value, raw, sided } = declaration;
     const text = `${where} { ${property}: ${raw.replace(/url\((?:"[^"]*"|'[^']*'|[^)])*\)/g, "url()").replace(/\s+/g, " ")} }`;
     if (known.has(property)) {
       if (tokens.some(([name, token]) => name === property && isSame(token, raw))) continue;
@@ -424,7 +434,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
       explain(property, raw);
       continue;
     }
-    if (adopted.some((other) => isSame(other, raw)) || (base && ofReset.has(`${property}: ${value}`)) || isShadowToken(declaration) || isContainer(declaration)) continue;
+    if (adopted.some((other) => isSame(other, raw)) || isOfReset(declaration) || isShadowToken(declaration) || isContainer(declaration)) continue;
     // The start values of Tailwind's own variables; the first is for browsers without @property.
     if (/^--tw-/.test(property) && /^(?:\*,|@property)/.test(where)) continue;
     const part = literal(property, value);
@@ -570,6 +580,8 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer & 
     if (isField || text) readText(element, tag, style, isField ? boxOfField : boxOfText);
     if (isField && element.getAttribute("placeholder")) readText(element, `${tag}::placeholder`, getComputedStyle(element, "::placeholder"), boxOfField);
   }
-  const own = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].map(({ href }) => URL.parse(href)?.origin ?? "");
+  // One with another path is that of a text which was first published elsewhere.
+  const addresses = [...document.querySelectorAll<HTMLLinkElement>("link[rel=canonical]")].flatMap(({ href }) => URL.parse(href) ?? []);
+  const own = addresses.filter(({ pathname }) => pathname === location.pathname).map(({ origin }) => origin);
   return { findings: [...found], declared: [...[...declared].filter((name) => name.startsWith("--")), ...own], undeclared, styles };
 }

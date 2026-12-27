@@ -79,7 +79,7 @@ describe("the version of a scaffold", () => {
   /** The two files that no template holds, with each look and with colours of a client. */
   const brands = DESIGN_CHARACTERS.flatMap((character) => [null, "#ffd400", "#1f5a3c"].flatMap((primaryColor) => [brandCss, faviconSvg].map((write) => write({ character, primaryColor }))));
 
-  /** Path, executable bit and content of every template file of a scaffold, the common ones included, and the look the engine adds. */
+  /** Path, executable bit and content of every template file of a scaffold, the common ones included, the look the engine adds, and the folder of its favicon. */
   function digestOf(scaffold: Scaffold): string {
     const folders = new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)));
     const entries = [...folders].flatMap((folder) =>
@@ -88,7 +88,7 @@ describe("the version of a scaffold", () => {
         return JSON.stringify([relative(ROOT, file), (statSync(file).mode & 0o100) !== 0, createHash("sha256").update(readFileSync(file)).digest("hex")]);
       }),
     );
-    return createHash("sha256").update([...entries.sort(), ...brands].join("\n")).digest("hex");
+    return createHash("sha256").update([...entries.sort(), scaffold.publicFolder, ...brands].join("\n")).digest("hex");
   }
   const current: Versions = Object.fromEntries(SCAFFOLDS.map((scaffold) => [scaffold.id, { version: scaffold.version, digest: digestOf(scaffold) }]));
 

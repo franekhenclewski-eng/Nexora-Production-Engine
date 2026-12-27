@@ -41,6 +41,7 @@
 .in-widths {
   letter-spacing: var(--container-prose);
   opacity: var(--breakpoint-md);
+  line-height: var(--aspect-photo);
 }
 .in-theme {
   background-color: var(--color-stray);
@@ -58,6 +59,8 @@
 @layer base {
   h6 {
     letter-spacing: 3px;
+    /* Tailwind's reset gives this to <hr>, and to nothing else. */
+    border-top-width: 1px;
   }
 }
 /* Tokens belong in tokens.css and brand.css. */

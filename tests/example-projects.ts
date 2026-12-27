@@ -197,6 +197,13 @@ for (const address of await serveCatalogue(context, origin, [])) {
     }).length, forcedColors === "active");
     if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
   }
+  const fixed = await tab.evaluate(() => {
+    document.documentElement.style.setProperty("--border-width-thin", "5px");
+    // A text from a CMS can hold one; the catalogue has none.
+    document.body.append(document.createElement("hr"));
+    return [...document.querySelectorAll("body *")].filter((element) => ["Top", "Right", "Bottom", "Left"].some((side) => getComputedStyle(element)["border" + side + "Width"] === "1px")).length;
+  });
+  if (fixed > 0) problems.push(address + " has lines whose width is not that of the design system: " + fixed);
 }
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());

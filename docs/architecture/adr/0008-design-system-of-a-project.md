@@ -30,9 +30,9 @@ design. Part II of Stage II ends only when a check shows that all visual values 
   from right to left, and photographed for people.
 - **Check `design`:** the harness reads every rule, class and style of the built and running pages and of the catalogue. A visual value
   that is not one of the design system, a class without a rule, a style that names left or right, a text without enough contrast
-  on the ground it stands on, and a checkbox or radio button that the site draws itself and nobody can see fail the project. The
-  turns and shares in the arrow of a list and the tick of a checkbox are the geometry of a drawing: they need no name.
-  For that, `Checkbox` draws its box and its tick itself: nothing can measure what a browser paints.
+  on the ground it stands on, and a checkbox or radio button that the site draws itself and nobody can see fail the project. For
+  that, `Checkbox` draws its box and its tick itself: nothing can measure what a browser paints. The turns and shares in the
+  arrow of a list and in that tick are the geometry of a drawing: they need no name.
 
 ## Alternatives
 - **Only a character, no colour:** a client's brand colour is the one thing most of them have.
