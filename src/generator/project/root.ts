@@ -3,7 +3,7 @@ import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
-import { FORBIDDEN_CHARACTER, RESERVED_FOLDER_NAME } from "../../brief/schema.js";
+import { FORBIDDEN_IN_PATH, RESERVED_FOLDER_NAME } from "../../brief/schema.js";
 import { readTextFile } from "../../input/text-file.js";
 import { KEBAB_CASE_ID, MAX_SLUG_LENGTH } from "../../knowledge/identifiers.js";
 
@@ -179,7 +179,7 @@ export function openProjectsRoot(requested: string | undefined, { create, home =
     exists = false;
   }
   // It is printed in reports and warnings, where such a character would act on the terminal.
-  if (/[\t\n]/.test(path) || FORBIDDEN_CHARACTER.test(path)) throw new ProjectError("ROOT_INVALID", "The path of the projects folder has a control character or an invisible one");
+  if (/[\t\n]/.test(path) || FORBIDDEN_IN_PATH.test(path)) throw new ProjectError("ROOT_INVALID", "The path of the projects folder has a control character or an invisible one");
   // Before anything is written: the real path is judged, so a link into the engine is found, too.
   const above = ancestorsOf(path);
   const engine = above.find(isEngineCheckout);

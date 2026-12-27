@@ -167,6 +167,13 @@
   },
   "gaps": [
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "important",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical? And what in business.brandContext describes the look, such as a ground, a font or a colour?",
+      "assumption": "design.character is not set: \"practical\" (compact) was chosen for the kind of site (e-commerce), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client."
+    },
+    {
       "id": "product-catalog",
       "field": "features",
       "severity": "important",
@@ -224,6 +231,7 @@
     }
   ],
   "assumptions": [
+    "design-character: design.character is not set: \"practical\" (compact) was chosen for the kind of site (e-commerce), for client approval. The others are calm (quiet and clear), warm (friendly), editorial (for reading and pictures), bold (large and loud). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client.",
     "product-catalog: Up to ~100 products, entered and managed in the commerce platform's admin panel.",
     "booking-provider: An external scheduling provider is embedded; the provider is chosen during architecture.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",

@@ -227,6 +227,45 @@ describe("brief text content (finding 017)", () => {
     ]);
   });
 
+  /** Words that are spelled with a joiner, by script. */
+  const JOINED = [
+    ["Persian", "کتاب\u200Cخانه"],
+    ["Persian, twice", "می\u200Cخواهم نمی\u200Cخواهم"],
+    ["Kurdish", "دە\u200Cچم"],
+    ["Hindi, U+200D", "क्\u200Dष"],
+    ["Hindi, U+200C", "क्\u200Cष"],
+    ["Bengali", "র\u200D্যাব"],
+    ["Kannada", "ರಾಜ್\u200Cಕುಮಾರ್"],
+    ["Malayalam", "ക്\u200Cഷ"],
+    ["Malayalam, a final consonant of older texts", "അവന്\u200D വന്നു"],
+    ["Sinhala", "ශ්\u200Dරී ලංකා"],
+  ] as const;
+  it.each(JOINED)("keeps the joiner of a word: %s", (_, text) => {
+    for (const path of ["project.name", "features.0", "notes"]) expect(errorsOf(withValue(path, text)), path).toEqual([]);
+    const result = validateBrief(withValue("project.name", text));
+    expect(result.ok && result.brief.project.name).toBe(text);
+  });
+
+  it.each([
+    ["at the end of a Persian word", "کتاب\u200C", "U+200C"],
+    ["at its start", "\u200Cکتاب", "U+200C"],
+    ["before a space", "کتاب\u200C خانه", "U+200C"],
+    ["twice in a row", "کتاب\u200C\u200Cخانه", "U+200C"],
+    ["U+200D at the end of a Persian word", "کتاب\u200D", "U+200D"],
+    ["beside a digit", "کتاب\u200C5", "U+200C"],
+    ["in a Latin word", "pay\u200Dment", "U+200D"],
+    ["in a Polish word", "zł\u200Cote", "U+200C"],
+    ["in a Cyrillic word", "со\u200Cюз", "U+200C"],
+    ["in a Hebrew word", "של\u200Cום", "U+200C"],
+    ["between two scripts", "کتاب\u200Cshop", "U+200C"],
+    ["between an emoji and a letter", "👩\u200Dکتاب", "U+200D"],
+    ["next to another invisible character", "کتاب\u200B\u200Cخانه", "U+200B"],
+  ])("refuses a joiner %s", (_, text, name) => {
+    expect(errorsOf(withValue("features.0", text))).toEqual([
+      `features.0: must not contain control, zero-width or bidirectional formatting characters (found ${name})`,
+    ]);
+  });
+
   it("notes may still be empty or whitespace (free-form)", () => {
     expect(errorsOf(withValue("notes", ""))).toEqual([]);
     expect(errorsOf(withValue("notes", "\n\t\n"))).toEqual([]);

@@ -38,7 +38,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
   {
     id: "astro",
     name: "Astro",
-    version: 4,
+    version: 5,
     frameworkPackage: "astro",
     runtimes: ["static", "server"],
     runsAsBuiltOn: [],
@@ -48,7 +48,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
   {
     id: "next-js",
     name: "Next.js",
-    version: 4,
+    version: 5,
     frameworkPackage: "next",
     runtimes: ["static", "server"],
     // Both take the project as it is and add their own adapter when they build it (Netlify: its documentation, 2026-12-23).
@@ -59,7 +59,7 @@ export const SCAFFOLDS: readonly Scaffold[] = [
   {
     id: "sveltekit",
     name: "SvelteKit",
-    version: 4,
+    version: 5,
     frameworkPackage: "@sveltejs/kit",
     runtimes: ["static", "server"],
     runsAsBuiltOn: [],

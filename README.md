@@ -64,10 +64,11 @@ UTF-32 and other encodings such as Latin-1 are rejected), a regular file (not a 
 characters are Unicode code points, so an emoji counts as one; a website address is measured with its scheme
 (`https://` is added when missing), a locale and a domain also in their canonical form (`sh` becomes `sr-Latn`, `ż.pl`
 becomes `xn--uda.pl`). No string may contain control characters other than tab and newline (a Windows line end, CRLF,
-is read as a newline), zero-width characters (U+200B, U+200C, U+2060, U+FEFF; the joiner U+200D only inside an emoji
-sequence; a leading or trailing U+FEFF is trimmed, except in `notes` and in the fields with fixed values or a date,
-which are not trimmed; the others are rejected at the ends too) or bidirectional formatting characters (U+061C,
-U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except `notes` needs at least one letter or digit.
+is read as a newline), zero-width characters (U+200B, U+2060, U+FEFF; a leading or trailing U+FEFF is trimmed, except in
+`notes` and in the fields with fixed values or a date, which are not trimmed; the others are rejected at the ends too) or
+bidirectional formatting characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and every text field except
+`notes` needs at least one letter or digit. The joiners U+200C and U+200D are allowed only between two letters of a script
+that spells words with them, such as Arabic (Persian), Devanagari or Sinhala, and U+200D also inside an emoji sequence.
 The optional `project.slug` names the project's folders: lower-case ASCII letters and digits joined by single hyphens,
 at most `MAX_SLUG_LENGTH` (40) characters, and not a name OneDrive and Windows reserve, such as `con`; without it the
 slug is derived from the name ("Piekarnia Złoty Kłos" gives `piekarnia-zloty-klos`), and `nexora validate` prints it.
@@ -75,7 +76,8 @@ The optional `business.domain` names the domain the new website will use, when i
 plan then does not ask for one, unless it is an address under a shared platform such as `myshopify.com`.
 The optional `design.primaryColor` is the main colour of the brand as `"#1f5a3c"` or `"#abc"`, in quotes, because an unquoted
 `#` starts a comment in YAML; `design.character` is one of `calm`, `warm`, `editorial`, `bold` and `practical`. Without a
-character the kind of site decides, and without a colour the plan asks for it.
+character the trade in `business.industry` decides for a company website or a modernization, when the engine knows it, and
+otherwise the kind of site; the plan says which character was chosen and why. Without a colour the plan asks for it.
 An error about a field names its path; `nexora` heads errors about reading the file "Cannot load brief" and errors
 about its content "Invalid brief".
 

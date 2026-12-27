@@ -1,10 +1,12 @@
+import { containsTerm, removeTerms } from "./text.js";
 import type { Capability, ProjectType } from "./vocabulary.js";
 
 /** What a capability means for the whole engine: predicates and sets that more than one step reads. */
 
 /**
  * Capabilities that collect or process personal data (GDPR/RODO relevant). Single source of truth
- * for both the privacy gap and the legal-documents dependency.
+ * for both the privacy gap and the legal-documents dependency, with {@link mayCollectPersonalData} for the features
+ * that have no capability.
  */
 export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
   "contact-form",
@@ -16,6 +18,42 @@ export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
   "analytics",
   "live-chat",
 ];
+
+/** Words of a function in which visitors hand something in: a form under any name. */
+const COLLECTING_TERMS = [
+  ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying", "application form*", "intake form*"],
+  ...["sign up*", "signup*", "signing", "sign the", "sign a", "enrol*", "registration*", "register for", "rsvp*"],
+  ...["order", "ordering", "request", "requesting", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
+  ...["condolence*", "petition*", "guest book*", "guestbook*", "survey*", "questionnaire*", "personal data"],
+  // Not a bare "cv": an artist shows one.
+  ...["with cv", "with a cv", "your cv", "zostaw cv", "z cv", "cv database*", "baz* cv"],
+  ...["zglos*", "zglasz*", "przeslij*", "przesylan*", "wyslij*", "wysylanie", "zamow*", "zamaw*"],
+  ...["umow sie*", "umow spotkan*", "umow wizyt*", "umow prezentac*", "umow rozmow*", "umow konsultac*", "umow jazd*", "umawian*"],
+  ...["zapisy", "zapisow", "zapis na", "zapis do", "zapisz sie*", "zapisz dzieck*", "zapisywan*", "aplikow*", "aplikuj*"],
+  ...["rejestracj*", "kondolenc*", "petycj*", "ksieg* gosci", "ankiet*", "formularz*", "wniosek", "wniosk*", "reklamacj*"],
+  ...["intencj*", "prosb*", "lista oczekujacych", "liste oczekujacych", "dane osobowe", "danych osobowych"],
+];
+
+/** The same words where nobody hands anything in. */
+const NOT_COLLECTING_TERMS = [
+  ...["in order", "order of", "order by", "sort order", "display order", "alphabetical order", "chronological order"],
+  ...["made to order", "on request", "by request", "apply filter*", "zapisy posiedzen*", "zapisy nagran*", "zapisy rozmow*"],
+  ...["zapisy transmisj*", "zamowien* publiczn*", "na zamowienie"],
+];
+
+/** The part of a NormalizedFeature that this predicate reads. */
+interface SourceFeature {
+  source: string;
+  custom: boolean;
+}
+
+/**
+ * True for a custom feature whose wording says that visitors hand something in ("Zgłoś nieruchomość", "Online condolence
+ * book"). It has no capability that says so, and what it asks for is not known yet: a text says "may".
+ */
+export const mayCollectPersonalData = ({ source, custom }: SourceFeature): boolean =>
+  // "Umów" at the start is "arrange"; anywhere else it may be the genitive of "contracts".
+  custom && (/^\s*umów\s/iu.test(source) || containsTerm(removeTerms(source, NOT_COLLECTING_TERMS), COLLECTING_TERMS));
 
 /** Capabilities that need server-side endpoints whatever the project type. */
 export const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];

@@ -10,21 +10,33 @@ export const MAX_STRING_LENGTH = 2000;
 /** Most characters (Unicode code points) in the free-form `notes` field. */
 export const MAX_NOTES_LENGTH = 20000;
 
+/** Scripts that write some words with a joiner: it decides how the letters beside it look (Persian, Hindi, Sinhala). */
+const JOINING_SCRIPTS = ["Arab", "Syrc", "Mong", "Deva", "Beng", "Guru", "Gujr", "Orya", "Taml", "Telu", "Knda", "Mlym", "Sinh"];
+const JOINING_LETTER = String.raw`(?=[\p{L}\p{M}])[${JOINING_SCRIPTS.map((script) => String.raw`\p{scx=${script}}`).join("")}]`;
+
+/** Controls, invisible characters and those that turn the direction of a text, without the two joiners. */
+const CONTROL = String.raw`[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]`;
+/** Not where U+200D holds an emoji sequence together. */
+const NOT_IN_EMOJI = String.raw`(?!(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D\p{Extended_Pictographic})`;
+/** Not between two such letters, and not after the Malayalam virama, where U+200D spells a final consonant in older texts. */
+const NOT_IN_WORD = String.raw`(?!(?<=${JOINING_LETTER})[\u200C\u200D]${JOINING_LETTER})(?!(?<=\u0D4D)\u200D)`;
+
 /**
  * Characters a brief string must not contain: C0 controls other than tab and newline (so also NUL and
  * a carriage return outside a CRLF line end), DEL, the C1 controls U+0080-U+009F, the zero-width
- * characters U+200B, U+200C, U+2060 and U+FEFF, and the bidirectional formatting characters
+ * characters U+200B, U+2060 and U+FEFF, and the bidirectional formatting characters
  * (Bidi_Control) U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069. Free text except `notes`,
  * the website address and the locales are trimmed first (String.prototype.trim; the enum and date
  * fields must match exactly), which removes a leading or trailing U+000B, U+000C, carriage return or
- * U+FEFF (a BOM) of these; U+200B, U+200C and U+2060 are not whitespace, so they are rejected anywhere
- * in the string, at its ends too. The zero-width joiner U+200D is allowed only inside an emoji
- * sequence (after a pictograph or skin-tone modifier, optionally with U+FE0F, and before a
- * pictograph), so emoji such as "👩‍💻" still pass.
+ * U+FEFF (a BOM) of these; U+200B, U+200C and U+2060 are not whitespace, so they are rejected
+ * at the ends of the string too. The joiners U+200C and U+200D are allowed only between two letters of a script whose
+ * spelling needs them (JOINING_SCRIPTS), and U+200D also inside an emoji sequence (after a pictograph or
+ * skin-tone modifier, optionally with U+FE0F, and before a pictograph), so emoji such as "👩‍💻" still pass.
  */
-export const FORBIDDEN_CHARACTER =
-  // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200C\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D|\u200D(?!\p{Extended_Pictographic})/u;
+export const FORBIDDEN_CHARACTER = new RegExp(String.raw`${CONTROL}|${NOT_IN_WORD}(?:\u200C|${NOT_IN_EMOJI}\u200D)`, "u");
+
+/** The same for a path, which people type and compare by eye: there a joiner in a word is refused too. */
+export const FORBIDDEN_IN_PATH = new RegExp(String.raw`${CONTROL}|\u200C|${NOT_IN_EMOJI}\u200D`, "u");
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 

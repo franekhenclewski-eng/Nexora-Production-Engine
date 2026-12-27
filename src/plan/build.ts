@@ -9,10 +9,11 @@ import { mustUseGap } from "../analysis/unplanned.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
 import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
-import { PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
 import { selectStack, stackToolchain, TYPESCRIPT_TOOLCHAIN } from "../stack/select.js";
 import type {
   DocumentsRegistry,
+  NormalizedFeature,
   PlannedWorkflow,
   ProjectPlan,
   ProjectProfile,
@@ -80,7 +81,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
   const hostingConflict = hostingConflictGap(brief, profile, stack);
   if (hostingConflict) requirementGaps.push(hostingConflict);
   const workflows = adaptWorkflowsToStack(
-    filterWorkflowDocuments(planWorkflows(options.catalog === undefined ? loadCatalog() : checkedCatalog(options.catalog), profile, features), profile),
+    filterWorkflowDocuments(planWorkflows(options.catalog === undefined ? loadCatalog() : checkedCatalog(options.catalog), profile, features), profile, features),
     stack,
   );
   const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows), workflows);
@@ -124,16 +125,17 @@ function checkedCatalog(catalog: WorkflowDefinition[]): WorkflowDefinition[] {
   return parsed.data;
 }
 
-function processesPersonalData(profile: ProjectProfile): boolean {
-  return PERSONAL_DATA_CAPABILITIES.some((capability) => profile.capabilities.includes(capability));
+/** By the same rule as the dependency that has the client sign the agreement (detectDependencies). */
+function processesPersonalData(profile: ProjectProfile, features: readonly NormalizedFeature[]): boolean {
+  return PERSONAL_DATA_CAPABILITIES.some((capability) => profile.capabilities.includes(capability)) || features.some(mayCollectPersonalData);
 }
 
 /**
  * Drop documents the project does not need from its workflows, and so from the plan, which lists what they name: the
- * intake workflow lists the DPA for every project, but a site without any personal-data capability has nothing to put in it.
+ * intake workflow lists the DPA for every project, but a site that collects no personal data has nothing to put in it.
  */
-function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectProfile): PlannedWorkflow[] {
-  if (processesPersonalData(profile)) return workflows;
+function filterWorkflowDocuments(workflows: PlannedWorkflow[], profile: ProjectProfile, features: readonly NormalizedFeature[]): PlannedWorkflow[] {
+  if (processesPersonalData(profile, features)) return workflows;
   return workflows.map((workflow) => ({
     ...workflow,
     clientDocuments: workflow.clientDocuments.filter((id) => !PERSONAL_DATA_DOCUMENTS.includes(id)),

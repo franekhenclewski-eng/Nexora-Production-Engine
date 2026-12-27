@@ -120,6 +120,20 @@
       "assumption": "design.primaryColor is not set: the design starts from the default colours of the \"editorial\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves."
     },
     {
+      "id": "design-character",
+      "field": "design.character",
+      "severity": "important",
+      "question": "Which character should the design have: calm, warm, editorial, bold, practical? And what in business.brandContext describes the look, such as a ground, a font or a colour?",
+      "assumption": "design.character is not set: \"editorial\" (for reading and pictures) was chosen for the kind of site (portfolio), for client approval. The others are calm (quiet and clear), warm (friendly), bold (large and loud), practical (compact). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client."
+    },
+    {
+      "id": "industry-requirements",
+      "field": "business.industry",
+      "severity": "important",
+      "question": "Which rules does the client have to follow on the website, and what is already in place? To confirm, as far as each applies: a regulated profession or licensed activity (what may be advertised and how, licence or register details, confidentiality of enquiries).",
+      "assumption": "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance."
+    },
+    {
       "id": "privacy-compliance",
       "field": "audience.regions",
       "severity": "important",
@@ -164,6 +178,8 @@
   ],
   "assumptions": [
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"editorial\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
+    "design-character: design.character is not set: \"editorial\" (for reading and pictures) was chosen for the kind of site (portfolio), for client approval. The others are calm (quiet and clear), warm (friendly), bold (large and loud), practical (compact). The words of business.brandContext are not applied by themselves: whoever writes the brief turns them into design.character and design.primaryColor, and what neither can say is agreed with the client.",
+    "industry-requirements: The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website publishes no picture of a child, no legal text and no claim of compliance.",
     "privacy-compliance: GDPR/RODO (or UK GDPR) applies: NEXORA prepares a privacy policy draft, cookie consent and a data processing agreement (DPA) template for client legal review.",
     "domain: The client owns or will purchase the domain; any purchase remains the client's decision.",
     "hosting: Free-tier static hosting is used where the stack allows it. Any purchase remains the client's decision.",

@@ -86,11 +86,13 @@ export const header = {
 export const text = { body: "max-w-prose", lead: "max-w-prose text-lg", note: "text-sm text-ink-muted" };
 /** Stands in design.css: it is the look of elements that a CMS or a text file writes, which have no class of their own. */
 export const prose = "prose";
-/** "cropped" stands in design.css, because it reaches the picture inside a link or a <picture> too. */
+/** "cropped" and "uncropped" stand in design.css, because they reach the picture inside a link or a <picture> too. */
 const picture = "cropped rounded-card";
 export const figure = {
   root: "flex flex-col gap-3",
   wide: `${picture} aspect-wide`,
   square: `${picture} aspect-square`,
+  tall: `${picture} aspect-tall`,
+  whole: "uncropped rounded-card",
   caption: "text-sm",
 };
