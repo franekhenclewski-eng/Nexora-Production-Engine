@@ -23,7 +23,7 @@ export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
 const COLLECTING_TERMS = [
   ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying", "application form*", "intake form*"],
   ...["sign up*", "signup*", "signing", "sign the", "sign a", "enrol*", "registration*", "register for", "register a", "rsvp*"],
-  ...["order", "ordering", "request", "requesting", "waiting list", "waitlist*", "call back", "callback*", "leave a message"],
+  ...["order", "ordering", "request", "requesting", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
   ...["condolence*", "petition*", "guest book*", "guestbook*", "survey*", "questionnaire*"],
   // Not a bare "cv": an artist shows one.
   ...["with cv", "with a cv", "your cv", "zostaw cv", "z cv", "cv database*", "baz* cv"],
@@ -32,7 +32,7 @@ const COLLECTING_TERMS = [
   ...["umow sie*", "umow spotkan*", "umow wizyt*", "umow prezentac*", "umow rozmow*", "umow konsultac*", "umow jazd*", "umawian*"],
   ...["zapisy", "zapisow", "zapis na", "zapis do", "zapisz sie*", "zapisz dzieck*", "zapisywan*", "aplikow*", "aplikuj*"],
   ...["rejestracj*", "zarejestruj*", "kondolenc*", "petycj*", "ksieg* gosci", "ankiet*", "formularz*", "wniosek", "wniosk*", "reklamacj*"],
-  ...["intencj*", "prosb*", "lista oczekujacych", "liste oczekujacych", "listy oczekujacych"],
+  ...["intencj*", "prosb*", "lista oczekujacych", "liste oczekujacych"],
 ];
 /** The data by its name, whose refusals NO_PERSONAL_DATA alone reads. */
 const PERSONAL_DATA_TERMS = ["personal data", "dane osobowe", "danych osobowych"];

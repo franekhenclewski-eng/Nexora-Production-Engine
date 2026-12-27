@@ -362,6 +362,9 @@ export function prepareFeature(feature: string): PreparedFeature {
   const plain = refusals.some(Boolean) && normalized.every(
     (clause, index) => clause === "" || refusals[index] !== undefined || TRAILING_WORDS.test(clause) || refusesFurther(clause, isPlain),
   );
+  // One clause, or one and its refusal ("Contact form - not needed"); "/" stands between two things ("Contact / form").
+  const [, second = "", ...more] = normalized.filter((clause) => clause !== "");
+  const alone = !feature.includes("/") && more.length === 0 && (second === "" || TRAILING_NEGATION.exec(second)?.index === 0);
   for (const [index, raw] of raws.entries()) {
     let compound = HYPHENATED_NEGATOR.test(raw);
     const refused = plain ? refusals[index] : undefined;
@@ -373,7 +376,7 @@ export function prepareFeature(feature: string): PreparedFeature {
       compound = hyphenated.pop() ?? false;
       spans.pop();
     }
-    const trailing = stripTrailingNegation(clause);
+    const trailing = stripTrailingNegation(clause, alone);
     const leading = stripLeadingNegations(trailing.text);
     negated ||= trailing.negated || leading.negated || refused !== undefined;
     clauses.push(leading.text);

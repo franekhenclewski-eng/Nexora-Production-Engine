@@ -4,6 +4,7 @@
  * features/ imports only modules that stand before it in this order: words, keywords, booking, payments, payment-on-site,
  * selling, pages, capabilities, negation, refusals. tests/import-boundaries.test.ts holds both rules.
  */
+import { isTradePhrase } from "../knowledge/other-uses.js";
 import { containsTerm, NEGATORS, normalizeText, remembered, removeTerms } from "../knowledge/text.js";
 import type { Capability, NormalizedFeature } from "../types.js";
 import { matchCapabilities } from "./features/capabilities.js";
@@ -16,7 +17,6 @@ import {
   isFalseNegation,
   negatesWholeCapability,
   spanCapabilities,
-  wordsOfCapabilities,
 } from "./features/negation.js";
 import {
   CUSTOM_FUNCTIONALITY_TERMS,
@@ -114,7 +114,8 @@ function namedBeforeRefusal(source: string): boolean {
 /**
  * Normalize the brief's free-text features. A feature may map to several capabilities; a feature
  * without capabilities is either a standard content page (`standardPage: true`, built by
- * core-development) or kept with `custom: true` so a bespoke workflow can be generated for it.
+ * core-development) or kept with `custom: true` so a bespoke workflow can be generated for it. A feature that is a trade
+ * phrase and nothing else ("Articles of association", see isTradePhrase) has none.
  * A plain statement of the site's one language ("English only", "Wersja polska") builds nothing of its own, only
  * the shop it may name ("Online shop, English only"): without one it is marked as a standard page, so nothing
  * bespoke is planned, but the plan does not list it among the pages to build; resolveLocales reads the language
@@ -127,6 +128,14 @@ function namedBeforeRefusal(source: string): boolean {
  * dedupeKey) are dropped, keeping the first occurrence.
  */
 export function normalizeFeatures(features: string[]): NormalizedFeature[] {
+  return readFeatures(features, isTradePhrase);
+}
+
+/** The capabilities that a piece of prose names. A piece was cut out of a sentence, so it is never a trade phrase and nothing else. */
+export const capabilitiesOfProse = (text: string): Capability[] =>
+  readFeatures([text], () => false).flatMap(({ capabilities }) => capabilities);
+
+function readFeatures(features: readonly string[], namesNoFunction: (source: string) => boolean): NormalizedFeature[] {
   const seen = new Set<string>();
   const result: NormalizedFeature[] = [];
   for (const raw of features) {
@@ -139,7 +148,9 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     const capabilities: Capability[] =
       languageCodes(source) !== undefined
         ? ["multilingual"]
-        : matchCapabilities(prepared.text, PRICES_BESIDE.test(source)).filter((capability) => !language || capability !== "multilingual");
+        : namesNoFunction(source)
+          ? []
+          : matchCapabilities(prepared.text, PRICES_BESIDE.test(source)).filter((capability) => !language || capability !== "multilingual");
     const refusedOnly = !prepared.onSitePayment && (prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text));
     const besidePayment = capabilities.length === 0 && prepared.onSitePayment && namesBesidePayment(prepared.besidePayment);
     const standardPage =
@@ -244,9 +255,8 @@ export function excludedCapabilities(
       const { negatedSpans } = prepareFeature(feature.source);
       const wholeSite = negatedSpans.some(({ manner }) => manner) && describesWholeSite(feature);
       return negatedSpans.filter((span) => negatesWholeCapability(span, coveredWords))
-        .flatMap((negated) => {
-          const { manner } = negated;
-          const span = wordsOfCapabilities(negated).join(" ");
+        .flatMap(({ words, manner }) => {
+          const span = words.join(" ");
           const named = new Set(capabilitiesOf(span));
           if (containsTerm(span, GENITIVE_TRANSLATION_TERMS))
             named.add("multilingual");

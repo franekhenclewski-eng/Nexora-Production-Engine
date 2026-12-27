@@ -56,10 +56,9 @@ const PLAIN_GROUPS: typeof NEGATABLE_GROUPS = [
 
 /**
  * One pattern per entry of NEGATABLE_GROUPS that matches when any of its keywords does. termGroups runs for every few
- * words after a negator, so it must not try the keywords one by one. A refusal names its keyword in any meaning: were "No
- * management accounts" no refusal, the "accounts" left behind the "no" would be planned.
+ * words after a negator, so it must not try the keywords one by one.
  */
-const GROUP_PATTERNS = NEGATABLE_GROUPS.map(([group, terms]) => [group, anyTerm(terms, true)] as const);
+const GROUP_PATTERNS = NEGATABLE_GROUPS.map(([group, terms]) => [group, anyTerm(terms)] as const);
 /** The same for PLAIN_GROUPS, with the keywords themselves. */
 const PLAIN_PATTERNS = PLAIN_GROUPS.map(([, terms]) => [anyTerm(terms), terms] as const);
 
@@ -67,9 +66,6 @@ function termGroups(text: string): ReadonlySet<string> {
   const normalized = normalizeText(text);
   return new Set(GROUP_PATTERNS.filter(([, pattern]) => pattern.test(normalized)).map(([group]) => group));
 }
-
-/** Any of the keywords where the words around it do not show another meaning. */
-const IN_OWN_MEANING = anyTerm(NEGATABLE_GROUPS.flatMap(([, terms]) => terms));
 
 /** Words that end a negation's scope ("No shop, only a catalogue", "Nie tylko sklep"). */
 const NEGATION_BREAKS = new Set([
@@ -194,29 +190,6 @@ function negatesFee(words: readonly string[]): boolean {
   );
 }
 
-/** Most words of one item of a refused list that show what its keyword means. */
-const ITEM_WORDS = 8;
-
-/**
- * True when the item of a list that begins at `from` (at its connector, if it has one) names a keyword only in another
- * meaning: "late checkout", "golf cart hire". It is no function, neither a refused nor a wanted one.
- */
-function namesOtherMeaning(words: readonly string[], from: number): boolean {
-  const first = LIST_CONNECTORS.has(words[from] ?? "") ? from + 1 : from;
-  let end = first;
-  while (end < Math.min(words.length, first + ITEM_WORDS) && ![LIST_CONNECTORS, NEGATION_BREAKS, PURPOSE_MARKERS].some((set) => set.has(words[end] ?? "")))
-    end++;
-  const item = words.slice(first, end).join(" ");
-  // Some meanings show only behind the connector, others only where the item begins the text.
-  return termGroups(item).size > 0 && !(IN_OWN_MEANING.test(item) && IN_OWN_MEANING.test(words.slice(from, end).join(" ")));
-}
-
-/** Where the item of the list that `index` stands in begins, at its connector; -1 when there is none behind `after`. */
-function itemConnector(words: readonly string[], index: number, after: number): number {
-  for (let at = index; at > after; at--) if (LIST_CONNECTORS.has(words[at] ?? "")) return at;
-  return -1;
-}
-
 /** See negationScopeEnd (without the fee rule). */
 function negatedSpanEnd(words: readonly string[], start: number): number {
   const genitive = GENITIVE_NEGATORS.has(words[start - 1] ?? "");
@@ -237,9 +210,7 @@ function negatedSpanEnd(words: readonly string[], start: number): number {
       // The subject of what is wanted instead: "Bez rejestracji | klienci mogą dodawać opinie".
       if (MODAL.has(words[index + 1] ?? "")) break;
       const fresh = [...current].some((group) => !groups?.has(group));
-      const connector = fresh ? itemConnector(words, index, wordingEnd) : -1;
-      // "No payments or late checkout" refuses both: the hour of a hotel is no function that is wanted instead.
-      if (fresh && connector !== index - 1 && !(connector >= 0 && namesOtherMeaning(words, connector))) {
+      if (fresh && !LIST_CONNECTORS.has(words[index - 1] ?? "")) {
         // A new wording that starts after a gap ("No account needed | book online") or with a
         // transaction verb ("Bez rejestracji | zapłacisz online") is not negated, including its first
         // words; one joined to the negated wording ("No newsletter sign-up") is.
@@ -317,27 +288,24 @@ function negatedRunStart(words: readonly string[], end: number): number {
       NEGATORS.has(words[start] ?? "")
     )
       return -1;
-    if (termGroups(words.slice(start, end).join(" ")).size > 0) return start - (namesForm(words, start, end) ? 1 : 0);
+    if (termGroups(words.slice(start, end).join(" ")).size > 0) return start;
   }
   return -1;
 }
 
 /**
- * True when the word before a run of one word belongs to the same form: "formularz | kontaktowy", "contact | form". What is
- * left of a refused form would be planned as one.
+ * A refused clause that names nothing but the contact form. Only the last word before the refusal is a wording of the form, so
+ * the other one would be left and planned. It counts only where it is the whole feature (`alone`): "If you book online, contact
+ * form not needed", "Shop and contact form not needed" and "Contact form not needed on the home page" may all want something.
  */
-function namesForm(words: readonly string[], start: number, end: number): boolean {
-  const [before = "", word = ""] = [words[start - 1], words[start]];
-  if (end - start !== 1 || !termGroups(word).has("contact-form")) return false;
-  return before.startsWith("formularz") || (/^forms?$/.test(word) && /^(?:contact|enquiry|inquiry)$/.test(before));
-}
+const ONLY_CONTACT_FORM = /^(?:formularze? (?:kontaktow|zgloszeniow)[ye]|(?:contact|enquiry|inquiry) forms?)$/;
 
 /**
  * Remove "X not needed" statements from a normalized clause: the shortest capability wording before
  * the phrase, plus earlier items joined by a list connector ("Logowanie i newsletter nie są
  * potrzebne"), so "Contact form where phone is not required" keeps its "contact".
  */
-export function stripTrailingNegation(clause: string): {
+export function stripTrailingNegation(clause: string, alone = false): {
   text: string;
   negated: boolean;
   spans: NegatedSpan[];
@@ -345,7 +313,8 @@ export function stripTrailingNegation(clause: string): {
   const match = TRAILING_NEGATION.exec(clause);
   if (!match) return { text: clause, negated: false, spans: [] };
   const before = clause.slice(0, match.index).split(" ").filter(Boolean);
-  let start = negatedRunStart(before, before.length);
+  const after = clause.slice(match.index + match[0].length);
+  let start = alone && after === "" && ONLY_CONTACT_FORM.test(before.join(" ")) ? 0 : negatedRunStart(before, before.length);
   // "Booking fee not required": the fee is not needed, the booking is.
   if (start < 0 || negatesFee(before.slice(start)))
     return { text: clause, negated: false, spans: [] };
@@ -354,7 +323,6 @@ export function stripTrailingNegation(clause: string): {
     if (previous < 0) break;
     start = previous;
   }
-  const after = clause.slice(match.index + match[0].length);
   return {
     text: [...before.slice(0, start), after].join(" ").trim(),
     negated: true,
@@ -466,7 +434,7 @@ export function stripLeadingNegations(clause: string): {
     // does a waived account before or after shopping ("No account needed to shop", "Zrób zakupy bez
     // rejestracji", "Bez konta zrobisz zakupy").
     if (
-      waivesRequirementOnly(wordsOfCapabilities({ words: words.slice(index + 1, end + 1), clause: words, start: index + 1 })) &&
+      waivesRequirementOnly(words.slice(index + 1, end + 1)) &&
       (TRANSACTION_VERBS.has(words[index - 1] ?? "") ||
         SHOPPING_VERB.test(
           words.slice(Math.max(0, index - 2), index).join(" "),
@@ -585,30 +553,13 @@ function coveredFromSpan(
   }
 }
 
-/** The words of a negated span without the items that name a keyword in another meaning ("No newsletter or late checkout"), by index. */
-function ownItems({ words, clause, start }: Omit<NegatedSpan, "manner">): ReadonlySet<number> {
-  const own = new Set<number>();
-  let other = false;
-  for (const index of words.keys()) {
-    if (index === 0 || LIST_CONNECTORS.has(words[index] ?? "")) other = namesOtherMeaning(clause, start + index);
-    if (!other) own.add(index);
-  }
-  return own;
-}
-
-/** The words of a negated span that may name a capability: "late checkout" in "No newsletter or late checkout" names none. */
-export function wordsOfCapabilities(span: Omit<NegatedSpan, "manner">): string[] {
-  const own = ownItems(span);
-  return span.words.filter((_, index) => own.has(index));
-}
-
 /**
  * True when every word of a negated span is capability wording (PLAIN_GROUPS), a list
  * connector, a need word or a generic word (GENERIC_NEGATED_WORD), and no complement after it
  * narrows it: the negation covers the capability itself, not a part or qualifier of it, a provider
  * (PROVIDER_WORD), or one place, day or audience ("No contact form on the home page", "No bookings on
  * Sundays", "No login for the public pages"). A time or an emphasis (NON_NARROWING_WORD) is no
- * narrowing. An item of the list that names a keyword in another meaning says nothing of the others.
+ * narrowing.
  */
 export function negatesWholeCapability(span: NegatedSpan, coveredWords: (text: string) => ReadonlySet<number>): boolean {
   const { covered, next } = coveredFromSpan(span, coveredWords);
@@ -628,10 +579,8 @@ export function negatesWholeCapability(span: NegatedSpan, coveredWords: (text: s
         return false;
     }
   }
-  const own = ownItems(span);
   return span.words.every(
     (word, index) =>
-      !own.has(index) ||
       (covered.has(index) && !PROVIDER_WORD.test(word)) ||
       LIST_CONNECTORS.has(word) ||
       NEED_WORDS.has(word) ||

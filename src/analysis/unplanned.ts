@@ -15,6 +15,7 @@ import type {
 } from "../types.js";
 import { requiresPlainly } from "./certainty.js";
 import {
+  capabilitiesOfProse,
   excludedCapabilities,
   languageClauses,
   namesPageFunction,
@@ -184,7 +185,7 @@ function capabilitiesIn(sentence: string, ignored: readonly string[] = []): Capa
   const text = ignored.length === 0 || wished === "" ? wished : removeTerms(wished, ignored);
   if (text === "") return [];
   const prose = isNegated(text) ? [] : IN_PROSE.filter(([, pattern]) => pattern.test(normalizeText(wished))).flatMap(([capabilities]) => capabilities);
-  return [...new Set([...normalizeFeatures([text]).flatMap((feature) => feature.capabilities), ...prose])];
+  return [...new Set([...capabilitiesOfProse(text), ...prose])];
 }
 
 const ONLINE_TERMS = [
