@@ -83,10 +83,11 @@ describe("checkLinks", () => {
     expect({ external, problems }).toEqual({ external: ["https://example.org/x"], problems: [] });
   });
 
-  it("finds an address that runs code, however it is written, but not the one that React gives a form", async () => {
-    const written = ["javascript:alert(1)", " JavaScript:alert(1)", "java&#9;script&#58;alert(1)", "&#1;javascript:alert(1)"];
+  it("finds an address that runs code, however it is written, but no picture, file or form of React", async () => {
+    const written = ["javascript:alert(1)", " JavaScript:alert(1)", "java&#9;script&#58;alert(1)", "&#1;javascript:alert(1)", "VBScript:x", "data:text/html,<script>alert(1)</script>", "DATA:Text/HTML;base64,eA=="];
+    const fine = `<img src="data:image/svg+xml,x"><a href="data:text/csv,a;b" download>x</a><a href="mailto:a@example.org">x</a><a href="tel:+48123">x</a>`;
     const forReact = `<form action="javascript:throw new Error(&#x27;React form unexpectedly submitted.&#x27;)"></form>`;
-    const { problems } = await check({ "/": `${written.map((href) => `<a href="${href}">x</a>`).join("")}${forReact}` });
+    const { problems } = await check({ "/": `${written.map((href) => `<a href="${href}">x</a>`).join("")}${fine}${forReact}` });
     expect(problems).toHaveLength(written.length);
     expect(problems).toEqual(written.map(() => expect.objectContaining({ from: "/", problem: expect.stringMatching("runs code") })));
   });
