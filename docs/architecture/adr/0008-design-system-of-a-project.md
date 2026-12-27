@@ -25,7 +25,8 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 - **Fonts** are lists of those that systems have. Nothing is loaded from another server.
 - **Components:** the same names, properties and HTML in each framework, thin files around shared ones: classes, property types
   and the wiring of a form field. A component accepts no class and no style, has no text of its own and works without a script.
-  In Next.js and SvelteKit some have code all the same: it closes the menu when the page changes, and keeps what a visitor has typed.
+  Some have code all the same: it closes the menu after a click on one of its links, and in Next.js and SvelteKit it keeps what a
+  visitor has typed.
 - **Tests:** one contract file, the same in every project, gives the expected HTML of each component. The components on disk, in the
   contract and in the catalogue have to be the same set, and the catalogue has to show every look.
 - **Catalogue:** a test writes it to `.harness/`, and only the browser of the harness can open it. It is measured like a page, also

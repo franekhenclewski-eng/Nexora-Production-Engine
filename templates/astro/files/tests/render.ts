@@ -18,7 +18,11 @@ async function write(part: Part): Promise<string> {
   if (typeof part === "string") return part.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
   const [name, props = {}, children, media] = part;
   const component = components.get(name);
-  if (component) return container.renderToString(component, { props, slots: { default: await render(children), ...(media ? { media: await render(media) } : {}) } });
+  if (component) {
+    const html = await container.renderToString(component, { props, slots: { default: await render(children), ...(media ? { media: await render(media) } : {}) } });
+    // Astro names the script of a component by its source file, which no built page has. The catalogue lets no script run anyway.
+    return html.replace(/<script type="module" src="[^"]*\?astro&type=script&[^"]*"><\/script>/g, "");
+  }
   if (/^[A-Z]/.test(name)) throw new Error(`No component ${name}`);
   return `<${name}${Object.entries(props).map(([key, value]) => ` ${key}="${value}"`).join("")}>${await render(children)}${name === "img" ? "" : `</${name}>`}`;
 }

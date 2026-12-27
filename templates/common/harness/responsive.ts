@@ -89,10 +89,32 @@ async function measureAt(context: BrowserContext, url: string, width: number, fo
   }
 }
 
-/** The page for unknown addresses, with the status 404, is a page of the site, too. Any other error is none. */
+/**
+ * The page for unknown addresses, with the status 404, is a page of the site, too. Any other error is none. A page may send its
+ * visitor on at once with a <meta http-equiv="refresh">, and a busy browser shows it for a moment all the same: the page behind it
+ * counts. One that the browser cannot leave is what the visitor sees.
+ */
 export async function openPage(tab: Page, url: string): Promise<void> {
   const status = (await tab.goto(url))?.status() ?? 200;
   if (status >= 400 && status !== 404) throw new Error(`status ${status}`);
+  await tab.waitForFunction(isToStay, undefined, { timeout: 10_000 }).catch(() => undefined);
+}
+
+/**
+ * Runs in the page: no <meta> sends the visitor on to another page without a delay. Until the page is read, that is not known. A page
+ * that only loads itself again has no other behind it, and an address such as mailto: opens none. For one on another server, which
+ * openContext() blocks, the browser shows a page of its own.
+ */
+function isToStay(): boolean {
+  const sendsOn = ({ content }: HTMLMetaElement): boolean => {
+    const [, quote = "", rest = ""] = /^\s*(?=[\d.])0*(?:\.[\d.]*)?[\s;,]+(?:url\s*=\s*)?(["']?)(.*)/is.exec(content) ?? [];
+    const address = (quote ? (rest.split(quote)[0] ?? "") : rest).trim();
+    if (!address) return false;
+    if (!URL.canParse(address, document.baseURI)) return true;
+    const { protocol, origin, pathname, search } = new URL(address, document.baseURI);
+    return /^https?:$/.test(protocol) && origin + pathname + search !== location.origin + location.pathname + location.search;
+  };
+  return document.readyState !== "loading" && ![...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="refresh" i]')].some(sendsOn);
 }
 
 /** The answer of the page to a question, such as evaluate(), within a limit of time. */

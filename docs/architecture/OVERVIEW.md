@@ -104,8 +104,8 @@ sessions of a user on one computer know of each other through notes in `~/.cache
 - **While they run:** the operating system moves the power at every moment. Where all want the same cores, `high` gets about
   three times the time of `normal` and nine times that of `low`; what nobody else wants is free for each. On Linux this also holds
   between sessions, where the usual priority of a program alone has no effect; a program that the script starts in a session of
-  its own gets the priority a few seconds later. On Windows the more important task has the core and the other one what is left. A
-  script that has started keeps its number of workers.
+  its own gets the priority a few seconds later, unless that session has a lower one already. On Windows the more important task has
+  the core and the other one what is left. A script that has started keeps its number of workers.
 - **Memory** cannot be taken back, so a task of any priority waits until there is enough, or starts with fewer cores, and nobody
   behind it in the order overtakes. After five minutes it starts with one core all the same when no other task runs whose end
   could make room.
@@ -141,11 +141,54 @@ with a page or a plainly named bespoke function ("Booking with a 3D room configu
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
 `feature-parts-unplanned` gap quotes the page, when it is a commonly listed one (about us, team, services, pricing, FAQ,
 careers and the like) or, in most cases, stands in a list as one or two words and "page" ("Contact form, privacy policy
-page"), or the function, "member profiles" and "profile członków" among them. Apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about
-any other legal text, opening hours, contact details, delivery or returns next to a capability, nor about other bespoke
-wording there (AI, a dashboard, a loyalty programme, a job board): list what is wanted as a feature of its own. A system
-the feature connects ("integrated with our ERP") is an access dependency. A loyalty programme as the feature itself is
-custom; its rules or a page about it are a standard page.
+page"), or the function, "member profiles" and "profile członków" among them. The gap also quotes an AI assistant or an AI
+chatbot (a plain chatbot is the live chat), a dashboard or the panel or portal of a group of people, a loyalty programme, a
+job board and a widget; an app, a forum, a marketplace, an intranet, a directory or a notice board that stands in a list; and
+legal texts, opening hours, contact details, delivery and returns, and job openings. A part that another feature of the brief
+asks for is not quoted (the panel or portal of a customer alone, without reports, when the brief has user accounts, and job
+openings when it has a careers page or a job board, among them), nor one that is refused right behind its name ("Online shop,
+mobile app not needed", "mobile app: no"), nor one that belongs to the capability:
+
+- opening hours beside a contact form, a map or a search, and contact details when the brief has a contact form or a map, or
+  beside user accounts, a booking or a search, which show or ask for those of somebody else;
+- delivery and returns when the brief has a shop or payments, or beside user accounts, and a product directory beside a shop;
+- a privacy or cookie policy when the site takes personal data: the plan then asks about the policy and drafts it;
+- the dashboard of an analytics service, any dashboard of a content system that is not somebody else's or for reports, and
+  the panel with which a blog, a shop or a booking is run, known by its name ("admin", "owner") or by what is done in it
+  ("a dashboard to manage orders"); one for sellers, suppliers or customers is quoted, and one for sales and reports too,
+  except beside analytics, where it is mostly the one of the service ("Google Analytics, sales dashboard");
+- a panel or a portal that is the place to log in ("Employee portal with login"): the plan holds the login, not what else
+  the portal is to show;
+- the widget of the service that provides the capability.
+
+The names are closed lists in Polish and English, and where a name stands decides whether it is wanted or only spoken of. So
+apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about:
+
+- other bespoke wording ("Blog, gift wrapping"), and a name that the lists do not have ("Rezerwacja wizyt, panel recepcji");
+- "wirtualna asystentka" without "AI", which is a trade ("Rezerwacja wizyt, wirtualna asystentka");
+- a dashboard, a panel or a widget in one phrase with the capability ("Booking dashboard for the staff", "Blog, news widget");
+- an app, a forum or another thing of that list, contact details, delivery and returns behind "with", "for" and the like ("Blog
+  with a forum"), and job openings there, except behind "with" beside a blog or a gallery ("Newsletter with vacancies");
+- a legal text behind such a word beside a form, a newsletter, a chat or a search, where it is mostly the consent ("Contact
+  form with terms and conditions"), and opening hours behind one beside a newsletter, a booking or a chat;
+- a legal text beside downloads, and any of these texts and details, job openings among them, beside several languages or when
+  a content system is said to be for them or to edit them ("PDF downloads, terms and conditions", "CMS for our staff, opening
+  hours"); a job board or another bespoke function there is quoted;
+- a dashboard, a panel, a portal, a loyalty programme or a job board right behind "integrated with", "connected to" and the
+  like, which is a system that is there already ("Online shop integrated with the supplier portal"), unless "a" or "new"
+  stands before it ("Online shop integrated with a loyalty programme");
+- a legal text, or a name in the plural, behind the topic of a blog or a newsletter ("Blog about wine, privacy policy");
+- what stands in brackets or behind a colon or a dash, unless the feature begins with a shop or user accounts ("Newsletter -
+  loyalty programme"), and what goes on after a refusal without a comma ("Blog without comments and a job board").
+
+The other way round, a few parts are quoted that nobody wants: a virtual assistant with whom a consultation is booked
+("Booking of consultations with a virtual assistant"), a kind of work that a gallery shows, named behind "with" without
+its noun ("Portfolio gallery with dashboard, app and website designs"), and the first of two things that one refusal behind
+them refuses together ("Sklep, kalkulator i aplikacja mobilna niepotrzebne"), because the same words often want the first.
+
+List what is wanted as a feature of its own. A system the feature connects ("integrated with our ERP") is an access
+dependency; a portal or a loyalty programme that it connects gives none yet, so list that connection as a feature too. A
+loyalty programme as the feature itself is custom; its rules or a page about it are a standard page.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
@@ -387,8 +430,9 @@ from the components. `npm run check:projects` plants mistakes in the components 
 exactly those reported, and the types have to refuse a class, a style and the browser's names of a first value. It also
 builds pages of its own and tries in a browser what no unit test runs: in every framework that without scripts the
 header, the labels and the heading of the page show their texts, the menu opens, a link leads on and the start page of
-the project shows its heading, and for SvelteKit and Next.js the menu when the page changes, and what a form with every
-kind of field holds when it is filled in early, sent or reset, or gets other values or options.
+the project shows its heading, that a link of the menu closes it, also one to a part of the same page, and for
+SvelteKit and Next.js what a form with every kind of field holds when it is filled in early, sent or reset, or gets other
+values or options.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
 WebSocket of a page is closed at once. Only a redirect from the site itself is followed, and what a Worker asks for can
@@ -396,7 +440,10 @@ get through; the WebSockets of one and what a SharedWorker asks for mostly do. F
 can need a map or a film. In the styles of a page it is one: `design` reports each address of another server in a rule
 or a `style` attribute, also for a state such as hover, a font or print. The site's own address counts as such for both
 checks once a page gives it itself in `<link rel="canonical">`, but not that of a stylesheet, which neither can read
-there. A page whose script sends its visitor to another server at once is not read; when no page is left, or the script
+there. A page that sends its visitor on at once with a `<meta>`, as a redirect of Astro with the status 301 does, is
+no page that a visitor sees: both checks wait until the browser has left it, for 10 seconds at most, and read the page
+behind it. Without a status Astro shows its own page for two seconds, and the checks read that one. A page whose
+script sends its visitor to another server at once is not read; when no page is left, or the script
 leads to the same page elsewhere, `design` fails. For the catalogue `responsive` reports each address that is asked for
 once, also one that only the `<head>` or the styles of the start page bring. The policy of the catalogue refuses scripts
 before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of

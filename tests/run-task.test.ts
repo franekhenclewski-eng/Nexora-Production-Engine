@@ -109,6 +109,18 @@ describe.concurrent("the command", () => {
     expect(readRuns(folder, '["lint","--fix","a b"]')).toHaveLength(1);
   }, 60_000);
 
+  it("leaves a session alone that has a lower priority already, such as that of a task within a task", async ({ onTestFinished }) => {
+    const { project, small, start } = bench(onTestFinished);
+    const lower = 'const { readFileSync, writeFileSync } = require("node:fs"); setInterval(() => { try { if (!readFileSync("/proc/self/autogroup", "utf8").endsWith("nice 12\\n") && !globalThis.done) { writeFileSync("/proc/self/autogroup", "12"); globalThis.done = true; } } catch {} }, 20);';
+    const home = project({
+      lint: `import { spawn } from "node:child_process"; import { setTimeout as delay } from "node:timers/promises"; import { readFileSync, existsSync } from "node:fs"; const other = spawn(process.execPath, ["-e", ${JSON.stringify(lower)}], { detached: true, stdio: "ignore" }); await delay(4000); if (existsSync("/proc/self/autogroup")) console.log("other:" + readFileSync("/proc/" + other.pid + "/autogroup", "utf8").trim()); other.kill();`,
+    });
+    small("lint");
+    const { ended, texts } = start(home, ["lint"]);
+    expect(await ended).toBe(0);
+    if (existsSync("/proc/self/autogroup")) expect(texts.out).toMatch(/^other:.* nice 12$/m);
+  }, 60_000);
+
   it("does not take more workers than it was told", async ({ onTestFinished }) => {
     const { project, environment, small, start } = bench(onTestFinished);
     small("lint");
