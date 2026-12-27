@@ -13,7 +13,7 @@ const FOLDER = import.meta.dirname;
 const LAST_IMPORT = '@import "./brand.css";';
 
 /** Files that are served as they are: the proof for a search engine and two pages that send their visitor on, one of them to another server, have no mistake, the others have. */
-const FILES = ["proof.html", "sends-on.html", "leaves.html", "bare.html", "no-doctype.html"];
+const FILES = ["proof.html", "sends-on.html", "leaves.html", "guarded.html", "bare.html", "no-doctype.html"];
 const STYLESHEETS = ["planted.css", "imported.css", "print.css", "print-more.css"];
 /** In classes.ts: a class without a rule, a text without contrast, and a checkbox whose edge and tick nobody sees. */
 const LOOKS = [

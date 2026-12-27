@@ -22,20 +22,25 @@ describe("the check of the design", { timeout: 60_000 }, () => {
    * Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. Of
    * "/unstyled" a stylesheet is missing; "/broken" is answered with an error, and "/unknown" is the page for unknown addresses.
    * A rule on every page uses two variables; only "/second" declares one of them, and gives the site its address. The catalogue
-   * shows one more mistake.
+   * shows one more mistake. "/leaves" sends its visitor to another server, "/live" to itself there, and "/lost" to an address of
+   * the site that does not answer.
    */
   const PLAYWRIGHT = `
     export const seen = { asked: {}, tokens: [], reset: "", closed: 0 };
+    const LEAVES = { "/leaves": "https://other.example/booking", "/live": "https://other.example/live/", "/lost": "http://127.0.0.1/no-answer" };
     const newPage = async () => {
-      let page, listen, closed = false;
+      let page, listen, ask, closed = false;
       const answer = (path, type, status) => ({ url: () => "http://127.0.0.1" + path, status: () => status, request: () => ({ resourceType: () => type }) });
       return {
-        on: (event, listener) => { if (event === "response") listen = listener; },
+        on: (event, listener) => { if (event === "response") listen = listener; else if (event === "request") ask = listener; },
+        mainFrame: () => "main",
         goto: async (url) => {
           page = new URL(url).pathname;
           listen(answer(page, "document", 200));
           listen(answer("/good.css", "stylesheet", 200));
           if (page === "/unstyled") for (const type of ["stylesheet", "image"]) listen(answer("/missing-" + type, type, 404));
+          ask({ isNavigationRequest: () => false, frame: () => "main", url: () => "https://other.example/a.png" });
+          if (page in LEAVES) for (const [frame, address] of [["main", LEAVES[page]], ["inner", "https://other.example/frame"]]) ask({ isNavigationRequest: () => true, frame: () => frame, url: () => address });
           return answer(page, "document", { "/broken": 500, "/unknown": 404 }[page] ?? 200);
         },
         waitForLoadState: async () => {},
@@ -44,6 +49,8 @@ describe("the check of the design", { timeout: 60_000 }, () => {
         evaluate: async (question, { tokens, reset }) => {
           seen.asked[page] = (seen.asked[page] ?? 0) + 1;
           Object.assign(seen, { tokens, reset });
+          if (page in LEAVES) return undefined;
+          if (page === "/proof.html") return { findings: [], declared: [], undeclared: [], isFile: true, styles: [] };
           if (page === "/gone") closed = true;
           if (page === "/gone" || (page === "/second" && seen.asked[page] === 1)) throw new Error("left");
           const undeclared = [["--late", "--late is declared nowhere"], ["--never", "--never is declared nowhere"]];
@@ -53,21 +60,23 @@ describe("the check of the design", { timeout: 60_000 }, () => {
             ["<i> style", 'filter: url(#e), url(i.svg)', "https://base.example/"],
           ];
           if (page.startsWith("/.catalogue/")) return { findings: ["everywhere", "in the catalogue"], declared: [], undeclared, styles };
+          if (page.includes("%")) return { findings: ["everywhere", '<p class="' + "long ".repeat(100) + 'end"> shows red on red :: too low'], declared: [], undeclared: [], styles: [] };
           return page === "/second" ? { findings: ["everywhere", "only here"], declared: ["--late", "https://site.example"], undeclared: undeclared.slice(1), styles } : { findings: ["everywhere"], declared: [], undeclared, styles };
         },
       };
     };
     const request = { get: async () => ({ text: async () => "<html><head><style></style></head><body></body></html>" }) };
-    const context = { route: async () => {}, request, newPage };
+    const context = { route: async () => {}, routeWebSocket: async () => {}, request, newPage };
     export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`;
   const TRY = `
     import { seen } from "playwright-core";
     import { checkDesign } from "./harness/design.ts";
-    const findings = await checkDesign("http://127.0.0.1", ["/first", "/second", "/gone", "/unstyled", "/broken", "/unknown"], process.argv[2] === "with-catalogue").catch(String);
+    const pages = process.argv[3]?.split(",") ?? ["/first", "/second", "/gone", "/unstyled", "/broken", "/unknown"];
+    const findings = await checkDesign("http://127.0.0.1", pages, process.argv[2] === "with-catalogue").catch(String);
     console.log(JSON.stringify({ findings, ...seen }));
     process.exit();`;
   /** With the languages of a catalogue the check reads it, too. */
-  const check = (tokens: string, brand: string, catalogue?: string[]): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
+  const check = (tokens: string, brand: string, catalogue?: string[], pages: string[] = []): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
     for (const name of ["harness", "src/design", "node_modules/playwright-core", "node_modules/tailwindcss"]) mkdirSync(join(folder, name), { recursive: true });
     for (const name of ["design", "responsive", "catalogue", "links", "pages"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
     const files = {
@@ -83,7 +92,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
     for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
     mkdirSync(join(folder, ".harness/catalogue"), { recursive: true });
     for (const locale of catalogue ?? []) writeFileSync(join(folder, `.harness/catalogue/${locale}.html`), `<html lang="${locale}"><body></body></html>`);
-    const { stdout, stderr } = spawnSync(process.execPath, ["try.js", catalogue === undefined ? "" : "with-catalogue"], { cwd: folder, encoding: "utf8" });
+    const { stdout, stderr } = spawnSync(process.execPath, ["try.js", catalogue === undefined ? "" : "with-catalogue", ...pages], { cwd: folder, encoding: "utf8" });
     expect(stderr).not.toContain("Error");
     return JSON.parse(stdout) as ReturnType<typeof check>;
   };
@@ -115,6 +124,25 @@ describe("the check of the design", { timeout: 60_000 }, () => {
       ...["https://cdn.example/a.png", "http://cdn.example/b.png", "https://cdn.example/c.png"].map((address) => `/first: .a:hover asks another server for ${address}`),
       "/first: <i> style asks another server for https://base.example/i.svg",
     ]);
+  });
+
+  it("says nothing about a page that only leads to another server, but fails when the live site or a broken address takes its place, or no page is left", () => {
+    const leaving = (pages: string): unknown => check("@theme { --spacing-4: 1rem; }", "", ["pl"], [pages]).findings;
+    const all = leaving("/first,/leaves,/live,/lost") as string[];
+    expect(all.filter((finding) => /^\/l|^no page/.test(finding))).toEqual(
+      [["/live", "https://other.example/live/"], ["/lost", "http://127.0.0.1/no-answer"]].map(
+        ([page, address]) => `${page}: the page :: could not be read (Error: a script sends its visitor to ${address}, which does not answer here; let it do so only on the live site)`,
+      ),
+    );
+    expect(leaving("/proof.html")).not.toContainEqual(expect.stringMatching(/^no page/));
+    for (const pages of ["/leaves", "/leaves,/proof.html"]) expect(leaving(pages)).toContain("no page of the site could be read, because a script sends every visitor to another server; let it do so only on the live site");
+  });
+
+  it("leaves out the middle of a long subject and the end of a long address, but not what is wrong", () => {
+    const page = `/${"%C5%82".repeat(40)}`;
+    const findings = check("@theme { --spacing-4: 1rem; }", "", undefined, [page]).findings as string[];
+    expect(findings).toContain(`${page.slice(0, 100)}…: everywhere`);
+    expect(findings).toContainEqual(expect.stringMatching(/^\S{101}: <p class="(?:long ){10}.*…(?:.*)end"> shows red on red :: too low$/));
   });
 
   it("compares with the values of both files, without what is only in a comment", () => {

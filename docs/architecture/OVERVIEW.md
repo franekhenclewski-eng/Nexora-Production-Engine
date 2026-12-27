@@ -341,14 +341,17 @@ header, the labels and the heading of the page show their texts, the menu opens,
 the project shows its heading, and for SvelteKit and Next.js the menu when the page changes, and what a form with every
 kind of field holds when it is filled in early, sent or reset, or gets other values or options.
 
-**No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for.
-Only a redirect from the site itself is followed. For a page that is no error, as a site can need a map or a film. In
-the styles of a page it is one: `design` reports each address of another server in a rule or a `style` attribute, also
-for a state such as hover, a font or print. The site's own address counts as such for both checks once a page gives it
-itself in `<link rel="canonical">`. For the catalogue `responsive` reports each address that is asked for once, also one
-that only the `<head>` or the styles of the start page bring. The policy of the catalogue refuses scripts before they
-are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of the site:
-there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
+**No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. A
+WebSocket of a page is closed at once. Only a redirect from the site itself is followed, and what a Worker asks for can
+get through; the WebSockets of one and what a SharedWorker asks for mostly do. For a page that is no error, as a site
+can need a map or a film. In the styles of a page it is one: `design` reports each address of another server in a rule
+or a `style` attribute, also for a state such as hover, a font or print. The site's own address counts as such for both
+checks once a page gives it itself in `<link rel="canonical">`, but not that of a stylesheet, which neither can read
+there. A page whose script sends its visitor to another server at once is not read; when no page is left, or the script
+leads to the same page elsewhere, `design` fails. For the catalogue `responsive` reports each address that is asked for
+once, also one that only the `<head>` or the styles of the start page bring. The policy of the catalogue refuses scripts
+before they are asked for, so a foreign script is not reported. That policy does not reach into a frame with a page of
+the site: there a foreign script is refused only when it is asked for, and goes unreported, as does what loads late.
 
 **A project counts as made** only when the install passed, the harness wrote a result with each of its checks exactly once,
 all of them passed, the exit code agrees, and no file was changed or left over (`files-changed`). A missing or malformed

@@ -54,7 +54,7 @@ const PLAYWRIGHT = `
     };
   };
   const start = { text: async () => "<html><head><style></style></head><body></body></html>" };
-  const context = { route: async () => {}, newPage, request: { get: async () => start } };
+  const context = { route: async () => {}, routeWebSocket: async () => {}, newPage, request: { get: async () => start } };
   export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`;
 const TRY = `
   import { asked } from "playwright-core";

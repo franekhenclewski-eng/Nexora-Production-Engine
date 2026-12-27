@@ -41,12 +41,13 @@ Covered texts that belong to no link or button, dialogs that need a script and, 
 unseen.
 
 ## Addition, 2026-12-27: the catalogue asks no other server
-A foreign server still cannot fail a page: the browser refuses what a page asks one for, without a word, as a site can need a map
-or a film. Only a redirect from the site to another server is followed. For the catalogue of the components such a request is now
-an error. `responsive` names each address of a picture, background, font, stylesheet or frame once, with the first page of the
-catalogue that asks for it, also when it comes from the frame of the start page. A script is not reported, because the
-Content-Security-Policy of the catalogue refuses each one before it is asked for. The scripts and what loads late in a frame with
-a page of the site stay unseen: that policy does not reach into it, and no component has a frame.
+A foreign server still cannot fail a page: the browser refuses what a page asks one for, without a word, as a site can need a
+map or a film. Only a redirect from the site to another server is followed. What a Worker asks for can get through. For the
+catalogue of the components such a request is now an error. `responsive` names each address of a picture, background, font,
+stylesheet or frame once, with the first page of the catalogue that asks for it, also when it comes from the frame of the
+start page. A script is not reported, because the Content-Security-Policy of the catalogue refuses each one before it is
+asked for. The scripts and what loads late in a frame with a page of the site stay unseen: that policy does not reach into
+it, and no component has a frame.
 
 What only a state such as hover asks for is not asked for in the check. `design` reads every rule anyway, so it reports each
 address of another server in the rules and `style` attributes of every page, the catalogue included. Only styles count: a map or

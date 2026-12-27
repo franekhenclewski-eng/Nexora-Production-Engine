@@ -49,7 +49,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".shadow-ink/50 ", VALUE],
   [".[--mine:0.4] ", VALUE],
   // Classes that need no token
-  [".border-3 ", VALUE],
+  [".border-5 ", VALUE],
   ...["border-1", "ring-1", "inset-ring", "gap-px", "stroke-1"].map((name) => [`.${name} `, "1px is not"] as const),
   [".after:h-px::after ", "1px is not"],
   [".after:w-px::after ", "1px is not"],
@@ -106,12 +106,12 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["<option> shows ", TEXT],
   ['<button class="bg-surface text-line"> shows ', TEXT],
   // A list of classes so long that its middle is left out
-  ["…", TEXT],
+  ['select-text text-line"> shows ', TEXT],
   // Boxes that the site draws itself
   ['<input class="size-6 appearance-none border border-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none bg-line"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none border border-field before:block before:size-2 before:bg-line"> shows a tick ', BOX],
-  ['before:border-e before:border-b before:border-line"> shows a tick ', BOX],
+  [' before:border-b before:border-line"> shows a tick ', BOX],
   ['<input class="size-6 appearance-none"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none bg-surface"> shows an edge ', BOX],
   ['<input class="size-6 appearance-none border-b border-line"> shows an edge ', BOX],
@@ -230,6 +230,12 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".scoped", VALUE],
   ['class "text-red-500"', RULE],
   ["<i> style { margin-top: 24px }", VALUE],
+  // Equal rules in two places, and a border of which one class takes the width away and another one gives the style back
+  ["@scope (.in-one-scope) i { margin: 31px }", VALUE],
+  ["@scope (.in-other-scope) i { margin: 31px }", VALUE],
+  ['<i class="without-line with-style"> shows { border-top-width: 3px }', BROWSER],
+  // The live site, which nobody can read here
+  ["/guarded.html: the page", "https://www.example.com/guarded.html, which does not answer here"],
   // Pages without the design system
   ["/bare.html: <body>", "no background"],
   ["/bare.html: <html> shows { color: rgb(0, 0, 0) }", BROWSER],
