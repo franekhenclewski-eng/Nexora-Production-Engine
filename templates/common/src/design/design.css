@@ -66,6 +66,28 @@
   }
 }
 
+/* A checkbox with a tick in the colour of its text, instead of the browser's: nothing could measure the colours of that one. */
+@utility tick {
+  appearance: none;
+  border-radius: min(var(--radius-control), var(--radius-tick));
+
+  &:checked::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background-color: currentcolor;
+    clip-path: polygon(20% 50%, 30% 40%, 40% 50%, 70% 20%, 80% 30%, 40% 70%);
+  }
+  /* The visitor has replaced all colours, and would not see the tick. */
+  @media (forced-colors: active) {
+    appearance: auto;
+
+    &:checked::before {
+      content: none;
+    }
+  }
+}
+
 /* A picture in the form of its box, also in a <picture> or a link, and one that is placed over its box, as next/image does with
    "fill". The box holds nothing but that picture. It cuts nothing off itself, or the ring of a link with the focus would not be
    seen. In a column, such as that of a figure, it would grow with a tall picture if it had no least height of its own. */

@@ -152,7 +152,7 @@ describe("the looks of the components", async () => {
     ["button.secondary", ["border", "border-field"]],
     ["field.control", ["border", "border-field"]],
     ["field.select", ["border", "border-field"]],
-    ["field.checkbox", ["accent-primary-edge"]],
+    ["field.checkbox", ["tick", "border", "border-field", "checked:border-primary-edge", "checked:text-on-primary"]],
     ["header.button", ["border", "border-field"]],
   ])("show the edge of a control, or its tick: %s", (name, edge) => {
     expect(new Map(looksOf({ ...classes })).get(name)?.split(" ")).toEqual(expect.arrayContaining(edge));
@@ -187,7 +187,7 @@ describe("the notes for the report", () => {
     expect(notes("#ffd400")).toMatchInlineSnapshot(`
       [
         "The main colour #ffd400 is used unchanged for areas, with dark text in #1d1b12 on it",
-        "On a tinted section #ffd400 has a contrast of 1.29:1, and WCAG 2.2 AA asks for 3:1 for the edge of a control, so borders and ticked boxes have its darker shade #a78a00",
+        "On a tinted section #ffd400 has a contrast of 1.29:1, and WCAG 2.2 AA asks for 3:1 for the edge of a control, so borders have its darker shade #a78a00",
       ]
     `);
     expect(notes("#808080")[0]).toMatchInlineSnapshot(`"The main colour #808080 is used unchanged for areas, with black text on it"`);

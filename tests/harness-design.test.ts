@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SCAFFOLDS } from "../src/generator/scaffold.js";
 import { EXPECTED } from "./planted/expected.js";
@@ -12,6 +12,8 @@ import { misreported, plant } from "./planted/trial.js";
 let folder = "";
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "design-"));
+  mkdirSync(join(folder, "node_modules"));
+  symlinkSync(resolve("node_modules/parse5"), join(folder, "node_modules/parse5"), "junction");
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 

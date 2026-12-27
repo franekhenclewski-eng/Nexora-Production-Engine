@@ -83,8 +83,8 @@ path is not supported.
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
 spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text, of the arrow of a
-list that opens and of a picture in its box in `design.css`. Pages are built from the components (below). Where none fits, they
-use the names of these values and hold none:
+list that opens, of a checkbox and of a picture in its box in `design.css`. Pages are built from the components (below).
+Where none fits, they use the names of these values and hold none:
 `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a section.
 Each such value has a name, for example `--spacing-4`; the messages of the check call it a token, and all of them together
 the design system. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as

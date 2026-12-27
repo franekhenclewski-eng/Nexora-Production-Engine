@@ -162,7 +162,8 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
 /**
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
  * that its class gives it and the picture fills it. The arrow of a list stands on the side that its text keeps free, also in a
- * part of the page with another direction.
+ * part of the page with another direction. A checkbox is drawn by its class and has a tick only when it is ticked; where the
+ * visitor has replaced all colours, the browser paints it.
  */
 const MEASURE_CATALOGUE = `
 import { serveCatalogue } from "./harness/catalogue.ts";
@@ -188,6 +189,14 @@ for (const address of await serveCatalogue(context, origin, [])) {
     return parseFloat(paddingRight) > parseFloat(paddingLeft) !== backgroundPositionX.includes("100%");
   })).length);
   if (covered > 0) problems.push(address + " has lists whose arrow lies on the text: " + covered);
+  for (const forcedColors of ["none", "active"]) {
+    await tab.emulateMedia({ forcedColors });
+    const misdrawn = await tab.evaluate((isForced) => [...document.querySelectorAll("[type=checkbox]")].filter((box) => {
+      const { content, display } = getComputedStyle(box, "::before");
+      return (getComputedStyle(box).appearance === "auto") !== isForced || (content !== "none" && display !== "none") !== (box.checked && !isForced);
+    }).length, forcedColors === "active");
+    if (misdrawn > 0) problems.push(address + " has checkboxes that are drawn wrongly with forced colours " + forcedColors + ": " + misdrawn);
+  }
 }
 // Without the examples in brackets, and without how much is too wide.
 console.log(problems.map((problem) => problem.split(" (")[0].replace(/\\d+ px too/, "too")).join());
@@ -622,6 +631,10 @@ try {
     [...document.querySelectorAll("header:has(nav) :is(a, summary), form label, h1")]
       .filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       .map((element) => element.textContent).join());
+  // First the start page of the project, or the page that it leads to.
+  await plain.goto(origin + "/");
+  await plain.waitForSelector("h1", { state: "attached" });
+  say(await plain.evaluate(() => (document.querySelector("h1").checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? "start page" : "start page without its heading")));
   await plain.goto(origin + "/trial/a/");
   say(await texts());
   await plain.click("header summary");
@@ -665,8 +678,8 @@ try {
 }
 console.log(JSON.stringify(report));
 process.exit();`;
-/** The name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
-const WITHOUT_SCRIPTS = ["S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b"];
+/** The start page, then the name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
+const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b"];
 
 /** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {

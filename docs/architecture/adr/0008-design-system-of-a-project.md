@@ -27,8 +27,9 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 - **Catalogue:** a test writes it to `.harness/`, and only the browser of the harness can open it. It is measured like a page, also
   from right to left, and photographed for people.
 - **Check `design`:** the harness reads every rule, class and style of the built and running pages and of the catalogue. A visual value
-  that is not one of the design system, a class without a rule, a style that names left or right, and a text without enough contrast
-  on the ground it stands on fail the project.
+  that is not one of the design system, a class without a rule, a style that names left or right, a text without enough contrast
+  on the ground it stands on, and a checkbox or radio button that the site draws itself and nobody can see fail the project.
+  For that, `Checkbox` draws its box and its tick itself: nothing can measure what a browser paints.
 
 ## Alternatives
 - **Only a character, no colour:** a client's brand colour is the one thing most of them have.

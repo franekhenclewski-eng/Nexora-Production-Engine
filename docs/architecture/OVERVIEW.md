@@ -305,13 +305,13 @@ code only as a JSON string and the README only escaped. Three files have another
 and `_eslint.config.js`.
 
 **The look** of a project stands in `src/design/`, the same way for every framework. `tokens.css` (spacing, widths, line
-heights) and `design.css` (styles of plain elements, of a `Prose` text, of the arrow of a list that opens and of a picture in
-its box) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the closed values of `design` in the
-plan, never from a text of the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts,
-text sizes, corners and a default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's
-main colour or that default. The client's colour is never changed where it fills an area. The text on it is white, dark or
-black, and its shade for borders is darkened only as far as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of colours
-that are readable for every main colour; a test tries a grid of 4096
+heights) and `design.css` (styles of plain elements, of a `Prose` text, of the arrow of a list that opens, of a checkbox and of
+a picture in its box) are templates in `common/`. `brand.css` is in no template: `brandCss` writes it for each project from the
+closed values of `design` in the plan, never from a text of the brief. `CHARACTERS` (`src/generator/design/characters.ts`)
+gives each character its fonts, text sizes, corners and a default main colour; `makePalette` (`palette.ts`) makes the colour
+of each role from the client's main colour or that default. The client's colour is never changed where it fills an area. The
+text on it is white, dark or black, and its shade for borders is darkened only as far as WCAG 2.2 AA asks. `ALWAYS_READABLE`
+names the pairs of colours that are readable for every main colour; a test tries a grid of 4096
 (`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds its
 own files to the same pairs, also after somebody has changed them. The check `design` of the harness
 ([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and refuses every visual value that comes from
@@ -330,8 +330,9 @@ the pictures; no built file holds it. Every page gets a tab of its own at each w
 `npm run check:projects` plants mistakes in the components of a clone of each variant and wants exactly those reported, and
 the types have to refuse a class, a style and the browser's names of a first value. It also builds pages of its own and tries in
 a browser what no unit test runs: in every framework that without scripts the header, the labels and the heading of the page
-show their texts, the menu opens and a link leads on, and for SvelteKit and Next.js the menu when the page changes, and what a
-form with every kind of field holds when it is filled in early, sent or reset, or gets other values or options.
+show their texts, the menu opens, a link leads on and the start page of the project shows its heading, and for
+SvelteKit and Next.js the menu when the page changes, and what a form with every kind of field holds when it is
+filled in early, sent or reset, or gets other values or options.
 
 **No other server** is needed for the checks `responsive` and `design`: the browser refuses what a page asks one for. Only
 a redirect from the site itself is followed. For a page that is no error, as a site can need a map or a film. For the

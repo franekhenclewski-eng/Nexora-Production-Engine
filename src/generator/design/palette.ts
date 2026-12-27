@@ -2,8 +2,7 @@
  * The palette of a project: from the main colour of a brand to a colour for each role, as "#rrggbb". Pure, and right
  * for every colour: each pair of ALWAYS_READABLE has the contrast WCAG 2.2 AA asks for (tests/project-design.test.ts tries
  * a grid over all colours). A given colour is never changed where it fills an area: white, the dark ink or black is always
- * readable on it. Only as the edge of a control or as a ticked box on the page is it darkened, in its own hue and only as far
- * as needed.
+ * readable on it. Only as the edge of a control is it darkened, in its own hue and only as far as needed.
  *
  * Shades are made in OKLCH (https://bottosson.github.io/posts/oklab/), where equal steps of lightness look equal; contrast
  * is measured on the rounded colours that the CSS holds.
@@ -22,7 +21,7 @@ export interface Palette {
   "ink-muted": string;
   line: string;
   field: string;
-  /** The brand as a filled area, with what stands on it, its shade under the pointer, and a border or a ticked box on the page. */
+  /** The brand as a filled area, with what stands on it, its shade under the pointer, and a border on the page. */
   primary: string;
   "on-primary": string;
   "primary-hover": string;
