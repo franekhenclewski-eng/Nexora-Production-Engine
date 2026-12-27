@@ -3,7 +3,7 @@
  * way in which none is. npm and Git run for real, without a network; where only the answer of npm counts, a function stands
  * in for it. Folders, checks and processes: project-workspace.test.ts, project-checks.test.ts and project-processes.test.ts.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import type * as NodeFs from "node:fs";
 import type * as NodeOs from "node:os";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -29,13 +29,22 @@ vi.mock("../src/generator/generate.js", async (original) => {
 
 /** The programs a run started, and what stands in for "npm ci" and for "npm run verify"; without one the real program runs. */
 type Program = (folder: string) => Partial<Child.ChildResult> | Promise<Partial<Child.ChildResult>>;
-const programs = vi.hoisted((): { started: { args: readonly string[]; env: Record<string, string>; timeoutMs: number }[]; ci?: Program; run?: Program } => ({ started: [] }));
+const programs = vi.hoisted((): { started: { args: readonly string[]; env: Record<string, string>; timeoutMs: number }[]; hung: string[]; ci?: Program; run?: Program } => ({ started: [], hung: [] }));
+/** Time for a real program: npm needs about one second. It ends before the test does, so that the test says what hung, and where. */
+const REAL_LIMIT_MS = 20_000;
 vi.mock("../src/generator/project/child.js", async (original) => {
   const real = await original<typeof Child>();
   const runChild: typeof real.runChild = async (file, args, options) => {
     if (file === "npm") programs.started.push({ args, env: options.env, timeoutMs: options.timeoutMs });
     const standIn = file === "npm" ? programs[args[0] as "ci" | "run"] : undefined;
-    if (standIn === undefined) return real.runChild(file, args, options);
+    if (standIn === undefined) {
+      let threads = "";
+      const look = setTimeout(() => (threads = spawnSync("ps", ["-eLo", "pid,ppid,pgid,lwp,stat,wchan:24,etimes,comm,args"], { encoding: "utf8" }).stdout), REAL_LIMIT_MS - 1000);
+      const result = await real.runChild(file, args, { ...options, timeoutMs: Math.min(options.timeoutMs, REAL_LIMIT_MS) });
+      clearTimeout(look);
+      if (result.reason === "timeout") programs.hung.push(`${file} ${args.join(" ")} did not end\n${result.output}\n${threads}`);
+      return result;
+    }
     const result = { reason: "exit", exitCode: 0, signal: null, durationMs: 1, output: "it ran\n", ...(await standIn(options.cwd)) } as const;
     return { ...result, ok: result.exitCode === 0 };
   };
@@ -118,6 +127,7 @@ beforeEach(() => {
   vi.stubEnv("TMPDIR", join(base, "t"));
 });
 afterEach(() => {
+  const hung = programs.hung.splice(0);
   injected.options = {};
   programs.started = [];
   delete programs.ci;
@@ -127,6 +137,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   rmSync(base, { recursive: true, force: true });
+  expect(hung.join("\n")).toBe("");
 });
 
 let made = 0;
@@ -367,7 +378,7 @@ describe("a project that is not good is not made", RUNS, () => {
   it.each<[string, Partial<Child.ChildResult>, string, string]>([
     ["are killed", { exitCode: null, signal: "SIGKILL" }, "harness-result-invalid", "The checks left no result that can be trusted (ended by SIGKILL, perhaps for lack of memory)"],
     ["cannot be started", { exitCode: null, reason: "not-started" }, "checks-not-finished", "The checks did not finish (not-started)"],
-    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes)"],
+    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes: it was too slow, or npm hung after its work; a second run tells which)"],
   ])("checks that %s", async (_name, end, code, message) => {
     programs.ci = () => ({});
     programs.run = () => ({ ...end, output: `${"x".repeat(501)}\n\nout of memory\n` });
@@ -380,7 +391,7 @@ describe("a project that is not good is not made", RUNS, () => {
 
   it.each<[Partial<Child.ChildResult>, string]>([
     [{ exitCode: 1 }, "exit code 1"],
-    [{ exitCode: null, signal: "SIGTERM", reason: "timeout" }, "ended after 10 minutes"],
+    [{ exitCode: null, signal: "SIGTERM", reason: "timeout" }, "ended after 10 minutes: it was too slow, or npm hung after its work; a second run tells which"],
   ])("an install that says much, with %j: how it ended and its last forty lines are in the result", async (end, how) => {
     programs.ci = () => ({ ...end, output: Array.from({ length: 50 }, (_, index) => `line ${index + 1}\n\n`).join("") });
     const result = await generate(bakery);

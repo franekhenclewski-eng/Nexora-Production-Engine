@@ -5796,6 +5796,204 @@
       ],
       "rootCauseCategory": "functional",
       "severityLevel": "low"
+    },
+    {
+      "id": "GF-0197",
+      "title": "A reused process ID can make a program's CPU share negative in the busiest-programs list",
+      "aliases": [],
+      "graphifyKeys": [
+        "6e36fb7de53fdbd40c36311561b8b89067373949fc0a6c11427bb9451a0a7d76"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066194273"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "654a67c9a41dbd5fe64772e199c649144ed2911d8968486a2c05d7e24780b73a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "coresUsed takes a process that has used less time than the one with the same number before for a new one, and counts its own time.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows what each process used in between, also one that got the number of another"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0198",
+      "title": "Busiest-programs CPU mixes a live sampled share with a lifetime average for processes missing from the snapshot",
+      "aliases": [],
+      "graphifyKeys": [
+        "9e4d737347601c59e2c4fe5d596b62a4a273cfc28bd5ee97e003be505eef6df6"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066194290"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "654a67c9a41dbd5fe64772e199c649144ed2911d8968486a2c05d7e24780b73a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "Where the use of the same second is known, a process that is not in it began later and counts as 0; the averages of ps are used only where no such measurement exists.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › adds up the processes of a program and leaves out its folder"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0199",
+      "title": "A slow install or check that hits its time limit is reported as an npm hang, which may be false",
+      "aliases": [],
+      "graphifyKeys": [
+        "c6e0ed02b23ac83fac116c23fca4e42c77314fb601cf913e53b46e4eb4a379c1"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066194298"
+      ],
+      "file": "src/generator/generate.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "654a67c9a41dbd5fe64772e199c649144ed2911d8968486a2c05d7e24780b73a"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The message names both causes, which look the same from outside: the program was too slow, or npm hung after its work.",
+      "evidence": [
+        "test:tests/generator.test.ts › checks that take too long"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0200",
+      "title": "Timeout message tells users a second run will fix it, even when the slow program will time out again",
+      "aliases": [],
+      "graphifyKeys": [
+        "10e69934772c03837dbe0c6c2ea38c535e53c6e7789ceef9ddb69a41fe60cdbb"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066251645"
+      ],
+      "file": "src/generator/generate.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f06ce65a57855c1e284c766f9198418ae836dcd4216c556b300d3759ee98fb41"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The message no longer promises that a second run helps: it names both causes and says that a second run tells which.",
+      "evidence": [
+        "test:tests/generator.test.ts › checks that take too long"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0201",
+      "title": "In a container with a CPU quota on a larger host, processor share is measured against all host cores, so a saturated quota reads as free",
+      "aliases": [],
+      "graphifyKeys": [
+        "742b545a115088948c1b1a65dfc367bd2bf019e88d79985e4d9f107109e0f265"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066251647"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f06ce65a57855c1e284c766f9198418ae836dcd4216c556b300d3759ee98fb41"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "allowedCores reads the processor quota itself (cpu.max, or cpu.cfs_quota_us in version 1) of the group and of those above it. Tried in a group with a quota of 1.5 cores and two busy programs: Node.js 24 still reported 4 cores and did not open the file with the quota, and the module now says FULL with 100% of 1.5.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows how many cores the session may use: a quota in version 1, next to an empty version 2",
+        "test:tests/machine-load.test.ts › knows how many cores the session may use: a quota in version 2"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0202",
+      "title": "Reused process IDs can hide CPU used by the new process",
+      "aliases": [],
+      "graphifyKeys": [
+        "4db949944f9f5388856c978318148f49ac7541a82297b7370aeabdea6349ffd3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066251650"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f06ce65a57855c1e284c766f9198418ae836dcd4216c556b300d3759ee98fb41"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "resolution": "The correction of GF-0197 noticed only a new process that had used less time than the one before it. A process is now told from another one with the same number by when it began.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows what each process used in between, also one that got the number of another"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0203",
+      "title": "Combined cgroup v1 mounts hide the container’s CPU quota",
+      "aliases": [],
+      "graphifyKeys": [
+        "d25bc32013e67787b588b7b10224ab42bf7c43dd2c9862ce9c2c248b7ccc1904"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066319586"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "0c6907aef25efd83d8ed6fc6d984dc19075b29b1adfa99abe169cbcb85978050"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "groupFolders takes the place of the controller from /proc/self/mountinfo, for the quota and for the memory, and the usual path only where the system does not say. The trial for it showed one more thing: a program that ends within the second was not counted, so allowedShare also takes how often the system held the group back (nr_throttled in cpu.stat).",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows how many cores the session may use: a quota where version 1 keeps two controllers in one place",
+        "test:tests/machine-load.test.ts › knows how often the system held the container back because its quota was used up"
+      ]
     }
   ]
 }

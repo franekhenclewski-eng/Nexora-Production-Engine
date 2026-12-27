@@ -73,6 +73,7 @@ npm run check:projects -- [--framework <id>]                   # a project of ev
 npm run nexora -- workflows                                    # adaptive workflow catalog
 npm run nexora -- documents                                    # Microsoft 365 client-document registry
 npm run graphify:triage -- /tmp/review.json [--update]         # Graphify review vs findings ledger
+npm run machine                                                # how busy this machine is, before a heavy task is started
 npm run merge-pr -- <n> [--head <sha>] [--dry-run]             # gated merge of PR <n> into main (NEXORA-OP-1 §2.5)
 ```
 
