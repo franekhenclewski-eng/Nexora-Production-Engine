@@ -75,9 +75,10 @@ const developer = Object.fromEntries(Object.entries(process.env).filter(([name])
 developer["PATH"] = (process.env["PATH"] ?? "").split(delimiter).filter((folder) => !/[\\/]node_modules[\\/]/.test(`${folder}/`)).join(delimiter);
 if (process.env["CI"] === undefined) {
   // The machines of GitHub show a page in a wider font than many computers, and a table or a menu that fits here may not fit
-  // there. So in a clone "system-ui" is DejaVu Sans, where it is installed; the generator's own checks take the font of the
-  // system. Only a browser on Linux reads this file.
-  const wide = `<match target="pattern"><test name="family"><string>system-ui</string></test><edit name="family" mode="prepend" binding="strong"><string>DejaVu Sans</string></edit></match>`;
+  // there. So in a clone the browser shows "system-ui" in DejaVu Sans, where it is installed; the generator's own checks take
+  // the font of the system. Chromium takes "system-ui" from what fontconfig answers for sans-serif: a rule for "system-ui"
+  // changes nothing. Only a browser on Linux reads this file.
+  const wide = `<match target="pattern"><test name="family"><string>sans-serif</string></test><edit name="family" mode="prepend" binding="strong"><string>DejaVu Sans</string></edit></match>`;
   developer["FONTCONFIG_FILE"] = join(base, "fonts.conf");
   writeFileSync(developer["FONTCONFIG_FILE"], `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n<include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n${wide}\n</fontconfig>\n`);
 }

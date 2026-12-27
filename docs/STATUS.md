@@ -146,8 +146,8 @@ names much of what it may have misread, and asks about it. The decisions are in
 [ADR-0008](architecture/adr/0008-design-system-of-a-project.md); the matrix of the example plans, the limitations and the verdict are in
 the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-report).
 
-**Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the branch that
-holds the closing corrections of Part II, before they were on `main`: nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
+**Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the repository
+after the closing corrections of Part II (on `main` since d7013cc, #43): nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
 drafts of new example briefs stand in `tests/draft-briefs.ts`. The list of pages in the plan comes next. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
 28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): one is fixed (188), and each of the other 27 has its pull request in

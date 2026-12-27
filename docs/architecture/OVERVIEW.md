@@ -398,8 +398,9 @@ projects for real: of every example brief and of two briefs of its own for the v
 SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
 engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
 of `tests/planted/`, four of them in looks of components that no page uses, builds once more, and wants the check `design` to
-report each of them once and nothing else. Outside CI the browser of the clone takes a wide font (DejaVu Sans, on Linux where
-it is installed), as the machines of GitHub do, so that what does not fit there shows before the push.
+report each of them once and nothing else. Outside CI the browser of the clone shows text in `system-ui` in
+a wide font (DejaVu Sans, on Linux where it is installed), as the machines of GitHub do, so that what does not fit there shows
+before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches

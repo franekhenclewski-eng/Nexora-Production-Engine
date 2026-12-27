@@ -220,13 +220,13 @@ contract, a dark palette and a table. No project was installed or built for it, 
 176, 179 and 184 were planned once more at 31b1fc2, with the results that §2 gives.
 
 **Gate of the assignment (§0):** Part II is complete with the verdict READY WITH DOCUMENTED LIMITATIONS ([PART-II §3.9](PART-II.md#39-verdict)).
-P1 and P2 are merged only after its final report has reached the user. The assignment puts the assessment and the implementation after that report,
+P1 and P2 are merged only after its final report, which the user got on 2026-12-27. The assignment puts the assessment and the implementation after that report,
 too. Later on the same day the user allowed steps of this Part to begin earlier, but only those that do not collide with the closing of Part II. So
 the assessment, which only read the repository, was done before the report. The split of the feature rules and the drafts of P2 were prepared before it
 too, outside `main`.
 
 **Comparison after the closing** (assignment §0.1), the first step of P2, done on 2026-12-27: the branch of P1 and P2, which holds the closing
-corrections of Part II, against cdd7fc6. Those corrections were not on `main` yet. The tables of §1.1 and §1.2 keep what the assessment read.
+corrections of Part II, against cdd7fc6. Those corrections are on `main` since d7013cc (#43). The tables of §1.1 and §1.2 keep what the assessment read.
 
 - **Changed since then:** the closing corrections of Part II, P2 itself (the split, the test of its order, the drafts) and the documents. The
   corrections are four: the question about what a feature names beside a capability now also reads what is wanted after a refusal and what stands before
@@ -519,4 +519,4 @@ fixed.
 | 191 | The Next.js and Astro templates have a page for a missing address, but none for a request that fails (`error.tsx`, `500`); SvelteKit has one | Low, functional | Planned: P11 |
 | 192 | "Already generated from this plan" compares only the plan, so new content for the same plan would be taken for the same project | Low, functional | Planned: P14 |
 | 193 | A brief may have 200 features and 200 languages. The site of such a plan has more addresses than the check `links` follows (5,000), and its result can be larger than the engine reads (256 KiB). Nothing refuses it | Low, reliability | Planned: P3 |
-| 194 | A public school is asked about children, but not about the duties of a public body, such as the accessibility statement: the trade table gives a school only the topic of children | Medium, functional | Planned: P12 |
+| 194 | A public school is asked either about children or about the duties of a public body, such as the accessibility statement, never about both: in the trade table "szkoła podstawowa" and "primary school" have only the topic of children, "public school" and "state school" only that of a public body | Medium, functional | Planned: P12 |
