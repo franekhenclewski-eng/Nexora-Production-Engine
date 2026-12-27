@@ -175,9 +175,11 @@ const COMPONENTS: Record<string, { button: string; header: string; wide: string;
  * Measures the catalogue of the components alone, on the site as it was built, and whether each box of a picture has the form
  * that its class gives it and the picture fills it, or for "whole" has the proportions of the picture. In a text from a CMS a
  * long line of code stays in its box and begins at its left, and a film keeps its form, but a form, a player for sound and an
- * upright film the height they were given. No usual word of a table is torn, and a first heading is as large as the second. A long
- * word of a heading breaks where its language allows it, or at a soft hyphen, and a word that fits a line does not. The arrow of a
- * list stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its
+ * upright film the height they were given. No usual word of a table is torn, and a first heading is as large as the second. What
+ * an editor or a person writes in other ways has its form at every width: a table stays in its text, fills it, and hides no row or,
+ * on paper, column; a film fills a box with a form of its own; and code has no more lines than it was written in. A long word of
+ * a heading breaks where its language allows it, or at a soft hyphen, and a word that fits a line does not. The arrow of a list
+ * stands on the side that its text keeps free, also in a part of the page with another direction. A checkbox is drawn by its
  * class, never so round that it looks like a radio button, and has a tick in the colour of its text only when it is ticked; where
  * the visitor has replaced all colours, the browser paints it.
  */
@@ -241,6 +243,49 @@ for (const address of await serveCatalogue(context, origin, [])) {
     }).filter(([, fits]) => !fits).map(([name]) => name).join(" and ");
   });
   if (misfits !== "") problems.push(address + " has something in a text that does not fit: " + misfits);
+  for (const [width, media] of [[360, "screen"], [768, "screen"], [820, "screen"], [1024, "screen"], [1440, "screen"], [720, "print"]]) {
+    await tab.setViewportSize({ width, height: 900 });
+    await tab.emulateMedia({ media });
+    const misshapen = await tab.evaluate(() => {
+      const text = document.querySelector(".prose");
+      if (!text) return "";
+      const table = (style, rows) => '<table style="' + style + '">' + rows.map((cells) => "<tr><td>" + cells.join("</td><td>") + "</td></tr>").join("") + "</table>";
+      const isWhole = (box) => box.offsetWidth <= text.clientWidth && box.scrollHeight <= box.clientHeight && box.rows[0].offsetWidth >= box.clientWidth - 1 &&
+        (matchMedia("screen").matches || box.scrollWidth <= box.clientWidth);
+      // With a page of its own, so that nobody is asked for its address.
+      const frame = (address, width, height) => '<iframe srcdoc="" src="https://' + address + '" width="' + width + '" height="' + height + '"></iframe>';
+      const isFilm = (box) => box.offsetWidth === text.clientWidth && Math.abs(box.offsetWidth / box.offsetHeight - 16 / 9) < 0.02;
+      const hasLines = (count) => (box) => {
+        const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(box);
+        return Math.round((box.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)) === count;
+      };
+      const days = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"];
+      const prices = [["Strzyżenie damskie", "od 120 zł", "60 minut"], ["Koloryzacja", "od 180 zł", "120 minut"], ["Strzyżenie męskie", "60 zł", "30 minut"]];
+      return Object.entries({
+        "small table": [table("", [["Pas", "70", "76"]]), isWhole],
+        "wide table": [table("", [["Godzina", ...days]]), isWhole],
+        "table with a height": [table("height: 40px", prices), isWhole],
+        "table with a width": [table("width: 900px", prices), isWhole],
+        "table of two columns with a width": [table("width: 900px", prices.map((cells) => cells.slice(0, 2))), isWhole],
+        "film of Dailymotion": [frame("geo.dailymotion.com/player.html", 560, 315), isFilm],
+        "film of Loom": [frame("www.loom.com/embed/x", 640, 360), isFilm],
+        "film without a height": [frame("www.youtube.com/embed/x", "100%", "100%"), isFilm],
+        "film in an upright box": ['<div style="width: 180px; aspect-ratio: 9 / 16">' + frame("www.youtube.com/embed/x", "100%", "100%") + "</div>", ({ firstChild: box }) => box.offsetWidth === 180 && box.offsetHeight === 320],
+        chat: [frame("www.youtube.com/live_chat?v=x", 300, 600), (box) => box.offsetWidth === 300 && box.offsetHeight === 600],
+        "code with spaces around it": ["<pre>\\n  <code>a\\nb</code>\\n</pre>", hasLines(2)],
+        "code in several parts": ["<pre><code>a</code>\\n<code>b</code>\\n<code>c</code></pre>", hasLines(3)],
+        "code in a line": ["<pre>$ <code>a</code> # b</pre>", hasLines(1)],
+      }).filter(([, [html, isRight]]) => {
+        text.insertAdjacentHTML("beforeend", html);
+        const isWrong = !isRight(text.lastElementChild);
+        text.lastElementChild.remove();
+        return isWrong;
+      }).map(([name]) => name).join(" and ");
+    });
+    if (misshapen !== "") problems.push(address + " at " + width + " px, " + media + ", has something in a text without its form: " + misshapen);
+  }
+  await tab.setViewportSize({ width: 360, height: 900 });
+  await tab.emulateMedia({ media: "screen" });
   const torn = await tab.evaluate(() => {
     if (!document.querySelector("main")) return "";
     const heading = document.body.appendChild(document.createElement("h1"));
@@ -460,7 +505,8 @@ const OPTIONS = '[{ value: "a", label: "A" }, { value: "b", label: "B" }, { valu
 /**
  * Pages to try in a browser, which the tests of a project do not: two pages below one header, on the first a form with the four
  * kinds of fields, and in Next.js a picture that fills its box. Where the framework runs code in the browser, the first page
- * marks itself once that has taken over. The header is not told which page it stands on.
+ * marks itself once that has taken over. The header is not told which page it stands on. The card on the second page gets the
+ * title that the README gives as its example of a soft hyphen.
  */
 const TRIAL_PAGES: Record<string, Record<string, string>> = {
   astro: {
@@ -499,10 +545,11 @@ import Trial from "../../layouts/Trial.astro";
 </Trial>
 `,
     "src/pages/trial/b.astro": `---
+import Card from "../../components/Card.astro";
 import Trial from "../../layouts/Trial.astro";
 ---
 
-<Trial><h1>b</h1></Trial>
+<Trial><h1>b</h1><Card title="T" level={2} /></Trial>
 `,
   },
   sveltekit: {
@@ -536,7 +583,13 @@ import Trial from "../../layouts/Trial.astro";
   <button type="button" id="more" onclick={() => (options = [{ value: "new", label: "New" }, ...options.toReversed()])}>more</button>
 </form>
 `,
-    "src/routes/trial/b/+page.svelte": "<h1>b</h1>\n",
+    "src/routes/trial/b/+page.svelte": `<script lang="ts">
+  import Card from "#lib/components/Card.svelte";
+</script>
+
+<h1>b</h1>
+<Card title="T" level={2} />
+`,
   },
   "next-js": {
     "src/app/trial/layout.tsx": `import type { ReactNode } from "react";
@@ -649,7 +702,17 @@ export default function Page() {
   );
 }
 `,
-    "src/app/trial/b/page.tsx": "export default function Page() {\n  return <h1>b</h1>;\n}\n",
+    "src/app/trial/b/page.tsx": `import { Card } from "../../../components/card.tsx";
+
+export default function Page() {
+  return (
+    <>
+      <h1>b</h1>
+      <Card title="T" level={2} />
+    </>
+  );
+}
+`,
   },
 };
 /** What the form holds as it is loaded, and what a visitor makes of it. */
@@ -776,7 +839,8 @@ try {
   say(await texts());
   await plain.click('header nav a:text-is("B")');
   await plain.waitForURL(origin + "/trial/b/");
-  say(await texts());${steps === undefined ? "" : `
+  say(await texts());
+  say((await plain.textContent("h2")).includes("\\u00ad") ? "soft hyphen" : "no soft hyphen");${steps === undefined ? "" : `
   const tab = await (await launch()).newPage({ viewport: { width: 360, height: 900 } });
   tab.on("pageerror", (error) => say(String(error)));
   const held = () => tab.evaluate(() => [...new FormData(document.forms[0])].join(";").replaceAll("\\n", "\\\\n"));
@@ -814,14 +878,20 @@ try {
 console.log(JSON.stringify(report));
 process.exit();`;
 /** The start page, then the name of the site, the button of the menu and its entries, and the fields; the link past the menu is there for a screen reader. */
-const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b"];
+const WITHOUT_SCRIPTS = ["start page", "S,N,M,L,L,L,L", "S,N,M,A,B,C,L,L,L,L", "S,N,M,b", "soft hyphen"];
 
 /** What a browser makes of the components, without scripts and with the code of the framework. */
 function checkInBrowser(project: string, framework: string): string[] {
   const trial = TRIALS[framework];
+  const example = /`(title=[^`]+)`/.exec(readFileSync(join(project, "README.md"), "utf8"))?.[1];
+  if (example === undefined) return ["the README has no example of a soft hyphen for a component"];
   for (const [file, content] of Object.entries(TRIAL_PAGES[framework] ?? {})) {
     mkdirSync(dirname(join(project, file)), { recursive: true });
-    writeFileSync(join(project, file), content);
+    const page = content.replace('title="T"', () => example);
+    writeFileSync(join(project, file), page);
+    if (page === content) continue;
+    const linted = run(process.execPath, ["node_modules/eslint/bin/eslint.js", "--max-warnings", "0", file], project);
+    if (linted.status !== 0) return [`the linter refuses the example of the README, ${example}:\n${lastLines(linted.output)}`];
   }
   const built = run("npm", ["run", "build"], project);
   if (built.status !== 0) return [`the pages for the browser cannot be built:\n${lastLines(built.output)}`];

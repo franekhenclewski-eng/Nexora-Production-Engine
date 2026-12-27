@@ -1,6 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { platformsIn } from "../knowledge/platforms.js";
-import { containsTerm, NEGATORS, normalizeText, removeTerms } from "../knowledge/text.js";
+import { anyTerm, containsTerm, NEGATORS, normalizeText, removeTerms, withoutRefusals as withoutRefusedWords } from "../knowledge/text.js";
 import { clientHosting } from "../stack/hosting.js";
 import type {
   Capability,
@@ -15,9 +15,11 @@ import { requiresPlainly } from "./certainty.js";
 import {
   excludedCapabilities,
   languageClauses,
+  namesPageFunction,
   normalizeFeatures,
   refusedGenitive,
   siteLanguages,
+  STANDARD_PAGE_TERMS,
 } from "./features.js";
 import { FURTHER_LANGUAGES, LANGUAGE_NAMES, LANGUAGE_VERSIONS, languageCodes } from "./languages.js";
 
@@ -375,14 +377,22 @@ const isNegated = (clause: string): boolean => {
   return /(?<![a-z])(?:don['’]?t|doesn['’]?t|nor|ani)(?![a-z])/.test(text) || text.split(/[^a-z0-9]+/).some((word) => NEGATORS.has(word));
 };
 
+/** True for a part that would be a function of its own as a feature ("porównywarka ofert"); a shop takes the orders itself. */
+function isFunctionAlone(part: string, shop: boolean): boolean {
+  const text = normalizeText(part);
+  return namesPageFunction(text) && !(shop && /(?<![a-z])(?:order|zamow|zamaw)/.test(text)) && normalizeFeatures([part]).some(({ custom }) => custom);
+}
+
 /** The bespoke functions a capability-backed feature names next to its capability. */
 function functionParts(feature: NormalizedFeature): string[] {
   const shop = feature.capabilities.includes("e-commerce");
   return feature.source
     .split(CLAUSE_SEPARATOR)
     .filter((clause) => !isNegated(clause))
-    .filter((clause) => namesFunction(clause, shop))
-    .flatMap((clause) => clause.split(PART_SEPARATOR).filter((part) => namesFunction(part, shop)));
+    .flatMap((clause) => {
+      const named = namesFunction(clause, shop);
+      return clause.split(PART_SEPARATOR).filter((part) => (named && namesFunction(part, shop)) || isFunctionAlone(part, shop));
+    });
 }
 
 const BOOKED_WORDS = ["booking*", "search*", "shop*", "gallery", "galleries", "form*", "newsletter*", "calendar*"] as const;
@@ -452,6 +462,164 @@ export function featurePartsGap(features: readonly NormalizedFeature[]): Require
     question: `${list(found.map((entry) => `${quote(entry.source)} also names ${list(entry.parts.map(quote), ", ")}`))}, which no planned workflow builds: should it be built as a feature of its own?`,
     assumption: `The plan does not include ${parts}: only the other part of the feature is planned. If it is wanted, it is listed as a separate feature and the plan is made again.`,
   };
+}
+
+/** A usual name of a page and nothing else: "FAQ", "Nasz zespół", "Opening hours". */
+const USUAL_PAGE = new RegExp(`^(?:${STANDARD_PAGE_TERMS.map((term) => (term.endsWith("*") ? term : `${term}s?`).replaceAll("*", "[a-z0-9]*")).join("|")}|contact|kontakt)$`);
+const isUsualPage = (source: string): boolean =>
+  source.split(LIST_SEPARATOR).map((part) => normalizeText(part).replace(/[.!]+$/, "")).every((part) => PAGE_NAME.test(part) || USUAL_PAGE.test(part));
+
+const PAYMENT_WORDS = [
+  ...["paid", "pay", "payable", "paying", "payment*", "prepay*", "donate", "donation*", "deposit", "fundrais*"],
+  ...["platn*", "odplatn*", "oplat*", "oplac", "oplacac", "oplacaj*", "oplacan*", "oplacen*", "oplaci*", "oplacon*", "zaplat*", "zaplac*", "wplat*", "wplac*", "przedplat*", "darowizn*", "zaliczk*", "zadatk*"],
+];
+/**
+ * Words of selling, asked about beside a capability only ("Photo gallery where clients can buy prints"): a page or a custom
+ * feature with them is named anyway, and flats for sale are not paid on the website.
+ */
+const SELLING_WORDS = ["buy", "sell", "for sale", "purchase", "kup", "kupic", "kupna", "zakupu", "sprzedaz", "sprzedaza"];
+const PAYMENT_AND_SELLING_WORDS = [...PAYMENT_WORDS, ...SELLING_WORDS];
+/** No bare "account" or "konto": a feature names one in a bank or on Instagram, too. */
+const LOGIN_WORDS = [
+  ...["log in", "login*", "logged in", "logging in", "sign in", "members only", "member only", "registered users", "registered customers", "password*"],
+  ...["an account", "your account", "user account*", "customer account*", "client account*", "member account*"],
+  ...["logowan*", "zalogowa*", "tylko dla czlonkow", "dla zarejestrowan*", "zarejestrowan* klient*", "zarejestrowan* uzytkownik*"],
+  ...["kont* klient*", "kont* uzytkownik*", "haslo", "hasla", "haslem"],
+];
+/** Money handed over or transferred, which the site only tells about, and what is given without any. */
+const NO_ONLINE_PAYMENT = [
+  ...["cash", "gotowk*", "przelew*", "bank transfer*", "bank details", "account number*", "numer konta", "nr konta", "numer rachunku", "nr rachunku"],
+  ...["dane bankow*", "konto bankow*", "blood", "krwi*", "food bank*", "bank* zywnosci"],
+];
+
+/** True when a feature asks for one of the words and does not refuse it. */
+const speaksOf = (source: string, words: readonly string[]): boolean => containsTerm(withoutRefusedWords(source), words);
+
+/** True when a feature read as refused asks for one of the words and refuses none of them ("Płatny basen, bez rezerwacji"; not "Dary rzeczowe, bez wpłat"). */
+function asksBesideRefusal(source: string, words: readonly string[]): boolean {
+  const count = (text: string): number => normalizeText(text).match(new RegExp(anyTerm(words), "g"))?.length ?? 0;
+  const asked = count(withoutRefusedWords(withoutRefusals(source)));
+  return asked > 0 && asked === count(source);
+}
+
+/** True when a feature may ask for a payment: not one on site or by transfer, unless the web is named after it ("payment at the clinic, by card or online"). */
+function maySeekPayment(feature: NormalizedFeature): boolean {
+  const { source } = feature;
+  const words = feature.capabilities.length > 0 ? PAYMENT_AND_SELLING_WORDS : PAYMENT_WORDS;
+  if (!(feature.excluded ? asksBesideRefusal : speaksOf)(source, words)) return false;
+  const clauses = source.split(CLAUSE_SEPARATOR);
+  const from = clauses.slice(clauses.findIndex((clause) => containsTerm(clause, words)));
+  if (speaksOf(from.join(", "), ["online", "internet*", "website", "przez stron*", "na stronie"])) return true;
+  // The feature rules read a payment on site as a page; no other payment is one without the name of a page.
+  const paid = clauses.length === 1 ? [feature] : normalizeFeatures(from.slice(0, 1));
+  const onSite = paid.some((clause) => clause.standardPage && !containsTerm(clause.source, STANDARD_PAGE_TERMS));
+  return !onSite && !containsTerm(source, NO_ONLINE_PAYMENT);
+}
+
+/** What a feature may ask for in words that no rule turned into the capability. */
+interface OpenNeed {
+  id: string;
+  /** The first one is asked about; another one brings it along. */
+  capabilities: readonly [Capability, ...Capability[]];
+  asksFor: (feature: NormalizedFeature) => boolean;
+  /** What it is called in the plan, and what the features mean by it. */
+  name: string;
+  mayMean: string;
+  assumption: (features: string) => string;
+}
+const OPEN_NEEDS: readonly OpenNeed[] = [
+  {
+    id: "payment-unplanned",
+    capabilities: ["payments", "e-commerce"],
+    asksFor: maySeekPayment,
+    name: "payments",
+    mayMean: "something is paid: is it to be paid on the website?",
+    assumption: (features) =>
+      `Nothing is paid on the website for ${features}: what it may cost is paid at the place or by bank transfer. If the client wants it paid online, that is written into the features and the plan is made again.`,
+  },
+  {
+    id: "accounts-unplanned",
+    capabilities: ["user-accounts"],
+    asksFor: ({ source, excluded }) => !excluded && speaksOf(source, LOGIN_WORDS),
+    name: "user accounts",
+    mayMean: "visitors log in: do they need an account on the website for it?",
+    assumption: (features) =>
+      `Nobody logs in on the website for ${features}: it is open to every visitor. If the client wants a login there, that is written into the features and the plan is made again.`,
+  },
+];
+
+/**
+ * True for a feature read as refused that says more than the refusal: "Zapłać rachunek bez logowania" and "Order without
+ * online payment" say how a thing is done. A plain refusal leaves nothing, or behind its first word one word of the
+ * refused thing ("Bez sklepu internetowego", "We do not want an online shop").
+ */
+function saysMoreThanRefusal({ source, excluded }: NormalizedFeature): boolean {
+  if (excluded !== true) return false;
+  const [first = ""] = normalizeText(source).split(" ");
+  const left = withoutRefusedWords(source).replace(/^we(?: do)?(?: |$)/, "").trim();
+  return left !== "" && (left.includes(" ") || !(NEGATORS.has(first) || first === "we"));
+}
+
+/**
+ * Gaps that keep a misread wording from passing in silence, whatever the trade: every feature read as a page with content
+ * only is named, but for the usual pages, and so is one read as refused that says more than that. A feature that speaks of
+ * money or of logging in is asked about when it brings no payments or accounts. Where another feature brings them, a page
+ * is only told of beside the other pages, and a custom feature has a question of its own. `asked`: capabilities another gap
+ * already asks about.
+ */
+export function silentReadingGaps(profile: ProjectProfile, features: readonly NormalizedFeature[], asked: readonly Capability[]): RequirementGap[] {
+  const settled = [...excludedCapabilities(features), ...asked];
+  const quoted = (of: readonly NormalizedFeature[]): string => of.map(({ source }) => quote(source)).join(", ");
+  const gaps: RequirementGap[] = [];
+  const named = new Set<NormalizedFeature>();
+  const beside: string[] = [];
+  for (const need of OPEN_NEEDS) {
+    const among = (capabilities: readonly Capability[]): boolean => need.capabilities.some((capability) => capabilities.includes(capability));
+    // "No online shop" says nothing about a paid consultation.
+    if (settled.includes(need.capabilities[0])) continue;
+    const planned = among(profile.capabilities);
+    const speaking = features.filter((feature) => !among(feature.capabilities) && need.asksFor(feature));
+    const pages = planned ? speaking.filter((feature) => feature.standardPage) : [];
+    if (pages.length > 0) beside.push(` The ${need.name} of the plan are for its other features, not for ${quoted(pages)}.`);
+    const open = planned ? speaking.filter((feature) => feature.capabilities.length > 0) : speaking;
+    if (open.length === 0) continue;
+    for (const feature of open) named.add(feature);
+    gaps.push({
+      id: need.id,
+      field: "features",
+      severity: "important",
+      question: `The plan has ${planned ? `${need.name} for other features only` : `no ${need.name}`}, but ${quoted(open)} may mean that ${need.mayMean}`,
+      assumption: need.assumption(quoted(open)),
+    });
+  }
+
+  const refused = features.filter((feature) => saysMoreThanRefusal(feature) && siteLanguages([feature]).length === 0);
+  if (refused.length > 0) {
+    gaps.push({
+      id: "refused-features",
+      field: "features",
+      severity: "optional",
+      question: `Does any of these also ask for something, such as a function that needs no login: ${quoted(refused)}?`,
+      assumption:
+        `Read as refused, with nothing built for them: ${quoted(refused)}.` +
+        " If one of them asks for something as well, the client says what, it is written into the features and the plan is made again.",
+    });
+  }
+
+  const pages = features.filter(
+    (feature) => feature.standardPage && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualPage(feature.source),
+  );
+  if (pages.length === 0) return gaps;
+  gaps.push({
+    id: "content-pages",
+    field: "features",
+    severity: "optional",
+    question: `Is any of these more than text and pictures, such as something visitors order, pay, fill in or log in to: ${quoted(pages)}?`,
+    assumption:
+      `Planned as content to read, without a function for visitors, a payment or a login: ${quoted(pages)}.${beside.join("")}` +
+      " If one of them is to do something, the client says what, it is written into the features and the plan is made again.",
+  });
+  return gaps;
 }
 
 /** Articles, prepositions and words that fit any calculator or configurator ("simple", "3D", "product"). */

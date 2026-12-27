@@ -153,23 +153,29 @@ export const NEGATORS: ReadonlySet<string> = new Set([
 ]);
 
 /** Not a refusal of what follows: "No-code API", "No limit on uploads", "Nie tylko forum". */
-const NO_REFUSAL = /^(?:code|shows?|more|limits?|limitu|limitow|ograniczen|only|tylko|przegap[a-z]*)$/;
-/** An account that is waived leaves the rest wanted: "Bez logowania dodawanie ogłoszeń". */
-const WAIVED = /(?:^| )(?:no|without|bez) (?:an? |the )?(?:logowania|login|log in|rejestracji|registration|accounts?|konta|zakladania konta)(?: (?:needed|required))?(?= |$)/g;
-/** A function that is switched off: "Comments disabled", "Forum closed". "Closed forum" is one for members. */
-const SWITCHED_OFF = / (?:(?:is|are|jest|sa) )?(?:disabled|turned off|switched off|closed|not (?:allowed|possible|available|needed)|unavailable|wylaczon[a-z]*|zamkniet[a-z]*|niedostepn[a-z]*|niemozliw[a-z]*)$/;
+const NO_REFUSAL = "(?!(?:code|reply|shows?|more|limits?|limitu|limitow|ograniczen|only|tylko|przegap[a-z]*)(?![a-z]))";
+/** Words between a negator and what it refuses: "We do not need a dashboard". */
+const BEFORE_REFUSED = "(?:(?:an?|the|any|need(?: to)?|want(?: to)?|zadn[a-z]*|potrzebuj[a-z]*|chce(?:my)?|mozliwosci) )*";
+/** What a site does without while the rest stays wanted: "No login photo upload", "No ads forum". */
+const WAIVED = "(?:log in|login|registration|accounts?|ads|adverts|fees?)(?: (?:needed|required))?(?![a-z0-9])";
+/**
+ * A refusal takes only the word it stands before, because the clause may go on with a wish ("Bez wychodzenia z domu wyślij
+ * dokumenty"). English names a thing with two words, so it takes both at the end of a clause ("No push notifications").
+ */
+const REFUSED = new RegExp(
+  `(?<![^ ])(?:(?:no|without) ${NO_REFUSAL}${BEFORE_REFUSED}(?:${WAIVED}|[^ ]+(?: [^ ]+(?=$| (?:or|nor) ))?)|` +
+    `(?:${[...NEGATORS].join("|")}|(?:do|does)n['’]?t) ${NO_REFUSAL}${BEFORE_REFUSED}[^ ]+)(?: (?:or|nor|ani|lub) [^ ]+)*`,
+  "g",
+);
+/** One thing that is switched off: "Comments disabled", "Forum closed". Longer texts tell of something else ("Alerts when a road is closed"). */
+const SWITCHED_OFF = /^(?:the )?[^ ]+ (?:(?:is|are|jest|sa) )?(?:disabled|turned off|switched off|closed|not (?:allowed|possible|available|needed)|unavailable|wylaczon[a-z]*|zamkniet[a-z]*|niedostepn[a-z]*|niemozliw[a-z]*)$/;
 
-/** What a feature text asks for: without the clauses that refuse something or say that it is switched off (normalized). */
+/** What a feature text asks for: without what it refuses and without a function that it says is switched off (normalized). */
 export function withoutRefusals(text: string): string {
   return text
     .split(/[,;:.!?()\n]|\s[-–—]\s/)
-    .map((raw) => {
-      const clause = normalizeText(raw).replace(WAIVED, " ").trim();
-      if (SWITCHED_OFF.test(clause)) return "";
-      const words = clause.split(" ");
-      const at = words.findIndex((word, index) => NEGATORS.has(word) && !NO_REFUSAL.test(words[index + 1] ?? ""));
-      return at < 0 ? clause : words.slice(0, at).join(" ");
-    })
+    .map(normalizeText)
+    .map((clause) => (SWITCHED_OFF.test(clause) ? "" : clause.replace(REFUSED, " ").trim()))
     .filter((clause) => clause !== "")
     .join(" | ");
 }

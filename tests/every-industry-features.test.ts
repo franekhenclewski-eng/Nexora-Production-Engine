@@ -229,7 +229,6 @@ describe("a purpose that is an application or a forum", () => {
     "Aplikacja webowa do planowania spotkań",
     "Web app for website monitoring",
     "Web app for conference attendees, replaces a spreadsheet",
-    "Our web app needs a new customer area",
     "Community forum for conference interpreters",
   ])("web-application: %s", (purpose) => {
     expect(typeOf(purpose)).toBe("web-application");
@@ -245,6 +244,7 @@ describe("a purpose that is an application or a forum", () => {
     ["Community forum event on housing", "marketing-site"],
     ["Company website with a forum of ideas", "marketing-site"],
     ["Our web app needs a public website that wins new customers", "marketing-site"],
+    ["Our web app needs a new customer area", "marketing-site"],
     ["Web app builder for restaurants - product website", "marketing-site"],
     ["Web application hosting for small firms", "marketing-site"],
     ["Internet forum archive of an old club", "marketing-site"],
@@ -968,4 +968,470 @@ describe("second reading: the words beside the one that decides", () => {
   ])("a website about one, or a meeting: %s", (purpose) => {
     expect(classifyProject(brief(purpose, ["Contact form"]), ["contact-form"]).type).toBe("marketing-site");
   });
+});
+
+/** The same reading whatever the order of the capabilities. */
+const sorted = (value: Reading): Reading => (Array.isArray(value) ? [...value].sort() : value);
+const expectReading = (source: string, expected: Reading): void => {
+  expect(sorted(reading(source))).toEqual(sorted(expected));
+};
+
+describe("what is paid for, and where", () => {
+  it.each<[string, Capability[]]>([
+    ["Paid access to case studies", ["payments"]],
+    ["Paid access to our photo gallery", ["gallery", "payments"]],
+    ["Płatny dostęp do galerii zdjęć ślubnych", ["gallery", "payments"]],
+    ["Paid access to practice tests", ["payments"]],
+    ["Paid access to a private Discord group", ["payments"]],
+    ["Płatny dostęp do opinii ekspertów", ["payments"]],
+    ["Płatny dostęp do e-gazety", ["payments"]],
+    ["Płatny dostęp do strefy ucznia", ["payments"]],
+    // The first letters of a castle, and a place that only says what kind of thing is meant
+    ["Płatny dostęp do zamkniętej strefy", ["payments"]],
+    ["Płatny dostęp do zamkniętych treści", ["payments"]],
+    ["Paid access to garden design guides", ["payments"]],
+    ["Paid access to gym plans", ["payments"]],
+    ["Paid access to the museum archive", ["payments"]],
+    ["Paid access to the beach and to our online guides", ["payments"]],
+  ])("paid access is a payment, whatever it leads to: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Płatny dostęp do sauny, oferta dla grup", "page"],
+    ["Płatny dostęp do siłowni, oferta karnetów", "page"],
+    ["Płatny dostęp do basenu i serwis rowerów", "custom"],
+    ["Paid access to the swimming pool, lessons for children", "custom"],
+    ["Paid access to the pool and swimming lessons", "custom"],
+    ["Płatny dostęp do basenu, kursy pływania", "custom"],
+    ["Paid access to the sauna, pay at the reception, not online", "page"],
+  ])("the gate of a place is none, whatever else the feature names: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Płatny dostęp do zamku", "custom"],
+    ["Płatny dostęp do zamkniętego parkingu", "custom"],
+    ["Paid access to our private fishing lake", "custom"],
+    ["Paid access to the garden", "custom"],
+    ["Płatny dostęp do siłowni online", ["payments"]],
+  ])("a place, and the same place online: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Paid content labelled as premium", ["payments"]],
+    ["Paid content behind a paywall, labelled", ["payments"]],
+    ["Płatne treści z informacją o autorze", ["payments"]],
+    ["Płatne treści bez reklam", ["payments"]],
+    ["Paid content for readers, no advertising", ["payments"]],
+    ["Paid content for subscribers, marketing newsletter", ["payments", "newsletter"]],
+  ])("content that readers pay for, though advertising or a label is named: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Płatne ogłoszenia w gazecie i w internecie", ["payments"]],
+    ["Płatne ogłoszenia na portalu i w gazecie", ["payments"]],
+    ["Paid listings, in print and online", ["payments"]],
+    ["Płatne ogłoszenia drobne - jak zamieścić ogłoszenie", ["payments"]],
+    ["Płatne ogłoszenia o pracę, jak zamieścić ofertę", ["payments"]],
+  ])("notices that are paid online as well as in print: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Płatne ogłoszenia na łamach tygodnika", "custom"],
+    ["Paid listings in the newspaper", "custom"],
+  ])("notices in print alone: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Darowizny rzeczowe i finansowe", ["payments"]],
+    ["Zbiórka rzeczowa i pieniężna", ["payments"]],
+    ["Donations in kind and money", ["payments"]],
+    ["Cash and in-kind donations", ["payments"]],
+    ["Datki rzeczowe i przelew online", ["payments"]],
+  ])("money beside gifts in kind, in either order: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Darowizny finansowe i rzeczowe", ["payments"]],
+    ["Zbiórka rzeczowa - lista potrzeb", "custom"],
+    ["Donations in kind, drop-off hours", "custom"],
+  ])("gifts: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Płatne ogłoszenia, cennik", ["payments"]],
+    ["Paid listings with a price list", ["payments"]],
+    ["Płatny dostęp do kursów, cennik na osobnej stronie", ["payments"]],
+    ["Paid access to courses, no price list", ["payments"]],
+    ["Paid access to training plans", ["payments"]],
+    ["Paid membership, price list", ["payments", "user-accounts"]],
+    ["Paid membership and a price list", ["payments", "user-accounts"]],
+    ["Płatne członkostwo, bez cennika", ["payments", "user-accounts"]],
+    ["Odpłatne członkostwo", ["payments", "user-accounts"]],
+  ])("a price list beside it, or a refused one, takes no payment away: %s", expectReading);
+
+  it.each(["Płatne ogłoszenia - cennik", "Cennik płatnych ogłoszeń", "Price list for paid listings", "Paid listings price list"])(
+    "the price list itself is a page: %s",
+    (source) => {
+      expect(reading(source)).toBe("page");
+    },
+  );
+});
+
+describe("paid at the place, or on the website", () => {
+  it.each([
+    "Płatność w gabinecie lub teleporada online",
+    "Płatność w gabinecie albo spotkanie online",
+    "Płatność w studiu lub lekcje online",
+    "Płatność w warsztacie lub śledzenie naprawy online",
+    "Płatność w biurze albo zadzwoń lub napisz przez stronę",
+    "Pay at the hotel or cancel online",
+    "Pay at the clinic or claim from your insurer online",
+    "Pay at the counter or message us on the website",
+    "Pay at the garage, or track your repair online",
+  ])("only at the place, and what else is named is asked about: %s", (source) => {
+    expect(reading(source)).toBe("custom");
+  });
+
+  it.each([
+    // An account number or an invoice that is shown there
+    "Płatność w recepcji lub przelewem na konto podane na stronie",
+    "Płatność w kasie lub przelewem według danych na stronie",
+    "Payment in person or by invoice sent via the website",
+    // Several places, or a word that says which
+    "Pay by card at our clinics",
+    "Pay by card at the dental clinic",
+    "Payment by card at the theatre",
+    "Pay by card at any of our offices",
+  ])("only at the place: %s", (source) => {
+    expect(reading(source)).toBe("page");
+  });
+
+  it.each<[string, Capability[]]>([
+    ["Payments in the nursery portal", ["payments"]],
+    ["Payments in the school portal", ["payments"]],
+    ["Payment in the van hire app", ["payments"]],
+    ["Card payments in the hostel booking engine", ["booking", "payments"]],
+    ["Płatności w przedszkolu przez dziennik elektroniczny", ["payments"]],
+    ["Płatności w szkole muzycznej przez platformę szkolną", ["payments"]],
+    ["Płatności na basenie przez system biletowy", ["payments"]],
+    ["Płatności w bibliotece cyfrowej", ["payments"]],
+    ["Płatność w gabinecie, gotówką, kartą, online", ["payments"]],
+    ["Płatność w gabinecie: gotówka, karta, online", ["payments"]],
+    ["Payment at the clinic, by card, cash or online", ["payments"]],
+    ["Pay in person, by card or through our website", ["payments"]],
+    ["Płatność na miejscu lub za pośrednictwem strony", ["payments"]],
+  ])("through a system of the place, or in a list of ways to pay: %s", expectReading);
+
+  it.each([
+    "Płatność na miejscu lub wygodnie w naszej aplikacji",
+    "Płatność na miejscu lub tradycyjnym przelewem online",
+    "Płatność na miejscu lub ratalnie online",
+    "Płatność w siłowni lub zlecenie stałe online",
+    "Płatność w biurze za szkolenie lub online",
+    "Pay at the garage or pay your invoice online",
+    "Pay at the desk or securely through our app",
+    "Pay at the clinic or instalments online",
+    "Pay by card at our online clinic",
+    // It may be the lesson or the payment that is online, so the plan asks
+    "Płatność w szkole za lekcje stacjonarne lub online",
+    "Pay at the studio for lessons in person or online",
+  ])("still payments: %s", (source) => {
+    expect(reading(source)).toEqual(["payments"]);
+  });
+
+  it.each<[string, Reading]>([
+    ["Płatność w recepcji przez terminal", "page"],
+    ["Pay by card at the salon reception", "page"],
+    ["Płatność w gabinecie, gotówką, kartą, nie online", "page"],
+    ["Płatność w gabinecie, gotówką, kartą, rezerwacja online", ["booking"]],
+  ])("still no payment online: %s", expectReading);
+});
+
+describe("whose accounts", () => {
+  it.each([
+    "Profile członków publiczne",
+    "Profile członków chronione hasłem",
+    "Profile członków tworzone przez użytkowników",
+    "Profile członków zarejestrowanych na stronie",
+    "Profil członka siłowni z historią wejść",
+    "Profil członka programu lojalnościowego",
+    "Member profile of the loyalty programme",
+    "Member profiles of our clients with orders",
+    "Member profiles of registered users",
+    "Members' profiles",
+    "Katalog profili członków",
+    // Another part of the feature that names a network, the firm or its CMS
+    "Private messages between users, link to our Facebook page",
+    "Member profiles, about us page",
+    "Profile członków i strona o nas",
+    "Cennik tylko dla zarejestrowanych",
+    "Logged-in customers see their prices",
+  ])("user-accounts: %s", (source) => {
+    expect(reading(source)).toEqual(["user-accounts"]);
+  });
+
+  it("the roles of users beside a blog with a CMS", () => {
+    expectReading("User roles for customers and staff, blog with CMS", ["user-accounts", "blog", "cms"]);
+  });
+
+  it.each([
+    "Cennik dla wszystkich, nie tylko dla zalogowanych",
+    "Cennik nie tylko dla zarejestrowanych",
+    "Price list for everyone, not only for registered customers",
+    "Price list not only for logged in users",
+  ])("what everybody sees needs none: %s", (source) => {
+    expect(reading(source)).toBe("page");
+  });
+
+  it.each<[string, Reading]>([
+    ["Katalog profili członków izby", "page"],
+    ["Profile członków koła łowieckiego", "custom"],
+    ["Parking tylko dla zarejestrowanych pojazdów", "custom"],
+    ["CMS with user roles", ["cms"]],
+    ["Ceny dla wszystkich zalogowanych", ["user-accounts"]],
+    ["Price list not only for logged in users but also a customer account", ["user-accounts"]],
+    ["Without a member portal", "excluded"],
+  ])("still: %s", expectReading);
+});
+
+describe("what a sign-up opens", () => {
+  it.each([
+    "Sign up for public consultations",
+    "Zapisz się na konsultacje publiczne",
+    "Register for the consultation as a stakeholder",
+    "Sign up for free yoga videos",
+    "Sign up for massage discounts",
+    "Sign up for the consultation database",
+    "Register for the massage exam",
+    "Sign up and watch our training sessions",
+    "Zapisz się do klubu, treningi wideo",
+    "Sign up for membership, coaching sessions on video",
+  ])("an account: %s", (source) => {
+    expect(reading(source)).toEqual(["user-accounts"]);
+  });
+
+  it.each([
+    "Zapisz się na masaże",
+    "Zapisz się na masaże relaksacyjne",
+    "Zapisz się na konsultację w sprawie rozwodu",
+    "Sign up for a video consultation",
+    "Sign up for a sports massage at our salon",
+    "Sign up for online training sessions",
+    "Zajęcia jogi - zapisz się online",
+    "Zapisz się na trening, nagranie wideo w cenie",
+  ])("a booking: %s", (source) => {
+    expect(reading(source)).toEqual(["booking"]);
+  });
+});
+
+describe("a function in another form of its words, or beside something else", () => {
+  it.each([
+    "Import ofert mieszkań z Otodom",
+    "Import ofert miesiąca",
+    "Export of offers to individual PDF files",
+    "Importowanie ofert z Asari",
+    "Importing products from a supplier",
+    "Synchronise products with Allegro",
+    "Wysyłanie powiadomień o wydarzeniach",
+    "Klienci mogą wystawić opinię",
+    "Klienci mogą oceniać produkty",
+    "Dodanie opinii o produkcie",
+    "Oferta z sortowaniem według ceny",
+    "Products with sorting",
+    "Sortable price list",
+    "Katalog produktów z filtrem ceny",
+    "Filtruj oferty według ceny",
+    "Ulubione oferty",
+    // A waived account and "not only" refuse nothing that follows
+    "Bez rejestracji klienci mogą dodawać opinie",
+    "Bez logowania klienci mogą porównać oferty",
+    "Without an account visitors can compare offers",
+    "Product list, not just photos but also product filters",
+    // Reviews on another site beside those added here
+    "Customers can add reviews and we link to our reviews on Google",
+    "Klienci mogą dodawać opinie zamiast opinii na Google",
+    // Services as another item of the list
+    "Usługi, generowanie ofert PDF",
+    "Services, certificate generation",
+  ])("custom: %s", (source) => {
+    expect(reading(source)).toBe("custom");
+  });
+
+  it.each([
+    "About our product import company",
+    "Product export companies",
+    "Reviews left by our customers on Google",
+    "Opinie wystawiane przez klientów na portalu Google",
+    "Opinie zamieszczane przez pacjentów na ZnanyLekarz",
+    "Oferty dodawane przez pracowników biura",
+    "Opinie dodawane przez nas ręcznie",
+    "Możliwość wystawienia opinii technicznej budynku",
+    "Możliwość wystawienia opinii rzeczoznawcy",
+    "Order cleaning by phone",
+    "Zamów sprzątanie telefonicznie, bez zamówień online",
+  ])("page: %s", (source) => {
+    expect(reading(source)).toBe("page");
+  });
+
+  it.each<[string, Reading]>([
+    ["Import produktów mięsnych", "page"],
+    ["Export of products to India", "page"],
+    ["Importowanie produktów z Chin", "page"],
+    ["Produkty z filtrem przeciwsłonecznym", "page"],
+    ["Nasze ulubione produkty", "page"],
+    ["Klienci mogą dodawać opinie na Google", "page"],
+    ["Ogłoszenia dodawane przez firmy", "custom"],
+    ["Opinie dodawane przez naszych klientów", "custom"],
+    ["Możliwość wystawienia oferty w 24 godziny", "custom"],
+    ["Order cleaning online or by phone", "custom"],
+    ["Bez rejestracji klienci mogą rezerwować wizyty online", ["booking"]],
+  ])("still: %s", expectReading);
+
+  it.each([
+    "Zamówienie przeprowadzki online",
+    "Zamówienie remontu online",
+    "Zamów serwis klimatyzacji online",
+    "Zamówienie serwisu pralki online",
+    "Zamów naprawę online, robocizna i części w cenie",
+    "Order a repair online, labour and parts included",
+  ])("an ordered service is no shop: %s", (source) => {
+    expect(reading(source)).toBe("custom");
+  });
+
+  it.each(["Zamów serwis kawowy online", "Zamów serwis do herbaty online", "Zamów naprawę i części online, dostawa gratis"])("goods are one: %s", (source) => {
+    expect(reading(source)).toEqual(["e-commerce", "payments"]);
+  });
+});
+
+describe("two things in one feature: neither takes the other away", () => {
+  it.each<[string, Reading]>([
+    ["Order cleaning and pay online", ["e-commerce", "payments"]],
+    ["Zamów usługę z płatnością online", ["e-commerce", "payments"]],
+    ["Order laundry online, newsletter", ["e-commerce", "payments", "newsletter"]],
+    ["Zamów sprzątanie online, blog", ["e-commerce", "payments", "blog"]],
+    ["Zamów sprzątanie online, formularz kontaktowy", ["e-commerce", "payments", "contact-form"]],
+    ["Zamów naprawę online, czat na żywo", ["e-commerce", "payments", "live-chat"]],
+    // Nothing else is planned for it, so the plan asks; the form is how it is ordered
+    ["Zamów przegląd online, płatność na miejscu", "custom"],
+    ["Zamów przegląd online, cennik", "custom"],
+    ["Zamów sprzątanie przez formularz kontaktowy na stronie", ["contact-form"]],
+  ])("an ordered service beside something else: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Kup produkty online, zamów serwis", ["e-commerce", "payments"]],
+    ["Buy parts online, order a repair", ["e-commerce", "payments"]],
+    ["Zamów sprzątanie online, zamów kwiaty online", ["e-commerce", "payments"]],
+    ["Zamów sprzątanie online, zamów teraz", "custom"],
+    ["Zamów naprawę online, robocizna i części w cenie", "custom"],
+  ])("goods in another clause than the service: %s", expectReading);
+
+  it.each<[string, Capability[]]>([
+    ["Order food online and book a table", ["e-commerce", "payments", "booking"]],
+    ["Rezerwacja stolika, zamawianie jedzenia online", ["e-commerce", "payments", "booking"]],
+    ["Rezerwacja wizyt, sprzedaż kosmetyków online", ["e-commerce", "payments", "booking"]],
+    ["Book an appointment, buy products online", ["e-commerce", "payments", "booking"]],
+    ["Order food online, contact form", ["e-commerce", "payments", "contact-form"]],
+    ["Contact form and order flowers online", ["e-commerce", "payments", "contact-form"]],
+    ["Order online, contact form", ["e-commerce", "payments", "contact-form"]],
+    ["Zamów kwiaty online, kontakt telefoniczny", ["e-commerce", "payments"]],
+    // What is ordered is the booking itself, or nothing that is sold
+    ["Book a table or order online", ["booking"]],
+    ["Rezerwacja noclegów, zakup online", ["booking"]],
+    ["Rezerwacja pokoi, zamów transfer online", ["booking"]],
+    ["Zamów wizytę online, kontakt", ["booking", "contact-form"]],
+    ["Zamów taksówkę online, kontakt", ["contact-form"]],
+  ])("an order beside a booking or a contact: %s", expectReading);
+
+  it.each([
+    "Bike hire, no online payment",
+    "Wypożyczalnia rowerów, bez płatności online",
+    "Śledzenie naprawy bez logowania",
+    "Fault reporting without registration",
+    "Płatny dostęp do basenu bez rezerwacji",
+    "Darowizny rzeczowe, bez wpłat",
+    "Darowizny rzeczowe, nie przyjmujemy wpłat",
+    // The same with a payment on site
+    "Bike hire, pay at the shop",
+    "Track your repair, pay at the garage",
+    "Zapisy na kolonie, płatność w biurze",
+    "Śledzenie naprawy i płatność w warsztacie",
+    "Zapisy na kolonie, bez płatności online, płatność w biurze",
+  ])("a bespoke function beside a refusal or a payment on site: %s", (source) => {
+    expect(reading(source)).toBe("custom");
+  });
+
+  it.each<[string, Reading]>([
+    ["Order without online payment", "excluded"],
+    ["Na razie bez sklepu", "excluded"],
+    ["Strona bez tłumaczeń", "excluded"],
+    ["Prosta strona, bez sklepu", "excluded"],
+    ["There is no blog yet", "excluded"],
+    ["We do not want online payments on the site", "excluded"],
+    ["Dostawa i płatność przy odbiorze", "page"],
+    ["Free delivery, payment on delivery", "page"],
+    ["Parking i płatność na miejscu", "page"],
+    ["Pay in person: card, cash, Apple Pay", "page"],
+    ["Płatność w hotelu lub przy zameldowaniu", "page"],
+    ["Payment at the clinic, cards accepted", "page"],
+  ])("nothing of its own beside it: %s", expectReading);
+});
+
+describe("where the money is paid when two ways are named", () => {
+  it.each<[string, Capability[]]>([
+    ["Płatność w hotelu lub przy rezerwacji online", ["payments", "booking"]],
+    ["Płatność w hotelu albo podczas rezerwacji przez stronę", ["payments", "booking"]],
+    ["Płatność w hotelu i przy rezerwacji online", ["payments", "booking"]],
+    ["Płatność w hotelu lub z góry przy rezerwacji online", ["payments", "booking"]],
+    ["Płatność w klubie lub przy zapisie online", ["payments"]],
+    ["Payment at the salon or when booking online", ["payments", "booking"]],
+    ["Payment on arrival or during online booking", ["payments", "booking"]],
+    ["Pay at the hotel or when you book on our website", ["payments"]],
+    ["Płatność w biurze lub w panelu klienta", ["payments"]],
+    ["Płatność w biurze lub panelu klienta", ["payments"]],
+    ["Płatność w szkole lub w portalu rodzica", ["payments"]],
+    ["Płatność w przedszkolu lub w dzienniku elektronicznym", ["payments"]],
+    ["Pay at the school or in the parent portal", ["payments"]],
+    // The booking is another subject, and by phone nothing is paid
+    ["Płatność w hotelu lub rezerwacja online", ["booking"]],
+    ["Pay at the hotel or book online", ["booking"]],
+    ["Płatność w salonie i rezerwacja w panelu klienta", ["booking"]],
+    ["Pay at the hotel or when booking by phone", ["booking"]],
+  ])("%s", expectReading);
+
+  it("instalments are no portal", () => {
+    expect(reading("Płatność w szkole lub w systemie ratalnym")).toBe("custom");
+  });
+
+  it.each<[string, Capability[]]>([
+    ["Paid membership with online payment", ["payments", "user-accounts"]],
+    ["Paid membership, pay online", ["payments", "user-accounts"]],
+    ["Płatne członkostwo z płatnością online", ["payments", "user-accounts"]],
+    ["Płatne członkostwo i darowizny", ["payments", "user-accounts"]],
+    ["Membership fee, pay online", ["payments"]],
+    ["Buy a paid membership online", ["e-commerce", "payments"]],
+    ["Paid membership plans, pay online", ["payments"]],
+  ])("a paid membership has members, however it is paid: %s", expectReading);
+});
+
+describe("the form, the club and the review site that a feature names", () => {
+  it.each<[string, Reading]>([
+    ["Zapisz się na konsultację przez formularz", ["contact-form"]],
+    ["Zapisz się na masaż, formularz", ["contact-form"]],
+    ["Sign up for a consultation with our form", ["contact-form"]],
+    ["Zapisz się na jogę, formularz kontaktowy", ["booking", "contact-form"]],
+    ["Zapisz się na zajęcia przez formularz", ["booking"]],
+    ["Zapisz się na konsultację", ["booking"]],
+  ])("a sign-up through a form: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Profil członka klubu fitness z historią wejść", ["user-accounts"]],
+    ["Club member profile with visit history", ["user-accounts"]],
+    ["Profile członków klubu", "custom"],
+    ["Member profiles of the club", "custom"],
+    ["Board member profiles", "custom"],
+  ])("the members of a club: %s", expectReading);
+
+  it.each<[string, Reading]>([
+    ["Leave a review here or on Google", "custom"],
+    ["Leave a review on Google or on our website", "custom"],
+    ["Leave a review on Google or here", "custom"],
+    ["Zostaw opinię na stronie lub w Google", "custom"],
+    ["Zostaw opinię w Google albo na naszej stronie", "custom"],
+    ["Leave a review on Google or Facebook", "page"],
+    ["Zostaw opinię na Facebooku lub w Google", "page"],
+    ["Leave a review on Google or on our Facebook page", "page"],
+    ["Zostaw nam opinię w Google", "page"],
+  ])("a review on this site or on another one, in either order: %s", expectReading);
 });

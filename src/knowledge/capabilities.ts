@@ -21,30 +21,32 @@ export const PERSONAL_DATA_CAPABILITIES: readonly Capability[] = [
 
 /** Words of a function in which visitors hand something in: a form under any name. */
 const COLLECTING_TERMS = [
-  ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying online", "applying with", "application form*", "intake form*"],
-  // No bare "signing", "applying" or "requesting": a book is signed, make-up applied and a permit requested elsewhere.
-  ...["sign up*", "signup*", "signing up", "online signing", "signing online", "document signing", "sign the", "sign a", "enrol*", "registration*", "register for", "rsvp*"],
-  ...["order", "ordering", "request", "requesting a", "requesting online", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
-  ...["condolence*", "petition*", "guest book*", "guestbook*", "survey*", "questionnaire*", "personal data"],
+  ...["submit*", "submission*", "send", "sending", "upload*", "apply", "applying", "application form*", "intake form*"],
+  ...["sign up*", "signup*", "signing", "sign the", "sign a", "enrol*", "registration*", "register for", "rsvp*"],
+  ...["order", "ordering", "request", "requesting", "waiting list*", "waitlist*", "call back", "callback*", "leave a message"],
+  ...["condolence*", "petition*", "guest book*", "guestbook*", "survey*", "questionnaire*"],
   // Not a bare "cv": an artist shows one.
   ...["with cv", "with a cv", "your cv", "zostaw cv", "z cv", "cv database*", "baz* cv"],
-  ...["zglos*", "zglasz*", "przeslij*", "przesylan*", "wyslij*", "wysylanie", "zamow*", "zamaw*"],
+  // No "przeslani*" alone: it is also what a firm calls its message.
+  ...["zglos*", "zglasz*", "przeslij*", "przesylan*", "przeslani* plik*", "przeslani* dokument*", "wyslij*", "wysylanie", "wyslani*", "zamow*", "zamaw*"],
   ...["umow sie*", "umow spotkan*", "umow wizyt*", "umow prezentac*", "umow rozmow*", "umow konsultac*", "umow jazd*", "umawian*"],
   ...["zapisy", "zapisow", "zapis na", "zapis do", "zapisz sie*", "zapisz dzieck*", "zapisywan*", "aplikow*", "aplikuj*"],
-  ...["rejestracj*", "kondolenc*", "petycj*", "ksieg* gosci", "ankiet*", "formularz*", "wniosek", "wniosk*", "reklamacj*"],
-  ...["intencj*", "prosb*", "lista oczekujacych", "liste oczekujacych", "dane osobowe", "danych osobowych"],
+  ...["rejestracj*", "zarejestruj*", "kondolenc*", "petycj*", "ksieg* gosci", "ankiet*", "formularz*", "wniosek", "wniosk*", "reklamacj*"],
+  ...["intencj*", "prosb*", "lista oczekujacych", "liste oczekujacych"],
 ];
+/** The data by its name, whose refusals NO_PERSONAL_DATA alone reads. */
+const PERSONAL_DATA_TERMS = ["personal data", "dane osobowe", "danych osobowych"];
 
 /** The same words where nobody hands anything in. */
 const NOT_COLLECTING_TERMS = [
   ...["in order", "order of", "order by", "sort order", "display order", "alphabetical order", "chronological order"],
   ...["made to order", "on request", "by request", "apply filter*", "zapisy posiedzen*", "zapisy nagran*", "zapisy rozmow*"],
-  ...["zapisy transmisj*", "zapisy umow*", "zapisy w ksieg*", "zapisy archiwaln*", "zamowien* publiczn*", "na zamowienie"],
+  ...["zapisy transmisj*", "zapisy umow*", "zapisy w ksiegach", "zapisy archiwaln*", "zamowien* publiczn*", "na zamowienie"],
   ...["holy orders", "order pick up", "order pickup", "how to apply", "submission guideline*", "request for proposal*", "requests for proposal*", "requesting a permit", "requesting a visa"],
-  ...["upload speed*", "land survey*", "building survey*", "topographic survey*", "drone survey*", "survey result*", "wyniki ankiet*"],
+  ...["book signing*", "applying for a grant", "upload speed*", "land survey*", "building survey*", "topographic survey*", "drone survey*", "survey result*", "wyniki ankiet*"],
 ];
-/** Goods at the end of a text ("Kitchens to order"); "How to order" and "Click to order" are an order. */
-const TO_ORDER = /(?<!(?:^| )(?:how|click|tap|call|ready|easy|want|wish|need)) to order(?= \||$)/g;
+/** Goods in the plural right before it, at the end of a clause ("Kitchens to order"); anything else asks for an order ("Call us to order"). */
+const TO_ORDER = /(?<=[a-z]{2}[a-rtv-z]s) to order(?= \||$)/g;
 /** "Umów" at the start is "arrange", unless a kind of contract follows ("Umów o pracę wzory"); elsewhere it is the genitive of "contracts". */
 const ARRANGE = /^\s*umów\s(?!(?:o|najmu|zlecenia|sprzedaży|kupna|dzierżawy)\s)/iu;
 
@@ -75,7 +77,10 @@ interface SourceFeature {
  * book") and does not refuse it ("No petition"). It has no capability that says so, and what it asks for is not known yet: a text says "may".
  */
 export const mayCollectPersonalData = ({ source, custom }: SourceFeature): boolean =>
-  custom && (ARRANGE.test(source) || containsTerm(removeTerms(withoutRefusals(withoutRefusedData(source)).replace(TO_ORDER, " "), NOT_COLLECTING_TERMS), COLLECTING_TERMS));
+  custom &&
+  (ARRANGE.test(source) ||
+    containsTerm(withoutRefusedData(source), PERSONAL_DATA_TERMS) ||
+    containsTerm(removeTerms(withoutRefusals(source).replace(TO_ORDER, " "), NOT_COLLECTING_TERMS), COLLECTING_TERMS));
 
 /** Capabilities that need server-side endpoints whatever the project type. */
 export const DYNAMIC_CAPABILITIES: readonly Capability[] = ["e-commerce", "user-accounts", "payments"];

@@ -91,6 +91,8 @@ export function catalogue(locale: string): Part[] {
               ["thead", {}, [["tr", {}, items.slice(0, 4).map(({ label }): Part => ["th", {}, [label]])]]],
               ["tbody", {}, [["tr", {}, [["td", {}, [short]], ["td", {}, ["120"]], ["td", {}, ["60"]], ["td", {}, [long]]]]]],
             ]],
+            // One whose words need less than a phone has.
+            ["table", {}, [["tbody", {}, [["tr", {}, [["th", {}, [short]], ...["1", "2", "3"].map((size): Part => ["td", {}, [size]])]]]]]],
             ["h1", {}, [third]],
           ]],
           ["Stack", {}, [["Heading", { level: 3 }, [second]], ["Figure", { caption: long }, [["a", { href: "#" }, [["img", { ...image(), alt: short }]]]]], ["Heading", { level: 4 }, [third]], ["Text", {}, [long]]]],

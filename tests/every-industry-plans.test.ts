@@ -149,6 +149,10 @@ describe("a plan for every trade", () => {
       const plan = planOf({ industry });
       expect(plan.design.character, industry).toBe("calm");
       expect(gapOf(plan, "industry-requirements"), industry).toBeUndefined();
+      const unread = gapOf(plan, "industry-topics-unread");
+      expect(unread, industry).toMatchObject({ severity: "optional", field: "business.industry" });
+      for (const topic of ALL_TOPICS) expect(unread?.question, topic).toContain(topicText(topic).replace(/ \(.*$/, ""));
+      expect(unread?.assumption, industry).toContain("food; data about health. If one applies");
       expect(gapOf(plan, "design-character")?.assumption, industry).toContain("for the kind of site (marketing-site)");
     }
   });
@@ -227,6 +231,105 @@ describe("words that mislead in business.industry", () => {
     ["career counselling", "calm", ""],
     ["marriage counselling", "calm", "profession"],
     ["firma sprzątająca szkoły", "practical", ""],
+    ["counseling center", "calm", "profession"],
+    ["career counseling", "calm", ""],
+    ["orthopaedics", "calm", "profession"],
+    ["fizykoterapia", "calm", "profession"],
+    ["salon optyczny", "calm", "profession"],
+    ["kable optyczne", undefined, ""],
+    ["punkt apteczny", "calm", "medicines"],
+    ["pharma company", "calm", "medicines"],
+    ["Alcoholics Anonymous group", "calm", "profession"],
+    ["terapia alkoholików", "calm", "profession"],
+    // Vitamins inside other goods, and a shop that sells them.
+    ["kosmetyki z witaminami", "warm", ""],
+    ["juice with vitamins", undefined, ""],
+    ["witaminy", "calm", "medicines"],
+    ["sklep internetowy z witaminami", "calm", "medicines"],
+    // One bar with two names.
+    ["cocktail and dessert bar", "bold", "alcohol,food"],
+    ["cocktail and tapas bar", "bold", "alcohol,food"],
+    ["dessert bar", "warm", "food"],
+    // Only the drink beside the word is without alcohol.
+    ["hurtownia piwa i napojów bezalkoholowych", "practical", "alcohol,food"],
+    ["wholesaler of non-alcoholic drinks, beer and wine", "practical", "alcohol,food"],
+    // The beginning of another word, a name or a town.
+    ["hazardous materials transport", "practical", ""],
+    ["gry hazardowe", "bold", "gambling"],
+    ["Polish supplementary school", "calm", "children"],
+    ["liquorice shop", "warm", "food"],
+    ["liquor store", "warm", "alcohol"],
+    ["klub tenisowy Rzeszów", "bold", ""],
+    ["stylizacja rzęs", "warm", ""],
+    ["restauracja w Przemyślu", "warm", "food"],
+    ["automatyka przemysłowa", "practical", ""],
+    ["pensjonat w Kościelisku", "warm", ""],
+    ["wspólnota kościelna", "calm", "belief"],
+    ["zabezpieczenia antykorozyjne", "practical", ""],
+    ["antyki", "editorial", ""],
+    ["factoring", "calm", "profession"],
+    ["Christian ministries", "calm", "belief"],
+    ["tort law firm", "calm", "profession"],
+    ["tort weselny", "warm", "food"],
+    ["granola bars", "warm", "food"],
+    ["blow dry bar", "warm", ""],
+    ["fencing club", "bold", ""],
+    ["fencing contractor", "practical", ""],
+    ["scrapbooking shop", "warm", ""],
+    ["klub kulturystyczny", "bold", ""],
+    // The same trades in other usual forms.
+    ["microbrewery", "warm", "alcohol"],
+    ["minibrowar", "warm", "alcohol"],
+    ["producent wódek i nalewek", "practical", "alcohol"],
+    ["skład win", "warm", "alcohol"],
+    ["producent miodu", "practical", "food"],
+    ["sklep z mięsem", "warm", "food"],
+    ["pracownia ciast", "warm", "food"],
+    ["sprzedaż broni myśliwskiej", "practical", "weapons"],
+    ["lettings agency", "calm", "profession"],
+    ["recruiting agency", "calm", "profession"],
+    ["udzielanie pożyczek", "calm", "profession"],
+    ["sklep zabawek", "warm", ""],
+    ["beautician", "warm", ""],
+    ["organizacja ślubów", "warm", ""],
+    ["hodowca psów", "warm", ""],
+    ["klub jeździecki", "warm", ""],
+    ["klub piłki nożnej", "bold", ""],
+    ["sklep z rowerami", "bold", ""],
+    ["usługi szklarskie", "practical", ""],
+    ["usługi ciesielskie", "practical", ""],
+    ["montaż klimatyzatorów", "practical", ""],
+    ["dog school", "warm", ""],
+    ["szkoła dla psów", "warm", ""],
+    ["swimming lessons for young children", "warm", "children"],
+    ["zajęcia dla młodszych dzieci", "warm", "children"],
+    // Adults who learn.
+    ["szkoła językowa dla osób dorosłych", "calm", ""],
+    ["language school for working adults", "calm", ""],
+    ["language school for adults, no courses for children", "calm", ""],
+    ["drama school for young adults", "calm", "children"],
+    ["primary school, evening courses for adults", "calm", "children"],
+    // Refused goods, and words that only follow a "no".
+    ["cafe without alcohol", "warm", "food"],
+    ["sklep z lekami bez recepty", "calm", "medicines"],
+    ["no win no fee solicitors", "calm", "profession"],
+    ["no-nonsense wine shop", "warm", "alcohol"],
+    ["not-for-profit school", "calm", "children"],
+    // Goods behind the customers, and customers behind the customers.
+    ["kosmetyki dla kobiet, suplementy diety i zioła", "calm", "medicines"],
+    ["prezenty dla mężczyzn: whisky, cygara", "practical", "alcohol,tobacco"],
+    ["services for small businesses: accounting, payroll and tax advice", "calm", "profession"],
+    ["photography for restaurants, hotels and wine bars", "editorial", ""],
+    ["translations for law firms, accountants and clinics", "calm", ""],
+    // A supplier in a list of trades.
+    ["cleaning, babysitting and elderly care", "practical", "profession,children"],
+    ["meble i wino", "practical", "alcohol"],
+    ["sprzątanie szkół, biur i przedszkoli", "practical", ""],
+    ["sprzęt i wyposażenie szkół", "practical", ""],
+    // A place, and what the client has there.
+    ["hotel next to the lake with a wine shop", "warm", "alcohol"],
+    ["restauracja obok rynku z własnym browarem", "warm", "alcohol,food"],
+    ["pensjonat obok kościoła i szkoły", "warm", ""],
   ])("%s", (industry, character, topics) => {
     expect([characterOfIndustry(industry), requirementTopics({ industry, purpose: "Website", audience: "Customers" }).join(",")]).toEqual([character, topics]);
   });
@@ -264,6 +367,63 @@ describe("the requirements of a trade", () => {
     ["Website that presents our church hall for hire", ""],
     ["Website of a tax free shop", ""],
     ["Website of a wine bar", "alcohol,food"],
+    ["Online shop with handmade soap bars", ""],
+    // For the client itself, whatever stands between it and the site.
+    ["Website redesign for a law firm", "profession"],
+    ["Website refresh for a primary school", "children"],
+    ["Website design for a church", "belief"],
+    ["Homepage for a parish", "belief"],
+    ["Platforma dla przedszkola", "children"],
+    ["Sklep online dla winiarni", "alcohol"],
+    ["Strona wizytówkowa dla kancelarii adwokackiej", "profession"],
+    ["Responsive website in two languages for a private kindergarten", "children"],
+    ["Website with a gallery for a kindergarten", "children"],
+    ["Website with booking software for a dental clinic", "profession"],
+    ["Website with a gallery for the parish of St Anne", "belief"],
+    ["Nowoczesna strona internetowa z galerią dla przedszkola", "children"],
+    ["Strona z blogiem dla nowoczesnej kancelarii prawnej", "profession"],
+    ["Strona z wydarzeniami i koncertami dla parafii", "belief"],
+    ["Strona z kalendarzem imprez dla gminy", "public"],
+    // To build the site is no building trade.
+    ["Budowa strony internetowej dla kancelarii prawnej", "profession"],
+    ["Budowa strony dla gabinetu stomatologicznego", "profession"],
+    ["Budowa i wdrożenie strony dla przedszkola", "children"],
+    ["Budowa strony szkoły podstawowej", "children"],
+    ["Budowa sklepu internetowego z winem", "alcohol"],
+    ["Construction of a website for a law firm", "profession"],
+    ["Building a new website for a kindergarten", "children"],
+    ["Budowa strony firmy sprzątającej szkoły", ""],
+    ["Budowa szkół i przedszkoli", ""],
+    ["Budowa sklepu spożywczego", ""],
+    ["Construction of schools and offices", ""],
+    // For the customers of the trade that is named before them.
+    ["Interior design for restaurants", ""],
+    ["Szkolenia online dla lekarzy", ""],
+    ["Blog for lawyers", ""],
+    ["Impreza firmowa dla szkół", ""],
+    ["Website with software for dental clinics", ""],
+    ["Strona z meblami dla przedszkoli", ""],
+    ["Strona z meblami dla hoteli i przedszkoli", ""],
+    ["Szkolenia dla firm z branży medycznej", ""],
+    ["Website redesign for a firm that makes furniture for schools", ""],
+    ["Website of an electrician. Services for schools and hospitals.", ""],
+    // Goods behind the customers.
+    ["Sklep internetowy z kosmetykami dla kobiet, suplementami i ziołami", "medicines"],
+    ["Kosze prezentowe dla firm z alkoholem", "alcohol"],
+    ["Zestawy prezentowe dla mężczyzn z whisky", "alcohol"],
+    ["Gift sets for men with whisky and cigars", "alcohol,tobacco"],
+    ["Hotel dla rodzin z winiarnią", "alcohol"],
+    ["Restaurant for families with a craft brewery", "alcohol,food"],
+    // Goods and the places where they are made, in other usual forms.
+    ["Sklep z produktami konopnymi", "medicines"],
+    ["Sklep winiarski", "alcohol"],
+    ["Gospodarstwo winiarskie z noclegami", "alcohol"],
+    ["Turystyka winiarska na Dolnym Śląsku", "alcohol"],
+    ["Noclegi w winnicach", "alcohol"],
+    ["Online ordering of medicines on prescription", "medicines"],
+    ["Dostawa leków do domu", "medicines"],
+    // The fears that a therapist treats look like medicines without their diacritics.
+    ["Sesje na lęki i stres", ""],
   ])("read without an industry: %s", (purpose, expected) => {
     expect(topics(purpose)).toBe(expected);
   });
@@ -276,6 +436,48 @@ describe("the requirements of a trade", () => {
     // These say how the client works, not in what trade.
     expect(topics("Hurtownia piwa i wódki", "hurtownia")).toBe("alcohol");
     expect(topics("Kindergarten run by a foundation", "foundation")).toBe("children");
+  });
+
+  it.each([
+    // A supplier hides its customers, not the goods that it sells.
+    ["sprzęt myśliwski", "Sklep internetowy z amunicją i nożami myśliwskimi", "weapons"],
+    ["kitchen equipment", "Online shop with kitchen equipment, wine and spirits", "alcohol"],
+    ["kitchen equipment", "Kitchen equipment and wine store", "alcohol"],
+    ["software", "Point of sale software for wine shops and pubs", ""],
+    ["furniture", "Furniture store for pubs, bars and restaurants", ""],
+    ["uniforms", "Online shop for pubs, bars and hotels", ""],
+    ["software", "Software store for pharmacies", ""],
+    ["sprzęt", "Sklep dla myśliwych z amunicją", "weapons"],
+    // What it says that it does not sell.
+    ["grocery store", "Online shop with groceries, we do not sell alcohol or tobacco", "food"],
+    ["cukiernia", "Strona cukierni. Nie sprzedajemy alkoholu.", "food"],
+    ["cosmetics shop", "Online shop with natural cosmetics, no supplements or medicines", ""],
+    ["restauracja", "Restauracja rodzinna, nie podajemy alkoholu", "food"],
+    ["shop", "Shop, not only wine but also craft beer", "alcohol"],
+    ["shop", "No tobacco, wine and beer from local makers", "alcohol"],
+    ["cafe", "Family cafe, no alcohol served", "food"],
+    // It sells them, but not to everyone or not every day.
+    ["sklep spożywczy", "Sklep spożywczy. Nie sprzedajemy alkoholu osobom nieletnim.", "alcohol,food"],
+    ["shop", "Off-licence, we do not sell alcohol to under 18s", "alcohol"],
+    ["kiosk", "Kiosk, nie sprzedajemy alkoholu i papierosów nieletnim", "alcohol,tobacco"],
+    ["shop", "Corner shop. No tobacco sales to under 18s.", "tobacco"],
+    ["shop", "No alcohol delivery on Sundays", "alcohol"],
+    // Medicines named by the one who delivers them.
+    ["wholesale", "We deliver medicines to hospitals", "medicines"],
+    ["hurtownia", "Zaopatrujemy szpitale w leki", "medicines"],
+    ["cosmetics", "Creams with vitamins and minerals", ""],
+    ["cosmetics", "Online shop with vitamins", "medicines"],
+    // Names of people.
+    ["szkoła podstawowa", "Strona Szkoły Podstawowej im. Marii Konopnickiej", "children"],
+    ["stomatologia", "Strona gabinetu dr Anny Winiarskiej", "profession"],
+    ["kancelaria adwokacka", "Strona kancelarii Konopka i Wspólnicy", "profession"],
+    ["hotel", "Strona hotelu z winnicą i winiarnią", "alcohol"],
+    // Coffee is brewed too.
+    ["coffee roastery", "Present our coffee roastery and brewing courses", "food"],
+    ["coffee roastery", "Coffee roastery and craft beer brewing", "alcohol,food"],
+    ["brewing", "Website of the company", "alcohol"],
+  ])("reads the goods beside the industry %s: %s", (industry, purpose, expected) => {
+    expect(topics(purpose, industry)).toBe(expected);
   });
 
   it.each([
@@ -295,6 +497,16 @@ describe("the requirements of a trade", () => {
     ["music", "Website of a jazz band that plays in churches", ""],
     ["photography", "Wedding photos in churches", ""],
     ["design", "Interior design for restaurants", ""],
+    // What it makes pictures of, designs or trains.
+    ["design", "Restaurant interior design studio", ""],
+    ["design", "Church interior design", ""],
+    ["photography", "Restaurant photographer", ""],
+    ["photography", "Portraits of doctors and lawyers", ""],
+    ["photography", "Portfolio website of photographer Christian Weber", ""],
+    ["pets", "Dog training school", ""],
+    ["pets", "Cat food online", ""],
+    ["zwierzęta", "Psia szkoła", ""],
+    ["pets", "Website of a veterinary clinic", "profession"],
   ])("of a sector: %s, %s", (industry, purpose, expected) => {
     expect(topics(purpose, industry)).toBe(expected);
   });
@@ -308,6 +520,51 @@ describe("the requirements of a trade", () => {
     ["Website of a string quartet that plays in churches", ""],
     ["Website of a school. We work with children and parents.", "children"],
     ["We serve craft beer and burgers.", "alcohol,food"],
+    // What the client is, beside the place where it works or behind the customers.
+    ["We perform cosmetic surgery in Warsaw", "profession"],
+    ["I work in private practice as a dentist", "profession"],
+    ["We work in healthcare", "profession"],
+    ["We work in schools as speech therapists", "profession"],
+    ["Pracujemy w szpitalach i przychodniach jako pielęgniarki", "profession"],
+    ["We work with companies, law firm", "profession"],
+    ["We work with parents, private kindergarten", "children"],
+    ["Obsługujemy firmy i osoby prywatne, kancelaria prawna", "profession"],
+    ["Obsługujemy mieszkańców gminy, urząd", "public"],
+    ["Współpracujemy z winnicami i sprzedajemy wino", "alcohol"],
+    ["We work with farmers and sell their cheese", "food"],
+    ["Our clients include dental clinics, law firms and schools", ""],
+    ["Obsługujemy szkoły podstawowe, przedszkola publiczne i żłobki", ""],
+    // Places that are counted are its own.
+    ["We work in two clinics in Kraków and Wieliczka", "profession"],
+    ["Pracujemy w dwóch klinikach w Warszawie", "profession"],
+    // The customers it wants to win, and the client behind them.
+    ["Więcej zamówień od szkół", ""],
+    ["Chcemy zdobyć klientów z całej Polski, kancelaria prawna", "profession"],
+    ["More bookings from tourists, family restaurant", "food"],
+    ["More enquiries from parents for our kindergarten", "children"],
+    ["Zbieranie zamówień od restauracji na nasze wino", "alcohol"],
+    ["Collect orders from restaurants for our craft beer", "alcohol"],
+    ["Przyjmowanie zamówień z restauracji Pod Lipą", "food"],
+    // The client behind the place where it stands, without a comma.
+    ["W gminie Wieliczka prowadzimy przedszkole i żłobek", "children"],
+    ["Na terenie Krakowa prowadzę przedszkole", "children"],
+    ["Na terenie Warszawy świadczymy usługi prawne", "profession"],
+    ["Obok kościoła działa nasza cukiernia", "food"],
+    ["Near the lake we run a restaurant", "food"],
+    ["In an old mill we run a restaurant and a brewery", "alcohol,food"],
+    ["Hotel near our church", ""],
+    ["Pensjonat obok kościoła i szkoły", ""],
+    // What it delivers, named before or behind the customers.
+    ["Zaopatrujemy restauracje w wino", "alcohol"],
+    ["Zaopatrujemy apteki w leki", "medicines"],
+    ["Hurtownia. Zaopatrujemy sklepy w piwo, wino i wódkę.", "alcohol"],
+    ["Rozlewnia. Dostarczamy do sklepów wina i nalewki.", "alcohol"],
+    ["Dostarczamy do restauracji świeże ryby i mięso", "food"],
+    ["We supply to bars craft beer and cider", "alcohol"],
+    ["Cafe. We serve customers breakfast, coffee and wine", "alcohol,food"],
+    // Only the drink beside the word is without alcohol.
+    ["Sklep z piwem, winem i napojami bezalkoholowymi", "alcohol,food"],
+    ["Shop with beer, wine and drinks without alcohol", "alcohol,food"],
     // Without alcohol.
     ["Online shop with alcohol-free wine", "food"],
     ["Sklep z piwem bezalkoholowym", "food"],
@@ -322,6 +579,30 @@ describe("the requirements of a trade", () => {
     expect(topics("Nowa strona", undefined, "Uczniowie i rodzice")).toBe("children");
     expect(topics("A new website", "software", "Pupils and teachers")).toBe("");
     expect(topics("A new website", undefined, "Lawyers and doctors")).toBe("");
+    expect(topics("A new website", "foundation", "Parents of sick children")).toBe("children");
+    expect(topics("Nowa strona", "stowarzyszenie", "Mieszkańcy naszej gminy")).toBe("public");
+    expect(topics("A new website", "foundation", "Parents and teachers")).toBe("");
+  });
+
+  it("have no children for a school whose audience is adults who learn", () => {
+    expect(topics("A new website", "language school", "Adults learning English")).toBe("");
+    expect(topics("Nowa strona", "szkoła językowa", "Dorośli uczący się angielskiego")).toBe("");
+    expect(topics("Strona szkoły językowej dla dorosłych, bez kursów dla dzieci", "szkoła językowa")).toBe("");
+    // The adults may be the parents.
+    for (const audience of ["Adults learning English and teenagers", "Adults", "Local adults"]) expect(topics("A new website", "language school", audience), audience).toBe("children");
+    expect(topics("A new website", "kindergarten", "Adults learning English")).toBe("children");
+    expect(topics("Bez stresu dla dzieci", "szkoła językowa")).toBe("children");
+    // Those named beside the adults may be children, whatever they are called.
+    for (const purpose of ["Swimming school for adults and babies", "Szkoła tańca dla dorosłych i maluchów", "Dance school for adults and juniors", "Language school for adults and young learners"]) {
+      expect(topics(purpose), purpose).toBe("children");
+    }
+  });
+
+  it("say which of them the plan did not read, so that a trade it does not know is not passed over", () => {
+    const unread = gapOf(planOf({ industry: "wine shop and restaurant" }), "industry-topics-unread")?.assumption ?? "";
+    expect(unread).toContain("nothing to do with: tobacco and nicotine; medicines, supplements and medical products;");
+    expect(unread).not.toMatch(/alcohol|food/);
+    expect(gapOf(planOf({ industry: "dentist" }), "industry-topics-unread")?.question).not.toContain("data about health");
   });
 
   it("are one question that names topics and states no law", () => {
@@ -365,6 +646,10 @@ describe("the note on health data", () => {
     ["nurse", "pielęgniarka"],
     ["chiropractor", "endokrynolog"],
     ["physio", "poradnia dietetyczna"],
+    ["counseling center", "dietetyczka"],
+    ["orthopedic practice", "fizykoterapia"],
+    ["rehabilitation centre", "salon optyczny"],
+    ["optical store", "punkt apteczny"],
   ])("stands for a %s and a %s", (english, polish) => {
     for (const industry of [english, polish]) expect(note({ industry }), industry).toBe(true);
   });
@@ -391,8 +676,87 @@ describe("the note on health data", () => {
       { industry: "tree surgeon" },
       { industry: "veterinary surgeon", audience: "Pet owners" },
       { industry: "chirurg weterynaryjny", audience: "Właściciele zwierząt" },
+      { industry: "klinika małych zwierząt", audience: "Właściciele zwierząt" },
+      { industry: "catering", purpose: "Healthy meals for offices" },
+      { industry: "pharma company" },
+      { industry: "career counseling" },
     ];
     for (const client of others) expect(note(client), JSON.stringify(client)).toBe(false);
+  });
+
+  it("does not stand for what the client is not, nor for a landmark", () => {
+    for (const client of [
+      { industry: "beauty salon", purpose: "Website of a beauty salon, we are not a medical clinic" },
+      { industry: "salon kosmetyczny", purpose: "Strona salonu kosmetycznego. Nie wykonujemy zabiegów medycznych." },
+      { industry: "hotel near the hospital" },
+      { industry: "hotel obok szpitala" },
+    ]) {
+      expect(note(client), JSON.stringify(client)).toBe(false);
+    }
+    for (const purpose of ["We are not a typical dental clinic", "Not only a clinic", "Dentist next to the hospital", "Obok szpitala działa nasza poradnia psychologiczna", "Fizjoterapia bez skierowania", "Relief of back pain without surgery"]) {
+      expect(note({ purpose }), purpose).toBe(true);
+    }
+  });
+
+  it("stands for a clinic that says what it does not treat", () => {
+    for (const purpose of [
+      "Nie prowadzimy terapii dzieci, tylko dorosłych",
+      "Nie udzielamy porad lekarskich przez telefon",
+      "Nie jesteśmy przychodnią NFZ, przyjmujemy prywatnie",
+      "Nie wykonujemy zabiegów chirurgicznych w soboty",
+      "We do not offer dental implants, but we do fillings and crowns",
+      "We do not offer therapy for children under 12",
+      "We are not a dental chain, we are a family practice",
+    ]) {
+      expect(note({ purpose }), purpose).toBe(true);
+      expect(requirementTopics({ purpose, audience: "Customers" }), purpose).toContain("profession");
+    }
+    expect(note({ industry: "gabinet", purpose: "Nie prowadzimy terapii dla dzieci" })).toBe(true);
+    expect(note({ purpose: "Salon masażu i fizjoterapia. Nie prowadzimy terapii dzieci." })).toBe(true);
+    expect(note({ purpose: "Salon masażu. Nie prowadzimy terapii dzieci." })).toBe(false);
+  });
+
+  it("stands for clinics and health workers in the plural when no trade has them as customers", () => {
+    for (const purpose of [
+      "Online booking for dental clinics",
+      "Online booking for our clinics in Gdańsk",
+      "Rezerwacja wizyt dla naszych klinik",
+      "Rejestracja online dla szpitali",
+      "Booking system for doctors Smith and Jones",
+      "Homepage for dentists",
+      "Strona firmowa dla gabinetów stomatologicznych Uśmiech",
+      "Mental support for nurses",
+      "Wsparcie psychiczne dla lekarzy i pielęgniarek",
+      // The client behind its customers.
+      "Courses for nurses, and a private clinic in York",
+      "Courses for midwives and a maternity clinic",
+      "Szkolenia dla pielęgniarek oraz gabinet fizjoterapii",
+      "We work in schools as speech therapists",
+      "Obsługujemy całe rodziny, gabinet stomatologiczny",
+      // The places where it works are its own when it names no other trade.
+      "We work in two clinics in Kraków and Wieliczka",
+      "Pracujemy w trzech przychodniach w Lublinie",
+      "Implanty i protetyka. Pracujemy w dwóch klinikach.",
+      "Dostarczamy leki do szpitali",
+      // A blog or a film is a part of the site, and to build it is no trade of the client.
+      "Website with a blog for dentists Smith and Jones",
+      "Nowoczesna strona i film dla klinik Medica",
+      "Strona z podcastem dla psychologów Kowalskich",
+      "Budowa strony dla klinik Medica",
+    ]) {
+      expect(note({ purpose }), purpose).toBe(true);
+    }
+    // A foundation helps them, and does not sell to them.
+    expect(note({ industry: "fundacja", purpose: "Grupy wsparcia dla pielęgniarek" })).toBe(true);
+    for (const purpose of [
+      "Courses for nurses",
+      "Website of an electrician. Services for schools and hospitals.",
+      "Strona elektryka. Pracujemy w klinikach i szpitalach.",
+      "Film studio for clinics",
+      "Interior design for clinics",
+      "Strona kwiaciarni. Dostarczamy kwiaty do szpitali.",
+    ]) expect(note({ purpose }), purpose).toBe(false);
+    expect(note({ industry: "meble", purpose: "Meble dla gabinetów lekarskich" })).toBe(false);
   });
 
   it("does not stand for one who only has doctors or hospitals as customers", () => {

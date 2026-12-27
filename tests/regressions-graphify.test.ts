@@ -455,14 +455,14 @@ function reading(source: string): "page" | "custom" | "other" {
   return feature?.standardPage ? "page" : feature?.custom ? "custom" : "other";
 }
 
-describe("GF-0197 a delivery named beside the smallest order does not make a page of its check", () => {
+describe("GF-0203 a delivery named beside the smallest order does not make a page of its check", () => {
   it.each([
     "Minimum order value check. Free shipping over 50 zl",
     "Minimum order value check for products. Free delivery over 50 zl",
     "Free delivery over 50 zl. Minimum order value per product",
     "Minimum order value per product. More information by phone",
     "Minimalna kwota zamówienia dla produktów, darmowa dostawa od 100 zł",
-  ])("GF-0197 %s is asked about", (source) => {
+  ])("GF-0203 %s is asked about", (source) => {
     expect(gap(buildPlan(brief(["Contact form", source])), "custom-features")?.question).toContain(source);
   });
 
@@ -478,41 +478,41 @@ describe("GF-0197 a delivery named beside the smallest order does not make a pag
     "Delivery information, minimum order 50 zl",
     "Informacje o dostawie: minimalna kwota zamówienia",
     "Products, delivery, minimum order 20 pieces",
-  ])("GF-0197 must not regress: %s is a page", (source) => {
+  ])("GF-0203 must not regress: %s is a page", (source) => {
     expect(reading(source)).toBe("page");
   });
 });
 
-describe("GF-0198 a generated catalog is a function in both spellings", () => {
-  it.each(["Catalog generation", "Catalogue generation", "Product catalog generation"])("GF-0198 %s", (source) => {
+describe("GF-0204 a generated catalog is a function in both spellings", () => {
+  it.each(["Catalog generation", "Catalogue generation", "Product catalog generation"])("GF-0204 %s", (source) => {
     expect(reading(source)).toBe("custom");
   });
 });
 
-describe("GF-0199 only a whole word before a filter names goods", () => {
-  it.each(["Repair filter products", "Hair filter products", "Thousand filter products"])("GF-0199 %s keeps the filter", (source) => {
+describe("GF-0205 only a whole word before a filter names goods", () => {
+  it.each(["Repair filter products", "Hair filter products", "Thousand filter products"])("GF-0205 %s keeps the filter", (source) => {
     expect(reading(source)).toBe("custom");
   });
 
-  it.each(["Air filter products", "Sand filter products", "HEPA/air filter products"])("GF-0199 must not regress: %s are goods", (source) => {
+  it.each(["Air filter products", "Sand filter products", "HEPA/air filter products"])("GF-0205 must not regress: %s are goods", (source) => {
     expect(reading(source)).toBe("page");
   });
 });
 
-describe("GF-0200 a trade is found by whole words", () => {
+describe("GF-0206 a trade is found by whole words", () => {
   it.each([
     ["Taxi company", "practical", ["profession"]],
     ["Taxi", "practical", ["profession"]],
     ["Petrol station", "practical", []],
     ["Tax advisor", "calm", ["profession"]],
     ["Pet shop", "warm", []],
-  ])("GF-0200 %s is a %s trade", (industry, character, topics) => {
+  ])("GF-0206 %s is a %s trade", (industry, character, topics) => {
     expect(characterOfIndustry(industry)).toBe(character);
     expect(requirementTopics({ industry, purpose: "Company website", audience: "Local customers" })).toEqual(topics);
   });
 });
 
-describe("GF-0201 only a whole word after an application or a forum tells a firm or a page", () => {
+describe("GF-0207 only a whole word after an application or a forum tells a firm or a page", () => {
   const typeOf = (purpose: string): string => classifyProject(brief(["Pricing"], { project: { name: "Test", purpose } }), []).type;
 
   it.each([
@@ -522,7 +522,7 @@ describe("GF-0201 only a whole word after an application or a forum tells a firm
     "Web app pagespeed monitor",
     "Community forum sitemap generator",
     "Community forum hallmark collectors use",
-  ])("GF-0201 %s is an application", (purpose) => {
+  ])("GF-0207 %s is an application", (purpose) => {
     expect(typeOf(purpose)).toBe("web-application");
   });
 
@@ -530,12 +530,12 @@ describe("GF-0201 only a whole word after an application or a forum tells a firm
     ...["design agency", "designers", "designing", "development company", "developers", "consulting", "consultancy", "consultants", "studios"].map((firm) => `Web app ${firm}`),
     ...["services", "builders", "makers", "websites", "sites", "pages"].map((page) => `Web app ${page}`),
     ...["events", "conferences", "meetings", "halls", "developers", "designers", "archives", "brochures", "websites", "pages"].map((page) => `Community forum ${page}`),
-  ])("GF-0201 must not regress: %s is a site", (purpose) => {
+  ])("GF-0207 must not regress: %s is a site", (purpose) => {
     expect(typeOf(purpose)).toBe("marketing-site");
   });
 });
 
-describe("GF-0202 personal data that a feature rules out is not collected", () => {
+describe("GF-0208 personal data that a feature rules out is not collected", () => {
   const collects = (source: string): boolean => mayCollectPersonalData({ source, custom: true });
 
   it.each([
@@ -548,11 +548,11 @@ describe("GF-0202 personal data that a feature rules out is not collected", () =
     "Nie zbieramy danych osobowych",
     "Licznik odwiedzin, nie zbieramy żadnych danych osobowych",
     "Statystyki bez przetwarzania danych osobowych",
-  ])("GF-0202 %s", (source) => {
+  ])("GF-0208 %s", (source) => {
     expect(collects(source)).toBe(false);
   });
 
-  it("GF-0202 the plan of such a feature asks for no privacy documents", () => {
+  it("GF-0208 the plan of such a feature asks for no privacy documents", () => {
     const plan = buildPlan(brief(["Statistics without personal data"]));
     expect(plan.features[0]?.custom).toBe(true);
     expect(gap(plan, "privacy-compliance")).toBeUndefined();
@@ -575,22 +575,22 @@ describe("GF-0202 personal data that a feature rules out is not collected", () =
     "Nie tylko dane osobowe",
     // One mention is refused, the other is not.
     "Statistics without personal data, export of personal data",
-  ])("GF-0202 must not regress: %s may collect it", (source) => {
+  ])("GF-0208 must not regress: %s may collect it", (source) => {
     expect(collects(source)).toBe(true);
   });
 });
 
-describe("GF-0203 an age check may name the ages of many", () => {
+describe("GF-0209 an age check may name the ages of many", () => {
   it.each([
     ["Check customers ages at checkout", "Check customers ages at checkout"],
     ["Online shop, verify customers' ages", "verify customers' ages"],
     ["Online shop, verify the customer's age", "verify the customer's age"],
     ["Online shop, verify buyers' ages", "verify buyers' ages"],
-  ])("GF-0203 %s", (source, part) => {
+  ])("GF-0209 %s", (source, part) => {
     expect(gap(buildPlan(brief([source])), "feature-parts-unplanned")?.question).toContain(`"${part}"`);
   });
 
-  it("GF-0203 must not regress: ages alone are no check", () => {
+  it("GF-0209 must not regress: ages alone are no check", () => {
     expect(gap(buildPlan(brief(["Booking for all ages"])), "feature-parts-unplanned")).toBeUndefined();
   });
 });

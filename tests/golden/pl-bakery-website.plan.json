@@ -158,6 +158,13 @@
       "assumption": "Missing content is drafted by NEXORA from the existing material and submitted for client approval."
     },
     {
+      "id": "industry-topics-unread",
+      "field": "business.industry",
+      "severity": "optional",
+      "question": "NEXORA read none of these in the brief. Does one of them apply to the client after all: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; data about health?",
+      "assumption": "The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
+    },
+    {
       "id": "kpis",
       "field": "goals.kpis",
       "severity": "optional",
@@ -175,6 +182,7 @@
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
     "brand-colors: design.primaryColor is not set: the design starts from the default colours of the \"warm\" character, for client approval. Colours named elsewhere in the brief are not taken over by themselves.",
     "content-completion: Missing content is drafted by NEXORA from the existing material and submitted for client approval.",
+    "industry-topics-unread: The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a regulated profession or licensed activity; a public body; children and pupils; belief, politics or union membership; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect.",
     "kpis: KPIs are derived from the primary outcome (\"Więcej klientów odwiedzających piekarnię i zamówień okolicznościowych przez formularz.\"): qualified contact-form leads, plus organic traffic and Core Web Vitals, measured monthly against a post-launch baseline."
   ],
   "stack": {

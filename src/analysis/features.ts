@@ -325,26 +325,29 @@ const IN_KIND_TERMS = [
 ] as const;
 
 /** What visitors do with one another or as members of one site: it needs accounts, though no login is named. */
-const MEMBER_PROFILE_TERMS = ["member profile*", "profil czlonka", "profile czlonkow"] as const;
+const MEMBER_PROFILE_TERMS = ["member profile*", "members profile*", "members' profile*", "members’ profile*", "profil czlonka", "profile czlonkow", "profili czlonkow"] as const;
 /**
- * Words of an "about us" page: its members ("Board member profiles", "Profile członków chóru") log in to nothing. Where
- * a club does want profiles that its members keep, the feature is custom and asked about.
+ * Whose members log in to nothing ("Board member profiles", "Profile członków chóru"). A club is none of them: its members
+ * are customers as often ("Profil członka klubu fitness z historią wejść").
  */
 const STAFF_TERMS = [
-  ...["team", "staff", "board", "crew", "faculty", "committee", "council", "band", "about us"],
-  ...["zespol*", "zarzad*", "rady", "zalogi", "kadry", "komitetu", "o nas"],
-  ...["squad", "troupe", "trio", "quartet", "choir", "orchestra", "ensemble", "cast", "guild", "chamber", "association", "society", "cooperative", "club", "party", "union", "firm", "family", "parliament"],
-  ...["choru", "orkiestry", "kapeli", "obsady", "cechu", "izby", "stowarzyszenia", "towarzystwa", "spoldzielni", "klubu", "partii", "zwiazku", "kancelarii", "rodziny", "parlamentu"],
+  ...["team", "staff", "board", "crew", "faculty", "committee", "council", "band"],
+  ...["zespol*", "zarzad*", "rady", "zalogi", "kadry", "komitetu"],
+  ...["squad", "troupe", "trio", "quartet", "choir", "orchestra", "ensemble", "cast", "guild", "chamber", "association", "society", "cooperative", "party", "union", "firm", "family", "parliament"],
+  ...["choru", "orkiestry", "kapeli", "obsady", "cechu", "izby", "stowarzyszenia", "towarzystwa", "spoldzielni", "partii", "zwiazku", "kancelarii", "rodziny", "parlamentu"],
 ] as const;
 /**
  * Profiles told with whose members they are ("Profile członków drużyny piłkarskiej", "Member profiles of the jazz trio"):
- * no list names every kind of group, so what stands behind the words decides, unless the members do something there.
+ * no list names every kind of group, so what stands behind the words decides, unless the members do something there. A
+ * Polish word in "-e" describes the profiles ("publiczne", "tworzone przez ..."), and one profile ("Profil członka
+ * siłowni") is that of a customer.
  */
 const PROFILES_OF =
-  /(?<![a-z])(?:member profiles? (?:of|from) |profile? (?:czlonka|czlonkow) (?!(?:z|ze|i|oraz|lub|albo|w|we|na|do|dla|po|od|przez|online|widoczn[a-z]*|dostepn[a-z]*|serwisu|portalu|platformy|aplikacji|strony|forum)(?![a-z])))[a-z]/;
+  /(?<![a-z])(?:member profiles (?:of|from) |profil[ei] czlonkow (?!(?:[a-z]*e|z|i|oraz|lub|albo|w|na|do|dla|po|od|przez|online|strony)(?![a-z])))[a-z]/;
 const PROFILE_USE_TERMS = [
-  ...["edit*", "own", "log in", "login", "logged in", "sign in", "message*", "messaging", "chat*", "communit*", "dating", "match", "matching", "social network*", "network", "platform*", "portal", "app", "forum", "account*"],
+  ...["edit*", "own", "log in", "login", "logged in", "sign in", "message*", "messaging", "chat*", "communit*", "dating", "match", "matching", "social network*", "network", "platform*", "portal*", "app", "forum", "account*"],
   ...["edyt*", "edycj*", "wlasn*", "logowan*", "zalogow*", "wiadomosc*", "czat*", "spoleczno*", "randk*", "serwis*", "platform*", "aplikacj*", "konto", "konta"],
+  ...["user", "client", "customer", "registered", "uzytkownik*", "klient*", "zarejestrowan*"],
 ] as const;
 /** Plural only: "Send us a private message" is a way to get in touch. */
 const PRIVATE_MESSAGE_TERMS = ["private messages", "private messaging", "prywatne wiadomosci", "prywatnych wiadomosci", "wiadomosci prywatne"] as const;
@@ -371,38 +374,42 @@ const PAID_ACCESS_TERMS = [
   ...["platny", "platnego", "platnym"].map((paid) => `${paid} dostep*`),
   ...["platne", "platnych"].flatMap((paid) => [`${paid} ogloszen*`, `${paid} wyroznien*`, `${paid} tresci`]),
 ] as const;
+/** Words of an English place name before its last one ("the indoor climbing wall"); a virtual gym has no gate. */
+const PLACE_NAME = "(?:(?!(?:of|for|from|with|and|or|in|at|on|about|to|online|digital|virtual)(?![a-z]))[a-z]+ ){0,4}";
 /**
- * What the paid access leads to: a beach, a climbing wall or a road is paid at its gate, and no list names every place. So
- * it is an online payment only where something is named that a website holds ("Paid access to the archive").
+ * Paid entry through a gate ("Płatny dostęp do plaży", "Paid access to the pool"), which is paid there. Only a place named
+ * directly behind the words counts, and in English only as the last noun ("the pool", not "pool plans"). Whatever else is
+ * named may be held by the website, so it stays a payment and the plan asks about it.
  */
-const PAID_ENTRY = /(?<![a-z])(?:platn(?:y|ego|ym) dostep[a-z]* do|paid access (?:to|road|roads|gate|card|cards))(?![a-z])/;
-const PAID_ENTRY_TERMS = ["platny dostep*", "platnego dostep*", "platnym dostep*", "paid access"] as const;
-const HELD_ONLINE = new RegExp(
-  "(?<![a-z])(?:online|digital|cyfrow|wirtualn|virtual|apps?(?![a-z])|aplikacj|archive|archiw|video|wideo|films?(?![a-z])|filmow|filmy|kurs|(?<!(?:golf|race|obstacle|assault|ropes?) )courses?(?![a-z])|" +
-    "record|nagra|podcast|webinar|lesson|lekcj|e ?book|ebook|content|tresc|artic|artyk|issues?(?![a-z])|numerow|wydan|wydani|magazine|newsletter|raport|reports?(?![a-z])|analiz|analys|statysty|statisti|" +
-    "databas|data(?![a-z])|baz[aey](?![a-z]| (?:nocleg|wypoczynk|hotel))|danych|director|katalog|catalog|spis(?:u|ow)(?![a-z])|ofert|offers?(?![a-z])|ogloszen|listings?(?![a-z])|" +
-    "premium|strefy (?:klient|czlonk|abonent|subskry|widz|czytelnik)|members? (?:area|zone|content|only)|materia|wzor(?:ow|y)(?![a-z])|template|szablon|przepis(?:y|ow)(?![a-z])|recipe|" +
-    "stream|transmisj|broadcast|(?<!viewing )platform(?![a-z]* widok)|portal|serwis|software|api(?![a-z])|wiedz|knowledge|librar(?:y|ies) of|e learning|szkolen|tutorial|forum|blog)",
+const PAID_ENTRY = new RegExp(
+  "(?<![a-z])(?:platn(?:y|ego|ym) dostep[a-z]* do (?:[a-z]+(?:ego|ej|ych) )?" +
+    "(?:(?:plaz|parking|basen|saun|kort|lowisk|jezior|toalet|pryszni|silowni|obiekt|boisk|kapielisk|pomost|lazni|pralni|strzelnic|jaskin|lodowisk)[a-z]*|" +
+    "zamk(?:u|ow)|placu|scian(?:ki|ek)|park(?:u|ow)|baz(?:y)? (?:nocleg|wypoczynk|hotel)[a-z]*|wifi|wi fi|internetu|spa|portu|muzeum|stawu|ogrodu|hali|sali|toru|drogi|wiezy|pola|strefy (?:spa|saun|wellness|basen)[a-z]*)" +
+    `|paid access (?:roads?|gates?|cards?|to ${PLACE_NAME}` +
+    "(?:beach|car park|parking|pool|sauna|spa|courts?|lake|fishery|pond|wifi|wi fi|internet|toilets?|showers?|gym|venue|garden|castle|tower|museum|pier|marina|pitch|playground|laundry|" +
+    "climbing wall|park|cave|slope|driving range|(?:golf|race|obstacle|assault|ropes?) course|road)(?=$| (?:\\||for|and|or|with|in|at|on|by|from|near|per|during|all|[0-9]+)(?![a-z]))))(?![a-z])" +
+    "(?! (?:[a-z]+ ){0,3}(?:online|cyfrow[a-z]*|wirtualn[a-z]*)(?![a-z]))",
+  "g",
 );
 /** What an agency writes or places for others ("Paid content and social media services"), beside content that readers pay for. */
 const PAID_CONTENT_TERMS = ["paid content", "platne tresci", "platnych tresci"] as const;
 const AGENCY_TERMS = [
   // A blogger's label for advertising.
-  ...["disclosure*", "disclaimer*", "label*", "oznaczen*", "oznaczani*", "informacj* o"],
+  ...["paid content disclosure*", "paid content disclaimer*", "paid content label", "oznaczen* platnych tresci", "oznaczani* platnych tresci"],
   ...["marketing*", "service", "services", "agency", "agencies", "creation", "campaign*", "strategy", "advertis*", "promotion*", "social media"],
   ...["uslug*", "agencj*", "tworzen*", "kampani*", "strategi*", "reklam*", "promocj*"],
 ] as const;
 /** Notices that a newspaper prints ("Płatne ogłoszenia w gazecie - jak zlecić"): they are ordered at its office. */
 const PAID_NOTICE_TERMS = ["platne ogloszen*", "platnych ogloszen*", "paid ad*", "paid listing*", "paid notice*"] as const;
-const PRINTED_TERMS = [
-  ...["w gazecie", "w redakcji", "w prasie", "w tygodniku", "w biurze ogloszen", "na lamach", "jak zlecic", "jak zamiescic"],
-  ...["in the newspaper", "in our newspaper", "in the paper", "in print", "disclosure*"],
-] as const;
-/** Things given ("Darowizny rzeczowe dla schroniska"), beside money that is given. */
+/** The newspaper as the only place named: "w gazecie i w internecie" and "na portalu i w gazecie" are paid online too. */
+const PRINTED =
+  /(?<!(?:^| )(?:i|oraz|lub|albo|and|or) (?:also )?)(?<![a-z])(?:w (?:gazecie|redakcji|prasie|tygodniku|biurze ogloszen)|na lamach|in (?:the|our) (?:newspaper|paper)|in print|disclosure)(?![a-z])(?! (?:i|oraz|lub|albo|and|or)(?![a-z]))/;
+/** Things given ("Darowizny rzeczowe dla schroniska"), unless money is named beside them ("Darowizny rzeczowe i finansowe"). */
 const GOODS_GIVEN_TERMS = [
   ...["darowizn* rzeczow*", "zbiork* rzeczow*", "rzeczow* zbiork*", "rzeczow* darowizn*"],
   ...["datek rzeczow*", "datki rzeczow*", "datkow rzeczow*", "donation* in kind", "in kind donation*"],
 ] as const;
+const MONEY_GIVEN_TERMS = [...MONEY_TERMS, ...ONLINE_DONATION_TERMS, "finansow*", "przelew*", "financial", "cash"] as const;
 /**
  * Keywords that name one use of a capability: a feature that wants it needs the capability, but one that refuses it
  * ("No private messages", "Bez płatnych ogłoszeń") rules out that use alone (see excludedCapabilities).
@@ -681,6 +688,7 @@ export const CAPABILITY_KEYWORDS: Readonly<
     // No bare "logged in": "Flight hours logged in 2025".
     ...["to", "for", "when", "once"].map((before) => `${before} logged in`),
     ...["to", "for", "when", "once"].map((before) => `${before} signed in`),
+    ...["customer", "client", "user", "member", "buyer"].flatMap((who) => [`logged in ${who}`, `signed in ${who}`]),
     "after logging in",
     "after signing in",
     // Only what these people get or can do: "Registered member of the dental council" tells who the client is, and
@@ -946,11 +954,13 @@ const POST_SALE_ORDER_SPAN = new RegExp(
     `(?:\\s+${POST_SALE_GAP}${ORDER_NOUN}(?![^\\s|]))?`,
   "g",
 );
+const CONTACT_CONTEXT = ["kontakt*", "contact*"] as const;
 /**
  * What is ordered is not a product: booked services, quotes, callbacks and contact requests ("Zamów
  * wizytę online", "Zamów wycenę online", "Zamów oddzwonienie przez stronę").
  */
 const NON_SALE_ORDER_CONTEXT = [
+  ...CONTACT_CONTEXT,
   "consult*",
   "konsultac*",
   "appointment*",
@@ -967,8 +977,6 @@ const NON_SALE_ORDER_CONTEXT = [
   "oddzwon*",
   "callback*",
   "call back",
-  "kontakt*",
-  "contact*",
   "rozmow*",
   // Rides are ordered, not bought in a shop ("Zamów taksówkę online", "Order a taxi online").
   "taxi",
@@ -986,7 +994,7 @@ const SERVICE_TAIL = "(?= ?$| (?:\\||online|now|today|here|services?|for|at|on|f
  * A service of the client that is ordered ("Zamów sprzątanie online", "Order a translation online"): someone comes or
  * works, and nothing is put in a basket. Only the ordered object itself counts, so "Order cleaning products", "Order a
  * repair manual" and "Zamów środki do sprzątania" are goods, and "Food order service" is a way to order. Buying a
- * service ("Kup usługę online") is a sale. The list is closed, because an unknown object is more often a product.
+ * service ("Kup usługę online") is a sale. "Serwis kawowy" and "serwis do herbaty" are china. The list is closed, because an unknown object is more often a product.
  */
 const ORDERED_SERVICE = new RegExp(
   [
@@ -994,21 +1002,22 @@ const ORDERED_SERVICE = new RegExp(
     `(?<![a-z])(?<!how to )order(?:ing(?: of)?)? ${orderedWords("{1,3}")}(?<!(?:catering|food|meal|delivery|room|dinner|tea|coffee) )services?${SERVICE_TAIL}`,
     `(?<![a-z])ordering of (?:our )?services?${SERVICE_TAIL}`,
     `(?<![a-z])(?<!jak )zam(?:ow|owic|owisz|awiaj|awiasz) ${orderedWords("{0,3}")}` +
-      "(?:sprzatanie|mycie|pranie|tlumaczeni[ea]|przeglad(?! prasy)|naprawe|naprawy|uslug[ei](?! catering)|remont|przeprowadzke|koszenie|czyszczenie|prasowanie|odsniezanie|wywoz|dezynsekcje|deratyzacje|dezynfekcje|montaz|ciecie|audyt)(?![a-z])",
+      "(?:sprzatanie|mycie|pranie|tlumaczeni[ea]|przeglad(?! prasy)|naprawe|naprawy|uslug[ei](?! catering)|serwis(?! [a-z]+y(?![a-z])| do )|remont|przeprowadzke|koszenie|czyszczenie|prasowanie|odsniezanie|wywoz|dezynsekcje|deratyzacje|dezynfekcje|montaz|ciecie|audyt)(?![a-z])",
     `(?<![a-z])zam(?:owieni[ae]|awiani[ae]) (?:na )?${orderedWords("{0,2}")}` +
-      "(?:uslug(?! catering)|sprzatania|mycia|prania|tlumaczen(?:ia)?|napraw(?:y)?|przeglad(?:u|ow)(?! prasy)|koszenia|czyszczenia|prasowania|odsniezania|wywozu|dezynsekcji|deratyzacji|dezynfekcji|montazu|ciecia|audytu)(?![a-z])",
+      "(?:uslug(?! catering)|serwisu(?! [a-z]+ego(?![a-z])| do )|remont(?:u|ow)|przeprowadz(?:ki|ek)|sprzatania|mycia|prania|tlumaczen(?:ia)?|napraw(?:y)?|przeglad(?:u|ow)(?! prasy)|koszenia|czyszczenia|prasowania|odsniezania|wywozu|dezynsekcji|deratyzacji|dezynfekcji|montazu|ciecia|audytu)(?![a-z])",
   ].join("|"),
 );
 /** A book in another language ("Order Bible translations online"), and no work of a translator ("Zamów tłumaczenie książki online"). */
 const TRANSLATED_BOOK =
   /(?<![a-z])(?:(?:bible|scripture) translations?|translations? of the (?:bible|scriptures?)|(?:the|new|latest) (?:[a-z]+ )?translations? of the (?:book|novel)|tlumaczeni[a-z]* (?:[a-z]+ )?bibli[a-z]*|(?:angielski|polski|niemiecki|francuski|hiszpanski|wloski|ukrainski|now|najnowsz)[a-z]* tlumaczeni[ae] (?:ksiazk|powiesc)[a-z]*)(?![a-z])/;
-/** Goods beside the service ("Zamów usługi i produkty online"): they need the basket all the same. "Części wspólne" are cleaned. */
+/**
+ * Goods beside the service ("Zamów usługi i produkty online"): they need the basket all the same. In another clause they
+ * belong to the price ("Zamów naprawę online, robocizna i części w cenie"), and "części wspólne" are cleaned.
+ */
 const GOODS_TOO =
   /(?<![a-z])(?:i|oraz|lub|albo|and|or) (?:(?:our|the|new|spare|other|nasze|nowe|inne) )?(?:produkt[a-z]*|towar[a-z]*|czesci(?! wspoln)|akcesori[a-z]*|products?|goods|parts|accessories)(?![a-z])/;
-const ordersService = (text: string): boolean => ORDERED_SERVICE.test(text) && !TRANSLATED_BOOK.test(text);
-/** True when what is ordered is no product: see NON_SALE_ORDER_CONTEXT and ORDERED_SERVICE. */
-const ordersNoProduct = (text: string): boolean =>
-  containsTerm(text, NON_SALE_ORDER_CONTEXT) || ordersService(text);
+const ordersService = (text: string): boolean =>
+  text.split(" | ").some((clause) => ORDERED_SERVICE.test(clause) && !TRANSLATED_BOOK.test(clause) && !GOODS_TOO.test(clause));
 /**
  * "Zamów kurs" orders a ride when a ride destination or channel follows ("Zamów kurs na lotnisko",
  * "Zamów kurs przez aplikację", RIDE_ORDER_ROUTE). At the end of its clause ("Zamów kurs online")
@@ -1264,7 +1273,7 @@ const SIGN_UP_TERMS = [
 const MEMBERSHIP_TERMS = ["membership*"] as const;
 /** A membership that costs money, so the site also takes payments. Polish "członkostwo" counts only here. */
 const PAID_MEMBERSHIP = new RegExp(
-  "(?<![a-z])(?:paid (?:[a-z]+ ){0,2}membership|platn[a-z]+ (?:[a-z]+ )?czlonkostw|" +
+  "(?<![a-z])(?:paid (?:[a-z]+ ){0,2}membership|(?:od)?platn[a-z]+ (?:[a-z]+ )?czlonkostw[a-z]*|" +
     // Not "Membership dues are paid at the club", nor "... by the employer".
     "membership (?:[a-z]+ ){0,2}paid(?! by(?![a-z]))(?! (?:at|in|on)(?![a-z])(?!(?: [a-z0-9]+)* (?:online|website|web site|app|advance|full|instalments|installments)(?![a-z]))))",
 );
@@ -1290,6 +1299,14 @@ const BOOKING_SIGN_UP_CONTEXT = [
   "pacjent*",
   "patient*",
 ] as const;
+
+/** A prepared text without the sessions that members only watch ("Sign up and watch our training sessions", "Zapisz się do klubu, treningi wideo"). */
+const withoutWatched = (text: string): string =>
+  text
+    .split(" | ")
+    .map((clause) => clause.replace(/(?<![a-z])(?:watch|oglada[a-z]*|obejrz[a-z]*) .*$/, " "))
+    .filter((clause) => containsTerm(clause, SIGN_UP_TERMS) || !/(?<![a-z])(?:videos?|wideo)(?![a-z])/.test(clause))
+    .join(" | ");
 
 /** Event context that turns a sign-up/registration into a registration form rather than accounts. */
 const EVENT_TERMS = [
@@ -1763,7 +1780,7 @@ const PROFESSION = "(?:doctor|physician|trainer|instructor|therapist|lawyer|atto
 /** Stems of country names in both languages, as they stand after a preposition. */
 const COUNTRY =
   "(?:(?:" +
-  "chin|turc|turk|wloch|ital|niem|german|japon|japan|azj|asia|europ|indi|hiszpan|spain|portugal|franc[jeu]|" +
+  "chin|turc|turk|wloch|ital|niem|german|japon|japan|azj|asia|europ|indi(?!v)|hiszpan|spain|portugal|franc[jeu]|" +
   "pol(?:sk|and)|czech|slowac|slovak|slowen|sloven|ukrain|litw|lithuan|lotw|latvia|eston|wegier|wegr|hungar|" +
   "rumun|roman|bulgar|chorwac|croat|serb|grec|greec|cypr|austri|szwajcar|switz|holand|niderland|netherland|" +
   "belg|luksemburg|luxemb|irland|ireland|szkoc|scotland|angli|england|brytan|brit|dani|denmark|szwec|swed|" +
@@ -1773,7 +1790,7 @@ const COUNTRY =
   ")[a-z]*|usa|us|uk|eu|ue|unii)";
 /** What goods are and where they come from or go to: an importer's trade ("Import of products from China"), no exchange of data. */
 const TRADE_PLACE =
-  "(?:(?:roln|spozywcz|mlecz|mies|przemyslow|tekstyln)[a-z]*|" +
+  "(?:(?:roln|spozywcz|mlecz|miesn|przemyslow|tekstyln)[a-z]*|" +
   `(?:z|ze|do|na|from|to|into|in) (?:(?:the|wielkiej|great|south|north|east|west|poludniow|polnocn|wschodni|zachodni)[a-z]* )?${COUNTRY}(?! (?:[a-z]+ )?(?:portal|system|serwis|sklep|platform|baz|api|marketplace|website|shop|warehouse|feed))|` +
   "za granice|zza granicy|na (?:rynki|rynek)|(?:to|from) (?:foreign|other countries)|(?:to|from|do|z) (?:over |ponad )?[0-9]+ (?:countries|kraj[a-z]*)|worldwide|abroad|overseas|internationally|" +
   "(?:directly|prosto|bezposrednio) (?:from|od) (?:(?:local|small|the|our|nasz[a-z]*|lokaln[a-z]*) )?(?:growers|producers|farmers|makers|manufacturers|producent|rolnik|plantator|wytworc)[a-z]*(?! (?:przez|via|through|by|as|xml|csv|api|feed)(?![a-z])))";
@@ -1782,6 +1799,9 @@ const GOODS_FILTER = "air|oil|water|fuel|hepa|carbon|charcoal|cabin|coffee|dust|
 const FILTERED_MATTER =
   "powietrza|wody|oleju|paliwa|hepa|weglow[a-z]*|kabinow[a-z]*|osmotyczn[a-z]*|uv|spf|do (?:wody|powietrza|kawy|oleju|basen[a-z]*|akwari[a-z]*|odkurzacz[a-z]*)|" +
   "for (?:the )?(?:water|air|oil|vacuum[a-z]*|aquariums?|pools?|coffee|boilers?)";
+/** Behind "opinii": what an expert writes for a client ("Wystawianie opinii psychologicznych"), and no review by a visitor. */
+const EXPERT_OPINION =
+  "(?:(?:psycholog|pedagog|lekarsk|medyczn|bieg|sadow|technicz|rzeczoznaw|prawn)[a-z]*|o stanie|(?:i|oraz) (?:orzecze|ekspertyz|zaswiadcze|diagnoz)[a-z]*)(?![a-z])";
 /**
  * Functions told with nothing but a page word ("Product filters", "Import ofert z Asari", "Panel lekarza"). Without them
  * the page word wins, and the function is in no workflow and no question. They are phrases and no
@@ -1791,15 +1811,15 @@ const FILTERED_MATTER =
 const PAGE_FUNCTION = new RegExp(
   `(?<![a-z0-9])(?:${[
     // Filters, sorting and comparison of what is listed.
-    `(?<!(?<![a-z0-9])(?:${GOODS_FILTER}|uslug[aieo]|uslugi|service|services) )(?:filter|filtering|sort|sorting|filtrowanie|filtrowania|sortowanie|sortowania)(?: (?:and|i|oraz) (?:filtering|sorting|filtrowanie|sortowanie))?(?: (?:of|the|our|all|wszystkich|naszych))* ${FILTERED_ITEM}`,
+    `(?<!(?<![a-z0-9])(?:${GOODS_FILTER}|uslug[aieo]|uslugi|service|services) )(?:filter|filtering|sort|sorting|filtrowanie|filtrowania|filtruj|sortowanie|sortowania|sortuj)(?: (?:and|i|oraz) (?:filtering|sorting|filtrowanie|sortowanie))?(?: (?:of|the|our|all|wszystkich|naszych))* ${FILTERED_ITEM}`,
     "(?:filter|filtering|filtrowanie|filtrowania) (?:by|wedlug|po)(?![a-z])",
     `(?:product|offer|job|listing|property|event|catalog|catalogue|category|price|advanced) filters?(?! (?:${FILTERED_MATTER})(?![a-z]))(?![a-z])`,
     `filters (?:for|on|in|of) (?:(?:the|our) )?${FILTERED_ITEM}`,
-    "filterable(?![a-z])",
+    "(?:filter|sort)able(?![a-z])",
     `(?:z )?mozliwosc(?:i|ia)? (?:(?:latwego|szybkiego) )?(?:filtrowania|sortowania|porownania|porownywania)(?![a-z])`,
-    `mozliwosc(?:i|ia)? (?:dodania|dodawania|wystawienia|wystawiania|oceny|oceniania|zapisania) (?:[a-z]+ )?${LISTED_ITEM}`,
+    `mozliwosc(?:i|ia)? (?:dodania|dodawania|wystawienia|wystawiania|oceny|oceniania|zapisania) (?:[a-z]+ )?${LISTED_ITEM}(?! ${EXPERT_OPINION})`,
     "(?:allergen|dietary|size|colou?r|date|location) filters?(?![a-z])",
-    `${FILTERED_ITEM} (?:[a-z]+ )?(?:with (?:(?!(?:${GOODS_FILTER}|uv|spf)(?![a-z]))[a-z]+ )?filter(?:s|ing)|z (?:filtrami|filtrowaniem))(?! (?:${FILTERED_MATTER})(?![a-z]))(?![a-z])`,
+    `${FILTERED_ITEM} (?:[a-z]+ )?(?:with (?:(?!(?:${GOODS_FILTER}|uv|spf)(?![a-z]))[a-z]+ )?(?:filter(?:s|ing)|sorting)|z (?:filtrami|filtrowaniem|sortowaniem|filtrem (?:ceny|cen|kategorii|lokalizacji|daty|rozmiaru)))(?! (?:${FILTERED_MATTER})(?![a-z]))(?![a-z])`,
     "filtry (?:produktow|ofert|ogloszen|katalogu|wyszukiwania|kategorii)",
     `compar(?:e|ing) (?:(?:the|our|your|selected|different) )*${LISTED_ITEM}`,
     "(?:product|offer|model|property) comparisons?(?![a-z])",
@@ -1808,14 +1828,14 @@ const PAGE_FUNCTION = new RegExp(
     // Messages the site sends when something changes.
     "(?:e ?mail|sms|text|push|price|job|product|offer|stock|availability|event)(?: [a-z]+)? (?:alerts|notifications)(?![a-z])",
     "(?:alerts?|notifications?) (?:about|for|on|when|of)(?![a-z])",
-    "powiadomieni[a-z]+(?! (?:parafialn|duszpasterski|o (?:smierci|pogrzeb|slub|zgon))[a-z]*)|powiadamiani[a-z]+|alerty(?![a-z])|alert(?:u|em)? o(?![a-z])",
+    "powiadomien[a-z]*(?![a-z]| (?:parafialn|duszpasterski|o (?:smierci|pogrzeb|slub|zgon))[a-z]*)|powiadamiani[a-z]+|alerty(?![a-z])|alert(?:u|em)? o(?![a-z])",
     // Data that comes from or goes to another system. "Price list synced with our ERP" stays a page: the plan names the system there.
-    `(?:import|export|eksport|importu|eksportu|sync|synchroni[sz]ation|synchronizacj[aei])(?: (?:of|the|our|all|and|i|oraz|import|export|eksport))* (?!(?<=^export )offer$)${EXCHANGED_ITEM}(?! ${TRADE_PLACE}(?![a-z]))`,
-    `(?:product|offer|listing|order|event|review|catalog|catalogue|price list) (?:data )?(?:import|export|sync|synchroni[sz]ation)(?![a-z])(?! (?:${TRADE_PLACE}|services?|compan|markets?|manager|department)(?![a-z]))`,
+    `(?:import|export|eksport|importu|eksportu|importing|exporting|(?:im|eks)portowani[ea]|sync|synchroni[sz](?:e|ing|ation)|synchronizacj[aei]|synchronizowani[ea])(?: (?:of|the|our|all|and|i|oraz|import|export|eksport))* (?!(?<=^export )offer$)${EXCHANGED_ITEM}(?! ${TRADE_PLACE}(?![a-z]))`,
+    `(?:product|offer|listing|order|event|review|catalog|catalogue|price list) (?:data )?(?:import|export|sync|synchroni[sz]ation)(?![a-z])(?! (?:${TRADE_PLACE}|services?|company|companies|markets?|manager|department)(?![a-z]))`,
     "(?:import|export|eksport)[a-z]* (?:[a-z]+ ){0,4}(?:csv|xml|excela?|xlsx?|json|erp|baselinkera?)(?![a-z])",
     // What a visitor keeps for later.
     `(?:saved?|saving) (?:(?:the|their|favou?rite) )*${LISTED_ITEM}`,
-    `(?:zapisan[eya]|zapisywanie|obserwowan[aey]|obserwowanie) (?:wybranych )?${LISTED_ITEM}`,
+    `(?:zapisan[eya]|zapisywanie|obserwowan[aey]|obserwowanie|(?<!nasze )ulubione) (?:wybranych )?${LISTED_ITEM}`,
     "(?:to favou?rites|do ulubionych|wish ?lists?|list[aey] zyczen)(?![a-z])",
     // A place to work in, for one person of the staff.
     `(?:panel|kalendarz|terminarz) (?:dostepnosci )?(?:${PROFESSIONAL}|dla ${PROFESSIONAL}|dla ${PROFESSIONALS})(?![a-z])`,
@@ -1844,14 +1864,14 @@ const PAGE_FUNCTION = new RegExp(
     `(?:allow|let|letting|allowing) (?:(?:our|your|the) )?(?:customers|clients|users|members|visitors|patients|buyers) (?:to )?(?:add|post|submit|upload|publish|rate|review|write|edit)(?![a-z])`,
     `(?:user|customer|member|visitor) (?:submitted|generated|contributed)(?![a-z])`,
     `${LISTED_ITEM} (?:left|submitted|added|posted) by (?:(?:our|the|verified) )?(?:customers|clients|users|members|visitors|patients|buyers)(?![a-z])`,
-    `${LISTED_ITEM} (?:dodawan|zglaszan|wystawian|zamieszczan)[a-z]* przez(?![a-z])`,
-    "(?:sprzedawcy|sprzedajacy|uzytkownicy|klienci|czlonkowie|pracodawcy|firmy|pacjenci|organizatorzy|partnerzy|kontrahenci|artysci) (?:(?:moga|sami|samodzielnie) )*(?:doda(?:ja|wac|c)|wystawia(?:ja|c)|publik(?:uja|owac)|zamieszcza(?:ja|c)|edyt(?:uja|owac))(?![a-z])",
+    `${LISTED_ITEM} (?:dodawan|zglaszan|wystawian|zamieszczan)[a-z]* przez(?! (?:nas(?![a-z])|(?:nasz[a-z]* )?(?:pracowni|wlascicie|biuro|redakcj|administra|zespol)))(?![a-z])`,
+    "(?:sprzedawcy|sprzedajacy|uzytkownicy|klienci|czlonkowie|pracodawcy|firmy|pacjenci|organizatorzy|partnerzy|kontrahenci|artysci) (?:(?:moga|sami|samodzielnie) )*(?:doda(?:ja|wac|c)|wystawi(?:aja|ac|c)|oceni(?:aja|ac|c)|(?:o)?publik(?:uja|owac)|zamieszcza(?:ja|c)|zamiescic|edyt(?:uja|owac)|porown(?:uja|ywac|ac))(?![a-z])",
     // An expert writes opinions and a host moderates events; visitors do both on a site as well.
-    `(?:dodawani[ea]|wystawiani[ea]|ocenianie|(?:moderacj[aei]|moderation of)(?! (?:wydarzen|events)(?! (?:[a-z]+ )*(?:przez|dodan|dodawan|zgloszon|zglaszan|added|submitted|posted|by)))) (?:[a-z]+ )?${LISTED_ITEM}(?! (?:(?:psycholog|pedagog|lekarsk|medyczn|bieg|sadow|technicz|rzeczoznaw|prawn)[a-z]*|o stanie|(?:i|oraz) (?:orzecze|ekspertyz|zaswiadcze|diagnoz)[a-z]*)(?![a-z]))`,
+    `(?:doda(?:wa)?ni[ea]|wystawi[ae]ni[ea]|oceniani[ea]|(?:moderacj[aei]|moderation of)(?! (?:wydarzen|events)(?! (?:[a-z]+ )*(?:przez|dodan|dodawan|zgloszon|zglaszan|added|submitted|posted|by)))) (?:[a-z]+ )?${LISTED_ITEM}(?! ${EXPERT_OPINION})`,
     `(?:submit|submitting|posting|leave|leaving|write|writing) (?:(?:an?|your|their|own|new|product|customer) )*(?:reviews?|testimonials?|offers?|job offers?|listings?|events?)(?![a-z])`,
     "post (?:an?|your) (?:[a-z]+ )?(?:offer|listing|review|event|vacancy)(?![a-z])",
     "add (?:a|your) (?:[a-z]+ )?(?:review|testimonial|listing|job offer)(?! (?:section|page|carousel|slider)s?)(?![a-z])",
-    "(?:dodaj|zglos) (?:swoj[a-z]* |wlasn[a-z]* )?(?:opinie|oferte|ogloszenie|wydarzenie)(?! (?:klient|nasz|o nas))(?![a-z])",
+    "(?:dodaj|zglos|zostaw|wystaw|napisz) (?:nam )?(?:swoj[a-z]* |wlasn[a-z]* )?(?:opinie|oferte|ogloszenie|wydarzenie)(?! (?:klient|nasz|o nas))(?![a-z])",
   ].join("|")})`,
 );
 /** A smallest order is a rule of the basket, unless it stands in a price list or in the terms. */
@@ -1864,24 +1884,59 @@ const ORDER_TERMS_PAGE = ["cennik*", "price list*", "pricing", "terms*", "regula
  */
 const DELIVERY_TERMS = ["information", "informacj*", "delivery", "dostaw*", "shipping"] as const;
 const DELIVERY_PAGE = /^(?:(?:information|informacj[a-z]*|delivery|dostaw[a-z]*|shipping|and|on|about|i|o)(?: |$))+$/;
-/** Reviews on another site ("Leave us a review on Google") are a link. */
-const REVIEWED_ELSEWHERE = /(?<![a-z])(?:reviews?|testimonials?|opini[a-z]*) (?:[a-z]+ ){0,3}(?:on|na|w) (?:google|facebook|tripadvisor|booking|yelp|trustpilot)/;
+/**
+ * Reviews on another site ("Leave us a review on Google") are a link, unless this site is named beside it ("... on Google or on
+ * our website"). The words between hold no second review and no "and".
+ */
+const REVIEWED_ELSEWHERE = new RegExp(
+  "(?<![a-z])(?:reviews?|testimonials?|opini[a-z]*) (?:(?!(?:review|testimonial|opini)|(?:and|or|i|oraz|lub)(?![a-z]))[a-z]+ ){0,5}(?:on|na|w) (?:portalu )?" +
+    "(?:google|facebook|tripadvisor|booking|yelp|trustpilot|znanylekarz)[a-z]*(?![a-z])" +
+    "(?!(?: [a-z]+){0,4} (?:and|or|i|oraz|lub|albo) (?:here|tu|tutaj|u nas|(?:on|na) (?:(?:the|our|this|nasz[a-z]*|tej) )?(?:site|website|page|stron[a-z]*))(?![a-z]))",
+  "g",
+);
 
-/** The clauses of a prepared text, each up to its first negator: what follows is refused ("Import ofert bez duplikatów" keeps the import). */
+/** The clauses of a prepared text, each up to its first negator: what follows is refused ("Import ofert bez duplikatów" keeps the import), but not after "not only". */
 function beforeNegators(text: string): string {
   return text
     .split(" | ")
     .map((clause) => {
       const words = clause.split(" ");
-      const at = words.findIndex((word) => NEGATORS.has(word));
+      const at = words.findIndex((word, index) => NEGATORS.has(word) && !/^(?:only|just|tylko)$/.test(words[index + 1] ?? ""));
       return at < 0 ? clause : words.slice(0, at).join(" ");
     })
     .join(" | ");
 }
 
+/** True when a clause that names one of `terms` also names one of `context`: a link to Facebook in another clause says nothing of them. */
+const besideTerms = (text: string, terms: readonly string[], context: readonly string[]): boolean =>
+  beforeNegators(text)
+    .split(" | ")
+    .some((clause) => containsTerm(clause, terms) && containsTerm(clause, context));
+
+const PAID_ACCESS = anyTerm(PAID_ACCESS_TERMS);
+const PRICES_ONLY = /^(?:(?:nasz|our|the) )?(?:cennik|ceny|price list|pricing|prices)$/;
+/** "Płatne ogłoszenia, cennik": two things wanted. A dash says what the page is ("Płatne członkostwo - cennik"). */
+const PRICES_BESIDE = /[,;]\s*(?:(?:nasz|our|the)\s+)?(?:cennik|ceny|price list|pricing|prices)\s*(?=$|[,;.])/i;
+/**
+ * True when a prepared text is the price list of what is paid for ("Cennik płatnego dostępu", "Paid membership plans"), so
+ * nothing is paid on that page. A price list joined to it ("Paid listings with a price list") leaves the payment wanted.
+ */
+function pricesOf(text: string, paid: RegExp, beside: boolean): boolean {
+  return beforeNegators(text)
+    .split(" | ")
+    .some((clause) => {
+      if (PRICES_ONLY.test(clause)) return !beside;
+      const match = paid.exec(clause);
+      if (!match) return false;
+      const before = clause.slice(0, match.index);
+      const [after = ""] = clause.slice(match.index + match[0].length).split(/ (?:with|and|to|for|z|ze|i|oraz|do|dla) /);
+      return containsTerm(after, PRICE_LIST_TERMS) || (containsTerm(before, PRICE_LIST_TERMS) && !/ (?:with|and|z|ze|i|oraz) $/.test(before));
+    });
+}
+
 /** Where a panel is a talk ("Panel prawnika - program konferencji"). */
 const TALK = /(?<![a-z])(?:konferenc|conference|kongres|congress|debat|prelegen|speakers)/;
-/** A clause that calls the rest what the client does for others ("Generowanie dokumentów - usługi"). */
+/** A clause that calls the one before it what the client does for others ("Generowanie dokumentów - usługi"). */
 const OFFERED = /^(?:(?:nasze|our) )?(?:uslugi|services)$/;
 
 /** True when a prepared text names a smallest order as a rule of the basket (MINIMUM_ORDER). */
@@ -1894,29 +1949,41 @@ function limitsOrders(text: string): boolean {
   );
 }
 
+/** A clause with a function (PAGE_FUNCTION) of the site itself: where reviews stand on another site, the rest must name something. */
+function asksFunction(clause: string): boolean {
+  const own = clause.replace(REVIEWED_ELSEWHERE, " ").replace(/ +/g, " ").trim();
+  return PAGE_FUNCTION.test(own) && (own === clause || LISTED.test(own));
+}
+const LISTED = new RegExp(`(?<![a-z])${LISTED_ITEM}`);
+/** An order by phone or mail needs nothing on the site ("Order cleaning by phone"). */
+const ORDERED_BY_PHONE = /(?<![a-z])(?:by (?:phone|telephone|e ?mail)|telefoniczn[a-z]*|mailem|mailowo)(?![a-z])/;
+
 /** True when a prepared text asks for a function though its only known word is that of a page (PAGE_FUNCTION). */
-function namesPageFunction(text: string): boolean {
+export function namesPageFunction(text: string): boolean {
   const talk = TALK.test(text);
   const wanted = beforeNegators(text).split(" | ");
-  const offered = wanted.some((clause) => OFFERED.test(clause));
-  const clauses = wanted.map((clause) => clause.replace(talk ? /(?<![a-z])panel(?![a-z])/g : /$/, " ").replace(offered ? /(?<![a-z])(?:generowani[ea]|generation)(?![a-z])/g : /$/, " ").trim());
+  const clauses = wanted.map((clause, index) => {
+    const offered = OFFERED.test(wanted[index + 1] ?? "");
+    return clause.replace(talk ? /(?<![a-z])panel(?![a-z])/g : /$/, " ").replace(offered ? /(?<![a-z])(?:generowani[ea]|generation)(?![a-z])/g : /$/, " ").trim();
+  });
   return (
-    clauses.some((clause) => (PAGE_FUNCTION.test(clause) && !REVIEWED_ELSEWHERE.test(clause)) || ordersService(clause)) ||
-    limitsOrders(text)
+    clauses.some(
+      (clause) => asksFunction(clause) || (ordersService(clause) && !(ORDERED_BY_PHONE.test(clause) && !containsTerm(clause, ONLINE_CONTEXT))),
+    ) || limitsOrders(text)
   );
 }
 
 /** What a sign-up opens an account for, though an activity stands beside it ("Sign up for the yoga app"). */
 const NO_ACTIVITY =
-  "(?:platform|app(?![a-z])|apps|aplikac|course|kurs|plan|program|newsletter|teacher|instructor|instruktor|training|szkol|studies|studia|communit|spoleczn|club|klub|membership|czlonkostw|abonament|karnet|subscri|challenge|wyzwan|portal|serwis|forum|account|konto|alert|news|updates)";
+  "(?:platform|app(?![a-z])|apps|aplikac|course|kurs|plan|program|newsletter|teacher|instructor|instruktor|training|szkol|studies|studia|communit|spoleczn|club|klub|membership|czlonkostw|abonament|karnet|subscri|challenge|wyzwan|portal|serwis|forum|account|konto|alert|news|updates|publi[ck])";
 const PREPOSITION = "(?:online|now|today|here|teraz|dzis|tutaj|with|at|in|on|from|by|via|for|and|or|of|about|w|we|z|ze|u|dla|przez|do|od|i|lub|oraz|na|o)(?![a-z])";
 /**
  * The rest of a sign-up for one activity ("Sign up for hot yoga", "Zapisz się na masaż pleców", "Zapisz się do lekarza"),
- * and not for a plan, a course or a platform.
+ * and not for a plan, a course or a platform. An English activity is the last noun: "yoga videos" and "massage exam" are none.
  */
 const SIGN_UP_FOR_ACTIVITY = new RegExp(
-  `(?<![a-z])(?:(?:for|na) (?:(?!${NO_ACTIVITY}|${PREPOSITION})[a-z]+ ){0,4}(?:yoga|pilates|zumba|massages?|therapy|consultations?|haircuts?|manicures?|pedicures?|facials?|joge|zumbe|masaz|terapie|strzyzenie|paznokcie|konsultacj[ae])` +
-    `(?: (?!${NO_ACTIVITY}|${PREPOSITION})[a-z]+){0,3}(?=$| (?:\\||${PREPOSITION}))|` +
+  `(?<![a-z])(?:(?:for|na) (?:(?!${NO_ACTIVITY}|${PREPOSITION})[a-z]+ ){0,4}(?:yoga|pilates|zumba|massages?|therapy|consultations?|haircuts?|manicures?|pedicures?|facials?|` +
+    `(?:joge|zumbe|masaze?|terapie|strzyzenie|paznokcie|konsultacj[ae])(?: (?!${NO_ACTIVITY}|${PREPOSITION})[a-z]+){0,3})(?=$| (?:\\||${PREPOSITION}))|` +
     "do (?:(?:nasz[a-z]*|swoj[a-z]*) )?(?:lekarza|dentysty|stomatologa|specjalisty|fizjoterapeuty|psychologa|dietetyka|weterynarza|fryzjera|barbera|kosmetyczki|kosmetologa|masazysty)(?![a-z]))",
 );
 
@@ -2050,6 +2117,7 @@ const PURPOSE_MARKERS = new Set([
   "mozesz",
   "mozna",
 ]);
+const MODAL = new Set(["can", "may", "moze", "moga"]);
 /** Words that negate the purpose clause after them ("No need to book"): the negation goes on. */
 const NEED_WORDS = new Set(["need", "needs", "potrzeby"]);
 /**
@@ -2118,7 +2186,7 @@ const PREMISES =
   "restaurac(?:ji|jach)|kawiar(?:ni|niach)|cukierni(?:ach)?|piekarni(?:ach)?|siedzibie|plac(?:owce|owkach)|oddzia(?:le|lach)|zakladzie|urzedzie|sekretariacie|aptece|aptekach|szpitalu|pracowni|kwiaciarni|pralni|myjni|" +
   "klub(?:ie|ach)|silowni|basenie|stoku|lowisku|stadninie|stacji|kasie(?! (?:sklepu )?(?:internetow|online|www))|szkole|przedszkolu|zlobku|bibliotece|muzeum|kinie|teatrze|barze|pubie|taksowce|autobusie|busie|domu klienta)|" +
   "u (?:klient(?:a|ow)|kierowcy|kuriera|dostawcy|montera|serwisanta|fachowca|specjalisty|instruktora|trenera|lekarza|dentysty|stomatologa|weterynarza|fizjoterapeuty|notariusza|adwokata|prawnika|fryzjera|kosmetyczki|mechanika|przewodnika)|przy odbiorze|" +
-  "(?:at|in|on) (?:(?:the|our|your) )?(?:clinic|practice|salon|garage|workshop|office|studio|surgery|reception|front desk|desk|counter|venue|door|hotel|hostel|guest ?house|campsite|restaurant|cafe|premises|pharmacy|vet['’]?s?|dentist['’]?s?|hairdresser['’]?s?|gym|(?:swimming )?pool|till|bar|taxi|cab|van|museum|library|nursery|school(?: office)?|box office|ticket (?:office|desk)|customer['’]?s (?:home|house))|" +
+  "(?:at|in|on) (?:(?:(?:any|all|each) of )?(?:the|our|your) (?:(?!(?:virtual|digital)(?![a-z]))[a-z]+ )?)?(?:clinics?|practices?|salons?|garages?|workshops?|offices?|studios?|surger(?:y|ies)|reception|front desk|desk|counter|venues?|door|hotels?|hostels?|guest ?houses?|campsites?|restaurants?|cafes?|premises|pharmac(?:y|ies)|theat(?:re|er)|cinema|vet['’]?s?|dentist['’]?s?|hairdresser['’]?s?|gyms?|(?:swimming )?pool|till|bar|taxi|cab|van|museum|library|nursery|school(?: office)?|box office|ticket (?:office|desk)|customer['’]?s (?:home|house))|" +
   "to (?:the|your|our) (?:driver|courier|fitter|technician|instructor|trainer)|" +
   "at (?:the|our|your) (?:shop|store)|on site|onsite|in person|on arrival|(?:on|at) (?:delivery|collection|pick ?up)";
 /**
@@ -2128,12 +2196,14 @@ const PREMISES =
 const ACCEPTS_CARDS =
   "(?:we (?:also )?accept|akceptujemy|przyjmujemy|honorujemy) (?:(?:all|major|most|both|also|cash|credit|debit|payment|bank|contactless|visa|mastercard|and|or|gotowke|wszystkie|rowniez|takze|i|oraz|lub) )*" +
   "(?:cards?|karty(?: (?:platnicze|kredytowe|debetowe|bankowe|visa|mastercard|i|oraz|lub))*)(?= ?$| (?:and|or|i|oraz|lub|in|at|on|w|na|online)(?![a-z]))";
+/** Behind the name of a place: its online system ("in the nursery portal", "w bibliotece cyfrowej"), which is no place. */
+const ITS_SYSTEM = `(?: ${orderedWords("{0,2}")}(?:portal|system|app|website|engine|platform)| (?:cyfrow|wirtualn|internetow)[a-z]*)(?![a-z])`;
 /**
  * Paying the client in person, by card too ("Płatność kartą w gabinecie", "We accept cards"): a page may say so, and no
  * payment provider is needed. ON_SITE_PAYMENT has the older, looser form for the places it knows.
  */
 const PREMISES_PAYMENT = new RegExp(
-  `(?<![a-z0-9])(?:(?:platnos[a-z]*|zapla[tc][a-z]*|oplat[a-z]*|payments?|paying|pay)(?: (?:${PAID_HOW})){0,7} (?:${PREMISES})|${ACCEPTS_CARDS})(?![a-z0-9])`,
+  `(?<![a-z0-9])(?:(?:platnos[a-z]*|zapla[tc][a-z]*|oplat[a-z]*|payments?|paying|pay)(?: (?:${PAID_HOW})){0,7} (?:${PREMISES})(?!${ITS_SYSTEM})|${ACCEPTS_CARDS})(?![a-z0-9])`,
   "g",
 );
 /** Wording of an online payment that a card alone is not: people also pay by card at the counter. */
@@ -2142,33 +2212,68 @@ const ONLINE_ONLY_TERMS = ONLINE_PAYMENT_TERMS.filter((term) => term !== "card*"
 const ONLINE_PROVIDER = PAYMENT_PROVIDER_TERMS.filter((name) => !["square", "paddle", "sumup", "zettle", "revolut"].includes(name)).map(escapeRegExp).join("|");
 /** The client's own website or app as the place where one pays: "na naszej stronie internetowej", "via our website". */
 const ON_THE_SITE =
-  "(?:na|przez|poprzez|w) (?:(?:nasz[a-z]*|hotelow[a-z]*|swoj[a-z]*) )?(?:stron(?:a|e|y|ie|ach)|witryn(?:e|ie))(?: (?:internetow[a-z]*|www))?|website|web site|(?:on|via|through) (?:the|our|this) (?:site|page)|app|aplikacj[a-z]*";
-const ONLINE_WAY = `(?:online|zdalnie|remotely|(?:na raty )?(?:przez )?internet[a-z]*|${ON_THE_SITE}|szybki(?:m|mi)? przelew[a-z]*|checkout|blik|paypo|twisto|(?:payment )?link(?:iem|a|u)?|(?:${ONLINE_PROVIDER})(?:em)?)`;
+  "(?:na|przez|poprzez|w|za posrednictwem) (?:(?:nasz[a-z]*|hotelow[a-z]*|swoj[a-z]*) )?(?:stron(?:a|e|y|ie|ach)|witryn(?:e|ie))(?: (?:internetow[a-z]*|www))?|website|web site|(?:on|via|through) (?:the|our|this) (?:site|page)|app|aplikacj[a-z]*";
+/** The system through which one pays: "przez dziennik elektroniczny", "via the parent portal". */
+const THROUGH_SYSTEM =
+  "(?:przez|poprzez|via|through) (?:(?:the|our|nasz[a-z]*) )?(?:[a-z]+ )?(?:portal|system|panel|dziennik|silnik|platform|bramk)[a-z]*";
+/** The same as a place ("lub w panelu klienta", "or in the parent portal"). "W systemie ratalnym" is an instalment plan, so no "system". */
+const IN_SYSTEM =
+  "(?:(?:(?:w|na|in|on) (?:(?:the|our|your|nasz[a-z]*) )?(?:[a-z]+ )?)?(?:panelu|portalu|platformie|dzienniku elektronicznym)|(?:in|on) (?:the |our |your )?(?:[a-z]+ )?(?:portal|panel|platform))";
+const ONLINE_WAY = `(?:online|${THROUGH_SYSTEM}|${IN_SYSTEM}|zdalnie|remotely|(?:na raty )?(?:przez )?internet[a-z]*|${ON_THE_SITE}|szybki(?:m|mi)? przelew[a-z]*|checkout|blik(?:iem)?|paypo|twisto|(?:payment )?link(?:iem|a|u)?|(?:${ONLINE_PROVIDER})(?:em)?)`;
 /** These phones are held to the terminal too, so they count only as another way ("... lub Apple Pay"). */
 const OR_WALLET = "(?:(?:przez|by|with|via|z) )?(?:apple|google) pay";
 /** What begins another subject than the payment ("... lub rezerwacja online"), and a refusal. */
-const BOOKED_OR_REFUSED =
-  "(?:(?:z?a?rezerw|book|reserv|appoint|umow|umaw|zapis|rejestr|regist|niedostepn)[a-z]*|nie|not|no|bez|without|brak|unavailable)(?![a-z])";
+const BOOKED = "z?a?rezerw|book|reserv|appoint|umow|umaw|zapis|rejestr|regist";
+const BOOKED_OR_REFUSED = `(?:(?:${BOOKED}|niedostepn)[a-z]*|nie|not|no|bez|without|brak|unavailable)(?![a-z])`;
+/** Begins the booking or the order as the moment of paying ("... lub przy rezerwacji online", "... or when you book on our website"): no other subject. */
+const WHEN_BOOKED =
+  `(?:przy|podczas|w (?:trakcie|momencie|chwili)|when|while|during|at the time of) (?=(?:[a-z]+ ){0,2}(?:${BOOKED}|zam[ao]w|zakup|order|buy|purchas))(?:[a-z]+ ){0,6}`;
 const OTHER_SUBJECT =
   `(?:${BOOKED_OR_REFUSED}|(?:kontakt|contact|konsult|consult|porad|formularz|zapyta|enquir|inquir|sklep|sprzed|sell|kurs|zajec|cennik|katalog|catalog|ofert|grafik|kalendarz|calendar|informac|opini|review|pobierz|pobran|download|zobacz)[a-z]*|` +
   "(?:sign|wizyt[ay]|visits?|forms?|shop|store|courses?|class(?:es)?|prices?|offers?|information|details|see|czat|chat)(?![a-z]))";
 /** Up to so many words that begin nothing else: "w salonie fryzjerskim po usłudze", "lub szybko i bezpiecznie online". */
 const wordsWithout = (stop: string, most: number): string => `(?:(?!${stop})[a-z0-9'’]+ ){0,${most}}`;
 /**
+ * Begins a way to pay: a preposition, an adverb ("wygodnie", "securely"), a Polish instrumental ("przelewem") or the money
+ * itself. A noun or another verb does not: "lub teleporada online" and "or cancel online" pay nothing.
+ */
+const BEGINS_A_WAY =
+  "(?:z|za|od|w|na|po|przez|poprzez|juz|takze|rowniez|in|on|at|by|with|via|through|using|also|up|upfront|beforehand|ahead|earl(?:y|ier)|later|" +
+  "(?:przelew|kart|gotowk|przedplat|zalicz|zadat|zlecen)[a-z]*|raty|calosc|reszta|bank|cards?|credit|(?:direct )?debit|cash|instal+ments?|(?:a )?deposit|standing order|" +
+  "[a-z]+(?:(?<![ae])nie|wo|ko|iej|kim|szym|[lnw]ym)|(?!(?:app|rep|supp)ly)[a-z]+ly) ";
+/** An account number, an invoice or details that stand on the website, where nobody pays ("przelewem na konto podane na stronie"). */
+const SHOWN_THERE = "(?:konto|rachunek|faktur[aey]|danych|podan[a-z]*|invoice|shown|listed|details)(?![a-z])";
+/** Behind "or": a verb of paying ("lub opłać wizytę online"), the moment or a way to pay, and then the website. */
+const PAID_THERE =
+  `(?:(?:${BEGINS_A_WAY}(?:[a-z]+ )?)?${WHEN_BOOKED}|(?:zaplac[a-z]*|oplac[a-z]*|pay|prepay) ${wordsWithout(OTHER_SUBJECT, 4)}|${BEGINS_A_WAY}${wordsWithout(`(?:${OTHER_SUBJECT}|${SHOWN_THERE})`, 4)}|(?:the|our|your|nasz[a-z]*) )?` +
+  `(?:${ONLINE_WAY}|${OR_WALLET})`;
+/**
  * "... lub online", "... or on our website", "w salonie fryzjerskim lub z góry przez internet": the money may also be paid
- * there. After "and" only words of paying may stand before the way: "... i rezerwacja online" books.
+ * there. A system one pays through needs no "or" ("w przedszkolu przez dziennik elektroniczny"). After "and" only words of
+ * paying may stand before the way: "... i rezerwacja online" books.
  */
 const OR_ONLINE = new RegExp(
-  `^ ${wordsWithout(BOOKED_OR_REFUSED, 4)}(?:(?:lub|albo|badz|or) ${wordsWithout(OTHER_SUBJECT, 5)}(?:${ONLINE_WAY}|${OR_WALLET})|` +
+  `^ ${wordsWithout(`(?:${BOOKED_OR_REFUSED}|(?:lub|albo|badz|or)(?![a-z]))`, 4)}(?:(?:lub|albo|badz|or) ${PAID_THERE}|(?:i|oraz|and) ${WHEN_BOOKED}${ONLINE_WAY}|${THROUGH_SYSTEM}|` +
     `(?!(?:i|oraz|a|and) (?:aplikacj|app|website|web site))(?:(?:i|oraz|a|and|also|takze|rowniez|through|przez|via|na|w|at|on|in|the|our|by|z|with|gory|karta|oplat[a-z]*|platnos[a-z]*|zaplat[a-z]*|payments?|pay) )+${ONLINE_WAY})(?![a-z0-9])`,
 );
 /** Straight after the place: "Płatność na miejscu przez Tpay". */
 const WAY_NEXT = new RegExp(`^ (?:(?:przez|by|via|z|with) )?${ONLINE_WAY}(?![a-z0-9])`);
 /** The same after a comma: the way is the whole item ("Płatność w gabinecie, online lub przelewem"), another one, or what is paid for ("..., za teleporadę online"). */
 const ONLINE_NEXT = new RegExp(
-  `^(?:(?:(?:lub|albo|or|and|i) )?(?:(?:przez|by|na|w|in|with|karta|kartami|cards?|credit|debit|przelewem|gotowka|cash) ){0,3}(?:(?:lub|albo|or) )?${ONLINE_WAY}(?=$| (?:lub|albo|i|oraz|or|and|karta|by|blik)(?![a-z]))|` +
-    `(?:lub|albo|badz|or|za|a za|for) ${wordsWithout(OTHER_SUBJECT, 5)}${ONLINE_WAY}(?![a-z0-9]))`,
+  `^(?:(?:(?:lub|albo|or|and|i) )?(?:(?:przez|by|na|w|in|with|karta|kartami|cards?|credit|debit|przelewem|gotowka|cash) ){0,3}(?:(?:lub|albo|or) )?(?:(?:(?:through|via|on) )?(?:our|the) )?${ONLINE_WAY}(?=$| (?:lub|albo|i|oraz|or|and|karta|by|blik)(?![a-z]))|` +
+    `(?:(?:lub|albo|badz|or) ${PAID_THERE}|(?:za|a za|for) ${wordsWithout(OTHER_SUBJECT, 5)}${ONLINE_WAY})(?![a-z0-9]))`,
 );
+/** A clause that names nothing but ways to pay. */
+const WAYS_TO_PAY = new RegExp(`^(?:(?:${PAID_HOW}|przelewem|gotowka|${ONLINE_WAY})(?: |$))+$`);
+const NAMES_ONLINE_WAY = new RegExp(`(?<![a-z0-9])${ONLINE_WAY}(?![a-z0-9])`);
+/** The clause behind a payment; in a list of ways ("w gabinecie, gotówką, kartą, online") the online one, wherever it stands. */
+function nextWay(clauses: readonly string[], at: number): string {
+  for (const clause of clauses.slice(at, at + 6)) {
+    if (!WAYS_TO_PAY.test(clause)) break;
+    if (NAMES_ONLINE_WAY.test(clause)) return "online";
+  }
+  return clauses[at] ?? "";
+}
 /** A verb or noun of paying that is no payment keyword by itself ("Pay at the salon or online"). */
 const PAYING = /^(?:pay|paying|zapla|oplat)/;
 const REFUSED_RIGHT_BEFORE = /(?:^| )(?:(?:[a-z]+n['’]t|dont|doesnt|cant)|(?:no|not|without|nie|bez|brak|zadn[a-z]+)(?: [a-z]+)?) $/;
@@ -2251,6 +2356,8 @@ function negatedSpanEnd(words: readonly string[], start: number): number {
     const current = termGroups(words.slice(start, index + 1).join(" "));
     if (groups) {
       if (COMPLEMENT_PREPOSITIONS.has(word) || PURPOSE_MARKERS.has(word)) break;
+      // The subject of what is wanted instead: "Bez rejestracji | klienci mogą dodawać opinie".
+      if (MODAL.has(words[index + 1] ?? "")) break;
       const fresh = [...current].some((group) => !groups?.has(group));
       if (fresh && !LIST_CONNECTORS.has(words[index - 1] ?? "")) {
         // A new wording that starts after a gap ("No account needed | book online") or with a
@@ -2816,7 +2923,11 @@ interface PreparedFeature {
   negatedOnly: boolean;
   /** True when the feature describes payment on site or in cash (a standard page). */
   onSitePayment: boolean;
+  /** What the feature names beside that payment ("Pay at the garage or [track your repair online]"). */
+  besidePayment: string[];
 }
+
+const LIST_CONNECTOR = new RegExp(`(?:^| )(?:${[...LIST_CONNECTORS].join("|")})(?= |$)`);
 
 /**
  * Prepare a feature for keyword matching, per clause (split at punctuation and dashes): normalize,
@@ -2829,6 +2940,7 @@ interface PreparedFeature {
 function prepareFeature(feature: string): PreparedFeature {
   let negated = false;
   let onSitePayment = false;
+  const besidePayment: string[] = [];
   const clauses: string[] = [];
   // Per clause: does the raw clause hold a hyphenated "no-" compound (see negatesWholeClause)?
   const hyphenated: boolean[] = [];
@@ -2836,8 +2948,11 @@ function prepareFeature(feature: string): PreparedFeature {
   const raws = feature.split(CLAUSE_BREAK);
   const folded = raws.map((raw) => normalizeText(raw).replace(/(?<![a-z0-9])e book/g, "ebook"));
   const normalized = folded.map((clause, index) => {
-    const { text, found } = withoutOnSitePayment(clause, folded[index + 1] ?? "");
+    const { text, found } = withoutOnSitePayment(clause, nextWay(folded, index + 1));
     onSitePayment ||= found;
+    // What is left of the payment's own item ("Płatność w sekretariacie [szkoły]") belongs to it.
+    const items = text.split(LIST_CONNECTOR).map((item) => item.trim());
+    if (!found || items.length > 1) besidePayment.push(...items);
     return text;
   });
   const isPlain = remembered(isPlainCapability);
@@ -2878,6 +2993,7 @@ function prepareFeature(feature: string): PreparedFeature {
       kept.length > 0 &&
       kept.every((clause) => negatesWholeClause(clause.text, clause.hyphenated)),
     onSitePayment,
+    besidePayment,
   };
 }
 
@@ -3180,40 +3296,9 @@ function orderedObjectScope(text: string): string {
     .join(" | ");
 }
 
-/**
- * Later list items that start with their own ordering/selling verb and name an object ("Order a taxi
- * or buy tickets online" -> "buy tickets online"), each up to the next list connector. With
- * `afterFirstVerb` false the first item need not be ordered ("Reserve a table or order takeaway
- * online" -> "order takeaway online").
- */
-function laterOrderedItems(text: string, afterFirstVerb = true): string[] {
-  const items: string[] = [];
-  for (const clause of text.split(" | ")) {
-    const words = clause.split(" ");
-    const verbs = new Set(
-      termWordIndexes(clause, [...SELL_VERBS, ...ORDERING_TERMS]),
-    );
-    if (verbs.size === 0) continue;
-    for (
-      let index = afterFirstVerb ? Math.min(...verbs) + 1 : 1;
-      index < words.length - 1;
-      index++
-    ) {
-      if (!LIST_CONNECTORS.has(words[index] ?? "") || !verbs.has(index + 1))
-        continue;
-      const end = words.findIndex(
-        (word, at) => at > index + 1 && LIST_CONNECTORS.has(word),
-      );
-      const item = words
-        .slice(index + 1, end < 0 ? words.length : end)
-        .join(" ");
-      // "Zamów wizytę lub zamów online" orders the same visit: the item needs its own object.
-      if (removeTerms(item, [...SELL_VERBS, ...ONLINE_CONTEXT]).trim() !== "")
-        items.push(item);
-    }
-  }
-  return items;
-}
+/** The clauses of a text and the items joined in each ("Order food online and book a table"): each may order something of its own. */
+const orderedItems = (text: string): string[] =>
+  text.split(" | ").flatMap((clause) => (LIST_CONNECTOR.test(clause) ? [clause, ...clause.split(LIST_CONNECTOR).map((item) => item.trim())] : [clause]));
 
 /** Words that name no object of their own next to an ordering verb ("Free brochure - order online now"). */
 const NO_OBJECT_TERMS = [
@@ -3236,6 +3321,8 @@ const NO_OBJECT_TERMS = [
   "copy",
   "copies",
 ] as const;
+/** False for "zamów online", which orders what is named beside it. */
+const namesObject = (text: string): boolean => /[^\s|]/.test(removeTerms(text, NO_OBJECT_TERMS));
 
 /**
  * The normalized text without the list items and clauses that name free material
@@ -3263,9 +3350,7 @@ function withoutFreeMaterial(text: string): string {
     })
     .filter((clause) => clause !== "")
     .join(" | ");
-  return removeTerms(rest, NO_OBJECT_TERMS).replace(/[\s|]/g, "") === ""
-    ? ""
-    : rest;
+  return namesObject(rest) ? rest : "";
 }
 
 /** True when ordered text (a feature or one list item) is a sale, given no non-sale object. */
@@ -3325,31 +3410,31 @@ function ordersOnline(
       .replace(/\s+/g, " ")
       .trim(),
   );
-  if (matched.has("booking")) {
-    // What is booked is not sold, but a later item with its own purchase is ("Reserve a table or
-    // order takeaway online"); prescriptions, trials, brochures and transfers ordered next to a
+  const booking = matched.has("booking");
+  // A service alone becomes a feature of its own and is asked about. Beside a capability nobody would ask, so it is
+  // planned as a sale, and a service that is paid online is one anyway. A booking may hold the service.
+  const service = (item: string): boolean => (booking || matched.size === 0) && ordersService(item);
+  const sells = (item: string): boolean =>
+    !containsTerm(item, NON_SALE_ORDER_CONTEXT) && !service(item) && !ordersRide(item, text) && ordersSale(item);
+  if (booking) {
+    // What is booked is not sold, but an item with its own purchase is ("Reserve a table or order takeaway online",
+    // "Order food online and book a table"); prescriptions, trials, brochures and transfers ordered next to a
     // booking are not ("Umów wizytę lub zamów receptę online").
-    return laterOrderedItems(text, false).some(
+    return orderedItems(text).some(
       (item) =>
-        !ordersNoProduct(item) &&
-        !containsTerm(item, BOOKED_NON_SALE_CONTEXT) &&
-        !ordersRide(item, text) &&
-        ordersSale(item),
+        namesObject(item) &&
+        !containsTerm(item, [...CAPABILITY_KEYWORDS.booking, ...BOOKED_NON_SALE_CONTEXT]) &&
+        !booksTable(item) &&
+        !booksImperatively(item) &&
+        sells(item),
     );
   }
   const scope = orderedObjectScope(text);
-  // The scope ends at the first connector, so goods beside a service are seen only in the whole text.
-  const noProduct = containsTerm(scope, NON_SALE_ORDER_CONTEXT) || (ordersService(scope) && !GOODS_TOO.test(text));
-  if (noProduct || ordersRide(scope, text)) {
-    // Only the items with non-sale context are vetoed: "Order a taxi or buy tickets online" sells.
-    return laterOrderedItems(text).some(
-      (item) =>
-        !ordersNoProduct(item) &&
-        !ordersRide(item, text) &&
-        ordersSale(item),
-    );
-  }
-  return ordersSale(text);
+  if (!containsTerm(scope, NON_SALE_ORDER_CONTEXT) && !service(scope) && !ordersRide(scope, text)) return ordersSale(text);
+  // Only the items with non-sale context are vetoed: "Order a taxi or buy tickets online" sells. An order without an
+  // object is for what stands beside it ("Taxi, order online"), unless that is only a way to get in touch.
+  const forAnother = containsTerm(removeTerms(scope, CONTACT_CONTEXT), NON_SALE_ORDER_CONTEXT) || service(scope) || ordersRide(scope, text);
+  return orderedItems(text).some((item) => (namesObject(item) || !forAnother) && sells(item));
 }
 
 const NON_TRANSLATION_MULTILINGUAL = CAPABILITY_KEYWORDS.multilingual.filter(
@@ -3404,8 +3489,16 @@ function donatesMoney(feature: string): boolean {
 const LINK_TO_ZONE =
   /(?<=^|\| )(?:(?:an?|the|simple) )?(?:links?|buttons?|redirect) to (?:(?!(?:and|with|or)(?![a-z]))[a-z'’]+ ){0,3}(?:trade|wholesale|dealers?|b2b) (?:portal|area|zone)s?(?![a-z])/g;
 
-/** Map a single prepared feature text (see prepareFeature) to canonical capabilities. */
-function matchCapabilities(feature: string): Capability[] {
+/** Told to more people than the signed-in ones ("Cennik nie tylko dla zalogowanych"), so nothing is hidden from the rest. */
+const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:dla|for|to) (?:(?! (?:but|ale|lecz) )[^|])*/g;
+/** "Cennik tylko dla zarejestrowanych", with nobody else named behind it: "dla zarejestrowanych pojazdów" is a car park. */
+const FOR_REGISTERED = /(?<![a-z])dla zarejestrowanych(?= ?$| \|)/;
+
+/**
+ * Map a single prepared feature text (see prepareFeature) to canonical capabilities. `pricesBeside`: a price list stands in it
+ * as a thing of its own (see pricesOf).
+ */
+function matchCapabilities(feature: string, pricesBeside = false): Capability[] {
   const matched = new Set(
     CAPABILITIES.filter((capability) =>
       containsTerm(feature, CAPABILITY_KEYWORDS[capability]),
@@ -3526,11 +3619,12 @@ function matchCapabilities(feature: string): Capability[] {
   }
   // Profiles of the team, messages in a social network and the roles of a CMS need no accounts on the site.
   if (matched.has("user-accounts")) {
-    const shown = containsTerm(feature, STAFF_TERMS) || (PROFILES_OF.test(feature) && !containsTerm(feature, PROFILE_USE_TERMS));
+    const shown =
+      besideTerms(feature, MEMBER_PROFILE_TERMS, STAFF_TERMS) || (PROFILES_OF.test(feature) && !containsTerm(feature, PROFILE_USE_TERMS));
     const elsewhere = [
       ...(shown ? MEMBER_PROFILE_TERMS : []),
-      ...(containsTerm(feature, MESSAGE_NETWORKS) ? PRIVATE_MESSAGE_TERMS : []),
-      ...(matched.has("cms") ? ROLE_TERMS : []),
+      ...(besideTerms(feature, PRIVATE_MESSAGE_TERMS, MESSAGE_NETWORKS) ? PRIVATE_MESSAGE_TERMS : []),
+      ...(besideTerms(feature, ROLE_TERMS, CAPABILITY_KEYWORDS.cms) ? ROLE_TERMS : []),
     ];
     if (
       containsTerm(feature, elsewhere) &&
@@ -3538,22 +3632,23 @@ function matchCapabilities(feature: string): Capability[] {
     )
       matched.delete("user-accounts");
   }
+  const toSome = feature.replace(NOT_ONLY_FOR, " ");
+  if (FOR_REGISTERED.test(toSome)) matched.add("user-accounts");
+  else if (matched.has("user-accounts") && !containsTerm(toSome, CAPABILITY_KEYWORDS["user-accounts"])) matched.delete("user-accounts");
   // Access to a beach is paid at its gate, an agency writes "paid content" for others, a newspaper prints notices, and
   // clothes are no money.
   if (matched.has("payments")) {
     const elsewhere = [
-      ...(PAID_ENTRY.test(feature) && !HELD_ONLINE.test(feature) ? PAID_ENTRY_TERMS : []),
-      ...(containsTerm(feature, PAID_CONTENT_TERMS) && containsTerm(feature, AGENCY_TERMS) ? PAID_CONTENT_TERMS : []),
-      ...(containsTerm(feature, PAID_NOTICE_TERMS) && containsTerm(feature, PRINTED_TERMS) ? PAID_NOTICE_TERMS : []),
-      ...GOODS_GIVEN_TERMS,
+      ...(besideTerms(feature, PAID_CONTENT_TERMS, AGENCY_TERMS) ? PAID_CONTENT_TERMS : []),
+      ...(PRINTED.test(feature) && !containsTerm(beforeNegators(feature), ONLINE_CONTEXT) ? PAID_NOTICE_TERMS : []),
+      ...(containsTerm(beforeNegators(feature), MONEY_GIVEN_TERMS) ? [] : GOODS_GIVEN_TERMS),
     ];
-    if (containsTerm(feature, elsewhere) && !containsTerm(removeTerms(feature, elsewhere), CAPABILITY_KEYWORDS.payments)) matched.delete("payments");
+    if (!containsTerm(removeTerms(feature.replace(PAID_ENTRY, " "), elsewhere), CAPABILITY_KEYWORDS.payments)) matched.delete("payments");
   }
   // "Premium subscription pricing", "Cennik płatnego dostępu": a price list, as for memberships.
   if (
     matched.has("payments") &&
-    containsTerm(feature, PAID_ACCESS_TERMS) &&
-    containsTerm(feature, PRICE_LIST_TERMS) &&
+    pricesOf(feature, PAID_ACCESS, pricesBeside) &&
     !containsTerm(removeTerms(feature, PAID_ACCESS_TERMS), CAPABILITY_KEYWORDS.payments)
   ) {
     matched.delete("payments");
@@ -3660,17 +3755,22 @@ function matchCapabilities(feature: string): Capability[] {
   const paidMembership = PAID_MEMBERSHIP.test(beforeNegators(feature));
   const membership =
     (paidMembership || containsTerm(feature, MEMBERSHIP_TERMS)) &&
-    !containsTerm(feature, PRICE_LIST_TERMS) &&
+    !(paidMembership ? pricesOf(feature, PAID_MEMBERSHIP, pricesBeside) : containsTerm(feature, PRICE_LIST_TERMS)) &&
     !containsTerm(feature, SELL_VERBS) &&
     !matched.has("e-commerce") &&
-    // What is sold beside it, such as "paid content", does not make the membership a purchase.
-    !(matched.has("payments") && containsTerm(removeTerms(feature, PAID_ACCESS_TERMS), CAPABILITY_KEYWORDS.payments));
+    // A payment beside a plain "membership" may be all there is to it. "Paid membership" has members, however it is paid.
+    (paidMembership || !(matched.has("payments") && containsTerm(removeTerms(feature, PAID_ACCESS_TERMS), CAPABILITY_KEYWORDS.payments)));
   const signUpCovered =
     matched.has("newsletter") ||
     matched.has("booking") ||
     matched.has("user-accounts");
   if ((signUpWording || membership) && !signUpCovered) {
-    if (signUpWording && (containsTerm(feature, BOOKING_SIGN_UP_CONTEXT) || SIGN_UP_FOR_ACTIVITY.test(feature)))
+    if (
+      signUpWording &&
+      (containsTerm(withoutWatched(feature), BOOKING_SIGN_UP_CONTEXT) ||
+        // "Zapisz się na konsultację przez formularz" is that form. The contact form is planned anyway, so it stands beside the booking.
+        (SIGN_UP_FOR_ACTIVITY.test(feature) && (matched.has("contact-form") || !containsTerm(feature, FORM_TERMS))))
+    )
       matched.add("booking");
     else if (formContext) matched.add("contact-form");
     else {
@@ -3792,6 +3892,40 @@ function dedupeKey(feature: string): string {
     .trim();
 }
 
+/** A thing named beside a payment on site that says no more than how, how not or when to pay. */
+const HOW_PAID = new RegExp(
+  `^(?:(?:${[...NEGATORS].join("|")}|przy|podczas|przed|when|during|before|after) |${BEGINS_A_WAY}|${OR_WALLET}$)|${WAYS_TO_PAY.source}`,
+);
+/**
+ * True when a feature that is paid for on site also names a bespoke function ("Bike hire, pay at the shop", "Śledzenie naprawy i
+ * płatność w warsztacie"), so it is no page about paying. One word ("Parking i płatność na miejscu") and the delivery belong
+ * to that page, and a ticket to a sauna is what is paid there.
+ */
+const namesBesidePayment = (beside: readonly string[]): boolean =>
+  beside.some((item) => {
+    const named = item.replace(PAID_ENTRY, " ").trim();
+    return (
+      named.includes(" ") &&
+      !HOW_PAID.test(named) &&
+      !containsTerm(named, [...DELIVERY_TERMS, ...COLLECT_TERMS]) &&
+      normalizeFeatures([named]).some((feature) => feature.custom)
+    );
+  });
+
+/**
+ * True when the words before the first refusal name something of their own ("Bike hire, no online payment", "Śledzenie naprawy
+ * bez logowania"): it is wanted all the same. Before a refusal inside a sentence ("There is no blog yet") stands only its
+ * subject. The site itself, a time ("Na razie bez sklepu") and an order without an object are nothing of their own either.
+ */
+function namedBeforeRefusal(source: string): boolean {
+  const words = source.split(CLAUSE_BREAK).map(normalizeText).filter(Boolean).join(" | ").split(" ");
+  const at = words.findIndex((word, index) => NEGATORS.has(word) && !isFalseNegation(word, words[index + 1] ?? ""));
+  if (at < 1 || (words[at - 1] !== "|" && words[at] !== "without" && words[at] !== "bez")) return false;
+  const before = words.slice(0, at).join(" ").replace(/ \|$/, "");
+  if (!namesObject(before) || TRAILING_WORDS.test(before) || /(?<![a-z])(?:(?:web)?sites?|landing|witryn[a-z]*|stron[a-z]*)(?![a-z])/.test(before)) return false;
+  return normalizeFeatures([before]).some((feature) => feature.custom);
+}
+
 /**
  * Normalize the brief's free-text features. A feature may map to several capabilities; a feature
  * without capabilities is either a standard content page (`standardPage: true`, built by
@@ -3820,11 +3954,13 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
     const capabilities: Capability[] =
       languageCodes(source) !== undefined
         ? ["multilingual"]
-        : matchCapabilities(prepared.text).filter((capability) => !language || capability !== "multilingual");
+        : matchCapabilities(prepared.text, PRICES_BESIDE.test(source)).filter((capability) => !language || capability !== "multilingual");
     const refusedOnly = !prepared.onSitePayment && (prepared.negatedOnly || REFUSED_LOYALTY.test(prepared.text));
+    const besidePayment = capabilities.length === 0 && prepared.onSitePayment && namesBesidePayment(prepared.besidePayment);
     const standardPage =
       capabilities.length === 0 &&
       !refusedOnly &&
+      !besidePayment &&
       ((prepared.onSitePayment && !namesFunction(prepared.text)) ||
         isStandardPage(prepared.text) ||
         (!prepared.negated &&
@@ -3835,9 +3971,11 @@ export function normalizeFeatures(features: string[]): NormalizedFeature[] {
       !refusedOnly &&
       !REFUSED_VERSION.test(prepared.text) &&
       (!prepared.negated ||
+        besidePayment ||
         LOYALTY_PROGRAMME.test(prepared.text) ||
         containsTerm(prepared.text, CUSTOM_FUNCTIONALITY_TERMS) ||
-        namesPageFunction(prepared.text));
+        namesPageFunction(prepared.text) ||
+        (prepared.text !== "" && namedBeforeRefusal(source)));
     const excluded = capabilities.length === 0 && !standardPage && !custom;
     result.push(
       excluded

@@ -223,28 +223,41 @@
     unicode-bidi: plaintext;
   }
   /* Code is written from left to right in every language, also a line that begins with a word of another one. */
-  pre > code {
-    display: block;
+  pre:has(> code) {
     direction: ltr;
     unicode-bidi: isolate;
   }
-  /* A film grows and shrinks in its form. It is known by its address: a form, a map or a player for sound may fill the screen too,
-     and keeps the height that it was given. So does an upright film, in the two usual sizes of one from YouTube. */
+  /* A film grows and shrinks in its form. It is known by the address of its player at YouTube, Vimeo, Dailymotion or Loom: a form, a
+     map, a chat or a player for sound may fill the screen too, and keeps the height that it was given. So does an upright film, in
+     the two usual sizes of one from YouTube. A height in percent holds where the box around the film has a form of its own. */
   iframe {
     max-width: 100%;
   }
-  iframe:is([src*="youtube"], [src*="vimeo"]):not([width="315"][height="560"], [width="459"][height="816"]) {
+  iframe:is(
+    [src*="youtube.com/embed"],
+    [src*="youtube-nocookie.com/embed"],
+    [src*="player.vimeo.com"],
+    [src*="dailymotion.com"],
+    [src*="loom.com/embed"]
+  ):not([width="315"][height="560"], [width="459"][height="816"]) {
     width: 100%;
-    height: auto;
     aspect-ratio: var(--aspect-film);
+
+    /* In a grid the text itself can have a height, that of its row, which is no height for a film. */
+    &:not([height$="%"]),
+    .prose > & {
+      height: auto;
+    }
   }
   figcaption {
     margin-block-start: var(--spacing-2);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
   }
+  /* An editor can write a width of its own, wider than a phone, into the table. */
   table {
     width: 100%;
+    max-width: 100%;
   }
   th,
   td {
@@ -255,23 +268,27 @@
     vertical-align: top;
   }
   /* Two columns always fit a phone: each has room for a usual word, and a longer one, such as an address, breaks. */
-  :is(th, td) {
+  :is(th, td):first-child,
+  table:not(:has(tr > :nth-child(3))) :is(th, td) {
     min-width: var(--container-cell);
   }
-  /* With more of them a column is never narrower than its longest word. What a phone has no room for is scrolled in its box. */
-  table:has(tr > :nth-child(3)) {
-    :is(th, td) {
-      min-width: 0;
-      overflow-wrap: break-word;
-    }
-    @media (width < theme(--breakpoint-md)) {
+  /* More of them do not. There a column is never narrower than its longest word, and what has no room is scrolled in the box that
+     the table becomes, but not on paper, where nothing scrolls. The height that an editor wrote into a table is a least height, but
+     a box would hide the last rows below it. */
+  @media screen and (width < theme(--breakpoint-md)) {
+    table:has(tr > :nth-child(3)) {
       display: block;
+      height: auto !important;
       overflow-x: auto;
       font-size: var(--text-sm);
       line-height: var(--text-sm--line-height);
 
       :is(th, td) {
+        /* With a share, even a small one, the columns take all the room of the box. */
+        width: calc(100% / 24);
+        min-width: 0;
         padding-inline-end: var(--spacing-2);
+        overflow-wrap: break-word;
       }
     }
   }

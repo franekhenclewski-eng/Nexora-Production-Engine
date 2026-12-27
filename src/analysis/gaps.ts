@@ -1,7 +1,7 @@
 import { DOMAIN_NAME, type ProjectBrief } from "../brief/schema.js";
 import { DYNAMIC_CAPABILITIES, isDynamicProfile, mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES, serverNeeds } from "../knowledge/capabilities.js";
 import { hostRuns, KNOWN_HOSTS } from "../knowledge/hosting.js";
-import { handlesHealthData, isGoods, requirementTopics, topicText, type BusinessTexts } from "../knowledge/industries.js";
+import { handlesHealthData, isGoods, otherTopics, requirementTopics, topicText, type BusinessTexts } from "../knowledge/industries.js";
 import { nameReader } from "../knowledge/names.js";
 import { KNOWN_PLATFORMS, platformId, platformsIn, type KnownPlatform } from "../knowledge/platforms.js";
 import { BOOKING_PROVIDER_TERMS, PAYMENT_PROVIDER_TERMS, providerTermId } from "../knowledge/providers.js";
@@ -39,7 +39,7 @@ import {
 } from "../stack/select.js";
 import { clientHosting, siteHostOf } from "../stack/hosting.js";
 import { canonicalLocale, furtherLanguageFeatures, unplannedLanguages } from "./locale.js";
-import { featurePartsGap, notesGap, unlistedCapabilitiesGap } from "./unplanned.js";
+import { featurePartsGap, notesGap, silentReadingGaps, unlistedCapabilitiesGap } from "./unplanned.js";
 
 /**
  * Calendars and OTA listing channels (GF-0037). They hold the client's availability or sell stays on
@@ -562,39 +562,49 @@ export function statedProductCount(brief: ProjectBrief): number | undefined {
   return undefined;
 }
 
+/** Where visitors meet or vote: no capability brings it, whichever stands beside it ("Contact form and a forum"). */
+const MEETING_TERMS = ["forum*", "message board*", "voting", "glosowan*"];
 /** Wording of a feature that keeps data of many visitors, sends them news of it or shows it live: no static page does. */
 const SERVER_FEATURE_TERMS = [
+  ...MEETING_TERMS,
   ...["dashboard*", "admin panel*", "api", "real time*", "role based*", "audit log*", "saved search*", "user generated*"],
   ...["upload*", "posting", "post ad*", "post job*", "post listing*", "post offer*", "post comment*", "post question*", "post a", "post their", "post your"],
-  ...["add their", "add your", "list their", "alert*", "notification*", "message board*", "private messag*", "direct messag*"],
-  ...["forum*", "comments", "commenting", "voting"],
+  ...["add a", "add an", "add their", "add your", "list their", "alert*", "notification*", "private messag*", "direct messag*"],
+  ...["comments", "commenting", "realtime"],
   ...["kokpit*", "panel klient*", "panel uzytkownik*", "panel pracodawc*", "panel administr*", "panel zarzadz*", "czasie rzeczywistym"],
-  ...["wgrywan*", "wgraj*", "przesylan* plik*", "przeslij plik*", "dodawan*", "publikowan* ogloszen*", "powiadom*"],
-  ...["dodaj ogloszen*", "dodaj ofert*", "dodaj opini*", "dodaj komentarz*", "dodaj zdjec*", "dodaj wydarzen*", "dodaj swoj*"],
-  ...["komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "glosowan*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
+  ...["wgrywan*", "wgrani*", "wgraj*", "przesylan* plik*", "przeslani* plik*", "przeslij plik*", "dodaj", "dodawan*", "dodani*", "publikowan* ogloszen*", "powiadom*"],
+  ...["od czytelnik*", "od mieszkanc*", "od uzytkownik*", "komentarz*", "komentowan*", "prywatn* wiadomosc*", "wiadomosc* prywatn*", "dziennik* zdarzen*", "zapisane wyszukiwan*"],
 ];
 
 /**
  * The same words in what the client writes, such as the documentation of an API or a comment on a law, and in what it
- * sells or does elsewhere ("Dashboard cameras", "Fire alert service", "Posting workers abroad").
+ * sells or does elsewhere ("Dashboard cameras", "Fire alert service", "Posting workers abroad"). Only wordings that visitors
+ * hardly mean: a question too many costs less than a static site for "Job alert service" or "Comments by our members".
  */
 const NO_SERVER_FEATURE = [
   ...["api doc*", "api reference*", "api guide*", "dokumentacj* api", "dokumentacj* rest api"],
   ...["customer comments", "client comments", "expert comments", "comments from customers", "komentarz* klient*", "komentarz* ekspert*"],
-  ...["bible comments", "legal comments", "match comments", "comments on the law", "comments on the act", "comments on the gospel", "comments by the", "comments by our"],
-  ...["prawn*", "sportow*", "biblijn*", "polityczn*", "gospodarcz*"].map((kind) => `komentarz* ${kind}`),
-  ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "przepis*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
+  ...["bible comments", "comments on the law", "comments on the act", "comments on the gospel", "comments by the coach*", "comments by the editor*"],
+  ...["ewangel*", "biblii", "czytan*", "ustaw*", "kodeks*", "orzecz*", "wyrok*"].map((text) => `komentarz* do ${text}`),
   ...["api development", "api integration service*", "programowan* api", "tworzen* api", "dashboard camera*", "dashboard repair*", "dashboard design*", "dashboard installation*", "car dashboard*", "installation of dashboard*", "kokpit* samochod*"],
-  ...["fire alert*", "alert system*", "alert service*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
-  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "economic forum*", "forum gospodarcz*", "role based training*"],
+  ...["fire alert*", "alert system* installation*", "installation of alert system*", "posting worker*", "posting of worker*", "real time pcr", "dodawan* rusztowan*", "upload speed*"],
+  ...["voting location*", "voting station*", "voting result*", "wyniki glosowan*", "forum romanum", "role based training*"],
 ];
 
+/** Capabilities that show content only. Of the others a form or a newsletter sends notifications, and a CMS has a panel. */
+const SHOWING_CAPABILITIES: readonly Capability[] = ["blog", "gallery", "maps", "file-downloads", "search"];
+
 /**
- * Gap for a static site with a custom feature that sounds like an application (SERVER_FEATURE_TERMS): no rule plans a server
- * for a feature it does not know, and a plan that is silent about it would be taken for settled.
+ * Gap for a static site with a feature that sounds like an application (SERVER_FEATURE_TERMS), custom or beside a capability
+ * that only shows content ("Gallery where guests upload photos"): no rule plans a server for it, and a plan that is silent
+ * about it would be taken for settled.
  */
 function serverNeedGap(brief: ProjectBrief, profile: ProjectProfile, features: readonly NormalizedFeature[]): RequirementGap | undefined {
-  const asking = features.filter((feature) => feature.custom && containsTerm(removeTerms(withoutRefusals(feature.source), NO_SERVER_FEATURE), SERVER_FEATURE_TERMS));
+  const asking = features.filter(({ source, custom, standardPage, excluded, capabilities }) => {
+    if (standardPage || excluded) return false;
+    const terms = custom || capabilities.some((capability) => SHOWING_CAPABILITIES.includes(capability)) ? SERVER_FEATURE_TERMS : MEETING_TERMS;
+    return containsTerm(removeTerms(withoutRefusals(source), NO_SERVER_FEATURE), terms);
+  });
   if (asking.length === 0 || selectStack(brief, profile).runtime !== "static") return undefined;
   const list = asking.map((feature) => `"${feature.source}"`).join(", ");
   return {
@@ -641,11 +651,23 @@ const businessTexts = ({ business, project, audience }: ProjectBrief): BusinessT
   audience: audience.primary,
 });
 
-/** The topics that the client's trade puts on the table (src/knowledge/industries.ts). It names them and states no rule. */
-function industryGap(brief: ProjectBrief): RequirementGap | undefined {
-  const topics = requirementTopics(businessTexts(brief));
-  if (topics.length === 0) return undefined;
-  return {
+/** The topics that the client's trade puts on the table (src/knowledge/industries.ts), and the others. It names them and states no rule. */
+function industryGaps(brief: ProjectBrief): RequirementGap[] {
+  const texts = businessTexts(brief);
+  const topics = requirementTopics(texts);
+  const others = [...otherTopics(topics), ...(handlesHealthData(texts) ? [] : ["data about health"])];
+  // The table of trades is closed and a brief is free text: what was not read there has to be visible, too.
+  const unread: RequirementGap = {
+    id: "industry-topics-unread",
+    field: "business.industry",
+    severity: "optional",
+    question: `NEXORA read none of these in the brief. Does one of them apply to the client after all: ${others.join("; ")}?`,
+    assumption:
+      `The plan takes it that the client has nothing to do with: ${others.join("; ")}. If one applies, business.industry or project.purpose has to name it, ` +
+      "because it changes what the website may publish, sell and collect.",
+  };
+  if (topics.length === 0) return [unread];
+  const read: RequirementGap = {
     id: "industry-requirements",
     field: "business.industry",
     severity: "important",
@@ -654,6 +676,7 @@ function industryGap(brief: ProjectBrief): RequirementGap | undefined {
       "The brief points to a trade that may have rules of its own; NEXORA names the topics and does not say what applies. Until the client or their lawyer confirms them, the website " +
       `${topics.some(isGoods) ? "puts none of these goods on sale and " : ""}publishes no picture of a child, no legal text and no claim of compliance.`,
   };
+  return [read, unread];
 }
 
 /** Options of {@link analyzeGaps}. */
@@ -1440,8 +1463,7 @@ export function analyzeGaps(
     });
   }
 
-  const industry = industryGap(brief);
-  if (industry) gaps.push(industry);
+  gaps.push(...industryGaps(brief));
 
   const processesPersonalData = PERSONAL_DATA_CAPABILITIES.some(has);
   const collecting = features.filter(mayCollectPersonalData);
@@ -1513,6 +1535,7 @@ export function analyzeGaps(
 
   const featureParts = featurePartsGap(features);
   if (featureParts) gaps.push(featureParts);
+  gaps.push(...silentReadingGaps(profile, features, unlisted?.capabilities ?? []));
 
   const notes = notesGap(brief, profile, unlisted?.capabilities ?? []);
   if (notes) gaps.push(notes);

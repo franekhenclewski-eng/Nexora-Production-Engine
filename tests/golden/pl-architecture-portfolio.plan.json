@@ -174,6 +174,13 @@
       "severity": "optional",
       "question": "Is there a fixed launch date or deadline?",
       "assumption": "No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client."
+    },
+    {
+      "id": "industry-topics-unread",
+      "field": "business.industry",
+      "severity": "optional",
+      "question": "NEXORA read none of these in the brief. Does one of them apply to the client after all: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a public body; children and pupils; belief, politics or union membership; food; data about health?",
+      "assumption": "The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a public body; children and pupils; belief, politics or union membership; food; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect."
     }
   ],
   "assumptions": [
@@ -186,6 +193,7 @@
     "project-type: Project is planned as a portfolio (inferred: Project name or purpose mentions a portfolio.)",
     "locales: Website language(s): pl (first is primary), inferred from the brief.",
     "deadline: No fixed deadline: the work follows the workflow order of the plan, and dates are agreed with the client.",
+    "industry-topics-unread: The plan takes it that the client has nothing to do with: alcohol; tobacco and nicotine; medicines, supplements and medical products; weapons and other dangerous goods; gambling; content or goods for adults; a public body; children and pupils; belief, politics or union membership; food; data about health. If one applies, business.industry or project.purpose has to name it, because it changes what the website may publish, sell and collect.",
     "stack: the preferred stack from the brief (SvelteKit) overrides the rule-based recommendation; NEXORA assumes it is a firm client requirement.",
     "stack: Sanity is required by constraints.mustUse and replaces the rule-based CMS (Git-based CMS (Decap CMS / Keystatic) — free); headless use or a theme is decided in the architecture workflow."
   ],
