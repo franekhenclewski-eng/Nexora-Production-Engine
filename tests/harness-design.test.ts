@@ -21,7 +21,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
   /**
    * Every page shows the same mistake; "/second" one more, and it is left once while it is read; "/gone" loses its tab. Of
    * "/unstyled" a stylesheet is missing; "/broken" is answered with an error, and "/unknown" is the page for unknown addresses.
-   * A rule on every page uses two variables; only "/second" declares one of them.
+   * A rule on every page uses two variables; only "/second" declares one of them, and gives the site its address.
    */
   const PLAYWRIGHT = `
     export const seen = { asked: {}, tokens: [], reset: "", closed: 0 };
@@ -46,7 +46,12 @@ describe("the check of the design", { timeout: 60_000 }, () => {
           if (page === "/gone") closed = true;
           if (page === "/gone" || (page === "/second" && seen.asked[page] === 1)) throw new Error("left");
           const undeclared = [["--late", "--late is declared nowhere"], ["--never", "--never is declared nowhere"]];
-          return page === "/second" ? { findings: ["everywhere", "only here"], declared: ["--late"], undeclared: undeclared.slice(1) } : { findings: ["everywhere"], declared: [], undeclared };
+          const styles = [
+            [".a:hover", 'background: url("https://cdn.example/a.png"), url(//cdn.example/b.png), image-set("https://cdn.example/c.png" 1x)', "http://127.0.0.1/x/a.css"],
+            [".b", 'background: url("c.png"), url("http://127.0.0.1/d.png"), url(#e), url("https://site.example/f.png"), url("data:,http://g.example"); content: "url(https://h.example/)"', "http://127.0.0.1/x/a.css"],
+            ["<i> style", 'filter: url(#e), url(i.svg)', "https://base.example/"],
+          ];
+          return page === "/second" ? { findings: ["everywhere", "only here"], declared: ["--late", "https://site.example"], undeclared: undeclared.slice(1), styles } : { findings: ["everywhere"], declared: [], undeclared, styles };
         },
       };
     };
@@ -60,7 +65,7 @@ describe("the check of the design", { timeout: 60_000 }, () => {
     process.exit();`;
   const check = (tokens: string, brand: string): { findings: unknown; tokens: unknown; asked: unknown; reset: unknown; closed: unknown } => {
     for (const name of ["harness", "src/design", "node_modules/playwright-core", "node_modules/tailwindcss"]) mkdirSync(join(folder, name), { recursive: true });
-    for (const name of ["design", "responsive", "catalogue"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
+    for (const name of ["design", "responsive", "catalogue", "links", "pages"]) cpSync(`templates/common/harness/${name}.ts`, join(folder, `harness/${name}.ts`));
     const files = {
       "package.json": `{ "type": "module" }`,
       "node_modules/playwright-core/package.json": `{ "type": "module", "exports": "./index.js" }`,
@@ -79,10 +84,20 @@ describe("the check of the design", { timeout: 60_000 }, () => {
 
   it("reports a mistake once, with the first page that shows it, and a page that cannot be read", () => {
     const { findings, asked, closed } = check("@theme { --spacing-4: 1rem; }", "");
-    expect(findings).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)", "/unstyled: stylesheet /missing-stylesheet :: cannot be read: status 404; correct its address", "/broken: the page :: could not be read (Error: status 500)", "/first: --never is declared nowhere"]);
+    const own = (findings as string[]).filter((finding) => !finding.includes("asks another server"));
+    expect(own).toEqual(["/first: everywhere", "/second: only here", "/gone: the page :: could not be read (Error: left)", "/unstyled: stylesheet /missing-stylesheet :: cannot be read: status 404; correct its address", "/broken: the page :: could not be read (Error: status 500)", "/first: --never is declared nowhere"]);
     // A page that was left while it was read is read again, but no closed tab is asked, and no page that is an error.
     expect(asked).toEqual({ "/first": 1, "/second": 2, "/gone": 1, "/unstyled": 1, "/unknown": 1 });
     expect(closed).toBe(6);
+  });
+
+  it("reports each file of another server that a style names, and none of the site, whatever its address is written like", () => {
+    const { findings } = check("@theme { --spacing-4: 1rem; }", "");
+    const foreign = (findings as string[]).filter((finding) => finding.includes("asks another server")).map((finding) => finding.split(" :: ")[0]);
+    expect(foreign).toEqual([
+      ...["https://cdn.example/a.png", "http://cdn.example/b.png", "https://cdn.example/c.png"].map((address) => `/first: .a:hover asks another server for ${address}`),
+      "/first: <i> style asks another server for https://base.example/i.svg",
+    ]);
   });
 
   it("compares with the values of both files, without what is only in a comment", () => {

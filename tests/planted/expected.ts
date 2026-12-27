@@ -10,6 +10,7 @@ const WIDTH = "is no breakpoint";
 const TEXT = "too low to read";
 const BOX = "too low to see";
 const BROWSER = "the browser chooses it";
+const FOREIGN = "keep the file in the project";
 
 /**
  * What the check has to report about the planted mistakes, each exactly once, and nothing else: a part of what stands before
@@ -60,6 +61,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".brightness-125 ", VALUE],
   // In a state, and at a width
   [".hover:p-[19px]:hover ", VALUE],
+  [".hover:bg-[url(https://example.com/class.png)]:hover asks another server for https://example.com/class.png", FOREIGN],
   ["713px", WIDTH],
   ["333px", WIDTH],
   // Tokens
@@ -118,6 +120,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   // Attributes
   ["<i> style { padding: 21px }", VALUE],
   ["<i> style { background: url() orchid }", VALUE],
+  ["<i> style asks another server for https://example.com/style.svg", FOREIGN],
   ["<path> { fill: #fe0506 }", VALUE],
   ["<path> { stroke: tomato }", VALUE],
   ["<text> { font-size: 13 }", VALUE],
@@ -193,6 +196,11 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   [".in-sides-of-lines { border-block-end-width: thick }", VALUE],
   [".in-sides-of-lines { outline-width: medium }", VALUE],
   [".in-sides-of-lines { column-rule-width: thin }", VALUE],
+  [".in-state:hover asks another server for https://example.com/state.png", FOREIGN],
+  [".in-set asks another server for https://example.com/set.png", FOREIGN],
+  [".in-file asks another server for http://example.com/file.png", FOREIGN],
+  ["@font-face asks another server for https://example.com/font.woff2", FOREIGN],
+  [".in-foreign-print asks another server for https://example.com/print.png", FOREIGN],
   [".in-forms { aspect-ratio: ", VALUE],
   ["&:hover { aspect-ratio: ", VALUE],
   ...["border-block-end", "outline-width", "column-rule", "text-decoration-thickness", "box-shadow"].map((property) => [`.in-thin-lines { ${property}: `, "1px is not"] as const),

@@ -64,9 +64,10 @@ export async function serveCatalogue(context: BrowserContext, origin: string, pa
 
 /**
  * Notes each address of another server that the catalogue asks for, with the first of its pages that does. Nothing for another
- * page: that one can need a map or a film. Call it before the tab opens the page. It does not see what is asked for only in a
- * state such as hover, nor a script: the catalogue refuses each one before it is asked for, also those of the start page. That
- * policy does not reach into a frame with a page of the site: a script and a late picture there are not noted.
+ * page: that one can need a map or a film. Call it before the tab opens the page. It does not see what a style asks for only in a
+ * state such as hover, which the check "design" reports, nor a script: the catalogue refuses each one before it is asked for,
+ * also those of the start page. That policy does not reach into a frame with a page of the site: a script and a late picture
+ * there are not noted.
  */
 export function noteForeign(tab: Page, url: string, foreign: Map<string, string>): void {
   const { origin, pathname } = new URL(url);
