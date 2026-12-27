@@ -104,8 +104,8 @@ sessions of a user on one computer know of each other through notes in `~/.cache
 - **While they run:** the operating system moves the power at every moment. Where all want the same cores, `high` gets about
   three times the time of `normal` and nine times that of `low`; what nobody else wants is free for each. On Linux this also holds
   between sessions, where the usual priority of a program alone has no effect; a program that the script starts in a session of
-  its own gets the priority a few seconds later. On Windows the more important task has the core and the other one what is left. A
-  script that has started keeps its number of workers.
+  its own gets the priority a few seconds later, unless that session has a lower one already. On Windows the more important task has
+  the core and the other one what is left. A script that has started keeps its number of workers.
 - **Memory** cannot be taken back, so a task of any priority waits until there is enough, or starts with fewer cores, and nobody
   behind it in the order overtakes. After five minutes it starts with one core all the same when no other task runs whose end
   could make room.
