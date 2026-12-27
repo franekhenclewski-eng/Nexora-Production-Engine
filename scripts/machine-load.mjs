@@ -61,8 +61,12 @@ export function cpuShare(before, after) {
   return all > 0 ? Math.min(1, Math.max(0, 1 - idle / all)) : null;
 }
 
-/** A container that may use two of 64 cores is full when its programs use both, though the machine has hardly anything to do. */
-export const allowedShare = (share, { cores, coresAllowed, used }) => (share === null || coresAllowed >= cores ? share : Math.max(share, Math.min(1, used / coresAllowed)));
+/**
+ * A container that may use two of 64 cores is full when its programs use both, though the machine has hardly anything to do.
+ * `used` misses a program that has ended meanwhile; `stopped`, the share of the time slices in which the system held the
+ * container back, does not.
+ */
+export const allowedShare = (share, { cores, coresAllowed, used, stopped }) => (share === null || coresAllowed >= cores ? share : Math.max(share, Math.min(1, used / coresAllowed), stopped));
 
 /** The share of the memory that `memory_pressure -Q` of macOS calls free: also what programs use and macOS could still move away. */
 export function macFreeShare(output) {
@@ -141,14 +145,27 @@ function textOf(path) {
   }
 }
 
-/** The memory.stat of the cgroup this process is in: version 1 or 2, or the group a container sees as the first one. */
-function memoryStat() {
-  const [, first] = /^\d+:memory:(.*)$/m.exec(textOf("/proc/self/cgroup")) ?? [];
-  const [, second] = /^0::(.*)$/m.exec(textOf("/proc/self/cgroup")) ?? [];
-  const root = "/sys/fs/cgroup";
-  const paths = first === undefined ? [`${root}${second ?? ""}/memory.stat`, `${root}/memory.stat`] : [`${root}/memory${first}/memory.stat`, `${root}/memory/memory.stat`];
-  return paths.map(textOf).find((text) => text !== "") ?? "";
+/**
+ * The folders of the cgroup this process is in and of those above it, for one controller of version 1 or for version 2. The system
+ * says where they are: version 1 may keep several controllers in one place ("cpu,cpuacct"). A container may name a group that it
+ * cannot see; then only the last folder exists.
+ */
+function groupFolders(controller, read = textOf) {
+  const [groups, mounts] = [read("/proc/self/cgroup"), read("/proc/self/mountinfo")];
+  const versions = [
+    [new RegExp(`^\\d+:(?:[^:]*,)?${controller}(?:,[^:]*)?:(.*)$`, "m"), `cgroup \\S+ (?:\\S*,)?${controller}(?:,\\S*)?`, `/sys/fs/cgroup/${controller}`],
+    [/^0::(.*)$/m, "cgroup2 .*", "/sys/fs/cgroup"],
+  ];
+  return versions.flatMap(([line, kind, usual]) => {
+    const names = line.exec(groups)?.[1].split("/").filter((name) => name !== "");
+    if (names === undefined) return [];
+    const root = new RegExp(`^(?:\\S+ ){4}(\\S+) .* - ${kind}$`, "m").exec(mounts)?.[1] ?? usual;
+    return [...names, ""].map((_, up) => [root, ...names.slice(0, names.length - up)].join("/"));
+  });
 }
+
+/** The memory.stat of the cgroup this process is in, or of the first one above it that it can see. */
+const memoryStat = () => groupFolders("memory").map((folder) => textOf(`${folder}/memory.stat`)).find((text) => text !== "") ?? "";
 
 async function memoryNow() {
   const totalBytes = os.totalmem();
@@ -179,21 +196,26 @@ export function allowedCores(cores, read = textOf) {
   const list = /^Cpus_allowed_list:\s*(\S+)$/m.exec(read("/proc/self/status"))?.[1];
   const ranges = list?.split(",").map((range) => range.split("-").map(Number));
   let allowed = Math.min(cores, ranges?.reduce((sum, [first, last = first]) => sum + last - first + 1, 0) ?? os.availableParallelism());
-  const groups = read("/proc/self/cgroup");
-  const [, first] = /^\d+:(?:[^:]*,)?cpu(?:,[^:]*)?:(.*)$/m.exec(groups) ?? [];
-  const [, second] = /^0::(.*)$/m.exec(groups) ?? [];
-  // Each group above this one may have a quota, too. A container may name a group that it cannot see: then only the top is left.
-  for (const [root, path] of [["/sys/fs/cgroup/cpu", first], ["/sys/fs/cgroup", second]]) {
-    const names = path?.split("/").filter((name) => name !== "") ?? [];
-    for (let depth = path === undefined ? -1 : names.length; depth >= 0; depth -= 1) {
-      const folder = [root, ...names.slice(0, depth)].join("/");
-      const [quota, period] = (read(`${folder}/cpu.max`) || `${read(`${folder}/cpu.cfs_quota_us`)} ${read(`${folder}/cpu.cfs_period_us`)}`).trim().split(/\s+/).map(Number);
-      // No quota is "max" in version 2 and -1 in version 1.
-      if (quota > 0 && period > 0) allowed = Math.min(allowed, quota / period);
-    }
+  // Each group above this one may have a quota, too.
+  for (const folder of groupFolders("cpu", read)) {
+    const [quota, period] = (read(`${folder}/cpu.max`) || `${read(`${folder}/cpu.cfs_quota_us`)} ${read(`${folder}/cpu.cfs_period_us`)}`).trim().split(/\s+/).map(Number);
+    // No quota is "max" in version 2 and -1 in version 1.
+    if (quota > 0 && period > 0) allowed = Math.min(allowed, quota / period);
   }
   return allowed;
 }
+
+/** The time slices of each group with a quota so far, and those in which it had used the quota up. */
+export const quotaSlices = (read = textOf) =>
+  groupFolders("cpu", read).map((folder) => {
+    const stat = read(`${folder}/cpu.stat`);
+    const value = (name) => Number(new RegExp(`^${name} (\\d+)$`, "m").exec(stat)?.[1] ?? 0);
+    return { all: value("nr_periods"), stopped: value("nr_throttled") };
+  });
+
+/** The largest share of the slices between two quotaSlices() in which one of the groups was held back, 0 to 1. */
+export const stoppedShare = (before, after) =>
+  Math.max(0, ...after.map(({ all, stopped }, index) => (all > before[index]?.all ? (stopped - before[index].stopped) / (all - before[index].all) : 0)));
 
 /**
  * Seconds of processor time that each process of Linux has used, and when it began, which tells it from a later one with the
@@ -217,7 +239,7 @@ export const coresUsed = (before, after, sampleSeconds) =>
 /** One measurement, which takes a little more than `sampleMs`. */
 export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
   const windows = process.platform === "win32";
-  const [started, usedBefore, before] = [Date.now(), secondsUsed(), coreTimes(textOf("/proc/stat"))];
+  const [started, slices, usedBefore, before] = [Date.now(), quotaSlices(), secondsUsed(), coreTimes(textOf("/proc/stat"))];
   await delay(sampleMs);
   const [after, usedAfter, seconds] = [coreTimes(textOf("/proc/stat")), secondsUsed(), (Date.now() - started) / 1000];
   const used = coresUsed(usedBefore, usedAfter, seconds);
@@ -229,7 +251,12 @@ export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
     platform: process.platform,
     cores,
     coresAllowed,
-    cpu: allowedShare(cpuShare(before, after), { cores, coresAllowed, used: [...used.values()].reduce((sum, one) => sum + one, 0) }),
+    cpu: allowedShare(cpuShare(before, after), {
+      cores,
+      coresAllowed,
+      used: [...used.values()].reduce((sum, one) => sum + one, 0),
+      stopped: stoppedShare(slices, quotaSlices()),
+    }),
     load: windows ? null : os.loadavg()[0],
     memory: await memoryNow(),
     disk: diskNow(folder),

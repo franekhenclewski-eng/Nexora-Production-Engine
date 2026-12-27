@@ -34,6 +34,10 @@ interface Measurement extends State {
   programs: Program[];
 }
 type Cpus = { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
+interface Slices {
+  all: number;
+  stopped: number;
+}
 interface Used {
   seconds: number;
   began: string;
@@ -41,7 +45,9 @@ interface Used {
 interface Module {
   coreTimes(stat: string): Cpus;
   cpuShare(before: Cpus, after: Cpus): number | null;
-  allowedShare(share: number | null, session: { cores: number; coresAllowed: number; used: number }): number | null;
+  allowedShare(share: number | null, session: { cores: number; coresAllowed: number; used: number; stopped: number }): number | null;
+  quotaSlices(read: (path: string) => string): Slices[];
+  stoppedShare(before: Slices[], after: Slices[]): number;
   macFreeShare(output: string): number | undefined;
   macPressure(output: string): Level | undefined;
   cachedBytes(stat: string): number;
@@ -53,7 +59,7 @@ interface Module {
   reportLine(now: Measurement): string;
   parseArguments(args: string[]): { watch: number | undefined; json: boolean } | undefined;
 }
-const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, allowedCores, coresUsed, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
+const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, allowedCores, quotaSlices, stoppedShare, coresUsed, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
 
 const GIB = 1024 ** 3;
 const calm: State = { cores: 4, coresAllowed: 4, cpu: 0.2, load: 1, memory: { totalBytes: 16 * GIB, freeBytes: 10 * GIB }, disk: { totalBytes: 200 * GIB, freeBytes: 50 * GIB } };
@@ -79,12 +85,14 @@ describe("the measurement", () => {
   });
 
   it("takes a session that may use a part of the cores for full when it uses that part", () => {
-    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 1.9 })).toBe(0.95);
-    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 2.4 })).toBe(1);
+    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 1.9, stopped: 0 })).toBe(0.95);
+    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 2.4, stopped: 0.5 })).toBe(1);
     // The whole machine is full: then its part is, too.
-    expect(allowedShare(0.98, { cores: 64, coresAllowed: 2, used: 0.1 })).toBe(0.98);
-    expect(allowedShare(0.5, { cores: 4, coresAllowed: 4, used: 3 })).toBe(0.5);
-    expect(allowedShare(null, { cores: 4, coresAllowed: 2, used: 1 })).toBeNull();
+    expect(allowedShare(0.98, { cores: 64, coresAllowed: 2, used: 0.1, stopped: 0 })).toBe(0.98);
+    expect(allowedShare(0.5, { cores: 4, coresAllowed: 4, used: 3, stopped: 0 })).toBe(0.5);
+    expect(allowedShare(null, { cores: 4, coresAllowed: 2, used: 1, stopped: 0 })).toBeNull();
+    // Its programs have ended meanwhile, but the system had to hold them back.
+    expect(allowedShare(0.03, { cores: 64, coresAllowed: 2, used: 0.2, stopped: 0.95 })).toBe(0.95);
   });
 
   it("knows what each process used in between, also one that got the number of another", () => {
@@ -101,12 +109,30 @@ describe("the measurement", () => {
     ["a quota in version 2", 1.5, { "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "150000 100000\n" }],
     ["a quota in version 1, next to an empty version 2", 2, { "/proc/self/cgroup": "3:cpuset:/\n1:cpu:/a\n0::/\n", "/sys/fs/cgroup/cpu/a/cpu.cfs_quota_us": "200000\n", "/sys/fs/cgroup/cpu/a/cpu.cfs_period_us": "100000\n" }],
     ["a quota of a group that the container cannot see by its name", 0.5, { "/proc/self/cgroup": "4:cpu,cpuacct:/docker/1f\n", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us": "50000\n", "/sys/fs/cgroup/cpu/cpu.cfs_period_us": "100000\n" }],
+    ["a quota where version 1 keeps two controllers in one place", 1, {
+      "/proc/self/cgroup": "5:cpuset:/\n4:cpu,cpuacct:/a\n",
+      "/proc/self/mountinfo": "30 25 0:26 / /sys/fs/cgroup/cpuset rw,nosuid shared:9 - cgroup cgroup rw,cpuset\n31 25 0:27 / /sys/fs/cgroup/cpu,cpuacct rw,nosuid shared:10 - cgroup cgroup rw,cpu,cpuacct\n",
+      "/sys/fs/cgroup/cpu,cpuacct/a/cpu.cfs_quota_us": "100000\n",
+      "/sys/fs/cgroup/cpu,cpuacct/a/cpu.cfs_period_us": "100000\n",
+    }],
+    ["a quota in version 2 at another place", 2, { "/proc/self/cgroup": "0::/a\n", "/proc/self/mountinfo": "29 25 0:25 / /sys/fs/cgroup/unified rw - cgroup2 cgroup2 rw,nsdelegate\n", "/sys/fs/cgroup/unified/a/cpu.max": "200000 100000\n" }],
     ["the smallest quota of the groups above", 3, { "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/cpu.max": "800000 100000\n", "/sys/fs/cgroup/a/cpu.max": "300000 100000\n" }],
     ["the cores it may run on", 5, { "/proc/self/status": "Cpus_allowed:\tff\nCpus_allowed_list:\t0-3,8\n" }],
     ["more cores than there are", 64, { "/proc/self/status": "Cpus_allowed_list:\t0-127\n" }],
     ["fewer cores than the quota", 2, { "/proc/self/status": "Cpus_allowed_list:\t0-1\n", "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "400000 100000\n" }],
   ])("knows how many cores the session may use: %s", (_, expected, files) => {
     expect(allowedCores(64, (path) => files[path] ?? (path === "/proc/self/status" ? "Cpus_allowed_list:\t0-63\n" : ""))).toBe(expected);
+  });
+
+  it("knows how often the system held the container back because its quota was used up", () => {
+    const stat = (periods: number, throttled: number): string => `usage_usec 5\nnr_periods ${periods}\nnr_throttled ${throttled}\nthrottled_usec 9\n`;
+    const slices = (own: string, above: string): Slices[] =>
+      quotaSlices((path) => ({ "/proc/self/cgroup": "0::/a\n", "/sys/fs/cgroup/a/cpu.stat": own, "/sys/fs/cgroup/cpu.stat": above })[path] ?? "");
+    expect(slices(stat(100, 7), "")).toEqual([{ all: 100, stopped: 7 }, { all: 0, stopped: 0 }]);
+    expect(stoppedShare(slices(stat(100, 7), stat(50, 0)), slices(stat(110, 16), stat(60, 1)))).toBe(0.9);
+    // Nothing ran in between, there is no quota, or there are no groups at all.
+    expect(stoppedShare(slices(stat(100, 7), ""), slices(stat(100, 7), ""))).toBe(0);
+    expect(stoppedShare([], [])).toBe(0);
   });
 
   it("reads the free memory of macOS, and says when it cannot", () => {
