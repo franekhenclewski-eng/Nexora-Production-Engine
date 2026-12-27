@@ -220,19 +220,289 @@ describe("a feature that names a capability and something else (NX-AUD-083)", ()
     expect(ask(feature)).toBeUndefined();
   });
 
-  // A documented limit (PART-II.md, NX-AUD-083): a rule that changes it changes the documents too.
+  // Bespoke functions and usual pages that no workflow of the capability builds, in several trades and in both languages.
+  it.each<[string, string[]]>([
+    ["Online shop with an AI assistant", ["AI assistant"]],
+    ["Customer accounts with a dashboard", ["dashboard"]],
+    ["Blog and loyalty programme", ["loyalty programme"]],
+    ["Newsletter and job board", ["job board"]],
+    ["Blog, regulamin", ["regulamin"]],
+    ["Newsletter, terms and conditions", ["terms and conditions"]],
+    ["Blog, godziny otwarcia", ["godziny otwarcia"]],
+    ["Blog, weather widget", ["weather widget"]],
+    // Assistants and chatbots.
+    ["Room booking with an AI concierge", ["AI concierge"]],
+    ["Gallery, virtual assistant", ["virtual assistant"]],
+    ["Online shop with an AI chatbot", ["AI chatbot"]],
+    ["Sklep internetowy z asystentem AI", ["asystentem AI"]],
+    ["Rezerwacja wizyt z wirtualnym asystentem", ["wirtualnym asystentem"]],
+    ["Rejestracja pacjentów z asystentem opartym na AI", ["asystentem opartym na AI"]],
+    ["Blog i chatbot AI", ["chatbot AI"]],
+    ["Sklep z winem, doradca AI", ["doradca AI"]],
+    // Dashboards and panels.
+    ["Online booking and a sales dashboard for the owner", ["sales dashboard for the owner"]],
+    ["Contact form, supplier panel", ["supplier panel"]],
+    ["Konta klientów z panelem", ["panelem"]],
+    ["Newsletter i panel partnera", ["panel partnera"]],
+    ["Sklep z panelem klienta", ["panelem klienta"]],
+    ["Event registration, vendor portal", ["vendor portal"]],
+    ["Rezerwacja sali, portal dla rodziców", ["portal dla rodziców"]],
+    ["Newsletter i dashboard właściciela", ["dashboard właściciela"]],
+    ["Rezerwacja sal z dashboardem", ["dashboardem"]],
+    // Loyalty.
+    ["Table booking with loyalty points", ["loyalty points"]],
+    ["Online shop, rewards programme and newsletter", ["rewards programme"]],
+    ["Online shop loyalty programme", ["loyalty programme"]],
+    ["Sklep internetowy z programem lojalnościowym", ["programem lojalnościowym"]],
+    ["Rezerwacja wizyt i karta stałego klienta", ["karta stałego klienta"]],
+    ["Blog, a także program lojalnościowy dla gości hotelu", ["program lojalnościowy dla gości hotelu"]],
+    ["Blog o winie i program lojalnościowy", ["program lojalnościowy"]],
+    ["Loyalty programme with customer accounts", ["Loyalty programme"]],
+    ["Sklep, klub lojalnościowy dla stałych gości", ["klub lojalnościowy dla stałych gości"]],
+    // Jobs.
+    ["Blog with a careers portal", ["careers portal"]],
+    ["Newsletter i portal z ofertami pracy", ["portal z ofertami pracy"]],
+    ["Blog, giełda pracy", ["giełda pracy"]],
+    ["Galeria i oferty pracy", ["oferty pracy"]],
+    // Widgets, and what else is a thing of its own in a list.
+    ["Photo gallery with a currency widget", ["currency widget"]],
+    ["Blog z widgetem pogodowym", ["widgetem pogodowym"]],
+    ["Online shop and mobile app", ["mobile app"]],
+    ["Blog i forum", ["forum"]],
+    // Legal texts.
+    ["Photo gallery, privacy policy", ["privacy policy"]],
+    ["Online shop with terms and conditions", ["terms and conditions"]],
+    ["Booking for guests, terms of service", ["terms of service"]],
+    ["Sklep internetowy, regulamin sklepu i polityka prywatności", ["regulamin sklepu"]],
+    ["Rezerwacja noclegów z regulaminem", ["regulaminem"]],
+    ["Regulamin / polityka prywatności / blog", ["Regulamin", "polityka prywatności"]],
+    // Opening hours, contact details, delivery and returns.
+    ["Photo gallery with opening hours", ["opening hours"]],
+    ["Rezerwacja stolika, godziny otwarcia", ["godziny otwarcia"]],
+    ["Galeria z godzinami otwarcia", ["godzinami otwarcia"]],
+    ["Blog, contact details", ["contact details"]],
+    ["Newsletter i dane kontaktowe", ["dane kontaktowe"]],
+    ["Blog, delivery and returns", ["delivery and returns"]],
+    ["Galeria, dostawa i zwroty", ["dostawa i zwroty"]],
+    ["Blog, address and phone number", ["address and phone number"]],
+    ["Galeria, adres i telefon", ["adres i telefon"]],
+    ["Blog, sposoby dostawy", ["sposoby dostawy"]],
+    // Everyday names of the same things.
+    ["Online shop with an artificial intelligence assistant", ["artificial intelligence assistant"]],
+    ["Online shop with an assistant powered by AI", ["assistant powered by AI"]],
+    ["Booking with an AI receptionist", ["AI receptionist"]],
+    ["Sklep internetowy z czatem AI", ["czatem AI"]],
+    ["User accounts with a control panel", ["control panel"]],
+    ["Konta klientów z panelem zarządzania", ["panelem zarządzania"]],
+    ["Online shop with a B2B portal", ["B2B portal"]],
+    ["Newsletter, panel kursanta", ["panel kursanta"]],
+    ["Sklep internetowy z programem punktowym", ["programem punktowym"]],
+    ["Online shop with a loyalty system", ["loyalty system"]],
+    ["Blog and job listings", ["job listings"]],
+    ["Newsletter, aktualne wakaty", ["aktualne wakaty"]],
+    ["Blog z ofertami pracy", ["ofertami pracy"]],
+    ["Blog, T&C", ["T&C"]],
+    ["Blog, terms and conditions of sale", ["terms and conditions of sale"]],
+    ["Online shop terms and conditions", ["Online shop terms and conditions"]],
+    ["Sklep internetowy, regulamin świadczenia usług drogą elektroniczną", ["regulamin świadczenia usług drogą elektroniczną"]],
+    ["Blog, dokumenty prawne", ["dokumenty prawne"]],
+    ["Blog, business hours", ["business hours"]],
+    ["Blog, godziny pracy", ["godziny pracy"]],
+    // A word before or behind the name does not hide it.
+    ["Newsletter, marketing dashboard", ["marketing dashboard"]],
+    ["Online shop with a reporting dashboard", ["reporting dashboard"]],
+    ["Blog with a nursing job board", ["nursing job board"]],
+    ["Blog with a parking widget", ["parking widget"]],
+    ["Booking and our existing loyalty programme", ["our existing loyalty programme"]],
+    ["Online shop, AI chatbot support", ["AI chatbot support"]],
+    ["Online shop with a loyalty programme app", ["loyalty programme app"]],
+    ["Blog, job board page", ["job board page"]],
+    // Panels of others than those who run the shop, in the plural too.
+    ["Online shop with seller dashboards", ["seller dashboards"]],
+    ["Online shop, dashboards for sellers", ["dashboards for sellers"]],
+    ["Sklep internetowy, panele sprzedawców", ["panele sprzedawców"]],
+    ["Online shop with a supplier panel to manage stock", ["supplier panel to manage stock"]],
+    ["Supplier portal and customer accounts", ["Supplier portal"]],
+    // What the thing itself comes with does not hide it.
+    ["Blog, forum with moderation", ["forum"]],
+    ["Newsletter, business directory with a map", ["business directory"]],
+    ["Sklep internetowy, aplikacja mobilna z powiadomieniami", ["aplikacja mobilna", "powiadomieniami"]],
+    // The whole wish is quoted.
+    ["Online shop, terms & conditions", ["terms & conditions"]],
+    ["Blog, terms &conditions", ["terms &conditions"]],
+    ["Blog, delivery & returns", ["delivery & returns"]],
+    ["Blog, polityka prywatności i plików cookies", ["polityka prywatności i plików cookies"]],
+    ["Blog, privacy and cookie policy", ["privacy and cookie policy"]],
+    ["Online shop with loyalty and rewards programme", ["loyalty and rewards programme"]],
+    ["Parent accounts with a dashboard of grades and attendance", ["dashboard of grades and attendance"]],
+    ["Customer accounts with a dashboard showing orders, invoices and points", ["dashboard showing orders, invoices and points"]],
+    ["Blog and a job board for nurses and doctors", ["job board for nurses and doctors"]],
+    ["Blog, a job board for nurses and newsletter", ["job board for nurses"]],
+    ["Online shop and mobile app for iOS and Android", ["mobile app for iOS and Android"]],
+    ["Galeria, portal dla rodziców i nauczycieli", ["portal dla rodziców i nauczycieli"]],
+    ["Galeria, godziny otwarcia w święta i ferie", ["godziny otwarcia w święta i ferie"]],
+    ["Galeria i widget z opiniami Google", ["widget z opiniami Google"]],
+  ])("%s asks about the part that no workflow builds", (feature, parts) => {
+    const plan = buildPlan(brief({ features: [feature] }));
+    const found = gap(plan, "feature-parts-unplanned");
+    expect(found?.question).toContain(`"${feature}" also names ${parts.map((part) => `"${part}"`).join(", ")}, which no planned workflow builds`);
+    // It only asks: the plan is the one of the capability.
+    expect(plan.features[0]).toMatchObject({ custom: false, standardPage: false });
+    expect(plan.workflows.filter(({ id }) => id.startsWith("custom-feature"))).toEqual([]);
+  });
+
   it.each([
-    "Online shop with an AI assistant",
-    "Customer accounts with a dashboard",
-    "Booking integrated with our ERP system",
-    "Blog and loyalty programme",
-    "Newsletter and job board",
-    "Blog, regulamin",
-    "Newsletter, terms and conditions",
-    "Blog, godziny otwarcia",
-  ])("known limitation: %s gives none", (feature) => {
+    // What the capability is about, or a part of it.
+    "Blog about AI assistants, chatbots and dashboards",
+    "Blog about our loyalty programme",
+    "Blog o programach lojalnościowych i asystentach AI",
+    "Blog: AI assistants, dashboards, job boards",
+    "Newsletter for loyalty programme members",
+    "Newsletter with loyalty programme news",
+    "Blog on law, privacy policy, terms and conditions",
+    "Photo gallery of solar panels and dashboards",
+    "Blog z poradami, jak wybrać asystenta AI",
+    "Blog with an editor dashboard",
+    "Booking with a calendar widget",
+    "Panel: rezerwacje, kalendarz",
+    "Intranet z logowaniem dla zespołu",
+    "Newsletter z informacjami o programie lojalnościowym",
+    "Newsletter with offers, delivery and returns",
+    "Blog with tips on choosing an AI assistant",
+    "Booking a virtual assistant",
+    "Analytics dashboard for the owner",
+    "Google Analytics with a dashboard",
+    "Panel klienta",
+    "Online shop with an admin panel",
+    "Blog z panelem administracyjnym",
+    "Live chat widget",
+    "Booking with the Booksy widget",
+    "Rezerwacja z widgetem Calendly",
+    "Online shop with an InPost widget",
+    "Online shop, solar panels and batteries",
+    "Sklep z panelami podłogowymi",
+    "Rejestracja na konferencję, panel dyskusyjny",
+    "Online shop with dashboard cameras",
+    "Online shop, notebooks, planners",
+    "Online booking system, web app",
+    // What belongs to a shop, a payment, a form, a map, a booking or an account.
+    "Online shop, delivery and returns",
+    "Sklep internetowy, dostawa i zwroty",
+    "Online payments, refunds",
+    "Contact form, opening hours",
+    "Formularz kontaktowy, adres i godziny otwarcia",
+    "Mapa dojazdu, dane kontaktowe, godziny przyjęć",
+    "Contact form with privacy policy and consent",
+    "Formularz kontaktowy, klauzula RODO",
+    "Newsletter, GDPR",
+    "Newsletter with terms and conditions",
+    "Online booking with working hours",
+    "Booking with contact details",
+    "Customer accounts with delivery addresses",
+    "Search by price, opening hours",
+    // A panel or portal that is the login, and the panel with which the site is run.
+    "Employee portal with login",
+    "Partner portal with user accounts",
+    "Portal dla rodziców i uczniów z logowaniem",
+    "Panel rodzica (logowanie, oceny, wiadomości)",
+    "Online shop with a dashboard to manage orders",
+    "Online shop, order dashboard",
+    "Online shop with a control panel",
+    "Sklep internetowy z panelem właściciela",
+    "Sklep internetowy z dashboardem zamówień",
+    "Blog with a simple dashboard for publishing posts",
+    "CMS with a simple dashboard",
+    "Rezerwacja online, panel właściciela do zarządzania terminami",
+    // What is edited in a content system, translated or downloaded.
+    "CMS so staff can edit opening hours and contact details",
+    "We edit news, opening hours and contact details in a CMS",
+    "CMS, żeby zmieniać cennik, godziny otwarcia i regulamin",
+    "Content management for news, vacancies and terms and conditions",
+    "Translations of the offer, terms and conditions and privacy policy",
+    "Polish and English version of the menu, opening hours and contact details",
+    "Regulamin i cennik do pobrania w PDF",
+    "Terms and conditions and forms to download",
+    "Wyszukiwarka punktów, dane kontaktowe i godziny otwarcia",
+    // Whom the capability is for, what it is about, and a trade.
+    "Newsletter dla uczestników programu lojalnościowego",
+    "Newsletter o nowościach w programie lojalnościowym",
+    "Sklep dla posiadaczy karty stałego klienta",
+    "Formularz kontaktowy w sprawie programu lojalnościowego",
+    "Formularz zapisu do klubu stałego klienta",
+    "Newsletter for our loyalty card holders",
+    "Blog wirtualnej asystentki",
+    "Wirtualna asystentka: rezerwacja konsultacji, blog",
+    "Contact form to hire a virtual assistant",
+    "Virtual assistant services booking",
+    "Rezerwacja demo naszego asystenta AI",
+    "Demo booking for our AI assistant and dashboard",
+    "Galeria aplikacji mobilnych, dashboardów i stron",
+    "Blog with case studies of loyalty programmes and job boards",
+    // The plan drafts the privacy policy of a site that takes personal data.
+    "Contact form, privacy policy",
+    "Sklep internetowy, polityka prywatności",
+    // The customer's own details, and a condition.
+    "Konta klientów, dane kontaktowe, historia zamówień",
+    "Customer accounts: orders, returns, contact details",
+    "Rezerwacja online, podanie terminu, dane kontaktowe i płatność",
+    "Rezerwacja, zapoznanie się z regulaminem, płatność",
+    "Rezerwacja kortów zgodnie z regulaminem klubu",
+    // Refused.
+    "Online shop, no loyalty programme",
+    "Blog without a loyalty programme, a job board or a dashboard",
+    "Sklep internetowy bez programu lojalnościowego",
+  ])("%s is asked nothing more", (feature) => {
     expect(ask(feature)).toBeUndefined();
-    expect(buildPlan(brief({ features: [feature] })).features[0]).toMatchObject({ custom: false, standardPage: false });
+  });
+
+  it.each([
+    ["Online shop with an AI assistant", "Asystent AI"],
+    ["Sklep z programem lojalnościowym", "Program lojalnościowy z nagrodami"],
+    ["Newsletter and job board", "Job board"],
+    ["Customer accounts with a dashboard", "Sales dashboard"],
+    ["Blog, weather widget", "Weather widget"],
+    ["Online shop and mobile app", "Mobile app"],
+    ["Blog, regulamin", "Regulamin sklepu"],
+    ["Newsletter, terms and conditions", "Terms and conditions"],
+    ["Blog, polityka prywatności", "Regulamin i polityka prywatności"],
+    ["Blog, godziny otwarcia", "Godziny otwarcia"],
+    ["Blog, opening hours", "Contact form, address and opening hours"],
+    ["Blog, contact details", "Contact form"],
+    ["Newsletter i dane kontaktowe", "Mapa dojazdu"],
+    ["Blog, delivery and returns", "Online shop"],
+    ["Blog, polityka prywatności", "Formularz kontaktowy"],
+  ])("%s: %s says or plans the part", (feature, other) => {
+    expect(ask(feature)).toBeDefined();
+    expect(ask(feature, other)).toBeUndefined();
+  });
+
+  it("another text or function of the same kind does not plan the part", () => {
+    expect(ask("Blog, regulamin", "Polityka prywatności")?.question).toContain('"regulamin"');
+    expect(ask("Blog, weather widget", "Currency widget")?.question).toContain('"weather widget"');
+  });
+
+  it("a system that the feature connects is told as an access dependency", () => {
+    const plan = buildPlan(brief({ features: ["Booking integrated with our ERP system"] }));
+    expect(gap(plan, "feature-parts-unplanned")).toBeUndefined();
+    expect(plan.dependencies.map(({ id }) => id)).toContain("external-system-booking-integrated-with-our-erp-system");
+  });
+
+  // A documented limit (OVERVIEW.md, STATUS.md): a rule that changes it changes the documents too.
+  it.each([
+    ...["Booking dashboard for the staff", "Blog, gift wrapping", "Blog with contact details", "Newsletter with opening hours", "Blog about wine, privacy policy"],
+    ...["Newsletter - loyalty programme", "Blog with a forum", "Contact form with terms and conditions", "Blog without comments and a job board"],
+    ...["Table booking, contact details", "PDF downloads, terms and conditions", "Polish and English versions, terms and conditions", "CMS for our staff, opening hours"],
+    ...["Rezerwacja wizyt, wirtualna asystentka", "Rezerwacja wizyt, panel recepcji", "Newsletter with vacancies", "Blog, news widget"],
+  ])(
+    "known limitation: %s gives none",
+    (feature) => {
+      expect(ask(feature)).toBeUndefined();
+      expect(buildPlan(brief({ features: [feature] })).features[0]).toMatchObject({ custom: false, standardPage: false });
+    },
+  );
+  // The other way round: a question that is not needed, because the words are the same as those of a wish.
+  it.each(["Booking of consultations with a virtual assistant", "Portfolio gallery with dashboard, app and website designs"])("known limitation: %s is asked about", (feature) => {
+    expect(ask(feature)).toBeDefined();
   });
   it.each(["AI assistant", "Dashboard", "ERP integration", "Job board"])("%s as a feature of its own is planned", (feature) => {
     expect(buildPlan(brief({ features: ["Online shop", feature] })).features[1]).toMatchObject({ custom: true, capabilities: [] });

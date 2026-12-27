@@ -218,10 +218,14 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   - "Reserve a book" (a library hold) is booking; "Sign up to book" loses user accounts; "Discount voucher shop" gets no
     capability (planned as a custom feature);
   - a time is not read: "Online shop later" plans the shop now (`stage-1/PART-I.md` §3, remainders);
-  - an AI assistant, a dashboard, a loyalty programme, a job board, a legal text, opening hours, contact details,
-    delivery and returns, or other bespoke wording ("a weather widget") named in the same feature as a capability
-    ("Online shop with an AI assistant", "Blog, terms and conditions") are not planned, and mostly not asked about either;
-    as a feature of its own each is planned (NX-AUD-083, `stage-1/PART-II.md` §5.2).
+  - an AI assistant, a dashboard, a loyalty programme, a job board, a widget, a legal text, opening hours, contact details,
+    or delivery and returns named in the same feature as a capability ("Online shop with an AI assistant", "Blog, terms and
+    conditions") are not planned, but since 2026-12-27 the gap `feature-parts-unplanned` asks about them (NX-AUD-083). It reads
+    closed lists of names and where a name stands, so it still asks nothing about other bespoke wording ("Blog, gift
+    wrapping"), a name that the lists do not have ("panel recepcji"), a dashboard named in one phrase with the capability
+    ("Booking dashboard for the staff"), or a name in one of the places that [OVERVIEW](architecture/OVERVIEW.md) lists
+    ("Feature contract"), and it asks about a few parts that nobody wants, listed there too. As a feature of its own each is
+    planned.
 - Refusals and contradictions exclude or block only in plain wording; details and examples are in `stage-1/PART-I.md` §2, rows
   001 to 003. A refusal the vocabulary does not know ("No pop-ups") stays a custom feature. A contradiction in other
   words is asked about, not blocked, and a few give no gap. A `preferredStack` that is not plain ("skip WordPress")

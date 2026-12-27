@@ -381,20 +381,24 @@ now made):
 - **Alike:** two sites of one trade or kind without a brand colour look alike until the client gives one. Fonts differ from one system
   to another. There is no dark design (159), and no second colour or typeface of the client (160).
 - **Trades and formats:** the words for trades, functions and services are closed lists in Polish and English, so a wording that
-  they do not have can still be misread. The plan then names or asks about much of it (§1.6), but not all: a job board or a
-  weather widget beside a blog is still neither planned nor asked about. The plan names topics of a trade and states no law.
+  they do not have can still be misread. The plan then names or asks about much of it (§1.6), but not all. Since 2026-12-27 it
+  asks about a job board or a weather widget beside a blog; other bespoke wording there ("Blog, gift wrapping"), and a
+  name that its lists do not have, is still neither planned nor asked about ([OVERVIEW](../../architecture/OVERVIEW.md), "Feature
+  contract", lists the places where a name is passed over). The plan names topics of a trade and states no law.
   What 149 to 161 describe is still so, with two exceptions: the plan asks about a login where a feature names a password (153),
   and a table of three or more columns in a text scrolls in its own box on a phone (154).
 - **By hand:** the favicon stays as it is when somebody changes `brand.css`. Chrome does not hyphenate Polish, so a long word in a
   heading needs a soft hyphen there. In Astro the menu of a phone stays open after a link to a part of the same page.
 - **Not verified:** Firefox, Safari, screen readers and real phones.
-- **The workflow `design-system`** in a plan still asks for tokens and core components, which the generator now makes.
+- **The workflow `design-system`** has one text for every plan. Since 2026-12-27 it asks to check and complete the tokens and
+  components that a project already has, and to build only the missing ones. Which these are it does not say: that differs
+  between a generated project and one in a framework that the generator does not make.
 
 **Handed on:**
 
 | To | What |
 | --- | --- |
-| Part III | Pages composed from these components, and the points 149 to 160. An example brief for each page type and format that it adds (161). The two steps of the workflow `design-system`, together with the first change that Part III makes to the golden plans. The items of §1.4: feature rules (078), list of pages (085), planning rules, language detection (045), CLI options (033, 040) |
+| Part III | Pages composed from these components, and the points 149 to 160. An example brief for each page type and format that it adds (161). The items of §1.4: feature rules (078), list of pages (085), planning rules, language detection (045), CLI options (033, 040) |
 | Part IV | The split of the merge gate (079); exit criterion 1 for projects with all their pages; the coverage of the example briefs, where it finds and closes what is missing (161) |
 | Stage III | Other browsers, screen readers, axe, comparison of pictures, clipped content on pages, dialogs, and that a restricted site is not indexed (153) |
 | Stage IV | The Word template of the design approval. Until then the pictures of the catalogue show a client the design |

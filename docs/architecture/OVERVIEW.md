@@ -112,11 +112,45 @@ with a page or a plainly named bespoke function ("Booking with a 3D room configu
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
 `feature-parts-unplanned` gap quotes the page, when it is a commonly listed one (about us, team, services, pricing, FAQ,
 careers and the like) or, in most cases, stands in a list as one or two words and "page" ("Contact form, privacy policy
-page"), or the function, "member profiles" and "profile członków" among them. Apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about
-any other legal text, opening hours, contact details, delivery or returns next to a capability, nor about other bespoke
-wording there (AI, a dashboard, a loyalty programme, a job board): list what is wanted as a feature of its own. A system
-the feature connects ("integrated with our ERP") is an access dependency. A loyalty programme as the feature itself is
-custom; its rules or a page about it are a standard page.
+page"), or the function, "member profiles" and "profile członków" among them. The gap also quotes an AI assistant or an AI
+chatbot (a plain chatbot is the live chat), a dashboard or the panel or portal of a group of people, a loyalty programme, a
+job board and a widget; an app, a forum, a marketplace, an intranet, a directory or a notice board that stands in a list; and
+legal texts, opening hours, contact details, delivery and returns, and job openings. A part that another feature of the brief
+asks for is not quoted, nor one that belongs to the capability:
+
+- opening hours beside a contact form, a map or a search, and contact details when the brief has a contact form or a map, or
+  beside user accounts, a booking or a search, which show or ask for those of somebody else;
+- delivery and returns when the brief has a shop or payments, or beside user accounts;
+- a privacy or cookie policy when the site takes personal data: the plan then asks about the policy and drafts it;
+- the dashboard of an analytics service, any dashboard of a content system that is not somebody else's or for reports, and
+  the panel with which a blog, a shop or a booking is run, known by its name ("admin", "owner") or by what is done in it
+  ("a dashboard to manage orders"); one for sellers, suppliers or customers, or for sales and reports, is quoted;
+- a panel or a portal that is the place to log in ("Employee portal with login"): the plan holds the login, not what else
+  the portal is to show;
+- the widget of the service that provides the capability.
+
+The names are closed lists in Polish and English, and where a name stands decides whether it is wanted or only spoken of. So
+apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about:
+
+- other bespoke wording ("Blog, gift wrapping"), and a name that the lists do not have ("Rezerwacja wizyt, panel recepcji");
+- "wirtualna asystentka" without "AI", which is a trade ("Rezerwacja wizyt, wirtualna asystentka");
+- a dashboard, a panel or a widget in one phrase with the capability ("Booking dashboard for the staff", "Blog, news widget");
+- an app, a forum or another thing of that list, contact details, delivery and returns behind "with", "for" and the like ("Blog
+  with a forum"), and job openings there, except behind "with" beside a blog or a gallery ("Newsletter with vacancies");
+- a legal text behind such a word beside a form, a newsletter, a chat or a search, where it is mostly the consent ("Contact
+  form with terms and conditions"), and opening hours behind one beside a newsletter, a booking or a chat;
+- a legal text beside downloads, any of these texts and details beside several languages, and all that a content system is
+  said to be for or to edit ("PDF downloads, terms and conditions", "CMS for our staff, opening hours");
+- a legal text, or a name in the plural, behind the topic of a blog or a newsletter ("Blog about wine, privacy policy");
+- what stands in brackets or behind a colon or a dash, unless the feature begins with a shop or user accounts ("Newsletter -
+  loyalty programme"), and what goes on after a refusal without a comma ("Blog without comments and a job board").
+
+The other way round, a few parts are quoted that nobody wants: a virtual assistant with whom a consultation is booked
+("Booking of consultations with a virtual assistant"), and a kind of work that a gallery shows, named behind "with" without
+its noun ("Portfolio gallery with dashboard, app and website designs").
+
+List what is wanted as a feature of its own. A system the feature connects ("integrated with our ERP") is an access
+dependency. A loyalty programme as the feature itself is custom; its rules or a page about it are a standard page.
 
 The brief is also read for what the plan leaves out (`src/analysis/unplanned.ts`). These gaps only ask; they add nothing
 to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking named only in the purpose or goal),
