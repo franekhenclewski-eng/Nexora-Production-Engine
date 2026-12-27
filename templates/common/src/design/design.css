@@ -322,7 +322,7 @@
         :is(th, td) {
           min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 14);
         }
-        &:not(:has(tr > [rowspan]:first-child)) tr > :first-child {
+        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
           min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 14);
         }
       }
@@ -330,7 +330,7 @@
         :is(th, td) {
           min-width: min(var(--spacing-8) + var(--spacing-2), 100cqi / 12);
         }
-        &:not(:has(tr > [rowspan]:first-child)) tr > :first-child {
+        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
           min-width: min(var(--spacing-12) + var(--spacing-8), 100cqi * 2 / 12);
         }
       }
@@ -338,21 +338,21 @@
         :is(th, td) {
           min-width: min(var(--spacing-12), 100cqi / 11);
         }
-        &:not(:has(tr > [rowspan]:first-child)) tr > :first-child {
+        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
           min-width: min(var(--container-cell), 100cqi * 3 / 11);
         }
-        tr > [rowspan]:first-child {
+        tr > [rowspan]:not([rowspan="1"]):first-child {
           min-width: min(var(--container-cell), 100cqi * 2 / 11);
         }
       }
-      &:not(:has(tr > :nth-child(6), [colspan]), :has(table), table table) {
+      &:not(:has(tr > :nth-child(6), [colspan]:not([colspan="1"])), :has(table), table table) {
         :is(th, td) {
           min-width: min(var(--spacing-12), 100cqi / 8);
         }
-        &:not(:has(tr > [rowspan]:first-child)) tr > :first-child {
+        &:not(:has(tr > [rowspan]:not([rowspan="1"]):first-child)) tr > :first-child {
           min-width: min(var(--container-cell), 100cqi * 3 / 8);
         }
-        tr > [rowspan]:first-child {
+        tr > [rowspan]:not([rowspan="1"]):first-child {
           min-width: min(var(--container-cell), 100cqi * 2 / 8);
         }
       }
