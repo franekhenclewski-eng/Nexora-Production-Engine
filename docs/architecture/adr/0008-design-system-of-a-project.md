@@ -46,5 +46,5 @@ design. Part II of Stage II ends only when a check shows that all visual values 
   pictures.
 − The check has limits. As a trial it missed sizes in percent or of the window, scaling, a value used for the wrong purpose and the
   browser's colour of an unstyled control; P3 of Part II closed these. It still cannot judge a text on a picture, nor the
-  contrast in a state that no page shows. The head of `harness/design.ts` names everything that it does not see or judge.
+  contrast in a state such as hover. The head of `harness/design.ts` names everything that it does not see or judge.
 − A sixth character raises the version of the plan contract, as every new value of a closed list does.

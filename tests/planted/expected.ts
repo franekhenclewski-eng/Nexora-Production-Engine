@@ -70,6 +70,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   // Classes without a rule
   ['class "bg-white"', RULE],
   ['class "button-large"', RULE],
+  ['class "in-video"', RULE],
   // Sides
   [".pl-4 ", SIDE],
   [".-left-2 ", SIDE],
@@ -94,6 +95,7 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ['<q class="text-ink"> shows ', TEXT],
   ['<cite class="text-line"> shows ', TEXT],
   ["<option> shows ", TEXT],
+  ['<button class="bg-surface text-line"> shows ', TEXT],
   // What the browser chooses
   ["<progress> shows { accent-color: ", BROWSER],
   ['<input class="ms-1"> shows { accent-color: ', BROWSER],
@@ -122,6 +124,8 @@ export const EXPECTED: readonly (readonly [mark: string, reason: string])[] = [
   ["<font>", "of its own"],
   ["<big>", "of its own"],
   ["<p> { align: right }", SIDE],
+  ["<td> style { text-align: right }", SIDE],
+  ["<td> { align: left }", SIDE],
   [".in-noscript { margin: 32px }", VALUE],
   ["<p> style { padding: 31px }", VALUE],
   ["<style> media (min-width: 714px)", WIDTH],

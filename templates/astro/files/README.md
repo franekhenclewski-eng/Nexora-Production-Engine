@@ -100,6 +100,14 @@ one takes stands in `src/design/props.ts`; the other attributes of its element p
 style. How they look is in `src/design/classes.ts`. They have no text of their own and work without a script in the
 browser.
 
+Astro writes colours, classes and `left` or `right` into the HTML of a Markdown file, and `npm run verify` reports them. For
+such a file in a `Prose`:
+
+- Set `markdown: { syntaxHighlight: false }` in `astro.config.ts`, and name no language at a block of code.
+- Do not align the columns of a table (`:---`, `---:`).
+- For footnotes, write rules for `.footnotes` and `.data-footnote-backref` in `design.css`; for a list of tasks, rules for
+  `.contains-task-list` and `.task-list-item`, and one that gives the boxes in it an `accent-color`.
+
 `npm run verify` draws every component in every look into `.harness/catalogue/`, one picture for each language and width,
 such as `en-360.png`, and `en-360-open.png` with the menu of a phone open. The pictures are for people, for example a
 client who has to approve the look. They are no part of the site. Names of months stand for the texts: Node.js has them in

@@ -96,6 +96,19 @@
   font-size: 100%;
   text-shadow: var(--text-shadow-soft);
 }
+/* For what Markdown writes, as the README of an Astro project says. */
+.footnotes {
+  font-size: var(--text-sm);
+}
+.data-footnote-backref {
+  text-decoration: none;
+}
+.contains-task-list {
+  list-style: none;
+}
+.task-list-item input {
+  accent-color: var(--color-primary);
+}
 .font-of-framework {
   --font-of-framework: "Loaded", "Loaded Fallback";
 }

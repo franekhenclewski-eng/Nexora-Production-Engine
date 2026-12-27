@@ -13,11 +13,14 @@
  * replaces in an @supports, and the curve of fade() and slide() of Astro, with their times as long as the site sets none.
  * A token with color(display-p3 ...) behind one with color-mix() is reported, because there the build keeps only its colour for
  * older browsers, and every visitor sees that one. Write it with oklch().
+ * It holds to the same what a CMS or Markdown writes into a text: its classes, its colours and columns set to the left or right.
+ * Write a rule for such a class in src/design/design.css, and switch the rest off where the text is made. A text needs its
+ * contrast in a disabled control, too, although WCAG leaves that one free.
  * It does not see: pictures, <canvas>, the inside of an <iframe>, <meta name="theme-color">, the steps of an animation that a
  * script starts, an animation that is written in an SVG (<animate> cannot take a token), what appears only after an action, some
  * time after loading or in a window of another width, a stylesheet that a <noscript> links, the size that a browser gives a
- * control, what a script or a <style> of its own gives a component that no page uses, and a file that holds nothing but text,
- * without a doctype.
+ * control, the colours of a <meter>, what a script or a <style> of its own gives a component that no page uses, and a file that
+ * holds nothing but text, without a doctype.
  * It does not judge: whether a token of the right kind is the right one; sides inside a position, an origin or a gradient; the
  * width and height that an attribute gives a picture or a frame, as they also keep its place free while it loads; outdated
  * attributes other than color, bgcolor and align; a variable that only another page declares; the geometry of a drawing, with its
@@ -466,7 +469,7 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
   };
   /** What is for screen readers only stands in a box of one pixel. */
   const isForReaders = (element: Element): boolean => aroundOf(element).some((part) => part.clientWidth === 1 && part.clientHeight === 1);
-  /** 1.4.3 of WCAG 2.2 AA. */
+  /** 1.4.3 of WCAG 2.2 AA, here also for a disabled control. */
   const readText = (element: Element, what: string, { color, fontSize, fontWeight }: CSSStyleDeclaration, boxOf: () => DOMRect | undefined): void => {
     if (isForReaders(element)) return;
     const ground = groundOf(element, boxOf);
@@ -492,6 +495,8 @@ async function inspect({ tokens, reset, transitions }: Given): Promise<Answer> {
     // Shown only where <use> or a text along a path names it.
     if (element.closest("symbol, defs, pattern, marker")?.matches("symbol, defs")) continue;
     const style = getComputedStyle(element);
+    // Never drawn, so it has no style at all: what stands in a <video>, an <audio> or a <progress>.
+    if (style.color === "") continue;
     const properties = ["color", "background-color", "font-family"];
     if (element instanceof SVGGeometryElement) properties.push("stroke");
     if (hasFill(element) || (element instanceof SVGUseElement && hasUnpainted(element))) properties.push("fill");
