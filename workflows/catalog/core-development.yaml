@@ -9,7 +9,7 @@ dependsOn:
   - design-system
 steps:
   - Implement layouts and shared page sections
-  - Build every page from the sitemap with real or placeholder content
+  - Build every page of the plan's list (site.pages) with real or placeholder content
   - Wire navigation, routing and metadata
   - Add unit tests for components with logic
   - Deliver changes in small pull requests with previews

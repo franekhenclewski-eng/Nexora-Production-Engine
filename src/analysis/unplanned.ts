@@ -1,5 +1,6 @@
 import type { ProjectBrief } from "../brief/schema.js";
 import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
+import { onlyRefuses } from "../knowledge/page-wording.js";
 import { platformsIn } from "../knowledge/platforms.js";
 import { PROVIDER_TERMS } from "../knowledge/providers.js";
 import { anyTerm, containsTerm, NEGATORS, normalizeText, removeTerms, withoutRefusals as withoutRefusedWords } from "../knowledge/text.js";
@@ -629,6 +630,14 @@ const SAYS_WANTED =
   /(?<=^|[,;.:!?\n]\s?|\s(?:and|but|i|oraz|ale)\s)(?:(?:we|i)(?:(?:['’]d|\swould)(?:\salso|\sreally)?\slike|(?:\salso|\sreally)?\s(?:want|need))(?:\sto\s(?:have|add))?|(?:chcemy|chcę|chcielibyśmy|chciałbym|chciałabym)(?:\s(?:też|także|również))?(?:\s(?:mieć|dodać))?)\s(?!to\s)/giu;
 
 const withoutWishWords = (text: string): string => text.replace(SAYS_WANTED, "");
+/** The wording of a feature without its list mark, the words that only say it is wanted, and the full stop at its end. */
+export function plainWording(source: string): string {
+  const said = source.replace(LIST_MARK, "").replace(/\s+/g, " ").trim();
+  const thing = withoutWishWords(said);
+  // "We want a calculator" is about a "Calculator".
+  const named = thing === said ? said : thing.replace(/^(?:an?|the|some) /, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
+  return named.replace(/[\s.,;:]+$/, "");
+}
 /** The end of a sentence, which ends a refusal too; a short word before the dot is an abbreviation ("incl. Shop"). */
 const SENTENCE_END = /(?<=\p{L}{4}[.!?])\s+(?=\p{Lu})/u;
 
@@ -1029,7 +1038,7 @@ export function silentReadingGaps(profile: ProjectProfile, features: readonly No
   }
 
   const pages = features.filter(
-    (feature) => feature.standardPage && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualPage(feature.source),
+    (feature) => feature.standardPage && !named.has(feature) && siteLanguages([feature]).length === 0 && !isUsualPage(feature.source) && !onlyRefuses(plainWording(feature.source)),
   );
   if (pages.length === 0) return gaps;
   gaps.push({

@@ -64,14 +64,14 @@ export function siteLanguages(features: readonly Pick<NormalizedFeature, "source
 
 /**
  * Deduplication key of a feature: its normalized text with every run of characters other than
- * Unicode letters and digits collapsed to one space, so "Online shop", "Online shop." and
+ * Unicode letters, their marks and digits collapsed to one space, so "Online shop", "Online shop." and
  * "online-shop!" are one feature while "Blog" and "Blog 2" stay two. A "+" or "#" that ends a word is
  * part of its name ("C++", "C#", "Hall A+"), and currency signs, "<" and ">" stay ("Price list (€)" and
  * "Price list (£)" are two features).
  */
 function dedupeKey(feature: string): string {
   return normalizeText(feature)
-    .replace(/[^\p{L}\p{N}\p{Sc}<>+#]+|(?<![\p{L}\p{N}+#])[+#]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\p{Sc}<>+#]+|(?<![\p{L}\p{M}\p{N}+#])[+#]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -3,11 +3,12 @@ import { classifyProject } from "../analysis/classify.js";
 import { designDirection } from "../analysis/design.js";
 import { collectCapabilities, normalizeFeatures } from "../analysis/features.js";
 import { analyzeGaps, constraintCapabilities, hostingConflictGap, sortGaps } from "../analysis/gaps.js";
-import { resolveLocales } from "../analysis/locale.js";
+import { resolveLocales, wordingLanguages } from "../analysis/locale.js";
+import { planSite, sitePageGaps } from "../analysis/pages.js";
 import { buildProfile } from "../analysis/profile.js";
 import { mustUseGap } from "../analysis/unplanned.js";
 import { validateBrief, type ProjectBrief } from "../brief/schema.js";
-import { detectDependencies, orderByPlannedWorkflows } from "../dependencies/detect.js";
+import { detectDependencies, externalSystems, orderByPlannedWorkflows } from "../dependencies/detect.js";
 import { documentsForWorkflows, loadDocumentsRegistry } from "../integrations/documents.js";
 import { mayCollectPersonalData, PERSONAL_DATA_CAPABILITIES } from "../knowledge/capabilities.js";
 import { selectStack, stackToolchain, TYPESCRIPT_TOOLCHAIN } from "../stack/select.js";
@@ -53,7 +54,7 @@ function isIsoDate(value: string): boolean {
 /**
  * Turn a validated brief into a complete project plan (the NEXORA intake pipeline):
  * features → capabilities → classification → locales → profile → gaps → stack →
- * external dependencies → adaptive workflow plan → client documents.
+ * adaptive workflow plan → external dependencies → pages of the site → client documents.
  *
  * Deterministic: the same brief, catalog, registry and planning date (`today`) always produce the
  * same plan.
@@ -85,9 +86,17 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     stack,
   );
   const dependencies = orderByPlannedWorkflows(detectDependencies(brief, profile, stack, features, workflows), workflows);
+  const site = planSite({
+    profile,
+    features,
+    wording: wordingLanguages(features.map(({ source }) => source), profile.locales),
+    dependencies: new Set(dependencies.map((dependency) => dependency.id)),
+    systems: externalSystems(dependencies),
+  });
   // Only now is it known which constraints.mustUse entries the plan took up.
   const unplanned = mustUseGap(brief, { gaps: requirementGaps, stack, dependencies, workflows });
-  const gaps = sortGaps(unplanned ? [...requirementGaps, unplanned] : requirementGaps);
+  // Last: these only offer or ask, so mustUseGap must not take their words for something planned.
+  const gaps = sortGaps([...requirementGaps, ...(unplanned ? [unplanned] : []), ...sitePageGaps(site, profile, features)]);
   const clientDocuments = documentsForWorkflows(options.registry ?? loadDocumentsRegistry(), workflows);
 
   return {
@@ -104,6 +113,7 @@ export function buildPlan(input: ProjectBrief, options: BuildPlanOptions = {}): 
     assumptions: collectAssumptions(gaps, stack, brief.constraints?.preferredStack),
     stack,
     design: designDirection(brief, profile.type),
+    site,
     dependencies,
     workflows,
     validationPlan: collectValidation(workflows),

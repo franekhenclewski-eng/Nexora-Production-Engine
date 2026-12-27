@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ClientDocumentTemplateSchema } from "../integrations/documents.js";
 import { KEBAB_CASE_ID } from "../knowledge/identifiers.js";
-import { BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "../types.js";
+import { BLOCK_KINDS, BUDGET_TIERS, CAPABILITIES, CONTENT_READINESS, DESIGN_CHARACTERS, FIELD_TYPES, FORM_PURPOSES, NAVIGATION_PLACES, PAGE_ACCESS, PAGE_TYPES, PROJECT_TYPES, SITE_RUNTIMES, WORKFLOW_PHASES } from "../types.js";
 import type { ProjectPlan } from "../types.js";
 import type { AssertAssignable } from "../workflows/schema.js";
 
@@ -147,6 +147,45 @@ const PlannedWorkflowSchema = z.object({
 /** The registry's template fields, without its trimming and without refusing unknown fields. */
 const PlannedDocumentSchema = z.object({ ...ClientDocumentTemplateSchema.shape, title: text, purpose: text });
 
+const SiteSourceSchema = z.discriminatedUnion("from", [
+  z.object({ from: z.literal("site") }),
+  z.object({ from: z.literal("feature"), feature: z.int().nonnegative() }),
+  z.object({ from: z.literal("capability"), capability: z.enum(CAPABILITIES) }),
+  z.object({ from: z.literal("legal"), dependency: id }),
+]);
+const PlannedBlockSchema = z.object({
+  id,
+  kind: z.enum(BLOCK_KINDS),
+  // An open id: a subject added later must not make an older reader refuse the plan.
+  topic: id.nullable(),
+  titles: z.array(z.object({ locale: text, title: text.nullable() })),
+  capability: z.enum(CAPABILITIES).nullable(),
+  sources: z.array(SiteSourceSchema).min(1),
+  form: id.nullable(),
+  needs: z.array(id),
+});
+/** "" is the start page; ":entry", at the end only, stands for one entry of a list. */
+const pagePath = z.string().regex(/^(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*(?:\/:entry)?)?$/, "must be words of a-z, 0-9 and hyphens, joined by slashes");
+const PlannedSiteSchema = z.object({
+  pages: z
+    .array(
+      z.object({
+        id,
+        type: z.enum(PAGE_TYPES),
+        topic: id.nullable(),
+        parent: id.nullable(),
+        navigation: z.enum(NAVIGATION_PLACES),
+        access: z.enum(PAGE_ACCESS),
+        sources: z.array(SiteSourceSchema).min(1),
+        blocks: z.array(PlannedBlockSchema).min(1),
+        versions: z.array(z.object({ locale: text, path: pagePath, title: text.nullable() })).min(1),
+      }),
+    )
+    .min(1),
+  everywhere: z.array(PlannedBlockSchema),
+  forms: z.array(z.object({ id, purpose: z.enum(FORM_PURPOSES), fields: z.array(z.object({ id, type: z.enum(FIELD_TYPES), required: z.boolean() })).min(1) })),
+});
+
 /**
  * Runtime schema of the project plan, i.e. of the JSON that `nexora plan --format json` writes: a
  * program that reads a plan does so with readPlan (./read.ts), which applies this schema, or with verifyPlan (./verify.ts) when it builds from it. The schema
@@ -174,6 +213,7 @@ export const ProjectPlanSchema = z.object({
   assumptions: z.array(text),
   stack: StackRecommendationSchema,
   design: z.object({ character, primaryColor: color.nullable() }),
+  site: PlannedSiteSchema,
   dependencies: z.array(ExternalDependencySchema),
   workflows: z.array(PlannedWorkflowSchema),
   validationPlan: z.array(text),

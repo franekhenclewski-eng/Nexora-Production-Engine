@@ -17,12 +17,14 @@ import { readPlan, type PlanReadResult } from "./read.js";
  * so whoever builds from a plan checks `readiness` first.
  */
 export function verifyPlan(value: unknown): PlanReadResult {
-  const read = readPlan(value);
-  if (!read.ok) return read;
-  if (read.plan.engineVersion !== ENGINE_VERSION) {
-    const made = /^\d{1,5}(?:\.\d{1,5}){2}$/.test(read.plan.engineVersion) ? `engine ${read.plan.engineVersion}` : "another engine";
+  // Before the structure: a plan of an older engine lacks a field, and its version says why (170).
+  const version = typeof value === "object" && value !== null && "engineVersion" in value ? value.engineVersion : undefined;
+  if (typeof version === "string" && version !== ENGINE_VERSION) {
+    const made = /^\d{1,5}(?:\.\d{1,5}){2}$/.test(version) ? `engine ${version}` : "another engine";
     return { ok: false, problems: [`the plan was made by ${made}, this is ${ENGINE_VERSION}: plan the brief again`] };
   }
+  const read = readPlan(value);
+  if (!read.ok) return read;
   // The brief as it stands in the file: the plan's schema drops fields it does not know and checks no value.
   const brief = validateBrief((value as ProjectPlan).brief);
   if (!brief.ok) return { ok: false, problems: brief.errors.map((error) => `brief: ${error}`) };

@@ -3,16 +3,17 @@
  */
 
 /**
- * Normalize free text for keyword matching: lower case, diacritics removed (NFD + strip combining
- * marks, plus "ł" -> "l" which NFD does not decompose), hyphens/underscores/slashes turned into
- * spaces and whitespace collapsed. "Płatności e-commerce" -> "platnosci e commerce".
+ * Normalize free text for keyword matching: lower case, diacritics of Latin letters removed (NFD + strip
+ * combining marks, plus "ł" -> "l" which NFD does not decompose), hyphens/underscores/slashes turned into
+ * spaces and whitespace collapsed. "Płatności e-commerce" -> "platnosci e commerce". The marks of other
+ * scripts stay: in Thai, Hindi or Japanese they tell one word from another.
  */
 export function normalizeText(text: string): string {
   if (NORMALIZED.test(text)) return text;
   return text
     .toLowerCase()
     .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
+    .replace(/(?<=\p{Script=Latin})\p{M}+/gu, "")
     .replace(/ł/g, "l")
     .replace(/[-_/]+/g, " ")
     .replace(/\s+/g, " ")

@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-27_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part III in progress (v0.3.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
 2026-12-20, version 1.8 since 2026-12-27). Under its execution rules (§4), every stage starts with an assessment of
@@ -14,8 +14,8 @@ merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundati
 below. **Stage II — Website Production Engine is in progress:** its Part I
 ([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
 ([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part III
-([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, and the feature
-rules are split for it. No project has the pages of its plan yet; the list of pages in the plan comes next.
+([`docs/roadmap/stage-2/PART-III.md`](roadmap/stage-2/PART-III.md)) is in progress: it is assessed, the feature
+rules are split for it, and a plan lists the pages of its site. No project has these pages yet.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -148,11 +148,12 @@ the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-re
 
 **Part III** (pages and website implementation) is in progress. It is assessed, and the assessment was compared with the branch that
 holds the closing corrections of Part II, before they were on `main`: nothing in the plan of the work changed. The feature rules are split into ten modules (NX-AUD-078), and the 13
-drafts of new example briefs stand in `tests/draft-briefs.ts`. The list of pages in the plan comes next. The
+drafts of new example briefs stand in `tests/draft-briefs.ts`. Since engine 0.3.0 a plan lists the pages of its site with their addresses,
+blocks and forms, the report shows them, and a plan whose pages do not agree with its features is refused. The generator does not build them yet. The
 [document](roadmap/stage-2/PART-III.md) of the Part has the decisions, the sequence of pull requests, the completion criteria and the
-28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): one is fixed (188), and each of the other 27 has its pull request in
+28 defects that the assessment found (NX-AUD-167 to NX-AUD-194): three are fixed (170, 188 and 193), and each of the other 25, like the two that the review of P3 added (195 and 196), has its pull request in
 the sequence. The first five decisions are in
-[ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan will list the pages, and a new check will compare them
+[ADR-0009](architecture/adr/0009-pages-of-a-generated-project.md): the plan lists the pages, and a new check will compare them
 with the built site. For exit criterion 2 the document proposes a new wording about functions that wait for the client or that the
 engine cannot build; it is not applied. The roadmap adds contributions of visitors to the scope of this Part, and names in the scopes of
 three later Parts what this Part hands to them.
@@ -197,7 +198,7 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 | --- | --- |
 | Operating policy `NEXORA-OP-1` | ✅ Adopted, persisted, referenced from CLAUDE.md, workflow docs, standards, agents, Skills; enforced by `npm run check:policy` |
 | Principle `NEXORA-PR-1` (minimal intake, adaptive workflows, every industry and format) | ✅ Adopted; implemented by the planning engine, except for what [`PART-II.md` §2](roadmap/stage-2/PART-II.md#2-findings-register) hands to later Parts for some industries and formats (149 to 161) |
-| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan readers `readPlan` and `verifyPlan`, CLI (deadline checked against the planning date, `--today`) |
+| Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, the list of pages with their addresses, blocks and forms, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan readers `readPlan` and `verifyPlan`, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
 | CI | ✅ GitHub Actions `ci.yml` (lint, typecheck, tests, policy integrity, build, Graphify ledger transitions, CLI smoke test with a dry run of the generator, prod dependency audit) on Node 24, and four separate jobs that are not required checks but stop a merge when they fail: `ledger-evidence` (the tests, documents and commits the Graphify ledger cites), `node-compatibility` (policy check, tests, build and golden plans in a Turkish locale on Node 22 and 26), `generated-projects` (a project of every example brief, one part per framework) and `dev-audit` (all dependencies, dev included) |

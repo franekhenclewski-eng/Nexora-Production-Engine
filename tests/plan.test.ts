@@ -195,7 +195,7 @@ describe("buildPlan", () => {
       business: { name: "Studio", brandContext: "Minimal", domain: "studio.example" },
       goals: { primaryOutcome: "Win new commissions", kpis: ["Enquiries per month"] },
       audience: { primary: "Property developers", regions: ["United States"] },
-      features: ["Project gallery"],
+      features: ["Project gallery", "About us", "Contact details"],
       constraints: { budgetTier: "medium", deadline: "2027-03-01", hosting: "Netlify" },
       assets: { logo: true, brandGuidelines: true, content: "ready", images: "ready" },
       design: { character: "editorial", primaryColor: "#2f4f4f" },
