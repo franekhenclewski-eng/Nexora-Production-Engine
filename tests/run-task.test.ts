@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, type TestContext } from "vitest";
-import { readRuns, readTasks, removeTask, type Run, running, saveRun, script, type Task, waiting, writeTask } from "./machine-task-modules.js";
+import { readRuns, readTasks, removeTask, type Run, running, saveRun, script, type Task, waiting, withLock, writeTask } from "./machine-task-modules.js";
 
 const until = async (found: () => boolean): Promise<void> => {
   while (!found()) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -128,6 +128,17 @@ describe.concurrent("the command", () => {
     rmSync(join(folder, "lock"), { recursive: true });
     expect(await ended).toBe(0);
     expect(texts.out).toContain("runs");
+  }, 60_000);
+
+  it("GF-0221 has no lock while its script runs", async ({ onTestFinished }) => {
+    const { folder, project, small, start, noteOf } = bench(onTestFinished);
+    small("lint");
+    const { child, ended } = start(project({ lint: "setTimeout(() => {}, 3000);" }), ["lint"]);
+    await noteOf(child);
+    expect(readdirSync(folder)).not.toContain("lock");
+    // Any other task can take it at once.
+    expect(withLock(folder, () => undefined)).toBe(true);
+    expect(await ended).toBe(0);
   }, 60_000);
 
   for (const [where, hasPs] of [["", true], [", also where the system has no ps", false]] as const) {

@@ -220,8 +220,9 @@ function lostOwner(folder) {
 
 /**
  * Runs `work`, which does not wait for anything, while no other task does the same; false when another one is at it. So two
- * tasks never take the same cores and the same memory. The lock is a folder with the name of its owner in it. It gets its place
- * with that name, and only where there is no other one. A lock whose owner was ended in the middle is removed after a while.
+ * tasks never take the same cores and the same memory. `work` reads and writes notes, which takes milliseconds; no task has the
+ * lock while its script runs. The lock is a folder with the name of its owner in it. It gets its place with that name, and only
+ * where there is no other one. A lock whose owner was ended in the middle is removed after a while.
  */
 export function withLock(folder, work) {
   const owner = randomUUID();
