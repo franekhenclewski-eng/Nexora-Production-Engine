@@ -171,20 +171,48 @@ function diskNow(folder) {
   }
 }
 
-/** Seconds of processor time that each process of Linux has used. There ps gives only the average since a process began. */
+/**
+ * The cores that this session may use: those it may run on, and no more than the processor quota of its container
+ * (`docker --cpus`), which may be a part of a core. Node.js does not notice every quota, and rounds the ones it does.
+ */
+export function allowedCores(cores, read = textOf) {
+  const list = /^Cpus_allowed_list:\s*(\S+)$/m.exec(read("/proc/self/status"))?.[1];
+  const ranges = list?.split(",").map((range) => range.split("-").map(Number));
+  let allowed = Math.min(cores, ranges?.reduce((sum, [first, last = first]) => sum + last - first + 1, 0) ?? os.availableParallelism());
+  const groups = read("/proc/self/cgroup");
+  const [, first] = /^\d+:(?:[^:]*,)?cpu(?:,[^:]*)?:(.*)$/m.exec(groups) ?? [];
+  const [, second] = /^0::(.*)$/m.exec(groups) ?? [];
+  // Each group above this one may have a quota, too. A container may name a group that it cannot see: then only the top is left.
+  for (const [root, path] of [["/sys/fs/cgroup/cpu", first], ["/sys/fs/cgroup", second]]) {
+    const names = path?.split("/").filter((name) => name !== "") ?? [];
+    for (let depth = path === undefined ? -1 : names.length; depth >= 0; depth -= 1) {
+      const folder = [root, ...names.slice(0, depth)].join("/");
+      const [quota, period] = (read(`${folder}/cpu.max`) || `${read(`${folder}/cpu.cfs_quota_us`)} ${read(`${folder}/cpu.cfs_period_us`)}`).trim().split(/\s+/).map(Number);
+      // No quota is "max" in version 2 and -1 in version 1.
+      if (quota > 0 && period > 0) allowed = Math.min(allowed, quota / period);
+    }
+  }
+  return allowed;
+}
+
+/**
+ * Seconds of processor time that each process of Linux has used, and when it began, which tells it from a later one with the
+ * same number. There ps gives only the average since a process began.
+ */
 function secondsUsed() {
   const used = new Map();
   for (const pid of process.platform === "linux" ? readdirSync("/proc").filter((name) => /^\d+$/.test(name)) : []) {
-    // The name, in brackets, may hold anything. After it, utime and stime are fields 14 and 15 of the line, in hundredths.
+    // The name, in brackets, may hold anything. After it, utime and stime are fields 14 and 15 of the line, in hundredths, and
+    // starttime is field 22.
     const fields = textOf(`/proc/${pid}/stat`).split(") ").at(-1).split(" ");
-    if (fields.length > 12) used.set(pid, (Number(fields[11]) + Number(fields[12])) / 100);
+    if (fields.length > 19) used.set(pid, { seconds: (Number(fields[11]) + Number(fields[12])) / 100, began: fields[19] });
   }
   return used;
 }
 
-/** The cores that each process used between two secondsUsed(). One that has used less than before is a new one with the same number. */
-export const coresUsed = (before, after, seconds) =>
-  new Map([...after].map(([pid, total]) => [pid, (total - (before.get(pid) <= total ? before.get(pid) : 0)) / seconds]));
+/** The cores that each process used between two secondsUsed(), which are `sampleSeconds` apart. */
+export const coresUsed = (before, after, sampleSeconds) =>
+  new Map([...after].map(([pid, { seconds, began }]) => [pid, (seconds - (before.get(pid)?.began === began ? before.get(pid).seconds : 0)) / sampleSeconds]));
 
 /** One measurement, which takes a little more than `sampleMs`. */
 export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
@@ -194,7 +222,8 @@ export async function measure({ sampleMs = SAMPLE_MS, folder = "." } = {}) {
   const [after, usedAfter, seconds] = [coreTimes(textOf("/proc/stat")), secondsUsed(), (Date.now() - started) / 1000];
   const used = coresUsed(usedBefore, usedAfter, seconds);
   // The cores of the machine, which the load is about, and those that this session may use of them.
-  const [cores, coresAllowed] = [os.cpus().length || os.availableParallelism(), os.availableParallelism()];
+  const cores = os.cpus().length || os.availableParallelism();
+  const coresAllowed = allowedCores(cores);
   const now = {
     at: new Date().toISOString(),
     platform: process.platform,
@@ -217,7 +246,7 @@ export function report(now) {
   const { cores, coresAllowed, cpu, load, memory, disk, programs } = now;
   return [
     verdictOf(now),
-    `Processor  ${percent(cpu)} of ${coresAllowed < cores ? `the ${coresAllowed} this session may use of ` : ""}${cores} ${cores === 1 ? "core" : "cores"}${load === null ? "" : `; ${load.toFixed(1)} tasks running or waiting in the last minute`}`,
+    `Processor  ${percent(cpu)} of ${coresAllowed < cores ? `the ${Number(coresAllowed.toFixed(1))} this session may use of ` : ""}${cores} ${cores === 1 ? "core" : "cores"}${load === null ? "" : `; ${load.toFixed(1)} tasks running or waiting in the last minute`}`,
     `Memory     ${gib(memory.freeBytes)} of ${gib(memory.totalBytes)} free`,
     `Disk       ${disk === null ? "unknown" : `${gib(disk.freeBytes)} of ${gib(disk.totalBytes)} free`}`,
     ...(programs.length > 0 ? ["Busiest programs (cores; memory):"] : []),

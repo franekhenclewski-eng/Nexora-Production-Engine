@@ -101,7 +101,7 @@ function limitationsOf({ features, gaps, stack: { cms, cmsId, commerceId, constr
  * (nodejs/node#64274, not corrected in 24.x up to 24.24.0), but a program that is too slow looks the same.
  */
 const endingOf = (result: ChildResult, limitMs: number): string =>
-  result.reason === "timeout" ? `ended after ${limitMs / 60_000} minutes: it was too slow, or npm hung after its work, which a second run solves` : howItEnded(result);
+  result.reason === "timeout" ? `ended after ${limitMs / 60_000} minutes: it was too slow, or npm hung after its work; a second run tells which` : howItEnded(result);
 
 /** The end of the output of a program, which mostly says why it failed. */
 const lastLines = (output: string): string[] => output.split("\n").filter((line) => line.trim() !== "").slice(-MAX_DETAILS);

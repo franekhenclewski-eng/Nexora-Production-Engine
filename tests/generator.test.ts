@@ -378,7 +378,7 @@ describe("a project that is not good is not made", RUNS, () => {
   it.each<[string, Partial<Child.ChildResult>, string, string]>([
     ["are killed", { exitCode: null, signal: "SIGKILL" }, "harness-result-invalid", "The checks left no result that can be trusted (ended by SIGKILL, perhaps for lack of memory)"],
     ["cannot be started", { exitCode: null, reason: "not-started" }, "checks-not-finished", "The checks did not finish (not-started)"],
-    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes: it was too slow, or npm hung after its work, which a second run solves)"],
+    ["take too long", { exitCode: 0, reason: "timeout" }, "checks-not-finished", "The checks did not finish (ended after 10 minutes: it was too slow, or npm hung after its work; a second run tells which)"],
   ])("checks that %s", async (_name, end, code, message) => {
     programs.ci = () => ({});
     programs.run = () => ({ ...end, output: `${"x".repeat(501)}\n\nout of memory\n` });
@@ -391,7 +391,7 @@ describe("a project that is not good is not made", RUNS, () => {
 
   it.each<[Partial<Child.ChildResult>, string]>([
     [{ exitCode: 1 }, "exit code 1"],
-    [{ exitCode: null, signal: "SIGTERM", reason: "timeout" }, "ended after 10 minutes: it was too slow, or npm hung after its work, which a second run solves"],
+    [{ exitCode: null, signal: "SIGTERM", reason: "timeout" }, "ended after 10 minutes: it was too slow, or npm hung after its work; a second run tells which"],
   ])("an install that says much, with %j: how it ended and its last forty lines are in the result", async (end, how) => {
     programs.ci = () => ({ ...end, output: Array.from({ length: 50 }, (_, index) => `line ${index + 1}\n\n`).join("") });
     const result = await generate(bakery);

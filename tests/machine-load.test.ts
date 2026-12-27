@@ -34,6 +34,10 @@ interface Measurement extends State {
   programs: Program[];
 }
 type Cpus = { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
+interface Used {
+  seconds: number;
+  began: string;
+}
 interface Module {
   coreTimes(stat: string): Cpus;
   cpuShare(before: Cpus, after: Cpus): number | null;
@@ -41,14 +45,15 @@ interface Module {
   macFreeShare(output: string): number | undefined;
   macPressure(output: string): Level | undefined;
   cachedBytes(stat: string): number;
-  coresUsed(before: Map<string, number>, after: Map<string, number>, seconds: number): Map<string, number>;
+  allowedCores(cores: number, read: (path: string) => string): number;
+  coresUsed(before: Map<string, Used>, after: Map<string, Used>, sampleSeconds: number): Map<string, number>;
   busiest(output: string, options?: { cores?: Map<string, number>; count?: number }): Program[];
   judge(state: State): { level: Level; reasons: string[] };
   report(now: Measurement): string;
   reportLine(now: Measurement): string;
   parseArguments(args: string[]): { watch: number | undefined; json: boolean } | undefined;
 }
-const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, coresUsed, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
+const { coreTimes, cpuShare, allowedShare, macFreeShare, macPressure, cachedBytes, allowedCores, coresUsed, busiest, judge, report, reportLine, parseArguments } = (await import(pathToFileURL(SCRIPT).href)) as Module;
 
 const GIB = 1024 ** 3;
 const calm: State = { cores: 4, coresAllowed: 4, cpu: 0.2, load: 1, memory: { totalBytes: 16 * GIB, freeBytes: 10 * GIB }, disk: { totalBytes: 200 * GIB, freeBytes: 50 * GIB } };
@@ -83,8 +88,25 @@ describe("the measurement", () => {
   });
 
   it("knows what each process used in between, also one that got the number of another", () => {
-    const [before, after] = [new Map([["1", 100], ["2", 50], ["3", 7]]), new Map([["1", 103], ["2", 1], ["4", 2]])];
-    expect([...coresUsed(before, after, 2)]).toEqual([["1", 1.5], ["2", 0.5], ["4", 1]]);
+    const at = (processes: [pid: string, seconds: number, began: string][]): Map<string, Used> => new Map(processes.map(([pid, seconds, began]) => [pid, { seconds, began }]));
+    const before = at([["1", 100, "10"], ["2", 50, "20"], ["3", 7, "30"], ["5", 1, "50"]]);
+    // 2 and 5 are other programs now: one has used less than the one before it, and one has used more.
+    const after = at([["1", 103, "10"], ["2", 1, "900"], ["4", 2, "901"], ["5", 1.5, "902"]]);
+    expect([...coresUsed(before, after, 2)]).toEqual([["1", 1.5], ["2", 0.5], ["4", 1], ["5", 0.75]]);
+  });
+
+  it.each<[string, number, Record<string, string>]>([
+    ["no limit in version 2", 64, { "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "max 100000\n" }],
+    ["no limit in version 1", 64, { "/proc/self/cgroup": "1:cpu:/\n0::/\n", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us": "-1\n", "/sys/fs/cgroup/cpu/cpu.cfs_period_us": "100000\n" }],
+    ["a quota in version 2", 1.5, { "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "150000 100000\n" }],
+    ["a quota in version 1, next to an empty version 2", 2, { "/proc/self/cgroup": "3:cpuset:/\n1:cpu:/a\n0::/\n", "/sys/fs/cgroup/cpu/a/cpu.cfs_quota_us": "200000\n", "/sys/fs/cgroup/cpu/a/cpu.cfs_period_us": "100000\n" }],
+    ["a quota of a group that the container cannot see by its name", 0.5, { "/proc/self/cgroup": "4:cpu,cpuacct:/docker/1f\n", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us": "50000\n", "/sys/fs/cgroup/cpu/cpu.cfs_period_us": "100000\n" }],
+    ["the smallest quota of the groups above", 3, { "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/cpu.max": "800000 100000\n", "/sys/fs/cgroup/a/cpu.max": "300000 100000\n" }],
+    ["the cores it may run on", 5, { "/proc/self/status": "Cpus_allowed:\tff\nCpus_allowed_list:\t0-3,8\n" }],
+    ["more cores than there are", 64, { "/proc/self/status": "Cpus_allowed_list:\t0-127\n" }],
+    ["fewer cores than the quota", 2, { "/proc/self/status": "Cpus_allowed_list:\t0-1\n", "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "400000 100000\n" }],
+  ])("knows how many cores the session may use: %s", (_, expected, files) => {
+    expect(allowedCores(64, (path) => files[path] ?? (path === "/proc/self/status" ? "Cpus_allowed_list:\t0-63\n" : ""))).toBe(expected);
   });
 
   it("reads the free memory of macOS, and says when it cannot", () => {
@@ -158,6 +180,7 @@ describe("the judgement", () => {
     );
     expect(report({ ...measured, load: null, disk: null, programs: [] })).toMatch(/^Processor {2}20% of 4 cores\n.*\nDisk {7}unknown$/m);
     expect(report({ ...measured, coresAllowed: 2, cpu: null })).toContain("Processor  unknown of the 2 this session may use of 4 cores; ");
+    expect(report({ ...measured, coresAllowed: 4 / 3 })).toContain("20% of the 1.3 this session may use of 4 cores; ");
     expect(report({ ...measured, cores: 1, coresAllowed: 1 })).toContain("20% of 1 core;");
     expect(reportLine({ ...measured, level: "full", reasons: ["processor"] })).toBe("11:40:05  processor  20%  waiting   1.0  memory free 10.0 GiB  disk free 50.0 GiB  FULL: start nothing heavy now (processor)");
   });
