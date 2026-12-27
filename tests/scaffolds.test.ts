@@ -338,10 +338,11 @@ describe("what else names the scaffolds", () => {
     const written = SCAFFOLDS.flatMap((scaffold) => filesOf(scaffold).filter((path) => COMPONENT.test(path) && /\.(?:astro|tsx|svelte)$/.test(path))).flatMap((path) =>
       [...read(path).matchAll(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<!\w)<(?!svelte:)([a-z][a-z0-9]*)/g)].flatMap(([, element]) => element ?? []),
     );
-    // An element that a property chooses: the values of `as`, and one heading for each level.
+    // An element that a property chooses: the values of `as`, and one heading for each level. The name of any other type than
+    // Group stays in the list, is no element, and fails below.
     const props = read("templates/common/src/design/props.ts");
     const values = (type: RegExp): string[] => [...props.matchAll(type)].flatMap(([, union = ""]) => union.match(/[\w-]+/g) ?? []);
-    written.push(...values(/(?:\bas\?:|\btype Group =) ("[^;]+);/g), ...values(/\btype Level = ([^;]+);/g).map((level) => `h${level}`));
+    written.push(...values(/(?:\bas\?:|\btype Group =) ([^;]+);/g).filter((value) => value !== "Group"), ...values(/\btype Level = ([^;]+);/g).map((level) => `h${level}`));
     expect(written).toEqual(expect.arrayContaining(["a", "label", "nav", "section", "footer", "div", "ul", "h1", "h4"]));
     expect([...new Set(written)].filter((element) => ![...PLAIN, ...SYNTAX].includes(element) && own(`<${element}>`).length === 0)).toEqual([]);
     expect(own("<nav><form><label>Name</label><select><option>A</option></select></form></nav>")).toEqual(["<label", "<select", "<option"]);
