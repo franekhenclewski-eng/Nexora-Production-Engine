@@ -5818,12 +5818,12 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "coresUsed takes a process that has used less time than the one with the same number before for a new one, and counts its own time.",
       "evidence": [
         "test:tests/machine-load.test.ts › knows what each process used in between, also one that got the number of another"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0198",
@@ -5846,12 +5846,12 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Where the use of the same second is known, a process that is not in it began later and counts as 0; the averages of ps are used only where no such measurement exists.",
       "evidence": [
         "test:tests/machine-load.test.ts › adds up the processes of a program and leaves out its folder"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0199",
@@ -5874,11 +5874,96 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "low",
       "resolution": "The message names both causes, which look the same from outside: the program was too slow, or npm hung after its work.",
       "evidence": [
         "test:tests/generator.test.ts › checks that take too long"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "low"
+    },
+    {
+      "id": "GF-0200",
+      "title": "Timeout message tells users a second run will fix it, even when the slow program will time out again",
+      "aliases": [],
+      "graphifyKeys": [
+        "10e69934772c03837dbe0c6c2ea38c535e53c6e7789ceef9ddb69a41fe60cdbb"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066251645"
+      ],
+      "file": "src/generator/generate.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f06ce65a57855c1e284c766f9198418ae836dcd4216c556b300d3759ee98fb41"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The message no longer promises that a second run helps: it names both causes and says that a second run tells which.",
+      "evidence": [
+        "test:tests/generator.test.ts › checks that take too long"
+      ]
+    },
+    {
+      "id": "GF-0201",
+      "title": "In a container with a CPU quota on a larger host, processor share is measured against all host cores, so a saturated quota reads as free",
+      "aliases": [],
+      "graphifyKeys": [
+        "742b545a115088948c1b1a65dfc367bd2bf019e88d79985e4d9f107109e0f265"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066251647"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f06ce65a57855c1e284c766f9198418ae836dcd4216c556b300d3759ee98fb41"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "allowedCores reads the processor quota itself (cpu.max, or cpu.cfs_quota_us in version 1) of the group and of those above it. Tried in a group with a quota of 1.5 cores and two busy programs: Node.js 24 still reported 4 cores and did not open the file with the quota, and the module now says FULL with 100% of 1.5.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows how many cores the session may use: a quota in version 1, next to an empty version 2",
+        "test:tests/machine-load.test.ts › knows how many cores the session may use: a quota in version 2"
+      ]
+    },
+    {
+      "id": "GF-0202",
+      "title": "Reused process IDs can hide CPU used by the new process",
+      "aliases": [],
+      "graphifyKeys": [
+        "4db949944f9f5388856c978318148f49ac7541a82297b7370aeabdea6349ffd3"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/39#discussion_r5066251650"
+      ],
+      "file": "scripts/machine-load.mjs",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "f06ce65a57855c1e284c766f9198418ae836dcd4216c556b300d3759ee98fb41"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "The correction of GF-0197 noticed only a new process that had used less time than the one before it. A process is now told from another one with the same number by when it began.",
+      "evidence": [
+        "test:tests/machine-load.test.ts › knows what each process used in between, also one that got the number of another"
       ]
     }
   ]
