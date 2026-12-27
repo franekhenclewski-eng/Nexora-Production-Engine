@@ -732,9 +732,15 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   not left in `.git/config` for the steps that run dependency code, never `true`, an expression or left out
   (left out, it is `true`); both readings check this), then the three steps
   in that order, each with only a `name` and a `run` (no `if`, `continue-on-error`, `env`, `shell`,
-  `working-directory`), and has a `run: npm run check:ledger` step. As parsed, a job other than
-  verify that sets only `name`, `runs-on`, `timeout-minutes`, `permissions` (at most `contents: read`) and
-  `steps` (no `if`, `continue-on-error` or `env`) must also run `npm audit --include=dev --audit-level=high` as
+  `working-directory`). Both readings hold the job `ledger-evidence` to the same keys, setup steps and three steps.
+  It runs the tests the ledger cites, most of the test files, at the same time as the verify job. As parsed, it must
+  also be named "Graphify ledger evidence", set `fetch-depth: 0` on its checkout (in a shallow clone `check:ledger`
+  only notes that it did not check the cited commits) and have exactly one step more, the last one:
+  `run: npm run check:ledger`, with only a name. It is not a required check: the gated merge refuses a head on which
+  it failed, was cancelled or has not ended, and `check:policy`, in the required check, a `ci.yml` without it or with
+  a key that could skip it (`if`, `needs`), because the gate does not refuse a skipped or a missing run by itself.
+  As parsed, a job other than verify that sets only `name`, `runs-on`, `timeout-minutes`, `permissions`
+  (at most `contents: read`) and `steps` (no `if`, `continue-on-error` or `env`) must also run `npm audit --include=dev --audit-level=high` as
   its last step, with only a name, after nothing but actions/checkout and actions/setup-node steps held to the same
   rules as the verify job's (version tag, allowed inputs only, `persist-credentials` set to `false`), so no other
   step can write `npm_config_registry` to `$GITHUB_ENV`, write an `.npmrc`, replace `package-lock.json` or check
@@ -747,8 +753,8 @@ does not inspect, `PATH`, remote execution, shell options, POSIX mode, prompt st
   The parsed reading also requires the steps that give the check its meaning (Part I finding 004: before, the
   check stayed green with them removed): `run: npm run lint`, `run: npm run typecheck`, `run: npm test` and
   `run: npm run build`, each with only a `name` and that exact `run` (no `if`, `continue-on-error`, `env`,
-  `shell`, `working-directory`, no `|| true`), and requires lint, typecheck, test, `run: npm run check:ledger`,
-  build and `run: npm run check:ledger -- --since origin/main` (the ledger compared with main's, Part I P25) as one
+  `shell`, `working-directory`, no `|| true`), and requires lint, typecheck, test, build and
+  `run: npm run check:ledger -- --since origin/main` (the ledger compared with main's, Part I P25) as one
   block right after the second policy check, in that order, with no other step before or between them: a step allowed there, which could itself carry `if: always()` and `continue-on-error`, could undo them
   after the policy check had passed (`npm pkg set scripts.test='echo ok'`, `rm -rf tests`, or
   `npm_config_script_shell=/bin/true` written to `$GITHUB_ENV`, which makes every later `npm run` exit 0). Other

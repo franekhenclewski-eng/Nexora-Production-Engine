@@ -1333,7 +1333,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     const result = editCi((t) => {
       // Only the verify job's steps (the first steps: in the file); the jobs after it keep their layout.
       const at = t.indexOf("    steps:\n") + "    steps:\n".length;
-      const jobEnd = t.indexOf("\n  node-compatibility:\n", at);
+      const jobEnd = t.indexOf("\n  ledger-evidence:\n", at);
       expect(jobEnd).toBeGreaterThan(at);
       return `${t.slice(0, at)}${t.slice(at, jobEnd).replace(/^ {2}(?=\s)/gm, "")}${t.slice(jobEnd)}`;
     });
@@ -1422,7 +1422,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     [
       "but runs check:ledger only in a comment",
       (t) => t.replace("        run: npm run check:ledger\n", "        # check:ledger disabled\n        run: echo skipped\n"),
-      '.github/workflows/ci.yml must run npm run check:ledger as its own step "run: npm run check:ledger" in job verify',
+      '.github/workflows/ci.yml must run npm run check:ledger as its own step "run: npm run check:ledger" in job ledger-evidence ("Graphify ledger evidence")',
     ],
     [
       "without the workflow's permissions block (NX-AUD-098)",
@@ -1465,10 +1465,10 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
     ["lint", "      - name: Lint\n        run: npm run lint\n", 1],
     ["typecheck", "      - name: Typecheck\n        run: npm run typecheck\n", 2],
     ["tests", "      - name: Unit and integration tests\n        run: npm test\n", 3],
-    ["build", "      - name: Build\n        run: npm run build\n", 5],
+    ["build", "      - name: Build\n        run: npm run build\n", 4],
   ];
   const runOf = (step: string): string => /run: (.*)\n$/.exec(step)![1]!;
-  const BLOCK = `.github/workflows/ci.yml must run "run: npm run lint", "run: npm run typecheck", "run: npm test", "run: npm run check:ledger", "run: npm run build", "run: npm run check:ledger -- --since origin/main" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them`;
+  const BLOCK = `.github/workflows/ci.yml must run "run: npm run lint", "run: npm run typecheck", "run: npm test", "run: npm run build", "run: npm run check:ledger -- --since origin/main" in job verify (${JSON.stringify(VERIFY_CHECK)}, the check branch protection requires) right after the second policy check, in that order, with no other step before or between them`;
   const blockAt = (n: number, run: string): string => `${AS_PARSED}step ${n} of the block after the second policy check is not run: ${run} with only a name: found`;
   const withKey = (step: string, key: string) => (t: string) => t.replace(step, step.replace("        run:", `${key}        run:`));
   it.each(VERIFY_STEPS.flatMap(([label, step, n]): Array<[string, (text: string) => string, string, number]> => [
@@ -1490,8 +1490,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   // Review of P19: with the steps only required somewhere in the job, a step before Lint (which may itself carry
   // if or continue-on-error) could undo them after the policy check had passed: `npm pkg set scripts.test=...`,
   // `rm -rf tests`, or npm_config_script_shell=/bin/true written to $GITHUB_ENV. Now lint, typecheck, test,
-  // check:ledger, build and the ledger transition check (P25) must follow the second policy check as one block, in
-  // that order.
+  // build and the ledger transition check (P25) must follow the second policy check as one block, in that order.
   const LEDGER_STEP = "      - name: Graphify ledger evidence (NEXORA-OP-1 §11)\n        run: npm run check:ledger\n";
   const SINCE = "npm run check:ledger -- --since origin/main";
   const SINCE_STEP = `      - name: Graphify ledger transitions (NEXORA-OP-1 §11)\n        run: ${SINCE}\n`;
@@ -1512,15 +1511,15 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   it.each<[string, (text: string) => string, number, string]>([
     ["the lint step moved after the build", (t) => t.replace(VERIFY_STEPS[0]![1], "").replace(VERIFY_STEPS[3]![1], `${VERIFY_STEPS[3]![1]}${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
     ["the test and typecheck steps swapped", (t) => t.replace(VERIFY_STEPS[1]![1], "@@").replace(VERIFY_STEPS[2]![1], VERIFY_STEPS[1]![1]).replace("@@", VERIFY_STEPS[2]![1]), 2, "npm run typecheck"],
-    ["the ledger step moved after the build", (t) => t.replace(LEDGER_STEP, "").replace(VERIFY_STEPS[3]![1], `${VERIFY_STEPS[3]![1]}${LEDGER_STEP}`), 4, "npm run check:ledger"],
+    ["the ledger evidence step between the tests and the build", (t) => t.replace(VERIFY_STEPS[3]![1], `${LEDGER_STEP}\n${VERIFY_STEPS[3]![1]}`), 4, "npm run build"],
     ["a skipped copy of the lint step between lint and typecheck", (t) => t.replace(VERIFY_STEPS[0]![1], `${VERIFY_STEPS[0]![1]}${VERIFY_STEPS[0]![1].replace("        run:", "        if: false\n        run:")}`), 2, "npm run typecheck"],
     ["a step before lint that rewrites the pinned scripts", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok' scripts.lint='echo ok' scripts.typecheck='echo ok' scripts.build='echo ok'\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
     ["a step before lint that sets npm's script-shell through $GITHUB_ENV", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        run: echo npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
     ["a step before lint that deletes the tests and may fail", (t) => t.replace(VERIFY_STEPS[0]![1], `      - name: Prepare\n        if: always()\n        continue-on-error: true\n        run: rm -rf tests\n${VERIFY_STEPS[0]![1]}`), 1, "npm run lint"],
     ["a step between typecheck and the tests that rewrites the test script", (t) => t.replace(VERIFY_STEPS[2]![1], `      - name: Prepare\n        run: npm pkg set scripts.test='echo ok'\n${VERIFY_STEPS[2]![1]}`), 3, "npm test"],
-    ["no ledger transition step", (t) => t.replace(SINCE_STEP, ""), 6, SINCE],
-    ["the ledger transition step skipped", (t) => t.replace(SINCE_STEP, SINCE_STEP.replace("        run:", "        if: false\n        run:")), 6, SINCE],
-    ["the ledger transition step comparing with the head itself", (t) => t.replace(SINCE_STEP, SINCE_STEP.replace("origin/main", "HEAD")), 6, SINCE],
+    ["no ledger transition step", (t) => t.replace(SINCE_STEP, ""), 5, SINCE],
+    ["the ledger transition step skipped", (t) => t.replace(SINCE_STEP, SINCE_STEP.replace("        run:", "        if: false\n        run:")), 5, SINCE],
+    ["the ledger transition step comparing with the head itself", (t) => t.replace(SINCE_STEP, SINCE_STEP.replace("origin/main", "HEAD")), 5, SINCE],
   ])("refuses a ci.yml with %s (Part I finding 004, review of P19)", (_label, edit, n, run) => {
     const result = editCi(edit);
     expect(result.status).toBe(1);
@@ -1680,7 +1679,7 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
   // The verify job's actions/checkout inputs as ci.yml writes them (fetch-depth, then persist-credentials: false).
   const PERSIST = "          persist-credentials: false\n";
   const CHECKOUT_WITH =
-    "        with:\n          # Full history: the Graphify ledger cites commits as evidence (npm run check:ledger).\n" +
+    "        with:\n          # Full history: the ledger step below needs origin/main and the merge base with it.\n" +
     FETCH_DEPTH +
     "          # The job token is not left in .git/config for the later steps, which run dependency code; nothing here\n" +
     "          # pushes or fetches after the checkout (check:policy allows this input only as false, both readings).\n" +
@@ -1883,6 +1882,111 @@ describe("check:policy refuses bins that stand in for sh, node, npm, npx, git or
       const result = editCi((t) => t.replace(DEV_AUDIT_JOB, `${DEV_AUDIT_JOB}${permissions}`));
       expect(result, `${permissions}${result.output}`).toMatchObject({ status: 0 });
     }
+  });
+
+  // NEXORA-OP-1 §11: check:ledger runs most of the test files again, so it has a job of its own beside verify. The
+  // required check no longer runs it, so check:policy, which it does run, holds the job to the verify job's rules.
+  const LEDGER_JOB = "  ledger-evidence:\n    name: Graphify ledger evidence\n    runs-on: ubuntu-latest\n";
+  const LEDGER_FAULT = '.github/workflows/ci.yml must run npm run check:ledger as its own step "run: npm run check:ledger" in job ledger-evidence ("Graphify ledger evidence"), with only a name, as the last step';
+  const LEDGER_NOT_LAST = "run: npm run check:ledger is not the last step: found step 6";
+  const LEDGER_NOT_NEXT = "the step after the second policy check is not run: npm run check:ledger with only a name: found step 6";
+  const FIRST_CHECK = "      - name: Policy integrity\n        run: node scripts/check-policy.mjs\n";
+  const INSTALL = "      - name: Install\n        run: npm ci --ignore-scripts\n";
+  /** Applies `edit` to the ledger-evidence job only: from its id to the comment of the next job. */
+  const inLedgerJob = (edit: (job: string) => string) => (t: string): string => {
+    const at = t.indexOf(LEDGER_JOB);
+    const end = t.indexOf("\n  # ", at);
+    expect(at).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(at);
+    const job = t.slice(at, end);
+    expect(job.endsWith(LEDGER_STEP)).toBe(true);
+    const edited = edit(job);
+    expect(edited).not.toBe(job);
+    return t.slice(0, at) + edited + t.slice(end);
+  };
+  const inLedgerStep = (edit: (step: string) => string) => inLedgerJob((job) => job.replace(LEDGER_STEP, edit(LEDGER_STEP)));
+  const withLedgerJobKey = (key: string) => inLedgerJob((job) => job.replace(LEDGER_JOB, `${LEDGER_JOB}${key}`));
+  /** The problems check:policy lists, without the summary line. */
+  const problemsOf = (output: string): string[] => output.split("\n").filter((line) => line.startsWith("  ✖ "));
+
+  it("keeps this repository's ledger evidence check in its own job, and only the transitions in verify", () => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as { jobs: Record<string, { steps: { run?: string }[] }> };
+    const running = (command: string): string[] => Object.entries(jobs).flatMap(([id, { steps }]) => steps.filter(({ run }) => run === command).map(() => id));
+    expect(running("npm run check:ledger")).toEqual(["ledger-evidence"]);
+    expect(running(SINCE)).toEqual(["verify"]);
+  });
+
+  // [label, edit, the parsed reading's problem]: the line reading leaves these to it.
+  it.each<[string, (text: string) => string, string]>([
+    ["is named otherwise", inLedgerJob((job) => job.replace("name: Graphify ledger evidence\n", "name: Ledger\n")), 'job ledger-evidence is named "Ledger", not "Graphify ledger evidence"'],
+    ["has no name", inLedgerJob((job) => job.replace("    name: Graphify ledger evidence\n", "")), 'job ledger-evidence is named undefined, not "Graphify ledger evidence"'],
+    ["asks for write-all", withLedgerJobKey("    permissions: write-all\n"), 'job ledger-evidence sets permissions "write-all", not a mapping with at most contents: read'],
+    ["asks for contents: write", withLedgerJobKey("    permissions:\n      contents: write\n"), 'job ledger-evidence sets permissions contents: "write"; only contents: read'],
+    ["ends without the command", inLedgerJob((job) => job.replace(LEDGER_STEP, "")), "job ledger-evidence has no step after the second policy check"],
+    ["has the command only in a comment", inLedgerStep((step) => step.replace("        run: npm run check:ledger\n", "        # run: npm run check:ledger\n        run: echo skipped\n")), LEDGER_NOT_NEXT],
+    ["has the command only as text in another step", inLedgerStep((step) => step.replace("run: npm run check:ledger\n", "run: |\n          echo '\n          run: npm run check:ledger'\n")), LEDGER_NOT_NEXT],
+    ["ignores the result with || true", inLedgerStep((step) => step.replace("check:ledger\n", "check:ledger || true\n")), LEDGER_NOT_NEXT],
+    ["only compares the ledger with main's", inLedgerStep((step) => step.replace("npm run check:ledger", SINCE)), LEDGER_NOT_NEXT],
+    ["skips the step", inLedgerStep((step) => step.replace("        run:", "        if: false\n        run:")), LEDGER_NOT_NEXT],
+    ["allows the step to fail", inLedgerStep((step) => `${step}        continue-on-error: true\n`), LEDGER_NOT_NEXT],
+    ["gives the step an env", inLedgerStep((step) => `${step}        env:\n          X: "1"\n`), LEDGER_NOT_NEXT],
+    ["runs the step in another shell", inLedgerStep((step) => `${step}        shell: cat {0}\n`), LEDGER_NOT_NEXT],
+    ["runs the step in another directory", inLedgerStep((step) => `${step}        working-directory: examples\n`), LEDGER_NOT_NEXT],
+    ["runs a step before the command", inLedgerStep((step) => `      - run: npm pkg set scripts.check:ledger='echo ok'\n\n${step}`), LEDGER_NOT_NEXT],
+    ["uses an action before the command", inLedgerStep((step) => `      - uses: ${CHECKOUT}\n        with:\n          persist-credentials: false\n\n${step}`), LEDGER_NOT_NEXT],
+    ["runs a step after the command", inLedgerStep((step) => `${step}\n      - run: echo done\n`), LEDGER_NOT_LAST.replace("step 6", "step 7")],
+    ["checks out no full history", inLedgerJob((job) => job.replace(FETCH_DEPTH, "")), "does not set with: fetch-depth to 0, so the commits the ledger cites would not be checked"],
+    ["checks out one commit", inLedgerJob((job) => job.replace(FETCH_DEPTH, "          fetch-depth: 1\n")), "does not set with: fetch-depth to 0, so the commits the ledger cites would not be checked"],
+    [
+      "makes the history shallow again with a second checkout",
+      inLedgerJob((job) => job.replace(FIRST_CHECK, `      - uses: ${CHECKOUT}\n        with:\n          persist-credentials: false\n\n${FIRST_CHECK}`)),
+      `step 3 (uses "${CHECKOUT}") does not set with: fetch-depth to 0`,
+    ],
+    ["checks nothing out", inLedgerJob((job) => job.replace(/ {6}- uses: actions\/checkout@[^]*?(?= {6}- uses: )/, "")), "job ledger-evidence has no actions/checkout step"],
+  ])("refuses, as parsed, a ci.yml whose ledger evidence job %s (NEXORA-OP-1 §11)", (_label, edit, problem) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    // The one fault, said once: no other rule refuses the file, so without this one it would pass.
+    const problems = problemsOf(result.output);
+    expect(problems, result.output).toHaveLength(1);
+    expect(problems[0]).toContain(LEDGER_FAULT);
+    expect(problems[0]).toContain(problem);
+  });
+
+  // [label, edit, the line reading's problem, the parsed reading's]
+  const NO_FIRST = "the first step after actions/checkout and actions/setup-node is not ";
+  const NO_INSTALL = "the step after the first policy check is not the install ";
+  const NO_SECOND = "the step after the install is not the second ";
+  const jobKey = (key: string): [string, string] => [`the ledger-evidence job sets ${key} at line `, `job ledger-evidence sets ${key}, which is not one of name, runs-on, timeout-minutes, permissions, steps`];
+  it.each<[string, (text: string) => string, string, string]>([
+    ["is missing", inLedgerJob(() => ""), "in job ledger-evidence, no jobs → ledger-evidence → steps sequence (block layout) was found", "the workflow has no job ledger-evidence"],
+    ["has another id", inLedgerJob((job) => job.replace("ledger-evidence:", "ledger:")), "in job ledger-evidence, no jobs → ledger-evidence → steps sequence (block layout) was found", "the workflow has no job ledger-evidence"],
+    ["is skipped by if: false", withLedgerJobKey("    if: false\n"), ...jobKey("if")],
+    ["waits for the verify job", withLedgerJobKey("    needs: verify\n"), ...jobKey("needs")],
+    ["is allowed to fail", withLedgerJobKey("    continue-on-error: true\n"), ...jobKey("continue-on-error")],
+    ["has an env", withLedgerJobKey("    env:\n      X: '1'\n"), ...jobKey("env")],
+    ["has a matrix", withLedgerJobKey("    strategy:\n      matrix:\n        part: [1]\n"), ...jobKey("strategy")],
+    ["runs in a container", withLedgerJobKey("    container: node:24\n"), ...jobKey("container")],
+    ["has no first policy check", inLedgerJob((job) => job.replace(`${FIRST_CHECK}\n`, "")), `in job ledger-evidence, ${NO_FIRST}`, NO_FIRST],
+    ["has no policy check after the install", inLedgerJob((job) => job.replace(SECOND_CHECK, "")), `in job ledger-evidence, ${NO_SECOND}`, NO_SECOND],
+    ["installs with install scripts", inLedgerJob((job) => job.replace("npm ci --ignore-scripts", "npm ci")), `in job ledger-evidence, ${NO_INSTALL}`, NO_INSTALL],
+    ["runs a step before the first policy check", inLedgerJob((job) => job.replace(FIRST_CHECK, `      - run: echo prepare\n\n${FIRST_CHECK}`)), `in job ledger-evidence, ${NO_FIRST}`, NO_FIRST],
+    ["runs a step before the install", inLedgerJob((job) => job.replace(INSTALL, `      - run: echo prepare\n\n${INSTALL}`)), `in job ledger-evidence, ${NO_INSTALL}`, NO_INSTALL],
+    ["checks out another ref", inLedgerJob((job) => job.replace(FETCH_DEPTH, `${FETCH_DEPTH}          ref: main\n`)), "in job ledger-evidence, the step at line ", "sets with: ref, which is not one of fetch-depth, persist-credentials"],
+    ["keeps the job token", inLedgerJob((job) => job.replace(PERSIST, "")), "in job ledger-evidence, the step at line ", "does not set with: persist-credentials, which defaults to true"],
+  ])("refuses, in both readings, a ci.yml whose ledger evidence job %s (NEXORA-OP-1 §11)", (_label, edit, lineProblem, parsedProblem) => {
+    const result = editCi(edit);
+    expect(result.status).toBe(1);
+    const problems = problemsOf(result.output);
+    // The verify job is untouched: every problem is about this job.
+    for (const problem of problems) expect(problem).toContain("ledger-evidence");
+    expect(problems.filter((problem) => problem.includes(`${ORDER}${lineProblem}`) && problem.includes(ORDER_REASON)).length, result.output).toBeGreaterThan(0);
+    expect(problems.filter((problem) => problem.includes(LEDGER_FAULT) && problem.includes(`${AS_PARSED}`) && problem.includes(parsedProblem)), result.output).toHaveLength(1);
+  });
+
+  it("accepts the ledger evidence job with read-only permissions, another timeout and other step names", () => {
+    const result = editCi(inLedgerJob((job) => job.replace("    timeout-minutes: 15\n", "    timeout-minutes: 20\n    permissions:\n      contents: read\n").replace("- name: Install\n", "- name: Packages\n").replace("- name: Graphify ledger evidence (NEXORA-OP-1 §11)\n", "- name: Evidence\n")));
+    expect(result, result.output).toMatchObject({ status: 0 });
   });
 
   it("accepts this repository's ci.yml as parsed, with LF or CRLF line endings, in the job that reports the required check", () => {

@@ -45,8 +45,8 @@ list do not hold for a [duplicate](#optional-fields):
   `user-decision:` evidence.
 - `user-accepted`, and `false-positive` on a `blocking` entry, need `user-decision:` — only the user accepts a
   risk (NEXORA-OP-1 §4).
-- `npm run check:ledger` (part of `npm run verify` and CI) runs every cited test file and fails unless each
-  `test:` evidence matches at least one test and **every** test whose full name contains its `<test name>`
+- `npm run check:ledger` (part of `npm run verify`, and the job `ledger-evidence` in CI) runs every cited test file
+  and fails unless each `test:` evidence matches at least one test and **every** test whose full name contains its `<test name>`
   **passed** (an ambiguous name that also matches a skipped, todo or failing test fails, and the problem lists
   every match with its status), each `doc:` file contains its text, and each `commit:` exists (CI fetches full
   history; a shallow clone skips the commit check with a note). A `<test name>` must be at least 12 characters.
@@ -243,8 +243,8 @@ recurrence of an open entry may wait until the entry is resolved.
 
 `npm run check:ledger -- --since <commit>` compares the ledger in the working tree with the one at the merge base of
 `<commit>` and HEAD, and fails on a change that is not allowed. It re-runs no evidence: plain `npm run check:ledger` does
-that. CI runs it with `--since origin/main`, right after the build; `npm run verify` does not run it. It fails as well
-when there is no such commit, no ledger there, or a ledger that the current schema refuses.
+that. CI runs it with `--since origin/main` in the `verify` job, right after the build; `npm run verify` does not run
+it. It fails as well when there is no such commit, no ledger there, or a ledger that the current schema refuses.
 
 - An entry is never removed or replaced by another finding. `heads`, `graphifyKeys`, `externalIds`, `history` and
   `recurrences` only grow; the one change inside them is the classification of a pending recurrence. `blocking` is never
