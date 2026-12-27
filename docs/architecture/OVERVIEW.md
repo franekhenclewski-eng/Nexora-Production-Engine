@@ -111,7 +111,7 @@ with a page or a plainly named bespoke function ("Booking with a 3D room configu
 pricing pages") is delivered by the workflows of its capability; the rest is not planned, and the
 `feature-parts-unplanned` gap quotes the page, when it is a commonly listed one (about us, team, services, pricing, FAQ,
 careers and the like) or, in most cases, stands in a list as one or two words and "page" ("Contact form, privacy policy
-page"), or the function. Apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about
+page"), or the function, profiles of members among them. Apart from what the gaps below ask (`server-need`, `payment-unplanned`), nothing is asked about
 any other legal text, opening hours, contact details, delivery or returns next to a capability, nor about other bespoke
 wording there (AI, a dashboard, a loyalty programme, a job board): list what is wanted as a feature of its own. A system
 the feature connects ("integrated with our ERP") is an access dependency. A loyalty programme as the feature itself is
@@ -127,7 +127,8 @@ settle on: named nowhere, or only as one of several options). So that a misread 
 `refused-features` names every feature read as refused that says more than the refusal ("Order without online payment");
 `payment-unplanned` and `accounts-unplanned` ask about a feature that speaks of paying or of logging in while the plan has
 no payments, or no user accounts, or, for a feature with another capability, has them only for its other features. A
-refused shop answers neither question. `server-need` asks about a feature that sounds like an application on a static
+refused shop answers neither question. When payments are planned and no provider is named, `payment-provider` names the
+features they were read from, so a payment nobody wants is seen before anyone opens an account for it. `server-need` asks about a feature that sounds like an application on a static
 site, also where a gallery, a blog, a map, downloads or a search is planned for it. The report of a plan also lists the
 topics of trades with rules of their own that the plan asks nothing about, which is no gap: a plan can be ready to start
 with it.

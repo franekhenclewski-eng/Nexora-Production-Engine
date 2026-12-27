@@ -81,7 +81,7 @@
       "id": "payment-provider",
       "field": "constraints.mustUse",
       "severity": "blocking",
-      "question": "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?"
+      "question": "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? The website takes the payments of \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid there, the client says so instead."
     },
     {
       "id": "brand-assets",
@@ -860,6 +860,6 @@
   ],
   "readiness": "blocked",
   "blockingQuestions": [
-    "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?"
+    "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it? The website takes the payments of \"Online store with product pages\", \"Online payments at checkout\"; if nothing is paid there, the client says so instead."
   ]
 }

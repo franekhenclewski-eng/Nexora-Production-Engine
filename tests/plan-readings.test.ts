@@ -354,6 +354,14 @@ describe("a refusal beside something that is wanted", () => {
   });
 });
 
+describe("what the payments of a plan are for", () => {
+  it("the question about the provider names it, so a wrong reading is seen", () => {
+    const question = gapOf(planOf(["Contact form", "Donations"]), "payment-provider")?.question;
+    expect(question).toContain('The website takes the payments of "Donations"');
+    expect(question).not.toContain("Contact form");
+  });
+});
+
 describe("a function beside what a feature was read as", () => {
   it.each([
     ["Galeria i porównywarka ofert", "porównywarka ofert"],
@@ -361,8 +369,14 @@ describe("a function beside what a feature was read as", () => {
     ["Blog, klienci mogą dodawać opinie", "klienci mogą dodawać opinie"],
     ["Newsletter i powiadomienia o nowych ofertach", "powiadomienia o nowych ofertach"],
     ["Galeria, import ofert z Asari", "import ofert"],
+    ["Class booking with member profiles", "member profiles"],
+    ["Newsletter i profile członków", "profile członków"],
   ])("%s asks about it", (feature, part) => {
     expect(gapOf(planOf([feature]), "feature-parts-unplanned")?.question).toContain(part);
+  });
+
+  it.each(["Contact form and team member profiles", "Blog i profile członków zarządu"])("%s: a page about the team is no function", (feature) => {
+    expect(gapOf(planOf([feature]), "feature-parts-unplanned")).toBeUndefined();
   });
 
   it.each(["Blog, news from the shop", "Online shop with orders by customers", "Sklep internetowy i zamówienia", "Contact form and map"])("%s asks nothing more", (feature) => {

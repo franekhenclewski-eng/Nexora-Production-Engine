@@ -335,6 +335,7 @@ const FUNCTION_NAMES = [
   /(?<![a-z0-9])(?:page|pizza|product|bundle|box|outfit|menu|meal|resume|cv|quote|package|bouquet|sandwich|burger|set|pc|cake|gift) builders?(?![a-z0-9])/,
   /(?<![a-z0-9])(?:3d|360) (?:[a-z]+ )?(?:previews?|view(?:er)?|planner|tour|walkthrough)(?![a-z0-9])|(?<![a-z0-9])(?:podglad[a-z]*|spacer[a-z]*|planer[a-z]*) (?:[a-z]+ )?3d(?![a-z0-9])/,
   /(?<![a-z0-9])(?:mini|browser|interactive|memory|quiz) ?games?(?![a-z0-9])|(?<![a-z0-9])(?:interaktywn[a-z]*|przegladarkow[a-z]*) gr[aey](?![a-z0-9])|^(?:a )?game$|^gr[ay]$/,
+  /(?<![a-z0-9])(?<!(?:team|staff|board|council|crew) )members?(?:['’]s|s['’])? profiles?(?![a-z0-9])|(?<![a-z0-9])profil[a-z]* czlonk[a-z]*(?![a-z0-9]| (?:zespol|zarzad|rad|zalog|personel))/,
   AGE_CHECK,
 ] as const;
 /** Goods in the plural ("Online shop with calculators", "Sklep z kalkulatorami"), and a thing booked or sold ("Simulator booking"). */

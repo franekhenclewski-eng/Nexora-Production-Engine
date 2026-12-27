@@ -1405,8 +1405,11 @@ export function analyzeGaps(
 
   if (has("payments") && paymentProviders.length === 0) {
     const { hinted, unhinted } = providerCandidates(brief, "payments");
+    // Named, so that a feature read as a payment by mistake is seen before anybody opens an account for it.
+    const paid = features.filter((feature) => feature.capabilities.includes("payments")).map((feature) => feature.source);
     const question =
-      "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?";
+      "Which payment provider should be used (e.g. Stripe, PayU, Przelewy24), and does the client already have or will open a merchant account with it?" +
+      (paid.length > 0 ? ` The website takes the payments of ${paid.map((source) => `"${source}"`).join(", ")}; if nothing is paid there, the client says so instead.` : "");
     if (hinted.length > 0) {
       // The client named a tool NEXORA does not recognise whose name says it handles payments: most likely the provider.
       gaps.push({

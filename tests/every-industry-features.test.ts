@@ -288,10 +288,10 @@ describe("a purpose that is an application or a forum", () => {
     expect(reading(source)).toEqual(expected);
   });
 
-  it.each(["No private messages", "No member profiles", "Bez prywatnych wiadomości"])("%s refuses that use, not the accounts", (source) => {
+  it.each(["No private messages", "No user roles", "Bez prywatnych wiadomości"])("%s refuses that use, not the accounts", (source) => {
     const features = normalizeFeatures(["User accounts", source]);
     expect(excludedCapabilities(features)).toEqual([]);
-    expect(features[1]?.capabilities).toEqual([]);
+    expect(features[1]?.excluded).toBe(true);
   });
 
   it.each([
@@ -619,7 +619,7 @@ describe("an age check beside the basket is asked about", () => {
   });
 });
 
-describe("paid access, dues and offerings need a payment provider", () => {
+describe("paid notices and content, dues and offerings need a payment provider", () => {
   it.each([
     "Premium subscription",
     "Paid job listings",
@@ -1079,6 +1079,11 @@ describe("paid at the place, or on the website", () => {
     ["Pay in person and online catalogue", "page"],
     ["Płatność na miejscu i internetowy cennik", "page"],
     ["Payment on site and information on our website", "page"],
+    ["Payment on site and online or phone booking", ["booking"]],
+    ["Płatność na miejscu i internetowa lub telefoniczna rezerwacja", ["booking"]],
+    ["Płatność na miejscu, online i telefonicznie umówisz wizytę", ["booking"]],
+    ["Payment on site and online or by phone", ["payments"]],
+    ["Płatność na miejscu, online lub telefonicznie", ["payments"]],
     ["Payment on site and online in advance", ["payments"]],
     ["Płatność na miejscu i online przy rezerwacji", ["booking", "payments"]],
     ["Płatność na miejscu i online przed wizytą", ["booking", "payments"]],
@@ -1088,7 +1093,14 @@ describe("paid at the place, or on the website", () => {
     ["Membership fees paid once a year", "page"],
     ["Membership fees paid monthly at the club", "page"],
     ["Membership is paid yearly by bank transfer", ["user-accounts"]],
+    ["Membership is paid at the club and you can apply online", ["user-accounts"]],
+    ["Membership fees paid at the club with online registration", ["user-accounts"]],
+    ["Membership is paid at the club and information is on our website", ["user-accounts"]],
     ["Membership paid online", ["payments", "user-accounts"]],
+    ["Membership is paid at the club or online", ["payments", "user-accounts"]],
+    ["Membership is paid with a card online", ["payments", "user-accounts"]],
+    ["Membership paid by direct debit through our website", ["payments", "user-accounts"]],
+    ["Membership is paid on the website when you register", ["payments", "user-accounts"]],
   ])("a membership that is paid, and where: %s", expectReading);
 
   it.each([
@@ -1208,6 +1220,10 @@ describe("whose accounts", () => {
     "Cennik nie tylko dla zarejestrowanych",
     "Cennik dla wszystkich, nie tylko zalogowanych klientów",
     "Prices for everyone, not only logged in customers",
+    "Cennik widoczny dla wszystkich, nie tylko po zalogowaniu",
+    "Prices visible to everyone, not only after logging in",
+    "Cennik dla wszystkich, nie tylko klientów zalogowanych",
+    "Prices for everyone, not only our logged-in customers",
     "Price list for everyone, not only for registered customers",
     "Price list not only for logged in users",
   ])("what everybody sees needs none: %s", (source) => {
@@ -1231,9 +1247,9 @@ describe("what a sign-up opens", () => {
   it.each<[string, Reading]>([
     ["Watch the video and sign up for classes", ["booking"]],
     ["Obejrzyj film i zapisz się na zajęcia", ["booking"]],
-    ["Sign up and watch lessons and classes", ["user-accounts"]],
-    ["Zapisz się i oglądaj treningi i lekcje", ["user-accounts"]],
-  ])("a sign-up behind what is watched, and before it: %s", expectReading);
+    ["Sign up, watch videos and book classes", ["booking"]],
+    ["Rejestracja, oglądanie filmów i zapisy na lekcje", ["booking"]],
+  ])("a sign-up beside something to watch: %s", expectReading);
 
   it.each([
     "Sign up for public consultations",

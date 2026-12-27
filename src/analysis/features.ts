@@ -1225,10 +1225,15 @@ const SIGN_UP_TERMS = [
   "zapisz sie",
 ] as const;
 const MEMBERSHIP_TERMS = ["membership*"] as const;
-/** A membership that costs money, so the site also takes payments; dues that are paid need the word "online" or the website. Polish "członkostwo" counts only here. */
+/**
+ * A membership that costs money, so the site also takes payments. Dues that are paid need the website, with nothing but words of
+ * paying before it and no other thing behind it ("paid at the club with online registration"); the plan asks about the rest.
+ * Polish "członkostwo" counts only here.
+ */
 const PAID_MEMBERSHIP = new RegExp(
   "(?<![a-z])(?:paid (?:[a-z]+ ){0,2}membership|(?:od)?platn[a-z]+ (?:[a-z]+ )?czlonkostw[a-z]*|" +
-    "membership (?:[a-z]+ ){0,2}paid (?:[a-z0-9]+ )*(?:online|website|web site|app)(?![a-z]))",
+    "membership (?:[a-z]+ ){0,2}paid (?:(?:monthly|yearly|annually|in advance|by|with|via|through|on|in|at|the|our|a|and|or|club|reception|office|cash|card|direct|debit|bank|transfer) )*" +
+    "(?:online|website|web site|app)(?=$| (?:\\||and|or|by|with|via|through|when|before|after|every|each|in|monthly|yearly|annually)(?![a-z])))",
 );
 /**
  * Classes, lessons, training sessions and patients turn a sign-up into booking ("Sign up for classes",
@@ -1244,25 +1249,18 @@ const BOOKING_SIGN_UP_CONTEXT = [
   "zajeci*",
   "zajec",
   "lekcj*",
+  "pacjent*",
+  "patient*",
+] as const;
+/** Sessions one attends ("Sign up for a trial session"), unless their clause speaks of watching or of films. */
+const SESSION_TERMS = [
   "trening",
   "treningi",
   ...["trial", "taster", "training", "workout", "fitness", "yoga", "pilates", "coaching", "therapy", "massage", "photo"].map((kind) => `${kind} session*`),
   ...["coachingow*", "terapeutyczn*", "treningow*", "jogi", "pilatesu", "masazu", "zdjeciow*"].map((kind) => `sesje ${kind}`),
   "trial training*",
-  "pacjent*",
-  "patient*",
 ] as const;
-
-/**
- * A prepared text without the sessions that members only watch ("Sign up and watch our training sessions", "Zapisz się do klubu,
- * treningi wideo"). A sign-up behind them stays: "Watch the video and sign up for classes" books.
- */
-const withoutWatched = (text: string): string =>
-  text
-    .split(" | ")
-    .map((clause) => clause.replace(/(?<![a-z])(?:watch|oglada[a-z]*|obejrz[a-z]*) (?:(?!sign ?up|regist|rejestr|zapisz).)*/, " "))
-    .filter((clause) => containsTerm(clause, SIGN_UP_TERMS) || !/(?<![a-z])(?:videos?|wideo)(?![a-z])/.test(clause))
-    .join(" | ");
+const WATCHED = /(?<![a-z])(?:watch|oglada[a-z]*|obejrz[a-z]*|videos?|wideo)(?![a-z])/;
 
 /** Event context that turns a sign-up/registration into a registration form rather than accounts. */
 const EVENT_TERMS = [
@@ -1874,7 +1872,7 @@ const PRICES_ONLY = /^(?:(?:nasz|our|the) )?(?:cennik|ceny|price list|pricing|pr
 /** "Płatne ogłoszenia, cennik": two things wanted. A dash says what the page is ("Płatne członkostwo - cennik"). */
 const PRICES_BESIDE = /[,;]\s*(?:(?:nasz|our|the)\s+)?(?:cennik|ceny|price list|pricing|prices)\s*(?=$|[,;.])/i;
 /**
- * True when a prepared text is the price list of what is paid for ("Cennik płatnego dostępu", "Paid membership plans"), so
+ * True when a prepared text is the price list of what is paid for ("Cennik płatnych ogłoszeń", "Paid membership plans"), so
  * nothing is paid on that page. A price list joined to it ("Paid listings with a price list") leaves the payment wanted.
  */
 function pricesOf(text: string, paid: RegExp, beside: boolean): boolean {
@@ -2203,6 +2201,8 @@ const SHOWN_THERE = "(?:konto|rachunek|faktur[aey]|danych|podan[a-z]*|invoice|sh
 const PAID_THERE =
   `(?:(?:${BEGINS_A_WAY}(?:[a-z]+ )?)?${WHEN_BOOKED}|(?:zaplac[a-z]*|oplac[a-z]*|pay|prepay) ${wordsWithout(OTHER_SUBJECT, 4)}|${BEGINS_A_WAY}${wordsWithout(`(?:${OTHER_SUBJECT}|${SHOWN_THERE})`, 4)}|(?:the|our|your|nasz[a-z]*) )?` +
   `(?:${ONLINE_WAY}|${OR_WALLET})`;
+/** Behind "or" and "and": another way to come or call describes the next noun, too ("online or phone booking"). */
+const OTHER_CHANNEL = "(?! (?:phone|telephone|telefoniczn[a-z]*|in person|stacjonarn[a-z]*|osobist[a-z]*|offline|e ?mail[a-z]*|mailow[a-z]*|mobile) [a-z])";
 /**
  * "... lub online", "... or on our website", "w salonie fryzjerskim lub z góry przez internet": the money may also be paid
  * there. A system one pays through needs no "or" ("w przedszkolu przez dziennik elektroniczny"). After "and" only words of
@@ -2210,13 +2210,13 @@ const PAID_THERE =
  */
 const OR_ONLINE = new RegExp(
   `^ ${wordsWithout(`(?:${BOOKED_OR_REFUSED}|(?:lub|albo|badz|or)(?![a-z]))`, 4)}(?:(?:lub|albo|badz|or) ${PAID_THERE}|(?:i|oraz|and) ${WHEN_BOOKED}${ONLINE_WAY}|${THROUGH_SYSTEM}|` +
-    `(?<!(?<![a-z])(?:i|oraz|and) (?:[a-z]+ ){1,4})(?!(?:i|oraz|a|and) (?:aplikacj|app|website|web site))(?:(?:i|oraz|a|and|also|takze|rowniez|through|przez|via|na|w|at|on|in|the|our|by|z|with|gory|karta|oplat[a-z]*|platnos[a-z]*|zaplat[a-z]*|payments?|pay) )+${ONLINE_WAY}(?=$| (?:lub|albo|i|oraz|or|and|karta|by|blik|with|via|through|before|when|in|for|przez|przed|przy|podczas|z)(?![a-z])))(?![a-z0-9])`,
+    `(?<!(?<![a-z])(?:i|oraz|and) (?:[a-z]+ ){1,4})(?!(?:i|oraz|a|and) (?:aplikacj|app|website|web site))(?:(?:i|oraz|a|and|also|takze|rowniez|through|przez|via|na|w|at|on|in|the|our|by|z|with|gory|karta|oplat[a-z]*|platnos[a-z]*|zaplat[a-z]*|payments?|pay) )+${ONLINE_WAY}(?=$| (?:(?:lub|albo|i|oraz|or|and)${OTHER_CHANNEL}|karta|by|blik|with|via|through|before|when|in|for|przez|przed|przy|podczas|z)(?![a-z])))(?![a-z0-9])`,
 );
 /** Straight after the place: "Płatność na miejscu przez Tpay". */
 const WAY_NEXT = new RegExp(`^ (?:(?:przez|by|via|z|with) )?${ONLINE_WAY}(?![a-z0-9])`);
 /** The same after a comma: the way is the whole item ("Płatność w gabinecie, online lub przelewem"), another one, or what is paid for ("..., za teleporadę online"). */
 const ONLINE_NEXT = new RegExp(
-  `^(?:(?:(?:lub|albo|or|and|i) )?(?:(?:przez|by|na|w|in|with|karta|kartami|cards?|credit|debit|przelewem|gotowka|cash) ){0,3}(?:(?:lub|albo|or) )?(?:(?:(?:through|via|on) )?(?:our|the) )?${ONLINE_WAY}(?=$| (?:lub|albo|i|oraz|or|and|karta|by|blik)(?![a-z]))|` +
+  `^(?:(?:(?:lub|albo|or|and|i) )?(?:(?:przez|by|na|w|in|with|karta|kartami|cards?|credit|debit|przelewem|gotowka|cash) ){0,3}(?:(?:lub|albo|or) )?(?:(?:(?:through|via|on) )?(?:our|the) )?${ONLINE_WAY}(?=$| (?:(?:lub|albo|i|oraz|or|and)${OTHER_CHANNEL}|karta|by|blik)(?![a-z]))|` +
     `(?:(?:lub|albo|badz|or) ${PAID_THERE}|(?:za|a za|for) ${wordsWithout(OTHER_SUBJECT, 5)}${ONLINE_WAY})(?![a-z0-9]))`,
 );
 /** A clause that names nothing but ways to pay. */
@@ -3446,7 +3446,7 @@ const LINK_TO_ZONE =
   /(?<=^|\| )(?:(?:an?|the|simple) )?(?:links?|buttons?|redirect) to (?:(?!(?:and|with|or)(?![a-z]))[a-z'’]+ ){0,3}(?:trade|wholesale|dealers?|b2b) (?:portal|area|zone)s?(?![a-z])/g;
 
 /** Told to more people than the signed-in ones ("Cennik nie tylko dla zalogowanych"), so nothing is hidden from the rest. */
-const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:(?:dla|for|to) |(?=zalogowan|zarejestrowan|logged in|registered))(?:(?! (?:but|ale|lecz) )[^|])*/g;
+const NOT_ONLY_FOR = /(?<![a-z])(?:nie tylko|not (?:only|just)) (?:(?:dla|for|to) |(?=(?:(?:po|after|when|our|the|your|nas[iz][a-z]*|tych|those|klient[a-z]*|osob[a-z]*|uzytkownik[a-z]*|czlonk[a-z]*) ){0,2}(?:zalogowan|zarejestrowan|logged in|logging in|registered)))(?:(?! (?:but|ale|lecz) )[^|])*/g;
 /** "Cennik tylko dla zarejestrowanych", with nobody else named behind it: "dla zarejestrowanych pojazdów" is a car park. */
 const FOR_REGISTERED = /(?<![a-z])dla zarejestrowanych(?= ?$| \|)/;
 
@@ -3597,7 +3597,7 @@ function matchCapabilities(feature: string, pricesBeside = false): Capability[] 
     ];
     if (!containsTerm(removeTerms(feature, elsewhere), CAPABILITY_KEYWORDS.payments)) matched.delete("payments");
   }
-  // "Premium subscription pricing", "Cennik płatnego dostępu": a price list, as for memberships.
+  // "Premium subscription pricing", "Cennik płatnych ogłoszeń": a price list, as for memberships.
   if (
     matched.has("payments") &&
     pricesOf(feature, PAID_ACCESS, pricesBeside) &&
@@ -3719,7 +3719,9 @@ function matchCapabilities(feature: string, pricesBeside = false): Capability[] 
   if ((signUpWording || membership) && !signUpCovered) {
     if (
       signUpWording &&
-      (containsTerm(withoutWatched(feature), BOOKING_SIGN_UP_CONTEXT) ||
+      (containsTerm(feature, BOOKING_SIGN_UP_CONTEXT) ||
+        // Training sessions may also be films for members; classes and lessons are attended.
+        feature.split(" | ").some((clause) => containsTerm(clause, SESSION_TERMS) && !WATCHED.test(clause)) ||
         // "Zapisz się na konsultację przez formularz" is that form. The contact form is planned anyway, so it stands beside the booking.
         (SIGN_UP_FOR_ACTIVITY.test(feature) && (matched.has("contact-form") || !containsTerm(feature, FORM_TERMS))))
     )
