@@ -71,16 +71,15 @@ describe("planning time", () => {
 
   it("grows with the number of features", { timeout: 60_000 }, () => {
     planningTime(features(MIXED, " ", 10, 500));
-    const few = planningTime(features(MIXED, " ", 20, 500));
-    const many = planningTime(features(MIXED, " ", 80, 500));
+    const [few, many] = bestTimes(features(MIXED, " ", 20, 500), features(MIXED, " ", 80, 500));
     expect(many).toBeLessThan(8 * few + 300);
   });
 
   it("grows with the length of the notes", { timeout: 60_000 }, () => {
     const notes = (length: number): ProjectBrief => brief(WANTED, { notes: text(MIXED, ", ", length, 0) });
     planningTime(notes(5000));
-    const short = planningTime(notes(5000));
-    expect(planningTime(notes(20_000))).toBeLessThan(8 * short + 300);
+    const [short, long] = bestTimes(notes(5000), notes(20_000));
+    expect(long).toBeLessThan(8 * short + 300);
   });
 
   it.each([

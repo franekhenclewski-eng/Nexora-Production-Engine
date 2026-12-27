@@ -46,7 +46,7 @@ Examples: [`examples/briefs/`](../../examples/briefs/).
 
 | Responsibility | Implemented by |
 | --- | --- |
-| Normalize free-text features into canonical capabilities (EN + PL) | `src/analysis/features.ts` |
+| Normalize free-text features into canonical capabilities (EN + PL) | `src/analysis/features.ts`, with its rules in `src/analysis/features/` |
 | Classify the project archetype | `src/analysis/classify.ts` |
 | Identify missing but necessary requirements | `src/analysis/gaps.ts` |
 | Make and **document** reasonable assumptions for non-critical details | `src/analysis/gaps.ts` → plan `assumptions` |

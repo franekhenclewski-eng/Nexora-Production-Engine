@@ -2,6 +2,8 @@
  * Import boundaries of src/ (Part I finding 031): src/knowledge/ and src/input/ are leaves, and neither files nor
  * directories import each other in a loop, type-only imports included. A new shared table goes into src/knowledge/, not
  * into a consumer.
+ * The rules that read a feature (src/analysis/features/) stand in one order: each module imports only earlier ones, and only
+ * src/analysis/features.ts gives them to other modules.
  * The generator (src/generator/, ADR-0005) reads a plan and never plans, so it imports only the modules listed below.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -15,6 +17,15 @@ type Edge = readonly [from: string, to: string];
 
 const slashed = (path: string): string => path.split(sep).join("/");
 
+/** Stands for an import() or require() whose module cannot be read from the source text. */
+const UNREADABLE = "(unreadable)";
+
+/** An expression without the parentheses and type assertions around it. */
+const bare = (node: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node)
+    ? bare(node.expression)
+    : node;
+
 /** The modules a source text imports or re-exports, in any form. Read from the syntax tree: ts.preProcessFile misses some. */
 function importsOf(text: string): string[] {
   const found: string[] = [];
@@ -23,8 +34,11 @@ function importsOf(text: string): string[] {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) target = node.moduleSpecifier;
     else if (ts.isExternalModuleReference(node)) target = node.expression;
     else if (ts.isImportTypeNode(node)) target = ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
-    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require"))
-      target = node.arguments[0];
+    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require")) {
+      const argument = node.arguments[0] && bare(node.arguments[0]);
+      if (argument && ts.isStringLiteralLike(argument)) target = argument;
+      else found.push(UNREADABLE);
+    }
     if (target && ts.isStringLiteralLike(target)) found.push(target.text);
     ts.forEachChild(node, visit);
   };
@@ -57,6 +71,34 @@ function inLoops(graph: readonly Edge[]): string[] {
   };
   return [...new Set(graph.map(([from]) => from))].filter((node) => reachable(node).has(node)).sort();
 }
+
+const FEATURE_RULES = "analysis/features/";
+const FEATURES_DOOR = "analysis/features.ts";
+/** The modules of src/analysis/features/ in their order. The head comment of features.ts and OVERVIEW §1 tell the same order. */
+const FEATURE_RULE_ORDER = [
+  "words",
+  "keywords",
+  "booking",
+  "payments",
+  "payment-on-site",
+  "selling",
+  "pages",
+  "capabilities",
+  "negation",
+  "refusals",
+].map((name) => `${FEATURE_RULES}${name}.ts`);
+
+/** The order that a text gives after "in this order:", in a comment or in a code block. */
+const statedOrder = (text: string): string | undefined =>
+  /in this order:(?: ```text)? ([a-z-]+(?:, [a-z-]+)*)/.exec(text.replace(/\s+(?:\* )?/g, " "))?.[1];
+
+/** The imports that break the order of the feature rules or go around their public door. */
+const againstFeatureRuleOrder = (graph: readonly Edge[]): Edge[] =>
+  graph.filter(([from, to]) => {
+    const inside = from.startsWith(FEATURE_RULES);
+    if (!to.startsWith(FEATURE_RULES)) return inside && to === FEATURES_DOOR;
+    return inside ? FEATURE_RULE_ORDER.indexOf(to) >= FEATURE_RULE_ORDER.indexOf(from) : from !== FEATURES_DOOR;
+  });
 
 /** What the generator may import besides itself: no planning step, and no repository tooling (github/, quality/). In plan/ that is buildPlan. */
 const GENERATOR_MAY_IMPORT = new Set(["generator", "plan", "knowledge", "input", "report", "brief", "types.ts"]);
@@ -91,6 +133,17 @@ describe("import boundaries of src/", () => {
     expect(importsOf(text)).toEqual("abcdefghijk".split("").map((name) => `./${name}.js`));
   });
 
+  it("reads an import() behind parentheses and type assertions, and reports one that it cannot read", () => {
+    const readable = ['import(("./a.js"))', 'import("./a.js" as string)', 'import(<string>"./a.js")', "import(`./a.js`)", 'require(("./a.js"))'];
+    for (const call of readable) expect(importsOf(`const a = ${call};`), call).toEqual(["./a.js"]);
+    const unreadable = ["import(`./${name}.js`)", "import(name)", 'import("./" + name)', "require(name)"];
+    for (const call of unreadable) expect(importsOf(`const a = ${call};`), call).toEqual([UNREADABLE]);
+  });
+
+  it("src/ has no import() or require() whose module cannot be read", () => {
+    expect(files.filter((path) => importsOf(readFileSync(join(SRC, path), "utf8")).includes(UNREADABLE))).toEqual([]);
+  });
+
   it("reads the imports of src/, type-only ones included", () => {
     expect(files.length).toBeGreaterThan(30);
     expect(files.filter((path) => !path.endsWith(".ts"))).toEqual([]);
@@ -109,6 +162,35 @@ describe("import boundaries of src/", () => {
 
   it("no directory imports itself through another one", () => {
     expect(inLoops(edges.map(([from, to]): Edge => [directory(from), directory(to)]).filter(([from, to]) => from !== to))).toEqual([]);
+  });
+
+  it("a module of the feature rules imports only earlier ones, and only features.ts imports them from outside", () => {
+    expect(files.filter((path) => path.startsWith(FEATURE_RULES)).sort()).toEqual([...FEATURE_RULE_ORDER].sort());
+    expect(againstFeatureRuleOrder(edges)).toEqual([]);
+  });
+
+  it.each(["src/analysis/features.ts", "docs/architecture/OVERVIEW.md"])("%s tells the order of the feature rules as it is", (path) => {
+    const stated = statedOrder(readFileSync(join(SRC, "..", path), "utf8"));
+    expect(stated?.split(", ").map((name) => `${FEATURE_RULES}${name}.ts`)).toEqual(FEATURE_RULE_ORDER);
+  });
+
+  it("finds an import against the order of the feature rules in a fictional graph", () => {
+    const allowed: Edge[] = [
+      ["analysis/features/booking.ts", "analysis/features/words.ts"],
+      ["analysis/features/refusals.ts", "analysis/features/negation.ts"],
+      ["analysis/features/keywords.ts", "analysis/languages.ts"],
+      ["analysis/features/words.ts", "knowledge/text.ts"],
+      ["analysis/features.ts", "analysis/features/words.ts"],
+      ["analysis/gaps.ts", "analysis/features.ts"],
+    ];
+    const refused: Edge[] = [
+      ["analysis/features/words.ts", "analysis/features/booking.ts"],
+      ["analysis/features/capabilities.ts", "analysis/features/negation.ts"],
+      ["analysis/features/words.ts", "analysis/features.ts"],
+      ["analysis/gaps.ts", "analysis/features/words.ts"],
+      ["plan/build.ts", "analysis/features/pages.ts"],
+    ];
+    expect(againstFeatureRuleOrder([...allowed, ...refused])).toEqual(refused);
   });
 
   it("the generator imports only what it may, and only the CLI and the package entry import it", () => {

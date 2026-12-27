@@ -58,10 +58,20 @@ tables kept that way once tied four directories into a loop (NX-AUD-031).
 Functions that read a brief or a profile for one step stay with it, also when a later step uses them (`bookingContext` in
 `src/analysis/gaps.ts`, `requiredPlatforms` in `src/stack/select.ts`).
 
-`tests/import-boundaries.test.ts` refuses a loop and any import out of these two. It also holds the rules of the
-generator, `src/generator/` ([ADR-0005](adr/0005-project-generator.md)): it may import only `src/plan/` without `build.ts`,
-`src/knowledge/`, `src/input/`, `src/report/`, `src/brief/` and `src/types.ts`, and only `src/cli.ts` and `src/index.ts` may
-import it.
+The rules that read a feature stand in ten modules in `src/analysis/features/`. A module imports only modules of the folder
+that stand before it in this order:
+
+```text
+words, keywords, booking, payments, payment-on-site, selling, pages, capabilities, negation, refusals
+```
+
+`src/analysis/features.ts` is their public door: `normalizeFeatures` and `excludedCapabilities` stand there, and no other file
+of `src/` outside the folder imports from it. A new rule goes into the module of its family.
+
+`tests/import-boundaries.test.ts` refuses a loop, any import out of `src/knowledge/` and `src/input/`, and an import
+against the order of the feature rules or around their door. It also holds the rules of the generator, `src/generator/`
+([ADR-0005](adr/0005-project-generator.md)): it may import only `src/plan/` without `build.ts`, `src/knowledge/`,
+`src/input/`, `src/report/`, `src/brief/` and `src/types.ts`, and only `src/cli.ts` and `src/index.ts` may import it.
 
 ## 2. Modules
 
@@ -71,7 +81,8 @@ import it.
 | `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what the trade of a client means (`industries.ts`: the character of the design, the topics that the plan asks the client to confirm in the gap `industry-requirements`, and the health note of `privacy-compliance`) and what capabilities mean for the whole engine (`capabilities.ts`) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
-| `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`) |
+| `src/analysis/` | Feature normalization (EN/PL; `features.ts`, with its rules in the folder of the next row), classification, locale inference, profile, gap analysis (`gaps.ts`; `server-need` asks about a feature that a site without a server cannot offer), what the design starts from (`design.ts`) |
+| `src/analysis/features/` | The rules that read a feature, by family: shared words and helpers (`words.ts`), the keywords of each capability (`keywords.ts`), booking (`booking.ts`), donations, vouchers, paid access and subscriptions (`payments.ts`), payment that needs no online provider (`payment-on-site.ts`), shops and orders (`selling.ts`), ordinary pages and bespoke functions (`pages.ts`), which capabilities a text names (`capabilities.ts`), how far a negation reaches (`negation.ts`) and plain refusals (`refusals.ts`) |
 | `src/stack/` | Rule-based stack recommendation with rationale, alternatives and ids (`select.ts`); the hosting a client gives, read by the table of known hosts (`hosting.ts`) |
 | `src/dependencies/` | Early detection of accounts, access, credentials, decisions and content needed |
 | `src/workflows/` | Catalog schema + loader/validator, condition matcher, adaptive planner, lifecycle order (`lifecycle.ts`) |
@@ -387,7 +398,9 @@ projects for real: of every example brief and of two briefs of its own for the v
 SvelteKit with a server). It wants the install and every check passed, one commit, a clean Git status and no path of the
 engine in the project, and it installs and checks a clone of one project per variant. In the clone it then plants the mistakes
 of `tests/planted/`, four of them in looks of components that no page uses, builds once more, and wants the check `design` to
-report each of them once and nothing else.
+report each of them once and nothing else. Outside CI the browser of the clone shows text in `system-ui` in
+a wide font (DejaVu Sans, on Linux where it is installed), as the machines of GitHub do, so that what does not fit there shows
+before the push. Text with other fonts, such as all text of the character `editorial`, keeps them.
 
 The same few files change in every project (`src/generator/render.ts`): the name in `package.json` and `package-lock.json`, the
 name and languages in `src/site.ts`, `{{name}}` and `{{slug}}` in `README.md`. The name is the client's text, so it reaches
@@ -587,7 +600,8 @@ The other two functions with many callers are the same kind of thing. `loadBrief
 way to read a brief from a file: only `src/cli.ts` calls it, and tests. `normalizeFeatures` (`src/analysis/features.ts`)
 is the one reading of a feature: `buildPlan` calls it for the list, `src/analysis/gaps.ts` and `src/analysis/unplanned.ts`
 for single texts, so that a gap and the plan never read the same words differently. Neither keeps any state between
-calls. The debt here is the size of the rule files, not the calls (NX-AUD-078).
+calls. The debt here was the size of the rule files, not the calls (NX-AUD-078). The feature rules are split since
+Stage II Part III (§1); `gaps.ts` and `unplanned.ts` are still large.
 
 - **Inputs:** it changes neither the brief, the catalog nor the registry, and the plan shares no object with them (checked
   with deep-frozen inputs).
@@ -712,6 +726,7 @@ briefs gave the same plans.
 | [0006](adr/0006-project-isolation.md) | Each generated project lives outside this checkout, with its own repository, environment and guard rails |
 | [0007](adr/0007-minimal-quality-harness.md) | One minimal quality harness, the same for all scaffolds, with a result a program can read |
 | [0008](adr/0008-design-system-of-a-project.md) | A design system in every generated project, made from two closed values of the plan, and components that take every visual value from it |
+| [0009](adr/0009-pages-of-a-generated-project.md) | The list of pages stands in the plan, enters a project as data, and is compared with the built site; what the engine cannot build is said (decided; not built yet, planned for Stage II Part III) |
 
 ## 4. Readiness model
 

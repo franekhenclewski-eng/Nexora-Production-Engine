@@ -1,6 +1,6 @@
 /**
- * Language names and the plain statements of a site's language. A leaf module: features.ts and locale.ts
- * both read it. All texts are normalized (see normalizeText).
+ * Language names and the plain statements of a site's language. A leaf module: it imports nothing. All texts are
+ * normalized (see normalizeText).
  */
 
 /** Language names (EN + PL, normalized stems) mapped to their BCP 47 tag. */

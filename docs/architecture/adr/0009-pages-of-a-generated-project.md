@@ -1,0 +1,172 @@
+# ADR-0009: The pages of a generated project: list in the plan, data in the project, proof in the built site
+
+- Status: Accepted (2026-12-27). Decided at the start of Stage II Part III; nothing of it is built yet. The pull requests that build it are in
+  [PART-III](../../roadmap/stage-2/PART-III.md#pull-request-sequence).
+
+## Context
+Exit criterion 2 of Stage II wants each project to implement every page and capability that its plan lists, checked by a test. At the assessment a
+plan lists no page: a feature has one yes/no mark (`standardPage`), and the texts of several workflows name a sitemap only as something to define or to
+build from, never as data. A project has a start page in each language and a 404 page, and is still called `generated`. The generator may not read the client's wishes ([ADR-0005](0005-project-generator.md)),
+so it cannot make the list itself. And a check that compares the project's page file with the pages made from that file would prove nothing.
+
+## Decision
+
+### 1. The list of pages stands in the plan
+- `ProjectPlan` gets one new top-level field, `site`: `pages` in the order of the navigation, `everywhere` (blocks that stand on every page, such as a
+  live chat) and `forms`. `buildPlan` makes it and the report of the plan shows it, so the client approves it.
+
+| Field | Content | Used for |
+| --- | --- | --- |
+| `pages[].id` | Id of a known topic, or made from the client's title ("Addresses" below) | Reports, links, tests; the key between plan and project |
+| `type` | Closed: `home`, `content`, `collection`, `entry`, `function`, `legal` | Layout, indexing |
+| `topic` | Open id such as `about` or `price-list`, or `null` | Order, wording and components of known subjects |
+| `parent`, `navigation` | Id of a page or `null`; `primary`, `footer` or `none` | Addresses, breadcrumbs, navigation, reachability |
+| `access` | Closed: `public`, `guests`, `accounts`. It is `public` everywhere until the rules for restricted sites exist | Route, protection, indexing |
+| `sources` | Why the page is there: the site itself, a feature, a capability, a legal need | Completeness |
+| `blocks[]` | Id, closed kind, topic, title in each language or `null`, capability, sources, form, ids of the dependencies it needs | Sections, functions, state of the integrations, the menu of a one-page site; the id is the mark that the check looks for |
+| `versions[]` | Language, address, title or `null` | Routes, language switch. `null` means that the engine does not know the title: the page shows a marked gap |
+| `forms[]` | Id, purpose from a closed list, fields with type and `required` | Building and checking a form. The client approves what is collected |
+
+- **The border:** what needs the client's words or approval stands in the plan. Layout, components, order inside a page, wording and content needs
+  follow from closed values. They are typed tables of the generator, so a kind without an entry does not compile.
+- **Required, optional, unsupported:** everything in `site` is required. An optional wish stays in a question and is not in `site`. "Unsupported" is
+  said by the generator, for each block, in its result. Which text and picture a page cannot do without stands in the table of the block kinds.
+- **A site of one page:** on a `landing-page` each planned part is a block of the start page, with its own id, topic and title, and the menu leads to
+  these blocks. Pages of their own are only legal pages, entries, and functions that need an address, such as the results of a search.
+- **Languages:** a page has every language of the site, unless the brief says that it exists only in some. Then it has fewer `versions`, and a
+  question names the page. The start page and the legal pages always have all. The language switch and `hreflang` leave out what does not exist.
+- **Addresses:** a known topic brings its own word in Polish, English and German; the page of another language takes the English word. For an unknown
+  title the id and the address come from `slugify`. Where that gives nothing (another script), it is `page-` with a short digest of the client's words,
+  and pages whose titles give the same word all get such a digest at the end. So addresses do not depend on the order of the features. They do change
+  when the client words the wish differently, and the report names the addresses that were made from a title.
+- **Collections:** the plan has one page of the type `entry` with the pattern `<address of the list>/:entry`. The entries are content and not in the
+  plan. Each has an id in the content file of its collection. The reader refuses an id twice, or one of digits only, because the further pages of a
+  list are `<address of the list>/2/`, `/3/` and so on.
+- **Size:** at most 500 page versions (pages × languages, without entries); more is refused with a message. A brief may have 200 features
+  and 200 languages, but the link check stops at 5,000 addresses and the engine reads at most 256 KiB of a harness result. 500 is a proposal until the
+  check exists and is measured.
+- **Closed lists:** a new value of a closed list raises `schemaVersion`, so the page types, block kinds, purposes and field types are complete in the
+  first change. To fit the present plans proves little: 42 of the 81 features of the 13 drafts of Part III are `custom` today, and `custom` fits every
+  list. So a table written by hand gives each feature of all 24 briefs, and each kind of selling, the kind that it has at the end of the Part, and a
+  test wants each of these kinds in the list. The prototype still lacks `media` (film, sound, transmission from elsewhere), `contact` (contact data,
+  opening hours) and `outside` (a way to another system, such as a ticket system, a public register or a forum). If another value is needed later all
+  the same, all of them come in one step.
+- **Versions:** `schemaVersion` stays 1, as [OVERVIEW](../OVERVIEW.md#plan-contract-projectplan) says for an added field. `ENGINE_VERSION` rises to 0.3.0, and
+  again with each later change that adds a field to the plan. `verifyPlan` compares it before the structure, so an older plan is refused with its
+  version and the advice to plan again, and not with a missing field.
+- **In the plan it is checked** that each wanted feature and capability is delivered and no refused one is; that ids and addresses are unique and none
+  is reserved; that each page has the languages it must have; that there is one start page; and that parents, forms and needs exist.
+
+### 2. No page is guessed
+A usual page that the brief does not name is offered in one optional question and is not in the list. The exceptions say their source: the start page,
+the entry page of a collection, legal pages, and the not-found page, which every project has and the list does not hold. A legal page is marked as a
+draft for the client's legal approval, and its text is a marked gap until the client gives it. The pages that a planned function cannot do without (basket and checkout of a shop, sign-in, search results) are no guess: the brief names the function, and the source
+is that feature or capability.
+
+### 3. Pages enter a project as data
+- The generator writes one typed data file, the same for all three frameworks. Functions in `templates/common/src` read it: the page of an address,
+  its other languages, the navigation. Each framework has one renderer over the closed kinds of blocks.
+- **Routes:** each framework has one catch-all route for the pages that are built in advance. A project with a server gets a second one, in the
+  `server/` folder of its templates, for the pages that need the request: every page whose `access` is not `public`, and the return from a payment.
+  `access` and the kinds of blocks decide which route serves a page, and both use the same renderer. One route cannot do both, because in Astro and
+  SvelteKit it is a setting of the route file whether a page is built in advance, and the only route of Next.js has `dynamicParams = false`. How the
+  three frameworks take the second route beside the first is not tried; a trial comes before the first one is merged.
+- **Text of the client is data.** It is written as a JSON string and never becomes code, a path, a class or a style. The one exception is an address
+  made by `slugify`, which holds only `a` to `z`, digits and hyphens.
+- **Navigation:** the header has one level with at most seven entries, in the order of the list; the number is confirmed when the header is tried on a
+  phone. The footer names every page of the top level, also those that the header has no room for, and the report of the plan shows which these are. A
+  page below another one is reached from the overview on its parent, from breadcrumbs and from a side column. The page itself is marked as the current
+  one, and so is the entry of its parent. There is no value `secondary`, because the second level follows from `parent`.
+- **Words of the interface** (menu, skip link, "page not found") come from dictionaries in Polish, English and German. They exist before the first
+  route, because every text of a component is a property without a default. Another language shows English, marked with `lang="en"`, until the
+  client's content brings its words.
+- **Files:** a generated file that would replace a file of the templates is refused. The only exceptions stand in a closed list with a test:
+  `package.json`, `package-lock.json`, `src/site.ts` and `README.md`, in which the generator changes a marked place. The templates hold no data file
+  of pages, as they hold no `brand.css`, and the data that the engine writes counts in the digest of a scaffold.
+
+### 4. The plan is compared with the built site
+- The harness gets a ninth check, `pages`. It asks the built and running site for each expected address and language, and looks for the blocks and
+  forms of the page by their ids. The expected list is in `nexora.project.json`, written from the plan and not read by the router. The result of the
+  harness holds what was found, and the engine compares that with the plan itself. The data file is never compared with itself.
+- **A form without an address:** the page shows a marked notice with the id of the form. The check takes it as the place of the form, with the state
+  `needs-configuration`, never as a working form. With neither form nor notice the check fails. So that the form itself is proved, the matrix builds
+  each static form a second time with the address of a local receiver and sends it.
+- **Entries:** each entry of the content file has to answer. The blocks are looked for in the first, the last and the longest one, and the result says
+  how many were looked at. An empty list says on the page that it is empty; its entry page is reported as incomplete and is no failure. Where a CMS
+  gives the entries, the reader writes down the ids that it built from.
+- **A page that is not public** is asked for twice: without a session it has to be refused, and with a development session its blocks have to be
+  there. `links` and `responsive` use that session too. As long as the protection is not built, a plan with restricted pages gives a project with a
+  warning and a limitation of high severity, and never the status `generated`.
+- **Proof of a function:** a mark in the HTML proves that a block is there, not that it works. What it does is tried by unit tests and in a browser.
+  The result says for each capability where that was done: in this project (its own tests ran) or only in the trials of the engine.
+- **Status:** the five ids stay.
+
+| Assignment | Id | When |
+| --- | --- | --- |
+| GENERATED | `generated` | Every planned page and required capability is there and checked, and nothing required is open |
+| GENERATED_WITH_WARNINGS | `generated-with-warnings` | Every planned page is there, but a required page, capability, picture or text is incomplete, a draft, not connected or unsupported; or a warning as today |
+| FAILED | `failed` | A planned page or route is missing, or a check failed. The project is not kept |
+| BLOCKED | `blocked` | The plan or its stack is refused. Nothing was written |
+
+  A limitation about something else, such as a hosting that is not chosen, does not change the status.
+- The result and the result of the harness rise to version 3 once, together with the check. What the assignment (§5.2, §14) wants to know stands here:
+
+| Wanted | Place in the result |
+| --- | --- |
+| Id, slug, framework, plan version, time, status, build | As today |
+| Pages and routes: planned, generated, missing, warnings of a page | `pages`: counts, and for each page its id, language, address, state, missing blocks and forms. The check `pages` |
+| Capabilities | `capabilities`: `implemented`, `needs-configuration`, `incomplete` (a part of it is not built or has no content) or `unsupported`, with its pages and where it was tried |
+| Integrations | `integrations`: id of the dependency, provider, `implemented`, `needs-configuration` or `unsupported`, names of the variables |
+| Missing sections, forms, components | A missing block or form is named with its page. A block without a component cannot be built: the table of the renderer is checked by the types |
+| Assets, content, languages | `assets`: needed, placed, missing. `content`: drafts and missing facts. `locales`: complete, draft or incomplete |
+| Navigation | `links` (every link leads to a page) and `pages` (every page of the plan is reached from the start page) |
+| Interaction, tests | The unit tests of the project with their number, and the evidence named for each capability |
+| Limitations | Description, impact, severity, disposition, later Stage or Part |
+
+### 5. What the engine cannot build is said
+There are three such cases: a bespoke function, a provider that the client names and the engine has no adapter for, and a function that belongs to a
+system which is not chosen, such as the stock of a shop platform. A bespoke function is a block of the kind `custom` in the plan; the others have the
+kind of their function. In each case the project shows a marked notice in its place, without a control that does nothing. The result calls it
+`unsupported` with the reason, and the project never gets the plain status `generated`. Another provider is never taken instead. Stage III, where the
+agents run the workflows of the plan, `custom-feature-*` among them, is the place where such a function is built.
+
+The same state holds for a kind that a later pull request of the Part builds. A test names the kinds that are still in it, so the list gets shorter
+with each of them.
+
+## What this changes in earlier decisions
+Each of the two gets its addition in the pull request that builds the change.
+
+| ADR | Until now | With this decision |
+| --- | --- | --- |
+| [0005](0005-project-generator.md) | The generator reads ids and closed values, never a sentence of the plan | It also reads named text fields that are meant for visitors (titles of pages and blocks, and contact data once the brief has them), and only as data (decision 3). Wishes, purpose, goals, audience, brand context and notes stay forbidden |
+| 0005 | A verified plan is the only input | A folder with the client's content becomes a second, optional input. Its rules and its security review come with the pull request that adds it |
+| 0005 | No rule for a generated file that has the path of a template | It is refused, with the four exceptions of decision 3 |
+| [0007](0007-minimal-quality-harness.md) | Eight checks, results of version 2 | Nine checks with `pages`, results of version 3 |
+| 0007 | A page that a server makes for each request is checked only when another page leads to it, because no list names such pages | The list names every page of the plan, and `pages` asks for each address, also with a development session |
+
+ADR-0006 (isolation) and ADR-0008 (design system) stay as they are.
+
+## Alternatives
+- **The generator derives the pages:** it would have to read wishes, the client would see the pages only in the project, and the check would test the
+  generator against its own idea.
+- **A file made by the architecture workflow:** it needs an agent and is not deterministic. That is Stage III.
+- **The kind of a block as an open id, like the ids of platforms:** a new kind would never raise `schemaVersion`. But then a plan could hold a kind
+  that no generator knows, and nobody would notice before the project is made. The table over all 24 briefs is the cheaper protection.
+- **One source file per page and framework:** three emitters and three kinds of escaping, and generated code that no template test sees.
+- **Every page of a server project made for each request:** one route would do, but every public page would be slower and need the server.
+- **Usual pages added by the engine:** more pages at once, but pages that nobody asked for or approved.
+- **Refuse a plan with a function that cannot be built, or with restricted pages until they are protected:** the client would get nothing for one
+  missing part. Nothing is put online in Stage II.
+- **New names for the statuses:** they map one to one to the present ids, and the report prints them in capitals already.
+
+## Consequences
++ `verifyPlan` protects the list without a change of its comparison, because it compares every field of the plan.
++ A misread wish is seen in the plan, before anything is built.
++ A new type of page or block is one value and its entries, for every trade and format.
+− All golden plans change, and every older plan has to be planned again.
+− The routes and the renderer are written three times, as the components are.
+− Many projects will be `generated-with-warnings`, because a client seldom gives all texts, pictures and accounts at once.
+− A page that the rules misread is built faithfully wrong. The list shows the mistake; it does not correct it.
+− The expected list stands in the project, so its own `npm run verify` fails when somebody removes a page on purpose. The README of the project says
+  how a page is added or removed together with its entry in the list.
+− The time of the checks grows with pages, languages and widths.
