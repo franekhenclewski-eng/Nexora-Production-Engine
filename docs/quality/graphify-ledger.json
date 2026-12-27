@@ -6691,7 +6691,7 @@
       "evidence": [
         "test:tests/every-industry-features.test.ts › Drużyna koszykówki is no e-commerce",
         "test:tests/every-industry-features.test.ts › Treningi koszykarskie dla dzieci is no e-commerce",
-        "test:tests/every-industry-features.test.ts › Sklep z koszykiem stays e-commerce",
+        "test:tests/every-industry-features.test.ts › Dodawanie do koszyka stays e-commerce",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/44#discussion_r5068449786"
       ]
     },
