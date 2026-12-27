@@ -90,7 +90,32 @@ import it.
 | `scripts/check-policy.mjs` | Policy integrity, link and secret checks (CI) |
 | `scripts/merge-pr.mjs` | Wrapper of `npm run merge-pr`: runs `main`'s gate (`src/github/merge-pr-cli.ts`) from a fresh checkout of `main` (NEXORA-OP-1 §2.5) |
 | `scripts/machine-load.mjs` | `npm run machine`: how busy the machine is and whether another heavy task fits; reads only, needs Node.js alone |
+| `scripts/run-task.mjs`, `scripts/machine-tasks.mjs` | `npm run task`: starts heavy npm scripts by priority and shares the machine between them ([below](#sharing-the-machine-between-heavy-tasks)) |
 | `scripts/hooks/guard-git.mjs` | PreToolUse guard for NEXORA-OP-1 §3 — threat model, layers and limitations: [GUARD-RAILS](../quality/GUARD-RAILS.md) |
+
+### Sharing the machine between heavy tasks
+
+`npm run task -- [--priority high|normal|low] <script>` runs one of a closed list of npm scripts. Tasks of all checkouts and
+sessions of a user on one computer know of each other through notes in `~/.cache/nexora/`; no program runs all the time.
+
+- **Start:** the higher priority first, then who has waited longest. A task gets a part of the cores that its own and higher
+  priorities and other programs leave; the test runner takes it as its number of workers. What lower priorities hold counts as
+  free. Tasks of one priority that wait together share evenly.
+- **While they run:** the operating system moves the power at every moment. Where all want the same cores, `high` gets about
+  three times the time of `normal` and nine times that of `low`; what nobody else wants is free for each. On Linux this also holds
+  between sessions, where the usual priority of a program alone has no effect. A script that has started keeps its number of
+  workers.
+- **Memory** cannot be taken back, so a task of any priority waits until there is enough, or starts with fewer cores, and nobody
+  behind it in the order overtakes. After five minutes it starts with one core all the same when no other task runs whose end
+  could make room.
+- **Learning:** the cores and the memory that a script needs are the highest of its last five successful runs with the same
+  arguments. Before the first one they come from the table in `machine-tasks.mjs`. Only Linux says what programs that have ended
+  used, so only there a script comes to want fewer cores.
+- **Everyone has a turn:** a waiting task moves up by one priority every ten minutes, up to `high`, where the time of waiting
+  decides. This changes the order, not the share.
+- **Limits:** no running script is paused, because its tests would run into their time limits. Scripts started without the command
+  count as other programs. When the command itself is ended with SIGKILL, its script goes on. On Windows, which has no `ps`,
+  nothing is learned. Tried on Linux only.
 
 ### Feature contract (`NormalizedFeature`)
 
