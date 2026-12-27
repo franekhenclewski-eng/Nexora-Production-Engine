@@ -268,7 +268,7 @@ for (const address of await serveCatalogue(context, origin, [])) {
           range.setEnd(words, at + 1);
           return range.getBoundingClientRect().top;
         });
-        const longest = matchMedia("screen").matches || (cellIndex === 0 && box.rows[0].cells.length <= 5) ? 14 : 4;
+        const longest = matchMedia("screen").matches || (cellIndex === 0 && box.rows[0].cells.length <= 8) ? 14 : 4;
         return word.length > longest || last < first + 5;
       }));
       const LONG = "Opis produktu, który zajmuje dużo miejsca i mówi, do czego służy w domu, w ogrodzie i w podróży";
@@ -280,8 +280,12 @@ for (const address of await serveCatalogue(context, origin, [])) {
         "words of a wide table": [table("", [["Godzina", ...days]]), isUntorn],
         "numbers beside a long text": [table("", [["Poniedziałek", "120", LONG, "luty"]]), isUntorn],
         "room for a long text": [table("", [["Model", "120", LONG, "luty"]]), ({ rows: [{ cells }] }) => cells[1].offsetWidth < 80],
-        "numbers in ten columns": [table("", [["Rok", ...Array(8).fill("120"), LONG]]), (box) => innerWidth === 1046 || isUntorn(box)],
+        "numbers in ten columns": [table("", [["Rok", ...Array(8).fill("120"), LONG]]), isUntorn],
         "cells over several columns": ['<table><tr><td colspan="3">Razem</td><td>120</td></tr><tr><td rowspan="2">Wtorek</td><td colspan="3">120</td></tr><tr><td>luty</td><td>120</td></tr></table>', isWhole],
+        "address below a heading over both columns": ['<table><tr><td colspan="2">Kontakt</td></tr><tr><td>E-mail</td><td>biuro.rezerwacje@piekarniapodklosemwarszawa.example</td></tr></table>', (box) => box.scrollWidth <= text.clientWidth],
+        // In a row of things a box is as wide as its content, and a table that scrolls says of itself that it has none.
+        "table in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose">' + table("", prices) + "</div></div>", (row) => row.querySelector("table").offsetWidth === row.clientWidth],
+        "text in a row": ['<div style="display: flex; flex-wrap: wrap"><div class="prose"><p>' + LONG + LONG + "</p></div></div>", (row) => row.firstChild.offsetWidth === row.clientWidth],
         "table with a least width": [table("min-width: 900px", prices), isWhole],
         "table with a height": [table("height: 40px", prices), isWhole],
         "table with a width": [table("width: 900px", prices), isWhole],
