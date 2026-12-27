@@ -596,12 +596,15 @@ describe("GF-0210 an age check may name the ages of many", () => {
 });
 
 describe("GF-0211 a full stop, a comma or a semicolon after \"to order\" ends the clause", () => {
-  it.each(["Kitchens to order.", "Kitchens to order, wardrobes", "Kitchens to order. Delivery in 3 weeks", "Kitchens to order; oak and pine", "Furniture to order. Free measuring"])(
+  it.each(["Kitchens to order.", "Kitchens to order, wardrobes", "Kitchens to order. Delivery in 3 weeks", "Kitchens to order; oak and pine", "Furniture to order. Free measuring", "Oak furniture to order", "Tell us your idea. Furniture to order"])(
     "GF-0211 %s asks visitors for nothing",
     (source) => expect(collects(source)).toBe(false),
   );
 
-  it.each(["Call us to order. Free measuring", "Pick furniture you like and click to order"])("GF-0211 must not regress: %s may collect data", (source) => {
+  it.each([
+    ...["Call us to order. Free measuring", "Pick furniture you like and click to order"],
+    ...["Choose furniture to order", "Tell us which furniture to order", "Choose kitchens to order"],
+  ])("GF-0211 must not regress: %s may collect data", (source) => {
     expect(collects(source)).toBe(true);
   });
 });

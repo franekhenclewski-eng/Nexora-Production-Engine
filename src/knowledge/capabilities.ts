@@ -47,10 +47,11 @@ const NOT_COLLECTING_TERMS = [
 ];
 /**
  * Goods right before it, in the plural or by a word for many of them, at the end of a clause ("Kitchens to order", "Furniture
- * to order"); anything else asks for an order ("Call us to order"). withoutRefusals has made " | " of the end of each clause.
+ * to order"); anything else asks for an order ("Call us to order"), and so does a clause that asks or lets choose ("Tell us which
+ * furniture to order"). withoutRefusals has made " | " of the end of each clause.
  */
 const TO_ORDER =
-  /(?<=[a-z]{2}[a-rtv-z]s|(?<![a-z])(?:furniture|joinery|upholstery|jewell?ery|clothing|footwear|lighting|glassware|pottery|embroidery)) to order(?= \||$)/g;
+  /(?<=[a-z]{2}[a-rtv-z]s|(?<![a-z])(?:furniture|joinery|upholstery|jewell?ery|clothing|footwear|lighting|glassware|pottery|embroidery))(?<!(?<![a-z])(?:choos(?:e|es|ing)|(?:select|pick|add|tell|e-?mail|call|send|ask)(?:s|ing)?|which|what) [^|]*) to order(?= \||$)/g;
 /** "Umów" at the start is "arrange", unless a kind of contract follows ("Umów o pracę wzory"); elsewhere it is the genitive of "contracts". */
 const ARRANGE = /^\s*umów\s(?!(?:o|najmu|zlecenia|sprzedaży|kupna|dzierżawy)\s)/iu;
 
