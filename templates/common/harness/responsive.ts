@@ -100,10 +100,21 @@ export async function openPage(tab: Page, url: string): Promise<void> {
   await tab.waitForFunction(isToStay, undefined, { timeout: 10_000 }).catch(() => undefined);
 }
 
-/** Runs in the page: no <meta> sends the visitor on without a delay. Until the page is read, that is not known. */
+/**
+ * Runs in the page: no <meta> sends the visitor on to another page without a delay. Until the page is read, that is not known. A page
+ * that only loads itself again has no other behind it, and an address such as mailto: opens none. For one on another server, which
+ * openContext() blocks, the browser shows a page of its own.
+ */
 function isToStay(): boolean {
-  const refreshes = [...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="refresh" i]')];
-  return document.readyState !== "loading" && !refreshes.some(({ content }) => /^\s*(?=[\d.])0*(?:\.[\d.]*)?[\s;,]+\S/.test(content));
+  const sendsOn = ({ content }: HTMLMetaElement): boolean => {
+    const [, quote = "", rest = ""] = /^\s*(?=[\d.])0*(?:\.[\d.]*)?[\s;,]+(?:url\s*=\s*)?(["']?)(.*)/is.exec(content) ?? [];
+    const address = (quote ? (rest.split(quote)[0] ?? "") : rest).trim();
+    if (!address) return false;
+    if (!URL.canParse(address, document.baseURI)) return true;
+    const { protocol, origin, pathname, search } = new URL(address, document.baseURI);
+    return /^https?:$/.test(protocol) && origin + pathname + search !== location.origin + location.pathname + location.search;
+  };
+  return document.readyState !== "loading" && ![...document.querySelectorAll<HTMLMetaElement>('meta[http-equiv="refresh" i]')].some(sendsOn);
 }
 
 /** The answer of the page to a question, such as evaluate(), within a limit of time. */

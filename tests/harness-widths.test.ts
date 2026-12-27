@@ -35,10 +35,16 @@ const REFRESH = {
   "/seen": ["3;url=/good", "/good"],
   "/seen-too": ["\n 5; url=/good", "/good"],
   "/again": ["0", "/again"],
+  "/itself": ['0; url="/itself#top"', "/itself"],
+  "/mail": ["0;url=mailto:biuro@acme.example"],
+  // In the browser both show a page of its own.
+  "/abroad": ["0;url=https://other.example/shop", "/blocked"],
+  "/unreadable": ["0;url=http://", "/blank"],
 };
 const PLAYWRIGHT = `
   const REFRESH = ${JSON.stringify(REFRESH)};
   export const asked = {};
+  export const inVain = [];
   let failed = false;
   const newPage = async () => {
     let page, closed = false;
@@ -60,10 +66,12 @@ const PLAYWRIGHT = `
         for (const readyState of ["loading", "complete", "loading", "complete", "loading", "complete"]) {
           const [content, next] = REFRESH[page] ?? [];
           const metas = readyState === "complete" && content ? [{ content }] : [];
-          globalThis.document = { readyState, querySelectorAll: () => metas };
+          globalThis.location = new URL(page, "http://127.0.0.1");
+          globalThis.document = { readyState, baseURI: location.href, querySelectorAll: () => metas };
           if (question(argument)) return;
           if (readyState === "complete") page = next ?? page;
         }
+        inVain.push(page);
         throw new Error("Timeout");
       },
       isClosed: () => closed,
@@ -128,6 +136,16 @@ it("measures the page behind one that sends its visitor on at once, and not that
   expect(stderr).not.toContain("Error");
   // A visitor sees a page that waits, one that the browser cannot leave, and one that only loads itself again.
   expect(JSON.parse(stdout)).toEqual({ problems: [], asked: { "/good": 8, "/stuck": 4, "/seen": 4, "/seen-too": 4, "/again": 4 } });
+});
+
+it("GF-0223 waits only for a page that the browser leaves for another one", { timeout: 60_000 }, () => {
+  const pages = '["/again", "/itself", "/mail", "/abroad", "/unreadable", "/sends-on", "/stuck"]';
+  writeFileSync(join(folder, "try.js"), TRY.replace("{ asked }", "{ asked, inVain }").replace(", asked }", ", asked, inVain }").replace(/\["\/good.*?\]/, pages));
+  const { stdout, stderr } = spawnSync(process.execPath, ["try.js"], { cwd: folder, encoding: "utf8" });
+  expect(stderr).not.toContain("Error");
+  const each = { "/again": 4, "/itself": 4, "/mail": 4, "/blocked": 4, "/blank": 4, "/good": 4, "/stuck": 4 };
+  // That an address of the site is a file to download, the page does not say.
+  expect(JSON.parse(stdout)).toEqual({ problems: [], asked: each, inVain: ["/stuck", "/stuck", "/stuck", "/stuck"] });
 });
 
 it("names each address of another server once that the catalogue asks for, and none that only a page of the site does or that is the site's own", { timeout: 60_000 }, () => {

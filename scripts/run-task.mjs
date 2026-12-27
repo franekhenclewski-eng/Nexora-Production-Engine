@@ -12,7 +12,7 @@
  * the script with all that it has started; only after a SIGKILL of the command, which no program notices, the script goes on.
  */
 import { execFile, spawn } from "node:child_process";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -232,11 +232,14 @@ async function wait(folder, task, chain) {
 /**
  * Linux may first share the processor between sessions, whatever the priority of their programs, and only then within one. This
  * sets the priority of the session of `pid`; false when it could not. From an ordinary user Linux takes only about ten such
- * changes a second, for the whole machine, so it is tried again for a while.
+ * changes a second, for the whole machine, so it is tried again for a while. A session that has a lower priority already, such as
+ * that of a task within this one, keeps it.
  */
 async function sessionPriority(pid, nice) {
   for (let tries = 0; tries < 50; tries += 1) {
     try {
+      const now = Number(readFileSync(`/proc/${pid}/autogroup`, "utf8").trim().split(" ").at(-1));
+      if (now >= nice) return true;
       writeFileSync(`/proc/${pid}/autogroup`, String(nice));
       return true;
     } catch (error) {
