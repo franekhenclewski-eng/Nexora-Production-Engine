@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HOOK, ROOT, decideInProcess, escalations, fastDecision, removeRepos, repoOn, spawnHook, withHardLimit } from "./guard-hook.js";
 
 const POLICY_SCRIPT = join(ROOT, "scripts/check-policy.mjs");
@@ -3597,26 +3597,23 @@ describe("guard-git: decisions made in this process are the hook process's decis
 });
 
 describe("check:policy guard-rail section", () => {
-  /** Every copy of the running test: a test makes several, and one left behind takes megabytes of the temp directory. */
-  const copies: string[] = [];
-  afterEach(() => {
-    for (const copy of copies.splice(0)) rmSync(copy, { recursive: true, force: true });
-  });
-
-  /** Copies the repository (without dependencies and history) and edits its settings. */
+  /** Copies the repository (without dependencies and history), edits its settings and removes the copy again. */
   function runPolicyWith(edit: (settings: Record<string, unknown>) => void): { status: number | null; output: string } {
     const dir = mkdtempSync(join(tmpdir(), "nexora-policy-"));
-    copies.push(dir);
-    cpSync(ROOT, dir, {
-      recursive: true,
-      filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src),
-    });
-    const settingsPath = join(dir, ".claude/settings.json");
-    const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
-    edit(settings);
-    writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
-    const result = spawnSync(process.execPath, [POLICY_SCRIPT, dir], { encoding: "utf8" });
-    return { status: result.status, output: result.stdout + result.stderr };
+    try {
+      cpSync(ROOT, dir, {
+        recursive: true,
+        filter: (src) => !/[\\/](node_modules|\.git|dist|coverage|out)$/.test(src),
+      });
+      const settingsPath = join(dir, ".claude/settings.json");
+      const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
+      edit(settings);
+      writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+      const result = spawnSync(process.execPath, [POLICY_SCRIPT, dir], { encoding: "utf8" });
+      return { status: result.status, output: result.stdout + result.stderr };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   it("passes on an unmodified copy", () => {

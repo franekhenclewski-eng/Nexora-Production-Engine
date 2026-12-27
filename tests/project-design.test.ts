@@ -40,11 +40,9 @@ describe("the palette", () => {
     expect(contrast(b, a)).toBe(contrast(a, b));
   });
 
-  it("is readable for every colour, keeps it for areas, and darkens its edge only where it must", GRID_RUN, () => {
-    const tints = [0, ...new Set(Object.values(CHARACTERS).map(({ tint }) => tint))];
-    const wrong = GRID.flatMap((primary, index) => {
-      // The tints in turn, each colour with one of them.
-      const tint = tints[index % tints.length] ?? 0;
+  // Every colour with the tint of every character, as a brief can combine them, and with none. A test for each tint.
+  it.each([0, ...new Set(Object.values(CHARACTERS).map(({ tint }) => tint))])("is readable for every colour with a tint of %d, keeps it for areas, and darkens its edge only where it must", GRID_RUN, (tint) => {
+    const wrong = GRID.flatMap((primary) => {
       const palette = makePalette({ primary, tint });
       const problems = unreadable(palette);
       if (palette.primary !== primary) problems.push("the colour is changed");

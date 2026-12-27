@@ -2,10 +2,10 @@
 
 _Last updated: 2026-12-27_
 
-## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part II in progress (v0.2.0)
+## Roadmap position: `NEXORA-RM-1` Stage II — Website Production Engine, Part II complete (v0.2.0)
 
 The product roadmap is [`docs/roadmap/MASTER-ROADMAP.md`](roadmap/MASTER-ROADMAP.md) (`NEXORA-RM-1`, adopted
-2026-12-20, version 1.6 since 2026-12-24). Under its execution rules (§4), every stage starts with an assessment of
+2026-12-20, version 1.7 since 2026-12-27). Under its execution rules (§4), every stage starts with an assessment of
 the repository, and a stage counts as complete only with verification evidence against its exit criteria. This file
 records the current position, those assessments and that evidence; a Part's detailed tasks are in its Part document.
 **Stage 0 is complete** (closed 2026-12-21, evidence below). It was recorded then as "Stage I" (commit ce1d393,
@@ -13,7 +13,8 @@ merged in 9a6357e); the user renumbered it on 2026-12-21. **Stage I — Foundati
 (closed 2026-12-23) with the verdict READY WITH DOCUMENTED LIMITATIONS; its two Part documents are linked in its record
 below. **Stage II — Website Production Engine is in progress:** its Part I
 ([`docs/roadmap/stage-2/PART-I.md`](roadmap/stage-2/PART-I.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part II
-([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is in progress.
+([`docs/roadmap/stage-2/PART-II.md`](roadmap/stage-2/PART-II.md)) is complete, with the verdict READY WITH DOCUMENTED LIMITATIONS; its Part III has
+not started.
 
 ### Stage 0 — Initial Foundation: complete (assessed 2026-12-20, closed 2026-12-21)
 
@@ -24,7 +25,7 @@ Stage 0 was assessed and closed against the scope that version 1.0 of the roadma
 | Architecture and module ownership | [`docs/architecture/OVERVIEW.md`](architecture/OVERVIEW.md) and its ADRs; one shared domain contract (`src/types.ts`); the module-ownership review of 2026-12-21 below: one owner per code module; one duplicated procedure (intake, agent vs Skill) recorded as follow-up 1 | The follow-ups listed under the review |
 | Planning engine, classification, dependency detection, adaptive workflows | Five review rounds against a corpus of about 4,000 EN/PL phrases; regression tests for every fix; 16 catalog workflows validated by `validateCatalog`; `npm run verify` green on `main` | The residual misreadings under "Known limitations" below: documented limitations of the keyword classifier; every later fix adds a regression test |
 | Claude Code agents and Skills | 5 agents and 3 Skills that reference `NEXORA-OP-1`; `check:policy` keeps the references and the frontmatter in place; `tests/workflows.test.ts` checks every agent and Skill a catalog workflow names against the files in `.claude/`, and that each one is named by at least one workflow (P5, follow-up 2) | Exercising them on a real website project depends on Stage II (a dependency, not a Stage 0 blocker) |
-| Graphify findings and repository quality | Ledger at 213 findings (GF-0001–GF-0213): 156 `fixed`, 57 `false-positive` (GF-0056, GF-0058, GF-0060, GF-0093, GF-0098, GF-0100, GF-0106, GF-0107, GF-0114, GF-0115, GF-0118, GF-0119, GF-0131, GF-0134, GF-0136, GF-0137, GF-0140, GF-0141, GF-0142, GF-0144, GF-0147, GF-0149, GF-0150, GF-0151, GF-0152, GF-0155, GF-0156, GF-0159, GF-0161, GF-0162, GF-0164, GF-0167, GF-0168, GF-0170, GF-0172, GF-0174, GF-0175, GF-0178, GF-0179, GF-0180, GF-0181, GF-0183, GF-0185, GF-0186, GF-0187, GF-0189, GF-0190, GF-0191, GF-0192, GF-0193, GF-0194, GF-0195, GF-0196, GF-0207, GF-0211, GF-0212, GF-0213, non-blocking, with test or document evidence) and 0 open; `check:ledger` re-runs the evidence in CI. All 10 inline findings Graphify posted on PR #2 (its reviews of b88500b, 4b2688a and 5fa82a2) triage as known and resolved (`npm run graphify:triage`: 0 new, 0 known open); its review of PR #2's last head a46cac6 posted no new inline finding. The 11 defects the independent review of PR #1's unreviewed `d06c5ce..6e147ee` found were all fixed in PR #2 and are entries of their own since P26 (GF-0082–GF-0092, origin `agent-review`) | Graphify's summary of the a46cac6 review still counts 8 earlier findings as open, although the ledger resolves every one of them (for example GF-0047, `fixed`); the gate counts such a head review once every carried finding was posted on the PR and is resolved in the ledger (PR #3; its review findings GF-0057–GF-0066 resolved) |
+| Graphify findings and repository quality | Ledger at 217 findings (GF-0001–GF-0217): 160 `fixed`, 57 `false-positive` (GF-0056, GF-0058, GF-0060, GF-0093, GF-0098, GF-0100, GF-0106, GF-0107, GF-0114, GF-0115, GF-0118, GF-0119, GF-0131, GF-0134, GF-0136, GF-0137, GF-0140, GF-0141, GF-0142, GF-0144, GF-0147, GF-0149, GF-0150, GF-0151, GF-0152, GF-0155, GF-0156, GF-0159, GF-0161, GF-0162, GF-0164, GF-0167, GF-0168, GF-0170, GF-0172, GF-0174, GF-0175, GF-0178, GF-0179, GF-0180, GF-0181, GF-0183, GF-0185, GF-0186, GF-0187, GF-0189, GF-0190, GF-0191, GF-0192, GF-0193, GF-0194, GF-0195, GF-0196, GF-0207, GF-0211, GF-0212, GF-0213, non-blocking, with test or document evidence) and 0 open; `check:ledger` re-runs the evidence in CI. All 10 inline findings Graphify posted on PR #2 (its reviews of b88500b, 4b2688a and 5fa82a2) triage as known and resolved (`npm run graphify:triage`: 0 new, 0 known open); its review of PR #2's last head a46cac6 posted no new inline finding. The 11 defects the independent review of PR #1's unreviewed `d06c5ce..6e147ee` found were all fixed in PR #2 and are entries of their own since P26 (GF-0082–GF-0092, origin `agent-review`) | Graphify's summary of the a46cac6 review still counts 8 earlier findings as open, although the ledger resolves every one of them (for example GF-0047, `fixed`); the gate counts such a head review once every carried finding was posted on the PR and is resolved in the ledger (PR #3; its review findings GF-0057–GF-0066 resolved) |
 | GitHub integration, CI, security, operating policies | PR #2 merged into `main` on 2026-12-21 as a202181 (its last head a46cac6: Verify and CodeQL success); CI on `main` at a202181: Verify, Analyze (javascript-typescript) ×2, Analyze (actions) and Upload Results all `success` (read with `gh api` on 2026-12-21); `Protect-main` ruleset; guard-rail hook (frozen after PR #2); gated merge `npm run merge-pr` with full merge autonomy (§2.5). PR #2 was the last PR opened by the agent that the user merged by hand | — |
 | Limitations that could block later stages | Project scaffolding came with Stage II Part I; "Nexora documents" holds no Word templates yet (Stage IV); the classifier uses keywords | Carried to the stages named |
 
@@ -99,7 +100,7 @@ page generation and scaffolding of Stage II. Its readiness matrix, limitations a
 | 1. `npm run verify` and CI on `main` pass, and the Graphify findings ledger has no open entry. | `main` at 0fbe13d (PR #22, the last package): `npm run verify` passes with 8,438 tests, every CI check succeeded, and the ledger has no open entry (128 entries); read on 2026-12-22 | Met |
 | 2. Every audit finding of Part I is fixed with a regression test or a documentation change, or recorded as a known limitation, as a dependency of a named later stage or as a user action under `NEXORA-OP-1` §4; none is left unclassified. | `PART-I.md` §2 and §3; `tests/roadmap.test.ts` | Met |
 | 3. A component-level production-readiness matrix covers every component, and each component not production-ready names its remaining findings or the stage that resolves it. | [`PART-I.md` §6.3](roadmap/stage-1/PART-I.md#63-component-readiness-now). Each such row names a finding, a stage, a user action or a known limitation. [`PART-II.md` §6.2](roadmap/stage-1/PART-II.md#62-production-readiness-matrix) brings it up to date after the integration audit | Met, counting a known limitation or a user action as a remaining finding |
-| 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. That Stage II can consume the contract is the verdict of [`PART-II.md` §5.1](roadmap/stage-1/PART-II.md#51-qualification-of-the-plan-contract), ready with documented limitations; `verifyPlan` is the entry point. Reopens, recurrences and duplicates are shown on test data only; no real case has occurred yet (Known limitations) | Met |
+| 4. The planning engine's output is pinned by golden example plans and a versioned plan contract that Stage II can consume, and findings have persistent identities, lifecycle states and recurrence records. | `tests/golden-plans.test.ts`, `tests/plan-schema.test.ts`, `tests/ledger-transitions.test.ts`. That Stage II can consume the contract is the verdict of [`PART-II.md` §5.1](roadmap/stage-1/PART-II.md#51-qualification-of-the-plan-contract), ready with documented limitations; `verifyPlan` is the entry point. When Stage I closed, reopens, recurrences and duplicates were shown on test data only; what has occurred since is under Known limitations | Met |
 
 **What Stage I leaves to Stage II**, each before the work that needs it: a newer Node version by 2027-04-30 (007, done in Stage II Part I),
 ids for the stack and the providers before scaffolding (030, 096, done in Stage II Part I), a list of pages before page generation (085), the
@@ -122,30 +123,31 @@ None of them blocks Stage II. Only the user can do them (`NEXORA-OP-1` §4); the
 - **E-mail privacy** (NX-AUD-020, optional): the two GitHub settings under "Known limitations".
 - **Allow auto-merge** (optional): the setting is on; turning it off closes NX-AUD-087 on GitHub's side too.
 
-### Stage II — Website Production Engine: in progress (Part I complete, Part II in progress)
+### Stage II — Website Production Engine: in progress (Part I complete, Part II complete)
 
 **Part I** (production architecture and project scaffolding) built the generator: `npm run nexora -- generate` turns an approved
 plan into a project of its own with Astro, Next.js or SvelteKit, installs and checks it, and refuses what it cannot build. The
-projects are a start without content: the design system, the pages and the features come with the later Parts. The matrix of the
-example plans, the limitations and the verdict are in the
+projects were a start without content: the design system and the components came with Part II, and the pages and the features
+come with Part III. The matrix of the example plans, the limitations and the verdict are in the
 [final engineering report](roadmap/stage-2/PART-I.md#3-final-engineering-report).
 
-**Part II** (design system and components) started on 2026-12-24 with an assessment that built the design system, the
-components and their check as a trial in all three frameworks. The decisions, the steps and the state of each are in its
-[document](roadmap/stage-2/PART-II.md) and in [ADR-0008](architecture/adr/0008-design-system-of-a-project.md). The plan
-holds the design of the site, and every generated project takes its colours, fonts, larger text sizes and corners from a file made for
-it, and the rest of its values from one that all projects share.
-It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start pages and
-404 pages are built from them. The check `design` holds the pages and the components to the design system in every
-project.
+**Part II** (design system and components) gave every generated project its look. The plan holds the design of the site, and each
+project takes its colours, fonts, larger text sizes and corners from a file made for it, and the rest of its values from one that all
+projects share. It has 17 components, the same in each framework, held by one contract test and shown in a catalogue; its frame, start
+pages and 404 pages are built from them. The check `design` holds the pages and the components to the design system in every project.
+At its end trial briefs of many trades and formats were planned: 17 defects were corrected, and 13 points have their place in
+the roadmap ([§1.6](roadmap/stage-2/PART-II.md#16-industries-and-formats-assessed-at-the-end-of-the-part)). A plan now also
+names much of what it may have misread, and asks about it. The decisions are in
+[ADR-0008](architecture/adr/0008-design-system-of-a-project.md); the matrix of the example plans, the limitations and the verdict are in
+the [final engineering report](roadmap/stage-2/PART-II.md#3-final-engineering-report).
 
 **Check of the Stage II exit criteria** ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#stage-ii--website-production-engine)):
 
 | Exit criterion | Evidence | State |
 | --- | --- | --- |
-| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds: [`PART-I.md` §3.6](roadmap/stage-2/PART-I.md#36-matrix-of-the-example-plans), from the CI run on `main` at 843ea5c. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
+| 1. For every example brief in `examples/briefs/` whose plan is not blocked, NEXORA generates a project repository from that plan that installs, builds and passes its own tests with no manual edits; a blocked brief yields no project. | Shown for the scaffolds with their design system and components: [`PART-II.md` §3.6](roadmap/stage-2/PART-II.md#36-matrix-of-the-example-plans), from the CI run on `main` at 8ef4631. The projects have no pages or features of their plans yet | Met, except for projects with all their pages and features: open until Part IV |
 | 2. Each generated project implements every page and capability its plan lists, checked against the plan by a test, not by hand. | Nothing yet: a project has a start page in each language and a page for a missing address. The result of each run says what is still to be built | Not met yet: open until Part III |
-| 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness). The generator makes no project without a passed result of every check | Met |
+| 3. The minimal quality harness and the development secret handling run in every generated project. | [`PART-I.md` §3.4 and §3.5](roadmap/stage-2/PART-I.md#35-quality-harness), and [`PART-II.md` §3.5](roadmap/stage-2/PART-II.md#35-quality-harness) for the check `design`. The generator makes no project without a passed result of every check | Met |
 
 ### Stage II assessment (2026-12-23)
 
@@ -178,7 +180,7 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 | Area | State |
 | --- | --- |
 | Operating policy `NEXORA-OP-1` | ✅ Adopted, persisted, referenced from CLAUDE.md, workflow docs, standards, agents, Skills; enforced by `npm run check:policy` |
-| Principle `NEXORA-PR-1` (minimal intake, adaptive workflows) | ✅ Adopted and implemented by the planning engine |
+| Principle `NEXORA-PR-1` (minimal intake, adaptive workflows, every industry and format) | ✅ Adopted; implemented by the planning engine, except for what [`PART-II.md` §2](roadmap/stage-2/PART-II.md#2-findings-register) hands to later Parts for some industries and formats (149 to 161) |
 | Planning engine (brief → plan) | ✅ Brief schema, EN/PL feature normalization (capabilities, standard pages, custom features; fully negated features are marked `excluded` and reported as such), classification, locales, gap analysis with assumptions, conflict gaps for contradictory requirements, stack selection (honours `constraints.mustUse` platforms and migration source platforms), dependency detection, adaptive workflow planner, client documents, Markdown/JSON report, plan provenance and identity (planning date, engine version, the embedded brief and its digest, project slug), runtime plan schema `ProjectPlanSchema` and the plan readers `readPlan` and `verifyPlan`, CLI (deadline checked against the planning date, `--today`) |
 | Workflow catalog | ✅ 16 lifecycle workflows (intake → maintenance) with adaptation rules; payments without a shop use `payments-integration` |
 | Claude Code agents / Skills | ✅ 5 agents, 3 Skills |
@@ -187,10 +189,10 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 
 ## Next steps (in `NEXORA-RM-1` stage order; detailed plans only when a stage or Part starts, in its Part document)
 
-1. **Stage II**: the design system and the components, whose next step is in the
-   [progress table of Part II](roadmap/stage-2/PART-II.md#progress), then the pages with their content and integrations, and the
-   qualification of the generated projects. What each takes over from Part I is in
-   [`PART-I.md` §3.7](roadmap/stage-2/PART-I.md#37-findings-and-limitations).
+1. **Stage II**: the pages with their content and integrations, for the formats and industries that the roadmap names (Part III, the
+   next one), then the qualification of the generated projects (Part IV). What each takes over is in
+   [`PART-I.md` §3.7](roadmap/stage-2/PART-I.md#37-findings-and-limitations) and
+   [`PART-II.md` §3.7](roadmap/stage-2/PART-II.md#37-findings-and-limitations).
 2. **Stages III to V:** their Parts are in the roadmap ([`NEXORA-RM-1` §3](roadmap/MASTER-ROADMAP.md#3-master-roadmap)).
    Stage IV also needs the Word templates in "Nexora documents" and their registry statuses synced
    (`nexora-client-documents` Skill).
@@ -200,7 +202,7 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
 - Feature normalization is keyword-based (EN/PL); ambiguous phrases may be misread — every fix adds a regression test.
   Five review rounds on this branch (a probe corpus of about 4,000 EN/PL phrases) fixed several hundred misreadings and
   stopped when further rounds no longer converged: each new narrow rule shifted other rare phrasings. Known residual
-  misreadings, re-checked on 2026-12-22 after the fixes of Part II by normalizing each quoted
+  misreadings, re-checked on 2026-12-22 after the fixes of Stage I Part II by normalizing each quoted
   phrase, and by planning the `preferredStack` and hosting examples below; each still gives the stated result:
   - a shop that gives a free brochure as a gift can lose the sale ("Buy tickets online with a free brochure" gets no
     capability);
@@ -215,12 +217,12 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
     as payments;
   - "Reserve a book" (a library hold) is booking; "Sign up to book" loses user accounts; "Discount voucher shop" gets no
     capability (planned as a custom feature);
-  - a time is not read: "Online shop later" plans the shop now (`PART-I.md` §3, remainders);
+  - a time is not read: "Online shop later" plans the shop now (`stage-1/PART-I.md` §3, remainders);
   - an AI assistant, a dashboard, a loyalty programme, a job board, a legal text, opening hours, contact details,
     delivery and returns, or other bespoke wording ("a weather widget") named in the same feature as a capability
     ("Online shop with an AI assistant", "Blog, terms and conditions") are not planned, and mostly not asked about either;
-    as a feature of its own each is planned (NX-AUD-083, `PART-II.md` §5.2).
-- Refusals and contradictions exclude or block only in plain wording; details and examples are in `PART-I.md` §2, rows
+    as a feature of its own each is planned (NX-AUD-083, `stage-1/PART-II.md` §5.2).
+- Refusals and contradictions exclude or block only in plain wording; details and examples are in `stage-1/PART-I.md` §2, rows
   001 to 003. A refusal the vocabulary does not know ("No pop-ups") stays a custom feature. A contradiction in other
   words is asked about, not blocked, and a few give no gap. A `preferredStack` that is not plain ("skip WordPress")
   chooses and rules out nothing: the plan shows the client's words as the framework and asks, and a platform the text
@@ -232,8 +234,9 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   [OVERVIEW](architecture/OVERVIEW.md) ("Shared predicates", `clientHosting`).
 - The engine does not check that `project.slug` is unique, and `engineVersion` does not change with each rule change, so
   it does not identify the commit that made a plan ([OVERVIEW](architecture/OVERVIEW.md) §2, "Plan contract").
-- Recurrences, reopened findings and duplicates are recorded and checked by tested code, but no real case has occurred
-  yet (Stage III): no ledger entry has a state, a history or a recurrence. Findings of sources other than Graphify can
+- Recurrences, reopened findings and duplicates are recorded and checked by tested code. One real recurrence has occurred:
+  Graphify posted GF-0195 again on PR #37 (2026-12-27), and the dismissal still stands. No finding has been reopened and none
+  is linked as a duplicate, so these two are shown on test data only (Stage III). Findings of sources other than Graphify can
   only be entered by hand; CodeQL alerts fixed within a PR have no entry.
 - Language detection (`src/analysis/locale.ts`): a brief counts as Polish when its text has Polish diacritics, an
   audience region names Poland, or at least two words of a short list of Polish function and business words appear
@@ -273,5 +276,5 @@ The first step of Stage II (`NEXORA-RM-1` §4), on `main` at 36d54b5. Details an
   - Limits: these are guard rails, not a sandbox ([threat model and residual limits](quality/GUARD-RAILS.md)): a script written to a file and run later, and aliases in configuration files, are not seen; some honest commands are denied by design (e.g. `eval "$(ssh-agent -s)"`). The policy itself still binds.
   - Server side: the GitHub ruleset **Protect-main** binds everyone on `main`. The admin bypass was narrowed to *pull requests only* by the owner on 2026-12-20, so a direct push, force-push or deletion of `main` is rejected by GitHub for this session's credentials too. An admin can still merge a PR without meeting the rules or edit the ruleset; the policy, the hook and the gated merge (which never merges a `blocked` PR) cover those ([details](quality/GUARD-RAILS.md)).
 - NEXORA-OP-1 §2.5 (2026-12-20, on the user's instruction; full merge autonomy since the amendment of 2026-12-20): the agent merges every ready PR it opened into `main` itself, only through the gated `npm run merge-pr -- <n>` ([`src/github/`](../src/github/merge-pr-cli.ts)), permission-core PRs included (the policy, the hook, the gate, CI, `.claude` settings, `package.json` scripts), with no go-ahead from the user. PR #2 (merged into `main` on 2026-12-21 as a202181) was the last PR opened by the agent that the user merged by hand. The gate merges exactly the evaluated head SHA, and only when the PR is open, from this repository, opened by the account the gate runs as (a PR opened by anyone else is left to the user, so third-party code in this public repository does not reach `main` through the agent), judged by `main`'s own gate files (the wrapper runs them from a fresh checkout of `main`, and gate integrity compares the three gate files with `main`'s, so a PR cannot change the gate files that judge it; its CI, `check:policy`, wrapper and `merge-pr` script are not compared: its own `ci.yml` and `check:policy` produce its Verify check, and run from the PR branch its own wrapper and `merge-pr` script would decide which gate runs, so the command runs from a checkout of `main`'s commit, never from the PR branch), with `main`'s server rules in place, every check completed, every Verify run (from the pinned app) green, no failed check, a settled Graphify review made for this PR (Graphify's own app, completed at least 5 minutes ago with its verdict — a score out of 5; "Not reviewed" and the "Review started for this commit" placeholder are not reviews — its inline findings posted, or, for a head review, only findings carried from the PR's earlier reviews, all posted and resolved, with Graphify's reviews numbered 1 to N without a gap; no re-run of it pending) of the head, or of an older commit of the PR when that commit is an ancestor of the head and the ledger is the only path that differs between their trees (GF-0047), every finding posted on the PR, on any commit, resolved in the ledger, with every commit Graphify posted it on in its entry's `heads` (NEXORA-OP-1 §11.4), and GitHub reporting it `clean` (or `unstable` only because of the Graphify app's queued, running or neutral run). When more than the ledger changed after the reviewed commit, the gate waits (exit 3) while Graphify's run on the head is queued or in progress and then refuses (exit 1) until Graphify reviews the head; Graphify does not review a merged PR (PR #1's final head 6e147ee was merged while its Graphify run waited, and Graphify then completed that run as "Not reviewed: the pull request was merged first"), so nothing is triaged "after the merge". A head review that has completed — clean or with findings, made for this PR or for another — is never passed over for an older one. After the merge request the gate reads the PR again and reports merged, not merged (only after GitHub definitely refused it) or unknown — exit 0, 1 or 2 (GF-0051). Removed with the go-ahead: the permission-core ("protected-paths") condition with its path list, lockfile and bin checks and `.claude` permission-key parsing; the go-ahead option and its PR comment (GF-0052, GF-0053); the ledger's independent-review records. The protected paths also kept the agent from merging on its own a PR that changes the CI, `check:policy`, the wrapper or the `merge-pr` script that check it; that went with them. Raw merge commands stay denied, including endpoint spellings that only GitHub's routing or the shell completes; `check:policy` (the copy in the PR's own Verify run) keeps the gate in place. Used for the merge of PR #1 into `main` (merge commit 89e2e3b).
-- NEXORA-OP-1 §11 (2026-12-20): GitHub and Graphify compatibility is verified after every push and every error is fixed. Graphify findings are recorded in [`docs/quality/graphify-ledger.json`](quality/graphify-ledger.json) and triaged with `npm run graphify:triage` ([procedure](quality/GRAPHIFY-LEDGER.md)), so a finding that recurs after it was fixed is re-verified by its evidence instead of re-worked. Ledger at 213 findings (GF-0001–GF-0213): 156 are `fixed` and 57 are `false-positive` (GF-0056, GF-0058, GF-0060, GF-0093, GF-0098, GF-0100, GF-0106, GF-0107, GF-0114, GF-0115, GF-0118, GF-0119, GF-0131, GF-0134, GF-0136, GF-0137, GF-0140, GF-0141, GF-0142, GF-0144, GF-0147, GF-0149, GF-0150, GF-0151, GF-0152, GF-0155, GF-0156, GF-0159, GF-0161, GF-0162, GF-0164, GF-0167, GF-0168, GF-0170, GF-0172, GF-0174, GF-0175, GF-0178, GF-0179, GF-0180, GF-0181, GF-0183, GF-0185, GF-0186, GF-0187, GF-0189, GF-0190, GF-0191, GF-0192, GF-0193, GF-0194, GF-0195, GF-0196, GF-0207, GF-0211, GF-0212, GF-0213, non-blocking, with test or document evidence); 0 open. The independent review of PR #1's `d06c5ce..6e147ee` (11 defects: 5 in the guard, 2 in the gate, 4 elsewhere, all fixed in PR #2) is described in [GRAPHIFY-LEDGER.md](quality/GRAPHIFY-LEDGER.md#a-head-graphify-has-not-reviewed); since P26 each defect has an ordinary entry (GF-0082–GF-0092, origin `agent-review`), which unlocks no merge. The gate refuses a merge while any entry is open; `npm run check:ledger` re-runs every cited test and checks every cited document on each `verify` and in CI, and `check:policy` keeps §11, the ledger, its tests and the evidence check wired in.
+- NEXORA-OP-1 §11 (2026-12-20): GitHub and Graphify compatibility is verified after every push and every error is fixed. Graphify findings are recorded in [`docs/quality/graphify-ledger.json`](quality/graphify-ledger.json) and triaged with `npm run graphify:triage` ([procedure](quality/GRAPHIFY-LEDGER.md)), so a finding that recurs after it was fixed is re-verified by its evidence instead of re-worked. Ledger at 217 findings (GF-0001–GF-0217): 160 are `fixed` and 57 are `false-positive` (GF-0056, GF-0058, GF-0060, GF-0093, GF-0098, GF-0100, GF-0106, GF-0107, GF-0114, GF-0115, GF-0118, GF-0119, GF-0131, GF-0134, GF-0136, GF-0137, GF-0140, GF-0141, GF-0142, GF-0144, GF-0147, GF-0149, GF-0150, GF-0151, GF-0152, GF-0155, GF-0156, GF-0159, GF-0161, GF-0162, GF-0164, GF-0167, GF-0168, GF-0170, GF-0172, GF-0174, GF-0175, GF-0178, GF-0179, GF-0180, GF-0181, GF-0183, GF-0185, GF-0186, GF-0187, GF-0189, GF-0190, GF-0191, GF-0192, GF-0193, GF-0194, GF-0195, GF-0196, GF-0207, GF-0211, GF-0212, GF-0213, non-blocking, with test or document evidence); 0 open. The independent review of PR #1's `d06c5ce..6e147ee` (11 defects: 5 in the guard, 2 in the gate, 4 elsewhere, all fixed in PR #2) is described in [GRAPHIFY-LEDGER.md](quality/GRAPHIFY-LEDGER.md#a-head-graphify-has-not-reviewed); since P26 each defect has an ordinary entry (GF-0082–GF-0092, origin `agent-review`), which unlocks no merge. The gate refuses a merge while any entry is open; `npm run check:ledger` re-runs every cited test and checks every cited document on each `verify` and in CI, and `check:policy` keeps §11, the ledger, its tests and the evidence check wired in.
 - No website has been produced end-to-end yet; execution layer is defined (agents, Skills, workflows) but not automated beyond planning and the start of a project (`nexora generate`).

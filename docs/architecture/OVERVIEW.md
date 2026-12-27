@@ -136,6 +136,10 @@ site, also where a gallery, a blog, a map, downloads or a search is planned for 
 topics of trades with rules of their own that the plan asks nothing about, which is no gap: a plan can be ready to start
 with it.
 
+Two more gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `industry-requirements` (the topics that the
+client has to confirm because of the trade, without saying what a law asks) and `design-character` (which character was
+chosen, why, and the other four).
+
 ### Plan contract (`ProjectPlan`)
 
 The plan, as `buildPlan` returns it and `nexora plan --format json` writes it, is the interface to whatever executes it.
@@ -322,12 +326,15 @@ and `_eslint.config.js`.
 heights, the forms of pictures, the width of a line) and `design.css` (styles of plain elements, of a `Prose` text, of
 the arrow of a list that opens, of a checkbox and of a picture in its box) are templates in `common/`. `brand.css` is in
 no template: `brandCss` writes it for each project from the closed values of `design` in the plan, never from a text of
-the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts, text sizes, corners and a
-default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's main colour or that
+the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts, text sizes, corners, the
+tint of its greys and a default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's main colour or that
 default. On the pages the client's colour is never changed where it fills an area. The text on it is white, dark or
 black, and its shade for borders is darkened only as far as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of
-colours that are readable for every main colour; a test tries a grid of 4096 (`PALETTE_STEP=5 npx vitest run
-tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds its own files to the same pairs,
+colours that are readable for every main colour; a test tries a grid of 4096 with the tint of every character
+(`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608), and another holds the looks of the
+components to these pairs, in each state such as hover. It leaves out decorative lines, the edge of a disabled control
+and, on a section in the main colour, the edges of parts whose text says what they are. `tests/design.test.ts` of a
+project holds its own files to the same pairs,
 also after somebody has changed them. The check `design` of the harness
 ([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and the catalogue of the components, and refuses
 every visual value that comes from neither `tokens.css` nor `brand.css`. The favicon is in no template either:
@@ -338,7 +345,7 @@ the palette or of a character needs a new `version` of all three. A template fol
 generator adds `brand.css`, which `design.css` imports.
 
 **The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
-names, properties and HTML in each framework, and `Field`, the inner frame of the form fields. What they share is in
+names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
 `common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and what the fields have in common (`field.ts`).
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
@@ -697,9 +704,9 @@ the main session reports.
 | Agent | Runs when | Input | Output, handed back to the main session | Next |
 | --- | --- | --- | --- | --- |
 | `nexora-intake-analyst` | A new brief, or a changed one | The client's brief; it follows the `nexora-intake` Skill | `out/projects/<slug>/brief.yaml`, `PLAN.md` and `plan.json`, the readiness verdict, the blocking questions, one consolidated request for the dependencies that need the user, the target subfolder `Clients/<project>/`; or, when a required brief field is missing, only the question for it | The main session writes the brief and plan to Microsoft 365 and asks the blocking questions; when the plan is not blocked, `nexora-architect` |
-| `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `docs/adr/` of the project's repository, any engine defect found | The main session runs `nexora generate`, then `nexora-implementer` |
-| `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in the project's repository `~/nexora-projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
-| `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
+| `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, the components that the pages need and the set lacks, project ADRs in `docs/adr/` of the project's repository, any engine defect found | The main session runs `nexora generate`, then `nexora-implementer` |
+| `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS and, for a client project, its README (design system, components) | Code and tests in the project's repository `~/nexora-projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
+| `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation; for a client project also `.harness/result.json` and the pictures of its catalogue | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
 | `nexora-pr-steward` | An engine branch is ready to publish, or a PR needs attention | The branch; it follows the `nexora-pr-lifecycle` Skill | The PR with one §7 status, the §8/§8a report, the gated merge (`npm run merge-pr`), the Graphify steps it could not run (delegated to the main session) | The main session reports to the user |
 
 The Skills: `nexora-intake` (followed by `nexora-intake-analyst`, or by the main session directly),

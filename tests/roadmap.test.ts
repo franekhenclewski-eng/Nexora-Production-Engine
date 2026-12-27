@@ -164,6 +164,9 @@ function tableRows(text: string): string[][] {
     .map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim()));
 }
 
+/** A value still to be filled in: "@@AFTER-MERGE:commit@@", or a name such as "@@MAIN". */
+const LEFT_TO_FILL = /@@AFTER-MERGE:[^@]*@@|@@\w*/g;
+
 /**
  * What contradicts a completed Part in its own document: no final engineering report, no phases or completion criteria
  * under the expected headings, a phase that is not done, a completion criterion without a "Yes" in the report, a Progress row that is not merged, or a value still to be filled
@@ -183,7 +186,7 @@ function openPoints(part: string): string[] {
     ...phases.map((cells) => `phase ${cells[0]}: ${cells.at(-1)}`),
     ...criteria.filter((n) => !/^Yes\b/.test(met.get(n) ?? "")).map((n) => `criterion ${n}: ${met.get(n) ?? "no result"}`),
     ...rows.map(([key, state]) => `${key}: ${state}`),
-    ...[...part.matchAll(/@@AFTER-MERGE:[^@]*@@/g)].map((m) => m[0]),
+    ...[...part.matchAll(LEFT_TO_FILL)].map((m) => m[0]),
   ];
 }
 
@@ -695,7 +698,7 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
       expect(partState(part), `${path}: Status is neither "In progress" nor "Complete"`).toBeDefined();
       if (partState(part) !== "complete") continue;
       expect(openPoints(part), path).toEqual([]);
-      if (path.startsWith(`docs/roadmap/stage-${CURRENT}/`)) expect(STATUS.match(/@@AFTER-MERGE:[^@]*@@/g) ?? [], STATUS_PATH).toEqual([]);
+      if (path.startsWith(`docs/roadmap/stage-${CURRENT}/`)) expect(STATUS.match(LEFT_TO_FILL) ?? [], STATUS_PATH).toEqual([]);
     }
   });
 
@@ -711,7 +714,7 @@ describe("docs/STATUS.md and NEXORA-RM-1 agree", () => {
     expect(openPoints(done)).toEqual([]);
     expect(openPoints(done.replace("## 6. Final engineering report", ""))).toEqual(["no final engineering report"]);
     expect(openPoints(done.replace("Merged on 2026-01-01 (abcdef0)", "In progress"))).toEqual(["#1: In progress"]);
-    expect(openPoints(`${done}\n@@AFTER-MERGE:commit@@`)).toEqual(["@@AFTER-MERGE:commit@@"]);
+    expect(openPoints(`${done}\n@@AFTER-MERGE:commit@@ and #@@PR3 (@@MERGE3)`)).toEqual(["@@AFTER-MERGE:commit@@", "@@PR3", "@@MERGE3"]);
     expect(partState(done.replace("Complete.", "Nearly complete"))).toBeUndefined();
     expect(openPoints(done.replace("Done: all", "In progress"))).toEqual(["phase A: In progress"]);
     expect(openPoints(done.replace("Yes, with a limit", "No"))).toEqual(["criterion 1: No"]);
@@ -884,32 +887,108 @@ describe("docs/roadmap/stage-1/PART-II.md: every audit finding is resolved or ha
   });
 });
 
-describe("docs/roadmap/stage-2/PART-I.md: the recorded matrix of the example plans", () => {
-  // The record of one CI run, so it is held to the Part's own §1.2, not to the present briefs, plans and checks, which go on
-  // changing. A cell is the time in seconds of a check that passed, the state of any other, "—" for none.
-  const PART = read("docs/roadmap/stage-2/PART-I.md");
-  const matrix = sectionOf(PART, /^### 3\.6 Matrix of the example plans$/);
-  const header = (/^\| Brief \|.*$/m.exec(matrix)?.[0] ?? "").split("|").slice(1, -1).map((cell) => cell.trim());
-  const rows = tableRows(matrix);
-  const recorded = rows.filter(([brief = ""]) => !brief.startsWith("scenario-"));
+describe("Stage II: the matrix, the findings and the components of its Parts", () => {
+  const paths = PART_DOCS.filter((path) => path.startsWith("docs/roadmap/stage-2/"));
+  const complete = paths.filter((path) => partState(read(path)) === "complete");
+  const PART_I = read("docs/roadmap/stage-2/PART-I.md");
+  /** The checks that a project had when the matrix of a Part was recorded. */
+  const CHECKS_OF_PART_I = ["install", "project", "types", "lint", "test", "build", "links", "responsive"];
+  const CHECKS: Record<string, readonly string[]> = {
+    "docs/roadmap/stage-2/PART-I.md": CHECKS_OF_PART_I,
+    "docs/roadmap/stage-2/PART-II.md": [...CHECKS_OF_PART_I, "design"],
+  };
+  const VARIANTS = ["astro", "next-js", "sveltekit"].flatMap((framework) => [`${framework} server`, `${framework} static`]);
 
-  it("names every example plan of §1.2 with its framework, runtime and outcome", () => {
-    const expected = tableRows(sectionOf(PART, /^### 1\.2 Planning output and stack coverage$/)).map(([brief, readiness = "", framework = "", , , runtime]) =>
-      [brief, framework.toLowerCase().replace(".", "-"), runtime, readiness.includes("Blocked") ? "blocked" : "generated"],
+  /**
+   * What is wrong with the matrix of the example plans in a Part's report. It is the record of one CI run, so it is held to the
+   * plans of Part I, §1.2, and to the checks of its time, not to the present briefs, plans and checks, which go on changing. A
+   * cell is the time in seconds of a check that passed, the state of any other, "—" for none.
+   */
+  function matrixFaults(part: string, checks: readonly string[]): string[] {
+    const matrix = sectionOf(part, /^### \d+\.\d+ Matrix of the example plans$/);
+    const header = (/^\| Brief \|.*$/m.exec(matrix)?.[0] ?? "").split("|").slice(1, -1).map((cell) => cell.trim());
+    const [from, to] = [header.indexOf("install"), header.indexOf("clone")];
+    if (header.slice(from, to).join() !== checks.join()) return [`the columns are ${header.join(", ")}`];
+
+    const plans = tableRows(sectionOf(PART_I, /^### 1\.2 Planning output and stack coverage$/)).map(([brief, readiness = "", framework = "", , , runtime]) =>
+      [brief, framework.toLowerCase().replace(".", "-"), runtime, readiness.includes("Blocked") ? "blocked" : "generated"].join(" "),
     );
-    expect(expected).toHaveLength(11);
-    const found = recorded.map(([brief, framework = "", runtime, result = ""]) => [brief, framework.split(" ")[0], runtime, result.replace(/-with-warnings$/, "")]);
-    expect(found.sort()).toEqual(expected.sort());
+    expect(plans).toHaveLength(11);
+    const rows = tableRows(matrix).map((cells) => {
+      const [brief = "", framework = "", runtime = "", result = ""] = cells;
+      const variant = `${framework.split(" ")[0]} ${runtime}`;
+      return { brief, variant, plan: `${brief} ${variant} ${result.replace(/-with-warnings$/, "")}`, blocked: result === "blocked", checks: cells.slice(from, to), clone: cells[to] ?? "" };
+    });
+    const examples = rows.filter(({ brief }) => !brief.startsWith("scenario-")).map(({ plan }) => plan);
+    const cloned = rows.filter(({ clone }) => /^\d+\.\d$/.test(clone)).map(({ variant }) => variant);
+    return [
+      ...(examples.sort().join() === plans.sort().join() ? [] : [`the example plans are ${examples.join(", ")}`]),
+      ...rows.filter(({ brief, plan }) => brief.startsWith("scenario-") && !plan.endsWith(" generated")).map(({ plan }) => plan),
+      ...rows.filter(({ blocked, checks: cells }) => cells.length !== checks.length || !cells.every((cell) => (blocked ? /^—$/ : /^\d+\.\d$/).test(cell))).map(({ brief, checks: cells }) => `${brief}: ${cells.join(" ")}`),
+      ...(cloned.sort().join() === VARIANTS.join() ? [] : [`cloned: ${cloned.join(", ")}`]),
+    ];
+  }
+
+  /** The findings of a Part that are neither fixed, handed to a later stage or Part, nor a known limitation with its reason, or of which a half is still planned. */
+  const openFindings = (part: string): string[] => {
+    const own = ROMAN[/^# NEXORA — Stage II, Part ([IVX]+):/.exec(part)?.[1] ?? ""] ?? Infinity;
+    const settled = (state: string): boolean => {
+      const later = /^Deferred to Stage (?:III|IV|V|II Part ([IVX]+))\b/.exec(state);
+      return !/\bPlanned\b/.test(state) && (/^(?:Fixed\b|Known limitation: \S)/.test(state) || (later !== null && (later[1] === undefined || (ROMAN[later[1]] ?? 0) > own)));
+    };
+    return tableRows(sectionOf(part, /^## 2\. Findings register$/)).filter((cells) => !settled(cells.at(-1) ?? "")).map(([id, , , state]) => `${id}: ${state}`);
+  };
+
+  it("the matrix of a complete Part has every example plan, a pass in each check of each project, and one clone of each variant", () => {
+    const recorded = complete.filter((path) => CHECKS[path] !== undefined || /^### \d+\.\d+ Matrix of the example plans$/m.test(read(path)));
+    expect(recorded).toContain("docs/roadmap/stage-2/PART-I.md");
+    expect(recorded.filter((path) => CHECKS[path] === undefined), "a matrix without its checks in CHECKS").toEqual([]);
+    for (const path of recorded) expect(matrixFaults(read(path), CHECKS[path] ?? []), path).toEqual([]);
   });
 
-  it("shows a pass of the install and of every check for each project, and no check for a blocked plan", () => {
-    const [from, to] = [header.indexOf("install"), header.indexOf("clone")];
-    expect(header.slice(from, to)).toEqual(["install", "project", "types", "lint", "test", "build", "links", "responsive"]);
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      const cells = row.slice(from, to);
-      expect(cells, row[0]).toHaveLength(to - from);
-      for (const check of cells) expect(check, row[0]).toMatch(row[3] === "blocked" ? /^—$/ : /^\d+\.\d$/);
+  it("a matrix is refused without a check, a pass, a plan, a variant or a clone, and with a second clone", () => {
+    // The matrix of Part I with one column more, as Part II has it.
+    const checks = CHECKS["docs/roadmap/stage-2/PART-II.md"] ?? [];
+    const matrix = PART_I.replace("| responsive | clone |", "| responsive | design | clone |").replace(/^(\| [a-z-]+ \|.*)( \| (?:—|[\d.]+) \| [\d.]+ \|)$/gm, (_, row: string, end: string) => `${row} | ${row.includes("blocked") ? "—" : "1.1"}${end}`);
+    const faults = (from: string | RegExp, to: string): string[] => {
+      expect(matrix.replace(from, to)).not.toBe(matrix);
+      return matrixFaults(matrix.replace(from, to), checks);
+    };
+    expect(matrixFaults(matrix, checks)).toEqual([]);
+    expect(matrixFaults(PART_I, checks)).toEqual([expect.stringMatching(/^the columns are Brief, .*, responsive, clone, Total$/)]);
+    expect(faults("| 1.1 | 26.2 |", "| failed | 26.2 |")).toEqual(["clinic-modernization: 4.1 0.1 4.4 1.3 4.1 1.6 0.1 1.3 failed"]);
+    expect(faults("| — | — | 0.3 |", "| 1.1 | — | 0.3 |")).toEqual(["eshop-missing-payment: — — — — — — — — 1.1"]);
+    expect(faults(/^\| member-portal \| next-js 16.*\n/m, "")).toEqual([expect.stringMatching(/^the example plans are /)]);
+    expect(faults(/^(\| scenario-next-js-static .*)generated/m, "$1failed")).toEqual(["scenario-next-js-static next-js static failed"]);
+    expect(faults(/^\| scenario-sveltekit-server \| .*\n/m, "")).toEqual(["cloned: astro server, astro static, next-js server, next-js static, sveltekit static"]);
+    expect(faults("| 1.1 | — | 18.7 |", "| 1.1 | 20.0 | 18.7 |")).toEqual(["cloned: astro server, astro static, astro static, next-js server, next-js static, sveltekit server, sveltekit static"]);
+  });
+
+  it("a complete Part has fixed each finding, handed it to a later stage or Part or recorded it as a known limitation, and left none only planned", () => {
+    for (const path of complete) {
+      expect(tableRows(sectionOf(read(path), /^## 2\. Findings register$/)).length, path).toBeGreaterThan(0);
+      expect(openFindings(read(path)), path).toEqual([]);
+    }
+    expect(openFindings(PART_I.replace("| Fixed in P8 |", "| Planned: P8 |"))).toEqual(["126: Planned: P8"]);
+    for (const state of ["Deferred to Stage II Part II: x", "Deferred to Stage III: x", "Known limitation: x"]) expect(openFindings(PART_I.replace("| Fixed in P8 |", `| ${state} |`)), state).toEqual([]);
+    // Without a Part, to the Part itself, or without a reason.
+    for (const state of ["Deferred to Stage II: x", "Deferred to Stage II Part I: x", "Known limitation"]) expect(openFindings(PART_I.replace("| Fixed in P8 |", `| ${state} |`))).toEqual([`126: ${state}`]);
+    expect(openFindings(PART_I.replace("| Fixed in P8 |", "| Fixed in P8: STATUS. Planned: P9 |"))).toEqual(["126: Fixed in P8: STATUS. Planned: P9"]);
+  });
+
+  it("each component of a project has a need in the document of a Part, and each that stands in the document of a complete Part exists in every framework", () => {
+    const needsOf = (documents: readonly string[]) => documents.flatMap((path) => tableRows(sectionOf(read(path), /^### \d+\.\d+ Components and their need$/)));
+    // A name can stand in several rows.
+    const namesOf = (documents: readonly string[]) => new Set(needsOf(documents).flatMap(([names = ""]) => [...names.matchAll(/`([A-Z]\w+)`/g)].map((m) => (m[1] ?? "").toLowerCase())));
+    expect(needsOf(paths).filter(([, need = ""]) => need === "")).toEqual([]);
+    // A Part in progress names what it is going to build.
+    const [named, built] = [namesOf(paths), namesOf(complete)];
+    expect(named.size).toBeGreaterThan(0);
+    for (const folder of ["astro/files/src/components", "next-js/files/src/components", "sveltekit/files/src/lib/components"]) {
+      const names = readdirSync(join(ROOT, "templates", folder)).flatMap((file) => /^(.+)\.(?:astro|tsx|svelte)$/.exec(file)?.[1]?.replaceAll("-", "").toLowerCase() ?? []);
+      // The common frame of the fields of a form; no page uses it.
+      expect(names.filter((name) => name !== "field" && !named.has(name)), `${folder}: without a need`).toEqual([]);
+      expect([...built].filter((name) => !names.includes(name)), `${folder}: missing`).toEqual([]);
     }
   });
 });

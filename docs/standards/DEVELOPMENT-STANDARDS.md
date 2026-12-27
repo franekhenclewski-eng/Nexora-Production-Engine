@@ -34,7 +34,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   The root Vitest runs `harness/run.ts` with `harness/watch.ts`, whose tests are only here
   (`tests/harness-run.test.ts`), the pre-push hook, and the templates' own tests of `src/env.ts`, `harness/project.ts`
   and the link check (`tests/harness-parts.test.ts`; for the last one `parse5` is a development dependency) and of the
-  colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). The two checks that use a browser
+  colours (`tests/project-design.test.ts`, with a `brand.css` that the engine makes). It also tries what the form fields share
+  (`src/design/field.ts`, in `tests/project-fields.test.ts`). The two checks that use a browser
   are tested here with a stand-in for it (`tests/harness-widths.test.ts`, `tests/harness-design.test.ts`), and so is the
   catalogue of the components that both open (`tests/harness-catalogue.test.ts`);
   `npm run check:projects` tries them in a real one. Whoever changes what `harness/design.ts` reports adds an example to
@@ -45,6 +46,8 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
   Before a push that changes a template or the generator, run `npm run check:projects`, with `--framework <id>` when
   only one framework is concerned; a changed template also needs a new version of its scaffold
   (`tests/scaffolds.test.ts`).
+- **Components of the templates:** a component is changed in all three frameworks in the same pull request;
+  `templates/common/tests/components.test.ts` holds them to the same HTML. A new one needs its need in the document of a Part.
 - **Dependencies:** free/open-source, pinned exact versions; justify each new runtime dependency in the PR.
 - **Gate:** `npm run verify` must pass locally and in CI.
 
@@ -52,6 +55,7 @@ Engineering standards for NEXORA and for websites produced by NEXORA. Operating 
 
 | Area | Default bar |
 | --- | --- |
+| Look | Colours, sizes, fonts and corners only from `src/design/` of the project, pages built from its components; the check `design` of its `npm run verify` holds the values |
 | Accessibility | WCAG 2.2 AA; axe-core: zero serious/critical violations; Lighthouse accessibility ≥ 95 |
 | Performance | Lighthouse ≥ 90 performance, Core Web Vitals "good" (LCP < 2.5 s, INP < 200 ms, CLS < 0.1) |
 | SEO | Lighthouse SEO ≥ 95; valid structured data; sitemap, robots, canonical, hreflang for multi-locale |

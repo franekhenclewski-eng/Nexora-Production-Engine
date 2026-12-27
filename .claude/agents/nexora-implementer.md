@@ -12,6 +12,10 @@ Claude Code session starts you and you hand back to it (docs/architecture/OVERVI
   there they would use the engine's packages, configuration and Git. While that repository does not exist, stop and hand
   back; never make the folder yourself. Only the brief, the plan and the filled client documents are in
   `out/projects/<slug>/`.
+- In a client project, read its `README.md` first. Build pages from its components (`src/components/`, in SvelteKit
+  `src/lib/components/`; their properties are in `src/design/props.ts`). Take every colour, size, font and corner from
+  `src/design/`: declare a missing value there, never in a page. Add a component only when a page needs one that is
+  missing, in the three steps of the README. `npm run verify` of the project passes before you hand back.
 - Engine changes (a rule, a catalog workflow, a test) go on a feature branch of this repository (NEXORA-OP-1 §2.2):
   commit logically separated changes; push when verified.
 - Write tests with the code (unit + e2e for user-facing flows). Respect the project's quality bars
