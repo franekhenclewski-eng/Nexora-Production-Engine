@@ -5261,13 +5261,13 @@
       ],
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Tailwind takes a theme value of the same name first: py-6 is --spacing-6. Only a number without a value of its own is multiplied from --spacing, which is left out on purpose, so that a number that is not on the scale does nothing. Every number the templates use has its value; the CSS that a generated Astro project builds shows it (quoted in the comment). Graphify's gate for this review (review_status for PR #35 at fabf14e): advisory, blocking_count 0.",
       "evidence": [
         "doc:docs/architecture/adr/0008-design-system-of-a-project.md › removes every value of Tailwind's theme",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/35#discussion_r5042422586"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0179",
@@ -5290,11 +5290,69 @@
       ],
       "firstSeenAt": "2026-12-24",
       "lastSeenAt": "2026-12-24",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The versioning of the contracts here, which was written down for the plan only: a field added within a version does not raise schemaVersion, and an older document without it is refused with the path of the field. The engine reads only the result of its own run. OVERVIEW now says so for the result, and a test holds it. Graphify's gate for this review (review_status for PR #35 at fabf14e): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/generator-parts.test.ts › names a field that an older result of the same version does not have yet, and ignores one it does not know"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0180",
+      "title": "A failure at one width leaves that page's other widths unmeasured and reports only a generic error",
+      "aliases": [],
+      "graphifyKeys": [
+        "5f42be88dd61b152be263954dd94d44677bfa6570cbd3980bb0a2bd2875b78c2"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5043123147"
+      ],
+      "file": "templates/common/harness/responsive.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "3b22fb615cba779269e43012d5396660bfb39d6e56a0ceacb291c0b658e022a0"
+      ],
+      "firstSeenAt": "2026-12-24",
+      "lastSeenAt": "2026-12-24",
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium",
+      "resolution": "A page that cannot be measured at one width makes the whole check fail, with the page and the error in its line, so no width is passed over in a good result. Stopping there is on purpose: what ends up there (a page that leads away without end, a font that never loads) is the same at every width, and each further width would wait up to 30 seconds for the same line. Graphify's gate for this review (review_status for PR #36 at 3b22fb6): advisory, blocking_count 0.",
+      "evidence": [
+        "test:tests/harness-widths.test.ts › measures again a page that was left during the measurement, but asks no closed tab",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5043125759"
+      ]
+    },
+    {
+      "id": "GF-0181",
+      "title": "Checking whether a link can be clicked moves focus and scroll on the page, and the focus is never restored",
+      "aliases": [],
+      "graphifyKeys": [
+        "5f696e4ffabead2bc55c861b486fe950fc5102f79b1f0eee9dbe12b3e7d1020c"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5043123156"
+      ],
+      "file": "templates/common/harness/catalogue.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": false,
+      "status": "false-positive",
+      "heads": [
+        "3b22fb615cba779269e43012d5396660bfb39d6e56a0ceacb291c0b658e022a0"
+      ],
+      "firstSeenAt": "2026-12-24",
+      "lastSeenAt": "2026-12-24",
+      "rootCauseCategory": "functional",
+      "severityLevel": "low",
+      "resolution": "measureAt opens each page at each width in a tab of its own; findUnseen is the last thing that happens in it, after the measurement and the pictures, and the tab is closed right after. Nothing reads the focus or the place of the page any more. The focus is needed, because a skip link shows itself only when it has it. Graphify's gate for this review (review_status for PR #36 at 3b22fb6): advisory, blocking_count 0.",
+      "evidence": [
+        "doc:docs/architecture/OVERVIEW.md › Every page gets a tab of its own at each width, which is closed after it.",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/36#discussion_r5043125907"
       ]
     }
   ]
