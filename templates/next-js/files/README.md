@@ -54,6 +54,12 @@ The last two checks use the program file named in `HARNESS_BROWSER`, else the br
 installed Chrome or Edge. Without any browser they fail. A page that a server makes for each request is checked only when
 another page leads to it.
 
+Both checks load nothing from another server, so the result never depends on one. A page may ask one for something, such as a
+map or a film; the check then sees the page without it. The catalogue of the components may not: a picture, background, font,
+stylesheet or frame that it asks another server for is an error, with its address. That includes what the `<head>` and the
+styles of the start page bring, as the catalogue is shown in them. No script runs in the catalogue, so a script from another
+server is not reported there.
+
 A page that computes without end is stopped after a minute. The site has to stand at the root of its address; a base
 path is not supported.
 
@@ -76,7 +82,8 @@ path is not supported.
 
 The colours, fonts, larger text sizes and corners of this site stand in `src/design/brand.css`: change them there. The
 spacing, widths and line heights are in `tokens.css`, the styles of plain elements, of a `Prose` text, of the arrow of a
-list that opens and of a picture in its box in `design.css`. Pages use the names of these values and hold none:
+list that opens and of a picture in its box in `design.css`. Pages are built from the components (below). Where none fits, they
+use the names of these values and hold none:
 `bg-primary text-on-primary` is the main colour with the text on it, `py-section` the space above and below a section.
 Each such value has a name, for example `--spacing-4`; the messages of the check call it a token, and all of them together
 the design system. Tailwind's own colours, text sizes, distances, corners and shadows are removed, so a class such as
