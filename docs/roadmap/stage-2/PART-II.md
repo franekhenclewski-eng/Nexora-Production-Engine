@@ -433,11 +433,13 @@ The user actions are in [STATUS](../../STATUS.md#user-actions-outstanding); none
 | `npm run verify` at 8ef4631 | Passed on Node.js 24: 11,743 tests passed, 2 skipped |
 | Tests in CI at 8ef4631 | 11,745 of 11,745 on Node.js 24, and the same on 22 and 26 |
 | CI on `main` at 8ef4631 | Every check succeeded (run 52123338668) |
-| Findings ledger | 213 entries: 156 fixed, 57 false positives, 0 open |
+| Findings ledger at 8ef4631 | 213 entries: 156 fixed, 57 false positives, 0 open |
 | Not run | macOS, a deployment, a generated project on GitHub, any browser but Chromium |
 
 A review of Graphify reads the changed files it can review, not every file; it is one piece of evidence. The packages also had
-reviews of their own before the push. The closing change has its own pull request, which cannot record its merge here.
+reviews of their own before the push. The closing change has its own pull request (#40), which
+cannot record its merge here. Graphify's three findings in it (GF-0214 to GF-0216) and an alert of CodeQL were all in one new test and
+are fixed.
 
 ### 3.9 Verdict
 

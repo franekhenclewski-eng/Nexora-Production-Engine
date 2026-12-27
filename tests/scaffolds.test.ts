@@ -304,24 +304,51 @@ describe("what else names the scaffolds", () => {
     expect(tracked.filter((path) => !paths.has(path))).toEqual([]);
   }, 60_000);
 
+  // The elements that a component writes, and other pictures. PLAIN holds what is plain HTML in a page, too.
+  // A class on any other element would rebuild a component, such as Section, Grid or Text.
+  const OWN = /(<(?:a|article|button|details|figcaption|figure|footer|h[1-6]|header|img|input|label|option|picture|section|select|style|summary|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*)/;
+  const PLAIN = ["bdi", "div", "li", "main", "nav", "p", "span", "ul"];
+  /** What Astro and Svelte read themselves: the place of the content, the code of a component and <svelte:window>. */
+  const SYNTAX = ["script", "slot", "svelte"];
+  // Read first and passed over: a comment, and the one element that carries the frame.
+  const FRAME = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|<(?:body|main)\b[^>]*>|<div class="[^"]*">(?=\s*%sveltekit\.body%\s*<\/div>)/;
+  const TOKEN = new RegExp(`${FRAME.source}|${OWN.source}`, "g");
+  const own = (text: string): string[] => [...text.matchAll(TOKEN)].flatMap(([, found]) => found ?? []);
+  const COMPONENT = /\/src\/(?:lib\/)?components\//;
+  const isPage = (path: string): boolean => /\/src\/.*\.(?:astro|tsx|svelte|html)$/.test(path) && !COMPONENT.test(path);
+  const filesOf = (scaffold: (typeof SCAFFOLDS)[number]): string[] =>
+    [...new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)))].flatMap((folder) => templateFiles(folder).map((path) => relative(ROOT, join(folder, path)).replaceAll("\\", "/")));
+
   it.each(SCAFFOLDS.map((scaffold) => [scaffold.id, scaffold] as const))("%s: the frame and the pages of a project write no link, heading, section, header, footer, picture or control of their own, and style only <body> and <main>", (_, scaffold) => {
-    const files = [...new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)))]
-      .flatMap((folder) => templateFiles(folder).map((path) => relative(ROOT, join(folder, path)).replaceAll("\\", "/")))
-      .filter((path) => /\/src\/.*\.(?:astro|tsx|svelte|html)$/.test(path) && !path.includes("/components/"));
+    const files = filesOf(scaffold).filter(isPage);
     expect(files.length).toBeGreaterThan(1);
-    // The elements that a component writes, and other pictures. Paragraphs, lists and <main> are plain HTML in a page, too.
-    // A class on any other element would rebuild a component, such as Section, Grid or Text.
-    const OWN = /(<(?:a|article|button|details|figure|footer|h[1-6]|header|img|input|picture|section|select|style|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*)/;
-    // Read first and passed over: a comment, and the one element that carries the frame.
-    const FRAME = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|<(?:body|main)\b[^>]*>|<div class="[^"]*">(?=%sveltekit\.body%<\/div>)/;
-    const TOKEN = new RegExp(`${FRAME.source}|${OWN.source}`, "g");
-    const own = (text: string): string[] => [...text.matchAll(TOKEN)].flatMap(([, found]) => found ?? []);
     expect(files.flatMap((path) => own(read(path)).map((found) => `${path}: ${found}`))).toEqual([]);
+  });
+
+  it("the search for the elements and classes of a page passes over comments, <body> and <main>", () => {
     expect(own('<body class="flex"><main className="grow"><!-- A plain <a> --><p>{/* <h1 class="x"> */}</p></main></body>')).toEqual([]);
     expect(own('<main><div class="px-4"><p className={text}><ul class:list={all}><li style="margin: 0"><a href="/">')).toEqual(['class="px-4"', "className={text}", "class:list={all}", 'style="margin:', "<a"]);
     // In SvelteKit the class of <body> stands on the element that holds the page.
     expect(own('<div class="grow">%sveltekit.body%</div>')).toEqual([]);
     expect(own('<div class="grow"><h1>%sveltekit.body%</h1></div><style is:global>p { margin: 0 }</style>')).toEqual(['class="grow"', "<h1", "<style"]);
+  });
+
+  it("GF-0214 every element that a component writes is looked for in the pages, or is plain HTML", () => {
+    const written = SCAFFOLDS.flatMap((scaffold) => filesOf(scaffold).filter((path) => COMPONENT.test(path) && /\.(?:astro|tsx|svelte)$/.test(path))).flatMap((path) =>
+      [...read(path).matchAll(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<!\w)<([a-z][a-z0-9]*)/g)].flatMap(([, element]) => element ?? []),
+    );
+    expect(written).toEqual(expect.arrayContaining(["a", "label", "nav"]));
+    expect([...new Set(written)].filter((element) => ![...PLAIN, ...SYNTAX].includes(element) && own(`<${element}>`).length === 0)).toEqual([]);
+    expect(own("<nav><form><label>Name</label><select><option>A</option></select></form></nav>")).toEqual(["<label", "<select", "<option"]);
+  });
+
+  it("GF-0215 the element that holds the page of SvelteKit may stand on lines of its own", () => {
+    expect(own('<div class="grow">\n  %sveltekit.body%\n</div>')).toEqual([]);
+  });
+
+  it("GF-0216 only the folder of the components is left out, not a page in a folder of that name", () => {
+    expect(["astro/files/src/components/Card.astro", "next-js/files/src/components/card.tsx", "sveltekit/files/src/lib/components/Card.svelte"].filter(isPage)).toEqual([]);
+    expect(["astro/files/src/pages/components/demo.astro", "sveltekit/files/src/routes/components/+page.svelte"].filter((path) => !isPage(path))).toEqual([]);
   });
 
   it("the CI of a project runs all its checks, and audits its dependencies in a job of its own", () => {

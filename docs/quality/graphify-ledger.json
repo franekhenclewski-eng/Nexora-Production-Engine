@@ -6219,13 +6219,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "The pattern never sees the punctuation: withoutRefusals splits the text at each full stop, comma, semicolon, colon, dash and bracket and joins the clauses with \" | \", which the lookahead knows. \"Kitchens to order. Delivery in 3 weeks\" asks visitors for nothing, before and after the review. Beside it a word for many goods (\"Furniture to order\") was not known; it is now. Graphify's gate for this review (review_status for PR #38 at 544ffe8): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0211 Kitchens to order. Delivery in 3 weeks asks visitors for nothing",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606654"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0212",
@@ -6248,13 +6248,13 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Intended: who says that personal data is not sold or shared has some, so the plan keeps its question about privacy. Only a refusal to collect it means that there is none, and the comment of the pattern says so. Leaving the question out would be the worse mistake. Graphify's gate for this review (review_status for PR #38 at 544ffe8): advisory, blocking_count 0.",
       "evidence": [
         "test:tests/regressions-graphify.test.ts › GF-0212 We never sell personal data may collect it",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606661"
-      ]
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
     },
     {
       "id": "GF-0213",
@@ -6277,12 +6277,99 @@
       ],
       "firstSeenAt": "2026-12-27",
       "lastSeenAt": "2026-12-27",
-      "rootCauseCategory": "functional",
-      "severityLevel": "medium",
       "resolution": "Intended: a height in percent holds where the box around the film has a form of its own, and the text is no such box. In a grid it has the height of its row, so the proposed change makes a film of 400 x 225 beside a tall column 400 x 900 (measured in Chromium). In a text outside a grid nothing changes either way, and in a box of 180 x 320 the film fills the box, as the comment says. Graphify's gate for this review (review_status for PR #38 at 544ffe8): advisory, blocking_count 0.",
       "evidence": [
         "doc:templates/common/src/design/design.css › In a grid the text itself can have a height, that of its row, which is no height for a film.",
         "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/38#discussion_r5066606666"
+      ],
+      "rootCauseCategory": "functional",
+      "severityLevel": "medium"
+    },
+    {
+      "id": "GF-0214",
+      "title": "Page-markup guard misses `nav`, `aside`, `form` and `label`, so pages can rebuild those landmarks and controls unnoticed",
+      "aliases": [],
+      "graphifyKeys": [
+        "0cd48d7a766ec1ed3c7c7cab7437db310a2952aa59958a61a54e42addca88261"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887062"
+      ],
+      "file": "tests/scaffolds.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p2",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "860e83b887bdc22e0c7c005ae26eb3e0838938c220e3b29b200a7d7564149067"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "medium",
+      "resolution": "The test now also looks for the label, option, summary and caption that components write, and a new test compares its list with the elements that the components of the three frameworks really write, so the list cannot fall behind. A nav, a form and an aside stay allowed: no component stands for them. The frame itself has a nav around the links to the other languages.",
+      "evidence": [
+        "test:tests/scaffolds.test.ts › GF-0214 every element that a component writes is looked for in the pages, or is plain HTML",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887062"
+      ]
+    },
+    {
+      "id": "GF-0215",
+      "title": "Layout-div exemption fails when the body placeholder is on its own line, so a valid frame is reported",
+      "aliases": [],
+      "graphifyKeys": [
+        "bf5504ace77d0e64b37e88ae6ca3b880fc1c582bcf506273c58a7c76a39fbcce"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887068"
+      ],
+      "file": "tests/scaffolds.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "860e83b887bdc22e0c7c005ae26eb3e0838938c220e3b29b200a7d7564149067"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low",
+      "resolution": "White space may stand around the placeholder of the page inside the element that holds it.",
+      "evidence": [
+        "test:tests/scaffolds.test.ts › GF-0215 the element that holds the page of SvelteKit may stand on lines of its own",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887068"
+      ]
+    },
+    {
+      "id": "GF-0216",
+      "title": "Pages under any folder named components are silently skipped, not only the component folder",
+      "aliases": [],
+      "graphifyKeys": [
+        "1242dbdc1c1ec30d38453f468089609934732042958faa22fdf8758b4bcafaa0"
+      ],
+      "sources": [
+        "https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887075"
+      ],
+      "file": "tests/scaffolds.test.ts",
+      "symbol": null,
+      "category": "unknown",
+      "severity": "p3",
+      "blocking": "unknown",
+      "status": "fixed",
+      "heads": [
+        "860e83b887bdc22e0c7c005ae26eb3e0838938c220e3b29b200a7d7564149067"
+      ],
+      "firstSeenAt": "2026-12-27",
+      "lastSeenAt": "2026-12-27",
+      "rootCauseCategory": "test-infrastructure",
+      "severityLevel": "low",
+      "resolution": "Only src/components and src/lib/components are left out; a page in another folder with that name is read.",
+      "evidence": [
+        "test:tests/scaffolds.test.ts › GF-0216 only the folder of the components is left out, not a page in a folder of that name",
+        "pr-comment:https://github.com/franekhenclewski-eng/Nexora-Production-Engine/pull/40#discussion_r5066887075"
       ]
     }
   ]
