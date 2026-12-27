@@ -5,7 +5,7 @@
 | Document | `NEXORA-RM-1` Stage II Part III (Part document under the roadmap's §4 Parts rule) |
 | Stage | [Stage II — Website Production Engine](../MASTER-ROADMAP.md#stage-ii--website-production-engine) |
 | Assigned | 2026-12-27, on the user's explicit instruction, to start after Part II has been closed and reported. "§18" and other numbers after "assignment" are those of that text |
-| Baseline | `main` after the closing pull request of Part II. Its commit is still open here and is written down before P1 and P2 are merged. The assessment read cdd7fc6 |
+| Baseline | `main` at d7013cc, the merge of the last corrections of Part II (#43). The assessment read cdd7fc6 |
 | Status | In progress: assessed, and the feature rules are split (P1 and P2, one pull request). The list of pages (P3) comes next |
 | Governed by | [`NEXORA-OP-1`](../../policy/OPERATING-POLICY.md); where this document and the policy conflict, the policy wins |
 
