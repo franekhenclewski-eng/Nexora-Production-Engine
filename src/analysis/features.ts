@@ -16,6 +16,7 @@ import {
   isFalseNegation,
   negatesWholeCapability,
   spanCapabilities,
+  wordsOfCapabilities,
 } from "./features/negation.js";
 import {
   CUSTOM_FUNCTIONALITY_TERMS,
@@ -243,8 +244,9 @@ export function excludedCapabilities(
       const { negatedSpans } = prepareFeature(feature.source);
       const wholeSite = negatedSpans.some(({ manner }) => manner) && describesWholeSite(feature);
       return negatedSpans.filter((span) => negatesWholeCapability(span, coveredWords))
-        .flatMap(({ words, manner }) => {
-          const span = words.join(" ");
+        .flatMap((negated) => {
+          const { manner } = negated;
+          const span = wordsOfCapabilities(negated).join(" ");
           const named = new Set(capabilitiesOf(span));
           if (containsTerm(span, GENITIVE_TRANSLATION_TERMS))
             named.add("multilingual");
