@@ -10,20 +10,22 @@ design. Part II of Stage II ends only when a check shows that all visual values 
 
 ## Decision
 - **Input:** the optional part `design` of the brief, with `character` (`calm`, `warm`, `editorial`, `bold`, `practical`) and
-  `primaryColor` (`#rrggbb`). The plan always has a character, from the project type when the brief gives none, and the colour or
-  `null`; the character then has colours of its own. Whoever writes the brief turns the client's words into these values, and the client approves the result.
+  `primaryColor` (`#rrggbb`). The plan always has a character, from the project type when the brief gives none (since
+  2026-12-27 from a known trade first, see the addition below), and the colour or `null`; the character then has colours of its own. Whoever writes the brief turns the client's words into these values, and the client approves the result.
 - **Place:** `src/design/` in every project. `tokens.css` removes every value of Tailwind's theme and holds the scale that all sites
   share, down to the forms of a picture and the width of a line. `brand.css`, written by the generator, comes after it and holds
-  what makes this site itself (colours, fonts, sizes, corners). `design.css` imports Tailwind and both, and holds the few rules
-  for bare elements.
+  what makes this site itself (colours, fonts, sizes, corners). `design.css` imports Tailwind and both, and holds the rules
+  for bare elements, for a `Prose` text, for the arrow of a list that opens, for a checkbox and for a picture in its box.
 - **Palette:** twelve roles computed from one colour, in OKLCH, with the contrast measured on the rounded values. The client's
-  colour is never changed where it fills an area of a page. Where a button's border needs more contrast against the page, it gets a darker
-  shade. Links have the colour of the text and a line below; the focus mark is a dark ring with a light one, so that it shows on
-  every ground. The favicon, which the generator writes too, has the shade of the main colour that is seen on light and dark
+  colour is never changed where it fills an area of a page. Where the border of a button or of a ticked checkbox needs more
+  contrast against the page, it gets a darker shade. Links have the colour of the text and a line below; the focus mark is a dark
+  ring with a light one, so that it shows on every ground. The favicon, which the generator writes too, has the shade of the main
+  colour that is seen on light and dark
   browser tabs alike.
 - **Fonts** are lists of those that systems have. Nothing is loaded from another server.
 - **Components:** the same names, properties and HTML in each framework, thin files around shared ones: classes, property types
-  and the wiring of a form field. A component accepts no class and no style, has no text of its own and needs no script.
+  and the wiring of a form field. A component accepts no class and no style, has no text of its own and works without a script.
+  In Next.js and SvelteKit some have code all the same: it closes the menu when the page changes, and keeps what a visitor has typed.
 - **Tests:** one contract file, the same in every project, gives the expected HTML of each component. The components on disk, in the
   contract and in the catalogue have to be the same set, and the catalogue has to show every look.
 - **Catalogue:** a test writes it to `.harness/`, and only the browser of the harness can open it. It is measured like a page, also
@@ -64,6 +66,7 @@ The character came from the kind of site alone, so a funeral home, a kindergarte
   what decided it and the other four. When the client described the look in words, it is `important` and says that those words
   are not applied by themselves.
 - **Not chosen:** a sixth character (dark, luxury), which would raise the version of the plan contract; a default colour per
-  trade, because the colour follows the character already.
+  trade, because the colour follows the character already. A dark ground is a choice of its own, not a character: it is in the scope
+  of Stage II Part III ([roadmap](../../roadmap/MASTER-ROADMAP.md)).
 - **Consequence:** two sites of the same trade without a brand colour still look alike; two of different trades often do not.
   A wrong match costs one correction by the client, as the plan names the choice.

@@ -63,8 +63,8 @@ development lifecycle proceeds autonomously.
   Give every PR report one status from NEXORA-OP-1 §7, in its body, before the closing sections.
 - **Report every stage** (NEXORA-OP-1 §8a): each lifecycle phase, fix/review round, push/PR + verification,
   configuration change or blocker ends with a detailed report to the user (outcome, changes and reasons, evidence,
-  gaps, next stage), always closed by **To fix** (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task;
-  nothing follows them.
+  gaps, improvements found for more industries and formats or none, next stage), always closed by **To fix**
+  (*Do naprawy*) and **Proposals** (*Propozycje*) — for every task; nothing follows them.
 
 ## Commands
 

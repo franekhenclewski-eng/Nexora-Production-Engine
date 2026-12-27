@@ -1,5 +1,5 @@
 /**
- * Makes a project of every example brief with the built CLI and holds the result to what Stage II Part I promises. It takes
+ * Makes a project of every example brief with the built CLI and holds the result to what Parts I and II of Stage II promise. It takes
  * minutes, network and a browser, so it is no part of `npm test`:
  *
  *   npm run check:projects -- [--framework <id>] [--out <matrix.json>]

@@ -16,13 +16,15 @@ Optimize for **minimal user involvement, maximum practical automation, project-s
 consistently high production quality** — not automation for its own sake.
 
 **Every industry, every format** (user decision, 2026-12-27). NEXORA is made for clients of any industry and for any
-format of website: a landing page, a company site, a portfolio, a blog, a shop, bookings, a member area, a web
-application, a multilingual site or the modernization of an existing one. It therefore works tactically: it reads from
-the brief what this industry and this format need (content, structure, functions, tone, the rules and professional
-ethics that apply to it) and chooses its means accordingly, instead of pressing each project into one pattern. No
-industry or format is ruled out by a template, a component or a rule. What the system cannot do yet is named in the
-plan or the report, never passed over in silence, and is a candidate for the next improvement
-(`NEXORA-OP-1` §2.1).
+format of website: every website type, such as a landing page, a company site, a portfolio, a blog, a shop, a web
+application or the modernization of an existing site, and the formats within them, such as an event, a public
+institution, documentation, a directory, a community or a course platform, also with bookings, a member area or
+several languages. It therefore works tactically: it reads from the brief what this industry and this format need
+(content, structure, functions, tone, the rules and professional ethics that apply to it) and chooses its means
+accordingly, instead of pressing each project into one pattern. No industry or format is ruled out by a template, a
+component or a rule. What the system cannot do yet has to be named in the plan or the report, never passed over in
+silence. Where a plan still says nothing, that is a defect to record. Both are candidates for the next
+improvement (`NEXORA-OP-1` §2.1).
 
 ## 2. Minimal brief
 

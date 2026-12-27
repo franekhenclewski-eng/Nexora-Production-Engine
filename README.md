@@ -90,8 +90,8 @@ briefs written as examples only.
 
 `nexora generate <plan.json>` makes a website project from a JSON plan of the same engine version, for the frameworks **Astro,
 Next.js and SvelteKit**, each as a static site or with a Node.js server, as the plan says; a plan with another framework is
-refused. The project is a start: a start page for each language, a 404 page, the checks and the guard rails. The pages and
-features of the plan are still to be built.
+refused. The project is a start: its design system, a set of components, a start page for each language, a 404 page, the checks
+and the guard rails. The pages and features of the plan are still to be built.
 
 ```bash
 npm run nexora -- plan out/projects/<slug>/brief.yaml --format json --out out/projects/<slug>/plan.json

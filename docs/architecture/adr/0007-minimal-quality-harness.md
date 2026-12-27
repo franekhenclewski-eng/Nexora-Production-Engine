@@ -38,7 +38,8 @@ measures a page as it loads, then opens every `<details>` whose button is visibl
 time. It also measures the catalogue of the components ([ADR-0008](0008-design-system-of-a-project.md)) as it measures a page,
 keeps its pictures, and wants each of its texts, pictures and fields to be visible, and nothing to lie over a link or button.
 Covered texts that belong to no link or button, dialogs that need a script and, on the pages of the site, clipped content stay
-unseen.
+unseen. The check `design` opens nothing: it reads what stands in a closed menu, but what a script adds only after an action
+stays unseen there.
 
 ## Addition, 2026-12-27: the catalogue asks no other server
 A foreign server still cannot fail a page: the browser refuses what a page asks one for, without a word, as a site can need a

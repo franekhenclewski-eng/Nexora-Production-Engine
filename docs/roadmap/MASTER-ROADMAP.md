@@ -3,7 +3,7 @@
 | Field      | Value                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------- |
 | Roadmap ID | `NEXORA-RM-1` (cite as `NEXORA-RM-1 §<section>` or by stage, e.g. `NEXORA-RM-1 Stage II`)               |
-| Version    | 1.7 — every industry and format (2026-12-27; history in §7)                                             |
+| Version    | 1.7 — Part II of Stage II complete; every industry and format (2026-12-27; history in §7)               |
 | Project    | Nexora Production Engine                                                                                |
 | Target     | Production-ready autonomous website production system                                                   |
 | Adopted    | 2026-12-20, on the user's explicit instruction                                                          |
@@ -258,6 +258,9 @@ layouts take their visual values only from its design system.
     character stay.
   - A fixed dark ground as a choice of the design (`design.ground`: light or dark, one per site, no switch), with the same
     twelve roles computed on it and held by the same contrast tests, for the industries whose brand is dark.
+- What the Parts before it hand over: the tables "Handed on" of [Part I](stage-2/PART-I.md#37-findings-and-limitations) and
+  [Part II](stage-2/PART-II.md#37-findings-and-limitations). First come the split of the feature rules, before the first new
+  planning rule of this Part, and the list of pages, before the first page.
 
 **Delivers:** Complete website implementations of the approved plans, the further components in all three frameworks,
 and an example brief for each page type and format that is added.
@@ -562,7 +565,7 @@ change to the product direction must be documented with its rationale (§7).
 | 1.4 | 2026-12-22 | Stage I is closed: both of its Parts are complete and its four exit criteria are met, with the evidence in `docs/STATUS.md`. Nothing else changes: the objectives, the exit criteria and the Parts of all stages stay as they are. |
 | 1.5 | 2026-12-23 | Stage II has been assessed and its Part I started, with a document of its own. The assessment confirms the four Parts and changes no objective, exit criterion, scope or dependency. The date on which Stage I closed is corrected to that of the merge that closed it, 2026-12-23 (UTC). |
 | 1.6 | 2026-12-24 | Part I of Stage II is complete, and Part II started on the user's instruction, with a document of its own. Its assessment changes no objective, exit criterion, scope or dependency. |
-| 1.7 | 2026-12-27 | On the user's instruction: the objective names websites of every industry and format, and the assessment at the start and at the end of each Part looks for improvements that this needs, which the agent adds without asking (§1, §2, §4). The first such assessment, at the end of Stage II Part II on the user's instruction, planned trial briefs of many industries and formats. What it found to be a defect is corrected in that Part; what needs new pages, components or planning rules is placed here, because the scopes named website types only and the example briefs show few industries. Stage II Part III is widened by the formats of a site, ordinary and legal pages, collections of entries, further components, the kinds of selling, the way to the main outcome, booking wording, the languages of a translator, restricted sites, media hosted elsewhere, and a second colour, a typeface and a dark ground of the client's brand. Stage II Part IV is widened by the coverage of the example briefs, and both Parts by deliverables and completion conditions that show it. In Stage III, a restricted site is checked for not being indexed in place of the SEO budget (exit criterion 2 and Part III), as it cannot meet both; Stage V Part I names industries. The other exit criteria, the exit criteria that each Part settles and the dependencies are unchanged. |
+| 1.7 | 2026-12-27 | Part II of Stage II is complete. On the user's instruction: the objective names websites of every industry and format, and the assessment at the start and at the end of each Part looks for improvements that this needs, which the agent adds without asking (§1, §2, §4). The first such assessment, at the end of Stage II Part II on the user's instruction, planned trial briefs of many industries and formats. What it found to be a defect is corrected in that Part; what needs new pages, components or planning rules is placed here, because the scopes named website types only and the example briefs show few industries. Stage II Part III is widened by the formats of a site, ordinary and legal pages, collections of entries, further components, the kinds of selling, the way to the main outcome, booking wording, the languages of a translator, restricted sites, media hosted elsewhere, and a second colour, a typeface and a dark ground of the client's brand, and it names what the Parts before it hand over. Stage II Part IV is widened by the coverage of the example briefs, and both Parts by deliverables and completion conditions that show it. In Stage III, a restricted site is checked for not being indexed in place of the SEO budget (exit criterion 2 and Part III), as it cannot meet both; Stage V Part I names industries. The other exit criteria, the exit criteria that each Part settles and the dependencies are unchanged. |
 
 ## Final Product Vision
 

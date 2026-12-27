@@ -68,7 +68,7 @@ import it.
 | Module | Responsibility |
 | --- | --- |
 | `src/types.ts` | Shared domain contract (the domain types modules exchange; option and helper-result types stay in their own modules; see also Shared predicates below) and, re-exported from `src/knowledge/vocabulary.ts`, the value lists the schemas share (`PROJECT_TYPES`, `CAPABILITIES`, `WORKFLOW_PHASES`, `BUDGET_TIERS`, `CONTENT_READINESS`, `SITE_RUNTIMES`, `DESIGN_CHARACTERS`) |
-| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`) and what capabilities mean for the whole engine (`capabilities.ts`) |
+| `src/knowledge/` | What more than one step knows; imports nothing of the engine outside itself: the closed value lists (`vocabulary.ts`), the form, length and derivation of ids and slugs (`identifiers.ts`: `KEBAB_CASE_ID`, `MAX_SLUG_LENGTH`, `slugify`), keyword matching over normalized text and the negators (`text.ts`), which one known name a text settles on (`names.ts`: `nameReader`), known platforms and their ids (`platforms.ts`: `platformId`), known hosts, their ids and what they run (`hosting.ts`: `KNOWN_HOSTS`, `hostId`, `hostRuns`, `OWN_PLATFORM_HOSTS`), payment and booking providers and the ids of all providers (`providers.ts`), other known services (`services.ts`), what capabilities mean for the whole engine (`capabilities.ts`) and what the trade of a client means for a website (`industries.ts`: the character of its design, the topics that the client has to confirm, and whether its forms may receive health data) |
 | `src/input/` | Reading a text file that a user names (`text-file.ts`): a regular file only, a size limit, strict UTF-8, and the place of a JSON error without the text around it. The brief and the plan loader share it |
 | `src/brief/` | Brief schema (`schema.ts`: text rules and size limits) and file loading (`load.ts`: the 1 MiB file cap, empty-file and load-failure messages) and the recognition of credentials (`credentials.ts`, see Credentials and private data below; the generator takes its known key formats out of the logs); the limits are listed in the [README](../../README.md) |
 | `src/analysis/` | Feature normalization (EN/PL), classification, locale inference, profile, gap analysis, what the design starts from (`design.ts`) |
@@ -122,6 +122,11 @@ to the plan: `unlisted-capabilities` (a shop, payments, user accounts or booking
 has or, in the bare form "No German version", a language; notes that ask for several languages in general are asked
 about even when `project.locales` lists them) and `must-use-unplanned` (`constraints.mustUse` entries the plan does not
 settle on: named nowhere, or only as one of several options).
+
+Three gaps of `src/analysis/gaps.ts` ask about what the engine only assumes: `server-need` (a bespoke feature on a static site
+whose wording points to data that changes while the site runs), `industry-requirements` (the topics that the client has to
+confirm because of the trade, without saying what a law asks) and `design-character` (which character was chosen, why, and the
+other four).
 
 ### Plan contract (`ProjectPlan`)
 
@@ -309,12 +314,13 @@ and `_eslint.config.js`.
 heights, the forms of pictures, the width of a line) and `design.css` (styles of plain elements, of a `Prose` text, of
 the arrow of a list that opens, of a checkbox and of a picture in its box) are templates in `common/`. `brand.css` is in
 no template: `brandCss` writes it for each project from the closed values of `design` in the plan, never from a text of
-the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts, text sizes, corners and a
-default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's main colour or that
+the brief. `CHARACTERS` (`src/generator/design/characters.ts`) gives each character its fonts, text sizes, corners, the
+tint of its greys and a default main colour; `makePalette` (`palette.ts`) makes the colour of each role from the client's main colour or that
 default. On the pages the client's colour is never changed where it fills an area. The text on it is white, dark or
 black, and its shade for borders is darkened only as far as WCAG 2.2 AA asks. `ALWAYS_READABLE` names the pairs of
-colours that are readable for every main colour; a test tries a grid of 4096 (`PALETTE_STEP=5 npx vitest run
-tests/project-design.test.ts` tries 140 608). `tests/design.test.ts` of a project holds its own files to the same pairs,
+colours that are readable for every main colour; a test tries a grid of 4096 with the tint of every character
+(`PALETTE_STEP=5 npx vitest run tests/project-design.test.ts` tries 140 608), and another holds the looks of the
+components to these pairs, in each state such as hover. `tests/design.test.ts` of a project holds its own files to the same pairs,
 also after somebody has changed them. The check `design` of the harness
 ([ADR-0007](adr/0007-minimal-quality-harness.md)) reads the built pages and the catalogue of the components, and refuses
 every visual value that comes from neither `tokens.css` nor `brand.css`. The favicon is in no template either:
@@ -325,7 +331,7 @@ the palette or of a character needs a new `version` of all three. A template fol
 generator adds `brand.css`, which `design.css` imports.
 
 **The components** stand in `src/components/` of a project (SvelteKit: `src/lib/components/`): 17 of them, with the same
-names, properties and HTML in each framework, and `Field`, the inner frame of the form fields. What they share is in
+names, properties and HTML in each framework, and `Field`, the inner frame of `Input`, `Textarea` and `Select`. What they share is in
 `common/`: classes (`src/design/classes.ts`), properties (`props.ts`) and what the fields have in common (`field.ts`).
 `tests/components.test.ts` gives the expected HTML of each one, with the names of its looks, and holds the components on
 disk, in this contract and in `tests/catalogue.ts` to the same set; only `tests/render.ts` differs per framework. The
@@ -685,8 +691,8 @@ the main session reports.
 | --- | --- | --- | --- | --- |
 | `nexora-intake-analyst` | A new brief, or a changed one | The client's brief; it follows the `nexora-intake` Skill | `out/projects/<slug>/brief.yaml`, `PLAN.md` and `plan.json`, the readiness verdict, the blocking questions, one consolidated request for the dependencies that need the user, the target subfolder `Clients/<project>/`; or, when a required brief field is missing, only the question for it | The main session writes the brief and plan to Microsoft 365 and asks the blocking questions; when the plan is not blocked, `nexora-architect` |
 | `nexora-architect` | After intake, before implementation | `plan.json`, the interface of §2, and `PLAN.md`, the same plan to read (stack, workflows and their adaptation modes) | The confirmed stack with versions, the confirmed adaptation modes and recorded deviations, project ADRs in `docs/adr/` of the project's repository, any engine defect found | The main session runs `nexora generate`, then `nexora-implementer` |
-| `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS | Code and tests in the project's repository `~/nexora-projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
-| `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
+| `nexora-implementer` | A plan workflow that names it; an engine fix | The plan, the architect's decisions, DEVELOPMENT-STANDARDS and, for a client project, its README (design system, components) | Code and tests in the project's repository `~/nexora-projects/<slug>/` (client project) or on an engine feature branch (engine change) | `nexora-qa-validator` |
+| `nexora-qa-validator` | After the implementer's hand-back: before a PR is opened or updated, and before a deployment | The project folder or the branch, and the plan's validation; for a client project also `.harness/result.json` and the pictures of its catalogue | Each check as passed, failed or could not run, with evidence; root cause and fix for each failure | Failures: `nexora-implementer`. All passed: `nexora-pr-steward` for an engine branch; for a client project the main session reports, and a deployment needs the user's authorization (`NEXORA-OP-1` §4.4) |
 | `nexora-pr-steward` | An engine branch is ready to publish, or a PR needs attention | The branch; it follows the `nexora-pr-lifecycle` Skill | The PR with one §7 status, the §8/§8a report, the gated merge (`npm run merge-pr`), the Graphify steps it could not run (delegated to the main session) | The main session reports to the user |
 
 The Skills: `nexora-intake` (followed by `nexora-intake-analyst`, or by the main session directly),
