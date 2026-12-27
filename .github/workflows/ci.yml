@@ -133,6 +133,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
+          # The runner's own copy can be weeks old: 26.15.0 now and then hung at the end of a program (nodejs/node#64274).
+          check-latest: true
           cache: npm
 
       - name: Policy integrity

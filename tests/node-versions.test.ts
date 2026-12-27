@@ -97,7 +97,7 @@ describe("supported Node versions (finding 007)", () => {
       strategy: { "fail-fast": false, matrix: { node: majors.filter((major) => major !== nvmrc) } },
       steps: [
         { uses: CHECKOUT, with: { "persist-credentials": false } },
-        { uses: SETUP_NODE, with: { "node-version": "${{ matrix.node }}", cache: "npm" } },
+        { uses: SETUP_NODE, with: { "node-version": "${{ matrix.node }}", "check-latest": true, cache: "npm" } },
         { name: "Policy integrity", run: "node scripts/check-policy.mjs" },
         { name: "Install", run: "npm ci --ignore-scripts" },
         { name: "Policy integrity (installed node_modules/.bin)", run: "node scripts/check-policy.mjs" },
