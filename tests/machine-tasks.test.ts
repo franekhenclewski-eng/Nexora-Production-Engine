@@ -90,6 +90,18 @@ describe("what a task is expected to use", () => {
     expect(estimate("test", [{ cores: 1, coresUsed: 0.9, memoryPeak: GIB, seconds: 60 }], 4)).toEqual({ coresWanted: 4, memoryBytes: Math.round(1.1 * 2.5 * GIB), seconds: 60 });
   });
 
+  it("does not fall from run to run when a script leaves a part of each core free", () => {
+    for (const [most, busy] of [[4, 0.35], [8, 0.6], [8, 0.75], [16, 0.7]] as const) {
+      const runs: Run[] = [];
+      const given = Array.from({ length: 20 }, () => {
+        const { coresWanted } = estimate("test", runs.slice(-5), most);
+        runs.push({ cores: coresWanted, coresUsed: busy * coresWanted, memoryPeak: GIB, seconds: 60 });
+        return coresWanted;
+      });
+      expect(given.slice(1)).toEqual(given.slice(1).map(() => given[1]));
+    }
+  });
+
   it("goes by the highest numbers of a run, and by its average where that is higher", () => {
     const samples = [{ cores: 0.2, memoryBytes: 10 }, { cores: 3, memoryBytes: 70 }, { cores: 1, memoryBytes: 20 }];
     expect(runOf(4, samples, 1.5, 60)).toEqual({ cores: 4, coresUsed: 3, memoryPeak: 70, seconds: 60 });

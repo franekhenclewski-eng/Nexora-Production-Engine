@@ -60,8 +60,10 @@ export function estimate(script, runs, coresAllowed) {
   const most = Math.max(1, Math.min(SCRIPTS[script].cores, Math.ceil(coresAllowed)));
   if (runs.length === 0) return { coresWanted: most, memoryBytes: SCRIPTS[script].memoryBytes, seconds: null };
   // The numbers of a run are its highest ones, because the steps of a script follow each other and the largest one counts. A run
-  // that used nearly all it was given could have used more.
-  const coresWanted = runs.some(({ cores, coresUsed }) => coresUsed >= 0.8 * cores) ? most : Math.min(most, Math.max(1, Math.ceil(Math.max(...runs.map((run) => run.coresUsed)))));
+  // that used nearly all it was given could have used more. What a script uses also depends on the workers it was given, so a run
+  // with fewer cores counts as it would have been with all of them; else each run would teach the next one to want less.
+  const withAll = ({ cores, coresUsed }) => (coresUsed * Math.max(most, cores)) / cores;
+  const coresWanted = runs.some(({ cores, coresUsed }) => coresUsed >= 0.8 * cores) ? most : Math.min(most, Math.max(1, Math.ceil(Math.max(...runs.map(withAll)))));
   return {
     coresWanted,
     memoryBytes: Math.round(1.1 * Math.max(...runs.map(({ cores, memoryPeak }) => (memoryPeak * (coresWanted + 1)) / (Math.min(cores, coresWanted) + 1)))),
