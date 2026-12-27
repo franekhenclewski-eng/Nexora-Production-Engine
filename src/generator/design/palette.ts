@@ -33,7 +33,10 @@ export interface Palette {
 }
 export type Role = keyof Palette;
 
-/** What is readable in every palette: the first on the second, with at least this contrast. Components use no other pair. */
+/**
+ * What is readable in every palette: the first on the second, with at least this contrast. Components use no other pair, except
+ * for lines that nobody needs to see.
+ */
 export const ALWAYS_READABLE: readonly (readonly [Role, Role, number])[] = [
   ...(["surface", "surface-muted"] as const).flatMap((surface) => [
     ...(["ink", "ink-muted", "danger", "success"] as const).map((role) => [role, surface, TEXT_CONTRAST] as const),

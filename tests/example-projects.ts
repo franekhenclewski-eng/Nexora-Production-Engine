@@ -516,7 +516,7 @@ const say = (line) => report.push(line);
 try {
   const site = await startSite();
   const { origin } = site;
-  // Without scripts the page shows all its texts, the menu opens, and its links lead on.
+  // Without scripts the page shows the texts of its header, its labels and its heading, the menu opens, and its links lead on.
   const plain = await (await launch()).newPage({ viewport: { width: 360, height: 900 }, javaScriptEnabled: false });
   const texts = () => plain.evaluate(() =>
     [...document.querySelectorAll("header:has(nav) :is(a, summary), form label, h1")]
