@@ -929,13 +929,20 @@ describe("Stage II: the matrix, the findings and the components of its Parts", (
     ];
   }
 
-  /** The findings of a Part that are neither fixed nor handed to a stage, or of which a half is still planned. */
-  const openFindings = (part: string): string[] =>
-    tableRows(sectionOf(part, /^## 2\. Findings register$/)).filter((cells) => !/^(?:Fixed\b|Deferred to Stage (?:II|III|IV|V)\b)(?!.*\bPlanned\b)/.test(cells.at(-1) ?? "")).map(([id, , , state]) => `${id}: ${state}`);
+  /** The findings of a Part that are neither fixed, handed to a later stage or Part, nor a known limitation with its reason, or of which a half is still planned. */
+  const openFindings = (part: string): string[] => {
+    const own = ROMAN[/^# NEXORA — Stage II, Part ([IVX]+):/.exec(part)?.[1] ?? ""] ?? Infinity;
+    const settled = (state: string): boolean => {
+      const later = /^Deferred to Stage (?:III|IV|V|II Part ([IVX]+))\b/.exec(state);
+      return !/\bPlanned\b/.test(state) && (/^(?:Fixed\b|Known limitation: \S)/.test(state) || (later !== null && (later[1] === undefined || (ROMAN[later[1]] ?? 0) > own)));
+    };
+    return tableRows(sectionOf(part, /^## 2\. Findings register$/)).filter((cells) => !settled(cells.at(-1) ?? "")).map(([id, , , state]) => `${id}: ${state}`);
+  };
 
   it("the matrix of a complete Part has every example plan, a pass in each check of each project, and one clone of each variant", () => {
-    const recorded = complete.filter((path) => CHECKS[path] !== undefined);
+    const recorded = complete.filter((path) => /^### \d+\.\d+ Matrix of the example plans$/m.test(read(path)));
     expect(recorded).toContain("docs/roadmap/stage-2/PART-I.md");
+    expect(recorded.filter((path) => CHECKS[path] === undefined), "a matrix without its checks in CHECKS").toEqual([]);
     for (const path of recorded) expect(matrixFaults(read(path), CHECKS[path] ?? []), path).toEqual([]);
   });
 
@@ -957,25 +964,31 @@ describe("Stage II: the matrix, the findings and the components of its Parts", (
     expect(faults("| 1.1 | — | 18.7 |", "| 1.1 | 20.0 | 18.7 |")).toEqual(["cloned: astro server, astro static, astro static, next-js server, next-js static, sveltekit server, sveltekit static"]);
   });
 
-  it("a complete Part has fixed each finding or handed it to a stage, and left none only planned", () => {
+  it("a complete Part has fixed each finding, handed it to a later stage or Part or recorded it as a known limitation, and left none only planned", () => {
     for (const path of complete) {
       expect(tableRows(sectionOf(read(path), /^## 2\. Findings register$/)).length, path).toBeGreaterThan(0);
       expect(openFindings(read(path)), path).toEqual([]);
     }
     expect(openFindings(PART_I.replace("| Fixed in P8 |", "| Planned: P8 |"))).toEqual(["126: Planned: P8"]);
+    for (const state of ["Deferred to Stage II Part II: x", "Deferred to Stage III: x", "Known limitation: x"]) expect(openFindings(PART_I.replace("| Fixed in P8 |", `| ${state} |`)), state).toEqual([]);
+    // Without a Part, to the Part itself, or without a reason.
+    for (const state of ["Deferred to Stage II: x", "Deferred to Stage II Part I: x", "Known limitation"]) expect(openFindings(PART_I.replace("| Fixed in P8 |", `| ${state} |`))).toEqual([`126: ${state}`]);
     expect(openFindings(PART_I.replace("| Fixed in P8 |", "| Fixed in P8: STATUS. Planned: P9 |"))).toEqual(["126: Fixed in P8: STATUS. Planned: P9"]);
   });
 
-  it("each component of a project has a need in the document of a Part, and each that stands there exists in every framework", () => {
-    const needs = paths.flatMap((path) => tableRows(sectionOf(read(path), /^### \d+\.\d+ Components and their need$/)));
-    expect(needs.filter(([, need = ""]) => need === "")).toEqual([]);
+  it("each component of a project has a need in the document of a Part, and each that stands in the document of a complete Part exists in every framework", () => {
+    const needsOf = (documents: readonly string[]) => documents.flatMap((path) => tableRows(sectionOf(read(path), /^### \d+\.\d+ Components and their need$/)));
     // A name can stand in several rows.
-    const named = new Set(needs.flatMap(([names = ""]) => [...names.matchAll(/`([A-Z]\w+)`/g)].map((m) => (m[1] ?? "").toLowerCase())));
+    const namesOf = (documents: readonly string[]) => new Set(needsOf(documents).flatMap(([names = ""]) => [...names.matchAll(/`([A-Z]\w+)`/g)].map((m) => (m[1] ?? "").toLowerCase())));
+    expect(needsOf(paths).filter(([, need = ""]) => need === "")).toEqual([]);
+    // A Part in progress names what it is going to build.
+    const [named, built] = [namesOf(paths), namesOf(complete)];
     expect(named.size).toBeGreaterThan(0);
     for (const folder of ["astro/files/src/components", "next-js/files/src/components", "sveltekit/files/src/lib/components"]) {
       const names = readdirSync(join(ROOT, "templates", folder)).flatMap((file) => /^(.+)\.(?:astro|tsx|svelte)$/.exec(file)?.[1]?.replaceAll("-", "").toLowerCase() ?? []);
       // The common frame of the fields of a form; no page uses it.
-      expect(names.filter((name) => name !== "field").sort(), folder).toEqual([...named].sort());
+      expect(names.filter((name) => name !== "field" && !named.has(name)), `${folder}: without a need`).toEqual([]);
+      expect([...built].filter((name) => !names.includes(name)), `${folder}: missing`).toEqual([]);
     }
   });
 });

@@ -307,16 +307,19 @@ describe("what else names the scaffolds", () => {
   it.each(SCAFFOLDS.map((scaffold) => [scaffold.id, scaffold] as const))("%s: the frame and the pages of a project write no link, heading, section, header, footer, picture or control of their own, and style only <body> and <main>", (_, scaffold) => {
     const files = [...new Set(scaffold.runtimes.flatMap((runtime) => scaffold.templates(runtime)))]
       .flatMap((folder) => templateFiles(folder).map((path) => relative(ROOT, join(folder, path)).replaceAll("\\", "/")))
-      .filter((path) => /\/src\/.*\.(?:astro|tsx|svelte)$/.test(path) && !path.includes("/components/"));
+      .filter((path) => /\/src\/.*\.(?:astro|tsx|svelte|html)$/.test(path) && !path.includes("/components/"));
     expect(files.length).toBeGreaterThan(1);
     // The elements that a component writes, and other pictures. Paragraphs, lists and <main> are plain HTML in a page, too.
     // A class on any other element would rebuild a component, such as Section, Grid or Text.
-    const OWN = /<(?:a|article|button|details|figure|footer|h[1-6]|header|img|input|picture|section|select|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*/g;
+    const OWN = /<(?:a|article|button|details|figure|footer|h[1-6]|header|img|input|picture|section|select|style|svg|textarea|video)\b|\b(?:class(?:Name|:[\w-]+)?|style)=[^\s>]*/g;
     const COMMENT = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g;
-    const own = (text: string): string[] => text.replace(COMMENT, "").replace(/<(?:body|main)\b[^>]*>/g, "").match(OWN) ?? [];
+    const own = (text: string): string[] => text.replace(COMMENT, "").replace(/<(?:body|main)\b[^>]*>|<div class="[^"]*">(?=%sveltekit\.body%<\/div>)/g, "").match(OWN) ?? [];
     expect(files.flatMap((path) => own(read(path)).map((found) => `${path}: ${found}`))).toEqual([]);
     expect(own('<body class="flex"><main className="grow"><!-- A plain <a> --><p>{/* <h1 class="x"> */}</p></main></body>')).toEqual([]);
     expect(own('<main><div class="px-4"><p className={text}><ul class:list={all}><li style="margin: 0"><a href="/">')).toEqual(['class="px-4"', "className={text}", "class:list={all}", 'style="margin:', "<a"]);
+    // In SvelteKit the class of <body> stands on the element that holds the page.
+    expect(own('<div class="grow">%sveltekit.body%</div>')).toEqual([]);
+    expect(own('<div class="grow"><h1>%sveltekit.body%</h1></div><style is:global>p { margin: 0 }</style>')).toEqual(['class="grow"', "<h1", "<style"]);
   });
 
   it("the CI of a project runs all its checks, and audits its dependencies in a job of its own", () => {
